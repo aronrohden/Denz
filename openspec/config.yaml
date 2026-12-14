@@ -16,7 +16,7 @@ context: |
   Identity: end users sign in via a separate Entra External ID external tenant (email + one-time passcode); Azure resources stay in the workforce tenant. App registrations (Android public client, API) are Terraform-managed and secretless. Social IdPs require an explicitly approved change.
   Security: secretless by default - managed identities, OIDC workload federation (GitHub -> Azure), MSAL public client, Entra auth on storage with shared-key access disabled. Any secret/key requires explicit approval recorded in the change's design.md.
   Azure: tenant rohdenfamily.onmicrosoft.com (0b79d738-0b74-4be7-b81d-6f8667f3bce5), subscription 6a803e98-cebf-4e80-abac-1dc32db85b80. ALL Azure resources managed by Terraform (no portal/CLI drift). Naming: <type-abbrev>-denz-<env>-<region> (CAF abbreviations; no-hyphen form like stdenz<env><region> where required) and tags project=denz, env=<env>, managed-by=terraform.
-  No telemetry: no Application Insights, analytics or crash reporting SDKs during development.
+  Monitoring cost: no Azure Application Insights (too expensive to run).
   Testing: every behavior has automated tests; TDD; all required CI checks must pass before merge to main. Harness defined in docs/foundation/testing.md.
   Branding: palette and Material 3 role mapping in docs/foundation/branding.md are binding; dynamic color disabled.
 
