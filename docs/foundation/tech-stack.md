@@ -62,7 +62,8 @@ Lean architecture rules:
 - Environments: `dev` first; `prod` added when the app is used for real data.
 - Default region: `swedencentral` (abbrev `swc`) - closest region with Flex Consumption.
 - Naming: `<abbrev>-denz-<env>-<region>`, e.g. `rg-denz-dev-swc`, `func-denz-dev-swc`, `id-denz-dev-swc`; no-hyphen resources `stdenzdevswc`. Tags: `project=denz`, `env`, `managed-by=terraform`.
-- No Application Insights / telemetry resources during development.
+- No Application Insights or Log Analytics workspaces (running cost).
+- Any new resource or paid service with a running cost needs explicit approval. The change's design.md gives the SKU, an estimated monthly cost with assumptions and a pricing source, and cheaper alternatives considered.
 
 ## Repository layout (target)
 
