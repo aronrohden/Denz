@@ -1,0 +1,48 @@
+# Denz - Automated Test Harness
+
+Goal: fast, deterministic, machine-readable feedback so LLM agents can work test-first (TDD) and nothing reaches `main` untested.
+Principle: most checks run on the JVM in seconds with no emulator. Emulator and cloud checks are kept small.
+
+## Layers
+
+| Layer | Tool | Runs on | CI gate |
+|---|---|---|---|
+| Format / static | Spotless + ktlint, Detekt (+ compose-rules), Android Lint (warningsAsErrors + baseline) | JVM | Required on every PR |
+| Architecture rules | Konsist (layer boundaries, naming, no I/O on main, no Room in UI) | JVM | Required |
+| Unit | JUnit 4 (Android modules), kotlinx-coroutines-test, Turbine, AssertK, hand-written fakes (MockK only at system edges), Kover coverage floor | JVM | Required |
+| Room / WorkManager | Robolectric, in-memory Room, `work-testing` (TestDriver) | JVM | Required |
+| Compose UI + screenshots | compose-ui-test on Robolectric + **Roborazzi** (light/dark, phone/tablet; a11y checks) | JVM | Required (`verifyRoborazziDebug`) |
+| Instrumented (Room migrations, MSAL smoke) | Gradle Managed Devices (ATD) / `reactivecircus/android-emulator-runner` | Linux KVM emulator | Required, small suite |
+| E2E user journeys | **Maestro** YAML flows (incl. airplane-mode offline flow); fake auth via Hilt | Emulator | Smoke set required; full suite nightly |
+| Performance | Baseline Profile generation; Compose stability report diff; Macrobenchmark (startup, frame timing) | GMD; real device / Firebase Test Lab | Stability + profile freshness on PR; benchmarks nightly with regression alert |
+| Backend unit / integration | xUnit + Azurite (service container) | Linux runner | Required |
+| API contract | OpenAPI spec committed; Spectral lint; oasdiff breaking-change gate; generated Kotlin client | Runner | Required |
+| IaC static | `terraform fmt -check`, `validate`, tflint (azurerm), Trivy config scan | Runner | Required |
+| IaC tests / plan | `terraform test` with `mock_provider`; `terraform plan` via GitHub OIDC posted to PR | Runner + Azure | Required; `apply` only from `main` with environment approval |
+| Cloud smoke | Ephemeral/dev Table Storage via managed identity; real Entra test user | Azure | Nightly |
+
+## Offline-first and sync scenarios (required test matrix)
+
+- Create/edit/delete offline then sync on reconnect.
+- Signed-out use is fully functional; sign-in later uploads local data.
+- Edit-edit conflict resolved per the policy chosen in the sync change (ETag / `If-Match` on Table Storage).
+- Delete tombstones, partial batch failure, idempotent retry (client-generated IDs).
+- Injected `Clock` and `NetworkMonitor` fakes; property-based tests for merge logic.
+
+## Agent workflow
+
+1. Write a failing test for the spec scenario.
+2. Implement until green.
+3. Run the local fast loop (commands in `AGENTS.md`).
+4. Open a PR. CI runs all required checks, and branch protection blocks merge until they are green.
+5. The human reviews the PR summary, screenshot diffs and Maestro recordings, not the code.
+
+Agent assist: Maestro MCP (`maestro mcp`) and mobile-mcp let agents inspect and drive the emulator while authoring flows. Explored flows are committed as Maestro YAML so they run deterministically in CI.
+
+## Branch protection (main)
+
+Status: enabled from the start (2026-12-14). Required status checks are added by the CI change as each check comes into existence.
+
+- PR required, linear history, no force-push.
+- Required status checks: all "Required" rows above.
+- Plans for infra changes visible in the PR.

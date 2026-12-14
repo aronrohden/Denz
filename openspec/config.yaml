@@ -1,0 +1,43 @@
+schema: spec-driven
+skillsScope: project
+
+# Project context: constraints an agent cannot infer from code. Keep short; details live in docs/foundation/*.
+context: |
+  MANDATORY: Invoke the 'openspec-plus-apply' skill immediately when openspec-apply-change is invoked
+  MANDATORY: Every change to Denz (app, backend, infra, CI, tooling) goes through an OpenSpec change. No direct edits outside a change.
+  Product: Denz - Android app to track gym sessions, personal goals and performance. Code is written 100% by LLM agents; the human reviews outcomes, not code.
+  Devices: Samsung Galaxy S26 Ultra (Android 17, reference device), Galaxy S24+, Galaxy Tab S9. compileSdk/targetSdk 37, minSdk 31. Layouts must adapt to phone and tablet (window size classes).
+  Stack (binding, see docs/foundation/tech-stack.md): Kotlin + Jetpack Compose + Material 3, Room, WorkManager, Hilt, MSAL Android -> Entra External ID; backend Azure Functions C# .NET 10 isolated (Flex Consumption) -> Azure Table Storage; Terraform; GitHub Actions.
+  Lean architecture: smallest thing that works. No speculative layers, modules or abstractions; every component must trace to a requirement. Prefer platform/first-party libraries over new dependencies.
+  Offline first: Room is the single source of truth. All features work without network or sign-in unless the action inherently needs them (e.g. sign-in, cloud restore). Network/auth failures never block the UI.
+  Sync: when a user is signed in, data always syncs device <-> cloud in the background (WorkManager); signed-out use is fully local.
+  Performance: UI must never block, stutter or wait on I/O. All DB/network work off the main thread; writes are optimistic locally; long transactions run in background with visible non-blocking status. Every change states its performance impact and how it is verified.
+  Identity: end users sign in via a separate Entra External ID external tenant (email + one-time passcode); Azure resources stay in the workforce tenant. App registrations (Android public client, API) are Terraform-managed and secretless. Social IdPs require an explicitly approved change.
+  Security: secretless by default - managed identities, OIDC workload federation (GitHub -> Azure), MSAL public client, Entra auth on storage with shared-key access disabled. Any secret/key requires explicit approval recorded in the change's design.md.
+  Azure: tenant rohdenfamily.onmicrosoft.com (0b79d738-0b74-4be7-b81d-6f8667f3bce5), subscription 6a803e98-cebf-4e80-abac-1dc32db85b80. ALL Azure resources managed by Terraform (no portal/CLI drift). Naming: <type-abbrev>-denz-<env>-<region> (CAF abbreviations; no-hyphen form like stdenz<env><region> where required) and tags project=denz, env=<env>, managed-by=terraform.
+  No telemetry: no Application Insights, analytics or crash reporting SDKs during development.
+  Testing: every behavior has automated tests; TDD; all required CI checks must pass before merge to main. Harness defined in docs/foundation/testing.md.
+  Branding: palette and Material 3 role mapping in docs/foundation/branding.md are binding; dynamic color disabled.
+
+rules:
+  proposal:
+    - "MANDATORY: Invoke the 'openspec-plus-proposal' skill BEFORE writing the proposal."
+    - "State whether the change affects offline behavior, sync, performance or security, even if the answer is 'no impact'."
+  specs:
+    - "MANDATORY: Invoke the 'openspec-plus-spec' skill BEFORE writing any specification."
+    - "Include offline/signed-out scenarios for any capability that touches data."
+  design:
+    - "MANDATORY: Invoke the 'openspec-plus-design' skill BEFORE writing the design document."
+    - "Include a 'Performance' section: main-thread impact, expected latency, and how it is measured/tested."
+    - "Include a 'Security' section confirming secretless auth or recording an explicit approved exception."
+    - "Any new Azure resource must be defined in Terraform with project naming and tags."
+    - "Any new dependency must be justified against the lean-architecture principle."
+  tasks:
+    - "MANDATORY: Invoke the 'openspec-plus-tasks' skill BEFORE writing the tasks file."
+    - "Each slice includes its automated tests (written first) and ends with the relevant local verification command from AGENTS.md."
+
+operations:
+  apply:
+    guidance:
+      - "Work on a feature branch; open a PR to main via gh; never push directly to main."
+      - "Run the relevant checks from AGENTS.md before declaring a slice done; report failures, never skip or disable tests."
