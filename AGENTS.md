@@ -3,7 +3,7 @@
 Android app for gym sessions, goals and performance. All code is written by LLM agents.
 
 ## Non-negotiables
-- Every change goes through OpenSpec + OpenSpec Plus (`/openspec-propose`, then `/openspec-apply-change`). Do not edit code outside an approved change.
+- Every change to the app, backend or infrastructure goes through OpenSpec + OpenSpec Plus (`/opsx-propose`, then `/opsx-apply`). OpenSpec documents how the app works. CI fixes, developer tooling and AI-agent setup (opencode config, skills, commands, editor/MCP setup) and local machine settings do not go through OpenSpec; they are still committed through a PR.
 - Binding constraints live in `openspec/config.yaml`. Read `docs/foundation/*.md` only when relevant: `tech-stack.md` (architecture/infra), `branding.md` (UI/theme), `testing.md` (tests/CI).
 - Offline first, UI never blocks, secretless auth, Terraform-only Azure, no telemetry, tests first.
 - Work on a branch and merge to `main` only through a PR with green required checks (branch protection is on). Use the `gh` CLI for GitHub.
@@ -17,6 +17,7 @@ Android app for gym sessions, goals and performance. All code is written by LLM 
 ## Commands
 Each change that adds a toolchain adds its commands here (fast local loop first).
 - OpenSpec: `openspec list`, `openspec validate --all`, `openspec status --change <name>`
+- OpenSpec in opencode (`.opencode/commands/`): `/opsx-propose`, `/opsx-explore`, `/opsx-apply`, `/opsx-update`, `/opsx-sync`, `/opsx-archive`. Each loads the matching `openspec-*` skill and passes on what you type after it.
 
 ## Token efficiency
 - Prefer LSP diagnostics and CLI checks over reading large files. Use the Task tool for broad searches.
