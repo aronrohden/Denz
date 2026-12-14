@@ -4,7 +4,8 @@ skillsScope: project
 # Project context: constraints an agent cannot infer from code. Keep short; details live in docs/foundation/*.
 context: |
   MANDATORY: Invoke the 'openspec-plus-apply' skill immediately when openspec-apply-change is invoked
-  MANDATORY: Every change to Denz (app, backend, infra, CI, tooling) goes through an OpenSpec change. No direct edits outside a change.
+  MANDATORY: Every change to the Denz app, backend or infrastructure goes through an OpenSpec change. No direct edits to those outside a change.
+  Out of scope for OpenSpec: CI fixes, developer tooling (AI-agent config, skills, commands, editor/MCP setup) and local machine settings. Make these directly on a branch and merge via PR; never create an OpenSpec change for them.
   Product: Denz - Android app to track gym sessions, personal goals and performance. Code is written 100% by LLM agents; the human reviews outcomes, not code.
   Devices: Samsung Galaxy S26 Ultra (Android 17, reference device), Galaxy S24+, Galaxy Tab S9. compileSdk/targetSdk 37, minSdk 31. Layouts must adapt to phone and tablet (window size classes).
   Stack (binding, see docs/foundation/tech-stack.md): Kotlin + Jetpack Compose + Material 3, Room, WorkManager, Hilt, MSAL Android -> Entra External ID; backend Azure Functions C# .NET 10 isolated (Flex Consumption) -> Azure Table Storage; Terraform; GitHub Actions.
