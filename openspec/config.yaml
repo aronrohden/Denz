@@ -16,7 +16,7 @@ context: |
   Identity: end users sign in via a separate Entra External ID external tenant (email + one-time passcode); Azure resources stay in the workforce tenant. App registrations (Android public client, API) are Terraform-managed and secretless. Social IdPs require an explicitly approved change.
   Security: secretless by default - managed identities, OIDC workload federation (GitHub -> Azure), MSAL public client, Entra auth on storage with shared-key access disabled. Any secret/key requires explicit approval recorded in the change's design.md.
   Azure: tenant rohdenfamily.onmicrosoft.com (0b79d738-0b74-4be7-b81d-6f8667f3bce5), subscription 6a803e98-cebf-4e80-abac-1dc32db85b80. ALL Azure resources managed by Terraform (no portal/CLI drift). Naming: <type-abbrev>-denz-<env>-<region> (CAF abbreviations; no-hyphen form like stdenz<env><region> where required) and tags project=denz, env=<env>, managed-by=terraform.
-  Monitoring cost: no Azure Application Insights (too expensive to run).
+  Cost: no Azure Application Insights or Log Analytics workspaces (too expensive to run). Any new Azure resource or paid service with a running cost needs explicit user approval before it is built; the change's design.md gives a monthly cost estimate (dev, and prod if relevant) with assumptions and a pricing source, and records the approval.
   Testing: every behavior has automated tests; TDD; all required CI checks must pass before merge to main. Harness defined in docs/foundation/testing.md.
   Branding: palette and Material 3 role mapping in docs/foundation/branding.md are binding; dynamic color disabled.
 
@@ -32,6 +32,7 @@ rules:
     - "Include a 'Performance' section: main-thread impact, expected latency, and how it is measured/tested."
     - "Include a 'Security' section confirming secretless auth or recording an explicit approved exception."
     - "Any new Azure resource must be defined in Terraform with project naming and tags."
+    - "Include a 'Cost' section: for each new resource or paid service, the SKU/tier, an estimated monthly cost (dev, and prod if relevant) with usage assumptions and a pricing source, and the cheaper alternatives considered. Write 'no cost impact' if there are none. A change with cost must record the user's explicit approval here before apply."
     - "Any new dependency must be justified against the lean-architecture principle."
   tasks:
     - "MANDATORY: Invoke the 'openspec-plus-tasks' skill BEFORE writing the tasks file."
