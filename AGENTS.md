@@ -11,13 +11,18 @@ Android app for gym sessions, goals and performance. All code is written by LLM 
 - `gh` must be signed in as `aronrohden` (`gh auth switch --user aronrohden`).
 
 ## Environment (Windows, PowerShell 5.1)
-- JDK 21 (Microsoft OpenJDK), Node, gh, az (signed in to tenant rohdenfamily), terraform installed.
-- Android SDK / adb, .NET 10 SDK, Maestro: not yet installed. The change that first needs them adds them here.
+- JDK 21 (Microsoft OpenJDK), Node, gh, az (signed in to tenant rohdenfamily), terraform, Docker, .NET 10 SDK installed.
+- Android SDK at `%LOCALAPPDATA%\Android\Sdk` (`ANDROID_HOME` set): platform-tools, build-tools 37.0.0, `platforms;android-37.0`, emulator, image `android-37.0;google_apis;x86_64`. AVD `denz_phone_api37` (Pixel 9 Pro XL profile, WHPX).
+- Android CLI (`android`, in `cmdline-tools\latest\bin`) replaces `sdkmanager`/`avdmanager`. Usage metrics are off via `--no-metrics` in `%USERPROFILE%\.androidrc`; keep it there.
+- Not yet installed: Maestro, Python (needed only for `android-profiler` trace analysis). The task that first needs them adds them here.
 
 ## Commands
 Each change that adds a toolchain adds its commands here (fast local loop first).
 - OpenSpec: `openspec list`, `openspec validate --all`, `openspec status --change <name>`
 - OpenSpec in opencode (`.opencode/commands/`): `/opsx-propose`, `/opsx-explore`, `/opsx-apply`, `/opsx-update`, `/opsx-sync`, `/opsx-archive`. Each loads the matching `openspec-*` skill and passes on what you type after it.
+- Android CLI: `android sdk list`, `android sdk install <pkg>`, `android emulator start denz_phone_api37`, `android emulator stop`, `android screen capture`, `android preview` (Compose previews without a device), `android docs <query>`, `android skills list --agent=opencode --project=.`.
+- Scripts that boot an emulator must end with `adb kill-server`; a lingering adb daemon keeps the shell open and looks like a hang.
+- Android skills in `.agents/skills/` come from `android skills add <id> --agent=opencode --project=.`; refresh with `android skills update`. Only stack-relevant skills are installed (no Wear/TV/XR/Auto/ML/billing).
 
 ## Token efficiency
 - Prefer LSP diagnostics and CLI checks over reading large files. Use the Task tool for broad searches.
