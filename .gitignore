@@ -19,6 +19,7 @@ captures/
 
 # .NET
 bin/
+!.agents/skills/**/bin/
 obj/
 *.user
 TestResults/
