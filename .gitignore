@@ -1,0 +1,49 @@
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.iml
+
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# .NET
+bin/
+obj/
+*.user
+TestResults/
+
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+*.tfplan
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# Local secrets / env (never commit)
+.env
+.env.*
+*.pem
+local.settings.json
+
+# OpenSpec Plus per-machine state
+openspec/.plus/last-update-check
+
+# Node
+node_modules/
