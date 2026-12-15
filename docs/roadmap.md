@@ -9,9 +9,10 @@ a decision is made or the backlog changes.
 Done as a tooling PR (not an OpenSpec change): security methodology in `docs/foundation/security.md`, matching rules in
 `openspec/config.yaml` (threat review in design, negative scenarios in specs, a security review task and apply step), and
 free CI scanning in `.github/workflows/security.yml` (Trivy, dependency review, CodeQL for `actions`) plus Dependabot.
-Follow-ups for the first changes: add the CodeQL language and Dependabot ecosystem with the first Kotlin, C# and Terraform
-code (see `app-shell`, `azure-foundation`), and add a "Security review" task to each of the 21 planned `tasks.md` files
-via `/opsx-update` before that change is applied.
+Each of the 21 planned `tasks.md` files has a "Security review" task just before its final verification task. The
+`app-shell` and `azure-foundation` tasks also add the CodeQL languages, Dependabot ecosystems and lockfiles for Kotlin,
+C# and Terraform. Not yet done: audit each design's Security section against the threat-review checklist when that change
+is applied. `security-scan`, `dependency-review` and `codeql (actions)` are required checks on `main`.
 
 ## Apply order
 

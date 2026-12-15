@@ -48,7 +48,8 @@
 
 - [ ] 7.1 Extend the Maestro smoke flow per design D14: first launch in airplane mode, welcome card Later, set a name in Profile, change units and theme to Dark, open licences, then relaunch on a light device and confirm Dark and the stored name. Verify it passes with StrictMode crashing on app main-thread disk access
 - [ ] 7.2 Extend the baseline profile generator journey with Profile, Settings and licences, regenerate and commit the profile, and run the startup and frame-timing benchmarks on a local device or emulator. Verify the results stay within app-shell's targets and record them in the PR description
-- [ ] 7.3 Run `.\gradlew.bat quickCheck`, `.\gradlew.bat connectedCheck` and `maestro test android\maestro` and confirm all pass, and confirm all required CI checks are green on the PR
+- [ ] 7.3 Deliver the security review per `docs/foundation/security.md`, run by a reviewer separate from the implementer: map each threat in design.md's Security section to its mitigation and the test that proves it, check untrusted-input validation, secrets and personal data in code/logs/fixtures, permissions, exported components and RBAC, and new dependencies and actions, and confirm `security-scan`, `dependency-review` and `codeql` are green with no new suppression. Record findings with severity, status and evidence in the PR body; an open HIGH or CRITICAL finding blocks the PR. Verified by the findings table in the PR and the green scan checks
+- [ ] 7.4 Run `.\gradlew.bat quickCheck`, `.\gradlew.bat connectedCheck` and `maestro test android\maestro` and confirm all pass, and confirm all required CI checks are green on the PR
 
 ## Workflow follow-up
 
