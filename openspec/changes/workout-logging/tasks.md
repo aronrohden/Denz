@@ -94,7 +94,8 @@
 
 - [ ] 12.1 Confirm all required CI checks are green on the PR (`android-quick`, `android-assemble`, `android-device`, backend checks for the contract entries) and that `deploy-dev` will deploy the sync allowlist after merge. Verify with `gh`
 - [ ] 12.2 Add owner checkpoint instructions to the PR description: install from the internal testing track (or a local release build if the key approval is still pending), and what to try in a real gym session (start from the calendar, gym choice, steppers, typed values, SET DONE, undo, equipment chip, Do now, plate calculator, machine note, leave via the mini bar, an app kill, finish, edit the log, a quick workout saved as a session). Verify the steps against a local emulator
-- [ ] 12.3 Run `.\gradlew.bat quickCheck`, `.\gradlew.bat connectedCheck` and `maestro test android\maestro` and confirm all pass
+- [ ] 12.3 Deliver the security review per `docs/foundation/security.md`, run by a reviewer separate from the implementer: map each threat in design.md's Security section to its mitigation and the test that proves it, check untrusted-input validation, secrets and personal data in code/logs/fixtures, permissions, exported components and RBAC, and new dependencies and actions, and confirm `security-scan`, `dependency-review` and `codeql` are green with no new suppression. Record findings with severity, status and evidence in the PR body; an open HIGH or CRITICAL finding blocks the PR. Verified by the findings table in the PR and the green scan checks
+- [ ] 12.4 Run `.\gradlew.bat quickCheck`, `.\gradlew.bat connectedCheck` and `maestro test android\maestro` and confirm all pass
 
 ## Workflow follow-up
 

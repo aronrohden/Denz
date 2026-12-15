@@ -44,7 +44,8 @@
 
 - [ ] 6.1 Extend the Maestro smoke flow per design D16: offline fresh install with the Exercises list filled, share an exercise to the device's files, import a fixture file through Profile's picker, preview, Import, undo, then hide and restore default exercises in Settings, with StrictMode clean. Verify the flow passes on the PR in `android-device`
 - [ ] 6.2 Add the owner review notes to the PR description: the drafted default exercise list (names, tracking types, muscles, options), the assumed limits and placements, and how to try sharing and importing on the S26 Ultra. Verify the listed exercises match the bundle
-- [ ] 6.3 Run `.\gradlew.bat quickCheck`, `.\gradlew.bat connectedCheck` and `maestro test android\maestro` and confirm all pass, and confirm all required CI checks are green on the PR
+- [ ] 6.3 Deliver the security review per `docs/foundation/security.md`, run by a reviewer separate from the implementer: map each threat in design.md's Security section to its mitigation and the test that proves it, check untrusted-input validation, secrets and personal data in code/logs/fixtures, permissions, exported components and RBAC, and new dependencies and actions, and confirm `security-scan`, `dependency-review` and `codeql` are green with no new suppression. Record findings with severity, status and evidence in the PR body; an open HIGH or CRITICAL finding blocks the PR. Verified by the findings table in the PR and the green scan checks
+- [ ] 6.4 Run `.\gradlew.bat quickCheck`, `.\gradlew.bat connectedCheck` and `maestro test android\maestro` and confirm all pass, and confirm all required CI checks are green on the PR
 
 ## Workflow follow-up
 

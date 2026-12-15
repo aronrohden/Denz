@@ -108,7 +108,8 @@
   - signing up again gives an empty account,
   - deletion with Remove on the Tab S9.
   Verify the documented tool commands work against Azurite
-- [ ] 8.5 Run `.\gradlew.bat quickCheck`, `.\gradlew.bat connectedCheck`, `maestro test android\maestro`, `dotnet test backend` and `terraform -chdir=infra test`, and confirm all pass and all required CI checks are green on the PR
+- [ ] 8.5 Deliver the security review per `docs/foundation/security.md`, run by a reviewer separate from the implementer: map each threat in design.md's Security section to its mitigation and the test that proves it, check untrusted-input validation, secrets and personal data in code/logs/fixtures, permissions, exported components and RBAC, and new dependencies and actions, and confirm `security-scan`, `dependency-review` and `codeql` are green with no new suppression. Record findings with severity, status and evidence in the PR body; an open HIGH or CRITICAL finding blocks the PR. Verified by the findings table in the PR and the green scan checks
+- [ ] 8.6 Run `.\gradlew.bat quickCheck`, `.\gradlew.bat connectedCheck`, `maestro test android\maestro`, `dotnet test backend` and `terraform -chdir=infra test`, and confirm all pass and all required CI checks are green on the PR
 
 ## Workflow follow-up
 

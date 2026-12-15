@@ -104,7 +104,8 @@
   - the backend's instance-count platform metric is zero after an idle period (the "Idle backend runs no instances" scenario).
   - repository and environment secrets contain no Azure credentials.
   - the measured warm median and cold-start time.
-- [ ] 7.5 Run `terraform -chdir=infra test`, `terraform -chdir=infra/bootstrap test` and `dotnet test backend` on `main` and confirm all pass
+- [ ] 7.5 Deliver the security review per `docs/foundation/security.md`, run by a reviewer separate from the implementer: map each threat in design.md's Security section to its mitigation and the test that proves it, check untrusted-input validation, secrets and personal data in code/logs/fixtures, permissions, exported components and RBAC, and new dependencies and actions, and confirm `security-scan`, `dependency-review` and `codeql` are green with no new suppression. Also add `csharp` to the CodeQL matrix (with the .NET build step), the `nuget` and `terraform` ecosystems to `.github/dependabot.yml`, and NuGet lock files so Trivy reads real versions. Record findings with severity, status and evidence in the PR body; an open HIGH or CRITICAL finding blocks the PR. Verified by the findings table in the PR and the green scan checks
+- [ ] 7.6 Run `terraform -chdir=infra test`, `terraform -chdir=infra/bootstrap test` and `dotnet test backend` on `main` and confirm all pass
 
 ## Workflow follow-up
 
