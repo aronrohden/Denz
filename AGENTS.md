@@ -9,6 +9,30 @@ Android app for gym sessions, goals and performance. All code is written by LLM 
 - Work on a branch and merge to `main` only through a PR with green required checks (branch protection is on). Use the `gh` CLI for GitHub.
 - Every PR is created or updated with the `create-pr` skill. On Windows, use `$env:TEMP\pr-body.md` instead of `/tmp/pr-body.md`.
 - `gh` must be signed in as `aronrohden` (`gh auth switch --user aronrohden`).
+- Apply the planned changes in the order in `docs/roadmap.md`, which also lists decisions waiting on the owner, approvals already given and the future backlog. Step 0 (security-review methodology) comes before the first `/opsx-apply`.
+
+## Workflow routing
+Route by actual scope, not by the label in the request.
+
+| Task | Workflow |
+|---|---|
+| Design discussion | `/opsx-explore`. Talk until scope and decisions converge; write no artifacts until the user asks to capture |
+| New or changed app/backend/infra behaviour, API contract, data schema, Azure resource | OpenSpec change |
+| Existing change | `/opsx-update` to revise the plan, `/opsx-apply` to implement, `/opsx-archive` when done |
+| Bug fix that restores specified behaviour, test backfill, lint fix, docs, CI, agent tooling | Direct PR, no OpenSpec change |
+
+## Apply and verification rules
+- **Plan conflicts:** if the code needs a different spec or design decision, pause the affected work and report the conflict, the artifact section and a proposed amendment. Revise it with `/opsx-update` before resuming. Never edit a spec or design only to match the code.
+- **Result classes:** classify every check as Passed, Failed, Not run (with reason), Inconclusive or Not applicable. A failure blocks. A check that can't run here (e.g. a real-device check) is disclosed but doesn't block.
+- **Reports:** every apply report and PR body has an **Outstanding verification** section (check, reason, remaining risk) or `None`. Never imply checks passed or ran when they didn't.
+- **Coverage:** before marking a slice done, map each spec scenario to its test and the assertion that proves it. Test counts alone are not evidence.
+- **Test integrity:** never weaken or delete an assertion, or add `@Ignore`, to go green; fix the fixture or the code. Re-read stored state (Room, Table Storage) before asserting "saved" or "unchanged". Tests in a slice reference only code from that slice or earlier.
+- **Static checks:** warnings count, not just errors. Never grow a Lint/Detekt baseline or add a suppression without a stated reason in the PR.
+- **Mutating operations:** ask the owner before `terraform apply`, deploys, Play uploads, Entra/tenant changes or anything that touches shared state. Never bypass a gate or guess an identifier (tenant id, app id, fingerprint, subscription).
+- **Failures:** when a deploy, apply or publish fails, get the real error (deployment log, plan output, server response) before retrying. No speculative version or config changes.
+- **Versions:** bump `versionName`/`versionCode` only for releases, never for ordinary builds or test runs.
+- **Generated assets:** never hand-edit `.agents/skills/` or OpenSpec Plus files; refresh them with `android skills update` or the OpenSpec Plus updater.
+- **Never commit** anything `.gitignore` excludes (build outputs, Terraform state, keystores, `local.properties`, `.env`). The only exception is an approved debug keystore.
 
 ## Environment (Windows, PowerShell 5.1)
 - JDK 21 (Microsoft OpenJDK), Node, gh, az (signed in to tenant rohdenfamily), terraform, Docker, .NET 10 SDK installed.
