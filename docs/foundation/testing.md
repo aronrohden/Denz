@@ -19,6 +19,7 @@ Principle: most checks run on the JVM in seconds with no emulator. Emulator and 
 | API contract | OpenAPI spec committed; Spectral lint; oasdiff breaking-change gate; generated Kotlin client | Runner | Required |
 | IaC static | `terraform fmt -check`, `validate`, tflint (azurerm), Trivy config scan | Runner | Required |
 | IaC tests / plan | `terraform test` with `mock_provider`; `terraform plan` via GitHub OIDC posted to PR | Runner + Azure | Required; `apply` only from `main` with environment approval |
+| Security scan | Trivy (vulnerabilities, secrets, IaC misconfig), GitHub dependency review, CodeQL; detail in `security.md` | Runner | Required (`security-scan`, `dependency-review`, `codeql`) |
 | Cloud smoke | Ephemeral/dev Table Storage via managed identity; real Entra test user | Azure | Nightly |
 
 ## Offline-first and sync scenarios (required test matrix)

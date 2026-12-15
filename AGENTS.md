@@ -4,12 +4,12 @@ Android app for gym sessions, goals and performance. All code is written by LLM 
 
 ## Non-negotiables
 - Every change to the app, backend or infrastructure goes through OpenSpec + OpenSpec Plus (`/opsx-propose`, then `/opsx-apply`). OpenSpec documents how the app works. CI fixes, developer tooling and AI-agent setup (opencode config, skills, commands, editor/MCP setup) and local machine settings do not go through OpenSpec; they are still committed through a PR.
-- Binding constraints live in `openspec/config.yaml`. Read `docs/foundation/*.md` only when relevant: `tech-stack.md` (architecture/infra), `branding.md` (UI/theme), `testing.md` (tests/CI).
+- Binding constraints live in `openspec/config.yaml`. Read `docs/foundation/*.md` only when relevant: `tech-stack.md` (architecture/infra), `branding.md` (UI/theme), `testing.md` (tests/CI), `security.md` (threat review, apply security review, CI scanning).
 - Offline first, UI never blocks, secretless auth, Terraform-only Azure, no Application Insights or Log Analytics, any resource with a running cost needs a cost estimate and your approval, tests first.
 - Work on a branch and merge to `main` only through a PR with green required checks (branch protection is on). Use the `gh` CLI for GitHub.
 - Every PR is created or updated with the `create-pr` skill. On Windows, use `$env:TEMP\pr-body.md` instead of `/tmp/pr-body.md`.
 - `gh` must be signed in as `aronrohden` (`gh auth switch --user aronrohden`).
-- Apply the planned changes in the order in `docs/roadmap.md`, which also lists decisions waiting on the owner, approvals already given and the future backlog. Step 0 (security-review methodology) comes before the first `/opsx-apply`.
+- Apply the planned changes in the order in `docs/roadmap.md`, which also lists decisions waiting on the owner, approvals already given and the future backlog. Step 0 (security-review methodology, `docs/foundation/security.md`) is in place.
 
 ## Workflow routing
 Route by actual scope, not by the label in the request.

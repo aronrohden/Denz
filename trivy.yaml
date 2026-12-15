@@ -1,0 +1,14 @@
+# Trivy settings for the `security-scan` job (.github/workflows/security.yml). Run locally with: trivy fs --config trivy.yaml .
+scan:
+  scanners:
+    - vuln
+    - secret
+    - misconfig
+severity:
+  - HIGH
+  - CRITICAL
+exit-code: 1
+# Findings with no available fix cannot be acted on; the weekly scan re-checks them once a fix ships.
+vulnerability:
+  ignore-unfixed: true
+format: table

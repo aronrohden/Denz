@@ -14,7 +14,7 @@ context: |
   Sync: when a user is signed in, data always syncs device <-> cloud in the background (WorkManager); signed-out use is fully local.
   Performance: UI must never block, stutter or wait on I/O. All DB/network work off the main thread; writes are optimistic locally; long transactions run in background with visible non-blocking status. Every change states its performance impact and how it is verified.
   Identity: end users sign in via a separate Entra External ID external tenant (email + one-time passcode); Azure resources stay in the workforce tenant. App registrations (Android public client, API) are Terraform-managed and secretless. Social IdPs require an explicitly approved change.
-  Security: secretless by default - managed identities, OIDC workload federation (GitHub -> Azure), MSAL public client, Entra auth on storage with shared-key access disabled. Any secret/key requires explicit approval recorded in the change's design.md.
+  Security: secretless by default - managed identities, OIDC workload federation (GitHub -> Azure), MSAL public client, Entra auth on storage with shared-key access disabled. Any secret/key requires explicit approval recorded in the change's design.md. Security is reviewed in three places (docs/foundation/security.md): threat review in design, security review during apply, CI scanning (Trivy, dependency review, CodeQL).
   Azure: tenant rohdenfamily.onmicrosoft.com (0b79d738-0b74-4be7-b81d-6f8667f3bce5), subscription 6a803e98-cebf-4e80-abac-1dc32db85b80. ALL Azure resources managed by Terraform (no portal/CLI drift). Naming: <type-abbrev>-denz-<env>-<region> (CAF abbreviations; no-hyphen form like stdenz<env><region> where required) and tags project=denz, env=<env>, managed-by=terraform.
   Cost: no Azure Application Insights or Log Analytics workspaces (too expensive to run). Any new Azure resource or paid service with a running cost needs explicit user approval before it is built; the change's design.md gives a monthly cost estimate (dev, and prod if relevant) with assumptions and a pricing source, and records the approval.
   Testing: every behavior has automated tests; TDD; all required CI checks must pass before merge to main. Harness defined in docs/foundation/testing.md.
@@ -27,19 +27,22 @@ rules:
   specs:
     - "MANDATORY: Invoke the 'openspec-plus-spec' skill BEFORE writing any specification."
     - "Include offline/signed-out scenarios for any capability that touches data."
+    - "Include negative scenarios for each untrusted input and each authorisation rule the design's threat review names (malformed, oversized, unauthorised, another user's data)."
   design:
     - "MANDATORY: Invoke the 'openspec-plus-design' skill BEFORE writing the design document."
     - "Include a 'Performance' section: main-thread impact, expected latency, and how it is measured/tested."
-    - "Include a 'Security' section confirming secretless auth or recording an explicit approved exception."
+    - "Include a 'Security' section holding the threat review from docs/foundation/security.md (assets, trust boundaries, untrusted inputs with validation, data at rest, data in transit, authn/authz, abuse and failure, supply chain), confirming secretless auth or recording an explicit approved exception. Write 'not applicable' with a reason for any item that does not apply. Each risk names its mitigation and the test that proves it."
     - "Any new Azure resource must be defined in Terraform with project naming and tags."
     - "Include a 'Cost' section: for each new resource or paid service, the SKU/tier, an estimated monthly cost (dev, and prod if relevant) with usage assumptions and a pricing source, and the cheaper alternatives considered. Write 'no cost impact' if there are none. A change with cost must record the user's explicit approval here before apply."
     - "Any new dependency must be justified against the lean-architecture principle."
   tasks:
     - "MANDATORY: Invoke the 'openspec-plus-tasks' skill BEFORE writing the tasks file."
     - "Each slice includes its automated tests (written first) and ends with the relevant local verification command from AGENTS.md."
+    - "Before the final verification task, include a 'Security review' task per docs/foundation/security.md: map each threat in the design to its mitigation and test, review inputs, secrets, permissions and dependencies, and confirm CI scanning is green. If the change adds Kotlin or C# code, add the CodeQL language in the same change."
 
 operations:
   apply:
     guidance:
       - "Work on a feature branch; open a PR to main via gh; never push directly to main."
       - "Run the relevant checks from AGENTS.md before declaring a slice done; report failures, never skip or disable tests."
+      - "Run the change's 'Security review' task with a reviewer separate from the implementer, following docs/foundation/security.md. Report findings with severity, status and evidence in the apply report and PR body. An open HIGH or CRITICAL finding blocks the PR. Never add a scanner suppression without a stated reason."
