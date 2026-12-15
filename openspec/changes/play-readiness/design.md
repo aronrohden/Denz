@@ -1,0 +1,304 @@
+# Design
+
+## Context
+
+This change is the last in the plan. It builds on unarchived changes and reuses their decisions without redefining them:
+- `app-shell`: the `:app` and `:benchmark` modules (D1), release build with R8 full mode, resource shrinking, baseline and startup profiles, interim signing with the debug keystore (D1), Konsist rules (D18), `quickCheck` (D19), the CI jobs `android-quick`, `android-assemble`, `android-device` and the Linux Roborazzi record workflow (D17, D20), macrobenchmarks and their targets (D23, Performance).
+- `local-user-settings`: the `device_preferences` DataStore (D5), Settings sections with General first and About last, the About version row `versionName (versionCode)` (D10), Hilt modules (D9).
+- `azure-foundation`: one environment root with per-environment `env/<env>.tfvars` and `env/<env>.backend.hcl`, and the prod additions it already names (`tfstate-prod`, `rg-denz-prod-swc`, prod CI identities in the bootstrap root) (D1, D3, D4), the posture tests (D10), policy checks (D11), the workflow conventions and `deploy-dev` (D12), the smoke script (D13).
+- `sign-in`: the external tenant via `azapi` `ciamDirectories` in the bootstrap root (D3), the user-flow owner step and its check script (D4), the owner-applied `infra/identity` root with `var.android_signature_hashes` (D5), `android/app/auth/dev.properties` generating the MSAL config and `BuildConfig` fields (D6), the committed shared debug keystore (D6), the release-class check that no `auth.fake` code ships (D15), and the open item "release signing hash is added by the change that introduces release signing".
+- `account-deletion`: the privacy and account deletion pages served by the Function app with `privacy_contact_email` (D8), the draft privacy policy marked "Draft. Final text provided by the owner.", the privacy link in Settings > About built from the API base URL (D12), the owner `Denz.AccountTool` and its table role in the bootstrap root (D3).
+- `sync`: `SyncRegistry` in `data.sync` (D4), the ordered list of synced entity types every later change appends to, mirrored by `backend/contracts/sync-types.json`, with its non-synced allowlist.
+- `workout-logging`: D20 adopted this design's D1–D3 early: `android/buildSrc` with the version formula, the monotonic check, the keystore scan and the debug-key guard; `DENZ_UPLOAD_*` release signing (unsigned when absent); Play App Signing enrolled; the owner-held upload key (alias `denz-upload`, approval **PENDING**); `version.properties` at `0.1.0` (version code 1000) with tag `v0.1.0`; both Play certificate SHA-1 fingerprints in `infra/identity/env/dev.tfvars`; internal-track builds on dev configuration.
+- `home-current`: `HomeRoute`/`HomeScreen` with the fixed toggle header and the pager whose `CurrentView` is a `LazyColumn` (D3), `HomeViewModel`/`HomeUiState` with `current: CurrentState` (D4), the workout region and the other-cards region `otherCards` (D7). It expects the health notice above the active workout card, placed by this change, and reserves nothing for it.
+- `program-editor`: the `SessionEditor(sessionId)` route and session screen with block summary lines (D12).
+- `body-metrics`: its Play Data safety notes (Health info: bodyweight, body fat, body measurements; optional; app functionality; not shared; encrypted in transit; deletable) and the open item asking this change to confirm the Health apps declaration (its D14 and Open Questions).
+
+See proposal.md (Why) and `specs/release-readiness`, `specs/onboarding-tips` for the required behaviour. Constraints:
+
+- **Facts checked on Google Play Console Help (2026-12-15):**
+  - Target API level: from 31 August 2026 new apps and updates must target API 36 or higher (answer 11926878). The project targets 37.
+  - Personal developer accounts created after 13 November 2023 must run a closed test with at least 12 testers opted in continuously for 14 days before applying for production access. Closed testing is available after app setup is complete. Internal testing has no requirement (answer 14151465).
+  - Every app on a closed, open or production track must complete the Health apps declaration, which lists "Activity and Fitness" for apps that record workouts and measure body composition and weight (answer 14738291).
+  - Account deletion: an in-app path plus a web link are required (recorded in account-deletion's design).
+- **Facts known but not re-verified, so treated as assumed:** Play App Signing is mandatory for new apps published as app bundles, and Google can reset a lost upload key on request. An app bundle carries the R8 mapping file and baseline profile in its metadata, and Play uses the mapping to deobfuscate vitals stack traces. Data collected by Android vitals is collected by Google Play, not by the app, and is not declared in Data safety. Store screenshots may be at most 2:1 in aspect ratio with sides between 320 and 3,840 px.
+- **Adopted early by `workout-logging`:** the internal testing track needed an upload key, Play App Signing and versioning first, so `workout-logging` D20 built D1–D3's signing and versioning parts. This change confirms and keeps them (no new key, no rotation, no version reset) and adds the rest.
+- **Owner approvals:** dev cost and the $25 Play account are approved (brief section 0). The upload key (key material), CI signing and the prod running cost are **not** approved yet. All three are recorded here as **PENDING**. The upload key approval is the same one `workout-logging` waits for.
+
+## Goals / Non-Goals
+
+**Goals:**
+- Every release property that can be checked by a machine is checked on every PR, inside the existing required jobs, without the upload key: optimisation, profiles, mapping, manifest flags, test code, forbidden SDKs, target API, version, store listing limits, Data safety coverage.
+- Prod is the dev shape applied a second time from the same Terraform code, never a copy-paste. Dev keeps serving debug and test builds.
+- No new key material. The upload key from `workout-logging`, owner-held, stays the only key. Google holds the app signing key.
+- First-use guidance (health notice, tips) costs nothing at startup and never blocks.
+
+**Non-Goals:**
+- No automated Play upload, no Play Developer API credential, no Gradle Play Publisher or fastlane.
+- No new Gradle modules besides `buildSrc` (D1). No new runtime library.
+- No crash, analytics or attribution SDK, and no in-app feedback form. Testers use Play's private feedback and the contact email.
+- No prod nightly probe, no prod budget alert, no prod backups (Risks).
+- No migration of dev data or dev accounts to prod.
+
+## Decisions
+
+### D1. Dependencies and build logic
+
+| Item | Scope | Why | Status |
+|---|---|---|---|
+| JDK `keytool` | owner machine | inspect the existing upload key's certificate (created in `workout-logging`) | Part of JDK 21 (installed) |
+| `java.util.zip`, `javax.imageio`, `java.security` | `buildSrc` and tests | read the bundle, check image sizes, read certificates | Part of the JDK |
+| Roborazzi | test | render store screenshots, icon and feature graphic from real composables | Already approved (testing.md) |
+| kotlinx.serialization | app | none new; reused by existing code | Approved |
+| `android/buildSrc` (Kotlin, JUnit) | build | the version formula, keystore guard and release bundle checks, each a pure, unit-tested function | Introduced by `workout-logging` D20 (version formula, keystore guards); this change adds the release bundle checks |
+
+- `buildSrc` exists since `workout-logging`. This change adds the release bundle checks (zip inspection, manifest parsing, certificate comparison, classpath denylist), which need unit tests that Gradle scripts cannot have. It holds only these functions and the tasks that call them. No convention plugins.
+- No new library needs owner approval. Deliberately not added: bundletool (a bundle is a zip, and the needed entries are read directly), Gradle Play Publisher (needs a Play service-account key), any screenshot framework beyond Roborazzi.
+
+### D2. Release signing: Play App Signing and an owner-held upload key
+
+Built by `workout-logging` D20 for the internal testing track. This change confirms it and keeps it unchanged; only the prod fingerprints and the optional CI signing are new.
+
+- **Play App Signing** (kept): the app was enrolled with a Google-generated app signing key when `workout-logging` set up the internal track. Google signs every APK delivered from Play. The repository and the owner never hold the app signing key.
+- **Upload key** (kept; key material, **owner approval PENDING**, the same approval `workout-logging` waits for):
+  - created once by the owner with `keytool` in `workout-logging`: PKCS12 keystore, RSA 4096, alias `denz-upload`, validity 30 years (assumed; Play requires validity beyond 2033). No second key is created and the key is not rotated.
+  - stored outside the repository on the owner's machine (assumed path `%USERPROFILE%\.denz\upload.p12`). The store and key passwords and a backup copy of the keystore file live in the owner's password manager.
+  - its SHA-1 and the app signing key's SHA-1 (Play Console > App integrity) are already in `infra/identity/env/dev.tfvars` (`workout-logging` D20; kept, so internal-track builds made before this change still sign in to dev). This change copies the same two values into `infra/identity/env/prod.tfvars` (D5). Fingerprints are public, not secrets.
+- **Gradle signing config** (kept): `release` reads `DENZ_UPLOAD_STORE_FILE`, `DENZ_UPLOAD_STORE_PASSWORD`, `DENZ_UPLOAD_KEY_ALIAS`, `DENZ_UPLOAD_KEY_PASSWORD` from environment variables or the Gradle user home `gradle.properties` (outside the repository). When any is missing, `bundleRelease` produces an unsigned bundle.
+- **Debug key guard and repository guard** (kept): the `buildSrc` guard fails signing when the configured certificate's SHA-256 equals the committed shared debug keystore's, never printing passwords; the `quickCheck` scan fails on any `*.jks`, `*.p12`, `*.pfx`, `*.keystore` or `*.pem` other than `android/keystores/debug.keystore`, with matching `.gitignore` patterns. This change only adds the build-log test for the "Release build output" scenario if `workout-logging` did not cover it.
+- **Why owner-local signing is the recommended option**: uploads are manual and rare (a few per month), so CI signing saves little and would put the key into a GitHub secret on a public repository. No secretless alternative exists: Play requires uploads signed by an upload key, and cloud KMS signing would add a paid resource, a credential path and tooling for no present need.
+- **Optional CI signing** (separate owner decision, **PENDING**; built only if approved): `android-release.yml`, `workflow_dispatch` from `main` only, one job with `environment: release` (required reviewer `aronrohden`, deployment branch policy `main`). Environment secrets `DENZ_UPLOAD_KEYSTORE_B64`, `DENZ_UPLOAD_STORE_PASSWORD`, `DENZ_UPLOAD_KEY_PASSWORD`. The keystore is decoded to the runner's temp directory and deleted in an `always()` step. The signed bundle is uploaded as an artifact with 1-day retention. Pull-request workflows never reference the `release` environment, so neither repository nor fork PRs can read its secrets. If not approved, the workflow file is not added.
+
+### D3. Versioning
+
+Built by `workout-logging` D20 and kept unchanged:
+
+- `android/version.properties` (committed) holds `versionName=MAJOR.MINOR.PATCH`, at `0.1.0` since the first internal-track upload. The first closed testing release is a bump PR above it (for example `0.2.0`, assumed); the version is never reset.
+- `versionCode = MAJOR × 1,000,000 + MINOR × 1,000 + PATCH` (so `0.1.0` = 1000), with MAJOR 0–2,099 and MINOR, PATCH 0–999, so every code stays below Play's maximum of 2,100,000,000. Parsing and range checks are a pure `buildSrc` function. An invalid value fails configuration with the value named.
+- Monotonic check: `android-assemble` compares `version.properties` with the merge base on `main`. If the version changed and is not greater, the job fails naming both versions. Unchanged versions pass, so ordinary PRs need no bump.
+- Traceability: every bundle uploaded to Play is built from a commit on `main` tagged `v<versionName>` (`v0.1.0` exists from `workout-logging`). The owner (or the optional CI signing workflow) creates the tag when building for upload. Git refuses duplicate tags, so a version name maps to one commit.
+- A bump PR is opened before each upload. The About row from local-user-settings shows `versionName (versionCode)` unchanged.
+
+### D4. Build types and environment configuration
+
+| Build type / variant | Signing | Environment config | Use |
+|---|---|---|---|
+| `debug` | shared debug key | `auth/dev.properties` | development, Robolectric, `connectedCheck` |
+| `e2e` | shared debug key | `auth/dev.properties` + fakes | Maestro |
+| `release` | upload key or unsigned (D2) | `auth/prod.properties` (new) | Play uploads, release checks |
+| `benchmarkRelease`, `nonMinifiedRelease` (baselineprofile plugin) | shared debug key | `auth/dev.properties` (assumed) | profile generation and macrobenchmarks |
+
+- `android/app/auth/prod.properties` (committed, non-secret) has the same keys as dev: prod tenant subdomain, prod Android client id, prod API scope URI, prod API base URL, and the signature hash used in the MSAL redirect URI. MSAL's redirect URI must match the installed signature: Play-installed builds carry the app signing key, so `prod.properties` uses the app signing key hash. Owner-sideloaded upload-signed builds use a second redirect URI registered in prod (D5) but are not covered by the generated MSAL config (assumed: sideloaded release builds are for checking startup and screens; real sign-in checks use the Play-installed build. See Risks).
+- The privacy and account deletion URLs come from the base URL as in account-deletion D12, so release builds open the prod pages.
+- Benchmark variants share release's code, R8 and profiles, so their measurements represent the release bundle. They keep dev configuration because they are debug-signed and never sign in to prod.
+- **Update of a dev-linked internal-track install** (spec scenario, assumed path, no change to `sign-in` or `sync`): the first prod-configured release replaces the MSAL configuration, so MSAL holds no account for the stored dev link and `AccountRepository` reports `SignInAgain` (sign-in D7). Room data is untouched and no token exists, so nothing syncs to either environment. Re-authenticating returns a different `oid` and sign-in refuses it ("Sign out first to use a different account", sign-in D8), so the user signs out keeping local data (the preselected choice) and signs in to prod. The prod account has no data, so the local user becomes the signed-in user, and sync's account binding (sync D12) uploads all local data. `closed-testing.md` (D12) tells the owner and internal testers to do this once.
+
+### D5. Prod environment
+
+Same Terraform code as dev, applied with prod values:
+
+| Root | Additions | Applied by |
+|---|---|---|
+| `infra/bootstrap` | `rg-denz-prod-swc`; container `tfstate-prod` in `stdenzsharedswc`; `id-denz-plan-prod-swc` (FIC subject `repo:aronrohden/Denz:pull_request`, Reader on the prod RG, Blob Data Reader on `tfstate-prod`); `id-denz-deploy-prod-swc` (FIC subject `repo:aronrohden/Denz:environment:prod`, Contributor and the ABAC-limited RBAC Administrator on the prod RG, Blob Data Contributor on `tfstate-prod`); the prod external tenant `ciamdenzprodeu` (display name "Denz", location `Europe`, `countryCode` `DK`, `prevent_destroy`) (assumed name); the owner's Storage Table Data Contributor on `stdenzprodswc` for `Denz.AccountTool` | owner |
+| `infra/identity` | `env/prod.tfvars` (prod tenant id, `android_signature_hashes` = the app signing key SHA-1 and upload key SHA-1 already recorded for dev by `workout-logging` D20), backend key `identity-prod.tfstate`; user flow set up by the owner and checked with `check-user-flow.ps1` against the prod tenant | owner |
+| `infra` (env root) | `env/prod.tfvars`, `env/prod.backend.hcl`: `rg`, `stdenzprodswc`, `asp-denz-prod-swc`, `func-denz-prod-swc`, `id-denz-prod-swc`, the same tables (`health`, `accountdeletion`, sync's tables), `privacy_contact_email`, the prod identity ids. `var.env` validation allows `dev` and `prod` | CI (`deploy-prod`) |
+
+- Posture is identical to dev (shared key off, Entra only, HTTPS and TLS 1.2, no App Insights or Log Analytics, Flex at 512 MB, lowest maximum instance count, no always-ready). Storage stays Standard_LRS (assumed).
+- The prod identity root must never list the shared debug key hash. A `terraform test` run with `env/prod.tfvars` asserts the list excludes the debug hash recorded in `env/dev.tfvars`, and the identity root gains a variable `forbidden_signature_hashes` whose validation rejects overlap (assumed mechanism).
+- **CI**:
+  - `infra-static` runs the mock tests for dev and prod tfvars.
+  - `infra-plan` plans dev and prod in the same job (required check name unchanged), runs `plan-check.ps1` on both, and posts one sticky comment with two sections. It uses the repository variable `AZURE_CLIENT_ID_PLAN_PROD`.
+  - New `deploy-prod.yml`: `workflow_dispatch` only, from `main`, one job with `environment: prod` (required reviewer `aronrohden`, branch policy `main`), `concurrency: deploy-prod` without cancel. Steps mirror `deploy-dev`: OIDC with the prod deploy identity, plan shown in the summary, apply, publish and deploy the backend, `smoke-health.ps1` with `-RequireFinalPrivacy` (D7), posture smoke.
+  - Prod is deployed deliberately, not on every merge, so prod only changes when the owner chooses (assumed).
+- Dev stays as it is. Debug builds and nightly checks keep using it.
+
+### D6. Release bundle checks
+
+`android-assemble` (existing required job, which already builds the unsigned `bundleRelease` and runs the version check since `workout-logging` D20) gains `verifyReleaseBundle` (`buildSrc`) after `bundleRelease`. Each check is a pure function over a file or a model, with fixture-based unit tests in `buildSrc`:
+
+| Check | Input | Fails when |
+|---|---|---|
+| Profiles | bundle zip | `BUNDLE-METADATA/com.android.tools.build.profiles/baseline.prof` (and `.profm`) missing or empty; release variant built without startup-profile DEX layout (assumed check on the variant's merged startup profile input) |
+| Mapping | bundle zip | R8 mapping entry under `BUNDLE-METADATA/com.android.tools.build.obfuscation/` missing (assumed path) |
+| Optimisation | variant model | minify or resource shrinking off |
+| Manifest | merged release manifest | `debuggable="true"`, `testOnly`, `allowBackup` not `false`, cleartext allowed, `com.google.android.gms.permission.AD_ID` present, `targetSdkVersion` below `PLAY_MIN_TARGET_SDK = 36` |
+| Test code | R8 mapping (original class names) | any class from `dk.rohden.denz.auth.fake`, the `e2e` source set, debug StrictMode installer or other debug-only source sets |
+| Forbidden SDKs | `releaseRuntimeClasspath` | any module from the denylist: Firebase (`com.google.firebase`), Play services measurement and ads, Crashlytics, Sentry, Bugsnag, ACRA, Instabug, Embrace, Datadog, New Relic, AppsFlyer, Adjust, Branch, Mixpanel, Amplitude, Segment, Facebook SDK (assumed list, extendable) |
+| Signing | bundle signature, when signed | signed with the shared debug certificate |
+
+- The sign-in change's existing release-class check is folded into the test-code check.
+- Personal data and token logging in release is already enforced by sign-in's Konsist rules and MSAL/OkHttp logging settings. No new mechanism.
+- The version check (D3, from `workout-logging`) runs in the same job.
+
+### D7. Privacy policy final text
+
+- The owner provides the final privacy policy text before the first prod deployment. The agent commits it into account-deletion's `Pages/privacy.html`, replacing every "Draft. Final text provided by the owner." mark. The policy states where data is stored (prod in Sweden Central, External ID in Europe), the Data safety answers (D9), the health disclaimer and the deletion page.
+- `smoke-health.ps1 -RequireFinalPrivacy` (used by `deploy-prod` only) fails if the served privacy page contains the draft mark. `deploy-dev` keeps working with the draft.
+- The store listing's privacy URL is in `android/play/listing/privacy-url.txt`. A listing test asserts it equals the prod base URL from `auth/prod.properties` plus `privacy`.
+
+### D8. Health notice
+
+- Package `dk.rohden.denz.onboarding` (`ui` and `data`) holds both the health notice and tips (assumed placement; shared first-use concern).
+- `OnboardingStore` adds two keys to local-user-settings' `device_preferences` DataStore (the singleton from its `DataStoreModule`, D5/D9): `health_notice_acknowledged` (boolean) and `tips_shown` (string set, D10). Device-local, never synced (assumed: acknowledgement per device), and on sync's non-synced side by construction (DataStore, not a Room table). Kept by sign-in's `LocalDataWiper`, which keeps device preferences.
+- Home (**adds to `home-current`**): `HomeViewModel` combines the acknowledgement flow into a new `HomeUiState.healthNotice` field, outside `current: CurrentState` so it does not wait for Home's card inputs and is not an `OtherCard`. `CurrentView` renders it as its first `LazyColumn` item, above the active workout card (home-current D7 expects exactly this and reserves nothing). The notice is hidden until the DataStore flow has emitted, so it never flashes for users who acknowledged. On tablets it sits at the top of the Current pane. It is not shown on the Progress page; Home opens on Current on first launch.
+- Content: a `DenzCard` with an info icon, the text "Denz is not medical advice. Check with a doctor or qualified professional before starting a new training programme, and stop if you feel pain or unwell." (assumed wording, owner reviews) and a text button "I understand". Acknowledging writes the key on the application scope and the card leaves with the shared motion. It never opens a dialog and never gates a destination or workout start.
+- Settings > About gains a "Health disclaimer" row opening a level-3 screen in the Profile graph with the full text from string resources. The same text is part of the store full description (D11).
+
+### D9. Play declarations (drafts for the owner)
+
+Files under `android/play/declarations/`, written by the agent, reviewed and submitted by the owner in Play Console:
+
+`data-safety.md` holds a table that a JVM test parses:
+
+| Play data type | Denz data | Collected | Shared | Optional | Purposes |
+|---|---|---|---|---|---|
+| Personal info: Email address | sign-in email (External ID) | yes, when signed in | no | yes (account optional) | Account management, App functionality |
+| Personal info: Name | display name | yes, when signed in and set | no | yes | App functionality |
+| Personal info: User IDs | account object id | yes, when signed in | no | yes | Account management, App functionality |
+| Health and fitness: Fitness info | programs, workout logs, schedule decisions, goals, achievements | yes, when signed in | no | yes | App functionality |
+| Health and fitness: Health info | bodyweight, body fat, body measurements (body-metrics) | yes, when signed in | no | yes | App functionality |
+| App activity: Other user-generated content | custom exercises, muscle groups, equipment, gyms, notes, user preferences | yes, when signed in | no | yes | App functionality |
+
+- Security practices: encrypted in transit (yes), deletion request (in-app and the prod account deletion page), no independent security review.
+- Not collected by the app: crash logs and diagnostics (Android vitals is Google Play's collection, assumed and re-checked by the owner when submitting), location, contacts, files, advertising ID.
+- Coverage test: every entry in sync's `SyncRegistry` (sync D4, the same list as `backend/contracts/sync-types.json`) must appear by its type code in a "Denz data" mapping of `data-safety.md`. An unmapped type code fails `quickCheck` with its name. Entries on sync's non-synced allowlist are ignored. Because every later change appends to `SyncRegistry`, the test catches each new synced type.
+- Body metrics (answers body-metrics' open item): the Health info row uses body-metrics' recorded implications unchanged, and the Health apps declaration **applies** (Play requires it for every app on a closed, open or production track; Denz declares Activity and Fitness because it records workouts and body weight and measurements).
+
+`app-content.md` (proposed answer and reason per App content section): Privacy policy (prod URL), App access (all functionality available without special access; sign-in is optional and self-service with any email address, assumed), Ads (no), Content rating questionnaire answers (no violence, no user interaction between users, no purchases), Target audience (18 and over, assumed), Health apps (Activity and Fitness; not a medical device), Data safety (above), Government, financial and news apps (no), Health Connect (not used), Foreground service and exact alarm permissions (none).
+
+### D10. One-time tips
+
+- `TipCatalogue` (pure Kotlin, in `onboarding.data`): an ordered list of `TipId` with its text and dismiss string resources and the screen it belongs to. Initial order: `CustomiseSet` (program-editor's session screen, `SessionEditor` route), `PillDetails` (any screen with a status pill), `HomeSwipe` (Home's Current view, compact width only).
+- `TipHost`: one per screen visit (keyed by the navigation back stack entry id), provided by `DenzScaffold` through a composition local. Screens place `TipSlot(tipId, eligible)` where the tip belongs: before the first exercise block on the session screen, at the top of content for the pill tip. On Home (**adds to `home-current`**), every tip slot is one `CurrentView` item placed directly after the workout region (active, today's and next-up cards) and before the other-cards region `otherCards`; tips are not `OtherCard` entries and never push workout cards down. `PillRow`/`StatusPill` report pill eligibility to the host, so screens do not wire it themselves.
+- Selection: on the first frame where any slot is eligible, the host picks the first eligible tip in catalogue order that is not in `tips_shown`. At most one tip is chosen per visit. The chosen tip is added to `tips_shown` as soon as it is displayed (write on the application scope). The host renders nothing until the DataStore flow has emitted.
+- Suppression: the workout screen's scaffold disables its host. Home disables its host for a visit in which the health notice is shown.
+- Rendering: `InlineTip` in `designsystem`: a tonal row with a lightbulb icon, the text, and a 48 dp dismiss icon button labelled "Dismiss tip". It is a normal list item, so it covers nothing, takes no focus and is read by TalkBack in order. Dismissing or a hinted action (the slot owner calls `host.onHintedActionPerformed(tipId)`; on the session screen, a tap on a block's set summary) removes it with the shared motion, and the list keeps its scroll anchor.
+- Settings > General gains "Show tips again": clears `tips_shown` and shows the snackbar "Tips will show again" (no confirmation, the action is harmless).
+
+### D11. Store listing assets
+
+- `android/play/listing/en-US/`: `title.txt` ("Denz"), `short-description.txt` (≤ 80 characters), `full-description.txt` (≤ 4,000 characters, includes the health disclaimer and states that sign-in is optional), category Health & Fitness and contact email noted in `listing.md` for the owner.
+- `android/play/listing/graphics/`: `icon.png` (512 × 512, 32-bit PNG, from the launcher icon's layers), `feature-graphic.png` (1024 × 500, 24-bit PNG without alpha, brand colours and the name), `phone/01..06.png` (1080 × 1920 px, 9:16: Home Current, workout logging, program editor, calendar, progress chart, workout summary), `tablet/01..04.png` (2560 × 1440 px, 16:9) (assumed sizes within Play limits).
+- All graphics are rendered by Roborazzi tests in a `store` test class from the real screen composables with a fixed sample-data fixture (light theme, en-US, no personal data, a fixed clock) and committed like other goldens, recorded on Linux by the record workflow. `verifyRoborazziDebug` therefore fails if a screen changes until the assets are re-recorded.
+- `StoreListingTest` (JVM, in `quickCheck`): text lengths, image dimensions, aspect ratio at most 2:1, alpha rules, counts (2 to 8 per type) and the privacy URL (D7).
+- The placeholder launcher icon is used until the professional icon arrives (assumed).
+
+### D12. Closed testing procedure
+
+Documented in `android/play/closed-testing.md` and AGENTS.md (owner steps):
+1. Upload the signed bundle to the internal track, check it on the S26 Ultra and the Tab S9 (sign-in against prod, startup feel, Play pre-launch report). Before updating, each device that was signed in to dev checks that Profile shows "synced"; after the update it signs out keeping local data and signs in to prod once (D4).
+2. Promote the same release to the closed track "Denz testers" (tester list by email, owner-managed in Play Console, never in the repository). Countries: Denmark (assumed; the owner may add others).
+3. Send testers the opt-in link and the tester note: what to test, that data is real and stored in prod, how to delete the account, and to stay opted in for 14 days. Feedback through Play's private testing feedback and the contact email.
+4. Track the count of testers opted in continuously for 14 days in the PR or issue for the release. Applying for production access is out of scope.
+
+### D13. Testing approach
+
+| Area (spec requirement) | Test type | Runs in |
+|---|---|---|
+| Version formula, ranges, invalid values, monotonic comparison | JUnit in `buildSrc` (from `workout-logging`; this change adds only the cases its scenarios lack, such as 1.2.3 ordering and continuing above 0.1.0) | `android-quick` (buildSrc tests run as part of the build) |
+| Debug key guard (kept from `workout-logging`), bundle profile/mapping detection, manifest rules, mapping class scan, classpath denylist | JUnit in `buildSrc` with fixture zips, manifests, mapping files and keystores (the debug keystore and a throwaway test keystore generated in the test) | `android-quick` |
+| Real release bundle passes all checks; version not decreased | `bundleRelease` + `verifyReleaseBundle` + version check | `android-assemble` |
+| Repository contains no keystore other than the debug one | JVM test scanning the tree (from `workout-logging`, kept) | `quickCheck` |
+| Release build uses prod config, debug uses dev; privacy URL per build type | JVM tests on generated `BuildConfig` values and MSAL config per variant | `quickCheck` (debug), `android-assemble` (release config assertion task) |
+| Update of a dev-linked install to a prod release keeps local data and uploads it after the prod sign-in | Robolectric test over sign-in's `AccountRepository` and sync's engine with fakes (dev link stored, prod config, no MSAL account) | `quickCheck`; owner check on the S26 Ultra (manual) |
+| Health notice: first launch, not blocking, persists until acknowledged, restart, offline, TalkBack, 200%, tablet, light/dark; About row and screen | ViewModel tests with Turbine and temp DataStore; Compose on Robolectric + Roborazzi with ATF | `quickCheck` |
+| Tips: eligibility, once only, one per visit and catalogue order, next visit, dismiss and hinted action, no jump, workout screen and health-notice suppression, offline, reset, TalkBack, 200% with pinned actions | Pure tests of the selection function; Compose tests with a fake store; screenshots | `quickCheck` |
+| Notice and a tip in a journey (acknowledge, see the session tip, relaunch, both gone) | Maestro flow on the `e2e` build | `android-device` (nightly full set; smoke unchanged, assumed) |
+| Data safety coverage; store listing limits and privacy URL | JVM tests parsing `android/play/` | `quickCheck` |
+| Store graphics from real screens | Roborazzi `store` tests | `quickCheck` (verify) |
+| Prod tfvars: names, tags `env=prod`, posture, no debug hash; bootstrap prod identities and subjects | `terraform test` with `mock_provider` | `infra-static` |
+| Prod live plan | `infra-plan` with `plan-check.ps1` | `infra-plan` |
+| Prod health, pages with contact email, final privacy text, posture | `smoke-health.ps1 -RequireFinalPrivacy` and posture smoke | `deploy-prod` |
+| Startup and frame timing on the release-equivalent build | Macrobenchmark on `benchmarkRelease`, S26 Ultra | owner run, recorded in the PR |
+| Play-installed sign-in, vitals readability (force a test crash from a hidden debug-only path is not possible in release, so the owner checks vitals after the first real crash or ANR, assumed) | Owner manual checks | manual |
+
+## Performance
+
+- **Main-thread impact**: the two new keys live in the existing `device_preferences` DataStore, which is already read in the background at start. The notice and tips render only after that flow emits. Tip selection is a list scan of at most a handful of entries. Writes run on the application scope. Release checks run at build time only.
+- **Expected latency**: notice and tips appear in the same frame as Home's other cards once preferences are loaded (no extra I/O). Dismissing is one frame plus the shared exit motion (≤ 300 ms token).
+- **Release targets** (from app-shell): median cold start at most 500 ms on the S26 Ultra; at least 95% of frames within the deadline and P99 at most 50 ms during navigation and scrolling.
+- **How measured**: the owner runs the startup and frame-timing macrobenchmarks on `benchmarkRelease` (same R8 and profiles as `release`) on the S26 Ultra before the first closed testing release and records the numbers in the PR. The nightly benchmarks keep alerting on regressions over 10%. The baseline profile journey includes Home with the health notice visible and acknowledged (assumed addition). The owner also checks the Play-installed internal track build for feel, since Play compiles with the bundled profile at install time. StrictMode runs during the Maestro notice and tip flow.
+
+## Security
+
+- **Secretless**: runtime and CI stay secretless (MSAL public client, managed identities, OIDC). **Exception requested, owner approval PENDING**: the Play upload key (introduced by `workout-logging` D20 under this same pending approval, kept here), a signing key that cannot be avoided for Play uploads. Stored only on the owner's machine with passwords in the owner's password manager (D2). **Second exception, separate owner decision PENDING**: storing the upload key as GitHub `release` environment secrets for CI signing (D2, optional). If not approved, no secret exists in GitHub.
+- **Assets**: the upload key, the Play developer account, testers' and the owner's real personal and health data in prod, the prod external tenant, the integrity of uploaded bundles, tester email addresses.
+- **Trust boundaries**: owner machine ↔ Play Console (bundle upload); Google Play ↔ testers' devices (Google-signed APKs); app ↔ prod backend and prod tenant; GitHub Actions ↔ Azure prod (OIDC, environment approval); GitHub Actions ↔ `release` environment secrets (only if approved).
+- **Threats and mitigations**:
+
+| Threat | Mitigation |
+|---|---|
+| Upload key stolen | Only the upload key is exposed, never the app signing key. Google can reset the upload key and reject uploads signed by the old one. Key never in the repository (guard test, `.gitignore`), passwords never logged. Owner account protected by Google 2-step verification (assumed) |
+| Upload key lost | Backup in the password manager. Play upload key reset as fallback (assumed procedure) |
+| CI secret exfiltration (only if approved) | Environment-scoped secrets, owner approval per run, `main` only, `workflow_dispatch` only, SHA-pinned actions, keystore deleted after use, no PR workflow references the environment |
+| Look-alike app signed with the public debug key used against prod | Prod registration lists only the app signing and upload key hashes; redirect for any other signature is refused; Terraform validation and test reject the debug hash |
+| Debug or test code shipped | Release checks (D6): debuggable, test fakes, debug source sets, cleartext, backup |
+| Third-party SDK leaking health data | Denylist on the release classpath, no AD_ID permission, Data safety coverage test |
+| Real data in dev | Release builds only talk to prod. Dev is for debug and test builds. No data copied between environments |
+| Prod changed without review | `deploy-prod` is manual, owner-approved, from `main`; PRs show the prod plan |
+| Personal data in store screenshots or the repository | Screenshots use a fixed sample-data fixture. Tester lists live only in Play Console |
+| Tester confusion about data use | Tester note and privacy policy state real data, location, deletion |
+
+- **Data at rest / in transit**: prod has dev's posture (Microsoft-managed encryption, shared key off, HTTPS and TLS 1.2). Tokens on the device as in sign-in.
+- **Authn/authz**: unchanged from sign-in and account-deletion, applied to the prod tenant and API.
+- **Step 0**: the security tooling PR's threat review should include this table and the release checks.
+
+## Cost
+
+**Approval status: PENDING.** Only the dev estimate and the $25 Play account are approved. The prod estimate below needs the owner's explicit approval before the prod slice is applied.
+
+| Item | SKU / tier | Usage assumptions (prod, closed test) | Est. monthly cost (prod) | Pricing source |
+|---|---|---|---|---|
+| `func-denz-prod-swc` on `asp-denz-prod-swc` | Flex Consumption FC1, on demand, 512 MB, no always-ready | about 20 testers × 2 devices × 20 sync runs/day ≈ 24,000 executions/month plus pages and smoke, each billed at the 1 s minimum ≈ 12,000 GB-s. The monthly free grant (shared with dev in the subscription) covers this. Without the grant: 12,000 × $0.000026 + 0.024 M × $0.40 ≈ $0.32 | $0.00 (≤ $0.35 without the grant) | https://azure.microsoft.com/pricing/details/functions/ |
+| `stdenzprodswc` | StorageV2 Standard_LRS, hot | < 100 MB of tables, one deployment package < 100 MB, ≈ 200,000 transactions/month | ≈ $0.02–0.05 | https://azure.microsoft.com/pricing/details/storage/tables/ |
+| `tfstate-prod` container in `stdenzsharedswc` | existing account | < 10 MB with versions | ≈ $0.01 | as above |
+| Prod external tenant `ciamdenzprodeu` | External ID core MAU | ≤ 50 monthly active users, email OTP only | $0.00 (free below 50,000 MAU) | https://learn.microsoft.com/entra/external-id/external-identities-pricing |
+| Identities, federated credentials, role assignments, resource group | n/a | n/a | $0.00 | free |
+| Google Play developer account | one-time | already paid | $0 monthly ($25 one-time, **APPROVED**) | Play Console |
+| Play closed testing, vitals, pre-launch reports | Play Console | included | $0.00 | Play Console |
+| GitHub environments and secrets (`prod`, optional `release`) | public repository | free | $0.00 | GitHub Actions billing docs |
+| **Total prod** | | | **< $0.10 expected, < $0.50 without the free grant, < $1 ceiling** | |
+
+Dev cost is unchanged.
+
+**Cheaper or alternative options considered**:
+- Testers on dev (no prod): $0, but mixes real tester data with dev experiments, and dev accepts the public debug key's signature. Rejected.
+- One storage account shared by dev and prod: saves cents, breaks isolation. Rejected.
+- ZRS or table backups for prod: more cost and resources with no present need. Users can export their data (`full-backup`). Rejected for now (Risks).
+- Cloud KMS for signing: paid resource and extra credential path. Rejected.
+
+## Risks / Trade-offs
+
+- [`workout-logging`'s D20 deviates from D2/D3 at apply time] → This change keeps whatever upload key and version Play already has (no rotation, no reset) and adapts D2/D3 to it through `/opsx-update`.
+- [Assumed bundle metadata paths for profiles and mapping are wrong for the pinned AGP] → The first `verifyReleaseBundle` run against a real bundle confirms them; paths are constants in one place.
+- [Owner-sideloaded upload-signed release builds cannot complete MSAL sign-in, because the generated config uses the app signing hash] → Accepted. Sign-in on release is checked with the Play-installed build (internal track); sideloaded release builds are for screens and startup. Both hashes are registered in prod so a later switch is a config change only.
+- [Prod has no backups and LRS storage] → Accepted for a closed test. Users can export a full backup. Revisit before production access.
+- [Testers' real data and the owner-only deletion identity step] → Account deletion's owner procedure applies to prod too (`AccountTool` with prod settings). The weekly check covers both environments.
+- [Store screenshots change with every UI change and fail verification] → Intended: the listing stays truthful. Re-recording is one CI workflow run.
+- [The owner's real data since `workout-logging` lives in dev] → It stays on the devices and reaches prod through the D4 update path; the dev cloud copy is not migrated. Each device must sign out (keep local data) and sign in to prod once; the second device then gets the "use my cloud data" prompt, which is safe when its data had fully synced through dev before the update (the D12 note asks to check "synced" before updating).
+- [A later change registers a synced type without a Data safety mapping] → The coverage test over `SyncRegistry` fails `quickCheck` and names it.
+- [Fewer than 12 testers stay opted in for 14 days] → Only blocks production access, which is out of scope. The count is tracked per release.
+- [Play policy details change (target API, declarations)] → The target API minimum is one constant; declarations are re-checked by the owner when submitting.
+- Trade-off: health notice and tip state are per device, so a user with two devices sees them twice. Accepted as the conservative choice.
+- Trade-off: a tip counts as shown as soon as it appears, even if the user leaves quickly. Accepted for "shown once"; "Show tips again" recovers it.
+
+## Migration Plan
+
+1. **Code with no keys or prod**: release bundle checks, prod build config placeholders, health notice, tips, store listing and declarations drafts, prod Terraform with mock tests. Signing and versioning from `workout-logging` stay as they are. All required checks green on unsigned bundles.
+2. **Owner approvals**: upload key handling (and optionally CI signing) and the prod cost estimate, recorded in this design before the matching slices merge.
+3. **Owner: confirm keys and Play**: confirm the upload key and Play App Signing set up in `workout-logging` (no new key), and confirm the two SHA-1 fingerprints in `infra/identity/env/dev.tfvars` match Play Console > App integrity.
+4. **Owner: prod bootstrap and identity**: apply the bootstrap root (prod RG, state container, CI identities, prod tenant, table role), set up the prod user flow and run the check script, apply `infra/identity` with `env/prod.tfvars`. The agent commits the outputs into `infra/env/prod.tfvars` and `android/app/auth/prod.properties`, and sets the `prod` GitHub environment and variables with `gh`.
+5. **Owner: privacy text**; the agent commits it. Then `deploy-prod`, approved by the owner, with the final-privacy smoke.
+6. **Owner: release**: bump the version, build and sign locally, tag, upload to internal, verify on devices, submit declarations and listing, promote to closed testing, invite testers.
+
+Rollback: revert the PR. Release builds go back to dev configuration with `workout-logging`'s signing and versioning unchanged, so Play-installed builds sign in to dev again (their fingerprints stay registered there). Prod resources can be destroyed by the owner after users are told; the prod tenant has `prevent_destroy`. Uploaded Play releases can be halted in Play Console.
+
+## Open Questions
+
+- **Owner approval PENDING**: the upload key (owner-local storage as in D2). It is the same approval `workout-logging` needs before its first upload, so it is expected to be recorded by then; this change confirms it.
+- **Owner decision PENDING**: CI signing with GitHub `release` environment secrets (D2, optional; not built without approval).
+- **Owner approval PENDING**: the prod cost estimate (Cost).
+- Final privacy policy text and developer name: owner-provided before the first prod deployment.
+- Privacy contact email: still not provided (blocks account-deletion's apply and therefore prod).
+- Assumed values the owner may change without spec changes: prod tenant name `ciamdenzprodeu`, closed-test countries (Denmark), target audience 18+, the first closed testing version (`0.2.0`), the health notice wording, the tip wordings, screenshot sizes and screens, the placeholder icon in the listing.
+- Whether Android vitals data needs to be declared in Data safety: assumed not; the owner re-checks Play's guidance when submitting.
