@@ -1,0 +1,10 @@
+# Version and security updates. The changes that add Gradle, NuGet or Terraform code add their ecosystem here.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

@@ -6,10 +6,12 @@ a decision is made or the backlog changes.
 
 ## Step 0 (before the first `/opsx-apply`)
 
-Expand the OpenSpec methodology with security reviews, as is already done for performance: a threat review in each
-design (assets, trust boundaries, untrusted inputs, data at rest and in transit, authn/authz), a dedicated security
-review step during apply, and CI security scanning (dependencies, secrets, static analysis; free tooling first, cost
-check for anything paid). This is a tooling PR (config.yaml rules, review step, CI), not an OpenSpec change.
+Done as a tooling PR (not an OpenSpec change): security methodology in `docs/foundation/security.md`, matching rules in
+`openspec/config.yaml` (threat review in design, negative scenarios in specs, a security review task and apply step), and
+free CI scanning in `.github/workflows/security.yml` (Trivy, dependency review, CodeQL for `actions`) plus Dependabot.
+Follow-ups for the first changes: add the CodeQL language and Dependabot ecosystem with the first Kotlin, C# and Terraform
+code (see `app-shell`, `azure-foundation`), and add a "Security review" task to each of the 21 planned `tasks.md` files
+via `/opsx-update` before that change is applied.
 
 ## Apply order
 
