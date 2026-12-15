@@ -12,7 +12,7 @@ free CI scanning in `.github/workflows/security.yml` (Trivy, dependency review, 
 Each of the 21 planned `tasks.md` files has a "Security review" task just before its final verification task. The
 `app-shell` and `azure-foundation` tasks also add the CodeQL languages, Dependabot ecosystems and lockfiles for Kotlin,
 C# and Terraform. Not yet done: audit each design's Security section against the threat-review checklist when that change
-is applied, and make the new scan checks required in branch protection (owner approval).
+is applied. `security-scan`, `dependency-review` and `codeql (actions)` are required checks on `main`.
 
 ## Apply order
 
