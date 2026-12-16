@@ -44,38 +44,27 @@ jobs:
         with:
           fail-on-severity: high
 
-  # Static analysis of `actions` (workflow injection and permissions) and `java-kotlin` (the Android app, built with
-  # Gradle so CodeQL can observe the compilation). The change that adds C# adds `csharp` here with its build step (see
-  # docs/foundation/security.md). Each language reports its own check, `codeql (<language>)`.
+  # Static analysis. Only `actions` (workflow injection and permissions) exists today. `java-kotlin` is not enabled yet:
+  # CodeQL's Kotlin extractor rejects the project's Kotlin 2.5 ("supports versions below 2.4.30"). Add it with a Gradle
+  # build step once CodeQL supports the pinned Kotlin. `csharp` is added by the change that adds C# code.
   codeql:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     permissions:
       contents: read
       security-events: write
     strategy:
       fail-fast: false
       matrix:
-        language: [actions, java-kotlin]
+        language: [actions]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - if: matrix.language == 'java-kotlin'
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: microsoft
-          java-version: "21"
-          cache: gradle
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: ${{ matrix.language }}
-          build-mode: ${{ matrix.language == 'java-kotlin' && 'manual' || 'none' }}
-      - if: matrix.language == 'java-kotlin'
-        working-directory: android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --no-build-cache --rerun-tasks --console=plain
+          build-mode: none
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: /language:${{ matrix.language }}
