@@ -12,4 +12,12 @@
     <string name="action_settings">Settings</string>
     <string name="action_navigate_up">Navigate up</string>
     <string name="placeholder_row">Placeholder row %1$d</string>
+    <string name="decimal_error_empty">Enter a value</string>
+    <string name="decimal_error_too_long">Value is too long</string>
+    <string name="decimal_error_malformed">Enter a valid number</string>
+    <string name="decimal_error_out_of_range">Enter a value from %1$s to %2$s</string>
+    <plurals name="decimal_error_too_precise">
+        <item quantity="one">Use at most %1$d decimal place</item>
+        <item quantity="other">Use at most %1$d decimal places</item>
+    </plurals>
 </resources>
