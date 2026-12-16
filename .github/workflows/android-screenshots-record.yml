@@ -1,0 +1,38 @@
+name: android-screenshots-record
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-screenshots-record-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: android
+
+jobs:
+  # Records Roborazzi goldens on Linux so they never depend on a developer's OS.
+  # Download the artifact and commit the images through a PR.
+  record-screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: microsoft
+          java-version: "21"
+          cache: gradle
+      - run: chmod +x gradlew
+      - run: ./gradlew :app:recordRoborazziDebug --console=plain
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: roborazzi-goldens
+          path: android/app/src/test/screenshots/
+          if-no-files-found: error
