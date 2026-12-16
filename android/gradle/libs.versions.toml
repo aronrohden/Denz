@@ -1,7 +1,7 @@
 [versions]
 agp = "9.5.3"
 kotlin = "2.5.0"
-composeBom = "2026.09.00"
+composeBom = "2026.12.00"
 activityCompose = "1.13.0"
 spotless = "8.12.0"
 ktlint = "1.8.0"
@@ -24,9 +24,9 @@ benchmark = "1.5.0"
 profileinstaller = "1.4.1"
 uiautomator = "2.4.1"
 # Security overrides for transitive test dependencies with advisories (see the constraints blocks in app and benchmark).
-protobufJavalite = "3.25.9"
+protobufJavalite = "4.37.0"
 jsoup = "1.24.1"
-wire = "6.4.7"
+wire = "7.2.2"
 
 [libraries]
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
