@@ -3,16 +3,26 @@ package dk.rohden.denz.screenshot
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
+import assertk.all
 import assertk.assertFailure
+import assertk.assertions.matchesPredicate
 import assertk.assertions.messageContains
+import assertk.assertions.single
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,36 +34,64 @@ class AccessibilityChecksTest {
     val rule = createComposeRule()
 
     @Test
-    fun aClickableIconWithoutALabelFailsTheAccessibilityCheck() {
+    fun aClickableIconWithoutALabelFailsTheAccessibilityCheckAndIsIdentified() {
         rule.setContent {
-            Box(Modifier.size(48.dp).background(Color.Black).clickable {})
+            Row {
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .background(Color.Black)
+                        .clickable {}
+                        .semantics { contentDescription = "Add" },
+                )
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .background(Color.Black)
+                        .testTag(FAULTY)
+                        .clickable {},
+                )
+            }
         }
 
-        assertFailure { rule.checkAccessibility() }.messageContains("SpeakableTextPresentCheck")
+        assertCheckFailsOnTheFaultyElement("SpeakableTextPresentCheck")
     }
 
     @Test
-    fun aTouchTargetSmallerThan48DpFailsTheAccessibilityCheck() {
+    fun aTouchTargetSmallerThan48DpFailsTheAccessibilityCheckAndIsIdentified() {
         rule.setContent {
-            Box(
-                Modifier
-                    .size(24.dp)
-                    .background(Color.Black)
-                    .clickable {}
-                    .semantics { contentDescription = "Tiny" },
-            )
+            Row {
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .background(Color.Black)
+                        .clickable {}
+                        .semantics { contentDescription = "Add" },
+                )
+                Box(
+                    Modifier
+                        .size(24.dp)
+                        .background(Color.Black)
+                        .testTag(FAULTY)
+                        .clickable {}
+                        .semantics { contentDescription = "Tiny" },
+                )
+            }
         }
 
-        assertFailure { rule.checkAccessibility() }.messageContains("TouchTargetSizeCheck")
+        assertCheckFailsOnTheFaultyElement("TouchTargetSizeCheck")
     }
 
     @Test
-    fun textWithLowContrastAgainstItsBackgroundFailsTheAccessibilityCheck() {
+    fun textWithLowContrastAgainstItsBackgroundFailsTheAccessibilityCheckAndIsIdentified() {
         rule.setContent {
-            Box(Modifier.background(Color(0xFFEEEEEE))) { Text("Hard to read", color = Color(0xFFE0E0E0)) }
+            Column(Modifier.background(Color(0xFFEEEEEE))) {
+                Text("Easy to read", color = Color.Black)
+                Text("Hard to read", Modifier.testTag(FAULTY), color = Color(0xFFE0E0E0))
+            }
         }
 
-        assertFailure { rule.checkAccessibility() }.messageContains("TextContrastCheck")
+        assertCheckFailsOnTheFaultyElement("TextContrastCheck")
     }
 
     @Test
@@ -71,5 +109,30 @@ class AccessibilityChecksTest {
         }
 
         rule.checkAccessibility()
+    }
+
+    private fun assertCheckFailsOnTheFaultyElement(checkName: String) {
+        val faultyCentre = rule.onNodeWithTag(FAULTY).centre()
+
+        assertFailure { rule.checkAccessibility() }.all {
+            messageContains(checkName)
+            transform { it.reportedElementBounds() }.single().matchesPredicate { faultyCentre in it }
+        }
+    }
+
+    private fun SemanticsNodeInteraction.centre(): Offset = fetchSemanticsNode().boundsInWindow.center
+
+    private fun Throwable.reportedElementBounds(): List<Rect> =
+        REPORTED_BOUNDS
+            .findAll(message.orEmpty())
+            .map { match ->
+                val (left, top, right, bottom) = match.destructured.toList().map(String::toFloat)
+                Rect(left, top, right, bottom)
+            }.toList()
+
+    private companion object {
+        val REPORTED_BOUNDS = Regex("""View with bounds: \[(\d+),(\d+)]\[(\d+),(\d+)]""")
+
+        const val FAULTY = "faulty"
     }
 }
