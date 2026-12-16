@@ -61,10 +61,10 @@
 
 ## 8. A Maestro smoke journey, including an offline launch, runs on every PR with zero main-thread disk or network violations
 
-- [ ] 8.1 Install Maestro locally and record its install steps (CLI on PATH, Java 21) and the smoke command in `AGENTS.md`, replacing "not yet installed" for Maestro. Verify `maestro --version` works as documented
-- [ ] 8.2 Deliver the "No disk or network work on the main thread" requirement: debug-only StrictMode with the violation classification per design D21. Driven by unit tests for the classification and an instrumented test proving that a main-thread file read in app code is reported with the access named
-- [ ] 8.3 Add the Maestro smoke flow per design D22 (launch, Home, Plan, Profile, Settings by accessibility label, back twice, airplane-mode relaunch) and run it in the `android-device` job with a pinned Maestro version and uploaded recordings. Verify it passes on the PR and fails when a destination label is removed
-- [ ] 8.4 Run `maestro test android\maestro` against a local emulator with the debug build installed, plus `.\gradlew.bat quickCheck`, and confirm both pass
+- [x] 8.1 Install Maestro locally and record its install steps (CLI on PATH, Java 21) and the smoke command in `AGENTS.md`, replacing "not yet installed" for Maestro. Verify `maestro --version` works as documented
+- [x] 8.2 Deliver the "No disk or network work on the main thread" requirement: debug-only StrictMode with the violation classification per design D21. Driven by unit tests for the classification and an instrumented test proving that a main-thread file read in app code is reported with the access named
+- [x] 8.3 Add the Maestro smoke flow per design D22 (launch, Home, Plan, Profile, Settings by accessibility label, back twice, airplane-mode relaunch) and run it in the `android-device` job with a pinned Maestro version and uploaded recordings. Verify it passes on the PR and fails when a destination label is removed
+- [x] 8.4 Run `maestro test android\maestro` against a local emulator with the debug build installed, plus `.\gradlew.bat quickCheck`, and confirm both pass
 
 ## 9. Release builds ship a baseline profile, and startup and frame-timing benchmarks meet their targets with nightly regression alerts
 

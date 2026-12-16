@@ -101,7 +101,14 @@ roborazzi {
 detekt {
     config.setFrom(rootProject.file("config/detekt/detekt.yml"))
     buildUponDefaultConfig = true
-    source.setFrom("src/main/kotlin", "src/test/kotlin", "src/androidTest/kotlin")
+    source.setFrom(
+        "src/main/kotlin",
+        "src/debug/kotlin",
+        "src/release/kotlin",
+        "src/test/kotlin",
+        "src/testDebug/kotlin",
+        "src/androidTest/kotlin",
+    )
 }
 
 kover {

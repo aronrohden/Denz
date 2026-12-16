@@ -13,7 +13,7 @@ private const val DOMAIN_PACKAGE = "$ROOT_PACKAGE.domain"
 private const val ICON_REGISTRY_FILE = "DenzIcons"
 
 private val drawableReference = Regex("""\bR\.drawable\.""")
-private val rootPackageFiles = setOf("DenzApplication", "MainActivity")
+private val rootPackageFiles = setOf("DenzApplication", "MainActivity", "StrictModeSetup", "StrictModeClassification")
 private val allowedSubPackage =
     Regex("""^$ROOT_PACKAGE\.((navigation|designsystem)(\.\w+)*|domain(\.\w+)+|[a-z]+\.(ui|data)(\.\w+)*)$""")
 private val featurePackage =
