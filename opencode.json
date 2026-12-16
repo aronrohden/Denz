@@ -10,6 +10,7 @@
     "jdtls": { "disabled": true }
   },
   "mcp": {
+    "timeout": { "startup": 60000, "catalog": 60000, "execution": 60000 },
     "servers": {
       "azure": {
         "type": "local",
@@ -17,8 +18,7 @@
           "npx", "-y", "@azure/mcp@latest", "server", "start", "--read-only",
           "--namespace", "group", "--namespace", "storage", "--namespace", "functionapp",
           "--namespace", "role", "--namespace", "azureterraformbestpractices", "--namespace", "get_azure_bestpractices"
-        ],
-        "timeout": { "startup": 60000 }
+        ]
       },
       "mslearn": {
         "type": "remote",
@@ -33,21 +33,18 @@
       "terraform": {
         "type": "local",
         "command": ["docker", "run", "-i", "--rm", "hashicorp/terraform-mcp-server:1.5.0", "stdio", "--toolsets", "registry"],
-        "disabled": true,
-        "timeout": { "startup": 60000 }
+        "disabled": true
       },
       "maestro": {
         "type": "local",
         "command": ["maestro", "mcp"],
-        "disabled": true,
-        "timeout": { "startup": 60000 }
+        "disabled": true
       },
       "mobile": {
         "type": "local",
         "command": ["npx", "-y", "@mobilenext/mobile-mcp@latest"],
         "environment": { "MOBILEMCP_DISABLE_TELEMETRY": "1" },
-        "disabled": true,
-        "timeout": { "startup": 60000 }
+        "disabled": true
       }
     }
   }
