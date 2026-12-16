@@ -1,0 +1,70 @@
+package dk.rohden.denz.designsystem
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+
+private val HideThreshold = 16.dp
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DenzScaffold(
+    title: String,
+    modifier: Modifier = Modifier,
+    navigationIcon: @Composable () -> Unit = {},
+    actions: @Composable RowScope.() -> Unit = {},
+    pinnedActions: @Composable () -> Unit = {},
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    val serviceOn by rememberSpokenOrSwitchServiceOn()
+    val topBarBehavior =
+        TopAppBarDefaults.enterAlwaysScrollBehavior(
+            canScroll = { !serviceOn },
+            snapAnimationSpec = null,
+        )
+    val bottomBar = LocalBottomBarControl.current
+    val thresholdPx = with(LocalDensity.current) { HideThreshold.toPx() }
+    val scope = rememberCoroutineScope()
+    val coordinator =
+        remember(topBarBehavior, bottomBar, scope, thresholdPx) {
+            BarsScrollCoordinator(topBarBehavior.state, bottomBar, scope, thresholdPx) { serviceOn }
+        }
+    LaunchedEffect(Unit) { coordinator.showBarsAtOnce() }
+    LaunchedEffect(serviceOn) { if (serviceOn) coordinator.showBarsAtOnce() }
+    val showBarsIfHidden = remember(coordinator) { coordinator::showBarsIfHidden }
+    Scaffold(
+        modifier = modifier.nestedScroll(coordinator).nestedScroll(topBarBehavior.nestedScrollConnection),
+        topBar = {
+            TopAppBar(scrollBehavior = topBarBehavior, navigationIcon = navigationIcon, actions = actions, title = {
+                Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+            })
+        },
+        bottomBar = pinnedActions,
+        content = { padding ->
+            val contentPadding by rememberUpdatedState(padding)
+            Box(Modifier.fillMaxSize().observeContentTaps({ contentPadding }, showBarsIfHidden)) {
+                CompositionLocalProvider(LocalBarsScrollCoordinator provides coordinator) { content(padding) }
+            }
+        },
+    )
+}

@@ -19,14 +19,14 @@ Denz has no app yet. All 20 later feature changes need the same things: an insta
   - **Swappable icon set**: Material Symbols icons stored as app resources, so a professional icon pack can replace them later without touching screens.
 - Regional formatting and input parsing: numbers, decimals, dates, times (12/24 h) and first day of week follow the system region. Decimal input accepts the region's separator. A region-neutral form is available for later export. Behaviour is verified for da-DK and en-US.
 - All user-facing text lives in string resources (English only for now).
-- An accessibility baseline checked automatically: TalkBack labels, touch targets of at least 48 dp, layouts that hold at 200% font scale, status never shown by colour alone, and brand contrast ratios.
+- An accessibility baseline checked automatically: TalkBack labels, touch targets of at least 48 dp, layouts that hold from 85% to 200% font scale, status never shown by colour alone, and brand contrast ratios.
 - A performance baseline with measured targets for cold start and frame timing, plus startup optimisation profiles shipped in release builds.
 - A developer and CI harness: a single fast local check command, CI jobs that become required checks on `main`, an end-to-end smoke flow, and architecture-boundary rules that later features must follow. AGENTS.md records the newly installed toolchains (Android SDK/adb, Maestro) and the fast-loop commands. testing.md and branch protection list the required checks as they come into existence.
 
 ### Non-goals
 
 - Any real feature content on Home, Plan, Profile or Settings: no local user, settings sections, programs, exercises, workouts, sync, sign-in or charts. Each later change adds these.
-- Any data storage, network access, background work, notifications or Azure resources.
+- Any data storage, network access by the app, background work, notifications or Azure resources. The app does not declare the `INTERNET` permission; downloadable fonts are fetched by the Google Play services font provider, not by the app. The change that first calls a backend (`sync` or `sign-in`) adds the permission.
 - Plan's sub-tabs (Calendar | Programs | Exercises | Gyms), the Home Current/Progress toggle, the mini workout bar and workout focus mode. Their own changes define these.
 - A user-selectable theme. The theme setting (System | Light | Dark) comes in `local-user-settings`. This change always follows the system.
 - Languages other than English. Text is ready for translation, but nothing is translated.
@@ -50,9 +50,9 @@ Denz has no app yet. All 20 later feature changes need the same things: an insta
 - **CI / repo**: adds the Android CI workflow under `.github/workflows/`. Its jobs become required status checks in `main` branch protection. Updates `AGENTS.md` (toolchains, commands) and `docs/foundation/testing.md` (which checks are required now).
 - **Dependencies**: only the project's binding stack and first-party Jetpack/AndroidX libraries, plus the test and quality tools named in testing.md. Any other dependency is flagged for owner approval in design.md.
 - **Dependencies on other changes**: none. This is the first change. Every later change depends on it and reuses its conventions.
-- **Offline behaviour**: the app works fully offline. Fonts fall back to bundled copies on a first launch without network. Nothing in this change needs network.
+- **Offline behaviour**: the app works fully offline. Font downloads by the font provider are optional; bundled copies render immediately when the provider or network is unavailable. Nothing in this change needs network.
 - **Sync**: no impact. No data is stored or synced.
 - **Performance**: sets the baseline every later change must hold. Cold start, frame timing and startup profiles are measured, and no main-thread I/O is enforced by architecture rules and debug checks.
-- **Security**: small surface. No accounts, secrets, network or stored user data. The app requests no runtime permissions, and CI uses no secrets.
+- **Security**: small surface. No accounts, secrets, network access by the app or stored user data. The app declares no `INTERNET` permission and requests no runtime permissions, and CI uses no repository secrets.
 - **Cost**: no Azure or paid-service cost. CI runs on GitHub-hosted runners.
 - **Owner hands-on checkpoint**: after this change is applied, the owner installs the app on the S26 Ultra and the Tab S9 and judges navigation feel, transitions, predictive back, the tablet rail, and system bar handling with 3-button and gesture navigation before `local-user-settings` starts.

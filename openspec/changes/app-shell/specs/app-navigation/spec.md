@@ -203,7 +203,7 @@ The app SHALL draw edge-to-edge, with backgrounds extending behind the system ba
 - **AND** in the dark theme they are light
 
 ### Requirement: Bars hide on scroll and come back right away
-On a screen with scrollable content, the top app bar and the bottom navigation bar SHALL hide as the user scrolls content down and SHALL start reappearing on the first reverse scroll. They SHALL be fully shown at the top of the content and whenever a screen is opened or returned to. Pinned actions and the navigation rail SHALL never hide.
+On a screen with scrollable content, the top app bar and the bottom navigation bar SHALL hide as the user scrolls content down and SHALL start reappearing on the first reverse scroll. While hidden, they SHALL also start reappearing when the user taps the content area, and the tap SHALL still reach whatever was tapped. They SHALL be fully shown at the top of the content and whenever a screen is opened or returned to. Pinned actions and the navigation rail SHALL never hide.
 
 #### Scenario: Scroll down hides bars
 - **GIVEN** Plan's placeholder content is longer than the screen on a phone
@@ -215,6 +215,18 @@ On a screen with scrollable content, the top app bar and the bottom navigation b
 - **GIVEN** the bars are hidden after scrolling down
 - **WHEN** the user scrolls up by any amount
 - **THEN** the bars start reappearing in the same gesture
+
+#### Scenario: Screen tap shows hidden bars
+- **GIVEN** the bars are hidden on Plan
+- **WHEN** the user taps the content area
+- **THEN** the top app bar and bottom navigation bar start reappearing immediately
+- **AND** they end fully shown
+
+#### Scenario: Tapping a control while bars are hidden
+- **GIVEN** the bars are hidden on Home
+- **WHEN** the user taps a status pill
+- **THEN** the pill's detail opens
+- **AND** the top app bar and bottom navigation bar start reappearing
 
 #### Scenario: Content that does not scroll
 - **GIVEN** a screen whose content fits on the screen
@@ -230,6 +242,11 @@ On a screen with scrollable content, the top app bar and the bottom navigation b
 - **GIVEN** TalkBack or Switch Access is on (assumed)
 - **WHEN** the user scrolls the content
 - **THEN** the top app bar and the bottom navigation bar stay visible
+
+#### Scenario: Accessibility service turned on while bars are hidden
+- **GIVEN** the bars are hidden after scrolling down on Plan
+- **WHEN** TalkBack or Switch Access is turned on
+- **THEN** the top app bar and the bottom navigation bar are fully shown
 
 #### Scenario: Navigation shows hidden bars again
 - **GIVEN** the bars are hidden after scrolling down on Plan

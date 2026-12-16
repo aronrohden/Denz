@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Denz</string>
+    <string name="home_title">Home</string>
+    <string name="home_placeholder">Placeholder: Home arrives with the home-current change</string>
+    <string name="plan_title">Plan</string>
+    <string name="plan_placeholder">Placeholder: Plan arrives with the plan changes</string>
+    <string name="profile_title">Profile</string>
+    <string name="profile_placeholder">Placeholder: Profile arrives with the local-user-settings change</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_placeholder">Placeholder: Settings arrives with the local-user-settings change</string>
+    <string name="action_settings">Settings</string>
+    <string name="action_navigate_up">Navigate up</string>
+    <string name="placeholder_row">Placeholder row %1$d</string>
+</resources>

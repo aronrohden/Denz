@@ -251,6 +251,26 @@ Numeric input SHALL accept the region's decimal separator. When the region uses 
 - **WHEN** the user enters "10.000"
 - **THEN** the value 10 is accepted and shown back as "10" (assumed: a dot is never read as a grouping separator)
 
+### Requirement: Decimal input rejects oversized text
+Numeric input longer than 32 characters, counted before surrounding spaces are trimmed, SHALL be rejected with an inline error stating that the value is too long, and no value SHALL be committed.
+
+#### Scenario: Input exceeds the length limit
+- **GIVEN** a numeric input field
+- **WHEN** the user enters a 33-character value
+- **THEN** the input is rejected with an inline error stating that the value is too long
+- **AND** no value is committed
+
+#### Scenario: Input at the length limit
+- **GIVEN** a field that allows at most 30 fraction digits
+- **WHEN** the user enters a valid 32-character value
+- **THEN** the value is accepted
+
+#### Scenario: Spaces count toward the length limit
+- **GIVEN** a numeric input field
+- **WHEN** the user enters "80" surrounded by spaces to a total of 33 characters
+- **THEN** the input is rejected as too long
+- **AND** no value is committed
+
 ### Requirement: Dates, times and first day of week follow the region
 Dates SHALL be shown in the system region's format. Times SHALL use 12-hour or 24-hour format following the device's 24-hour setting. The first day of the week SHALL follow the region, or the user's Android regional preference for the first day of week when one is set. Date logic SHALL use the device's current time zone.
 
@@ -341,7 +361,12 @@ Every screen SHALL meet this baseline in light and dark, on phone and tablet:
 - **WHEN** the automated accessibility checks run
 - **THEN** they fail and identify the element
 
-### Requirement: Layouts hold at 200 percent font scale
+#### Scenario: Focus follows visual order
+- **GIVEN** TalkBack is on
+- **WHEN** the user moves accessibility focus through an interactive screen
+- **THEN** controls receive focus in their visual reading order
+
+### Requirement: Layouts hold from 85 to 200 percent font scale
 At every system font scale from 85% up to 200%, every screen and shared component SHALL stay usable on phone and tablet. Text does not overlap or clip, all actions stay reachable, and text that must be shortened offers its full value through a tooltip or TalkBack.
 
 #### Scenario: Largest font on a phone
@@ -354,6 +379,11 @@ At every system font scale from 85% up to 200%, every screen and shared componen
 - **GIVEN** the system font scale is 200% on a phone in landscape
 - **WHEN** a screen with a pinned action is shown
 - **THEN** the content area stays scrollable and the pinned action stays visible
+
+#### Scenario: Smallest font scale remains usable
+- **GIVEN** the system font scale is 85% on a phone or tablet
+- **WHEN** each top-level destination, Settings and the shared components are shown
+- **THEN** text does not overlap and every action remains reachable
 
 ### Requirement: Startup time target
 Cold start to the first Home frame SHALL take at most 500 ms at the median on the reference device (Galaxy S26 Ultra), and at most 800 ms at the median on the CI benchmark device profile (assumed targets), measured on a release-optimised build with startup profiles applied. A regression of more than 10% against the stored baseline SHALL raise an alert.

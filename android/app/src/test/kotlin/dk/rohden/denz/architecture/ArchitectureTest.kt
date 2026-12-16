@@ -1,0 +1,36 @@
+package dk.rohden.denz.architecture
+
+import assertk.assertThat
+import assertk.assertions.contains
+import assertk.assertions.isEmpty
+import com.lemonappdev.konsist.api.Konsist
+import org.junit.Test
+
+class ArchitectureTest {
+    private val production = Konsist.scopeFromProduction()
+
+    @Test
+    fun productionScopeIncludesTheAppSources() {
+        assertThat(production.files.map { it.name }).contains("HomeScreen")
+    }
+
+    @Test
+    fun productionCodeFollowsEveryArchitectureRule() {
+        val rules =
+            listOf(
+                ::packageLayoutViolations,
+                ::domainPurityViolations,
+                ::layerDirectionViolations,
+                ::viewModelViolations,
+                ::uiStateViolations,
+                ::blockingIoInUiViolations,
+                ::dynamicColourViolations,
+                ::colourLiteralViolations,
+                ::materialIconsViolations,
+                ::experimentalOptInViolations,
+                ::hardCodedTextViolations,
+            )
+
+        assertThat(rules.flatMap { it(production) }).isEmpty()
+    }
+}
