@@ -53,6 +53,13 @@ class DecimalParsingTest {
     }
 
     @Test
+    fun nonAsciiDigitsAreMalformed() {
+        listOf("٣", "٦٢,٥", "１２", "6２").forEach { input ->
+            assertThat(parse(input, danish)).isEqualTo(rejected(DecimalRejection.Malformed))
+        }
+    }
+
+    @Test
     fun emptyInputIsRejectedAsEmpty() {
         assertThat(parse("", danish)).isEqualTo(rejected(DecimalRejection.Empty))
     }

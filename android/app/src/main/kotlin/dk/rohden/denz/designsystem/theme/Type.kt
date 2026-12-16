@@ -11,11 +11,15 @@ import dk.rohden.denz.R
 import androidx.compose.ui.text.font.Font as BundledFont
 import androidx.compose.ui.text.googlefonts.Font as DownloadableFont
 
+internal const val FONT_PROVIDER_AUTHORITY = "com.google.android.gms.fonts"
+internal const val FONT_PROVIDER_PACKAGE = "com.google.android.gms"
+internal val fontProviderCertificates = R.array.denz_font_certs
+
 private val GoogleFontProvider =
     GoogleFont.Provider(
-        providerAuthority = "com.google.android.gms.fonts",
-        providerPackage = "com.google.android.gms",
-        certificates = R.array.denz_font_certs,
+        providerAuthority = FONT_PROVIDER_AUTHORITY,
+        providerPackage = FONT_PROVIDER_PACKAGE,
+        certificates = fontProviderCertificates,
     )
 
 // Each weight lists the downloadable font first and the bundled copy second, so text renders in the bundled

@@ -10,6 +10,15 @@ plugins {
     alias(libs.plugins.spotless)
 }
 
+// Trivy reads these lockfiles for real dependency versions. Only the compile and runtime classpaths are locked: locking
+// every configuration would also lock AGP's internal ones, which have no lock state.
+subprojects {
+    dependencyLocking.lockMode.set(LockMode.STRICT)
+    configurations.matching { it.name.matches(Regex("""\w+(Compile|Runtime)Classpath""")) }.configureEach {
+        resolutionStrategy.activateDependencyLocking()
+    }
+}
+
 spotless {
     kotlin {
         target("**/*.kt")

@@ -1,40 +1,6 @@
 import com.android.build.api.artifact.SingleArtifact
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
-import org.w3c.dom.Element
 import java.util.Properties
-import javax.xml.parsers.DocumentBuilderFactory
-
-abstract class CheckReleaseManifestTask : DefaultTask() {
-    @get:InputFile
-    abstract val mergedManifest: RegularFileProperty
-
-    @TaskAction
-    fun check() {
-        val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(mergedManifest.get().asFile)
-        val manifest = document.documentElement
-        val violations = mutableListOf<String>()
-
-        if (manifest.children("uses-permission").any { it.androidName() == "android.permission.INTERNET" }) {
-            violations += "declares the INTERNET permission"
-        }
-
-        val application = manifest.children("application").single()
-        if (application.getAttribute("android:allowBackup") == "true") violations += "enables allowBackup"
-
-        val allowedExported = setOf("dk.rohden.denz.MainActivity", "androidx.profileinstaller.ProfileInstallReceiver")
-        listOf("activity", "service", "receiver", "provider")
-            .flatMap { application.children(it) }
-            .filter { it.getAttribute("android:exported") == "true" && it.androidName() !in allowedExported }
-            .forEach { violations += "exports ${it.androidName()}" }
-
-        check(violations.isEmpty()) { "Merged release manifest ${violations.joinToString("; ")}" }
-    }
-
-    private fun Element.children(tag: String): List<Element> =
-        getElementsByTagName(tag).let { nodes -> (0 until nodes.length).map { nodes.item(it) as Element } }
-
-    private fun Element.androidName(): String = getAttribute("android:name")
-}
 
 abstract class CheckComposeStabilityTask : DefaultTask() {
     @get:InputDirectory
@@ -270,19 +236,36 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.assertk)
-}
 
-androidComponents {
-    onVariants(selector().withBuildType("release")) { variant ->
-        tasks.register<CheckReleaseManifestTask>("verifyReleaseManifest") {
-            group = "verification"
-            description =
-                "Fails when the merged release manifest declares INTERNET, enables backup or exports extra components."
-            mergedManifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
-        }
+    constraints {
+        // accessibility-test-framework (via roborazzi-accessibility-check) pulls protobuf-javalite 3.19.1 (GHSA-4gg5-vx3j-xwc7,
+        // GHSA-735f-pc8j-v9w8, GHSA-h4h5-3hr4-j3g2) and jsoup 1.15.1 (GHSA-65r4-943x-97jj, GHSA-gp7f-rwcx-9369, GHSA-pmhh-3w7g-xqp8).
+        testImplementation(libs.protobuf.javalite)
+        testImplementation(libs.jsoup)
     }
 }
 
+val releaseMergedManifest: RegularFileProperty = objects.fileProperty()
+
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        releaseMergedManifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
+    }
+}
+
+// The merged release manifest is checked by MergedReleaseManifestTest, which shares its rules with ReleaseManifestPolicyTest.
+tasks.withType<Test>().configureEach {
+    val manifest = releaseMergedManifest
+    inputs.file(manifest).withPropertyName("releaseMergedManifest")
+    jvmArgumentProviders += CommandLineArgumentProvider { listOf("-Ddenz.releaseManifest=${manifest.get().asFile}") }
+}
+
+tasks.register("verifyReleaseManifest") {
+    group = "verification"
+    description =
+        "Fails when the merged release manifest declares INTERNET or other unexpected permissions, enables backup or cleartext, or exports extra components."
+    dependsOn("testDebugUnitTest")
+}
 tasks.register<CheckComposeStabilityTask>("composeStabilityCheck") {
     group = "verification"
     description =

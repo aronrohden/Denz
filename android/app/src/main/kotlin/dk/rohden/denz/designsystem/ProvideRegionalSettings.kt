@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 
+// Design D14 requires the regional settings to reach every formatter through a composition local.
 @Suppress("CompositionLocalAllowlist")
 val LocalRegionalSettings =
     staticCompositionLocalOf<RegionalSettings> { error("RegionalSettings are provided by ProvideRegionalSettings") }

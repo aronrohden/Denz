@@ -31,6 +31,11 @@ class NeutralFormTest {
     }
 
     @Test
+    fun nonAsciiDigitsAreNotNeutralDecimals() {
+        listOf("٣", "٦٢.٥", "１２", "6.２").forEach { text -> assertThat(parseNeutralDecimal(text)).isNull() }
+    }
+
+    @Test
     fun anInstantIsWrittenAsIso8601InUtc() {
         assertThat(formatNeutral(Instant.parse("2026-12-15T17:30:00Z"))).isEqualTo("2026-12-15T17:30:00Z")
     }

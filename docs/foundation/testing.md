@@ -56,4 +56,4 @@ Branch protection lists only the checks that exist. Current list (workflow `.git
 - `android-assemble`
 - `android-device`
 
-The security checks are listed in `security.md`. Add a check here in the same PR that adds it to branch protection.
+The security checks are listed in `security.md`; branch protection also lists `security-scan`, `dependency-review` and `codeql (actions)`. The `codeql (java-kotlin)` check is reported by the same workflow but is not required until the owner adds it. Add a check here in the same PR that adds it to branch protection.
