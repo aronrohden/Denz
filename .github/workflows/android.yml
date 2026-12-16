@@ -65,3 +65,53 @@ jobs:
           name: android-assemble-reports
           path: android/**/build/reports/
           if-no-files-found: ignore
+
+  # Instrumented tests on an emulator: all of them with gesture navigation, then the insets tests again with 3-button
+  # navigation. Navigation mode and cutout are test assumptions, so a test skipped in both passes fails the job.
+  android-device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: microsoft
+          java-version: "21"
+          cache: gradle
+      - run: chmod +x gradlew
+      - run: node --test ci/assert-every-test-ran.test.mjs
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: "37.0"
+          target: google_apis
+          arch: x86_64
+          profile: pixel_9_pro_xl
+          working-directory: android
+          script: |
+            adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural
+            timeout 60 sh -c 'until [ "$(adb shell settings get secure navigation_mode)" = "2" ]; do sleep 1; done'
+            ./gradlew connectedCheck --console=plain
+            mkdir -p build/device-test-results
+            cp -r app/build/outputs/androidTest-results/connected/debug build/device-test-results/gesture
+            adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton
+            timeout 60 sh -c 'until [ "$(adb shell settings get secure navigation_mode)" = "0" ]; do sleep 1; done'
+            ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dk.rohden.denz.ContentRespectsSystemBarsTest,dk.rohden.denz.designsystem.PinnedActionsRespectSystemBarsTest --console=plain
+            cp -r app/build/outputs/androidTest-results/connected/debug build/device-test-results/three-button
+            node ci/assert-every-test-ran.mjs build/device-test-results/gesture build/device-test-results/three-button
+      - name: Upload failure reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-device-reports
+          path: |
+            android/**/build/reports/
+            android/**/build/outputs/androidTest-results/
+            android/build/device-test-results/
+          if-no-files-found: ignore

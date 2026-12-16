@@ -50,9 +50,10 @@ Status: enabled from the start (2026-12-14). Required status checks are added by
 
 ## Required checks now
 
-Branch protection lists only the checks that exist. Current list (workflow `.github/workflows/android.yml`; `android-quick` runs `quickCheck` and `android-assemble` builds debug and release):
+Branch protection lists only the checks that exist. Current list (workflow `.github/workflows/android.yml`; `android-quick` runs `quickCheck`, `android-assemble` builds debug and release, and `android-device` runs the instrumented tests on an emulator with gesture and 3-button navigation):
 
 - `android-quick`
 - `android-assemble`
+- `android-device`
 
 The security checks are listed in `security.md`. Add a check here in the same PR that adds it to branch protection.
