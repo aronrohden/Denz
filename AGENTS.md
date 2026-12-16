@@ -34,11 +34,12 @@ Route by actual scope, not by the label in the request.
 - **Generated assets:** never hand-edit `.agents/skills/` or OpenSpec Plus files; refresh them with `android skills update` or the OpenSpec Plus updater.
 - **Never commit** anything `.gitignore` excludes (build outputs, Terraform state, keystores, `local.properties`, `.env`). The only exception is an approved debug keystore.
 
-## Environment (Windows, PowerShell 5.1)
+## Environment (Windows, PowerShell 7 / pwsh)
 - JDK 21 (Microsoft OpenJDK), Node, gh, az (signed in to tenant rohdenfamily), terraform, Docker, .NET 10 SDK installed.
 - Android SDK at `%LOCALAPPDATA%\Android\Sdk` (`ANDROID_HOME` set): platform-tools, build-tools 37.0.0, `platforms;android-37.0`, emulator, image `android-37.0;google_apis;x86_64`. AVD `denz_phone_api37` (Pixel 9 Pro XL profile, WHPX).
 - Android CLI (`android`, in `cmdline-tools\latest\bin`) replaces `sdkmanager`/`avdmanager`. Usage metrics are off via `--no-metrics` in `%USERPROFILE%\.androidrc`; keep it there.
-- Not yet installed: Maestro, Python (needed only for `android-profiler` trace analysis). The task that first needs them adds them here.
+- Not yet installed: Maestro, Python (needed only for `android-profiler` trace analysis; `python` on `Path` is only the Microsoft Store stub). The task that first needs them adds them here.
+- opencode V2 (`@opencode/cli`) only; the V1 `opencode-ai` package is uninstalled. Don't run V1 and V2 side by side: they share one database and hit `database is locked`. Provider settings use the V2 `providers.<id>.settings` shape. The repo uses SHA-256 git objects, which opencode's snapshot store can't read, so `snapshots` is off in `opencode.json`.
 
 ## Commands
 Each change that adds a toolchain adds its commands here (fast local loop first).
