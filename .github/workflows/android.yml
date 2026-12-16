@@ -96,12 +96,12 @@ jobs:
           working-directory: android
           script: |
             adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural
-            timeout 60 sh -c 'until [ "$(adb shell settings get secure navigation_mode)" = "2" ]; do sleep 1; done'
+            timeout 60 sh -c 'until [ "$(adb shell settings get secure navigation_mode)" = "2" ]; do sleep 1; done' || { echo "navigation_mode did not switch to 2 (gesture)"; exit 1; }
             ./gradlew connectedCheck --console=plain
             mkdir -p build/device-test-results
             cp -r app/build/outputs/androidTest-results/connected/debug build/device-test-results/gesture
             adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton
-            timeout 60 sh -c 'until [ "$(adb shell settings get secure navigation_mode)" = "0" ]; do sleep 1; done'
+            timeout 60 sh -c 'until [ "$(adb shell settings get secure navigation_mode)" = "0" ]; do sleep 1; done' || { echo "navigation_mode did not switch to 0 (3-button)"; exit 1; }
             ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dk.rohden.denz.ContentRespectsSystemBarsTest,dk.rohden.denz.designsystem.PinnedActionsRespectSystemBarsTest --console=plain
             cp -r app/build/outputs/androidTest-results/connected/debug build/device-test-results/three-button
             node ci/assert-every-test-ran.mjs build/device-test-results/gesture build/device-test-results/three-button

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { afterEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { testsThatNeverRan } from './assert-every-test-ran.mjs';
 
@@ -40,8 +40,19 @@ test('fails when the reports hold no test results, so a wrong results path canno
   assert.throws(() => testsThatNeverRan([report()]), /No test results found/);
 });
 
+test('fails naming the attribute when a test result has no classname', () => {
+  assert.throws(() => testsThatNeverRan([report('<testcase name="gesture" />')]), /missing the classname attribute/);
+});
+
+const resultsDirectories = [];
+
+afterEach(() => {
+  resultsDirectories.splice(0).forEach((directory) => rmSync(directory, { recursive: true, force: true }));
+});
+
 function resultsDirectory(xml) {
   const directory = mkdtempSync(join(tmpdir(), 'device-test-results-'));
+  resultsDirectories.push(directory);
   writeFileSync(join(directory, 'TEST-test(AVD) - 17.xml'), xml);
   mkdirSync(join(directory, 'test(AVD) - 17'));
   writeFileSync(join(directory, 'test-result-exit-code.txt'), '0');

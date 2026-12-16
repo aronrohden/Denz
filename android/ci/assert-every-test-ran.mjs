@@ -24,7 +24,9 @@ function reportsIn(directory) {
 }
 
 function attribute(attributes, name) {
-  return attributes.match(new RegExp(`(?:^|\\s)${name}="([^"]*)"`))[1];
+  const value = attributes.match(new RegExp(`(?:^|\\s)${name}="([^"]*)"`))?.[1];
+  if (value === undefined) throw new Error(`A test result is missing the ${name} attribute: <testcase${attributes}>`);
+  return value;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
