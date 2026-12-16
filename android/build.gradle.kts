@@ -1,5 +1,7 @@
 plugins {
     alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.android.test) apply false
+    alias(libs.plugins.baselineprofile) apply false
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.detekt) apply false
@@ -30,6 +32,7 @@ tasks.register("quickCheck") {
         ":app:lintDebug",
         ":app:verifyRoborazziDebug",
         ":app:koverVerifyDebug",
+        ":app:composeStabilityCheck",
         ":app:verifyReleaseManifest",
     )
 }

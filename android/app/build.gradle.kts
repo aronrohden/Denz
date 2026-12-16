@@ -1,5 +1,7 @@
 import com.android.build.api.artifact.SingleArtifact
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import org.w3c.dom.Element
+import java.util.Properties
 import javax.xml.parsers.DocumentBuilderFactory
 
 abstract class CheckReleaseManifestTask : DefaultTask() {
@@ -34,6 +36,83 @@ abstract class CheckReleaseManifestTask : DefaultTask() {
     private fun Element.androidName(): String = getAttribute("android:name")
 }
 
+abstract class CheckComposeStabilityTask : DefaultTask() {
+    @get:InputDirectory
+    abstract val reports: DirectoryProperty
+
+    @get:InputFile
+    abstract val baseline: RegularFileProperty
+
+    @TaskAction
+    fun check() {
+        val classes = reportFile("-classes.txt").readLines()
+        val composables = reportFile("-composables.txt").readLines()
+        val violations = mutableListOf<String>()
+
+        classes
+            .mapNotNull { classStability.matchEntire(it)?.destructured }
+            .filter { (stability, name) -> name.endsWith("UiState") && stability != "stable" }
+            .forEach { (stability, name) -> violations += "$name is not stable (reported as $stability)" }
+
+        var designSystemComposable: String? = null
+        for (line in composables) {
+            composableHeader.find(line)?.let { header ->
+                designSystemComposable = header.groupValues[1].takeIf { it.startsWith("dk.rohden.denz.designsystem.") }
+            }
+            val composable = designSystemComposable ?: continue
+            parameter.matchEntire(line)?.destructured?.let { (stability, name) ->
+                if (stability == "unstable") violations += "$composable has the unstable parameter $name"
+            }
+        }
+
+        val nonSkippable = nonSkippableNamedComposables()
+        val allowed = baselineNonSkippableComposables()
+        if (nonSkippable > allowed) {
+            violations += "$nonSkippable non-skippable composables, the baseline allows $allowed"
+        }
+
+        check(violations.isEmpty()) { "Compose stability regressed:\n" + violations.joinToString("\n") { "  $it" } }
+    }
+
+    private fun baselineNonSkippableComposables(): Int {
+        val properties =
+            Properties().apply {
+                baseline
+                    .get()
+                    .asFile
+                    .reader()
+                    .use(::load)
+            }
+        val value = properties.getProperty("nonSkippableComposables")
+        return checkNotNull(value) { "${baseline.get().asFile} must define nonSkippableComposables" }.toInt()
+    }
+
+    private fun nonSkippableNamedComposables(): Int =
+        reportFile("-composables.csv").readLines().drop(1).map { it.split(",") }.count { columns ->
+            columns[COMPOSABLE] == "1" &&
+                columns[RESTARTABLE] == "1" &&
+                columns[SKIPPABLE] == "0" &&
+                columns[LAMBDA] == "0"
+        }
+
+    private fun reportFile(suffix: String): File =
+        reports
+            .get()
+            .asFile
+            .listFiles { file -> file.name.endsWith(suffix) }
+            .orEmpty()
+            .single()
+
+    private companion object {
+        val classStability = Regex("""(stable|unstable|runtime) class (\S+) \{""")
+        val composableHeader = Regex("""fun ([\w.]+)\($""")
+        val parameter = Regex("""  (stable|unstable|unused)? ?(\w+): .*""")
+        const val COMPOSABLE = 2
+        const val SKIPPABLE = 3
+        const val RESTARTABLE = 4
+        const val LAMBDA = 7
+    }
+}
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -41,6 +120,7 @@ plugins {
     alias(libs.plugins.detekt)
     alias(libs.plugins.kover)
     alias(libs.plugins.roborazzi)
+    alias(libs.plugins.baselineprofile)
 }
 
 kotlin {
@@ -94,8 +174,30 @@ android {
     }
 }
 
+val composeReportsDirectory = layout.buildDirectory.dir("compose_compiler/debug")
+
+tasks.withType<KotlinCompile>().matching { it.name == "compileDebugKotlin" }.configureEach {
+    outputs.dir(composeReportsDirectory)
+    compilerOptions.freeCompilerArgs.addAll(
+        composeReportsDirectory.map {
+            listOf("-P", "plugin:androidx.compose.compiler.plugins.kotlin:reportsDestination=${it.asFile.absolutePath}")
+        },
+    )
+}
+
 roborazzi {
     outputDir.set(layout.projectDirectory.dir("src/test/screenshots"))
+}
+
+baselineProfile {
+    saveInSrc = true
+    mergeIntoMain = true
+    automaticGenerationDuringBuild = false
+    dexLayoutOptimization = true
+}
+
+tasks.withType<Test>().configureEach {
+    inputs.dir("src/main/generated/baselineProfiles").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 detekt {
@@ -139,8 +241,11 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.profileinstaller)
 
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+
+    baselineProfile(project(":benchmark"))
 
     detektPlugins(libs.compose.rules.detekt)
 
@@ -176,4 +281,13 @@ androidComponents {
             mergedManifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
         }
     }
+}
+
+tasks.register<CheckComposeStabilityTask>("composeStabilityCheck") {
+    group = "verification"
+    description =
+        "Fails when a *UiState or a designsystem parameter becomes unstable, or when more composables stop being skippable."
+    dependsOn("compileDebugKotlin")
+    reports.set(composeReportsDirectory)
+    baseline.set(layout.projectDirectory.file("config/compose-stability-baseline.properties"))
 }

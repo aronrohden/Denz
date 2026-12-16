@@ -68,11 +68,11 @@
 
 ## 9. Release builds ship a baseline profile, and startup and frame-timing benchmarks meet their targets with nightly regression alerts
 
-- [ ] 9.1 Add the `:benchmark` module and baseline-profile setup per design D23: a generator journey with startup profile, startup benchmark and frame-timing benchmark, `:app` consuming the committed profile, and `profileinstaller`. Verify the generated profile is committed and the release build contains it
-- [ ] 9.2 Add the baseline-profile coverage check and `composeStabilityCheck` to `quickCheck` per design D19. Verify each fails when a top-level screen is missing from the profile or when a `*UiState` becomes unstable
-- [ ] 9.3 Deliver the "Startup time target" and "Smooth frames during navigation and scrolling" requirements: committed `android/benchmark/baseline.json` from the first emulator run, and the nightly `android-nightly.yml` workflow regenerating the profile, benchmarking, comparing medians with the CI-profile targets and the baseline, and opening or updating a regression issue when a target is missed or a result is more than 10% worse. Verify a manual run succeeds and a simulated regression opens an issue
-- [ ] 9.4 Document the benchmark and profile commands in `AGENTS.md` and run the startup and frame-timing benchmarks on a locally available device or emulator. Verify the results are within the targets for that device class and record them in the PR description
-- [ ] 9.5 Run `.\gradlew.bat quickCheck` and `.\gradlew.bat connectedCheck` and confirm both pass
+- [x] 9.1 Add the `:benchmark` module and baseline-profile setup per design D23: a generator journey with startup profile, startup benchmark and frame-timing benchmark, `:app` consuming the committed profile, and `profileinstaller`. Verify the generated profile is committed and the release build contains it
+- [x] 9.2 Add the baseline-profile coverage check and `composeStabilityCheck` to `quickCheck` per design D19. Verify each fails when a top-level screen is missing from the profile or when a `*UiState` becomes unstable
+- [x] 9.3 Deliver the "Startup time target" and "Smooth frames during navigation and scrolling" requirements: committed `android/benchmark/baseline.json` from the first emulator run, and the nightly `android-nightly.yml` workflow regenerating the profile, benchmarking, comparing medians with the CI-profile targets and the baseline, and opening or updating a regression issue when a target is missed or a result is more than 10% worse. Verify a manual run succeeds and a simulated regression opens an issue
+- [x] 9.4 Document the benchmark and profile commands in `AGENTS.md` and run the startup and frame-timing benchmarks on a locally available device or emulator. Verify the results are within the targets for that device class and record them in the PR description
+- [x] 9.5 Run `.\gradlew.bat quickCheck` and `.\gradlew.bat connectedCheck` and confirm both pass
 
 ## 10. The complete app shell passes every required check end to end and is ready for the owner checkpoint
 

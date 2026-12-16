@@ -17,3 +17,4 @@ dependencyResolutionManagement {
 rootProject.name = "denz"
 
 include(":app")
+include(":benchmark")

@@ -1,0 +1,105 @@
+name: android-nightly
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-nightly
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: android
+
+jobs:
+  # Regenerates the baseline profile, runs the startup and frame-timing macrobenchmarks on an emulator and compares the
+  # medians with the CI-profile targets and the committed benchmark/baseline.json. Alerting only: it never gates a PR.
+  android-benchmarks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: microsoft
+          java-version: "21"
+          cache: gradle
+      - run: chmod +x gradlew
+      - run: node --test ci/compare-benchmarks.test.mjs ci/report-benchmark-issue.test.mjs
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # Cold boot without a snapshot (a restored snapshot can leave the app on a black screen) and software rendering,
+      # since a runner has no display or GPU. Animations stay on: the frame-timing journey measures real transitions.
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: "37.0"
+          target: google_apis
+          arch: x86_64
+          profile: pixel_9_pro_xl
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: false
+          working-directory: android
+          script: |
+            adb shell svc power stayon true
+            ./gradlew :app:generateBaselineProfile --console=plain
+            ./gradlew :benchmark:connectedBenchmarkReleaseAndroidTest --console=plain
+      - name: Compare with the targets and the baseline
+        run: |
+          mapfile -t found < <(find benchmark/build/outputs/connected_android_test_additional_output -name '*benchmarkData.json')
+          if [ "${#found[@]}" -eq 0 ]; then
+            echo "No benchmark results were produced" >&2
+            exit 1
+          fi
+          arguments=()
+          for file in "${found[@]}"; do arguments+=(--results "$file"); done
+          mkdir -p build
+          node ci/compare-benchmarks.mjs "${arguments[@]}" --baseline benchmark/baseline.json --output build/benchmark-comparison.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: android-benchmark-results
+          path: |
+            android/build/benchmark-comparison.json
+            android/benchmark/build/outputs/connected_android_test_additional_output/
+            android/app/src/main/generated/baselineProfiles/
+          if-no-files-found: warn
+          retention-days: 30
+
+  # The only job with write access: it opens or updates one GitHub issue with the automatic token. It also runs when
+  # the benchmark job failed, because a crashed run must raise the alert too; a cancelled run is not an alert.
+  report-benchmark-alert:
+    needs: android-benchmarks
+    if: ${{ always() && needs.android-benchmarks.result != 'cancelled' && needs.android-benchmarks.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: android-benchmark-results
+          path: android/benchmark-results
+      - name: Open or update the benchmark alert issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          JOB_RESULT: ${{ needs.android-benchmarks.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          comparison=$(find benchmark-results -name benchmark-comparison.json 2>/dev/null | head -n 1)
+          node ci/report-benchmark-issue.mjs --comparison "$comparison" --job-result "$JOB_RESULT" --run-url "$RUN_URL"

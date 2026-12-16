@@ -1,0 +1,256 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { compareBenchmarks } from './compare-benchmarks.mjs';
+
+const script = fileURLToPath(new URL('./compare-benchmarks.mjs', import.meta.url));
+
+const benchmarkData = ({
+  startupMedianMs = 300,
+  startupIterations = 10,
+  frameOverrunP95Ms = -10,
+  frameDurationP99Ms = 8,
+  frameIterations = 5,
+} = {}) => ({
+  benchmarks: [
+    {
+      name: 'coldStartToFirstHomeFrame',
+      className: 'dk.rohden.denz.benchmark.StartupBenchmark',
+      repeatIterations: startupIterations,
+      metrics: { timeToInitialDisplayMs: { median: startupMedianMs } },
+      sampledMetrics: {},
+    },
+    {
+      name: 'navigationAndScrolling',
+      className: 'dk.rohden.denz.benchmark.FrameTimingBenchmark',
+      repeatIterations: frameIterations,
+      metrics: {},
+      sampledMetrics: {
+        frameOverrunMs: { P95: frameOverrunP95Ms },
+        frameDurationCpuMs: { P99: frameDurationP99Ms },
+      },
+    },
+  ],
+});
+
+const baseline = { startupMedianMs: 300, frameOverrunP95Ms: -10, frameDurationP99Ms: 8 };
+
+test('reports no failures when every target is met and nothing regressed against the baseline', () => {
+  const { failures } = compareBenchmarks(benchmarkData(), baseline);
+
+  assert.deepEqual(failures, []);
+});
+
+test('fails the startup target when the cold start median is above 800 ms', () => {
+  const { failures } = compareBenchmarks(benchmarkData({ startupMedianMs: 801 }), { ...baseline, startupMedianMs: 801 });
+
+  assert.deepEqual(failures, [
+    { kind: 'target', metric: 'startupMedianMs', measured: 801, limit: 800 },
+  ]);
+});
+
+test('fails the frame deadline target when more than 5% of frames overrun it', () => {
+  const { failures } = compareBenchmarks(benchmarkData({ frameOverrunP95Ms: 0.5 }), { ...baseline, frameOverrunP95Ms: 0.5 });
+
+  assert.deepEqual(failures, [
+    { kind: 'target', metric: 'frameOverrunP95Ms', measured: 0.5, limit: 0 },
+  ]);
+});
+
+test('fails the frame duration target when the 99th-percentile frame takes more than 50 ms', () => {
+  const { failures } = compareBenchmarks(benchmarkData({ frameDurationP99Ms: 50.1 }), { ...baseline, frameDurationP99Ms: 50.1 });
+
+  assert.deepEqual(failures, [
+    { kind: 'target', metric: 'frameDurationP99Ms', measured: 50.1, limit: 50 },
+  ]);
+});
+
+test('reports a regression when a result is more than 10% worse than the baseline', () => {
+  const { failures } = compareBenchmarks(benchmarkData({ startupMedianMs: 331 }), baseline);
+
+  assert.deepEqual(failures, [
+    { kind: 'regression', metric: 'startupMedianMs', measured: 331, baseline: 300 },
+  ]);
+});
+
+test('does not report a regression when a result is exactly 10% worse than the baseline', () => {
+  const { failures } = compareBenchmarks(benchmarkData({ startupMedianMs: 330 }), baseline);
+
+  assert.deepEqual(failures, []);
+});
+
+test('reports a frame timing regression when the 99th-percentile frame is more than 10% slower than the baseline', () => {
+  const { failures } = compareBenchmarks(benchmarkData({ frameDurationP99Ms: 9 }), baseline);
+
+  assert.deepEqual(failures, [
+    { kind: 'regression', metric: 'frameDurationP99Ms', measured: 9, baseline: 8 },
+  ]);
+});
+
+test('still checks the targets and flags the missing baseline when there is no baseline yet', () => {
+  const result = compareBenchmarks(benchmarkData({ startupMedianMs: 801 }), undefined);
+
+  assert.equal(result.baselineMissing, true);
+  assert.deepEqual(result.failures, [
+    { kind: 'target', metric: 'startupMedianMs', measured: 801, limit: 800 },
+  ]);
+});
+
+test('does not flag a missing baseline when one exists', () => {
+  assert.equal(compareBenchmarks(benchmarkData(), baseline).baselineMissing, false);
+});
+
+test('fails when the cold start benchmark ran fewer than 10 iterations', () => {
+  const { failures } = compareBenchmarks(benchmarkData({ startupIterations: 9 }), baseline);
+
+  assert.deepEqual(failures, [{ kind: 'iterations', benchmark: 'startup', measured: 9, minimum: 10 }]);
+});
+
+test('fails when the frame timing benchmark ran fewer than 5 iterations', () => {
+  const { failures } = compareBenchmarks(benchmarkData({ frameIterations: 4 }), baseline);
+
+  assert.deepEqual(failures, [{ kind: 'iterations', benchmark: 'frames', measured: 4, minimum: 5 }]);
+});
+
+test('throws when the results lack one of the two benchmarks, so a wrong results file cannot pass', () => {
+  assert.throws(() => compareBenchmarks({ benchmarks: [] }, baseline), /StartupBenchmark/);
+});
+
+test('fails when a measurement is not a finite number instead of passing silently', () => {
+  const { failures } = compareBenchmarks(benchmarkData({ startupMedianMs: NaN }), baseline);
+
+  assert.deepEqual(failures, [{ kind: 'invalid-measurement', metric: 'startupMedianMs', measured: NaN }]);
+});
+test('fails with a clear failure when a metric is missing from the results instead of a TypeError', () => {
+  const data = benchmarkData();
+  delete data.benchmarks[1].sampledMetrics.frameOverrunMs;
+  delete data.benchmarks[0].metrics;
+
+  const { failures } = compareBenchmarks(data, baseline);
+
+  assert.deepEqual(failures, [
+    { kind: 'invalid-measurement', metric: 'startupMedianMs', measured: undefined },
+    { kind: 'invalid-measurement', metric: 'frameOverrunP95Ms', measured: undefined },
+  ]);
+});
+test('fails the iteration check when the iteration count is missing or not a whole number', () => {
+  const data = benchmarkData({ frameIterations: 5.5 });
+  delete data.benchmarks[0].repeatIterations;
+
+  const { failures } = compareBenchmarks(data, baseline);
+
+  assert.deepEqual(failures, [
+    { kind: 'iterations', benchmark: 'startup', measured: undefined, minimum: 10 },
+    { kind: 'iterations', benchmark: 'frames', measured: 5.5, minimum: 5 },
+  ]);
+});
+test('reports an unusable baseline instead of a NaN regression when a baseline value is 0 or missing', () => {
+  const { failures } = compareBenchmarks(benchmarkData(), { startupMedianMs: 0, frameOverrunP95Ms: -10 });
+
+  assert.deepEqual(failures, [
+    { kind: 'baseline-unusable', metric: 'startupMedianMs', baseline: 0 },
+    { kind: 'baseline-unusable', metric: 'frameDurationP99Ms', baseline: undefined },
+  ]);
+});
+test('does not report a regression when frame overrun is worse than the baseline but still within the deadline', () => {
+  const { failures } = compareBenchmarks(benchmarkData({ frameOverrunP95Ms: -5 }), baseline);
+
+  assert.deepEqual(failures, []);
+});
+
+test('fails only the deadline target when frame overrun is above 0 and the baseline was well within it', () => {
+  const { failures } = compareBenchmarks(benchmarkData({ frameOverrunP95Ms: 0.5 }), baseline);
+
+  assert.deepEqual(failures, [{ kind: 'target', metric: 'frameOverrunP95Ms', measured: 0.5, limit: 0 }]);
+});
+test('does not need a frame overrun baseline, because that metric is gated by its target alone', () => {
+  const { failures } = compareBenchmarks(benchmarkData(), { startupMedianMs: 300, frameDurationP99Ms: 8 });
+
+  assert.deepEqual(failures, []);
+});
+const workspaces = [];
+afterEach(() => workspaces.splice(0).forEach((directory) => rmSync(directory, { recursive: true, force: true })));
+
+const workspace = () => {
+  const directory = mkdtempSync(join(tmpdir(), 'compare-benchmarks-'));
+  workspaces.push(directory);
+  return directory;
+};
+
+const writeJson = (path, value) => writeFileSync(path, JSON.stringify(value));
+
+test('writes the comparison to the output file and exits cleanly when a target is missed', () => {
+  const directory = workspace();
+  writeJson(join(directory, 'results.json'), benchmarkData({ startupMedianMs: 900 }));
+  writeJson(join(directory, 'baseline.json'), { ...baseline, startupMedianMs: 900 });
+
+  const run = spawnSync(process.execPath, [
+    script,
+    '--results', join(directory, 'results.json'),
+    '--baseline', join(directory, 'baseline.json'),
+    '--output', join(directory, 'comparison.json'),
+  ]);
+
+  assert.equal(run.status, 0, run.stderr.toString());
+  const comparison = JSON.parse(readFileSync(join(directory, 'comparison.json'), 'utf8'));
+  assert.deepEqual(comparison.failures, [
+    { kind: 'target', metric: 'startupMedianMs', measured: 900, limit: 800 },
+  ]);
+  assert.equal(comparison.baselineMissing, false);
+});
+
+test('treats a baseline path that does not exist as a missing baseline', () => {
+  const directory = workspace();
+  writeJson(join(directory, 'results.json'), benchmarkData());
+
+  const run = spawnSync(process.execPath, [
+    script,
+    '--results', join(directory, 'results.json'),
+    '--baseline', join(directory, 'absent.json'),
+    '--output', join(directory, 'comparison.json'),
+  ]);
+
+  assert.equal(run.status, 0, run.stderr.toString());
+  assert.equal(JSON.parse(readFileSync(join(directory, 'comparison.json'), 'utf8')).baselineMissing, true);
+});
+
+test('records the measured medians and percentiles as the baseline when asked to', () => {
+  const directory = workspace();
+  writeJson(join(directory, 'results.json'), benchmarkData());
+
+  const run = spawnSync(process.execPath, [
+    script,
+    '--results', join(directory, 'results.json'),
+    '--baseline', join(directory, 'baseline.json'),
+    '--write-baseline',
+  ]);
+
+  assert.equal(run.status, 0, run.stderr.toString());
+  assert.deepEqual(JSON.parse(readFileSync(join(directory, 'baseline.json'), 'utf8')), baseline);
+});
+test('exits with a clear error when no results file is given', () => {
+  const directory = workspace();
+
+  const run = spawnSync(process.execPath, [script, '--baseline', join(directory, 'baseline.json')]);
+
+  assert.equal(run.status, 1);
+  assert.match(run.stderr.toString(), /--results/);
+});
+
+test('exits with a clear error when a results file holds no benchmarks list', () => {
+  const directory = workspace();
+  writeJson(join(directory, 'results.json'), {});
+
+  const run = spawnSync(process.execPath, [
+    script,
+    '--results', join(directory, 'results.json'),
+    '--baseline', join(directory, 'baseline.json'),
+  ]);
+
+  assert.equal(run.status, 1);
+  assert.match(run.stderr.toString(), /results\.json.*no benchmarks/);
+});

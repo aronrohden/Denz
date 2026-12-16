@@ -7,7 +7,7 @@ import com.lemonappdev.konsist.api.Konsist
 import org.junit.Test
 
 class ArchitectureTest {
-    private val production = Konsist.scopeFromProduction()
+    private val production = Konsist.scopeFromProduction(moduleName = "app")
 
     @Test
     fun productionScopeIncludesTheAppSources() {
