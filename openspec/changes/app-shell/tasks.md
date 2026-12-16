@@ -57,7 +57,7 @@
 - [x] 7.4 Deliver the "Undo replaces confirmation dialogs" requirement: undo prompts modelled as UiState per design D4, a long-duration snackbar with Undo above the pinned action area, exact restore, and replacement of an earlier prompt that keeps the earlier action. Verified by ViewModel tests with Turbine and Compose tests including timeout with a controlled clock
 - [x] 7.5 Deliver the "Placeholder screens demonstrate the shared patterns" requirement on Home: in-memory sample rows with pills, a pinned primary action, top-bar secondary actions with overflow, and removable rows with undo, labelled as placeholder and reset on restart. Verified by Compose tests and Home screenshots in the full matrix
 - [x] 7.6 Deliver the "Accessibility baseline" and "Layouts hold from 85 to 200 percent font scale" requirements across all screens and shared components: TalkBack labels, 48 dp targets, visual focus order, and no clipping or unreachable actions from 85% through 200% in portrait and landscape. Verified by ATF-checked screenshots at both font-scale endpoints and Compose tests asserting focus order and key actions remain reachable
-- [ ] 7.7 Run `.\gradlew.bat quickCheck` and confirm it passes
+- [x] 7.7 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 8. A Maestro smoke journey, including an offline launch, runs on every PR with zero main-thread disk or network violations
 
