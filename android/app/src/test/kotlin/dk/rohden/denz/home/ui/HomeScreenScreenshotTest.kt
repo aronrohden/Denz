@@ -3,6 +3,7 @@ package dk.rohden.denz.home.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import assertk.assertFailure
 import assertk.assertions.messageContains
 import dk.rohden.denz.R
+import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.screenshot.MatrixCase
 import dk.rohden.denz.screenshot.MatrixHost
 import dk.rohden.denz.screenshot.captureMatrixScreenshot
@@ -33,7 +35,7 @@ class HomeScreenScreenshotTest(
 
     @Test
     fun homeMatchesItsGoldenAndIsAccessible() {
-        rule.setContent { MatrixHost { HomeScreen() } }
+        rule.setContent { MatrixHost { SampleHomeScreen() } }
 
         rule.checkAccessibility()
         rule.captureMatrixScreenshot("Home", case)
@@ -44,7 +46,7 @@ class HomeScreenScreenshotTest(
         rule.setContent {
             MatrixHost {
                 Box {
-                    HomeScreen()
+                    SampleHomeScreen()
                     IconButton(onClick = {}, Modifier.align(Alignment.Center)) {
                         Icon(painterResource(R.drawable.ic_settings), contentDescription = null)
                     }
@@ -54,6 +56,29 @@ class HomeScreenScreenshotTest(
 
         assertFailure { rule.checkAccessibility() }.messageContains("SpeakableTextPresentCheck")
     }
+
+    @Test
+    fun homeWithAnUndoSnackbarMatchesItsGoldenAndIsAccessible() {
+        rule.setContent {
+            MatrixHost {
+                HomeScreen(
+                    uiState = HomeUiState(undoPrompt = UndoPrompt(1, R.string.home_row_removed, "3")),
+                    onRemoveRow = {},
+                    onRestoreRows = {},
+                    onUndo = {},
+                    onUndoPromptDismiss = {},
+                )
+            }
+        }
+
+        rule.checkAccessibility()
+        rule.captureMatrixScreenshot("HomeUndo", case)
+    }
+
+    @Composable
+    private fun SampleHomeScreen() =
+        HomeScreen(HomeUiState(), onRemoveRow = {
+        }, onRestoreRows = {}, onUndo = {}, onUndoPromptDismiss = {})
 
     companion object {
         @JvmStatic

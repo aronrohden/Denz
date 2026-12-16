@@ -5,6 +5,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzIconButton
+import dk.rohden.denz.designsystem.DenzIcons
 import dk.rohden.denz.designsystem.DenzScaffold
 import dk.rohden.denz.designsystem.PlaceholderList
 
@@ -18,7 +19,7 @@ fun SettingsScreen(
         modifier = modifier,
         navigationIcon = {
             DenzIconButton(
-                icon = R.drawable.ic_navigate_up,
+                icon = DenzIcons.NavigateUp.drawable,
                 label = stringResource(R.string.action_navigate_up),
                 onClick = onNavigateUp,
             )

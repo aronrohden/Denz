@@ -1,0 +1,25 @@
+package dk.rohden.denz.designsystem
+
+import androidx.annotation.DrawableRes
+import dk.rohden.denz.R
+
+enum class DenzIcons(
+    @DrawableRes val drawable: Int,
+) {
+    NavHome(R.drawable.ic_nav_home),
+    NavHomeSelected(R.drawable.ic_nav_home_selected),
+    NavPlan(R.drawable.ic_nav_plan),
+    NavPlanSelected(R.drawable.ic_nav_plan_selected),
+    NavProfile(R.drawable.ic_nav_profile),
+    NavProfileSelected(R.drawable.ic_nav_profile_selected),
+    Settings(R.drawable.ic_settings),
+    NavigateUp(R.drawable.ic_navigate_up),
+    StatusRecord(R.drawable.ic_status_record),
+    StatusGoalAchieved(R.drawable.ic_status_goal_achieved),
+    StatusMissed(R.drawable.ic_status_missed),
+    StatusProgress(R.drawable.ic_status_progress),
+    MoreOptions(R.drawable.ic_more_options),
+    Delete(R.drawable.ic_delete),
+    Search(R.drawable.ic_search),
+    Sort(R.drawable.ic_sort),
+}

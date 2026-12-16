@@ -3,6 +3,7 @@ package dk.rohden.denz.navigation
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import dk.rohden.denz.R
+import dk.rohden.denz.designsystem.DenzIcons
 
 enum class TopLevelDestination(
     val graph: TopLevelGraph,
@@ -11,13 +12,13 @@ enum class TopLevelDestination(
     @DrawableRes val selectedIcon: Int,
     @StringRes val label: Int,
 ) {
-    Home(HomeGraph, HomeRoute, R.drawable.ic_nav_home, R.drawable.ic_nav_home_selected, R.string.home_title),
-    Plan(PlanGraph, PlanRoute, R.drawable.ic_nav_plan, R.drawable.ic_nav_plan_selected, R.string.plan_title),
+    Home(HomeGraph, HomeRoute, DenzIcons.NavHome.drawable, DenzIcons.NavHomeSelected.drawable, R.string.home_title),
+    Plan(PlanGraph, PlanRoute, DenzIcons.NavPlan.drawable, DenzIcons.NavPlanSelected.drawable, R.string.plan_title),
     Profile(
         ProfileGraph,
         ProfileRoute,
-        R.drawable.ic_nav_profile,
-        R.drawable.ic_nav_profile_selected,
+        DenzIcons.NavProfile.drawable,
+        DenzIcons.NavProfileSelected.drawable,
         R.string.profile_title,
     ),
 }

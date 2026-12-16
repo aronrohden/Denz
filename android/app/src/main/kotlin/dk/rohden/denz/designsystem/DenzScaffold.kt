@@ -2,7 +2,6 @@ package dk.rohden.denz.designsystem
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,10 +9,9 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -25,11 +23,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.dp
 
 private val HideThreshold = 16.dp
+private const val TOP_BAR_TRAVERSAL_INDEX = -1f
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -37,8 +37,11 @@ fun DenzScaffold(
     title: String,
     modifier: Modifier = Modifier,
     navigationIcon: @Composable () -> Unit = {},
-    actions: @Composable RowScope.() -> Unit = {},
+    actions: List<TopBarAction> = emptyList(),
     pinnedActions: @Composable () -> Unit = {},
+    undoPrompt: UndoPrompt? = null,
+    onUndo: (Long) -> Unit = {},
+    onUndoPromptDismiss: (Long) -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val serviceOn by rememberSpokenOrSwitchServiceOn()
@@ -57,13 +60,25 @@ fun DenzScaffold(
     LaunchedEffect(Unit) { coordinator.showBarsAtOnce() }
     LaunchedEffect(serviceOn) { if (serviceOn) coordinator.showBarsAtOnce() }
     val showBarsIfHidden = remember(coordinator) { coordinator::showBarsIfHidden }
+    val snackbarHostState = remember { SnackbarHostState() }
+    UndoSnackbarEffect(undoPrompt, snackbarHostState, onUndo, onUndoPromptDismiss)
     Scaffold(
-        modifier = modifier.nestedScroll(coordinator).nestedScroll(topBarBehavior.nestedScrollConnection),
+        modifier =
+            modifier
+                .semantics {
+                    isTraversalGroup = true
+                }.nestedScroll(coordinator)
+                .nestedScroll(topBarBehavior.nestedScrollConnection),
         topBar = {
-            TopAppBar(scrollBehavior = topBarBehavior, navigationIcon = navigationIcon, actions = actions, title = {
-                Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-            })
+            DenzTopAppBar(
+                modifier = Modifier.semantics { traversalIndex = TOP_BAR_TRAVERSAL_INDEX },
+                title = title,
+                scrollBehavior = topBarBehavior,
+                navigationIcon = navigationIcon,
+                actions = actions,
+            )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             Box(
                 Modifier.windowInsetsPadding(

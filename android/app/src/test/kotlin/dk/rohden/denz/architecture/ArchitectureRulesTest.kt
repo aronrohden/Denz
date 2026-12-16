@@ -194,6 +194,32 @@ class ArchitectureRulesTest {
     }
 
     @Test
+    fun aDrawableReferenceOutsideTheIconRegistryIsCaught() {
+        scopeOf(
+            "home/ui/Gear.kt",
+            """
+            package dk.rohden.denz.home.ui
+
+            val gear = R.drawable.ic_settings
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "designsystem/DenzIcons.kt",
+                """
+                package dk.rohden.denz.designsystem
+
+                val settings = R.drawable.ic_settings
+                """.trimIndent(),
+            )
+
+        val violations = drawableReferenceViolations(scope)
+
+        assertThat(violations).hasSize(1)
+        assertThat(violations.single()).contains("Gear.kt")
+    }
+
+    @Test
     fun experimentalMaterialOptInOutsideTheDesignsystemIsCaught() {
         val scope =
             scopeOf(

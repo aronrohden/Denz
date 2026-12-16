@@ -15,10 +15,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import dk.rohden.denz.designsystem.theme.DenzMotion
-import dk.rohden.denz.home.ui.HomeScreen
 import dk.rohden.denz.plan.ui.PlanScreen
 import dk.rohden.denz.profile.ui.ProfileScreen
 import dk.rohden.denz.settings.ui.SettingsScreen
+import dk.rohden.denz.home.ui.HomeRoute as HomeScreenRoute
 
 @Composable
 fun DenzApp(navController: NavHostController = rememberNavController()) {
@@ -36,7 +36,7 @@ fun DenzApp(navController: NavHostController = rememberNavController()) {
             predictivePopExitTransition = { DenzMotion.PredictiveBackExit },
         ) {
             navigation<HomeGraph>(startDestination = HomeRoute) {
-                composable<HomeRoute> { HomeScreen() }
+                composable<HomeRoute> { HomeScreenRoute() }
             }
             navigation<PlanGraph>(startDestination = PlanRoute) {
                 composable<PlanRoute> { PlanScreen() }

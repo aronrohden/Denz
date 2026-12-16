@@ -96,10 +96,10 @@ class TopLevelNavigationTest {
     }
 
     @Test
-    fun everyTopLevelDestinationShowsItsTitleAndScrollablePlaceholderRows() {
+    fun everyDestinationWithGenericPlaceholderRowsShowsItsTitleAndScrollsThem() {
         rule.showApp()
 
-        TopLevelDestination.entries.forEach { destination ->
+        (TopLevelDestination.entries - TopLevelDestination.Home).forEach { destination ->
             rule.navigationItem(destination.label).performClick()
 
             rule.screenTitle(destination.label).assertIsDisplayed()

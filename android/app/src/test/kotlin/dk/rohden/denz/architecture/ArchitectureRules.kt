@@ -10,6 +10,9 @@ private const val DESIGNSYSTEM_PACKAGE = "$ROOT_PACKAGE.designsystem"
 private const val THEME_PACKAGE = "$DESIGNSYSTEM_PACKAGE.theme"
 private const val DOMAIN_PACKAGE = "$ROOT_PACKAGE.domain"
 
+private const val ICON_REGISTRY_FILE = "DenzIcons"
+
+private val drawableReference = Regex("""\bR\.drawable\.""")
 private val rootPackageFiles = setOf("DenzApplication", "MainActivity")
 private val allowedSubPackage =
     Regex("""^$ROOT_PACKAGE\.((navigation|designsystem)(\.\w+)*|domain(\.\w+)+|[a-z]+\.(ui|data)(\.\w+)*)$""")
@@ -133,6 +136,12 @@ fun materialIconsViolations(scope: KoScope): List<String> =
     scope.files
         .filter { file -> file.imports.any { it.name.startsWith("androidx.compose.material.icons") } }
         .map { "${it.path}: material-icons packages are forbidden, use DenzIcons drawables" }
+
+fun drawableReferenceViolations(scope: KoScope): List<String> =
+    scope.files
+        .filterNot { it.name == ICON_REGISTRY_FILE }
+        .filter { drawableReference.containsMatchIn(it.text) }
+        .map { "${it.path}: drawables are only referenced from the icon registry, use DenzIcons" }
 
 fun experimentalOptInViolations(scope: KoScope): List<String> =
     scope.files

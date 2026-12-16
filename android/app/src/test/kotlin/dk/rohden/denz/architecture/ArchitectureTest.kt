@@ -27,6 +27,7 @@ class ArchitectureTest {
                 ::dynamicColourViolations,
                 ::colourLiteralViolations,
                 ::materialIconsViolations,
+                ::drawableReferenceViolations,
                 ::experimentalOptInViolations,
                 ::hardCodedTextViolations,
             )

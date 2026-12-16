@@ -4,9 +4,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import dk.rohden.denz.R
-import dk.rohden.denz.designsystem.DenzIconButton
+import dk.rohden.denz.designsystem.DenzIcons
 import dk.rohden.denz.designsystem.DenzScaffold
 import dk.rohden.denz.designsystem.PlaceholderList
+import dk.rohden.denz.designsystem.TopBarAction
 
 @Composable
 fun ProfileScreen(
@@ -16,13 +17,14 @@ fun ProfileScreen(
     DenzScaffold(
         title = stringResource(R.string.profile_title),
         modifier = modifier,
-        actions = {
-            DenzIconButton(
-                icon = R.drawable.ic_settings,
-                label = stringResource(R.string.action_settings),
-                onClick = onOpenSettings,
-            )
-        },
+        actions =
+            listOf(
+                TopBarAction(
+                    icon = DenzIcons.Settings,
+                    label = stringResource(R.string.action_settings),
+                    onClick = onOpenSettings,
+                ),
+            ),
     ) { padding ->
         PlaceholderList(notice = stringResource(R.string.profile_placeholder), contentPadding = padding)
     }
