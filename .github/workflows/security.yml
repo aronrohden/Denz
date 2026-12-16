@@ -44,8 +44,9 @@ jobs:
         with:
           fail-on-severity: high
 
-  # Static analysis. Only `actions` (workflow injection and permissions) exists today. The changes that add Kotlin and
-  # C# code add `java-kotlin` and `csharp` here with their build steps (see docs/foundation/security.md).
+  # Static analysis. Only `actions` (workflow injection and permissions) exists today. `java-kotlin` is not enabled yet:
+  # CodeQL's Kotlin extractor rejects the project's Kotlin 2.5 ("supports versions below 2.4.30"). Add it with a Gradle
+  # build step once CodeQL supports the pinned Kotlin. `csharp` is added by the change that adds C# code.
   codeql:
     runs-on: ubuntu-latest
     timeout-minutes: 20

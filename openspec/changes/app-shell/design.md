@@ -7,7 +7,7 @@ The repository has no Android, backend or infrastructure code yet. Only `docs/fo
 - **Binding stack** (tech-stack.md): Kotlin, Jetpack Compose, Material 3, a single `:app` module with feature packages, Gradle Kotlin DSL with a version catalog, JDK 21, compileSdk/targetSdk 37, minSdk 31, Baseline Profiles + R8, Compose stability reports, StrictMode in debug.
 - **Harness** (testing.md): Spotless/ktlint, Detekt + compose-rules, Lint, Konsist, JUnit 4/Turbine/AssertK, Robolectric, Roborazzi (light/dark, phone/tablet, a11y), Kover, Maestro, Macrobenchmark. Branch protection is already on, and required checks are added as they come into existence.
 - **Branding** (branding.md): exact colour roles, Fraunces/Inter via downloadable Google Fonts with bundled fallback, the brand shape scale, dynamic colour off.
-- **Environment**: development runs on Windows with PowerShell 5.1. CI runs on GitHub-hosted Linux runners. The repo is public (checked with `gh repo view`), so standard runners are free. The Android SDK, adb and Maestro are not installed locally yet.
+- **Environment**: development runs on Windows with PowerShell 5.1. CI runs on GitHub-hosted Linux runners. The repo is public (checked with `gh repo view`), so standard runners are free. The Android SDK and adb are installed locally, with install notes already in AGENTS.md; task 1.1 verifies them. Maestro is not installed locally yet.
 - **This change sets conventions**. All 20 later changes copy the patterns defined here: package layout, UiState shape, shared components, test types and local commands. Choices therefore favour obvious, well-documented first-party patterns over clever ones.
 
 ## Goals / Non-Goals
@@ -41,7 +41,8 @@ The repository has no Android, backend or infrastructure code yet. Only `docs/fo
   - `release` has R8 (full mode, the AGP default), resource shrinking and the baseline profile and startup profile applied. Until `play-readiness` defines real signing, it is signed with the debug keystore (assumed), so the owner and benchmarks can install a release-optimised build without secrets.
   - The `baselineprofile` plugin adds its own `benchmarkRelease` and `nonMinifiedRelease` variants.
 - `gradle.properties`: configuration cache, build cache, parallel execution, and a JVM heap large enough for R8 and Robolectric. Non-transitive R classes stay at the AGP default.
-- Versions: the latest stable version of each library and plugin at apply time, pinned in the catalog. No dynamic (`+`) versions and no snapshot repositories. Compose library versions come from the Compose BOM. Floors that the design relies on: Material 3 with tooltips and the adaptive navigation suite's show/hide state, and Navigation Compose 2.9+ with type-safe routes and predictive-back-aware transitions.
+- Versions: the latest stable version of each library and plugin at apply time, pinned in the catalog. No dynamic (`+`) versions and no snapshot repositories. Compose library versions come from the newest stable Compose BOM whose artifacts' AAR metadata is satisfied by compileSdk 37 (a compatibility constraint on which stable release is picked, not a pre-release exception). Floors that the design relies on: Material 3 with tooltips and the adaptive navigation suite's show/hide state, and Navigation Compose 2.9+ with type-safe routes and predictive-back-aware transitions.
+- One named exception to "latest stable": Detekt is pinned to the exact pre-release `2.0.0-alpha.8` (plugin id `dev.detekt`), with the compose-rules release built for the Detekt 2.0 line. The only stable Detekt, 1.23.8, is built on Kotlin 2.0 and does not support the Kotlin 2.5 compiler this project uses; Detekt 2.0 is the K2-based line. The pin moves to `2.0.0` stable when it ships. No other pre-release is allowed without the same kind of recorded exception.
 
 Alternatives considered: a `build-logic` included build with convention plugins was rejected, because one app module makes it pure overhead and it can be added when a second Android module appears. Gradle Managed Devices for all emulator work was rejected for the PR job in favour of `reactivecircus/android-emulator-runner`, which testing.md names and which allows switching between 3-button and gesture navigation. GMD is still allowed inside `:benchmark` for local profile generation.
 
@@ -65,7 +66,7 @@ Every dependency traces to a requirement or to the harness in testing.md. Approv
 | Robolectric, compose-ui-test(-junit4/-manifest), navigation-testing, androidx.test ext | test | JVM Compose UI and navigation tests | Approved (testing.md) / Platform |
 | Roborazzi (gradle plugin, compose, junit rule, accessibility-check incl. Google ATF) | test | screenshots + automated a11y checks | Approved (testing.md) |
 | Konsist | test | architecture rules | Approved (testing.md) |
-| Spotless + ktlint, Detekt + compose-rules, Kover | build | format, static analysis, coverage floor | Approved (testing.md) |
+| Spotless + ktlint, Detekt (2.0 pre-release, see D1) + compose-rules, Kover | build | format, static analysis, coverage floor | Approved (testing.md); Detekt pre-release approved by owner |
 | Maestro CLI | CI/local tool | smoke E2E flow | Approved (testing.md) |
 | GitHub Actions: `actions/checkout`, `actions/setup-java` (built-in Gradle cache), `actions/upload-artifact`, `reactivecircus/android-emulator-runner` | CI | run checks | GitHub first-party / named in testing.md |
 | Material Symbols SVG sources (Apache 2.0), Fraunces + Inter font files (SIL OFL 1.1) | assets | icons and bundled fonts | Approved (brief, branding.md) |
@@ -138,7 +139,8 @@ Alternative considered: Navigation 3 (developer-owned back stack, adaptive scene
 
 - The top app bar uses the M3 "enter always" scroll behaviour. Its offset follows the scroll, it reappears on the first reverse scroll, and it snaps to shown or hidden when the scroll settles.
 - The bottom navigation bar is driven by a shared nested-scroll observer installed by `DenzScaffold`. It reports scroll direction to the navigation scaffold, which hides the bar through the navigation suite's show/hide state once a downward scroll passes a small threshold, and shows it on any upward scroll, at the top of the content, or when the current destination entry changes. The rail and the pinned action area ignore the observer.
-- When an accessibility service with spoken or switch feedback is enabled (TalkBack, Switch Access), hiding is turned off (assumed). The observer reads this from the platform accessibility manager and updates when services change.
+- Tap to show: `DenzScaffold` also watches pointer input on its content area in the initial pass, without consuming it. The content area is the region between the top app bar and the pinned action area; taps on the bars or the pinned action area do not count. A press that ends without moving past touch slop counts as a tap, including a long press. While either bar is hidden or partly hidden, a tap launches an animation of the top app bar's scroll state back to fully shown (height offset to zero, with the small-component motion token from D10) and tells the navigation scaffold to show the bottom bar. The animation starts on the next frame, after the tapped control has handled the same up event in the main pass. Because nothing is consumed, the tapped row, pill or button still performs its own action in the same tap. A drag past touch slop is a scroll and follows the rules above. A tap cancels any pending settle animation, so a tap always ends fully shown.
+- When an accessibility service with spoken or switch feedback is enabled (TalkBack, Switch Access), hiding is turned off (assumed). The observer reads this from the platform accessibility manager and updates when services change. If such a service turns on while the bars are hidden, both bars are shown at once, because TalkBack's touch exploration does not deliver raw taps to the tap-to-show handler.
 - Content that cannot scroll produces no nested-scroll deltas, so bars stay put.
 
 Trade-off: the bottom bar animates out as a unit after a threshold instead of tracking the finger pixel by pixel. That is the supported behaviour of the navigation suite, and it avoids a custom bar implementation.
@@ -150,7 +152,7 @@ Trade-off: the bottom bar animates out as a unit after a threshold instead of tr
   - Top-level switches: a fade-through of around 200 ms with no slide.
   - Small component motion (pills, bars): around 150 ms.
   - Every token stays at or below 300 ms.
-- NavHost enter, exit, pop-enter and pop-exit transitions come from `DenzMotion`. Navigation Compose drives the pop transitions from back-gesture progress, so predictive back previews Profile behind Settings and restores Settings when the gesture is cancelled.
+- NavHost enter, exit, pop-enter and pop-exit transitions come from `DenzMotion`. In Navigation Compose 2.10 the back gesture uses the separate `predictivePopEnterTransition` and `predictivePopExitTransition` parameters, which `DenzMotion` also defines: the leaving screen scales to 0.9 (`PREDICTIVE_BACK_SCALE`) and slides slightly towards the end with the emphasised accelerate easing, and the revealed screen stays in place with no enter animation. This previews Profile behind Settings, and cancelling the gesture restores Settings. Committing the gesture finishes within the 250 ms navigation token.
 - The manifest opts in to the back-invoked callback, so the system back-to-home preview shows from Home's root.
 - Compose animations follow the system animator duration scale, so "Remove animations" gives instant transitions without extra code. A test confirms this.
 
@@ -189,7 +191,7 @@ Trade-off: the bottom bar animates out as a unit after a threshold instead of tr
 - **Pure functions (`domain.format`)**:
   - Number display uses the locale's separators and minus sign, a maximum number of fraction digits per value type (default 2) and trimmed trailing zeros.
   - Date and time display uses the supplied patterns and zone. The first-day-of-week answer is a plain value.
-  - The decimal input parser returns a valid exact decimal or a typed rejection: empty, malformed, out of range, or too precise. It accepts the locale decimal separator, and also `.` when that separator is `,`. It rejects grouping separators, a second separator, signs the field does not allow, exponents, letters, and input longer than a fixed maximum length (assumed 32 characters). It trims surrounding whitespace. Range and precision are per-field parameters.
+  - The decimal input parser returns a valid exact decimal or a typed rejection: empty, too long, malformed, out of range, or too precise. The length check runs first, on the raw input before trimming, against a fixed maximum of 32 characters, so no longer input is ever parsed. It then trims surrounding whitespace. It accepts the locale decimal separator, and also `.` when that separator is `,`. It rejects grouping separators, a second separator, signs the field does not allow, exponents and letters. Range and precision are per-field parameters. Input fields do not cap length themselves (no `maxLength` filter), so typed or pasted input always reaches the parser and gets the "too long" message.
   - The region-neutral form uses a plain dot decimal with no grouping, ISO-8601 dates and instants, and strict parsing. Exact decimals avoid binary floating-point drift in input and the neutral form. Conversion to the canonical storage type is decided by the first change that stores values (assumed).
 - Error messages for rejected input are string resources chosen in the UI from the rejection type.
 
@@ -202,7 +204,7 @@ Alternatives considered: the platform's lenient `NumberFormat.parse` was rejecte
   - Android Lint runs with warnings as errors, including hard-coded text and missing translation checks for XML.
   - A Konsist text rule forbids string literals passed as user-facing text, content descriptions or labels in Compose code. Test tags and previews are excluded.
   - Roborazzi accessibility checks (Google ATF) run on every screen and shared-component screenshot test and fail on missing labels, touch targets under 48 dp and insufficient contrast.
-- Font scale: the screenshot matrix includes 200% font scale for every screen and component. A UI test at 200% asserts that key actions are displayed and not clipped.
+- Font scale: the screenshot matrix includes 85% and 200% font scale for every screen and component. UI tests at both endpoints assert that key actions remain reachable without clipping, and accessibility semantics tests verify visual focus order.
 
 ### D16. Placeholder screens
 
@@ -215,13 +217,15 @@ Alternatives considered: the platform's lenient `NumberFormat.parse` was rejecte
 
 | Area (spec requirement) | Test type | Runs in |
 |---|---|---|
-| Contrast pairs, motion tokens ≤ 300 ms, formatting/parsing/neutral form (da-DK, en-US, edge cases) | Pure JUnit unit tests (JDK CLDR locale data) | quickCheck |
+| Contrast pairs, motion tokens ≤ 300 ms, formatting/parsing/neutral form (da-DK, en-US, including input longer than 32 characters) | Pure JUnit unit tests (JDK CLDR locale data) | quickCheck |
 | `RegionalSettings` resolution (patterns, first day of week incl. override, 24-hour) | Robolectric with locale qualifiers | quickCheck |
 | Navigation: order, selection, reselect, rapid taps, back rules, state retention, process-death restore, bar vs rail at width breakpoints, Settings entry | Compose UI tests on Robolectric with the real NavHost (navigation-testing), state-restoration tester, window-size qualifiers | quickCheck |
 | Predictive back progress and cancel | Compose UI tests dispatching back-event progress through the activity's back dispatcher | quickCheck |
-| Hide-on-scroll, accessibility-service exception, pinned actions/IME, tooltips, sheets, PillRow, undo behaviour | Compose UI tests on Robolectric (+ Turbine for ViewModel state) | quickCheck |
-| Visual theme, shapes, typography, light/dark, phone (411×891 dp) / tablet (1280×800 dp), 200% font, da-DK samples | Roborazzi screenshots + ATF accessibility checks | quickCheck (verify) |
+| Hide-on-scroll, tap-to-show interaction, accessibility-service exception, pinned actions/IME, tooltips, sheets, PillRow, undo behaviour | Compose UI tests on Robolectric (+ Turbine for ViewModel state) | quickCheck |
+| Visual theme, shapes, typography, light/dark, phone (411×891 dp, portrait and landscape) / tablet (1280×800 dp), 85% and 200% font, da-DK samples | Roborazzi screenshots + ATF accessibility checks | quickCheck (verify) |
+| Focus order follows visual order | Compose accessibility-semantics tests on interactive screens | quickCheck |
 | Architecture and conventions | Konsist (D18) | quickCheck |
+| Merged release manifest: no `INTERNET`, backup off, only the expected exported components | JVM unit tests of the manifest policy function over fixture manifests and the real merged release manifest, run through `verifyReleaseManifest` (D19) | quickCheck |
 | Insets under 3-button and gesture nav, portrait/landscape, cutout; system bar icon contrast; platform date/time patterns on a real Android runtime | Instrumented Compose tests on an emulator | `connectedCheck`, CI `android-device` |
 | Launch to Home, top-level journey, Settings and back, airplane-mode launch, StrictMode-clean journey | Maestro smoke flow on the debug build | CI `android-device`, local when Maestro is installed |
 | Startup and frame timing, baseline profile | Macrobenchmark + baseline-profile generator (`:benchmark`) | nightly CI, reference device on demand |
@@ -253,6 +257,7 @@ A root-level Gradle task `quickCheck` (run as `.\gradlew.bat quickCheck` from `a
 5. `:app:koverVerifyDebug` (coverage floor)
 6. `composeStabilityCheck`, which compares the Compose compiler stability reports from the debug compile against a committed baseline. It fails if any `*UiState` or designsystem parameter type becomes unstable, or if the number of non-skippable named composables rises.
 7. A baseline-profile coverage check (a unit test) that asserts the committed profile contains rules for the app's entry points and every top-level screen.
+8. `:app:verifyReleaseManifest` (not `checkReleaseManifest`, a name AGP already registers), a lifecycle task in `app/build.gradle.kts` that depends on `testDebugUnitTest` and passes the merged release manifest (manifest merge only, no R8) to the unit tests as a task input. The check is a pure function, `releaseManifestViolations(xml)`, run by JVM unit tests over fixture manifests (one failing case per rule) and over the real merged release manifest. It fails if the manifest declares `INTERNET` or any permission outside a small allowlist, enables `allowBackup` or leaves it unset, enables cleartext traffic, or exports any component other than the launcher activity and the profile installer receiver, which must keep its `DUMP` permission guard. This keeps the Security section's manifest claims machine-checked, with a negative test per rule, when a dependency changes.
 
 Helper commands recorded in AGENTS.md:
 - `.\gradlew.bat spotlessApply` (auto-format)
@@ -302,7 +307,7 @@ The three required check names (`android-quick`, `android-assemble`, `android-de
 
 ### D24. Developer documentation
 
-- AGENTS.md gains install notes for the Android SDK (command-line tools, platform 37, build tools, platform-tools/adb, emulator and system image, `ANDROID_HOME`, git-ignored `local.properties`) and Maestro (CLI on PATH, Java 21). It also gains the fast-loop and helper commands from D19, and "not yet installed" is removed for these tools.
+- AGENTS.md has install notes for the Android SDK (command-line tools, platform 37, build tools, platform-tools/adb, emulator and system image, `ANDROID_HOME`, git-ignored `local.properties`), added before apply and verified by task 1.1. This change adds the Maestro notes (CLI on PATH, Java 21) and the fast-loop and helper commands from D19, and removes "not yet installed" for Maestro.
 - testing.md gets a short "Required checks now" list naming the three CI jobs.
 
 ## Performance
@@ -327,7 +332,7 @@ The three required check names (`android-quick`, `android-assemble`, `android-de
 
 ## Security
 
-- **Secretless**: confirmed. The app has no accounts, tokens, keys or backend calls. CI uses no repository secrets. The nightly job's issue creation uses the automatic, job-scoped `GITHUB_TOKEN` with `issues: write` only on that job. Workflows use `pull_request` (not `pull_request_target`), so fork PRs never get write tokens. Release signing uses the debug keystore until `play-readiness`, so no signing secret exists yet. No secret or key exceptions are requested.
+- **Secretless**: confirmed. The app has no accounts, tokens, keys, network access or backend calls in this change. Downloadable fonts are fetched by the Play services font provider in its own process; the app only queries the provider and sends no user data. CI uses no repository secrets. The nightly job's issue creation uses the automatic, job-scoped `GITHUB_TOKEN` with `issues: write` only on that job. Workflows use `pull_request` (not `pull_request_target`), so fork PRs never get write tokens. Release signing uses the debug keystore until `play-readiness`, so no signing secret exists yet. No secret or key exceptions are requested.
 - **Assets**: there is no user data in this change. Placeholder data is in memory only. Auto-backup is disabled from the first install (D11). Build integrity relies on versions pinned in the catalog (no dynamic versions), actions pinned by SHA, and a pinned Maestro version.
 - **Trust boundaries**:
   - (1) The device's Google Play services font provider. Downloadable fonts are verified against the provider's signing certificates declared in resources, and the bundled fonts cover any failure.
@@ -336,7 +341,7 @@ The three required check names (`android-quick`, `android-assemble`, `android-de
 - **Untrusted inputs**: numeric text entry is parsed strictly with a length cap, no exponents and bounded range and precision (D14). Locale and pattern data come from the platform and are only used for formatting.
 - **Attack surface**:
   - Exported components: only the launcher activity, plus the library-provided profile installer receiver guarded by the platform `DUMP` permission.
-  - The app requests no runtime permissions and does not declare `INTERNET`.
+  - The app requests no runtime permissions and does not declare `INTERNET`. Font downloads happen in the Play services font provider, outside the app. The change that first calls a backend adds the permission and its own threat review. A check on the merged release manifest (`verifyReleaseManifest`, D19) fails if any dependency adds `INTERNET` transitively.
   - Cleartext traffic stays disabled (platform default).
   - Release builds are minified. Debug-only StrictMode is not shipped.
 - The separate security-methodology tooling PR (step 0) adds threat review and CI scanning. This design adds nothing that conflicts with it.
@@ -355,10 +360,13 @@ No cost impact. No Azure resource or paid service is added. CI uses GitHub-hoste
 - [The downloadable-font swap after first composition causes a relayout or visible flash] → The bundled files are the same font versions as the downloadable ones, so the swap is metric-identical. The startup benchmark covers the first frame. See Open Questions.
 - [JDK CLDR locale data used in JVM tests differs from Android ICU data on device] → A small instrumented test checks the da-DK and en-US outputs on a real Android runtime.
 - [No API 37 emulator image is available for CI yet] → The newest available image (≥ 35) runs in CI. The S26 Ultra on Android 17 is checked at the owner checkpoint.
-- [Detekt or compose-rules lag behind the Kotlin version] → Detekt runs without type resolution and the versions are pinned. If they become incompatible, the agent reports it rather than disabling the check.
+- [CodeQL's Kotlin extractor does not support the pinned Kotlin 2.5 (it supports versions below 2.4.30), so `java-kotlin` cannot be scanned by CodeQL] → Compensating checks are Detekt, Lint, Trivy, dependency-review and the independent security review. `java-kotlin` is enabled, with a Gradle build step, once CodeQL supports the pinned Kotlin. The first attempt failed with `Kotlin version 2.5.0 is too recent` in `codeql (java-kotlin)`.
+- [Detekt or compose-rules lag behind the Kotlin version] → Detekt runs without type resolution and the versions are pinned. Detekt uses the 2.0 pre-release line (D1) because the stable 1.23 line does not support Kotlin 2.5. A pre-release may change rule names or config keys between alphas, so upgrades are deliberate pin bumps that keep `detekt.yml` valid, never a disabled check. If they become incompatible, the agent reports it rather than disabling the check.
 - [The Konsist text rule for string literals gives false positives] → Narrow argument targets (`Text`, content description, label), with test tags and previews excluded.
+- [Revealing the bars on a tap shifts content by the top bar's height while a tapped pill opens its tooltip] → The tap's own action is delivered on pointer up before the reveal animation starts, and tooltips and sheets are anchored to the pill's current bounds, so they follow the shift. Accepted for the simpler "any tap reveals" rule.
 - [Disabling hide-on-scroll for every spoken or switch accessibility service also affects users of other accessibility-based apps] → Accepted. Bars simply stay visible, which is the safe direction.
 - [Required checks are renamed by a later change, which blocks merges] → Job names are fixed in D20. Renaming requires updating branch protection in the same PR.
+- [A newer stable Compose BOM may require a compile SDK beyond 37] → Pin the newest stable BOM whose AAR metadata is satisfied by compileSdk 37; do not raise compileSdk for this change.
 - Trade-off: deferring Hilt means later changes add it to a working app. This is accepted because it keeps this change lean and `local-user-settings` has the first real injection need.
 
 ## Migration Plan

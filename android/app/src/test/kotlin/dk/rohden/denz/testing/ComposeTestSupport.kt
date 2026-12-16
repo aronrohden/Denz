@@ -1,0 +1,87 @@
+package dk.rohden.denz.testing
+
+import android.content.Context
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.IntRect
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.rememberNavController
+import androidx.test.core.app.ApplicationProvider
+import dk.rohden.denz.designsystem.theme.DarkSurface
+import dk.rohden.denz.designsystem.theme.DenzTheme
+import dk.rohden.denz.navigation.DenzApp
+import kotlin.math.abs
+
+/** Row index the scroll-position tests scroll to; far enough down that row 1 is off screen. */
+const val SCROLLED_ROW = 20
+
+/** The brand dark surface as an ARGB int, taken from the theme constant. */
+val BRAND_DARK_SURFACE: Int = DarkSurface.toArgb()
+
+fun string(
+    @StringRes id: Int,
+    vararg formatArgs: Any,
+): String = ApplicationProvider.getApplicationContext<Context>().getString(id, *formatArgs)
+
+fun SemanticsNodeInteractionsProvider.screenTitle(
+    @StringRes title: Int,
+): SemanticsNodeInteraction = onNode(isHeading() and hasText(string(title)))
+
+/** The colour of the root's top-left pixel, i.e. what the app paints behind its content. */
+fun SemanticsNodeInteractionsProvider.renderedRootColor(): Int =
+    onRoot()
+        .captureToImage()
+        .toPixelMap()[0, 0]
+        .toArgb()
+
+/** Handles to the running app, refreshed on every composition (state restoration creates new ones). */
+class AppHandles {
+    lateinit var navController: NavHostController
+        internal set
+    lateinit var backDispatcher: OnBackPressedDispatcher
+        internal set
+}
+
+/**
+ * Shows `DenzApp` inside `DenzTheme`. Pass `restoration::setContent` to show it through a
+ * `StateRestorationTester` instead of directly on the rule.
+ */
+fun ComposeContentTestRule.showApp(
+    setContent: (@Composable () -> Unit) -> Unit = { content -> this.setContent(content) },
+): AppHandles {
+    val handles = AppHandles()
+    setContent {
+        handles.backDispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
+        handles.navController = rememberNavController()
+        DenzTheme { DenzApp(handles.navController) }
+    }
+    return handles
+}
+
+/** The largest colour distance from the top-left (background) pixel within [region]; 0 when nothing is drawn there. */
+fun PixelMap.inkStrength(region: IntRect): Int {
+    val background = this[0, 0].toArgb()
+    return (region.top until region.bottom).maxOf { y ->
+        (region.left until region.right).maxOf { x -> channelDistance(this[x, y].toArgb(), background) }
+    }
+}
+
+private fun channelDistance(
+    first: Int,
+    second: Int,
+): Int =
+    listOf(16, 8, 0).sumOf { shift ->
+        abs(((first shr shift) and 0xFF) - ((second shr shift) and 0xFF))
+    }

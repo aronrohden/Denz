@@ -47,3 +47,13 @@ Status: enabled from the start (2026-12-14). Required status checks are added by
 - PR required, linear history, no force-push.
 - Required status checks: all "Required" rows above.
 - Plans for infra changes visible in the PR.
+
+## Required checks now
+
+Branch protection lists only the checks that exist. Current list (workflow `.github/workflows/android.yml`; `android-quick` runs `quickCheck`, `android-assemble` builds debug and release, and `android-device` runs the instrumented tests on an emulator with gesture and 3-button navigation, then the Maestro smoke flow):
+
+- `android-quick`
+- `android-assemble`
+- `android-device`
+
+The security checks are listed in `security.md`. Add a check here in the same PR that adds it to branch protection.

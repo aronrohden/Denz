@@ -1,0 +1,91 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
+
+const TARGETS = { startupMedianMs: 800, frameOverrunP95Ms: 0, frameDurationP99Ms: 50 };
+const MINIMUM_ITERATIONS = { startup: 10, frames: 5 };
+const REGRESSION_THRESHOLD = 0.1;
+// Frame overrun can be negative or near zero, so a relative rule does not apply; the deadline target alone gates it.
+const REGRESSION_METRICS = ['startupMedianMs', 'frameDurationP99Ms'];
+
+export function compareBenchmarks(benchmarkData, baseline) {
+  const measured = measurementsFrom(benchmarkData);
+  const tooFewIterations = Object.entries(MINIMUM_ITERATIONS)
+    .filter(([benchmark, minimum]) => !(Number.isInteger(measured.iterations[benchmark]) && measured.iterations[benchmark] >= minimum))
+    .map(([benchmark, minimum]) => ({
+      kind: 'iterations',
+      benchmark,
+      measured: measured.iterations[benchmark],
+      minimum,
+    }));
+  const invalidMeasurements = Object.keys(TARGETS)
+    .filter((metric) => !Number.isFinite(measured[metric]))
+    .map((metric) => ({ kind: 'invalid-measurement', metric, measured: measured[metric] }));
+  const usable = (metric) => Number.isFinite(measured[metric]);
+  const missedTargets = Object.entries(TARGETS)
+    .filter(([metric, limit]) => usable(metric) && measured[metric] > limit)
+    .map(([metric, limit]) => ({ kind: 'target', metric, measured: measured[metric], limit }));
+  const usableBaseline = (metric) => Number.isFinite(baseline?.[metric]) && baseline[metric] !== 0;
+  const unusableBaselines = REGRESSION_METRICS
+    .filter((metric) => baseline !== undefined && !usableBaseline(metric))
+    .map((metric) => ({ kind: 'baseline-unusable', metric, baseline: baseline[metric] }));
+  const regressions = REGRESSION_METRICS
+    .filter((metric) => baseline !== undefined && usable(metric) && usableBaseline(metric))
+    .filter((metric) => measured[metric] - baseline[metric] > REGRESSION_THRESHOLD * Math.abs(baseline[metric]))
+    .map((metric) => ({ kind: 'regression', metric, measured: measured[metric], baseline: baseline[metric] }));
+  return {
+    measured,
+    failures: [...invalidMeasurements, ...tooFewIterations, ...missedTargets, ...unusableBaselines, ...regressions],
+    baselineMissing: baseline === undefined,
+  };
+}
+
+function measurementsFrom({ benchmarks }) {
+  const startup = benchmarkNamed(benchmarks, 'StartupBenchmark');
+  const frames = benchmarkNamed(benchmarks, 'FrameTimingBenchmark');
+  return {
+    startupMedianMs: startup.metrics?.timeToInitialDisplayMs?.median,
+    frameOverrunP95Ms: frames.sampledMetrics?.frameOverrunMs?.P95,
+    frameDurationP99Ms: frames.sampledMetrics?.frameDurationCpuMs?.P99,
+    iterations: { startup: startup.repeatIterations, frames: frames.repeatIterations },
+  };
+}
+
+function benchmarkNamed(benchmarks, className) {
+  const benchmark = benchmarks.find((candidate) => candidate.className.endsWith(`.${className}`));
+  if (benchmark === undefined) throw new Error(`No ${className} result found`);
+  return benchmark;
+}
+
+function fail(message) {
+  console.error(message);
+  process.exit(1);
+}
+
+function run() {
+  const { values } = parseArgs({
+    options: {
+      results: { type: 'string', multiple: true },
+      baseline: { type: 'string' },
+      output: { type: 'string' },
+      'write-baseline': { type: 'boolean' },
+    },
+  });
+  if (!values.results?.length) fail('Pass at least one benchmark results file with --results');
+  const benchmarks = values.results.flatMap((path) => {
+    const { benchmarks: found } = JSON.parse(readFileSync(path, 'utf8'));
+    if (!Array.isArray(found)) fail(`Results file ${path} has no benchmarks list`);
+    return found;
+  });
+  const baseline = existsSync(values.baseline) ? JSON.parse(readFileSync(values.baseline, 'utf8')) : undefined;
+  const comparison = compareBenchmarks({ benchmarks }, values['write-baseline'] ? undefined : baseline);
+
+  if (values['write-baseline']) {
+    const { startupMedianMs, frameOverrunP95Ms, frameDurationP99Ms } = comparison.measured;
+    writeFileSync(values.baseline, `${JSON.stringify({ startupMedianMs, frameOverrunP95Ms, frameDurationP99Ms }, null, 2)}\n`);
+  }
+  if (values.output) writeFileSync(values.output, `${JSON.stringify(comparison, null, 2)}\n`);
+  console.log(JSON.stringify(comparison, null, 2));
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) run();

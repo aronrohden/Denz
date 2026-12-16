@@ -1,4 +1,4 @@
-# Version and security updates. The changes that add Gradle, NuGet or Terraform code add their ecosystem here.
+# Version and security updates. The changes that add NuGet or Terraform code add their ecosystem here.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -7,4 +7,12 @@ updates:
       interval: weekly
     groups:
       actions:
+        patterns: ["*"]
+  # Gradle updates need the lockfiles regenerated in the same PR (see AGENTS.md).
+  - package-ecosystem: gradle
+    directory: /android
+    schedule:
+      interval: weekly
+    groups:
+      gradle:
         patterns: ["*"]

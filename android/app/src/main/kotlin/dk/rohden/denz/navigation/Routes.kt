@@ -1,0 +1,30 @@
+package dk.rohden.denz.navigation
+
+import kotlinx.serialization.Serializable
+
+/** A nested navigation graph that backs one top-level destination. */
+sealed interface TopLevelGraph
+
+/** The root screen of a top-level graph. */
+sealed interface TopLevelRoot
+
+@Serializable
+data object HomeGraph : TopLevelGraph
+
+@Serializable
+data object HomeRoute : TopLevelRoot
+
+@Serializable
+data object PlanGraph : TopLevelGraph
+
+@Serializable
+data object PlanRoute : TopLevelRoot
+
+@Serializable
+data object ProfileGraph : TopLevelGraph
+
+@Serializable
+data object ProfileRoute : TopLevelRoot
+
+@Serializable
+data object SettingsRoute

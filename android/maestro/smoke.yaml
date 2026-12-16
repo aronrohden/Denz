@@ -1,0 +1,26 @@
+appId: dk.rohden.denz
+name: Smoke journey
+tags:
+  - smoke
+onFlowComplete:
+  - stopRecording
+  - setAirplaneMode: disabled
+---
+- launchApp:
+    clearState: true
+- startRecording: smoke
+- assertVisible: "Placeholder: Home.*"
+- tapOn: "Plan"
+- assertVisible: "Placeholder: Plan.*"
+- tapOn: "Profile"
+- assertVisible: "Placeholder: Profile.*"
+- tapOn: "Settings"
+- assertVisible: "Placeholder: Settings.*"
+- back
+- assertVisible: "Placeholder: Profile.*"
+- back
+- assertVisible: "Placeholder: Home.*"
+- setAirplaneMode: enabled
+- launchApp:
+    clearState: true
+- assertVisible: "Placeholder: Home.*"
