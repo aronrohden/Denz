@@ -10,40 +10,45 @@
     "jdtls": { "disabled": true }
   },
   "mcp": {
-    "azure": {
-      "type": "local",
-      "command": [
-        "npx", "-y", "@azure/mcp@latest", "server", "start", "--read-only",
-        "--namespace", "group", "--namespace", "storage", "--namespace", "functionapp",
-        "--namespace", "role", "--namespace", "azureterraformbestpractices", "--namespace", "get_azure_bestpractices"
-      ],
-      "enabled": true,
-      "timeout": 60000
-    },
-    "mslearn": {
-      "type": "remote",
-      "url": "https://learn.microsoft.com/api/mcp",
-      "oauth": false,
-      "enabled": true
-    },
-    "terraform": {
-      "type": "local",
-      "command": ["docker", "run", "-i", "--rm", "hashicorp/terraform-mcp-server:1.5.0", "stdio", "--toolsets", "registry"],
-      "enabled": false,
-      "timeout": 60000
-    },
-    "maestro": {
-      "type": "local",
-      "command": ["maestro", "mcp"],
-      "enabled": false,
-      "timeout": 60000
-    },
-    "mobile": {
-      "type": "local",
-      "command": ["npx", "-y", "@mobilenext/mobile-mcp@latest"],
-      "environment": { "MOBILEMCP_DISABLE_TELEMETRY": "1" },
-      "enabled": false,
-      "timeout": 60000
+    "servers": {
+      "azure": {
+        "type": "local",
+        "command": [
+          "npx", "-y", "@azure/mcp@latest", "server", "start", "--read-only",
+          "--namespace", "group", "--namespace", "storage", "--namespace", "functionapp",
+          "--namespace", "role", "--namespace", "azureterraformbestpractices", "--namespace", "get_azure_bestpractices"
+        ],
+        "timeout": { "startup": 60000 }
+      },
+      "mslearn": {
+        "type": "remote",
+        "url": "https://learn.microsoft.com/api/mcp",
+        "oauth": false
+      },
+      "context7": {
+        "type": "remote",
+        "url": "https://mcp.context7.com/mcp",
+        "oauth": false
+      },
+      "terraform": {
+        "type": "local",
+        "command": ["docker", "run", "-i", "--rm", "hashicorp/terraform-mcp-server:1.5.0", "stdio", "--toolsets", "registry"],
+        "disabled": true,
+        "timeout": { "startup": 60000 }
+      },
+      "maestro": {
+        "type": "local",
+        "command": ["maestro", "mcp"],
+        "disabled": true,
+        "timeout": { "startup": 60000 }
+      },
+      "mobile": {
+        "type": "local",
+        "command": ["npx", "-y", "@mobilenext/mobile-mcp@latest"],
+        "environment": { "MOBILEMCP_DISABLE_TELEMETRY": "1" },
+        "disabled": true,
+        "timeout": { "startup": 60000 }
+      }
     }
   }
 }
