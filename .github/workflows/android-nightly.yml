@@ -51,8 +51,8 @@ jobs:
           working-directory: android
           script: |
             adb shell svc power stayon true
-            ./gradlew :app:generateBaselineProfile --console=plain
-            ./gradlew :benchmark:connectedBenchmarkReleaseAndroidTest --console=plain
+            mkdir -p build
+            ./gradlew :app:generateBaselineProfile :benchmark:connectedBenchmarkReleaseAndroidTest --console=plain --continue; status=$?; adb logcat -d > build/logcat.txt; exit $status
       - name: Compare with the targets and the baseline
         run: |
           mapfile -t found < <(find benchmark/build/outputs/connected_android_test_additional_output -name '*benchmarkData.json')
@@ -70,6 +70,9 @@ jobs:
           name: android-benchmark-results
           path: |
             android/build/benchmark-comparison.json
+            android/build/logcat.txt
+            android/benchmark/build/reports/
+            android/benchmark/build/outputs/androidTest-results/
             android/benchmark/build/outputs/connected_android_test_additional_output/
             android/app/src/main/generated/baselineProfiles/
           if-no-files-found: warn
