@@ -1,11 +1,15 @@
 package dk.rohden.denz.navigation
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.SemanticsNodeInteractionCollection
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
@@ -28,6 +32,8 @@ inline fun <reified T : Any> NavHostController.countInBackStack(): Int =
 
 enum class NavigationLayout { Bar, Rail }
 
+const val NAVIGATION_WINDOW_TAG = "navigation-window"
+
 fun SemanticsNodeInteractionsProvider.navigationLayout(): NavigationLayout {
     val items = navigationItems().fetchSemanticsNodes().map { it.boundsInRoot }
     val sameTop = items.all { it.top == items.first().top }
@@ -36,6 +42,30 @@ fun SemanticsNodeInteractionsProvider.navigationLayout(): NavigationLayout {
         sameTop && !sameLeft -> NavigationLayout.Bar
         sameLeft && !sameTop -> NavigationLayout.Rail
         else -> error("Navigation items form neither a row nor a column: $items")
+    }
+}
+
+@Composable
+fun WithWindowSize(
+    widthDp: Int,
+    heightDp: Int,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val windowInfo = LocalWindowInfo.current
+    val density = LocalDensity.current
+    val resized =
+        object : WindowInfo by windowInfo {
+            override val containerSize =
+                IntSize(
+                    with(density) { widthDp.dp.roundToPx() },
+                    with(density) { heightDp.dp.roundToPx() },
+                )
+        }
+    CompositionLocalProvider(LocalWindowInfo provides resized) {
+        Box(modifier.size(widthDp.dp, heightDp.dp).testTag(NAVIGATION_WINDOW_TAG)) {
+            content()
+        }
     }
 }
 

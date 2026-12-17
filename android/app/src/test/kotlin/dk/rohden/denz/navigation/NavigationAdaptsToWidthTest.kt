@@ -1,16 +1,23 @@
 package dk.rohden.denz.navigation
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import assertk.assertThat
 import assertk.assertions.isEqualTo
@@ -25,6 +32,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 class NavigationAdaptsToWidthTest {
@@ -46,6 +54,78 @@ class NavigationAdaptsToWidthTest {
 
         assertThat(rule.navigationLayout()).isEqualTo(NavigationLayout.Rail)
         assertThat(rule.navigationItems()[0].getBoundsInRoot().left).isLessThan(RAIL_START_EDGE)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun tabletRailDestinationsAreCentredVertically() {
+        rule.showApp()
+
+        val railBounds = rule.onRoot().getBoundsInRoot()
+        val railCenter = (railBounds.top + railBounds.bottom) / 2
+
+        assertRailDestinationsCentredAt(railCenter)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h1200dp")
+    fun tabletRailDestinationsStayCentredWhenWindowHeightChanges() {
+        var heightDp by mutableIntStateOf(800)
+        rule.setContent {
+            DenzTheme {
+                WithWindowSize(840, heightDp) { DenzApp() }
+            }
+        }
+        assertThat(rule.navigationLayout()).isEqualTo(NavigationLayout.Rail)
+
+        rule.runOnIdle { heightDp = 400 }
+
+        val windowBounds = rule.onNodeWithTag(NAVIGATION_WINDOW_TAG).getBoundsInRoot()
+        val windowCenter = (windowBounds.top + windowBounds.bottom) / 2
+
+        assertThat(windowBounds.bottom - windowBounds.top).isEqualTo(400.dp)
+        assertRailDestinationsCentredAt(windowCenter)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h1200dp")
+    fun railDestinationsRemainVisibleAndSelectableAt200PercentFontScaleAt840DpWidth() {
+        assertRailDestinationsVisibleAndSelectableAt200PercentFontScale(840)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h1200dp")
+    fun railDestinationsRemainVisibleAndSelectableAt200PercentFontScaleAt600DpWidth() {
+        assertRailDestinationsVisibleAndSelectableAt200PercentFontScale(600)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h1200dp")
+    fun railDestinationsRemainVisibleAndSelectableAt200PercentFontScaleAt1200DpWidth() {
+        assertRailDestinationsVisibleAndSelectableAt200PercentFontScale(1200)
+    }
+
+    private fun assertRailDestinationsVisibleAndSelectableAt200PercentFontScale(widthDp: Int) {
+        rule.setContent {
+            DenzTheme {
+                val density = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density.density, fontScale = 2f),
+                ) {
+                    WithWindowSize(widthDp, 262) { DenzApp() }
+                }
+            }
+        }
+
+        val windowBounds = rule.onNodeWithTag(NAVIGATION_WINDOW_TAG).getBoundsInRoot()
+        listOf(R.string.home_title, R.string.plan_title, R.string.profile_title).forEach { label ->
+            val item = rule.navigationItem(label)
+            val itemBounds = item.getUnclippedBoundsInRoot()
+            assertThat(itemBounds.top >= windowBounds.top).isEqualTo(true)
+            assertThat(itemBounds.bottom <= windowBounds.bottom).isEqualTo(true)
+            item.performClick()
+            item.assertIsSelected()
+        }
     }
 
     @Test
@@ -87,6 +167,18 @@ class NavigationAdaptsToWidthTest {
         rule.navigationItem(R.string.plan_title).assertIsSelected()
         rule.onNodeWithText(string(R.string.placeholder_row, SCROLLED_ROW)).assertIsDisplayed()
         rule.onNodeWithText(string(R.string.placeholder_row, 1)).assertDoesNotExist()
+    }
+
+    private fun assertRailDestinationsCentredAt(railCenter: Dp) {
+        val itemBounds =
+            listOf(
+                rule.navigationItem(R.string.home_title).getBoundsInRoot(),
+                rule.navigationItem(R.string.plan_title).getBoundsInRoot(),
+                rule.navigationItem(R.string.profile_title).getBoundsInRoot(),
+            )
+        val groupCenter = (itemBounds.minOf { it.top } + itemBounds.maxOf { it.bottom }) / 2
+
+        assertThat(abs((groupCenter - railCenter).value)).isLessThan(8f)
     }
 
     private companion object {
