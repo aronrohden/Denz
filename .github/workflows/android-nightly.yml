@@ -51,8 +51,8 @@ jobs:
           working-directory: android
           script: |
             adb shell svc power stayon true
-            ./gradlew :app:generateBaselineProfile --console=plain
-            ./gradlew :benchmark:connectedBenchmarkReleaseAndroidTest --console=plain
+            mkdir -p build
+            ./gradlew :app:generateBaselineProfile :benchmark:connectedBenchmarkReleaseAndroidTest --console=plain --continue; status=$?; adb logcat -d > build/logcat.txt; exit $status
       - name: Compare with the targets and the baseline
         run: |
           mapfile -t found < <(find benchmark/build/outputs/connected_android_test_additional_output -name '*benchmarkData.json')
@@ -64,12 +64,23 @@ jobs:
           for file in "${found[@]}"; do arguments+=(--results "$file"); done
           mkdir -p build
           node ci/compare-benchmarks.mjs "${arguments[@]}" --baseline benchmark/baseline.json --output build/benchmark-comparison.json
+          {
+            echo '### Nightly benchmark measurements (CI emulator, trend only)'
+            echo '| Metric | Measured | Baseline |'
+            echo '|---|---|---|'
+            node -e "const c=require('./build/benchmark-comparison.json'),b=require('./benchmark/baseline.json');for(const m of ['startupMedianMs','frameOverrunP95Ms','frameDurationP99Ms'])console.log('\| '+m+' \| '+c.measured[m].toFixed(1)+' \| '+b[m].toFixed(1)+' \|')"
+            echo
+            echo "Alerts raised (regressions over 10%, invalid results): $(node -e "console.log(require('./build/benchmark-comparison.json').failures.length)")"
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: android-benchmark-results
           path: |
             android/build/benchmark-comparison.json
+            android/build/logcat.txt
+            android/benchmark/build/reports/
+            android/benchmark/build/outputs/androidTest-results/
             android/benchmark/build/outputs/connected_android_test_additional_output/
             android/app/src/main/generated/baselineProfiles/
           if-no-files-found: warn

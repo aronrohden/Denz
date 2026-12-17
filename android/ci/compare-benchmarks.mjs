@@ -8,7 +8,8 @@ const REGRESSION_THRESHOLD = 0.1;
 // Frame overrun can be negative or near zero, so a relative rule does not apply; the deadline target alone gates it.
 const REGRESSION_METRICS = ['startupMedianMs', 'frameDurationP99Ms'];
 
-export function compareBenchmarks(benchmarkData, baseline) {
+// Absolute targets apply to a reference-device run (--targets). The nightly emulator only monitors the trend against the baseline.
+export function compareBenchmarks(benchmarkData, baseline, { checkTargets = false } = {}) {
   const measured = measurementsFrom(benchmarkData);
   const tooFewIterations = Object.entries(MINIMUM_ITERATIONS)
     .filter(([benchmark, minimum]) => !(Number.isInteger(measured.iterations[benchmark]) && measured.iterations[benchmark] >= minimum))
@@ -23,7 +24,7 @@ export function compareBenchmarks(benchmarkData, baseline) {
     .map((metric) => ({ kind: 'invalid-measurement', metric, measured: measured[metric] }));
   const usable = (metric) => Number.isFinite(measured[metric]);
   const missedTargets = Object.entries(TARGETS)
-    .filter(([metric, limit]) => usable(metric) && measured[metric] > limit)
+    .filter(([metric, limit]) => checkTargets && usable(metric) && measured[metric] > limit)
     .map(([metric, limit]) => ({ kind: 'target', metric, measured: measured[metric], limit }));
   const usableBaseline = (metric) => Number.isFinite(baseline?.[metric]) && baseline[metric] !== 0;
   const unusableBaselines = REGRESSION_METRICS
@@ -69,6 +70,7 @@ function run() {
       baseline: { type: 'string' },
       output: { type: 'string' },
       'write-baseline': { type: 'boolean' },
+      targets: { type: 'boolean' },
     },
   });
   if (!values.results?.length) fail('Pass at least one benchmark results file with --results');
@@ -78,7 +80,7 @@ function run() {
     return found;
   });
   const baseline = existsSync(values.baseline) ? JSON.parse(readFileSync(values.baseline, 'utf8')) : undefined;
-  const comparison = compareBenchmarks({ benchmarks }, values['write-baseline'] ? undefined : baseline);
+  const comparison = compareBenchmarks({ benchmarks }, values['write-baseline'] ? undefined : baseline, { checkTargets: values.targets === true });
 
   if (values['write-baseline']) {
     const { startupMedianMs, frameOverrunP95Ms, frameDurationP99Ms } = comparison.measured;
