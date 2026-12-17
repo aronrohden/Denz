@@ -386,12 +386,12 @@ At every system font scale from 85% up to 200%, every screen and shared componen
 - **THEN** text does not overlap and every action remains reachable
 
 ### Requirement: Startup time target
-Cold start to the first Home frame SHALL take at most 500 ms at the median on the reference device (Galaxy S26 Ultra), and at most 800 ms at the median on the CI benchmark device profile (assumed targets), measured on a release-optimised build with startup profiles applied. A regression of more than 10% against the stored baseline SHALL raise an alert.
+Cold start to the first Home frame SHALL take at most 500 ms at the median on the reference device (Galaxy S26 Ultra) (assumed target), measured on a release-optimised build with startup profiles applied. The nightly run on the CI emulator has no absolute target: it monitors the trend, and a result more than 10% slower than the stored baseline SHALL raise an alert.
 
 #### Scenario: Startup benchmark
 - **GIVEN** a release-optimised build with startup profiles
 - **WHEN** the cold-start benchmark runs with at least 10 iterations
-- **THEN** the median time to the first Home frame is within the target for that device
+- **THEN** on the reference device the median time to the first Home frame is within the target
 
 #### Scenario: Startup regression
 - **GIVEN** the nightly startup benchmark result is more than 10% slower than the stored baseline
@@ -399,16 +399,16 @@ Cold start to the first Home frame SHALL take at most 500 ms at the median on th
 - **THEN** a regression alert is raised on the repository
 
 ### Requirement: Smooth frames during navigation and scrolling
-While the user switches destinations, opens and closes Settings, uses back and scrolls placeholder content, at least 95% of frames SHALL finish within the display's frame deadline, and the 99th-percentile frame SHALL take at most 50 ms (assumed targets). This is measured on a release-optimised build on the reference device and the CI benchmark device profile.
+While the user switches destinations, opens and closes Settings, uses back and scrolls placeholder content, at least 95% of frames SHALL finish within the display's frame deadline, and the 99th-percentile frame SHALL take at most 50 ms (assumed targets). This is measured on a release-optimised build on the reference device. The nightly run on the CI emulator has no absolute frame targets: it reports them and monitors the trend.
 
 #### Scenario: Frame timing benchmark
 - **GIVEN** a release-optimised build
-- **WHEN** the frame-timing benchmark runs the navigation and scrolling journey with at least 5 iterations
+- **WHEN** the frame-timing benchmark runs the navigation and scrolling journey with at least 5 iterations on the reference device
 - **THEN** at least 95% of frames finish within the frame deadline
 - **AND** the 99th-percentile frame duration is at most 50 ms
 
 #### Scenario: Frame timing regression
-- **GIVEN** the nightly frame-timing result is worse than the stored baseline by more than 10%
+- **GIVEN** the nightly 99th-percentile frame duration is worse than the stored baseline by more than 10%
 - **WHEN** the nightly benchmark finishes
 - **THEN** a regression alert is raised on the repository
 

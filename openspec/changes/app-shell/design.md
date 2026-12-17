@@ -275,7 +275,7 @@ All workflows run on `ubuntu-latest` with `permissions: contents: read` by defau
 | `android.yml` / `android-quick` | pull_request, push to main | `quickCheck`; uploads reports and Roborazzi diff images on failure | Yes |
 | `android.yml` / `android-assemble` | pull_request, push to main | assemble debug + release (R8, resource shrinking, baseline profile merged) | Yes |
 | `android.yml` / `android-device` | pull_request, push to main | KVM emulator (newest available API image ≥ 35, assumed until an API 37 CI image exists): `connectedCheck` with gesture navigation, insets tests again with 3-button navigation, then the Maestro smoke flow (pinned Maestro version). Uploads Maestro recordings | Yes |
-| `android-nightly.yml` / `android-benchmarks` | schedule (nightly) + manual | regenerate the baseline profile, run startup and frame-timing macrobenchmarks, compare medians with the CI-profile targets and the committed `android/benchmark/baseline.json`, upload profile and results. When a target is missed or a regression is over the threshold, open or update a GitHub issue (job-scoped `issues: write` with the automatic token) | No (alerting) |
+| `android-nightly.yml` / `android-benchmarks` | schedule (nightly) + manual | regenerate the baseline profile, run startup and frame-timing macrobenchmarks, compare medians with the committed `android/benchmark/baseline.json` (trend monitoring, no absolute targets), publish the measurements in the job summary, upload profile and results. When a regression is over the threshold, open or update a GitHub issue (job-scoped `issues: write` with the automatic token) | No (alerting) |
 | `android-screenshots-record.yml` | manual | record Roborazzi goldens on Linux and upload them as an artifact | No |
 
 The three required check names (`android-quick`, `android-assemble`, `android-device`) are added to `main` branch protection once each has reported green on the implementing PR, and are listed in testing.md. A refreshed baseline profile from the nightly run is committed through a normal PR.
@@ -303,7 +303,7 @@ The three required check names (`android-quick`, `android-assemble`, `android-de
   - A startup benchmark: cold start, at least 10 iterations, time to initial display, with the baseline profile required.
   - A frame-timing benchmark: the navigation and scroll journey with at least 5 iterations, reporting frame duration and overrun percentiles.
 - `:app` applies the `baselineprofile` consumer plugin, so release builds embed the committed profile. `profileinstaller` installs it for sideloaded builds, which covers the owner checkpoint.
-- Emulator runs set the benchmark library's emulator error suppression. The nightly job checks their medians against the CI benchmark device profile targets (800 ms cold start, frame targets) and against the committed baseline (more than 10% worse), and raises the regression alert when either fails. Reference-device targets are checked on the S26 Ultra with the local benchmark command at the owner checkpoint and recorded in the PR.
+- Emulator runs set the benchmark library's emulator error suppression. The nightly job has no absolute targets: it compares startup median and frame P99 with the committed baseline (more than 10% worse), which is recorded from a successful nightly run because a local host-GPU emulator is not comparable, publishes all three measurements in the job summary, and raises the regression alert when the comparison fails. The comparison script checks the absolute targets only when run with `--targets`, which is how the reference-device run is checked. Reference-device targets are checked on the S26 Ultra with the local benchmark command at the owner checkpoint and recorded in the PR.
 
 ### D24. Developer documentation
 
@@ -319,7 +319,7 @@ The three required check names (`android-quick`, `android-assemble`, `android-de
   - `RegionalSettings` is a handful of pattern lookups per configuration change or resume. Number and date formatters are created per locale and remembered, not rebuilt per row.
   - The hide-on-scroll observer does only arithmetic per scroll delta.
 - **Expected latency**:
-  - Cold start: at most 500 ms median on the S26 Ultra, at most 800 ms median on the CI emulator profile (assumed targets).
+  - Cold start: at most 500 ms median on the S26 Ultra (assumed target); the CI emulator is monitored for trend only.
   - Transitions: at most 300 ms by token.
   - Frames: at least 95% within the deadline, P99 at most 50 ms during navigation and scrolling.
   - Input parsing and formatting: well under 1 ms per value.
@@ -353,8 +353,8 @@ No cost impact. No Azure resource or paid service is added. CI uses GitHub-hoste
 ## Risks / Trade-offs
 
 - [Robolectric screenshot rendering differs between Windows and Linux, so local `verifyRoborazziDebug` fails while CI passes] → Goldens are recorded only on Linux by the record workflow. Robolectric native graphics keeps differences small. If differences still appear locally, a small change threshold is configured for local runs only (assumed) and CI stays strict.
-- [Emulator benchmark noise causes false regression alerts] → Medians of at least 10 iterations, a fixed emulator image and device profile, and alerts that open an issue rather than block merges. Absolute targets are verified on the reference device.
-- [The 800 ms CI startup target is set without data] → Recorded as assumed. The first nightly runs set the committed baseline, and the target may be retuned through `/opsx-update` without changing behaviour.
+- [Emulator benchmark noise causes false regression alerts] → Medians of at least 10 iterations, a fixed emulator image and device profile, and alerts that open an issue rather than block merges. Absolute targets are verified on the reference device only; the nightly emulator monitors trends.
+- [CI emulator numbers are far from a phone's] → The first nightly measured 2097 ms startup and 254 ms frame P99 on the headless software-rendered emulator, so absolute CI targets were dropped. The nightly monitors deterioration against a CI-recorded baseline, and the owner decides on further action from its reports.
 - [Experimental Material 3 APIs (tooltips, navigation suite state, floating toolbar) change between releases] → Opt-in is confined to `designsystem` by Konsist, and the component contracts stay stable.
 - [The navigation suite's show/hide API is missing or experimental in the pinned version] → `DenzNavigationScaffold` falls back to animating the bottom bar's visibility itself behind the same contract. Tests target behaviour, not the library API.
 - [The downloadable-font swap after first composition causes a relayout or visible flash] → The bundled files are the same font versions as the downloadable ones, so the swap is metric-identical. The startup benchmark covers the first frame. See Open Questions.
