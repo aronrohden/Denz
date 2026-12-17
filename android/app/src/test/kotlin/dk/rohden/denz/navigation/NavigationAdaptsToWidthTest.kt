@@ -89,14 +89,30 @@ class NavigationAdaptsToWidthTest {
 
     @Test
     @Config(qualifiers = "w1280dp-h1200dp")
-    fun railDestinationsRemainVisibleAndSelectableAt200PercentFontScale() {
+    fun railDestinationsRemainVisibleAndSelectableAt200PercentFontScaleAt840DpWidth() {
+        assertRailDestinationsVisibleAndSelectableAt200PercentFontScale(840)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h1200dp")
+    fun railDestinationsRemainVisibleAndSelectableAt200PercentFontScaleAt600DpWidth() {
+        assertRailDestinationsVisibleAndSelectableAt200PercentFontScale(600)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h1200dp")
+    fun railDestinationsRemainVisibleAndSelectableAt200PercentFontScaleAt1200DpWidth() {
+        assertRailDestinationsVisibleAndSelectableAt200PercentFontScale(1200)
+    }
+
+    private fun assertRailDestinationsVisibleAndSelectableAt200PercentFontScale(widthDp: Int) {
         rule.setContent {
             DenzTheme {
                 val density = LocalDensity.current
                 CompositionLocalProvider(
                     LocalDensity provides Density(density.density, fontScale = 2f),
                 ) {
-                    WithWindowSize(840, 262) { DenzApp() }
+                    WithWindowSize(widthDp, 262) { DenzApp() }
                 }
             }
         }
