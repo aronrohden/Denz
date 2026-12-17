@@ -64,6 +64,14 @@ jobs:
           for file in "${found[@]}"; do arguments+=(--results "$file"); done
           mkdir -p build
           node ci/compare-benchmarks.mjs "${arguments[@]}" --baseline benchmark/baseline.json --output build/benchmark-comparison.json
+          {
+            echo '### Nightly benchmark measurements (CI emulator, trend only)'
+            echo '| Metric | Measured | Baseline |'
+            echo '|---|---|---|'
+            node -e "const c=require('./build/benchmark-comparison.json'),b=require('./benchmark/baseline.json');for(const m of ['startupMedianMs','frameOverrunP95Ms','frameDurationP99Ms'])console.log('\| '+m+' \| '+c.measured[m].toFixed(1)+' \| '+b[m].toFixed(1)+' \|')"
+            echo
+            echo "Alerts raised (regressions over 10%, invalid results): $(node -e "console.log(require('./build/benchmark-comparison.json').failures.length)")"
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

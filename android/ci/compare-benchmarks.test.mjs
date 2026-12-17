@@ -38,6 +38,15 @@ const benchmarkData = ({
 });
 
 const baseline = { startupMedianMs: 300, frameOverrunP95Ms: -10, frameDurationP99Ms: 8 };
+const targets = { checkTargets: true };
+
+test('does not check absolute targets by default, so the nightly emulator only monitors the trend', () => {
+  const slow = { startupMedianMs: 2100, frameOverrunP95Ms: 300, frameDurationP99Ms: 250 };
+
+  const { failures } = compareBenchmarks(benchmarkData(slow), slow);
+
+  assert.deepEqual(failures, []);
+});
 
 test('reports no failures when every target is met and nothing regressed against the baseline', () => {
   const { failures } = compareBenchmarks(benchmarkData(), baseline);
@@ -46,7 +55,7 @@ test('reports no failures when every target is met and nothing regressed against
 });
 
 test('fails the startup target when the cold start median is above 800 ms', () => {
-  const { failures } = compareBenchmarks(benchmarkData({ startupMedianMs: 801 }), { ...baseline, startupMedianMs: 801 });
+  const { failures } = compareBenchmarks(benchmarkData({ startupMedianMs: 801 }), { ...baseline, startupMedianMs: 801 }, targets);
 
   assert.deepEqual(failures, [
     { kind: 'target', metric: 'startupMedianMs', measured: 801, limit: 800 },
@@ -54,7 +63,7 @@ test('fails the startup target when the cold start median is above 800 ms', () =
 });
 
 test('fails the frame deadline target when more than 5% of frames overrun it', () => {
-  const { failures } = compareBenchmarks(benchmarkData({ frameOverrunP95Ms: 0.5 }), { ...baseline, frameOverrunP95Ms: 0.5 });
+  const { failures } = compareBenchmarks(benchmarkData({ frameOverrunP95Ms: 0.5 }), { ...baseline, frameOverrunP95Ms: 0.5 }, targets);
 
   assert.deepEqual(failures, [
     { kind: 'target', metric: 'frameOverrunP95Ms', measured: 0.5, limit: 0 },
@@ -62,7 +71,7 @@ test('fails the frame deadline target when more than 5% of frames overrun it', (
 });
 
 test('fails the frame duration target when the 99th-percentile frame takes more than 50 ms', () => {
-  const { failures } = compareBenchmarks(benchmarkData({ frameDurationP99Ms: 50.1 }), { ...baseline, frameDurationP99Ms: 50.1 });
+  const { failures } = compareBenchmarks(benchmarkData({ frameDurationP99Ms: 50.1 }), { ...baseline, frameDurationP99Ms: 50.1 }, targets);
 
   assert.deepEqual(failures, [
     { kind: 'target', metric: 'frameDurationP99Ms', measured: 50.1, limit: 50 },
@@ -92,7 +101,7 @@ test('reports a frame timing regression when the 99th-percentile frame is more t
 });
 
 test('still checks the targets and flags the missing baseline when there is no baseline yet', () => {
-  const result = compareBenchmarks(benchmarkData({ startupMedianMs: 801 }), undefined);
+  const result = compareBenchmarks(benchmarkData({ startupMedianMs: 801 }), undefined, targets);
 
   assert.equal(result.baselineMissing, true);
   assert.deepEqual(result.failures, [
@@ -163,7 +172,7 @@ test('does not report a regression when frame overrun is worse than the baseline
 });
 
 test('fails only the deadline target when frame overrun is above 0 and the baseline was well within it', () => {
-  const { failures } = compareBenchmarks(benchmarkData({ frameOverrunP95Ms: 0.5 }), baseline);
+  const { failures } = compareBenchmarks(benchmarkData({ frameOverrunP95Ms: 0.5 }), baseline, targets);
 
   assert.deepEqual(failures, [{ kind: 'target', metric: 'frameOverrunP95Ms', measured: 0.5, limit: 0 }]);
 });
@@ -183,7 +192,7 @@ const workspace = () => {
 
 const writeJson = (path, value) => writeFileSync(path, JSON.stringify(value));
 
-test('writes the comparison to the output file and exits cleanly when a target is missed', () => {
+test('writes the comparison to the output file and exits cleanly when a target is missed with --targets', () => {
   const directory = workspace();
   writeJson(join(directory, 'results.json'), benchmarkData({ startupMedianMs: 900 }));
   writeJson(join(directory, 'baseline.json'), { ...baseline, startupMedianMs: 900 });
@@ -193,6 +202,7 @@ test('writes the comparison to the output file and exits cleanly when a target i
     '--results', join(directory, 'results.json'),
     '--baseline', join(directory, 'baseline.json'),
     '--output', join(directory, 'comparison.json'),
+    '--targets',
   ]);
 
   assert.equal(run.status, 0, run.stderr.toString());

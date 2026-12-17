@@ -1,5 +1,5 @@
 {
-  "startupMedianMs": 306.8695755,
-  "frameOverrunP95Ms": -8.761890950000016,
-  "frameDurationP99Ms": 12.674246630000011
+  "startupMedianMs": 2096.912589,
+  "frameOverrunP95Ms": 297.12066645,
+  "frameDurationP99Ms": 253.51454686
 }
