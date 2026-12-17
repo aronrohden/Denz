@@ -1,6 +1,7 @@
 package dk.rohden.denz.designsystem
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -23,7 +24,7 @@ fun PlaceholderList(
 ) {
     val listState = rememberLazyListState()
     ShowBarsAtContentTop(listState)
-    LazyColumn(modifier = modifier, state = listState, contentPadding = contentPadding) {
+    LazyColumn(modifier = modifier.fillMaxWidth(), state = listState, contentPadding = contentPadding) {
         item { PlaceholderText(notice) }
         items(PLACEHOLDER_ROW_COUNT) { index ->
             PlaceholderText(stringResource(R.string.placeholder_row, index + 1))
