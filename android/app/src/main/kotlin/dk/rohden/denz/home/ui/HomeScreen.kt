@@ -3,6 +3,7 @@ package dk.rohden.denz.home.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -53,7 +54,7 @@ fun HomeScreen(
     ) { padding ->
         val listState = rememberLazyListState()
         ShowBarsAtContentTop(listState)
-        LazyColumn(state = listState, contentPadding = padding) {
+        LazyColumn(modifier = Modifier.fillMaxWidth(), state = listState, contentPadding = padding) {
             item {
                 Text(
                     text = stringResource(R.string.home_placeholder),
