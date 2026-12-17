@@ -14,24 +14,40 @@
 
 ## Decisions
 
-- **D1. Use the scaffold's own vertical-arrangement option.** Pass a centred vertical arrangement to the scaffold for its vertical navigation components. This is one parameter on a component already in use, so there is no new code path, dependency or layout. The bottom bar ignores it. If the pinned navigation-suite version (1.4.0) does not expose that option, the plan conflicts with the library: stop and revise this design through `/opsx-update` (for example, supply the rail through the scaffold's custom layout type) before implementing.
-- **D2. Test at the layout level.** A Robolectric Compose test at tablet width measures the bounds of the three rail items against the rail and asserts the group's vertical centre is within 8 dp of the rail's centre. A second test repeats it after a height change, and a third at 200% font scale asserts that every item is fully visible. The Roborazzi tablet goldens that show the rail are re-recorded by the `android-screenshots-record` workflow.
-- **D3. No performance or benchmark run.** The change is a static parameter, so per AGENTS.md no local benchmark or emulator run is needed. The nightly remains the monitor.
+- **D1. Use separate stock navigation layouts for the bar and rail.** Render the existing bottom bar below 600 dp and a Material 3 navigation rail at 600 dp or wider. Keep the selected destination in shared navigation state and make the screen-content slot movable so its composition and scroll state survive moving between the two layout parents. This preserves the existing phone bar rendering while allowing the rail destinations to be centered. Custom navigation components remain out of scope.
+- **D2. Test behavior and state at the layout level.** Robolectric Compose tests at 200% font scale and window widths of 600, 840 and 1200 dp establish 262 dp as the smallest measured window height where all three destinations are fully visible and selectable; at 261 dp, Profile is not fully visible. Tests assert that the group centre is within 8 dp of the rail centre, remains centered after a height change, and that the selected destination and scroll position survive resizing across the bar/rail breakpoint. Phone screenshot tests must remain unchanged. Tablet Roborazzi goldens that show the rail are re-recorded through the `android-screenshots-record` workflow.
+- **D3. Measure navigation performance once.** The separate layout paths and movable screen content add no I/O or network work, but their performance impact is not assumed. Generate the baseline profile and run the release benchmark once at the end of the slice on a cold-booted emulator, then compare the result with the committed baseline using the documented comparison. The nightly remains the ongoing monitor.
+
+### Performance
+
+The separate bar/rail paths and movable screen content add no I/O or network work. Their rendering impact is not assumed to be zero; generate the baseline profile and run/compare the release benchmark once at the end of this navigation slice on a cold-booted emulator. The existing `android-device` smoke journey and nightly monitor provide additional checks. Report unavailable measurements as outstanding verification.
+
+### Security
+
+Threat review per `docs/foundation/security.md`:
+
+| Area | Review |
+|---|---|
+| Assets | Not applicable: this layout-only change neither reads nor changes workouts, body metrics, identity, tokens or backups. |
+| Trust boundaries | Not applicable: no data crosses between the app, OS, other apps, network, backend, storage or CI because of this change. |
+| Untrusted inputs | Not applicable: there is no new user text, import, intent, deep link, API data, or other attacker-controlled content. Window size and font scale only affect layout measurement. |
+| Data at rest | Not applicable: no stored data, backup behavior, or access to Room, DataStore, logs or Table Storage changes. |
+| Data in transit | Not applicable: no network calls or transmitted content are added. |
+| Authn / authz | Not applicable: no endpoint, component exposure, permission, or access-control behavior changes. |
+| Abuse and failure | No security abuse path is introduced. The documented short-window clipping boundary is a layout limitation and is covered by the font-scale visibility test at the supported minimum. |
+| Secrets | Not applicable: no secrets or keys are introduced; secretless operation is unchanged. |
+| Supply chain | No dependency or workflow action is added. |
+
+The shared-state and movable-content approach is covered by the breakpoint-resize acceptance test, which asserts that Plan remains selected with its scroll position. There are no applicable security threats requiring new validation or security-specific negative tests.
+
+### Cost
+
+No cost impact: this change adds no Azure resource or paid service.
 
 ## Risks / Trade-offs
 
-- [The pinned library may not expose the arrangement option] → D1 stops and revises the design instead of working around it silently; the layout test in D2 proves the final behaviour either way.
-- [Centred items sit lower on a very tall tablet, away from the top bar] → Accepted by the owner's request; the rail is still reachable at the largest font size (D2).
+- [Centred items sit lower on a very tall tablet, away from the top bar] → Accepted by the owner's request; the group-centering acceptance test verifies the selected placement.
+- [At 200% font scale, a rail shorter than 262 dp may clip destinations] → Full visibility and selection are guaranteed from the measured 262 dp minimum; the font-scale visibility test covers that boundary. Below it, this change adds no overflow or alternate-navigation behavior.
+- [Separate bar and rail paths could lose screen state when the window crosses the breakpoint] → Keep selection in shared navigation state, move screen content between layout parents, and verify destination selection and scroll retention with the breakpoint-resize acceptance test.
+- [The separate layout paths and movable screen content could affect rendering performance] → Measure once using the baseline profile and release benchmark described above, and report the result against the committed baseline.
 - [Golden images change] → Only the tablet goldens that include the rail change; they are re-recorded by the CI workflow, never by hand.
-
-## Performance
-
-No main-thread impact: one static layout parameter, no extra composition or measure passes beyond what the rail already does. Verified by the existing `android-device` smoke journey, which fails on any StrictMode violation, and by the nightly monitor. No new benchmark is needed.
-
-## Security
-
-Threat review (docs/foundation/security.md): not applicable for assets, trust boundaries, untrusted input, data at rest, data in transit, authn/authz and abuse, because the change only alters layout and handles no data. Supply chain: no new dependency. Secretless: confirmed, no secrets involved.
-
-## Cost
-
-No cost impact.

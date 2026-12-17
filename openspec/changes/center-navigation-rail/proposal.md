@@ -7,18 +7,10 @@ On tablets and other wide windows the navigation rail shows Home, Plan and Profi
 ## What Changes
 
 - The navigation rail groups its destinations and centres the group vertically within the rail's height, in portrait, landscape and split screen.
+- At 200% system font scale, all rail destinations are fully visible and selectable when the tablet window is at least 262 dp high.
 - Destination order, icons, labels, selection, behaviour and the rail/bar breakpoint do not change.
 - The bottom navigation bar on phones is unchanged.
-
-### Non-goals
-
-- Any change to the bottom navigation bar, the 600 dp breakpoint, destination order or icons.
-- A rail header, floating action button or other rail content.
-- Alignment options or a user setting for rail position.
-
-### Offline, sync, performance and security
-
-No impact on offline behaviour, sync or security. Performance impact is none: a static layout parameter on an existing component, with no new work on the main thread.
+- Out of scope: changes to the bottom navigation bar, the 600 dp breakpoint, destination order or icons; a rail header, floating action button, other rail content or alignment setting; and guaranteeing full visibility below 262 dp at 200% system font scale.
 
 ## Capabilities
 
@@ -28,9 +20,9 @@ None.
 
 ### Modified Capabilities
 
-- `app-navigation`: the "Navigation adapts to window width" requirement gains the rule that the rail's destinations are centred vertically.
+- `app-navigation`: the "Navigation adapts to window width" requirement gains vertical rail centring and a bounded 200%-font-scale visibility guarantee.
 
 ## Impact
 
 - The navigation scaffold in the Android app (`:app`, navigation package) and its Compose tests; the Roborazzi tablet goldens that show the rail change.
-- No new dependency, permission, data, network, backend or Azure resource.
+- No impact on offline behaviour, sync or security. The change affects navigation layout rendering, so the design records the performance risk and how it will be assessed. No new dependency, permission, data, network, backend or Azure resource is introduced.

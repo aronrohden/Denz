@@ -1,9 +1,11 @@
 package dk.rohden.denz.navigation
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldValue
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
@@ -11,6 +13,7 @@ import androidx.compose.material3.adaptive.navigationsuite.rememberNavigationSui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -38,6 +41,7 @@ fun DenzNavigationScaffold(
         }
     val scaffoldState = rememberNavigationSuiteScaffoldState()
     val scope = rememberCoroutineScope()
+    val movableContent = remember(content) { movableContentOf(content) }
     val isBottomBar by rememberUpdatedState(layoutType == NavigationSuiteType.NavigationBar)
     val bottomBar =
         remember(scaffoldState, scope) {
@@ -54,36 +58,67 @@ fun DenzNavigationScaffold(
             }
         }
     CompositionLocalProvider(LocalBottomBarControl provides bottomBar) {
-        NavigationSuiteScaffold(
-            navigationSuiteItems = {
-                TopLevelDestination.entries.forEach { destination ->
-                    val isSelected = destination == selected
-                    item(
-                        selected = isSelected,
-                        onClick = { onSelect(destination) },
-                        icon = {
-                            Icon(
-                                painter =
-                                    painterResource(
-                                        if (isSelected) destination.selectedIcon else destination.icon,
-                                    ),
-                                contentDescription = null,
-                            )
-                        },
-                        // labelLarge keeps 12sp labels above ATF contrast at 85% font scale.
-                        label = {
-                            Text(
-                                stringResource(destination.label),
-                                style = MaterialTheme.typography.labelLarge,
-                            )
-                        },
-                    )
-                }
-            },
-            modifier = modifier,
-            layoutType = layoutType,
-            state = scaffoldState,
-            content = content,
-        )
+        if (layoutType == NavigationSuiteType.NavigationBar) {
+            NavigationSuiteScaffold(
+                navigationSuiteItems = {
+                    TopLevelDestination.entries.forEach { destination ->
+                        val isSelected = destination == selected
+                        item(
+                            selected = isSelected,
+                            onClick = { onSelect(destination) },
+                            icon = { TopLevelNavigationIcon(destination, isSelected) },
+                            label = { TopLevelNavigationLabel(destination) },
+                        )
+                    }
+                },
+                modifier = modifier,
+                layoutType = layoutType,
+                state = scaffoldState,
+                content = { movableContent() },
+            )
+        } else {
+            NavigationSuiteScaffold(
+                navigationItems = {
+                    TopLevelDestination.entries.forEach { destination ->
+                        val isSelected = destination == selected
+                        NavigationSuiteItem(
+                            selected = isSelected,
+                            onClick = { onSelect(destination) },
+                            icon = { TopLevelNavigationIcon(destination, isSelected) },
+                            label = { TopLevelNavigationLabel(destination) },
+                            navigationSuiteType = layoutType,
+                        )
+                    }
+                },
+                modifier = modifier,
+                navigationSuiteType = layoutType,
+                navigationItemVerticalArrangement = Arrangement.Center,
+                state = scaffoldState,
+                content = { movableContent() },
+            )
+        }
     }
+}
+
+@Composable
+private fun TopLevelNavigationIcon(
+    destination: TopLevelDestination,
+    selected: Boolean,
+) {
+    Icon(
+        painter =
+            painterResource(
+                if (selected) destination.selectedIcon else destination.icon,
+            ),
+        contentDescription = null,
+    )
+}
+
+// labelLarge keeps 12sp labels above ATF contrast at 85% font scale.
+@Composable
+private fun TopLevelNavigationLabel(destination: TopLevelDestination) {
+    Text(
+        stringResource(destination.label),
+        style = MaterialTheme.typography.labelLarge,
+    )
 }

@@ -27,7 +27,7 @@ The app SHALL show a bottom navigation bar when the window is narrower than 600 
 - **THEN** the group of destinations is centred in the new rail height
 
 #### Scenario: Rail destinations stay reachable at the largest font size
-- **GIVEN** the system font scale is 200% and the rail is shown in a short window
+- **GIVEN** the system font scale is 200% and the rail is shown in a tablet window at least 600 dp wide and at least 262 dp high
 - **WHEN** a top-level destination is shown
 - **THEN** every rail destination is fully visible and can be selected
 
