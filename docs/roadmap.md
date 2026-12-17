@@ -10,8 +10,7 @@ Done as a tooling PR (not an OpenSpec change): security methodology in `docs/fou
 `openspec/config.yaml` (threat review in design, negative scenarios in specs, a security review task and apply step), and
 free CI scanning in `.github/workflows/security.yml` (Trivy, dependency review, CodeQL for `actions`) plus Dependabot.
 Each of the 21 planned `tasks.md` files has a "Security review" task just before its final verification task. The
-`app-shell` and `azure-foundation` tasks also add the CodeQL languages, Dependabot ecosystems and lockfiles for Kotlin,
-C# and Terraform. Not yet done: audit each design's Security section against the threat-review checklist when that change
+`app-shell` task added the Dependabot ecosystem and lockfiles for Kotlin; CodeQL `java-kotlin` is not enabled because CodeQL does not support Kotlin 2.5 yet. `azure-foundation` adds C# and Terraform. Not yet done: audit each design's Security section against the threat-review checklist when that change
 is applied. `security-scan`, `dependency-review` and `codeql (actions)` are required checks on `main`.
 
 ## Apply order
@@ -20,7 +19,7 @@ Each change is applied as its own change and PR, and depends only on changes abo
 
 | # | Change | Depends on | Owner input before or during apply |
 |---|---|---|---|
-| 1 | `app-shell` | - | Owner checkpoint: navigation feel, transitions, tablet rail, system bars |
+| 1 | `app-shell` (done, archived 2026-12-17) | - | Owner checkpoint passed on the S25 Ultra. Tab S9 and the S26 Ultra reference-device benchmark are still to do |
 | 2 | `local-user-settings` | 1 | Confirm KSP |
 | 3 | `azure-foundation` | 1 | Approve the OpenAPI extension; owner runs the bootstrap apply |
 | 4 | `sign-in` | 2, 3 | Approve the shared debug keystore; confirm tenant name `ciamdenzdeveu` |
