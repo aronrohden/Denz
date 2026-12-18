@@ -26,4 +26,5 @@ settings:
     # ask (default): prompt when independent slices exist.
     # always: always dispatch independent slices in parallel. Faster but may hit rate limits.
     # never: always run sequentially. Slower but more predictable.
-    parallelism: ask
+    # Denz: always, so apply never stops to ask.
+    parallelism: always
