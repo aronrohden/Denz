@@ -9,17 +9,22 @@ private const val ROOT_PACKAGE = "dk.rohden.denz"
 private const val DESIGNSYSTEM_PACKAGE = "$ROOT_PACKAGE.designsystem"
 private const val THEME_PACKAGE = "$DESIGNSYSTEM_PACKAGE.theme"
 private const val DOMAIN_PACKAGE = "$ROOT_PACKAGE.domain"
+private const val DATA_PACKAGE = "$ROOT_PACKAGE.data"
 
 private const val ICON_REGISTRY_FILE = "DenzIcons"
 
 private val drawableReference = Regex("""\bR\.drawable\.""")
 private val rootPackageFiles = setOf("DenzApplication", "MainActivity", "StrictModeSetup", "StrictModeClassification")
 private val allowedSubPackage =
-    Regex("""^$ROOT_PACKAGE\.((navigation|designsystem)(\.\w+)*|domain(\.\w+)+|[a-z]+\.(ui|data)(\.\w+)*)$""")
+    Regex(
+        """^$ROOT_PACKAGE\.((navigation|designsystem)(\.\w+)*|""" +
+            """domain(\.\w+)+|di|data(\.\w+)+|[a-z]+\.(ui|data)(\.\w+)*)$""",
+    )
 private val featurePackage =
     Regex("""^$ROOT_PACKAGE\.(?!navigation\.|designsystem\.|domain\.)([a-z]+)\.(ui|data)(\.|$)""")
 private val uiPackage = Regex("""^$ROOT_PACKAGE\.[a-z]+\.ui(\.|$)""")
 private val dataPackage = Regex("""^$ROOT_PACKAGE\.[a-z]+\.data(\.|$)""")
+private val sharedDataPackage = Regex("""^$DATA_PACKAGE(\.|$)""")
 
 private val userFacingLiteral = Regex("""\bText\(\s*(text\s*=\s*)?"|\b(contentDescription|label)\s*=\s*"""")
 private val dynamicColourCall = Regex("""\bdynamic(Light|Dark)ColorScheme\s*\(""")
@@ -28,6 +33,20 @@ private val experimentalMaterialOptIn = Regex("""@(file:)?OptIn\([^)]*Experiment
 private val blockingCall = Regex("""\brunBlocking\b|\bDispatchers\.IO\b""")
 private val inferredStateFlow = Regex("""=[^=]*\.(asStateFlow|stateIn)\(""")
 private val inferredMutableFlow = Regex("""=\s*Mutable\w*(<[^(]*>)?\(""")
+private val explicitColumnInfo = Regex("""@ColumnInfo\s*\([^)]*\bname\s*=\s*"[^"]+"[^)]*\)""")
+private val entityTable = Regex("""@Entity\s*\(\s*tableName\s*=\s*"([^"]+)"""")
+private val queryMethod = Regex("""@Query\s*\(\s*"([^"]+)"\s*\)\s*(?:suspend\s+)?fun\s+(\w+)""")
+private val deletedRowFilter = Regex("""\bdeleted_at\s+IS\s+NULL\b""", RegexOption.IGNORE_CASE)
+private val forbiddenTimeOrIdCall =
+    Regex(
+        """\bInstant\.now\s*\(|\bSystem\.currentTimeMillis\s*\(|\bClock\.system\w*\s*\(|""" +
+            """\bLocalDate\.now\s*\(\s*\)|\bZonedDateTime\.now\s*\(\s*\)|\bUUID\.randomUUID\s*\(""",
+    )
+private val loggingCall =
+    Regex(
+        """\bLog\s*\.\s*(?:v|d|i|w|e|wtf)\s*\(|\bSystem\s*\.\s*(?:out|err)\b|""" +
+            """\bprintln\s*\(|\bTimber\s*\.\s*\w+\s*\(|\bLogger\s*\.\s*\w+\s*\(""",
+    )
 
 private val KoFileDeclaration.packageName: String get() = packagee?.name.orEmpty()
 
@@ -74,6 +93,89 @@ fun layerDirectionViolations(scope: KoScope): List<String> =
         }.map { "${file.path}: $it" }
     }
 
+fun dataPurityViolations(scope: KoScope): List<String> =
+    scope.files
+        .filter { sharedDataPackage.containsMatchIn(it.packageName) || dataPackage.containsMatchIn(it.packageName) }
+        .filter { file ->
+            file.imports.any { it.name.startsWith("androidx.compose.") || it.name.contains(".ui.") }
+        }.map { "${it.path}: data packages must not depend on ui or Compose" }
+
+fun uiStorageViolations(scope: KoScope): List<String> =
+    scope.files
+        .filter { uiPackage.containsMatchIn(it.packageName) }
+        .filter { file ->
+            file.imports.any {
+                it.name.startsWith("androidx.room.") ||
+                    it.name.substringAfterLast('.').let { importedName ->
+                        importedName.endsWith("Dao") || importedName.endsWith("Entity")
+                    }
+            } ||
+                Regex("""\b(?:androidx\.room\.)?\w+(?:Dao|Entity)\b""").containsMatchIn(file.text)
+        }.map { "${it.path}: ui packages must use repositories, not Room, DAOs or entities" }
+
+fun directClockOrUuidViolations(scope: KoScope): List<String> =
+    scope.files
+        .filterNot { it.packageName == "$ROOT_PACKAGE.di" }
+        .filter { forbiddenTimeOrIdCall.containsMatchIn(it.text) }
+        .map { "${it.path}: use the injected clock or id generator from di" }
+
+fun loggingViolations(scope: KoScope): List<String> =
+    scope.files
+        .filter { file ->
+            sharedDataPackage.containsMatchIn(file.packageName) ||
+                file.packageName in
+                setOf(
+                    "$ROOT_PACKAGE.home.ui",
+                    "$ROOT_PACKAGE.profile.ui",
+                    "$ROOT_PACKAGE.settings.ui",
+                )
+        }.filter { file ->
+            loggingCall.containsMatchIn(file.text) ||
+                file.imports.any { it.name == "android.util.Log" || it.name.startsWith("org.slf4j.") }
+        }.map { "${it.path}: logging is forbidden for local data and these ui packages" }
+
+fun syncedQueryViolations(scope: KoScope): List<String> {
+    val tableNames =
+        scope.files
+            .flatMap { entityTable.findAll(it.text).map { match -> match.groupValues[1] } }
+            .toSet()
+    if (tableNames.isEmpty()) return emptyList()
+
+    return scope.files.flatMap { file ->
+        queryMethod.findAll(file.text).mapNotNull { match ->
+            val query = match.groupValues[1]
+            val method = match.groupValues[2]
+            val namesSyncedTable =
+                tableNames.any { table ->
+                    Regex("""\b${Regex.escape(table)}\b""").containsMatchIn(query)
+                }
+            if (namesSyncedTable && !deletedRowFilter.containsMatchIn(query) && !method.endsWith("IncludingDeleted")) {
+                "${file.path}: $method must hide tombstones or end in IncludingDeleted"
+            } else {
+                null
+            }
+        }
+    }
+}
+
+fun hiltModuleLocationViolations(scope: KoScope): List<String> =
+    scope
+        .classes(includeNested = true)
+        .filter { it.hasAnnotationWithName("Module") && it.packageName != "$ROOT_PACKAGE.di" }
+        .map { "${it.location}: Hilt modules must live in dk.rohden.denz.di" }
+
+fun entityColumnInfoViolations(scope: KoScope): List<String> =
+    scope
+        .classes(includeNested = true)
+        .filter { it.name.endsWith("Entity") && sharedDataPackage.containsMatchIn(it.packageName) }
+        .flatMap { entity ->
+            entity.primaryConstructor
+                ?.parameters
+                .orEmpty()
+                .filterNot { explicitColumnInfo.containsMatchIn(it.text) }
+                .map { "${entity.location}: ${entity.name}.${it.name} must declare an explicit @ColumnInfo name" }
+        }
+
 fun viewModelViolations(scope: KoScope): List<String> =
     scope
         .classes(includeNested = true)
@@ -84,6 +186,15 @@ fun viewModelViolations(scope: KoScope): List<String> =
                 if (!viewModel.hasParentWithName("ViewModel")) add("must extend the AndroidX ViewModel")
                 if (!viewModel.exposesPublicStateFlowNamedUiState()) add("must expose a public StateFlow named uiState")
                 if (viewModel.exposesPublicMutableFlow()) add("must not expose public mutable flows")
+                if (
+                    viewModel.primaryConstructor
+                        ?.parameters
+                        .orEmpty()
+                        .isNotEmpty() &&
+                    !viewModel.hasAnnotationWithName("HiltViewModel")
+                ) {
+                    add("with injected constructor parameters must use @HiltViewModel")
+                }
             }.map { "${viewModel.location}: ${viewModel.name} $it" }
         }
 

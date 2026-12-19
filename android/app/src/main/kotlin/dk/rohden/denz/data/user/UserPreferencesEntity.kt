@@ -1,0 +1,32 @@
+package dk.rohden.denz.data.user
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+import dk.rohden.denz.data.sync.SyncedRecord
+import java.time.Instant
+
+@Entity(tableName = "user_preferences")
+data class UserPreferencesEntity(
+    @PrimaryKey
+    @ColumnInfo(name = "id")
+    override val id: String,
+    @ColumnInfo(name = "created_at")
+    override val createdAt: Instant,
+    @ColumnInfo(name = "updated_at")
+    override val updatedAt: Instant,
+    @ColumnInfo(name = "deleted_at")
+    override val deletedAt: Instant?,
+    @ColumnInfo(name = "local_revision")
+    override val localRevision: Long,
+    @ColumnInfo(name = "synced_revision", defaultValue = "0")
+    override val syncedRevision: Long = 0,
+    @ColumnInfo(name = "weight_unit")
+    val weightUnit: String,
+    @ColumnInfo(name = "weight_unit_changed_at")
+    val weightUnitChangedAt: Instant,
+    @ColumnInfo(name = "distance_unit")
+    val distanceUnit: String,
+    @ColumnInfo(name = "distance_unit_changed_at")
+    val distanceUnitChangedAt: Instant,
+) : SyncedRecord

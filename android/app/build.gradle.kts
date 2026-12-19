@@ -87,6 +87,13 @@ plugins {
     alias(libs.plugins.kover)
     alias(libs.plugins.roborazzi)
     alias(libs.plugins.baselineprofile)
+    alias(libs.plugins.androidx.room)
+    alias(libs.plugins.hilt)
+    alias(libs.plugins.ksp)
+}
+
+room {
+    schemaDirectory("$projectDir/schemas")
 }
 
 kotlin {
@@ -183,7 +190,18 @@ kover {
     reports {
         filters {
             excludes {
-                classes("dk.rohden.denz.MainActivity", "*ComposableSingletons*", "*.BuildConfig")
+                classes(
+                    "dk.rohden.denz.MainActivity",
+                    "*ComposableSingletons*",
+                    "*.BuildConfig",
+                    "dk.rohden.denz.*.db.*_Impl*",
+                    "dk.rohden.denz.*.user.*_Impl*",
+                    "dk.rohden.denz.di.*Factory",
+                    "dk.rohden.denz.home.ui.HomeViewModel_Factory*",
+                    "dk.rohden.denz.home.ui.*HiltModules*",
+                    "*GeneratedInjector",
+                )
+                packages("hilt_aggregated_deps")
                 annotatedBy("androidx.compose.ui.tooling.preview.Preview")
             }
         }
@@ -208,6 +226,16 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.profileinstaller)
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
+    implementation(libs.hilt.android)
+    implementation(libs.kotlinx.serialization.core)
+    ksp(libs.androidx.room.compiler)
+    ksp(libs.hilt.compiler)
+    // Hilt 2.61's processor otherwise cannot read Kotlin 2.5 metadata.
+    ksp(libs.kotlin.metadata.jvm)
 
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
@@ -228,6 +256,10 @@ dependencies {
     testImplementation(libs.roborazzi.compose)
     testImplementation(libs.roborazzi.junit.rule)
     testImplementation(libs.turbine)
+    testImplementation(libs.hilt.android.testing)
+    kspTest(libs.androidx.room.compiler)
+    kspTest(libs.hilt.compiler)
+    kspTest(libs.kotlin.metadata.jvm)
 
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
@@ -236,6 +268,7 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.assertk)
+    androidTestImplementation(libs.androidx.room.testing)
 
     constraints {
         // accessibility-test-framework (via roborazzi-accessibility-check) pulls protobuf-javalite 3.19.1 (GHSA-4gg5-vx3j-xwc7,

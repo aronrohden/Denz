@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import dk.rohden.denz.R
 import dk.rohden.denz.testing.FontScaleCase
@@ -61,7 +62,7 @@ class DestinationFontScaleTest(
 
         rule.assertTitleAndNavigationReachable(R.string.settings_title)
         rule.onNodeWithContentDescription(string(R.string.action_navigate_up)).assertIsDisplayed()
-        rule.assertLastPlaceholderRowScrollsIntoView()
+        rule.onNodeWithText("About").performScrollTo().assertIsDisplayed()
     }
 
     private fun ComposeTestRule.assertTitleAndNavigationReachable(title: Int) {

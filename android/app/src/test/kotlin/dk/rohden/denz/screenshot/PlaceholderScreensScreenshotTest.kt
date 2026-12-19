@@ -4,6 +4,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dk.rohden.denz.plan.ui.PlanScreen
 import dk.rohden.denz.profile.ui.ProfileScreen
 import dk.rohden.denz.settings.ui.SettingsScreen
+import dk.rohden.denz.settings.ui.SettingsUiState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,7 +40,16 @@ class PlaceholderScreensScreenshotTest(
 
     @Test
     fun settingsMatchesItsGoldenAndIsAccessible() {
-        rule.setContent { MatrixHost { SettingsScreen(onNavigateUp = {}) } }
+        rule.setContent {
+            MatrixHost {
+                SettingsScreen(
+                    uiState = SettingsUiState(),
+                    onNavigateUp = {},
+                    onWeightUnitSelect = {},
+                    onDistanceUnitSelect = {},
+                )
+            }
+        }
 
         rule.checkAccessibility()
         rule.captureMatrixScreenshot("Settings", case)

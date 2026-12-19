@@ -14,13 +14,28 @@ onFlowComplete:
 - assertVisible: "Placeholder: Plan.*"
 - tapOn: "Profile"
 - assertVisible: "Placeholder: Profile.*"
+- setAirplaneMode: enabled
 - tapOn: "Settings"
-- assertVisible: "Placeholder: Settings.*"
+- assertVisible: "General"
+- assertVisible: "Weight unit"
+- assertVisible: "Distance unit"
+- assertVisible: "About"
+- assertVisible: "Weight unit, (kg|lb)"
+- assertVisible: "Distance unit, (km|mi)"
+- tapOn: "Weight unit, kg"
+- tapOn: "Weight unit, lb"
+- tapOn: "Distance unit, km"
+- tapOn: "Distance unit, mi"
+- assertVisible: "Weight unit, lb"
+- assertVisible: "Distance unit, mi"
 - back
 - assertVisible: "Placeholder: Profile.*"
+- tapOn: "Settings"
+- assertVisible: "Weight unit, lb"
+- assertVisible: "Distance unit, mi"
+- back
 - back
 - assertVisible: "Placeholder: Home.*"
-- setAirplaneMode: enabled
 - launchApp:
     clearState: true
 - assertVisible: "Placeholder: Home.*"

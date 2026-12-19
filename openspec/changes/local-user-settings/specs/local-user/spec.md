@@ -40,13 +40,14 @@ On the first launch after install (or after app data is cleared), the app SHALL 
 - **THEN** Profile is shown at once with the no-name state
 - **BUT** no loading spinner blocks the screen
 
-#### Scenario: App update keeps the user
-- **GIVEN** a local user with the display name "Aron" exists
+#### Scenario: App update keeps the user and preferences
+- **GIVEN** a local user with the display name "Aron" and units lb and mi exists
 - **WHEN** the app is updated to a newer version
 - **THEN** the same local user with the display name "Aron" is used after the update
+- **AND** the user's units remain lb and mi
 
 ### Requirement: Display name is optional and validated
-The local user SHALL have an optional display name. A name SHALL be stored with surrounding whitespace trimmed, SHALL be at most 40 characters (assumed limit), and SHALL NOT contain line breaks or other control characters. An empty or whitespace-only name SHALL mean "no name". Invalid input SHALL be refused inline with a message from string resources and SHALL NOT replace the stored name.
+The local user SHALL have an optional display name. A name SHALL be stored with surrounding whitespace trimmed, SHALL be at most 40 Unicode code points, and SHALL NOT contain line breaks or other control characters. An empty or whitespace-only name SHALL mean "no name". Invalid input SHALL be refused inline with a message from string resources and SHALL NOT replace the stored name.
 
 #### Scenario: Set a name
 - **GIVEN** the local user has no display name
@@ -64,9 +65,13 @@ The local user SHALL have an optional display name. A name SHALL be stored with 
 
 #### Scenario: Too long
 - **GIVEN** the display name is "Aron"
-- **WHEN** the user tries to enter a 41st character
+- **WHEN** the user tries to enter a 41st Unicode code point
 - **THEN** the extra character is not accepted
 - **AND** a message says the name can have at most 40 characters
+
+#### Scenario: Forty astral emoji fit the code-point limit
+- **WHEN** the user enters a name made of 40 "💪" emoji
+- **THEN** the entire name is accepted and stored
 
 #### Scenario: Line break or control character
 - **WHEN** the user pastes a text that contains a line break or a control character
@@ -99,15 +104,43 @@ While the welcome card has not been handled on this device and the local user ha
 
 #### Scenario: Changes in the welcome sheet are saved as they are made
 - **GIVEN** the welcome sheet is open
-- **WHEN** the user enters "Aron", chooses lb and closes the sheet
-- **THEN** the display name is "Aron" and the weight unit is lb, with no Save button involved
+- **WHEN** the user enters "Aron", chooses lb and mi, and closes the sheet with the keyboard's Done action
+- **THEN** the display name is "Aron", the weight unit is lb and the distance unit is mi, with no Save button involved
 - **AND** the welcome card is no longer shown on this device
+- **AND** after the app restarts, the display name remains "Aron", the weight unit remains lb, the distance unit remains mi and the card remains hidden
 
-#### Scenario: Sheet closed without changes
+#### Scenario: Back closes the edited welcome sheet
 - **GIVEN** the welcome sheet is open
-- **WHEN** the user closes it without changing anything
-- **THEN** nothing changes
+- **WHEN** the user enters "Aron", chooses lb and mi, and closes it with Back
+- **THEN** the display name is "Aron", the weight unit is lb and the distance unit is mi
+- **AND** after the app restarts, the display name remains "Aron", the weight unit remains lb, the distance unit remains mi and the card remains hidden
+
+#### Scenario: Back closes the unchanged welcome sheet
+- **GIVEN** the welcome sheet is open
+- **WHEN** the user closes it with Back without changing the name or either unit
+- **THEN** the name and unit values remain unchanged
 - **AND** the welcome card is no longer shown on this device
+- **AND** the card remains hidden after the app restarts
+
+#### Scenario: Done closes the unchanged welcome sheet
+- **GIVEN** the welcome sheet is open
+- **WHEN** the user closes it with the keyboard's Done action without changing the name or either unit
+- **THEN** the name and unit values remain unchanged
+- **AND** the welcome card is no longer shown on this device
+- **AND** the card remains hidden after the app restarts
+
+#### Scenario: Outside tap closes the unchanged welcome sheet
+- **GIVEN** the welcome sheet is open
+- **WHEN** the user closes it with an outside tap without changing the name or either unit
+- **THEN** the name and unit values remain unchanged
+- **AND** the welcome card is no longer shown on this device
+- **AND** the card remains hidden after the app restarts
+
+#### Scenario: Outside tap closes the edited welcome sheet
+- **GIVEN** the welcome sheet is open
+- **WHEN** the user enters "Aron", chooses lb and mi, and closes it with an outside tap
+- **THEN** the display name is "Aron", the weight unit is lb and the distance unit is mi
+- **AND** after the app restarts, the display name remains "Aron", the weight unit remains lb, the distance unit remains mi and the card remains hidden
 
 #### Scenario: Name already set elsewhere
 - **GIVEN** the welcome card was never handled on this device
@@ -140,7 +173,7 @@ Every user-owned record SHALL get its id on the device at creation, without netw
 - **AND** a record created afterwards never gets that id
 
 ### Requirement: Records keep created and updated times
-Every user-owned record SHALL keep the instant it was created and the instant of its latest change, both as exact UTC instants. The created time SHALL never change. The updated time SHALL equal the latest change time of any of its fields, including deletion.
+Every user-owned record SHALL keep its creation instant and its latest effective record-change instant as exact UTC instants. The created time SHALL never change. The updated time SHALL advance monotonically for effective record changes, including field changes, deletion and restoration; a restoration SHALL NOT change any field's change time.
 
 #### Scenario: New record
 - **GIVEN** the app clock reads 2026-12-15T08:00:00Z
@@ -181,7 +214,7 @@ Every user-editable field of a user-owned record SHALL keep the instant it last 
 - **THEN** every field's change time is 08:00
 
 ### Requirement: Deleted records become hidden tombstones
-Deleting a user-owned record SHALL mark it deleted with the deletion instant and keep its id (a tombstone) instead of erasing it, so that the deletion can later sync. A deleted record SHALL never appear in any list, count, choice or summary shown to the user. Undoing a deletion within the undo window SHALL restore the record unchanged.
+Deleting a user-owned record SHALL mark it deleted with the deletion instant and keep its id (a tombstone) instead of erasing it, so that the deletion can later sync. A deleted record SHALL never appear in any list, count, choice or summary shown to the user. Undoing a deletion within the undo window SHALL restore the record with its field values, id and per-field change times unchanged, while advancing its updated time.
 
 #### Scenario: Deleted record disappears everywhere
 - **GIVEN** two records of the same type exist and one of them is deleted
@@ -198,6 +231,8 @@ Deleting a user-owned record SHALL mark it deleted with the deletion instant and
 - **GIVEN** a record was just deleted and the undo snackbar is shown
 - **WHEN** the user taps Undo
 - **THEN** the record is shown again with all its values and its id
+- **AND** its per-field change times are unchanged
+- **AND** its updated time is later than its deletion time
 
 #### Scenario: Deleting offline and signed out
 - **GIVEN** the device is offline and the user is signed out
@@ -205,7 +240,7 @@ Deleting a user-owned record SHALL mark it deleted with the deletion instant and
 - **THEN** it disappears at once and its tombstone is kept for a later upload
 
 ### Requirement: Local changes are tracked for later upload
-Every create, effective field change and deletion of a user-owned record SHALL mark that record as changed since its last upload. Writes that change nothing SHALL NOT mark it. While no sync exists, and while signed out, marked records SHALL stay marked, so that all local data can be uploaded after a later sign-in.
+Every create, effective field change, deletion and restoration of a user-owned record SHALL mark that record as changed since its last upload. Writes that change nothing SHALL NOT mark it. While no sync exists, and while signed out, marked records SHALL stay marked, so that all local data can be uploaded after a later sign-in.
 
 #### Scenario: Created record is pending
 - **WHEN** a user-owned record is created
@@ -221,6 +256,11 @@ Every create, effective field change and deletion of a user-owned record SHALL m
 - **WHEN** a value equal to the stored value is written
 - **THEN** the record is still not marked
 
+#### Scenario: Restoration is pending after deletion was synced
+- **GIVEN** a deleted record's revision was acknowledged by sync
+- **WHEN** the user restores it within the undo window
+- **THEN** the restored record is marked as changed since its last upload
+
 ### Requirement: All stored times come from one replaceable app clock
 Every time the app stores (created, updated, field change and deletion times) SHALL come from one app clock that tests can replace with a fixed or stepped clock. Stored times SHALL be exact UTC instants with at least millisecond precision.
 
@@ -235,12 +275,18 @@ Every time the app stores (created, updated, field change and deletion times) SH
 - **THEN** the record's stored created time is still 2026-12-15T08:00:00Z
 
 ### Requirement: User data survives restarts and process death
-The local user, its display name and its preferences SHALL be stored on the device as soon as they change and SHALL survive app restarts, process death, device restarts and app updates. A change SHALL appear on screen immediately, before storage completes, and SHALL NOT wait on network.
+The local user, its display name and its preferences SHALL be persisted without a Save action and SHALL survive app restarts, process death, device restarts and app updates once storage confirms the change. A theme change is complete only after the selected value is saved and the matching platform night mode is applied. A change SHALL appear on screen immediately, before storage completes, and SHALL NOT wait on network.
 
-#### Scenario: Process death right after a change
-- **GIVEN** the user changed the display name to "Aron"
-- **WHEN** the system kills the app process within a second and the user returns to the app
+#### Scenario: Process death after the name is stored
+- **GIVEN** the display name "Aron" has been stored on the device
+- **WHEN** the system kills the app process and the user returns to the app
 - **THEN** the display name is "Aron"
+
+#### Scenario: User data survives a device restart
+- **GIVEN** the local user has the display name "Aron" and units lb and mi
+- **WHEN** the device restarts and the user opens the app
+- **THEN** the display name remains "Aron"
+- **AND** the units remain lb and mi
 
 #### Scenario: Change shows immediately
 - **WHEN** the user changes a setting or the display name
