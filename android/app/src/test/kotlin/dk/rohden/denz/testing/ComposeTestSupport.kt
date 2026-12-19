@@ -5,6 +5,8 @@ import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
@@ -19,9 +21,20 @@ import androidx.compose.ui.unit.IntRect
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
+import dk.rohden.denz.data.user.UserPreferences
 import dk.rohden.denz.designsystem.theme.DarkSurface
 import dk.rohden.denz.designsystem.theme.DenzTheme
+import dk.rohden.denz.domain.units.DistanceUnit
+import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.navigation.DenzApp
+import dk.rohden.denz.settings.ui.SettingsPreferences
+import dk.rohden.denz.settings.ui.SettingsViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.math.abs
 
 /** Row index the scroll-position tests scroll to; far enough down that row 1 is off screen. */
@@ -65,9 +78,46 @@ fun ComposeContentTestRule.showApp(
     setContent {
         handles.backDispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
         handles.navController = rememberNavController()
-        DenzTheme { DenzApp(handles.navController) }
+        val settingsViewModel = rememberSettingsViewModel()
+        DenzTheme {
+            DenzApp(
+                navController = handles.navController,
+                settingsViewModelProvider = { settingsViewModel },
+            )
+        }
     }
     return handles
+}
+
+@Composable
+private fun rememberSettingsViewModel(): SettingsViewModel {
+    val scope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Unconfined) }
+    val viewModel =
+        remember(scope) {
+            SettingsViewModel(
+                preferences = TestSettingsPreferences(),
+                applicationScope = scope,
+                observationScope = scope,
+            )
+        }
+    DisposableEffect(scope) {
+        onDispose { scope.cancel() }
+    }
+    return viewModel
+}
+
+private class TestSettingsPreferences : SettingsPreferences {
+    private val values = MutableStateFlow<UserPreferences?>(UserPreferences(WeightUnit.KG, DistanceUnit.KM))
+
+    override fun observe(): Flow<UserPreferences?> = values
+
+    override suspend fun setWeightUnit(weightUnit: WeightUnit) {
+        values.value = values.value!!.copy(weightUnit = weightUnit)
+    }
+
+    override suspend fun setDistanceUnit(distanceUnit: DistanceUnit) {
+        values.value = values.value!!.copy(distanceUnit = distanceUnit)
+    }
 }
 
 /** The largest colour distance from the top-left (background) pixel within [region]; 0 when nothing is drawn there. */

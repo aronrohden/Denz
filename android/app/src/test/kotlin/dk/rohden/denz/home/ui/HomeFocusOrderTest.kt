@@ -23,6 +23,8 @@ import org.robolectric.ParameterizedRobolectricTestRunner.Parameters
 class HomeFocusOrderTest(
     private val case: FontScaleCase,
 ) {
+    private val viewModel = HomeViewModel()
+
     init {
         case.applyToEnvironment()
     }
@@ -32,7 +34,7 @@ class HomeFocusOrderTest(
 
     @Test
     fun controlsOnTheSameLineReceiveFocusFromLeftToRight() {
-        rule.setContent { DenzTheme { HomeRoute() } }
+        rule.setContent { DenzTheme { HomeRoute(viewModel) } }
 
         val controls =
             rule
@@ -52,7 +54,7 @@ class HomeFocusOrderTest(
 
     @Test
     fun theWholeScreenIsReadFromTheTopBarThroughTheRowsToThePinnedAction() {
-        rule.setContent { DenzTheme { HomeRoute() } }
+        rule.setContent { DenzTheme { HomeRoute(viewModel) } }
 
         val stops =
             rule

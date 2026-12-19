@@ -20,7 +20,7 @@ Each change is applied as its own change and PR, and depends only on changes abo
 | # | Change | Depends on | Owner input before or during apply |
 |---|---|---|---|
 | 1 | `app-shell` (done, archived 2026-12-17) | - | Owner checkpoint passed on the S25 Ultra. Tab S9 and the S26 Ultra reference-device benchmark are still to do |
-| 2 | `local-user-settings` | 1 | Confirm KSP |
+| 2 | `local-user-settings` | 1 | - |
 | 3 | `azure-foundation` | 1 | Approve the OpenAPI extension; owner runs the bootstrap apply |
 | 4 | `sign-in` | 2, 3 | Approve the shared debug keystore; confirm tenant name `ciamdenzdeveu` |
 | 5 | `sync` | 2, 3, 4 | Approve the OpenAPI Generator Gradle plugin; owner checkpoint (phone + tablet) |
@@ -52,7 +52,6 @@ Blocking (needed before the named change is applied):
 | OpenAPI extension `Microsoft.Azure.Functions.Worker.Extensions.OpenApi` | azure-foundation |
 | OpenAPI Generator Gradle plugin (build-time only) | sync |
 | Commit the shared debug keystore (Android SDK public standard credentials) | sign-in |
-| KSP as part of the approved Room/Hilt toolchain | local-user-settings |
 | Prod Azure cost (estimate under $1/month) | play-readiness |
 | Fixed ids for default content and derived rows (gym equipment, plates, machine notes) | exercise-master-data, gyms |
 | Missed-session actions: Push only for yesterday's miss, Skip drops all pending misses, Pick up the slack re-anchors from today | scheduling-calendar |
@@ -77,6 +76,7 @@ Non-blocking (assumed defaults in place; listed in each design's Open Questions)
 - Azure dev cost, estimated under $1/month (Functions Flex Consumption, StorageV2, Terraform state storage, managed identity, Entra External ID free tier)
 - Google Play Console developer account, one-time $25
 - Libraries: Retrofit + OkHttp, kotlinx.serialization, Vico, Microsoft.Identity.Web
+- KSP as part of the approved Room/Hilt toolchain (local-user-settings, 2026-12-18)
 - Sync: server merges per field (last write wins) with ETag concurrency; delete wins
 - Plan versioning: targets are snapshot into the log when a workout starts
 - applicationId `dk.rohden.denz`

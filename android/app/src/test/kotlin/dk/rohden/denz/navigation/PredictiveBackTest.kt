@@ -7,7 +7,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollTo
 import assertk.assertThat
 import assertk.assertions.isCloseTo
 import assertk.assertions.isEqualTo
@@ -17,7 +17,6 @@ import assertk.assertions.isLessThan
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.theme.DenzMotion
 import dk.rohden.denz.testing.AppHandles
-import dk.rohden.denz.testing.SCROLLED_ROW
 import dk.rohden.denz.testing.screenTitle
 import dk.rohden.denz.testing.showApp
 import dk.rohden.denz.testing.string
@@ -98,7 +97,7 @@ class PredictiveBackTest {
     @Test
     fun cancellingTheBackSwipeReturnsSettingsToItsFullPositionWithItsStateUnchanged() {
         val app = showSettings()
-        rule.onNode(hasScrollAction()).performScrollToIndex(SCROLLED_ROW)
+        rule.onNodeWithText("About").performScrollTo()
         rule.waitForIdle()
         val atRest = rule.screenTitle(R.string.settings_title).fetchSemanticsNode().boundsInRoot
         app.startBackGesture(progress = 0.5f)
@@ -109,7 +108,8 @@ class PredictiveBackTest {
 
         assertThat(rule.screenTitle(R.string.settings_title).fetchSemanticsNode().boundsInRoot).isEqualTo(atRest)
         rule.screenTitle(R.string.profile_title).assertDoesNotExist()
-        rule.onNodeWithText(string(R.string.placeholder_row, SCROLLED_ROW)).assertIsDisplayed()
+        rule.onNodeWithText("About").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Weight unit, kg").assertIsDisplayed()
         rule.runOnIdle { assertThat(app.navController.countInBackStack<SettingsRoute>()).isEqualTo(1) }
     }
 

@@ -10,11 +10,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-class ArchitectureRulesTest {
+abstract class ArchitectureRulesTestSupport {
     @get:Rule
     val folder = TemporaryFolder()
 
-    private fun scopeOf(
+    protected fun scopeOf(
         relativePath: String,
         source: String,
     ): KoScope {
@@ -23,7 +23,9 @@ class ArchitectureRulesTest {
         file.writeText(source)
         return Konsist.scopeFromExternalDirectory(folder.root.path)
     }
+}
 
+class ArchitectureTextAndLayerRulesTest : ArchitectureRulesTestSupport() {
     @Test
     fun hardCodedTextIsCaughtAndNamesItsLocation() {
         val scope =
@@ -383,7 +385,9 @@ class ArchitectureRulesTest {
         assertThat(violations).hasSize(1)
         assertThat(violations.single()).contains("Imports.kt")
     }
+}
 
+class ArchitectureStateRulesTest : ArchitectureRulesTestSupport() {
     @Test
     fun uiStateThatIsNotAnImmutableDataClassIsCaught() {
         val scope =
@@ -560,7 +564,9 @@ class ArchitectureRulesTest {
         assertThat(viewModelViolations(scope)).isEmpty()
         assertThat(uiStateViolations(scope)).isEmpty()
     }
+}
 
+class ArchitectureBoundaryRulesTest : ArchitectureRulesTestSupport() {
     @Test
     fun fileOutsideTheAppPackageIsCaught() {
         val scope =
@@ -595,6 +601,204 @@ class ArchitectureRulesTest {
 
         assertThat(violations).hasSize(1)
         assertThat(violations.single()).contains("Helpers.kt")
+    }
+
+    @Test
+    fun diAndSharedDataPackagesAreAllowed() {
+        scopeOf(
+            "di/TimeModule.kt",
+            """
+            package dk.rohden.denz.di
+
+            class TimeModule
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "data/sync/SyncedMetadata.kt",
+                """
+                package dk.rohden.denz.data.sync
+
+                class SyncedMetadata
+                """.trimIndent(),
+            )
+
+        assertThat(packageLayoutViolations(scope)).isEmpty()
+    }
+
+    @Test
+    fun uiImportingRoomOrSyncedStorageTypesIsCaught() {
+        val scope =
+            scopeOf(
+                "profile/ui/ProfileScreen.kt",
+                """
+                package dk.rohden.denz.profile.ui
+
+                import androidx.room.Dao
+                import dk.rohden.denz.data.user.UserProfileEntity
+                """.trimIndent(),
+            )
+
+        assertThat(uiStorageViolations(scope)).hasSize(1)
+    }
+
+    @Test
+    fun dataImportingUiAndComposeIsCaught() {
+        val scope =
+            scopeOf(
+                "data/user/UserProfileRepository.kt",
+                """
+                package dk.rohden.denz.data.user
+
+                import androidx.compose.runtime.Composable
+                import dk.rohden.denz.profile.ui.ProfileScreen
+                """.trimIndent(),
+            )
+
+        assertThat(dataPurityViolations(scope)).hasSize(1)
+    }
+
+    @Test
+    fun featureDataImportingComposeIsCaught() {
+        val scope =
+            scopeOf(
+                "home/data/HomeRepository.kt",
+                """
+                package dk.rohden.denz.home.data
+
+                import androidx.compose.runtime.Composable
+                """.trimIndent(),
+            )
+
+        assertThat(dataPurityViolations(scope)).hasSize(1)
+    }
+
+    @Test
+    fun directClockAndUuidCallsOutsideDiAreCaught() {
+        scopeOf(
+            "home/data/Time.kt",
+            """
+            package dk.rohden.denz.home.data
+
+            val current = Instant.now()
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "profile/data/Ids.kt",
+                """
+                package dk.rohden.denz.profile.data
+
+                val id = UUID.randomUUID()
+                """.trimIndent(),
+            )
+
+        assertThat(directClockOrUuidViolations(scope)).hasSize(2)
+    }
+
+    @Test
+    fun loggingInLocalDataAndAccountUiIsCaught() {
+        scopeOf(
+            "data/user/UserProfileRepository.kt",
+            """
+            package dk.rohden.denz.data.user
+
+            import android.util.Log
+
+            fun report() = Log.d("user", "local")
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "settings/ui/SettingsScreen.kt",
+                """
+                package dk.rohden.denz.settings.ui
+
+                fun report() = println("settings")
+                """.trimIndent(),
+            )
+
+        assertThat(loggingViolations(scope)).hasSize(2)
+    }
+
+    @Test
+    fun syncedQueriesMustHideTombstonesOrNameIncludingDeleted() {
+        scopeOf(
+            "data/user/UserProfileEntity.kt",
+            """
+            package dk.rohden.denz.data.user
+
+                @Entity(tableName = "user_profile")
+            class UserProfileEntity
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "data/user/UserProfileDao.kt",
+                """
+                package dk.rohden.denz.data.user
+
+                @Dao
+                interface UserProfileDao {
+                    @Query("SELECT * FROM user_profile")
+                    suspend fun findProfiles(): List<UserProfileEntity>
+                }
+                """.trimIndent(),
+            )
+
+        assertThat(syncedQueryViolations(scope)).hasSize(1)
+    }
+
+    @Test
+    fun hiltModulesOutsideDiAreCaught() {
+        val scope =
+            scopeOf(
+                "home/data/HomeModule.kt",
+                """
+                package dk.rohden.denz.home.data
+
+                @Module
+                class HomeModule
+                """.trimIndent(),
+            )
+
+        assertThat(hiltModuleLocationViolations(scope)).hasSize(1)
+    }
+
+    @Test
+    fun entityConstructorFieldsNeedExplicitColumnInfoNames() {
+        val scope =
+            scopeOf(
+                "data/user/ProfileEntity.kt",
+                """
+                package dk.rohden.denz.data.user
+
+                @Entity
+                data class ProfileEntity(
+                    @ColumnInfo(name = "id") val id: String,
+                    val displayName: String,
+                )
+                """.trimIndent(),
+            )
+
+        assertThat(entityColumnInfoViolations(scope)).hasSize(1)
+    }
+
+    @Test
+    fun injectedViewModelsNeedTheHiltViewModelAnnotation() {
+        val scope =
+            scopeOf(
+                "home/ui/HomeViewModel.kt",
+                """
+                package dk.rohden.denz.home.ui
+
+                class HomeViewModel(private val repository: HomeRepository) : ViewModel() {
+                    val uiState: StateFlow<Int> = state
+                }
+                """.trimIndent(),
+            )
+
+        assertThat(viewModelViolations(scope)).hasSize(1)
     }
 
     @Test

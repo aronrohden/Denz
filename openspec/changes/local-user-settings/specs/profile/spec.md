@@ -26,7 +26,7 @@ Profile SHALL show a header with an avatar and the local user's display name. Wi
 - **AND** the header shows "💪 Aron"
 
 #### Scenario: Long name
-- **GIVEN** the display name has 40 characters
+- **GIVEN** the display name has 40 Unicode code points
 - **WHEN** Profile is shown on a phone at 200% font scale
 - **THEN** the name wraps or is shortened without overlapping other content
 - **AND** the full name is available to TalkBack
@@ -63,7 +63,7 @@ Tapping the Profile header or its edit action SHALL open a name editor showing t
 - **THEN** the editor is still open with the same text
 
 ### Requirement: Account & sync section shows the signed-out state
-Profile SHALL show an Account & sync section. While the user is signed out, it SHALL show a "Local only" status with an icon and the text "Your data is stored only on this device", and a Sign in button that is visible but disabled, with the supporting text "Sign-in arrives in a later version" (assumed wording), until sign-in exists. The status SHALL NOT rely on colour alone.
+Profile SHALL show an Account & sync section. While the user is signed out, it SHALL show a "Local only" status with an icon and the text "Your data is stored only on this device", and a Sign in button that is visible but disabled, with the supporting text "Sign-in arrives in a later version", until sign-in exists. The status SHALL NOT rely on colour alone.
 
 #### Scenario: Signed-out state
 - **GIVEN** the user is signed out
@@ -87,7 +87,7 @@ Profile SHALL show an Account & sync section. While the user is signed out, it S
 - **THEN** the Account & sync section shows the same "Local only" state as with network
 
 ### Requirement: Data section placeholder
-Profile SHALL show a Data section below Account & sync with the text "Export and backup options will appear here" (assumed wording) and no actions, until later changes add them.
+Profile SHALL show a Data section below Account & sync with the text "Export and backup options will appear here" and no actions, until later changes add them.
 
 #### Scenario: Data section shown
 - **WHEN** Profile is shown
@@ -105,6 +105,21 @@ Profile SHALL show, in order, the header, Account & sync and Data, scrolling as 
 - **GIVEN** a tablet window at least 600 dp wide
 - **WHEN** Profile is shown
 - **THEN** its content is a centred column of capped width next to the navigation rail
+
+#### Scenario: Scroll position survives a destination switch
+- **GIVEN** Profile is scrolled so Account & sync is at the top of the screen
+- **WHEN** the user switches to Home and then returns to Profile
+- **THEN** Account & sync remains at the same visible position
+
+#### Scenario: Scroll position survives a configuration change
+- **GIVEN** Profile is scrolled so Account & sync is at the top of the screen
+- **WHEN** the device configuration changes
+- **THEN** Account & sync remains at the same visible position
+
+#### Scenario: Scroll position survives process death
+- **GIVEN** Profile is scrolled so Account & sync is at the top of the screen
+- **WHEN** the app process is killed and the user returns to Profile
+- **THEN** Account & sync remains at the same visible position
 
 #### Scenario: Name change elsewhere updates Profile
 - **GIVEN** the user visited Profile and then switched to Home

@@ -40,7 +40,7 @@ rules:
   tasks:
     - "MANDATORY: Invoke the 'openspec-plus-tasks' skill BEFORE writing the tasks file."
     - "Each slice includes automated tests covering its specified behaviors and ends with the relevant local verification command from AGENTS.md."
-    - "Before the final verification task, include a 'Security review' task per docs/foundation/security.md: map each threat in the design to its mitigation and test, review inputs, secrets, permissions and dependencies, and confirm CI scanning is green. If the change adds Kotlin or C# code, add the CodeQL language in the same change."
+    - "Before the final verification task, include a 'Security review' task per docs/foundation/security.md: map each threat in the design to its mitigation and test, review inputs, secrets, permissions and dependencies, and confirm CI scanning is green. Add CodeQL for C# in the same change; add java-kotlin when CodeQL supports the project's pinned Kotlin version. Until then, document the limitation and require the compensating Detekt, Lint, Trivy and dependency-review checks."
 
 operations:
   apply:
