@@ -153,6 +153,39 @@ While the welcome card has not been handled on this device and the local user ha
 - **WHEN** the user uses Set or Later on the welcome card
 - **THEN** both work exactly as with network
 
+### Requirement: Units are directly selectable in the welcome sheet
+Home's welcome sheet SHALL offer kg and lb for weight and km and mi for distance. Each pair SHALL use the same segmented selector as Settings when it fits and stack its options vertically when it does not. Both options SHALL remain directly selectable in the sheet, without a Change button or a second sheet. A tap SHALL immediately select and autosave that unit, leaving the other unit unchanged and the welcome sheet open.
+
+#### Scenario: Both options in each unit pair fit on one row
+- **GIVEN** each pair of unit options fits on one row and the current units are kg and km
+- **WHEN** the user taps Set on the welcome card
+- **THEN** the welcome sheet shows kg beside lb and km beside mi in the same segmented controls as Settings
+- **AND** kg and km are selected
+- **AND** neither selector shows a Change button
+
+#### Scenario: Unit options stack when space is limited
+- **GIVEN** a narrow window or large text leaves too little width for a pair of unit options side by side
+- **WHEN** the user opens the welcome sheet and scrolls as needed
+- **THEN** each pair that does not fit shows its options one above the other without clipping
+- **AND** each option is directly selectable with no Change button or second sheet
+- **AND** TalkBack identifies the setting, unit and selected state for each option
+
+#### Scenario: Selecting weight independently while offline and signed out
+- **GIVEN** the user is signed out and the device is in airplane mode
+- **AND** the welcome sheet is open with kg and km selected
+- **WHEN** the user taps lb
+- **THEN** lb is selected immediately while km stays selected
+- **AND** lb is saved without closing the welcome sheet
+- **AND** the welcome sheet remains open without opening another sheet
+
+#### Scenario: Selecting distance independently while offline and signed out
+- **GIVEN** the user is signed out and the device is in airplane mode
+- **AND** the welcome sheet is open with lb and km selected
+- **WHEN** the user taps mi
+- **THEN** mi is selected immediately while lb stays selected
+- **AND** mi is saved without closing the welcome sheet
+- **AND** the welcome sheet remains open without opening another sheet
+
 ### Requirement: User-owned records get device-generated ids
 Every user-owned record SHALL get its id on the device at creation, without network or sign-in. Ids SHALL be unique (UUID form), SHALL never change and SHALL never be shown to the user. Ids of records the user creates SHALL be random and never reused after deletion. Default content and rows identified by a key MAY use deterministic ids, documented by the change that owns them.
 
