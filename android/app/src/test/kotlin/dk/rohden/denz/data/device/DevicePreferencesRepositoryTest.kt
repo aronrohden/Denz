@@ -9,12 +9,14 @@ import assertk.assertThat
 import assertk.assertions.isEqualTo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -113,27 +115,31 @@ class DevicePreferencesRepositoryTest {
     fun selectedThemeAndWelcomeCardStateSurviveStoreReopenAndThemeIsAppliedAtStartup() =
         runBlocking {
             val file = temporaryFolder.newFile("device.preferences_pb")
-            val firstScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-            val firstStore = PreferenceDataStoreFactory.create(scope = firstScope) { file }
+            // Keep both stores on the test's event loop so the writer's completion callback
+            // releases the file before the reader can access it.
+            val writer = SupervisorJob()
             try {
+                val firstScope = CoroutineScope(coroutineContext + writer)
+                val firstStore = PreferenceDataStoreFactory.create(scope = firstScope) { file }
                 DevicePreferencesRepository(firstStore).setTheme(ThemePreference.DARK)
                 DevicePreferencesRepository(firstStore).setWelcomeCardHandled(true)
             } finally {
-                firstScope.cancel()
+                withContext(NonCancellable) { writer.cancelAndJoin() }
             }
 
-            val reopenedScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-            val reopenedStore = PreferenceDataStoreFactory.create(scope = reopenedScope) { file }
-            val reopenedRepository = DevicePreferencesRepository(reopenedStore)
-            val startupScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-            val appliedModes = mutableListOf<Int>()
-            val themeApplier =
-                ThemeApplier(
-                    reopenedRepository,
-                    startupScope,
-                    setApplicationNightMode = { appliedModes += it },
-                )
+            val reader = SupervisorJob()
+            val startup = SupervisorJob()
             try {
+                val reopenedScope = CoroutineScope(coroutineContext + reader)
+                val reopenedStore = PreferenceDataStoreFactory.create(scope = reopenedScope) { file }
+                val reopenedRepository = DevicePreferencesRepository(reopenedStore)
+                val appliedModes = mutableListOf<Int>()
+                val themeApplier =
+                    ThemeApplier(
+                        reopenedRepository,
+                        CoroutineScope(startup + Dispatchers.Unconfined),
+                        setApplicationNightMode = { appliedModes += it },
+                    )
                 assertThat(reopenedRepository.observe().first())
                     .isEqualTo(DevicePreferences(ThemePreference.DARK, true))
                 themeApplier.start()
@@ -141,8 +147,10 @@ class DevicePreferencesRepositoryTest {
                 assertThat(themeApplier.appliedTheme.filterNotNull().first()).isEqualTo(ThemePreference.DARK)
                 assertThat(appliedModes).isEqualTo(listOf(UiModeManager.MODE_NIGHT_YES))
             } finally {
-                reopenedScope.cancel()
-                startupScope.cancel()
+                withContext(NonCancellable) {
+                    startup.cancelAndJoin()
+                    reader.cancelAndJoin()
+                }
             }
         }
 }
