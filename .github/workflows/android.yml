@@ -17,11 +17,53 @@ defaults:
     working-directory: android
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    outputs:
+      skip_android: ${{ steps.scope.outputs.skip_android }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test Android change detection
+        run: bash .github/scripts/android-scope.test.sh
+      - name: Check changed paths
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: bash .github/scripts/android-scope.sh "$GITHUB_EVENT_NAME" "$BASE_SHA" "$HEAD_SHA" >> "$GITHUB_OUTPUT"
+      - name: Validate OpenSpec
+        if: steps.scope.outputs.openspec == 'true'
+        env:
+          OPENSPEC_VERSION: 2.4.1
+          OPENSPEC_SHA256: 2eda46e7945b2cd046012e51077884f9f70d769ffc11caba5b29b408c2e2a1c0
+          OPENSPEC_TELEMETRY: "0"
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/openspec.tar.gz" "https://github.com/Fission-AI/OpenSpec/releases/download/v${OPENSPEC_VERSION}/openspec-linux-x64.tar.gz"
+          echo "$OPENSPEC_SHA256  $RUNNER_TEMP/openspec.tar.gz" | sha256sum --check -
+          tar -xzf "$RUNNER_TEMP/openspec.tar.gz" -C "$RUNNER_TEMP" openspec
+          "$RUNNER_TEMP/openspec" validate --all --strict
+
   # Every JVM-side check: format, Detekt, Lint, unit/Konsist/Robolectric/Roborazzi tests, coverage floor, release manifest.
   android-quick:
+    needs: changes
+    # A failed prerequisite must fail a required check; GitHub accepts skipped jobs.
+    if: always() && (needs.changes.result != 'success' || needs.changes.outputs.skip_android != 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - name: Require successful change detection and OpenSpec validation
+        if: needs.changes.result != 'success'
+        working-directory: .
+        run: |
+          echo "::error::The changes job did not pass. See its logs for details."
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -45,6 +87,8 @@ jobs:
 
   # Debug and release (R8 and resource shrinking) both assemble.
   android-assemble:
+    needs: changes
+    if: needs.changes.outputs.skip_android != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -71,6 +115,8 @@ jobs:
   # Last, the Maestro smoke flow runs against the installed debug build, whose StrictMode crashes on main-thread
   # disk or network access from app code.
   android-device:
+    needs: changes
+    if: needs.changes.outputs.skip_android != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:

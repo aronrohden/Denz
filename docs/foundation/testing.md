@@ -7,7 +7,7 @@ Principle: most checks run on the JVM in seconds with no emulator. Emulator and 
 
 | Layer | Tool | Runs on | CI gate |
 |---|---|---|---|
-| Format / static | Spotless + ktlint, Detekt (+ compose-rules), Android Lint (warningsAsErrors + baseline) | JVM | Required on every PR |
+| Format / static | Spotless + ktlint, Detekt (+ compose-rules), Android Lint (warningsAsErrors + baseline) | JVM | Required when Android CI runs |
 | Architecture rules | Konsist (layer boundaries, naming, no I/O on main, no Room in UI) | JVM | Required |
 | Unit | JUnit 4 (Android modules), kotlinx-coroutines-test, Turbine, AssertK, hand-written fakes (MockK only at system edges), Kover coverage floor | JVM | Required |
 | Room / WorkManager | Robolectric, in-memory Room, `work-testing` (TestDriver) | JVM | Required |
@@ -58,3 +58,9 @@ Branch protection lists only the checks that exist. Current list (workflow `.git
 - `android-device`
 
 The security checks are listed in `security.md`. Add a check here in the same PR that adds it to branch protection.
+
+## When Android CI runs
+
+On pull requests and pushes to `main`, the `changes` job checks the full Git diff. It skips the three Android jobs only when every changed path is on the allowlist in `.github/scripts/android-scope.sh`: root Markdown, documentation, agent instructions and configuration, or OpenSpec artifacts. Both sides of a rename must qualify. Agent scripts, Android licence notices, workflow changes, mixed code changes and unknown paths run the full Android suite.
+
+Changes to OpenSpec or `android.yml` also run `openspec validate --all --strict` using the checksum-pinned CLI in `android.yml`. If the diff is unavailable, both Android and OpenSpec checks run. A failure in `changes` fails the required `android-quick` check. The workflow itself always starts so required checks can report their status. Security checks and nightly benchmarks keep their existing triggers.
