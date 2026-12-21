@@ -67,9 +67,9 @@ Use these models for the task, passing the `model` parameter on every subagent d
 
 | Task | Model |
 |---|---|
-| Planning / architecture, OpenSpec proposal creation (proposal, specs, design, tasks, plan amendments) | `openrouter/~anthropic/claude-opus-latest#medium` (session default in `opencode.json`) |
+| Planning / architecture, OpenSpec explore, OpenSpec proposal creation (proposal, specs, design, tasks, plan amendments) | `openrouter/~anthropic/claude-opus-latest#medium` (session default in `opencode.json`; pinned in `/opsx-explore`, `/opsx-propose` and `/opsx-update`) |
 | OpenSpec implementation (slice implementer subagents) | `openrouter/~anthropic/claude-sonnet-latest#medium` |
-| Code exploration | `openrouter/~openai/gpt-luna-latest#xhigh` (the `explore` agent, set in `opencode.json`) |
+| Code exploration, including fetching or searching code during planning or explore | `openrouter/~openai/gpt-luna-latest#xhigh` (the `explore` agent, set in `opencode.json`) |
 | Code review (spec-compliance, code-quality, final, security and artifact reviewers) | `openrouter/~anthropic/claude-opus-latest#medium` |
 | Tests and small fixes (fix rounds, test backfill, direct bug-fix PRs) | `openrouter/~anthropic/claude-sonnet-latest#medium` |
 
