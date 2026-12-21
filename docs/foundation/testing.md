@@ -61,6 +61,6 @@ The security checks are listed in `security.md`. Add a check here in the same PR
 
 ## When Android CI runs
 
-On pull requests and pushes to `main`, the `changes` job checks the full Git diff. It skips the three Android jobs only when every changed path is on the allowlist in `.github/scripts/android-scope.sh`: root Markdown, documentation, agent instructions and configuration, or OpenSpec artifacts. Both sides of a rename must qualify. Agent scripts, Android licence notices, workflow changes, mixed code changes and unknown paths run the full Android suite.
+On pull requests and pushes to `main`, the `changes` job checks the full Git diff. It skips the three Android jobs only when every changed path is allowlisted in `.github/scripts/android-scope.sh`: root Markdown, documentation, agent instructions and configuration, OpenSpec artifacts, `backend/`, `infra/`, or explicitly listed CI-only files. The classifier's own fixtures always run. Any Android file, Android workflow, or unknown path runs the full Android suite, even in a mixed PR. Both sides of a rename must qualify.
 
 Changes to OpenSpec or `android.yml` also run `openspec validate --all --strict` using the checksum-pinned CLI in `android.yml`. If the diff is unavailable, both Android and OpenSpec checks run. A failure in `changes` fails the required `android-quick` check. The workflow itself always starts so required checks can report their status. Security checks and nightly benchmarks keep their existing triggers.
