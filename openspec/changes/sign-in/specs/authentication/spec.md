@@ -441,7 +441,7 @@ The customer tenant SHALL be created once under owner control and recorded in in
 
 #### Scenario: Re-applying identity code is a no-op
 - **GIVEN** the identity code was applied and nothing changed
-- **WHEN** the owner plans it again
+- **WHEN** the local agent plans it again
 - **THEN** the plan shows no changes
 
 #### Scenario: Users never land in the workforce tenant
@@ -450,7 +450,7 @@ The customer tenant SHALL be created once under owner control and recorded in in
 - **BUT** no user is added to the workforce tenant
 
 ### Requirement: Tenant bootstrap and identity changes require separate plan approvals
-The owner SHALL review and approve each saved tenant bootstrap and identity plan separately. The owner or a local agent explicitly authorized for that exact plan MAY execute it under the owner's interactive sign-in following the cloud infrastructure controls. CI SHALL check both roots offline only. Manual tenant and user-flow steps SHALL remain with the owner.
+The owner SHALL review and approve each saved tenant bootstrap and identity plan separately. The local agent SHALL run all Terraform operations under the owner's interactive sign-in following the cloud infrastructure controls. First initialization of identity state SHALL require separate approval, and any Terraform import SHALL require explicit approval of the exact import. CI SHALL check both roots offline only. Manual tenant and user-flow steps SHALL remain with the owner.
 
 #### Scenario: Tenant and identity checks in CI stay offline
 - **GIVEN** a change affects tenant bootstrap or app registrations
@@ -467,6 +467,21 @@ The owner SHALL review and approve each saved tenant bootstrap and identity plan
 - **GIVEN** only tenant bootstrap was approved, or the approved identity plan targets a different tenant or environment
 - **WHEN** an agent prepares to apply identity changes
 - **THEN** no identity changes are made and a separate matching approval is required
+
+#### Scenario: First identity state and fallback import
+- **GIVEN** the owner has approved first initialization of the intended identity state or reviewed a plan explicitly importing the verified fallback tenant and approved that import
+- **WHEN** the agent verifies the workforce backend and the operation's tenant and target
+- **THEN** it performs and verifies only the approved operation without owner Terraform input
+
+#### Scenario: Tenant creation outcome is uncertain
+- **GIVEN** tenant creation stopped or failed and the agent cannot establish whether a tenant was created
+- **WHEN** a fallback or import is proposed
+- **THEN** both are blocked until the outcome is established and the owner reviews the resulting action
+
+#### Scenario: No implicit state initialization or import
+- **GIVEN** the owner only approved a tenant creation plan or manual fallback, or the intended state key or tenant cannot be verified
+- **WHEN** the agent prepares to initialize identity state or import a tenant
+- **THEN** no state is initialized and no tenant is imported
 
 ### Requirement: Only the genuine Denz app can complete sign-in
 The Android app registration SHALL accept sign-in results only for the package `dk.rohden.denz` signed with a listed signing certificate. The list SHALL contain the shared debug certificate now, and the release certificate SHALL be added when it exists. An app with another package or certificate SHALL NOT receive sign-in results.

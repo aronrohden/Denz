@@ -424,7 +424,7 @@ No cost impact: no new resource with a running cost and no paid service. The Ext
 
 1. **Code with fakes**: backend eraser, endpoint, guard and pages (Azurite), owner tool (fake Graph), Android screen, worker and handlers (e2e fakes), Terraform with mock tests. All offline checks green. No Azure dependency.
 2. **Owner provides the privacy contact email.** It is committed to `infra/env/dev.tfvars`. `infra-plan` stays red until then by design. Require independent security clearance and green required checks before the live bootstrap apply.
-3. **Bootstrap**: the owner privately reviews the saved table and grant plan. The owner or an explicitly authorized local agent applies it once. Block rollout until the grant inventory, table and clean re-plan are verified.
+3. **Bootstrap**: the local agent prepares the table and grant plan, obtains private owner review and explicit approval, applies it once and verifies the grant inventory, table and clean re-plan before rollout. Follow `azure-foundation` D4 for any separate state operation. Account deletion remains an owner procedure.
 4. **Merge**: after the owner approves in the GitHub UI, `deploy-dev` applies the setting, deploys the backend, and smoke-checks both pages and the 401 for anonymous deletion.
 5. **Owner checkpoint**:
    - sign up a test account on the S26 Ultra and let it sync.

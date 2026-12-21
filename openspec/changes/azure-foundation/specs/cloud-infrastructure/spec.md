@@ -36,11 +36,11 @@ Infrastructure state SHALL be stored remotely in Azure and SHALL be readable and
 
 #### Scenario: Overwritten state can be recovered
 - **GIVEN** the dev state file was overwritten or deleted
-- **WHEN** the owner inspects the state storage
+- **WHEN** the local agent inspects the state storage under the owner's sign-in
 - **THEN** an earlier version of the state file is available to restore
 
 #### Scenario: Dev state access is separated
-- **GIVEN** the owner initialized dev state
+- **GIVEN** the local agent initialized dev state with separate owner approval
 - **WHEN** the plan and deployment identities access it
 - **THEN** both can read it and only the deployment identity of the two can write and lock it
 - **AND** neither can delete the container, change its access policy or read or write bootstrap state
@@ -50,14 +50,14 @@ The owner SHALL control the bootstrap root and approve each local apply. This ro
 
 #### Scenario: First bootstrap on an empty subscription
 - **GIVEN** none of the Denz resources exist
-- **WHEN** the owner or an explicitly authorized local agent applies the approved bootstrap plan under the owner's personal Entra sign-in
+- **WHEN** the authorized local agent applies the approved bootstrap plan under the owner's personal Entra sign-in
 - **THEN** both groups, state and dev storage, the private package container, health table, backend and CI identities, federation and grants exist
 - **AND** the local apply ends before any migration, dev state initialization or cleanup
 
-#### Scenario: The owner completes state setup separately
-- **GIVEN** a successful first bootstrap and the owner's separate decision to proceed
-- **WHEN** the owner migrates bootstrap state and initializes empty dev state remotely before the first read-only plan
-- **THEN** the first plan needs no write and the owner removes local state and backups only after verification
+#### Scenario: The agent completes separately approved state setup
+- **GIVEN** a successful first bootstrap and separate owner approvals for each subsequent change
+- **WHEN** the agent verifies migration, a clean bootstrap re-plan, approved cleanup and empty remote dev state
+- **THEN** the first read-only CI plan needs no state write and the owner has neither run Terraform nor answered its prompts
 
 #### Scenario: Bootstrap checks in CI stay offline
 - **GIVEN** a change to the bootstrap root
@@ -66,7 +66,7 @@ The owner SHALL control the bootstrap root and approve each local apply. This ro
 
 #### Scenario: Re-applying the bootstrap is a no-op
 - **GIVEN** the bootstrap root was applied and nothing changed
-- **WHEN** the owner plans the bootstrap root again
+- **WHEN** the local agent plans the bootstrap root again
 - **THEN** the plan shows no changes
 
 #### Scenario: CI cannot modify the bootstrap resources
@@ -85,8 +85,8 @@ The owner SHALL control the bootstrap root and approve each local apply. This ro
 - **THEN** those operations are permitted
 - **BUT** attaching another identity, direct dev data access, subscription writes and changes outside the designated scope are refused
 
-### Requirement: Local Terraform execution requires approval of the exact saved plan
-The owner SHALL privately review each saved plan and either execute it or explicitly authorize a local agent in the current conversation to execute it under the owner's interactive Entra sign-in. Authorization SHALL cover one attempt with that exact plan, revision, root, workspace, backend and Azure target. It SHALL confer no CI rights, deployment approval or authority to initialize, migrate, recover or clean up state.
+### Requirement: Local Terraform applies require approval of the exact saved plan
+The local agent SHALL prepare the plan and privately present it for owner review. The owner SHALL explicitly authorize each apply in the current conversation under the owner's interactive Entra sign-in. Authorization SHALL cover one attempt with that exact plan, revision, root, workspace, backend and Azure target. It SHALL confer no CI rights, deployment approval or authority to initialize, migrate, recover or clean up state.
 
 #### Scenario: An authorized local agent applies the reviewed plan
 - **GIVEN** the owner has explicitly authorized the agent to execute one reviewed, policy-checked saved bootstrap plan
@@ -115,6 +115,97 @@ The owner SHALL privately review each saved plan and either execute it or explic
 - **WHEN** the agent reports the outcome
 - **THEN** it preserves available recovery material, reports a safe failure category and stops without retrying or continuing rollout
 - **AND** a further attempt requires diagnosis, a fresh reviewed plan and new owner approval
+
+### Requirement: The agent runs local Terraform under operation-specific owner control
+The agent SHALL run all local Terraform commands, answer only expected prompts and verify results. Each procedure and its tooling SHALL receive independent security clearance before live use. Before each state change the owner SHALL privately review and explicitly authorize one attempt at that exact operation in the current conversation. The agent SHALL keep plans, state, approval identifiers and diagnostics private.
+
+#### Scenario: One authorized operation
+- **GIVEN** the owner approved one operation for a specific revision, root, environment, workspace, backend, source and destination as applicable
+- **WHEN** the agent verifies the owner, approval, clearance and exact execution context
+- **THEN** it performs only that operation once and reports only a redacted summary and outcome
+
+#### Scenario: Plan and verify without changing state
+- **GIVEN** the agent has a verified target and authority to inspect it
+- **WHEN** the agent prepares a plan or checks drift
+- **THEN** it presents the result for private review without changing infrastructure or persisted state
+- **BUT** if the operation could initialize, lock for writing or change state it stops before that effect without matching approval
+
+#### Scenario: Approval is missing or specific to another operation
+- **GIVEN** clearance is missing or owner authorization is absent, unclear, withdrawn, from elsewhere, used, or covers a different action, source, destination or execution context
+- **WHEN** the agent prepares a state operation
+- **THEN** it refuses before starting the operation, even when the preceding step succeeded
+
+#### Scenario: Clearance does not cover the proposed execution
+- **GIVEN** independent clearance applies to a different procedure or tooling revision
+- **WHEN** the agent checks readiness for live use
+- **THEN** execution stops even with matching owner approval
+
+#### Scenario: Untrusted evidence or indirect paths
+- **GIVEN** approval, attempt records or state history are malformed, oversized or incomplete, or a source or destination is linked or redirected
+- **WHEN** the agent validates the operation
+- **THEN** it refuses without following the indirect path, changing state or disclosing the input
+
+#### Scenario: Concurrent attempts or an unverifiable prior attempt
+- **GIVEN** an attempt for the same approval or state target is in progress or its outcome is unknown
+- **WHEN** another attempt starts
+- **THEN** it stops before changing state and cannot reuse the approval after restart
+
+#### Scenario: Unexpected prompt or uncertain outcome
+- **GIVEN** an authorized operation encounters a malformed, oversized, unexpected or repeated prompt, a timeout, an interruption, a failure or incomplete evidence
+- **WHEN** the agent stops the operation
+- **THEN** it gives no further answer, preserves recovery material, reports the uncertainty safely and blocks later changes
+- **AND** any further attempt requires diagnosis, fresh review of the actual state and proposed action, and new approval
+
+### Requirement: The agent preserves and verifies state throughout its lifecycle
+The agent SHALL obtain separate approvals for backend migration, first initialization of each state, each recovery action and cleanup of specifically identified material. It SHALL preserve verified recovery copies before risking state, prevent competing writers, verify results independently of command success and block rollout on incomplete evidence.
+
+#### Scenario: Migrate the prepared bootstrap once
+- **GIVEN** the approved local source is intact, a protected recovery copy is verified, first use is established and the exact remote target has no current or historical state
+- **WHEN** the agent performs the approved migration and answers the matching empty-destination confirmation exactly once
+- **THEN** the remote backend and default workspace match, and lineage, serial, resources, grants and outputs agree with the source
+- **AND** the current remote version and ETag are verified and the agent checks for a clean bootstrap plan before cleanup
+
+#### Scenario: Unsafe migration source or destination
+- **GIVEN** source evidence is missing, malformed, oversized, changed or inconsistent, a recovery copy cannot be verified, the destination is occupied, has history, was previously established, cannot be fully inspected or lacks proof of first use, or exclusive access is uncertain
+- **WHEN** the agent checks migration readiness
+- **THEN** it refuses migration and preserves existing copies without answering an overwrite prompt
+
+#### Scenario: Migration confirmation is missing
+- **GIVEN** the approved migration ends without the expected confirmation, even with a successful exit
+- **WHEN** the agent evaluates the outcome
+- **THEN** it inspects both source and destination, preserves recovery copies and blocks further changes pending diagnosis and fresh approval
+
+#### Scenario: Initialize dev state once
+- **GIVEN** bootstrap migration is verified, first use is established and the approved dev target is absent with no history
+- **WHEN** the agent initializes the empty dev backend under separate approval
+- **THEN** it verifies a valid, versioned empty state at the intended target with no infrastructure changes before allowing CI to read it
+
+#### Scenario: Existing or missing established state
+- **GIVEN** a target already exists, has prior history, was previously established or cannot be inspected completely
+- **WHEN** initialization is requested or a plan would open a missing backend
+- **THEN** existing state is preserved and no replacement is created
+- **AND** missing established state requires recovery even if no history is visible
+
+#### Scenario: Restore a verified recovery version
+- **GIVEN** the owner has reviewed the diagnosis and approved one specific recovery source, destination and expected result
+- **WHEN** the agent independently preserves and verifies any surviving destination before performing that recovery
+- **THEN** it verifies the restored identity, contents and current version, checks drift and retains the recovery material for a separate cleanup decision
+
+#### Scenario: Unsafe recovery or deletion
+- **GIVEN** source provenance is uncertain, independent preservation is impossible, recovery evidence is incomplete, the remote version or ETag changed, cleanup would precede drift resolution or a file differs from the reviewed inventory
+- **WHEN** the agent checks the recovery or cleanup request
+- **THEN** it refuses the unsafe operation, preserves the available copies and blocks sign-off
+
+#### Scenario: Clean only verified copies
+- **GIVEN** the migrated state still matches the approved evidence, the re-plan is clean and the owner approved the exact deletion inventory
+- **WHEN** the agent rechecks and removes those files
+- **THEN** it verifies no local state or backup remains, including ignored and external recovery paths, and retains backend metadata and approval records
+
+#### Scenario: Cleanup stops after partial removal
+- **GIVEN** the agent has removed some approved files and another removal or verification fails
+- **WHEN** cleanup stops
+- **THEN** the protected recovery copy remains intact until all other approved removals succeed
+- **AND** any further deletion requires a fresh inventory, renewed verification and new owner approval
 
 ### Requirement: Resources follow naming, tagging and region conventions
 Every top-level regional resource SHALL use `<abbrev>-denz-<env>-<region>` (CAF abbreviation, purpose after `denz` only for repeated types), or the no-hyphen form where required. Child resources and access-control objects are exempt from regional naming. `<env>` SHALL be `shared` for cross-environment resources. Every taggable resource SHALL carry `project=denz`, `env=<env>` and `managed-by=terraform`. Regional resources SHALL be in `swedencentral` (`swc`).
@@ -147,11 +238,11 @@ Every top-level regional resource SHALL use `<abbrev>-denz-<env>-<region>` (CAF 
 - **THEN** those child resources do not fail the check
 
 ### Requirement: Azure resources exist only through infrastructure code
-All Denz Azure resources and grants SHALL be defined in repository infrastructure code. Each root SHALL converge to an empty plan. PRs SHALL report changes to readable dev compute settings. The owner SHALL check bootstrap drift and run an automated comparison of protected settings against the applied revision after deployment and before approving subsequent changes. Unverified settings SHALL never be reported as matching.
+All Denz Azure resources and grants SHALL be defined in repository infrastructure code. Each root SHALL converge to an empty plan. PRs SHALL report changes to readable dev compute settings. The local agent SHALL check bootstrap drift and compare protected settings against the applied revision after deployment and before subsequent owner approvals. Unverified settings SHALL never be reported as matching.
 
 #### Scenario: No drift after apply
 - **GIVEN** both roots have been applied successfully and the backend deployed
-- **WHEN** the owner rechecks bootstrap, the dev plan runs again and protected settings are compared with the same revision
+- **WHEN** the agent rechecks bootstrap, the dev plan runs again and protected settings are compared with the same revision
 - **THEN** both plans report no changes and the comparison passes
 
 #### Scenario: Manual change shows up as drift
@@ -161,18 +252,18 @@ All Denz Azure resources and grants SHALL be defined in repository infrastructur
 
 #### Scenario: Drift outside the PR plan
 - **GIVEN** an owner-managed resource changed or a protected setting was added, changed or removed
-- **WHEN** the owner runs the foundation plan and protected configuration comparison
+- **WHEN** the agent runs the foundation plan and protected configuration comparison
 - **THEN** the affected check reports drift without revealing values and blocks unrelated changes
 
 #### Scenario: An unmanaged grant is detected
 - **GIVEN** a principal outside the expected inventory gains access at a managed scope or a relevant inherited grant changes
-- **WHEN** the owner checks actual grants against the reviewed inventory
+- **WHEN** the agent checks actual grants against the owner-reviewed inventory
 - **THEN** the check reports the discrepancy even when the bootstrap plan has no changes
 - **AND** incomplete enumeration cannot pass
 
 #### Scenario: Confirmed drift can be repaired
 - **GIVEN** the owner has identified the drift and reviewed a correction limited to restoring the intended configuration
-- **WHEN** the owner or the explicitly authorized local agent applies the reviewed bootstrap correction, or the owner approves the corrective main deployment
+- **WHEN** the explicitly authorized local agent applies the reviewed bootstrap correction, or the owner approves the corrective main deployment
 - **THEN** the correction can proceed under the usual ownership and approval controls
 - **AND** sign-off still requires a fresh clean plan and successful comparison after repair
 
@@ -201,7 +292,7 @@ The dev storage account SHALL reject shared-key and shared-key-signed SAS author
 - **BUT** a local client error or unrelated denial does not establish enforcement
 
 #### Scenario: Anonymous blob access refused
-- **GIVEN** the owner has verified the exact deployment package blob exists using read access scoped to the private package container
+- **GIVEN** the agent has verified the exact deployment package blob exists using the owner's read access scoped to the private package container
 - **WHEN** an unauthenticated client requests the deployment package blob
 - **THEN** the request is refused and the package is not returned
 - **AND** a missing or unverified target cannot count as proof
@@ -333,7 +424,7 @@ The infrastructure SHALL NOT contain Application Insights components, Log Analyt
 - **THEN** the infrastructure check fails
 
 #### Scenario: Deployed dev has no monitoring resources
-- **GIVEN** the owner checks shared resources and deployment checks dev
+- **GIVEN** the agent checks shared resources under the owner's sign-in and deployment checks dev
 - **WHEN** the dev and shared resource groups are listed after apply
 - **THEN** neither contains an Application Insights component or a Log Analytics workspace
 - **AND** missing or incomplete inventory cannot pass verification

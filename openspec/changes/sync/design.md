@@ -495,14 +495,14 @@ The `userdata` table lives in the existing `stdenzdevswc` account, and the endpo
 ## Migration Plan
 
 - **Database**: `DenzDatabase` version +1 adds `sync_state` and `sync_rejection` (non-synced allowlist). No change to existing tables. Migration tested with `MigrationTestHelper` from the previous committed schema (`connectedCheck`). Existing rows keep `synced_revision = 0`, so the first signed-in run uploads them.
-- **Infrastructure**: `infra/bootstrap/storage.tf` adds `userdata`. Follow `azure-foundation` D4: the owner reviews the saved plan privately and either applies it or explicitly authorizes a local agent to execute just that plan. Verify the table and a clean bootstrap re-plan. Share only the redacted action summary and outcome. Stop on missing approval, changed plans or failed verification.
+- **Infrastructure**: `infra/bootstrap/storage.tf` adds `userdata`. Under `azure-foundation` D4, the agent prepares the saved plan, obtains private owner review and explicit approval, executes only that plan and verifies the table and a clean bootstrap re-plan. Share only the redacted action summary and outcome. Stop on missing approval, changed plans or failed verification. State operations require separate approvals.
 - **Backend**: the new functions and the real probe deploy through `deploy-dev`. The OpenAPI change is additive. The deploy smoke checks 401 on the new endpoints.
 - **Rollout order**:
   1. Implementing PR with all slices green.
    2. Complete the approved bootstrap change and verify `userdata` before merge.
    3. Merge, then `deploy-dev` deploys the backend after the owner approves in the GitHub UI.
   4. The owner installs the app from the merged commit on the S26 Ultra and the Tab S9 for the checkpoint: sign in on both, edit name and units online, offline and on both at once, airplane mode, then check the error sheet and the dot.
-- **Rollback**: revert the PR. Older app builds ignore the extra tables. Room refuses a downgrade, so the test devices clear app data (owner test data only, before Play release). Cloud rows stay in `userdata` and are ignored. The owner may delete the table through a Terraform revert. "Who am I" returns to always reporting no cloud data.
+- **Rollback**: revert the app and backend changes. Older app builds ignore the extra tables. Room refuses a downgrade, so the test devices clear app data (owner test data only, before Play release). Cloud rows stay in `userdata` and are ignored. Deleting the table requires a separate destructive plan, verified recovery material and explicit owner approval before the agent executes and verifies the Terraform revert under `azure-foundation` D4. "Who am I" returns to always reporting no cloud data.
 
 ## Open Questions
 
