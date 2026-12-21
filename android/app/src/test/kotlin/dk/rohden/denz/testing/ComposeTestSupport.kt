@@ -27,6 +27,7 @@ import dk.rohden.denz.designsystem.theme.DarkSurface
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
+import dk.rohden.denz.home.ui.HomeViewModel
 import dk.rohden.denz.navigation.DenzApp
 import dk.rohden.denz.profile.ui.ProfileUser
 import dk.rohden.denz.profile.ui.ProfileViewModel
@@ -84,17 +85,29 @@ internal fun ComposeContentTestRule.showApp(
     setContent {
         handles.backDispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
         handles.navController = rememberNavController()
+        val homeViewModel = rememberHomeViewModel()
         val profileViewModel = rememberProfileViewModel(profileUser)
         val settingsViewModel = rememberSettingsViewModel()
         DenzTheme {
             DenzApp(
                 navController = handles.navController,
+                homeViewModelProvider = { homeViewModel },
                 profileViewModelProvider = { profileViewModel },
                 settingsViewModelProvider = { settingsViewModel },
             )
         }
     }
     return handles
+}
+
+@Composable
+internal fun rememberHomeViewModel(stores: FakeHomeStores = FakeHomeStores(welcomeHandled = true)): HomeViewModel {
+    val scope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Unconfined) }
+    val viewModel = remember(scope) { HomeViewModel(stores, scope, observationScope = scope) }
+    DisposableEffect(scope) {
+        onDispose { scope.cancel() }
+    }
+    return viewModel
 }
 
 @Composable

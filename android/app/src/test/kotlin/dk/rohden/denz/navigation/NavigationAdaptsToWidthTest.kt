@@ -25,6 +25,7 @@ import assertk.assertions.isLessThan
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.testing.SCROLLED_ROW
+import dk.rohden.denz.testing.rememberHomeViewModel
 import dk.rohden.denz.testing.rememberProfileViewModel
 import dk.rohden.denz.testing.showApp
 import dk.rohden.denz.testing.string
@@ -74,7 +75,12 @@ class NavigationAdaptsToWidthTest {
         var heightDp by mutableIntStateOf(800)
         rule.setContent {
             DenzTheme {
-                WithWindowSize(840, heightDp) { DenzApp(profileViewModelProvider = { rememberProfileViewModel() }) }
+                WithWindowSize(840, heightDp) {
+                    DenzApp(
+                        homeViewModelProvider = { rememberHomeViewModel() },
+                        profileViewModelProvider = { rememberProfileViewModel() },
+                    )
+                }
             }
         }
         assertThat(rule.navigationLayout()).isEqualTo(NavigationLayout.Rail)
@@ -113,7 +119,12 @@ class NavigationAdaptsToWidthTest {
                 CompositionLocalProvider(
                     LocalDensity provides Density(density.density, fontScale = 2f),
                 ) {
-                    WithWindowSize(widthDp, 262) { DenzApp(profileViewModelProvider = { rememberProfileViewModel() }) }
+                    WithWindowSize(widthDp, 262) {
+                        DenzApp(
+                            homeViewModelProvider = { rememberHomeViewModel() },
+                            profileViewModelProvider = { rememberProfileViewModel() },
+                        )
+                    }
                 }
             }
         }
@@ -161,7 +172,12 @@ class NavigationAdaptsToWidthTest {
             DenzTheme {
                 WithWindowWidth(
                     widthDp,
-                ) { DenzApp(profileViewModelProvider = { rememberProfileViewModel() }) }
+                ) {
+                    DenzApp(
+                        homeViewModelProvider = { rememberHomeViewModel() },
+                        profileViewModelProvider = { rememberProfileViewModel() },
+                    )
+                }
             }
         }
         rule.navigationItem(R.string.plan_title).performClick()

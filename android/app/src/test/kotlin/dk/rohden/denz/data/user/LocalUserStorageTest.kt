@@ -12,7 +12,9 @@ import dk.rohden.denz.data.sync.isDirty
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
-import dk.rohden.denz.home.ui.HomeViewModel
+import dk.rohden.denz.testing.FakeHomeStores
+import dk.rohden.denz.testing.newHomeViewModel
+import dk.rohden.denz.testing.newTestScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -289,7 +291,15 @@ class LocalUserStorageTest {
             try {
                 assertThat(repositories.localUser.observe().first() == null).isTrue()
 
-                val homeState = HomeViewModel().uiState.value
+                val stores =
+                    FakeHomeStores(emitInitially = false).apply {
+                        emitUser(null)
+                        emitPreferences()
+                        emitDevice()
+                    }
+                val homeScope = newTestScope()
+                val homeState = newHomeViewModel(stores, homeScope).uiState.value
+                homeScope.cancel()
 
                 assertThat(homeState.rows.isNotEmpty()).isTrue()
             } finally {

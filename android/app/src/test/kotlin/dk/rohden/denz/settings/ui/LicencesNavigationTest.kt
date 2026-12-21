@@ -35,6 +35,7 @@ import dk.rohden.denz.navigation.LicenceRoute
 import dk.rohden.denz.navigation.ProfileGraph
 import dk.rohden.denz.navigation.SettingsRoute
 import dk.rohden.denz.settings.data.LicencesRepository
+import dk.rohden.denz.testing.rememberHomeViewModel
 import dk.rohden.denz.testing.rememberProfileViewModel
 import dk.rohden.denz.testing.screenTitle
 import dk.rohden.denz.testing.string
@@ -164,6 +165,7 @@ class LicencesNavigationTest {
             DenzTheme {
                 DenzApp(
                     navController = navController,
+                    homeViewModelProvider = { rememberHomeViewModel() },
                     profileViewModelProvider = { rememberProfileViewModel() },
                     settingsViewModelProvider = { settingsViewModel },
                     licencesViewModelProvider = { viewModel { LicencesViewModel(repository) } },

@@ -2,12 +2,15 @@ package dk.rohden.denz.designsystem
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -39,10 +42,12 @@ import dk.rohden.denz.data.user.displayNameLength
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 fun NameEditorSheet(
+    title: String,
     initialName: String,
     onNameChange: (String) -> DisplayNameResult,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    extraContent: @Composable ColumnScope.() -> Unit = {},
 ) {
     var name by rememberSaveable { mutableStateOf(initialName) }
     var rejection by rememberSaveable { mutableStateOf<DisplayNameRejection?>(null) }
@@ -55,10 +60,11 @@ fun NameEditorSheet(
                 Modifier
                     .fillMaxWidth()
                     .imePadding()
+                    .verticalScroll(rememberScrollState())
                     .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
         ) {
             Text(
-                text = stringResource(R.string.profile_edit_name),
+                text = title,
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(bottom = 16.dp).semantics { heading() },
             )
@@ -85,6 +91,7 @@ fun NameEditorSheet(
                     KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { onDismiss() }),
             )
+            extraContent()
         }
     }
 }

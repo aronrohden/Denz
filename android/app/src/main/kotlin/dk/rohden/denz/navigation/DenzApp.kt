@@ -23,7 +23,6 @@ import dk.rohden.denz.profile.ui.ProfileViewModel
 import dk.rohden.denz.settings.ui.LicenceViewModel
 import dk.rohden.denz.settings.ui.LicencesViewModel
 import dk.rohden.denz.settings.ui.SettingsViewModel
-import androidx.lifecycle.viewmodel.compose.viewModel as defaultViewModel
 import dk.rohden.denz.home.ui.HomeRoute as HomeScreenRoute
 import dk.rohden.denz.profile.ui.ProfileRoute as ProfileScreenRoute
 import dk.rohden.denz.settings.ui.LicenceRoute as LicenceScreenRoute
@@ -33,7 +32,7 @@ import dk.rohden.denz.settings.ui.SettingsRoute as SettingsScreenRoute
 @Composable
 fun DenzApp(
     navController: NavHostController = rememberNavController(),
-    homeViewModelProvider: @Composable () -> HomeViewModel = { defaultViewModel() },
+    homeViewModelProvider: @Composable () -> HomeViewModel = { hiltViewModel() },
     profileViewModelProvider: @Composable () -> ProfileViewModel = { hiltViewModel() },
     settingsViewModelProvider: @Composable () -> SettingsViewModel = { hiltViewModel() },
     licencesViewModelProvider: @Composable () -> LicencesViewModel = { hiltViewModel() },

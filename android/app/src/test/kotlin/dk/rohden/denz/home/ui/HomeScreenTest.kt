@@ -27,6 +27,8 @@ import dk.rohden.denz.data.user.LocalUserRepository
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.navigation.DenzApp
+import dk.rohden.denz.testing.newHomeViewModel
+import dk.rohden.denz.testing.newTestScope
 import dk.rohden.denz.testing.screenTitle
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -39,6 +41,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,10 +57,16 @@ import java.util.concurrent.atomic.AtomicInteger
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp")
 class HomeScreenTest {
-    private val viewModel = HomeViewModel()
+    private val scope = newTestScope()
+    private val viewModel = newHomeViewModel(scope = scope)
 
     @get:Rule
     val rule = createComposeRule()
+
+    @After
+    fun cancelScope() {
+        scope.cancel()
+    }
 
     @Test
     fun removingASampleRowMakesItDisappearAndShowsAnUndoSnackbar() {

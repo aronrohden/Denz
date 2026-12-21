@@ -3,6 +3,12 @@
     <string name="app_name">Denz</string>
     <string name="home_title">Home</string>
     <string name="home_placeholder">Placeholder: Home arrives with the home-current change</string>
+    <string name="home_welcome_title">Set your name and units</string>
+    <string name="home_welcome_set">Set</string>
+    <string name="home_welcome_later">Later</string>
+    <string name="home_welcome_set_description">Set name and units</string>
+    <string name="home_welcome_later_description">Later, hide the welcome card</string>
+    <string name="home_welcome_sheet_title">Your name and units</string>
     <string name="home_sample_row">Sample row %1$d</string>
     <string name="home_restore_rows">Restore sample rows</string>
     <string name="home_remove_first_row">Remove first sample row</string>

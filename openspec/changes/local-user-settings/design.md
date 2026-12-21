@@ -64,13 +64,15 @@ dk.rohden.denz.data.user           local user + user preferences: entities, DAOs
 dk.rohden.denz.data.device         DevicePreferencesRepository (DataStore), ThemeApplier
 dk.rohden.denz.domain.units        pure units: WeightUnit, DistanceUnit, conversions, region defaults
 dk.rohden.denz.home.ui             (exists) + welcome card and welcome sheet
-dk.rohden.denz.profile.ui          ProfileScreen, ProfileViewModel, name editor sheet
+dk.rohden.denz.profile.ui          ProfileScreen, ProfileViewModel
+dk.rohden.denz.designsystem        (exists) + choice component, content-width helper, name editor sheet
 dk.rohden.denz.settings.ui         SettingsScreen, SettingsViewModel, licences list and detail
 dk.rohden.denz.settings.data       LicencesRepository (bundled licences index)
 ```
 
 - The local user and preferences are read by three features (Home, Profile, Settings) and later by almost every feature. They therefore live in a shared `dk.rohden.denz.data` package rather than in one feature's `data` package, mirroring the "domain only when shared by 2+ features" rule for shared data.
 - `domain.units` is pure Kotlin. It is shared by Settings, Home's welcome sheet and every later change that shows a weight or distance.
+- The name editor sheet lives in `designsystem` alongside the choice component (D10), because Profile and Home's welcome sheet both use it, and the Konsist rules (app-shell D18) allow experimental Material 3 opt-ins such as `ModalBottomSheet` only in `designsystem`.
 - Konsist rules from app-shell D18 are extended (D13): `data..` and `di` become allowed packages, feature `ui` may use shared `data..` repositories but never DAOs or entities, and `data..` never imports `ui`.
 
 ### D3. The sync-ready entity convention
@@ -191,7 +193,7 @@ Alternative considered: storing values in the user's chosen unit was rejected, b
   - The version row shows `versionName (versionCode)` from `BuildConfig` (build config generation enabled).
 - **Licences:** a list destination and a detail destination inside the Profile graph (level 3 screens, app-shell transitions). See D11.
 - **Profile** (replaces app-shell's placeholder): a `LazyColumn` composed from the profile sections defined in `specs/profile/spec.md`. The gear action from app-shell stays in the top bar. Save and restore the list position across destination switches, configuration changes and process recreation using the existing navigation/state-restoration pattern.
-- **Name editor:** a modal bottom sheet backed by saveable text state. It and the welcome sheet share `data.user` validation. Accepted edits are written immediately on the application scope, so closing needs no separate flush. Input and dismissal behavior is specified in `specs/profile/spec.md` and `specs/local-user/spec.md`.
+- **Name editor:** a shared modal bottom sheet in `designsystem`, backed by saveable text state. Profile opens it from the header, and Home's welcome sheet uses it as its name field. Both validate with `data.user` and write through the same path. Accepted edits are written immediately on the application scope, so closing needs no separate flush. Input and dismissal behavior is specified in `specs/profile/spec.md` and `specs/local-user/spec.md`.
 - **Welcome card (Home):** `HomeViewModel` combines the local user, user preferences and device preferences; visibility is derived only after all stores have emitted, preventing transient state. Handled state is stored in DataStore. The welcome sheet reuses the shared name editor, unit-choice components and write paths. Display and action behavior is specified in `specs/local-user/spec.md` and `specs/app-settings/spec.md`. Its position in the redesigned Home is owned by `home-current`, which must preserve the specified behavior (dependency noted for that change).
 
 ### D11. Licences

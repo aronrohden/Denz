@@ -6,36 +6,70 @@ onFlowComplete:
   - stopRecording
   - setAirplaneMode: disabled
 ---
+- setAirplaneMode: enabled
 - launchApp:
     clearState: true
 - startRecording: smoke
 - assertVisible: "Placeholder: Home.*"
+- assertVisible: "Set your name and units"
+- tapOn: "Later"
+- assertNotVisible: "Set your name and units"
+- assertVisible: "Placeholder: Home.*"
 - tapOn: "Plan"
 - assertVisible: "Placeholder: Plan.*"
 - tapOn: "Profile"
-- assertVisible: "Placeholder: Profile.*"
-- setAirplaneMode: enabled
+- assertVisible: "Add your name"
+- tapOn: "Add your name"
+- inputText: "Aron"
+- pressKey: Enter
+- assertVisible: "Aron"
 - tapOn: "Settings"
 - assertVisible: "General"
 - assertVisible: "Weight unit"
 - assertVisible: "Distance unit"
+- assertVisible: "Theme"
 - assertVisible: "About"
-- assertVisible: "Weight unit, (kg|lb)"
-- assertVisible: "Distance unit, (km|mi)"
 - tapOn: "Weight unit, kg"
+- assertVisible:
+    checked: true
+    containsChild: "Weight unit, kg"
 - tapOn: "Weight unit, lb"
 - tapOn: "Distance unit, km"
 - tapOn: "Distance unit, mi"
-- assertVisible: "Weight unit, lb"
-- assertVisible: "Distance unit, mi"
+- assertVisible:
+    checked: true
+    containsChild: "Weight unit, lb"
+- assertVisible:
+    checked: true
+    containsChild: "Distance unit, mi"
+- tapOn: "Theme, Dark"
+- assertVisible:
+    checked: true
+    containsChild: "Theme, Dark"
+- scrollUntilVisible:
+    element: "Open-source licences"
+- tapOn: "Open-source licences"
+- assertVisible: "Open-source licences"
 - back
-- assertVisible: "Placeholder: Profile.*"
-- tapOn: "Settings"
-- assertVisible: "Weight unit, lb"
-- assertVisible: "Distance unit, mi"
+- assertVisible: "Theme, Dark"
 - back
-- back
+- assertVisible: "Aron"
+- launchApp
 - assertVisible: "Placeholder: Home.*"
-- launchApp:
-    clearState: true
+- assertNotVisible: "Set your name and units"
+- tapOn: "Profile"
+- assertVisible: "Aron"
+- tapOn: "Settings"
+- assertVisible:
+    checked: true
+    containsChild: "Theme, Dark"
+- assertVisible:
+    checked: true
+    containsChild: "Weight unit, lb"
+- assertVisible:
+    checked: true
+    containsChild: "Distance unit, mi"
+- tapOn: "Theme, System"
+- back
+- back
 - assertVisible: "Placeholder: Home.*"

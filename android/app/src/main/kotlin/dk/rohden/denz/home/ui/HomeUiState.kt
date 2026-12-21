@@ -2,6 +2,8 @@ package dk.rohden.denz.home.ui
 
 import androidx.compose.runtime.Immutable
 import dk.rohden.denz.designsystem.UndoPrompt
+import dk.rohden.denz.domain.units.DistanceUnit
+import dk.rohden.denz.domain.units.WeightUnit
 
 enum class SampleStatus {
     OnTrack,
@@ -17,9 +19,18 @@ data class SampleRow(
 )
 
 @Immutable
+data class WelcomeUiState(
+    val cardVisible: Boolean = false,
+    val displayName: String? = null,
+    val weightUnit: WeightUnit = WeightUnit.KG,
+    val distanceUnit: DistanceUnit = DistanceUnit.KM,
+)
+
+@Immutable
 data class HomeUiState(
     val rows: List<SampleRow> = SAMPLE_ROWS,
     val undoPrompt: UndoPrompt? = null,
+    val welcome: WelcomeUiState = WelcomeUiState(),
 )
 
 private val STATUS_CYCLE =

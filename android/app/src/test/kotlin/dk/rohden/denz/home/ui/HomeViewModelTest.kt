@@ -7,11 +7,21 @@ import assertk.assertions.isNotEqualTo
 import assertk.assertions.isNotNull
 import assertk.assertions.isNull
 import dk.rohden.denz.R
+import dk.rohden.denz.testing.newHomeViewModel
+import dk.rohden.denz.testing.newTestScope
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Test
 
 class HomeViewModelTest {
-    private val viewModel = HomeViewModel()
+    private val scope = newTestScope()
+    private val viewModel = newHomeViewModel(scope = scope)
+
+    @After
+    fun cancelScope() {
+        scope.cancel()
+    }
 
     @Test
     fun removingASampleRowDropsItAndPublishesAnUndoPromptNamingIt() =
@@ -99,7 +109,7 @@ class HomeViewModelTest {
         val original = viewModel.uiState.value.rows
         viewModel.removeRow(original[0].id)
 
-        val afterRestart = HomeViewModel()
+        val afterRestart = newHomeViewModel(scope = scope)
 
         assertThat(afterRestart.uiState.value.rows).isEqualTo(original)
         assertThat(afterRestart.uiState.value.undoPrompt).isNull()
