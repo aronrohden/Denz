@@ -1,0 +1,136 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.14.9",
+  "complete": true,
+  "errored": false,
+  "planned_values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "data.azurerm_resource_group.existing",
+          "mode": "data",
+          "type": "azurerm_resource_group",
+          "values": { "name": "outside-policy", "location": "westeurope", "tags": null }
+        },
+        {
+          "address": "data.azurerm_application_insights.existing",
+          "mode": "data",
+          "type": "azurerm_application_insights",
+          "values": { "name": "outside-policy", "location": "westeurope" }
+        },
+        {
+          "address": "azurerm_user_assigned_identity.backend",
+          "mode": "managed",
+          "type": "azurerm_user_assigned_identity",
+          "values": {
+            "name": "id-denz-dev-swc",
+            "location": "swedencentral",
+            "tags": { "project": "denz", "env": "dev", "managed-by": "terraform", "extra": "allowed" }
+          }
+        },
+        {
+          "address": "azurerm_storage_account.data",
+          "mode": "managed",
+          "type": "azurerm_storage_account",
+          "values": {
+            "name": "stdenzdevswc",
+            "location": "swedencentral",
+            "tags": { "project": "denz", "env": "dev", "managed-by": "terraform" }
+          }
+        },
+        {
+          "address": "azurerm_service_plan.backend",
+          "mode": "managed",
+          "type": "azurerm_service_plan",
+          "values": {
+            "name": "asp-denz-dev-swc",
+            "location": "swedencentral",
+            "tags": { "project": "denz", "env": "dev", "managed-by": "terraform" }
+          }
+        },
+        {
+          "address": "azurerm_function_app_flex_consumption.backend",
+          "mode": "managed",
+          "type": "azurerm_function_app_flex_consumption",
+          "values": {
+            "name": "func-denz-dev-swc",
+            "location": "swedencentral",
+            "tags": { "project": "denz", "env": "dev", "managed-by": "terraform" },
+            "app_settings": { "AzureWebJobsStorage__credential": "managedidentity" }
+          }
+        },
+        {
+          "address": "azurerm_virtual_network.backend",
+          "mode": "managed",
+          "type": "azurerm_virtual_network",
+          "values": {
+            "name": "vnet-denz-dev-swc",
+            "location": "swedencentral",
+            "tags": { "project": "denz", "env": "dev", "managed-by": "terraform" }
+          }
+        },
+        {
+          "address": "azurerm_storage_container.package",
+          "mode": "managed",
+          "type": "azurerm_storage_container",
+          "values": { "name": "deploymentpackage" }
+        },
+        {
+          "address": "azurerm_storage_table.health",
+          "mode": "managed",
+          "type": "azurerm_storage_table",
+          "values": { "name": "health" }
+        },
+        {
+          "address": "azapi_resource.health",
+          "mode": "managed",
+          "type": "azapi_resource",
+          "values": {
+            "type": "Microsoft.Storage/storageAccounts/tableServices/tables@2023-05-01",
+            "name": "health",
+            "location": "",
+            "tags": null
+          }
+        },
+        {
+          "address": "azurerm_role_assignment.probe",
+          "mode": "managed",
+          "type": "azurerm_role_assignment",
+          "values": {}
+        },
+        {
+          "address": "azurerm_federated_identity_credential.ci",
+          "mode": "managed",
+          "type": "azurerm_federated_identity_credential",
+          "values": { "name": "github" }
+        }
+      ]
+    }
+  },
+  "resource_changes": [
+    {
+      "address": "azurerm_user_assigned_identity.backend",
+      "mode": "managed",
+      "type": "azurerm_user_assigned_identity",
+      "change": {
+        "actions": ["create", "delete"],
+        "before": { "name": "legacy", "location": "westeurope", "tags": null },
+        "after": {
+          "name": "id-denz-dev-swc",
+          "location": "swedencentral",
+          "tags": { "project": "denz", "env": "dev", "managed-by": "terraform" }
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "azurerm_function_app_flex_consumption.backend",
+      "mode": "managed",
+      "type": "azurerm_function_app_flex_consumption",
+      "change": {
+        "actions": ["create"],
+        "after_unknown": { "app_settings": { "AzureWebJobsStorage__clientId": true } }
+      }
+    }
+  ]
+}

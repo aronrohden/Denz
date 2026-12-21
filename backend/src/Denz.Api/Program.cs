@@ -1,0 +1,74 @@
+using System.Net;
+using Denz.Api;
+using Denz.Api.Health;
+using Denz.Api.Storage;
+using Microsoft.Azure.Functions.Worker;
+using Microsoft.Azure.Functions.Worker.Builder;
+using Microsoft.Azure.Functions.Worker.Extensions.OpenApi;
+using Microsoft.Azure.Functions.Worker.Http;
+using Microsoft.Azure.WebJobs.Extensions.OpenApi.Core.Abstractions;
+using Microsoft.Azure.WebJobs.Extensions.OpenApi.Core.Configurations;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.OpenApi.Models;
+
+var builder = FunctionsApplication.CreateBuilder(args);
+builder.ConfigureFunctionsWebApplication();
+
+// The isolated OpenAPI extension does not enforce its own visibility settings.
+var localDevelopment = builder.Configuration["AZURE_FUNCTIONS_ENVIRONMENT"] == "Development";
+var hideDocument = !localDevelopment || builder.Configuration.GetValue<bool>("OpenApi:HideDocument");
+var hideUi = hideDocument || builder.Configuration.GetValue<bool>("OpenApi:HideSwaggerUI");
+builder.UseWhen(context => context.FunctionDefinition.Name switch
+{
+    nameof(DefaultOpenApiHttpTrigger.RenderOpenApiDocument) or
+    nameof(DefaultOpenApiHttpTrigger.RenderSwaggerDocument) => hideDocument,
+    nameof(DefaultOpenApiHttpTrigger.RenderSwaggerUI) or
+    nameof(DefaultOpenApiHttpTrigger.RenderOAuth2Redirect) => hideUi,
+    _ => false,
+}, async (context, _) =>
+{
+    var request = await context.GetHttpRequestDataAsync();
+    context.GetInvocationResult().Value = request!.CreateResponse(HttpStatusCode.NotFound);
+});
+
+var tableService = TableServiceClientFactory.Create(builder.Configuration);
+builder.Services.AddSingleton<IStorageProbe>(new TableStorageProbe(tableService?.GetTableClient(TableStorageProbe.TableName)));
+builder.Services.AddSingleton(new BuildVersion());
+builder.Services.AddSingleton<IOpenApiConfigurationOptions, DenzOpenApiOptions>();
+
+builder.Build().Run();
+
+sealed class DenzOpenApiOptions : DefaultOpenApiConfigurationOptions, IDocumentFilter
+{
+    public DenzOpenApiOptions()
+    {
+        Info = new OpenApiInfo
+        {
+            Title = "Denz API",
+            Version = "1.0.0",
+            Description = "HTTP endpoints for the Denz backend.",
+            Contact = new OpenApiContact
+            {
+                Name = "Denz",
+                Url = new Uri("https://github.com/aronrohden/Denz"),
+            },
+        };
+        DocumentFilters.Add(this);
+    }
+
+    public void Apply(IHttpRequestDataObject request, OpenApiDocument document)
+    {
+        // Keep the Functions route prefix in each path so removing deployment-specific
+        // servers leaves the same URLs in the committed description.
+        var paths = new OpenApiPaths();
+        foreach (var (path, operation) in document.Paths)
+        {
+            paths.Add($"/api{path}", operation);
+        }
+        document.Paths = paths;
+        document.Servers = [new OpenApiServer { Url = $"{request.Scheme}://{request.Host}" }];
+        document.Tags = [new OpenApiTag { Name = "Health", Description = "Backend availability." }];
+    }
+}

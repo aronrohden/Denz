@@ -1,0 +1,41 @@
+{
+  "version": 3,
+  "terraform_version": "1.14.9",
+  "backend": {
+    "type": "azurerm",
+    "config": {
+      "subscription_id": null,
+      "resource_group_name": null,
+      "storage_account_name": "stdenzsharedswc",
+      "container_name": "tfstate-bootstrap",
+      "key": "bootstrap.tfstate",
+      "lookup_blob_endpoint": null,
+      "snapshot": null,
+      "environment": null,
+      "metadata_host": null,
+      "access_key": null,
+      "sas_token": null,
+      "tenant_id": null,
+      "client_id": null,
+      "client_id_file_path": null,
+      "endpoint": null,
+      "client_certificate": null,
+      "client_certificate_path": null,
+      "client_certificate_password": null,
+      "client_secret": null,
+      "client_secret_file_path": null,
+      "use_oidc": null,
+      "ado_pipeline_service_connection_id": null,
+      "oidc_request_token": null,
+      "oidc_request_url": null,
+      "oidc_token": null,
+      "oidc_token_file_path": null,
+      "use_msi": null,
+      "msi_endpoint": null,
+      "use_cli": true,
+      "use_aks_workload_identity": null,
+      "use_azuread_auth": true
+    },
+    "hash": 0
+  }
+}

@@ -1,0 +1,143 @@
+{
+  "format_version": "1.2",
+  "complete": true,
+  "errored": false,
+  "planned_values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "azurerm_resource_group.incorrect_tags",
+          "mode": "managed",
+          "type": "azurerm_resource_group",
+          "values": {
+            "name": "rg-denz-dev-swc",
+            "location": "swedencentral",
+            "tags": { "project": "fixture-private-value", "env": "shared", "managed-by": "manual" }
+          }
+        },
+        {
+          "address": "azurerm_resource_group.tags_omitted",
+          "mode": "managed",
+          "type": "azurerm_resource_group",
+          "values": { "name": "rg-denz-dev-swc", "location": "swedencentral" }
+        },
+        {
+          "address": "azurerm_service_plan.wrong_name",
+          "mode": "managed",
+          "type": "azurerm_service_plan",
+          "values": {
+            "name": "asp-denz-fixture-private-value",
+            "location": "swedencentral",
+            "tags": { "project": "denz", "env": "dev", "managed-by": "terraform" }
+          }
+        },
+        {
+          "address": "azurerm_storage_account.hyphenated",
+          "mode": "managed",
+          "type": "azurerm_storage_account",
+          "values": {
+            "name": "st-denz-dev-swc",
+            "location": "swedencentral",
+            "tags": { "project": "denz", "env": "dev", "managed-by": "terraform" }
+          }
+        },
+        {
+          "address": "azurerm_function_app_flex_consumption.wrong_abbreviation",
+          "mode": "managed",
+          "type": "azurerm_function_app_flex_consumption",
+          "values": {
+            "name": "asp-denz-dev-swc",
+            "location": "swedencentral",
+            "tags": { "project": "denz", "env": "dev", "managed-by": "terraform" }
+          }
+        },
+        {
+          "address": "azurerm_virtual_network.wrong_abbreviation",
+          "mode": "managed",
+          "type": "azurerm_virtual_network",
+          "values": {
+            "name": "network-denz-dev-swc",
+            "location": "swedencentral",
+            "tags": { "project": "denz", "env": "dev", "managed-by": "terraform" }
+          }
+        },
+        {
+          "address": "azurerm_public_ip.unlisted_type",
+          "mode": "managed",
+          "type": "azurerm_public_ip",
+          "values": {
+            "name": "pip-denz-dev-swc",
+            "location": "swedencentral",
+            "tags": { "project": "denz", "env": "dev", "managed-by": "terraform" }
+          }
+        },
+        {
+          "address": "azurerm_user_assigned_identity.wrong_environment",
+          "mode": "managed",
+          "type": "azurerm_user_assigned_identity",
+          "values": {
+            "name": "id-denz-shared-swc",
+            "location": "swedencentral",
+            "tags": { "project": "denz", "env": "shared", "managed-by": "terraform" }
+          }
+        },
+        {
+          "address": "azurerm_resource_group.unchanged_wrong_region",
+          "mode": "managed",
+          "type": "azurerm_resource_group",
+          "values": {
+            "name": "rg-denz-dev-swc",
+            "location": "westeurope",
+            "tags": { "project": "denz", "env": "dev", "managed-by": "terraform" }
+          }
+        },
+        {
+          "address": "azurerm_application_insights.backend",
+          "mode": "managed",
+          "type": "azurerm_application_insights",
+          "values": { "connection_string": "fixture-private-value" }
+        },
+        {
+          "address": "azurerm_application_insights_web_test.backend",
+          "mode": "managed",
+          "type": "azurerm_application_insights_web_test",
+          "values": {}
+        },
+        {
+          "address": "azurerm_log_analytics_workspace.backend",
+          "mode": "managed",
+          "type": "azurerm_log_analytics_workspace",
+          "values": {}
+        },
+        {
+          "address": "azurerm_monitor_diagnostic_setting.backend",
+          "mode": "managed",
+          "type": "azurerm_monitor_diagnostic_setting",
+          "values": {
+            "log_analytics_workspace_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-fixture/providers/Microsoft.OperationalInsights/workspaces/workspace-fixture"
+          }
+        },
+        {
+          "address": "azapi_resource.monitoring",
+          "mode": "managed",
+          "type": "azapi_resource",
+          "values": { "type": "Microsoft.Insights/components@2020-02-02", "body": { "private": "fixture-private-value" } }
+        }
+      ]
+    }
+  },
+  "resource_changes": [
+    {
+      "address": "azurerm_resource_group.unchanged_wrong_region",
+      "mode": "managed",
+      "type": "azurerm_resource_group",
+      "change": { "actions": ["no-op"], "after_unknown": {} }
+    },
+    {
+      "address": "azurerm_application_insights.backend",
+      "mode": "managed",
+      "type": "azurerm_application_insights",
+      "change": { "actions": ["delete", "create"] }
+    }
+  ]
+}

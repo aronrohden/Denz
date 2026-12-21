@@ -1,0 +1,78 @@
+{
+  "components": {
+    "schemas": {
+      "healthResponse": {
+        "properties": {
+          "status": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "storage": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "version": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "storage",
+          "version"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "contact": {
+      "name": "Denz",
+      "url": "https://github.com/aronrohden/Denz"
+    },
+    "description": "HTTP endpoints for the Denz backend.",
+    "title": "Denz API",
+    "version": "1.0.0"
+  },
+  "openapi": "3.0.1",
+  "paths": {
+    "/api/health": {
+      "get": {
+        "description": "Reports storage reachability and the running build version.",
+        "operationId": "getHealth",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/healthResponse"
+                }
+              }
+            },
+            "description": "The backend can reach table storage."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/healthResponse"
+                }
+              }
+            },
+            "description": "The backend cannot reach table storage."
+          }
+        },
+        "summary": "Check backend health",
+        "tags": [
+          "Health"
+        ]
+      }
+    }
+  },
+  "tags": [
+    {
+      "description": "Backend availability.",
+      "name": "Health"
+    }
+  ]
+}

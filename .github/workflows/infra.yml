@@ -1,0 +1,328 @@
+name: infra
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: infra-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  infra-static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TF_IN_AUTOMATION: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.14.9"
+          terraform_wrapper: false
+      - name: Check Terraform formatting
+        run: terraform -chdir=infra fmt -check -recursive
+      - name: Check forbidden resources and settings
+        run: pwsh -NoProfile -File ./infra/policy/forbidden-resources.ps1
+      - name: Test infrastructure policy
+        run: pwsh -NoProfile -File ./infra/policy/test-policy.ps1
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.77.0
+      - name: Scan both Terraform roots for misconfigurations
+        run: >-
+          trivy config --misconfig-scanners terraform --severity HIGH,CRITICAL --exit-code 1
+          --skip-dirs '**/.terraform' --tf-vars infra/env/dev.tfvars infra
+      - name: Exercise scanner and format failures offline
+        run: pwsh -NoProfile -File ./infra/policy/test-scanners.ps1
+      - uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with:
+          tflint_version: v0.66.0
+      - name: Install the Azure TFLint ruleset
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: tflint --chdir=infra --init
+      - name: Lint both Terraform roots
+        run: |
+          tflint --chdir=infra --config "$GITHUB_WORKSPACE/infra/.tflint.hcl" --var-file env/dev.tfvars
+          tflint --chdir=infra/bootstrap --config "$GITHUB_WORKSPACE/infra/.tflint.hcl"
+      - name: Validate and test both Terraform roots offline
+        run: |
+          for root in infra infra/bootstrap; do
+            terraform -chdir="$root" init -backend=false -input=false -lockfile=readonly
+            terraform -chdir="$root" validate
+            terraform -chdir="$root" test
+          done
+      - name: Check exact authority and reject policy mutations offline
+        run: |
+          pwsh -NoProfile -File ./infra/policy/test-authority.ps1 -CheckPlanPolicy
+          pwsh -NoProfile -File ./infra/policy/test-mutations.ps1
+      - name: Exercise the read-only plan workflow offline
+        run: bash infra/policy/test-plan-workflow.sh
+
+  infra-plan-read:
+    if: >-
+      ${{ github.event_name == 'pull_request'
+          && github.event.pull_request.head.repo.full_name == github.repository
+          && github.actor != 'dependabot[bot]'
+          && github.triggering_actor != 'dependabot[bot]'
+          && github.event.pull_request.user.login != 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      configuration: ${{ steps.configuration.outcome }}
+      login: ${{ steps.login.outcome }}
+      plan: ${{ steps.plan.outcome }}
+      stage: ${{ steps.plan.outputs.stage }}
+      summary: ${{ steps.plan.outputs.summary }}
+    env:
+      TF_IN_AUTOMATION: "true"
+    steps:
+      - name: Check plan identity configuration
+        id: configuration
+        shell: bash
+        env:
+          ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID_PLAN }}
+          ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          guid='^[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}$'
+          for value in "$ARM_CLIENT_ID" "$ARM_TENANT_ID" "$ARM_SUBSCRIPTION_ID"; do
+            if [[ ! "$value" =~ $guid || "$value" == '00000000-0000-0000-0000-000000000000' ]]; then
+              echo '::error::Azure plan identity repository variables are missing or invalid.'
+              exit 1
+            fi
+          done
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.14.9"
+          terraform_wrapper: false
+      - name: Sign in as the Azure plan identity
+        id: login
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        env:
+          AZURE_CORE_OUTPUT: none
+          AZURE_LOGGING_ENABLE_LOG_FILE: 'false'
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID_PLAN }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Plan dev infrastructure and check policy
+        id: plan
+        shell: bash
+        env:
+          ARM_USE_OIDC: "true"
+          ARM_USE_AZUREAD: "true"
+          ARM_USE_CLI: "false"
+          ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID_PLAN }}
+          ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          fail_plan() {
+            printf 'stage=%s\n' "$1" >> "$GITHUB_OUTPUT"
+            printf '::error::%s\n' "$2"
+            exit 1
+          }
+
+          set +x
+          unset TF_LOG TF_LOG_CORE TF_LOG_PROVIDER TF_LOG_PATH TF_CLI_ARGS TF_CLI_ARGS_init TF_CLI_ARGS_plan TF_CLI_ARGS_show
+          umask 077
+          plan_dir=$(mktemp -d "$RUNNER_TEMP/denz-plan.XXXXXXXX")
+          trap 'rm -rf -- "$plan_dir"' EXIT
+          trap 'exit 1' HUP INT TERM
+          export TF_DATA_DIR="$plan_dir/terraform"
+          plan_file="$plan_dir/dev.tfplan"
+          plan_json="$plan_dir/dev.json"
+          # Avoid initializing a missing state blob. The plan identity only reads it.
+          if ! exists=$(az storage blob exists --account-name stdenzsharedswc --container-name tfstate-dev \
+            --name dev.tfstate --auth-mode login --subscription "$ARM_SUBSCRIPTION_ID" --query exists -o json --only-show-errors 2>/dev/null) ||
+             [[ "$exists" != true ]]; then
+            fail_plan state 'Dev state is missing or unreadable; owner verification is required.'
+          fi
+          # Raw Terraform and policy diagnostics can contain source or state values.
+          terraform -chdir=infra init -input=false -lockfile=readonly -backend-config=env/dev.backend.hcl >/dev/null 2>&1 \
+            || fail_plan init 'Terraform could not initialize the dev backend or install providers.'
+          terraform -chdir=infra plan -input=false -lock=false -var-file=env/dev.tfvars -out="$plan_file" >/dev/null 2>&1 \
+            || fail_plan plan 'Terraform could not plan the dev infrastructure.'
+          terraform -chdir=infra show -json "$plan_file" > "$plan_json" 2>/dev/null \
+            || fail_plan render 'Terraform could not read the saved dev plan.'
+          pwsh -NoProfile -File ./infra/policy/plan-check.ps1 -PlanPath "$plan_json" -Summary > "$plan_dir/summary.txt" 2>/dev/null \
+            || fail_plan policy 'The dev plan did not pass the infrastructure policy check.'
+          if [[ ! -s "$plan_dir/summary.txt" || $(wc -c < "$plan_dir/summary.txt") -gt 2048 ]] ||
+             ! summary=$(jq -baRs . "$plan_dir/summary.txt" 2>/dev/null); then
+            fail_plan render 'Terraform returned an invalid dev plan summary.'
+          fi
+          printf 'summary=%s\n' "$summary" >> "$GITHUB_OUTPUT"
+
+  infra-plan-comment:
+    needs: infra-plan-read
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request'
+          && github.event.pull_request.head.repo.full_name == github.repository
+          && github.actor != 'dependabot[bot]'
+          && github.triggering_actor != 'dependabot[bot]'
+          && github.event.pull_request.user.login != 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Publish the dev plan result on the pull request
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          JOB_RESULT: ${{ needs.infra-plan-read.result }}
+          CONFIGURATION_OUTCOME: ${{ needs.infra-plan-read.outputs.configuration }}
+          LOGIN_OUTCOME: ${{ needs.infra-plan-read.outputs.login }}
+          PLAN_OUTCOME: ${{ needs.infra-plan-read.outputs.plan }}
+          FAILED_STAGE: ${{ needs.infra-plan-read.outputs.stage }}
+          PLAN_SUMMARY: ${{ needs.infra-plan-read.outputs.summary }}
+        run: |
+          invalid_payload() { echo '::error::Invalid dev plan comment input.'; exit 1; }
+          [[ "$GITHUB_SERVER_URL" == https://github.com && "$GITHUB_REPOSITORY" =~ ^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_][A-Za-z0-9_.-]*$ &&
+             "$PR_NUMBER" =~ ^[1-9][0-9]{0,14}$ && "$GITHUB_RUN_ID" =~ ^[1-9][0-9]{0,19}$ ]] || invalid_payload
+          umask 077
+          body=$(mktemp "$RUNNER_TEMP/denz-plan-comment.XXXXXXXX")
+          trap 'rm -f -- "$body"' EXIT
+
+          # Only permit fixed operation/address pairs and reconcile their counts.
+          # Render accepted lines from captures, never copy the original payload.
+          validate_summary() {
+            [[ ${#PLAN_SUMMARY} -le 4096 ]] || invalid_payload
+            local decoded line op address count add=0 change=0 destroy=0 total=0 header=0 empty=0
+            local -A seen=()
+            local row='^- (add|change|destroy|replace|move) (azurerm_service_plan\.backend|azapi_resource\.backend|azapi_update_resource\.(web|publishing)|other managed resource) \(([1-9][0-9]{0,4})\)$'
+            local totals='^Plan: (0|[1-9][0-9]{0,4}) to add, (0|[1-9][0-9]{0,4}) to change, (0|[1-9][0-9]{0,4}) to destroy\.$'
+            decoded=$(jq -berjs 'if length == 1 and (.[0] | type == "string" and length <= 2048 and endswith("\n") and (test("[^ -~\n]") | not)) then .[0] + "!" else error("summary") end' \
+              <<< "$PLAN_SUMMARY" 2>/dev/null) || invalid_payload
+            while IFS= read -r line; do
+              [[ $header == 0 ]] || invalid_payload
+              if [[ "$line" =~ $row && $empty == 0 ]]; then
+                op=${BASH_REMATCH[1]} address=${BASH_REMATCH[2]} count=${BASH_REMATCH[4]}
+                [[ ! ${seen["$op $address"]+set} ]] || invalid_payload
+                seen["$op $address"]=1
+                ((total += count))
+                ((total <= 10000)) || invalid_payload
+                case "$op" in
+                  add) ((add += count)) ;;
+                  change) ((change += count)) ;;
+                  destroy) ((destroy += count)) ;;
+                  replace) ((add += count, destroy += count)) ;;
+                esac
+                printf -- '- %s %s (%d)\n' "$op" "$address" "$count"
+              elif [[ "$line" == 'No infrastructure changes.' && $total == 0 && $empty == 0 ]]; then
+                empty=1
+                printf '%s\n' 'No infrastructure changes.'
+              elif [[ "$line" =~ $totals && ( $total != 0 || $empty == 1 ) ]]; then
+                [[ ${BASH_REMATCH[1]} == "$add" && ${BASH_REMATCH[2]} == "$change" && ${BASH_REMATCH[3]} == "$destroy" ]] || invalid_payload
+                header=1
+                printf 'Plan: %d to add, %d to change, %d to destroy.\n' "$add" "$change" "$destroy"
+              else
+                invalid_payload
+              fi
+            done < <(printf '%s' "${decoded%!}")
+            [[ $header == 1 ]] || invalid_payload
+          }
+
+          case "$JOB_RESULT:$CONFIGURATION_OUTCOME:$LOGIN_OUTCOME:$PLAN_OUTCOME" in
+            success:success:success:success)
+              [[ -z "$FAILED_STAGE" ]] || invalid_payload
+              details=$(validate_summary) || invalid_payload
+              status='The dev plan passed the infrastructure policy check.' ;;
+            failure:failure:skipped:skipped) status='Azure plan identity repository variables are missing or invalid.' ;;
+            failure:success:failure:skipped) status='Azure OIDC sign-in as the plan identity failed.' ;;
+            failure:success:success:failure)
+              case "$FAILED_STAGE" in
+              state) status='Dev state is missing or unreadable; owner verification is required.' ;;
+              init) status='Terraform could not initialize the dev backend or install providers.' ;;
+              plan) status='Terraform could not plan the dev infrastructure.' ;;
+              render) status='Terraform could not read or render the saved dev plan.' ;;
+              policy) status='The dev plan did not pass the infrastructure policy check.' ;;
+              '') status='The dev plan did not complete. See the failed workflow step.' ;;
+              *) invalid_payload ;;
+              esac ;;
+            failure:success:skipped:skipped|failure:::) status='The dev plan did not complete. See the failed workflow step.' ;;
+            *) invalid_payload ;;
+          esac
+          if [[ "$JOB_RESULT" == failure ]]; then
+            [[ -z "$PLAN_SUMMARY" && ( -z "$FAILED_STAGE" || "$PLAN_OUTCOME" == failure ) ]] || invalid_payload
+          fi
+
+          write_result() {
+            printf '## Dev infrastructure plan\n\n%s\n\n' "$status"
+            if [[ "$JOB_RESULT" == success ]]; then printf '%s\n' "$details"; fi
+            printf '\n%s\n' 'Coverage: readable dev compute and desired settings. Owner-managed bootstrap resources and protected live app settings are outside this plan; the owner checks them separately.'
+          }
+
+          summary_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          write_result >> "$GITHUB_STEP_SUMMARY"
+          {
+            printf '%s\n' '<!-- denz-infra-plan -->'
+            write_result
+            printf '\n[Workflow run summary](%s)\n' "$summary_url"
+          } > "$body"
+
+          comments="repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments"
+          comment_id=$(gh api --paginate "$comments?per_page=100" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and .user.type == "Bot" and (.body | startswith("<!-- denz-infra-plan -->\n"))) | .id' \
+            2>/dev/null | sed -n '1p') || { echo '::error::Could not read existing plan comments.'; exit 1; }
+          [[ -z "$comment_id" || "$comment_id" =~ ^[1-9][0-9]{0,19}$ ]] || invalid_payload
+          method=POST
+          endpoint="$comments"
+          if [[ -n "$comment_id" ]]; then
+            method=PATCH
+            endpoint="repos/$GITHUB_REPOSITORY/issues/comments/$comment_id"
+          fi
+          gh api --silent --method "$method" "$endpoint" --field "body=@$body" >/dev/null 2>&1 \
+            || { echo '::error::Could not publish the plan comment.'; exit 1; }
+
+  infra-plan:
+    needs: [infra-plan-read, infra-plan-comment]
+    # Evaluate failed, skipped and cancelled needs instead of skipping the required check.
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Reject a cancelled workflow
+        if: ${{ cancelled() }}
+        run: |
+          echo '::error::The infrastructure workflow was cancelled.'
+          exit 1
+      - name: Require the dev plan and its PR comment
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          ELIGIBLE: >-
+            ${{ github.event.pull_request.head.repo.full_name == github.repository
+                && github.actor != 'dependabot[bot]'
+                && github.triggering_actor != 'dependabot[bot]'
+                && github.event.pull_request.user.login != 'dependabot[bot]' }}
+          READ_RESULT: ${{ needs.infra-plan-read.result }}
+          COMMENT_RESULT: ${{ needs.infra-plan-comment.result }}
+        run: |
+          case "$ELIGIBLE:$READ_RESULT:$COMMENT_RESULT" in
+            true:success:success)
+              printf '%s\n' 'Dev infrastructure plan passed and its PR comment was published.' >> "$GITHUB_STEP_SUMMARY" ;;
+            false:skipped:skipped)
+              printf '%s\n' 'Dev infrastructure plan skipped for fork and Dependabot pull requests.' >> "$GITHUB_STEP_SUMMARY" ;;
+            *)
+              echo '::error::The dev infrastructure plan or its PR comment did not complete successfully.'
+              exit 1 ;;
+          esac

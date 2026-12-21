@@ -1,0 +1,31 @@
+{
+  "format_version": "1.2",
+  "complete": true,
+  "errored": false,
+  "planned_values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "azurerm_resource_group.shared",
+          "mode": "managed",
+          "type": "azurerm_resource_group",
+          "values": {
+            "name": "rg-denz-shared-swc",
+            "location": "swedencentral",
+            "tags": { "project": "denz", "env": "shared", "managed-by": "terraform" }
+          }
+        },
+        {
+          "address": "azurerm_storage_account.state",
+          "mode": "managed",
+          "type": "azurerm_storage_account",
+          "values": {
+            "name": "stdenzsharedswc",
+            "location": "swedencentral",
+            "tags": { "project": "denz", "env": "shared", "managed-by": "terraform" }
+          }
+        }
+      ]
+    }
+  }
+}

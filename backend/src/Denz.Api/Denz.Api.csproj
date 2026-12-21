@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AzureFunctionsVersion>v4</AzureFunctionsVersion>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- GitHub Source Link rejects the repository's SHA-256 commit IDs. -->
+    <EnableSourceLink>false</EnableSourceLink>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <InformationalVersion Condition="'$(SourceRevisionId)' == ''">dev</InformationalVersion>
+    <InformationalVersion Condition="'$(SourceRevisionId)' != ''">$(SourceRevisionId)</InformationalVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Azure.Data.Tables" Version="12.13.0" />
+    <PackageReference Include="Azure.Identity" Version="1.21.0" />
+    <PackageReference Include="Microsoft.Azure.Functions.Worker" Version="2.52.0" />
+    <PackageReference Include="Microsoft.Azure.Functions.Worker.Extensions.Http" Version="3.3.0" />
+    <PackageReference Include="Microsoft.Azure.Functions.Worker.Extensions.Http.AspNetCore" Version="2.1.1" />
+    <PackageReference Include="Microsoft.Azure.Functions.Worker.Extensions.OpenApi" Version="1.6.0" />
+    <PackageReference Include="Microsoft.Azure.Functions.Worker.Sdk" Version="2.1.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="host.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="local.settings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+  <!-- Worker SDK disables Directory.Build imports in its generated project. -->
+  <Target Name="ConfigureWorkerExtensions" BeforeTargets="_WorkerExtensionsRestore;_WorkerExtensionsBuild">
+    <PropertyGroup>
+      <_WorkerLock>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '../../worker-extensions/packages.lock.json'))</_WorkerLock>
+      <_FunctionsExtensionCommonProps>$(_FunctionsExtensionCommonProps);EnableSourceLink=$(EnableSourceLink);RestorePackagesWithLockFile=true;NuGetLockFilePath=$(_WorkerLock);RestoreLockedMode=true;RestoreForceEvaluate=false</_FunctionsExtensionCommonProps>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(_WorkerLock)')" Text="Missing reviewed WorkerExtensions packages.lock.json." />
+  </Target>
+</Project>

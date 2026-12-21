@@ -1,0 +1,22 @@
+{
+  "format_version": "1.2",
+  "complete": true,
+  "errored": false,
+  "planned_values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "azurerm_function_app_flex_consumption.dynamic_settings",
+          "mode": "managed",
+          "type": "azurerm_function_app_flex_consumption",
+          "values": {
+            "name": "func-denz-dev-swc",
+            "location": "swedencentral",
+            "tags": { "project": "denz", "env": "dev", "managed-by": "terraform" },
+            "app_settings": { "APPLICATIONINSIGHTS_CONNECTION_STRING": "fixture-private-value" }
+          }
+        }
+      ]
+    }
+  }
+}

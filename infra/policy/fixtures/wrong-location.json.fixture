@@ -1,0 +1,44 @@
+{
+  "format_version": "1.2",
+  "complete": true,
+  "errored": false,
+  "planned_values": {
+    "root_module": {
+      "child_modules": [
+        {
+          "address": "module.backend",
+          "child_modules": [
+            {
+              "address": "module.backend.module.storage",
+              "resources": [
+                {
+                  "address": "module.backend.module.storage.azurerm_storage_account.wrong_region",
+                  "mode": "managed",
+                  "type": "azurerm_storage_account",
+                  "values": {
+                    "name": "stdenzdevswc",
+                    "location": "westeurope",
+                    "tags": { "project": "denz", "env": "dev", "managed-by": "terraform" }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "resource_changes": [
+    {
+      "address": "module.backend.module.storage.azurerm_storage_account.wrong_region",
+      "mode": "managed",
+      "type": "azurerm_storage_account",
+      "change": {
+        "actions": ["update"],
+        "before": { "name": "stdenzdevswc", "location": "swedencentral" },
+        "after": { "name": "stdenzdevswc", "location": "westeurope" },
+        "after_unknown": {}
+      }
+    }
+  ]
+}

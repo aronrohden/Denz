@@ -20,6 +20,7 @@ Infrastructure state SHALL be stored remotely in Azure and SHALL be readable and
 - **THEN** the request is refused with an authorisation error
 
 #### Scenario: Anonymous access to state is rejected
+- **GIVEN** the state account exists
 - **WHEN** an unauthenticated request lists or reads blobs in the state storage
 - **THEN** the request is refused and no state content is returned
 
@@ -38,14 +39,21 @@ Infrastructure state SHALL be stored remotely in Azure and SHALL be readable and
 - **WHEN** the owner inspects the state storage
 - **THEN** an earlier version of the state file is available to restore
 
-### Requirement: State foundation is bootstrapped once by the owner
-The state storage and the CI identities SHALL be created by a separate, minimal infrastructure root that only the owner applies, with his own credentials. CI SHALL NOT be able to change this root's resources. The bootstrap root's own state SHALL also end up in the remote state storage, not on a local disk.
+#### Scenario: Dev state access is separated
+- **GIVEN** the owner initialized dev state
+- **WHEN** the plan and deployment identities access it
+- **THEN** both can read it and only the deployment identity of the two can write and lock it
+- **AND** neither can delete the container, change its access policy or read or write bootstrap state
+
+### Requirement: The owner controls the infrastructure foundation
+Only the owner SHALL apply the separate bootstrap root with personal Entra credentials. It SHALL own both resource groups, storage and its provisioned children, identities, federation and all access grants. CI SHALL have no direct authority to modify these resources except for deployment writes and leases on dev state blobs. Bootstrap state SHALL end up in remote storage with no local copies.
 
 #### Scenario: First bootstrap on an empty subscription
 - **GIVEN** none of the Denz resources exist
 - **WHEN** the owner applies the bootstrap root with his own signed-in credentials
-- **THEN** the shared resource group, the state storage, the dev resource group and the CI identities with their federated credentials and role assignments exist
-- **AND** the bootstrap root's state is stored in the remote state storage afterwards
+- **THEN** both groups, state and dev storage, the private package container, health table, backend and CI identities, federation and grants exist
+- **AND** bootstrap state is migrated and an empty dev state is initialized remotely before the first read-only plan
+- **AND** the first plan needs no write and no local state or backup remains after verification
 
 #### Scenario: Re-applying the bootstrap is a no-op
 - **GIVEN** the bootstrap root was applied and nothing changed
@@ -54,15 +62,27 @@ The state storage and the CI identities SHALL be created by a separate, minimal 
 
 #### Scenario: CI cannot modify the bootstrap resources
 - **GIVEN** a CI identity signed in from a workflow run
-- **WHEN** it tries to change the state storage, a CI identity, a federated credential or a role assignment in the shared resource group
+- **WHEN** it tries to change a resource group, storage configuration, identity, federated credential, role definition or assignment in either group
 - **THEN** Azure refuses the change with an authorisation error
 
+#### Scenario: Deployment cannot delegate access
+- **GIVEN** the deployment identity is signed in
+- **WHEN** it tries to grant or revoke either backend storage role for the backend or another principal at account or group scope
+- **THEN** every attempt is refused and the existing grants are unchanged
+
+#### Scenario: Deployment authority is limited
+- **GIVEN** an approved deployment
+- **WHEN** it manages dev compute, attaches the designated backend identity and publishes to the dev app
+- **THEN** those operations are permitted
+- **BUT** attaching another identity, direct dev data access, subscription writes and changes outside the designated scope are refused
+
 ### Requirement: Resources follow naming, tagging and region conventions
-Every top-level Azure resource SHALL be named `<abbrev>-denz-<env>-<region>` (CAF abbreviation, optional purpose segment after `denz`), or the no-hyphen form (`stdenzdevswc`) where hyphens are not allowed. Child resources are exempt. `<env>` SHALL be `shared` for cross-environment resources. Every taggable resource SHALL carry `project=denz`, `env=<env>` and `managed-by=terraform`. Located resources SHALL be in `swedencentral` (`swc`).
+Every top-level regional resource SHALL use `<abbrev>-denz-<env>-<region>` (CAF abbreviation, purpose after `denz` only for repeated types), or the no-hyphen form where required. Child resources and access-control objects are exempt from regional naming. `<env>` SHALL be `shared` for cross-environment resources. Every taggable resource SHALL carry `project=denz`, `env=<env>` and `managed-by=terraform`. Regional resources SHALL be in `swedencentral` (`swc`).
 
 #### Scenario: Dev resources are named and tagged
-- **WHEN** the dev environment is planned
-- **THEN** every planned resource name matches the naming pattern for env `dev` and region `swc`
+- **GIVEN** dev resources in either root
+- **WHEN** their plans are checked
+- **THEN** every top-level regional resource name matches the naming pattern for env `dev` and region `swc`
 - **AND** every taggable resource has the tags `project=denz`, `env=dev` and `managed-by=terraform`
 
 #### Scenario: A resource without the required tags is caught
@@ -76,9 +96,10 @@ Every top-level Azure resource SHALL be named `<abbrev>-denz-<env>-<region>` (CA
 - **THEN** the infrastructure check fails
 
 #### Scenario: Shared resources use the shared environment name
+- **GIVEN** the foundation includes shared and dev resources
 - **WHEN** the bootstrap root is planned
 - **THEN** the resources used by all environments (the shared resource group and the state storage) are named with env `shared`, for example `rg-denz-shared-swc`, and tagged `env=shared`
-- **AND** the dev-specific resources it creates (the dev resource group and the dev CI identities) are named with env `dev` and tagged `env=dev`
+- **AND** its dev-specific group, storage and identities use dev names and `env=dev`
 
 #### Scenario: Child resources are exempt from the name pattern
 - **GIVEN** a plan that contains containers, tables, role assignments and federated credentials
@@ -86,36 +107,69 @@ Every top-level Azure resource SHALL be named `<abbrev>-denz-<env>-<region>` (CA
 - **THEN** those child resources do not fail the check
 
 ### Requirement: Azure resources exist only through infrastructure code
-All Denz Azure resources, role assignments and federated credentials SHALL be defined in infrastructure code in the repository. A plan of the dev environment against live Azure SHALL show no changes after a successful apply, so any manual change in the portal or CLI shows up as drift.
+All Denz Azure resources and grants SHALL be defined in repository infrastructure code. Each root SHALL converge to an empty plan. PRs SHALL report changes to readable dev compute settings. The owner SHALL check bootstrap drift and run an automated comparison of protected settings against the applied revision after deployment and before approving subsequent changes. Unverified settings SHALL never be reported as matching.
 
 #### Scenario: No drift after apply
-- **GIVEN** the latest `main` was applied to dev successfully
-- **WHEN** a new plan of dev runs with no code changes
-- **THEN** the plan reports no changes
+- **GIVEN** both roots have been applied successfully and the backend deployed
+- **WHEN** the owner rechecks bootstrap, the dev plan runs again and protected settings are compared with the same revision
+- **THEN** both plans report no changes and the comparison passes
 
 #### Scenario: Manual change shows up as drift
-- **GIVEN** someone changed a dev resource setting in the portal
+- **GIVEN** someone changed a readable managed dev compute setting in the portal
 - **WHEN** the next pull-request plan runs
 - **THEN** the plan shows the change needed to restore the coded setting
+
+#### Scenario: Drift outside the PR plan
+- **GIVEN** an owner-managed resource changed or a protected setting was added, changed or removed
+- **WHEN** the owner runs the foundation plan and protected configuration comparison
+- **THEN** the affected check reports drift without revealing values and blocks unrelated changes
+
+#### Scenario: An unmanaged grant is detected
+- **GIVEN** a principal outside the expected inventory gains access at a managed scope or a relevant inherited grant changes
+- **WHEN** the owner checks actual grants against the reviewed inventory
+- **THEN** the check reports the discrepancy even when the bootstrap plan has no changes
+- **AND** incomplete enumeration cannot pass
+
+#### Scenario: Confirmed drift can be repaired
+- **GIVEN** the owner has identified the drift and reviewed a correction limited to restoring the intended configuration
+- **WHEN** the owner applies the bootstrap correction or approves the corrective main deployment
+- **THEN** the correction can proceed under the usual ownership and approval controls
+- **AND** sign-off still requires a fresh clean plan and successful comparison after repair
+
+#### Scenario: Protected configuration is unavailable
+- **GIVEN** the deployed app exists but the comparison cannot read its settings or identify the applied revision
+- **WHEN** verification runs
+- **THEN** it reports incomplete verification and blocks sign-off
 
 ### Requirement: Data storage accepts only Entra-authenticated encrypted traffic
 The dev storage account SHALL reject shared-key and shared-key-signed SAS authorisation, SHALL refuse anonymous access to any container or blob, SHALL accept only HTTPS, and SHALL refuse TLS versions older than 1.2. Authorised Entra identities SHALL be able to use it.
 
 #### Scenario: Shared-key request rejected
+- **GIVEN** dev storage is provisioned
 - **WHEN** a request to the dev storage account's table or blob endpoint is authorised with an account key
 - **THEN** the request is refused with an authorisation error
 
 #### Scenario: Plain HTTP refused
+- **GIVEN** dev storage is provisioned
 - **WHEN** a request is sent to the dev storage account over plain HTTP
 - **THEN** the request is refused and no data is returned
 
 #### Scenario: Old TLS refused
-- **WHEN** a client connects to the dev storage account with TLS 1.0 or 1.1
-- **THEN** the connection is refused
+- **GIVEN** a client capable of offering TLS 1.0 or 1.1
+- **WHEN** it requests data from dev storage with that version
+- **THEN** the peer rejects the handshake or storage returns `400 TlsVersionNotPermitted` without data
+- **BUT** a local client error or unrelated denial does not establish enforcement
 
 #### Scenario: Anonymous blob access refused
+- **GIVEN** the owner has verified the exact deployment package blob exists using read access scoped to the private package container
 - **WHEN** an unauthenticated client requests the deployment package blob
 - **THEN** the request is refused and the package is not returned
+- **AND** a missing or unverified target cannot count as proof
+
+#### Scenario: Package verification does not expand CI access
+- **GIVEN** the owner has read access to the deployment container for verification
+- **WHEN** the verification grant is evaluated for package writes, other containers, table access or access by either CI identity
+- **THEN** it permits none of those operations
 
 #### Scenario: Insecure storage setting is caught before merge
 - **GIVEN** a pull request enables shared-key access, anonymous blob access, plain HTTP or a minimum TLS below 1.2 on any storage account
@@ -123,7 +177,7 @@ The dev storage account SHALL reject shared-key and shared-key-signed SAS author
 - **THEN** the infrastructure check fails
 
 ### Requirement: Backend runtime scales to zero and holds least-privilege access
-The dev backend SHALL run on a serverless plan that has no always-ready instances, so it costs nothing to run while idle, with a capped maximum scale-out. It SHALL run as its own user-assigned managed identity. That identity SHALL hold only the data roles the backend needs on the dev storage account (table data read/write and its own host and deployment storage), and no management-plane roles.
+The dev backend SHALL have no always-ready instances, scale to zero and cap its HTTP scale group at one instance. Its user-assigned identity SHALL have only the two storage data roles needed for table data and host and deployment blobs on the dev account. It SHALL have no additional management role.
 
 #### Scenario: Backend reaches table data with its identity
 - **GIVEN** the dev backend is deployed
@@ -132,9 +186,15 @@ The dev backend SHALL run on a serverless plan that has no always-ready instance
 - **AND** no connection string, key or secret appears in the backend's configuration
 
 #### Scenario: Backend identity has no other access
+- **GIVEN** the foundation exists
 - **WHEN** the role assignments of the backend's identity are listed
 - **THEN** they contain only the storage data roles on the dev storage account
-- **BUT** no role on any other resource and no management-plane role
+- **BUT** no role on any other resource and no separate management role
+
+#### Scenario: Excess access or scale is rejected
+- **GIVEN** a proposed change grants another role, changes the intended principal or scope, or raises the HTTP scale limit above one
+- **WHEN** infrastructure checks run
+- **THEN** they fail regardless of how the change is declared
 
 #### Scenario: Idle backend runs no instances
 - **GIVEN** no request reached the dev backend for longer than the platform idle timeout
@@ -163,20 +223,41 @@ The backend SHALL expose `GET /api/health` without any key or token. It SHALL re
 - **AND** the JSON body has `status` `degraded` and `storage` `unavailable`
 - **BUT** no exception message, stack trace, account name or identity id is in the response
 
+#### Scenario: Empty health table is reachable
+- **GIVEN** the backend is authorised to read an existing empty health table
+- **WHEN** a client requests health
+- **THEN** the endpoint returns 200 with storage `ok` and writes no data
+
+#### Scenario: Missing table or invalid identity configuration
+- **GIVEN** the table is missing, the read times out, or the credential mode, identity or service address is invalid
+- **WHEN** a client requests health
+- **THEN** the endpoint returns the safe 503 response without trying another credential or contacting an untrusted address
+
+#### Scenario: Untrusted health request data
+- **GIVEN** a request includes malformed or oversized query, header or body data
+- **WHEN** it reaches the health route
+- **THEN** the platform rejects it or the endpoint ignores the extra input and returns the normal health response
+- **AND** no supplied value is echoed or used to select storage or change data
+
 #### Scenario: Plain HTTP is redirected without content
+- **GIVEN** the backend is deployed
 - **WHEN** a client sends `GET /api/health` over plain HTTP
 - **THEN** the response redirects to the HTTPS URL
 - **BUT** no health body is served over HTTP
 
 #### Scenario: Old TLS is refused
+- **GIVEN** the backend is deployed and the client can offer the requested old TLS version
 - **WHEN** a client connects to the backend with TLS 1.0 or 1.1
-- **THEN** the connection is refused
+- **THEN** the peer refuses the connection
+- **AND** local protocol incapability, network errors and missing evidence cannot pass the check
 
 #### Scenario: Other methods are not served
+- **GIVEN** the health route exists
 - **WHEN** a client sends `POST /api/health`
 - **THEN** the response is a 404 or 405 error and nothing is changed
 
 #### Scenario: Unknown route
+- **GIVEN** the backend is running
 - **WHEN** a client requests an API path that does not exist
 - **THEN** the response is 404 with no internal detail
 
@@ -189,6 +270,7 @@ The backend SHALL expose `GET /api/health` without any key or token. It SHALL re
 The dev backend SHALL NOT accept FTP or basic-authentication publishing credentials. Code SHALL be deployable only by an Entra identity holding a deployment role on the app.
 
 #### Scenario: Basic-auth publishing refused
+- **GIVEN** the dev app exists
 - **WHEN** a client tries to publish to the dev backend with FTP or basic-authentication publishing credentials
 - **THEN** the attempt is refused
 
@@ -211,41 +293,51 @@ The infrastructure SHALL NOT contain Application Insights components, Log Analyt
 - **THEN** the infrastructure check fails
 
 #### Scenario: Deployed dev has no monitoring resources
+- **GIVEN** the owner checks shared resources and deployment checks dev
 - **WHEN** the dev and shared resource groups are listed after apply
 - **THEN** neither contains an Application Insights component or a Log Analytics workspace
+- **AND** missing or incomplete inventory cannot pass verification
 
 ### Requirement: CI authenticates to Azure without stored secrets
-Every workflow that talks to Azure SHALL sign in with a short-lived federated token issued to that workflow run. The repository and its environments SHALL hold no Azure client secret, certificate, storage key or connection string. Only non-secret identifiers (tenant, subscription, client ids) SHALL be configured.
+Azure management workflows SHALL authenticate with short-lived tokens bound to the immutable repository and owner IDs and the intended run context. CI SHALL have no authority to retrieve storage keys, host keys, publishing credentials or sensitive app settings. Plans, state and workflow output SHALL contain no credentials. Repository and environment configuration SHALL hold only non-secret identifiers and public endpoints.
 
 #### Scenario: Azure sign-in from CI
+- **GIVEN** an eligible PR or an approved main deployment
 - **WHEN** a pull-request plan or a main-branch apply signs in to Azure
 - **THEN** it uses a federated token for that run and no stored secret
 
 #### Scenario: Repository holds no Azure secrets
+- **GIVEN** the GitHub configuration is complete
 - **WHEN** the repository and environment secrets are listed
 - **THEN** none of them is an Azure credential, key or connection string
 
 #### Scenario: Token from another repository is refused
-- **GIVEN** a workflow in a different repository or fork requests a token for a Denz CI identity
+- **GIVEN** a token has a different owner or repository ID, a legacy name-only subject, a wrong issuer or audience, or the wrong context for the identity
 - **WHEN** it tries to sign in to Azure
 - **THEN** Azure refuses the sign-in because no federated credential matches
 
+#### Scenario: Credential retrieval is outside CI authority
+- **GIVEN** either CI identity
+- **WHEN** its effective permissions are evaluated for storage key listing, host key listing, publishing profiles or sensitive app configuration
+- **THEN** none is allowed and verification requires no real key or publishing password
+
 ### Requirement: Pull requests show the infrastructure plan with read-only access
-Every pull request to `main` from the repository SHALL run a plan of the dev environment against live Azure, using an identity that can read but not change Azure resources, and SHALL show the plan in the pull request. A plan that fails SHALL fail the check. Pull requests from forks SHALL get no Azure access.
+Every same-repository pull request to `main` except Dependabot SHALL run a read-only live dev compute plan and show a bounded summary and its coverage in the PR. Missing configuration or a failed plan SHALL fail the check. Fork and Dependabot PRs SHALL receive no Azure access and SHALL still run offline checks.
 
 #### Scenario: Pull request touching infrastructure
-- **GIVEN** a pull request changes files under `infra/`
+- **GIVEN** an eligible pull request changes files under `infra/`
 - **WHEN** CI runs
 - **THEN** a plan of dev is posted to the pull request listing the resources to add, change or destroy
 - **AND** a later push to the same pull request updates that plan instead of adding another one
+- **AND** the summary distinguishes owner-managed resources and protected settings outside its coverage
 
 #### Scenario: Pull request not touching infrastructure
-- **GIVEN** a pull request changes only Android files
+- **GIVEN** an eligible pull request changes only Android files and dev has no readable drift
 - **WHEN** CI runs
 - **THEN** the plan check still runs and reports no infrastructure changes
 
 #### Scenario: Plan fails
-- **GIVEN** a pull request contains infrastructure code that cannot be planned
+- **GIVEN** an eligible pull request lacks required configuration or contains infrastructure code that cannot be planned
 - **WHEN** CI runs
 - **THEN** the plan check fails and the error is visible in the pull request
 
@@ -254,18 +346,20 @@ Every pull request to `main` from the repository SHALL run a plan of the dev env
 - **WHEN** it attempts to create, change or delete a dev resource
 - **THEN** Azure refuses the action with an authorisation error
 
-#### Scenario: Pull request from a fork
-- **GIVEN** a pull request comes from a fork
+#### Scenario: Pull request from a fork or Dependabot
+- **GIVEN** a pull request comes from a fork or is authored or triggered by Dependabot
 - **WHEN** CI runs
 - **THEN** no Azure sign-in happens and the plan step is skipped with a visible note
 - **AND** no plan output or Azure identifier from the live environment is posted
 
 #### Scenario: Plan output keeps sensitive values hidden
-- **WHEN** a plan is posted to a pull request
-- **THEN** values marked sensitive appear redacted
+- **GIVEN** plan input, instance keys or failure diagnostics contain sensitive values, markup or excessive text
+- **WHEN** CI reports a plan, apply or failure in a log, comment or summary
+- **THEN** only bounded, inert resource and action summaries or safe failure categories are visible
+- **AND** raw plans, diagnostics, sensitive values and state are absent from published output and artifacts
 
 ### Requirement: Infrastructure changes are applied only from main with owner approval
-Infrastructure changes SHALL be applied to dev only by a workflow on `main`, only after the owner approves the `dev` environment deployment, and only one apply at a time. A dev deployment SHALL start only when a push to `main` changes infrastructure code, backend code or the deployment workflow, or when the owner starts one manually. No pull-request, other-branch or manual local apply SHALL be possible with CI credentials.
+CI SHALL apply the dev compute root only from `main`, after the owner approves the `dev` deployment, one apply at a time. Triggers SHALL be pushes changing infrastructure, backend or the deployment workflow and manual dispatch. PRs, other branches, tags and manual local runs SHALL have no deployment authority. Only the owner applies bootstrap changes.
 
 #### Scenario: Merge to main waits for approval
 - **GIVEN** a pull request that changes infrastructure is merged to `main`
@@ -284,7 +378,7 @@ Infrastructure changes SHALL be applied to dev only by a workflow on `main`, onl
 - **THEN** no infrastructure change is made and no backend is deployed
 
 #### Scenario: Apply from another branch refused
-- **GIVEN** a workflow on a branch other than `main` targets the `dev` environment
+- **GIVEN** a workflow on another branch or a tag, including a tag named `main`, targets `dev`
 - **WHEN** it runs
 - **THEN** the environment refuses the deployment and no Azure sign-in for apply happens
 
@@ -317,6 +411,21 @@ After a successful dev apply on `main`, the backend built from the same commit S
 - **WHEN** the workflow continues
 - **THEN** the backend is not deployed
 
+#### Scenario: Unsafe publishing posture blocks deployment
+- **GIVEN** the app is not the expected Flex target or either basic publishing policy is enabled or unverifiable
+- **WHEN** the workflow checks the target before upload
+- **THEN** it fails without uploading a package or falling back to password or key authentication
+
+#### Scenario: Deployment completion cannot be verified
+- **GIVEN** the upload fails, its status cannot be correlated with this upload, the deployed commit is wrong or a required post-deploy check fails
+- **WHEN** the workflow reports the outcome
+- **THEN** deployment fails without publishing raw responses or credentials
+
+#### Scenario: Untrusted publishing destination
+- **GIVEN** a publishing or status destination is outside the verified HTTPS origin for this app or the service sends a redirect
+- **WHEN** the deployment workflow evaluates the destination or response
+- **THEN** it fails without following the redirect or sending credentials or package contents to another destination
+
 ### Requirement: Infrastructure static checks and offline tests gate merges
 Every pull request SHALL run formatting, validation, lint rules for Azure, a misconfiguration security scan and infrastructure tests that run without Azure access, for both the environment root and the bootstrap root. Any failure SHALL block merge.
 
@@ -326,9 +435,20 @@ Every pull request SHALL run formatting, validation, lint rules for Azure, a mis
 - **THEN** the infrastructure static check fails and names the file
 
 #### Scenario: Misconfiguration found by the scan
-- **GIVEN** a pull request introduces a high or critical misconfiguration finding
+- **GIVEN** a pull request introduces a high or critical misconfiguration other than the approved storage network exception below
 - **WHEN** CI runs
 - **THEN** the infrastructure static check fails and lists the finding
+
+#### Scenario: A storage exception cannot spread
+- **GIVEN** only the public network finding `AVD-AZU-0012` on `stdenzsharedswc` and `stdenzdevswc` is eligible for a documented, resource-local exception before 2027-06-21
+- **WHEN** that date arrives, another account introduces the finding, or either account loses disabled shared key, disabled anonymous access, OAuth default, HTTPS-only or minimum TLS 1.2
+- **THEN** the checks fail and identify the affected resource
+
+#### Scenario: Policy checks distinguish settings from text
+- **GIVEN** a valid configuration mentions monitoring names only in comments, documentation or unrelated values
+- **WHEN** the policy checks run
+- **THEN** those mentions alone do not fail the checks
+- **BUT** prohibited setting names or an unverifiable final set of setting names block deployment
 
 #### Scenario: Offline tests need no Azure access
 - **GIVEN** no Azure credentials are available
@@ -358,8 +478,18 @@ Every pull request SHALL build the backend and run its unit tests and its storag
 - **WHEN** the backend tests are run locally
 - **THEN** unit and emulator tests run against a local storage emulator and report results
 
+#### Scenario: Concurrent local test runs
+- **GIVEN** two local runs overlap
+- **WHEN** either finishes first
+- **THEN** the other can complete without losing its emulator or data and neither stops an externally managed emulator
+
+#### Scenario: Dependency drift fails verification
+- **GIVEN** a backend or generated worker dependency differs from its reviewed lock
+- **WHEN** CI builds, tests or publishes the backend
+- **THEN** verification fails before the changed graph can be deployed
+
 ### Requirement: The API contract is committed and gated
-The repository SHALL contain the backend's OpenAPI description, generated from the backend code. Every pull request SHALL fail when the committed description differs from what the code generates, when the description breaks the lint ruleset, or when it contains a breaking change against `main`'s description, unless the pull request is explicitly marked as an intended breaking change.
+The repository SHALL contain the backend's generated OpenAPI description. Every PR SHALL fail on generation errors, drift, lint violations or comparison errors. Only breaking differences against `main` MAY be accepted with an explicit intended-breaking-change marker. Documentation endpoints SHALL be available only in local development.
 
 #### Scenario: Description matches code
 - **GIVEN** a pull request whose committed description equals the generated one
@@ -388,17 +518,31 @@ The repository SHALL contain the backend's OpenAPI description, generated from t
 - **BUT** the check does not fail on them
 
 #### Scenario: Health is described
+- **GIVEN** the generated contract is committed
 - **WHEN** the committed description is read
 - **THEN** it describes `GET /api/health` with its 200 and 503 responses and their bodies, and requires no security scheme for it
+
+#### Scenario: First contract and marker changes
+- **GIVEN** the base revision is verified to have no contract or the intended-breaking-change marker changes
+- **WHEN** CI evaluates the current PR
+- **THEN** only a confirmed missing baseline skips comparison and the current marker applies only to breaking differences
+- **AND** generation, lint, drift and tool failures still block merge
+
+#### Scenario: Documentation stays local
+- **GIVEN** document, UI and redirect routes work on the local development host
+- **WHEN** those routes are requested outside development or with hiding enabled
+- **THEN** they return 404 without documentation content and health remains available
 
 ### Requirement: Only the dev environment exists
 This change SHALL create the dev environment only. No prod resources SHALL be planned or created. Environment-specific values SHALL be kept separate so a prod environment of the same shape can be added later without changing dev.
 
 #### Scenario: Dev plan contains only dev resources
+- **GIVEN** the dev compute root
 - **WHEN** the dev environment is planned
-- **THEN** every planned resource is tagged `env=dev`
+- **THEN** every taggable resource is tagged `env=dev` and no prod resource is present
 
 #### Scenario: No prod resources in Azure
+- **GIVEN** both roots have been applied
 - **WHEN** the subscription's Denz resource groups are listed after apply
 - **THEN** only `rg-denz-shared-swc` and `rg-denz-dev-swc` exist
 

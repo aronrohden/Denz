@@ -1,0 +1,53 @@
+{
+  "format_version": "1.2",
+  "complete": true,
+  "errored": false,
+  "planned_values": {
+    "root_module": {
+      "child_modules": [
+        {
+          "address": "module.network",
+          "resources": [
+            {
+              "address": "module.network.azurerm_virtual_network.backend",
+              "mode": "managed",
+              "type": "azurerm_virtual_network",
+              "values": { "name": "vnet-denz-dev-swc" }
+            },
+            {
+              "address": "module.network.azurerm_virtual_network.secondary",
+              "mode": "managed",
+              "type": "azurerm_virtual_network",
+              "values": {
+                "name": "vnet-denz-secondary-dev-swc",
+                "location": "swedencentral",
+                "tags": { "project": "denz", "managed-by": "terraform" }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "resource_changes": [
+    {
+      "address": "module.network.azurerm_virtual_network.backend",
+      "mode": "managed",
+      "type": "azurerm_virtual_network",
+      "change": {
+        "actions": ["create"],
+        "after": { "name": "vnet-denz-dev-swc" },
+        "after_unknown": { "location": true, "tags": true }
+      }
+    },
+    {
+      "address": "module.network.azurerm_virtual_network.secondary",
+      "mode": "managed",
+      "type": "azurerm_virtual_network",
+      "change": {
+        "actions": ["create"],
+        "after_unknown": { "tags": { "env": true } }
+      }
+    }
+  ]
+}
