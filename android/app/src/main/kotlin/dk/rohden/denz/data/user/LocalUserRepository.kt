@@ -27,7 +27,10 @@ class LocalUserRepository
     ) {
         fun observe(): Flow<LocalUser?> =
             database.userProfileDao().observeLive().map { profile ->
-                profile?.let { LocalUser(it.id, it.displayName) }
+                profile?.let {
+                    val name = it.displayName?.let(::validateDisplayName) as? DisplayNameResult.Accepted
+                    LocalUser(it.id, name?.displayName)
+                }
             }
 
         suspend fun ensureLocalUser() {

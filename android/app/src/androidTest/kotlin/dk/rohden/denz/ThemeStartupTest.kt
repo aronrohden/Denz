@@ -132,8 +132,16 @@ class ThemeStartupTest {
         assertScreenshotBackground(Color.rgb(237, 244, 245))
         assertHomeNodeVisible(expected = false)
 
-        themeApplier.start()
-        instrumentation.waitForIdleSync()
+        composeRule.mainClock.autoAdvance = false
+        try {
+            themeApplier.start()
+            awaitActivityTheme(ThemePreference.DARK, Configuration.UI_MODE_NIGHT_YES)
+            assertScreenshotBackground(Color.rgb(237, 244, 245))
+            assertHomeNodeVisible(expected = false)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.waitForIdle()
         assertActivityUsesTheme(ThemePreference.DARK, Configuration.UI_MODE_NIGHT_YES, Color.rgb(26, 29, 18))
     }
 
@@ -238,7 +246,6 @@ class ThemeStartupTest {
                 ThemePreference.SYSTEM,
                 Configuration.UI_MODE_NIGHT_NO,
                 Color.rgb(237, 244, 245),
-                launchAlreadyComplete = true,
             )
         } finally {
             startupScope.cancel()
@@ -313,7 +320,6 @@ class ThemeStartupTest {
             ThemePreference.LIGHT,
             Configuration.UI_MODE_NIGHT_NO,
             Color.rgb(237, 244, 245),
-            launchAlreadyComplete = true,
         )
         assertStoredTheme(ThemePreference.LIGHT)
         activityScenario!!.onActivity { activity ->
@@ -355,7 +361,7 @@ class ThemeStartupTest {
         }
 
         launchMainActivityFromLauncher()
-        assertActivityUsesTheme(theme, expectedNightMode, expectedBackground, launchAlreadyComplete = true)
+        assertActivityUsesTheme(theme, expectedNightMode, expectedBackground)
     }
 
     private fun awaitApplicationNightMode(expectedNightMode: Int) {
@@ -375,11 +381,7 @@ class ThemeStartupTest {
         theme: ThemePreference,
         expectedNightMode: Int,
         expectedBackground: Int,
-        launchAlreadyComplete: Boolean = false,
     ) {
-        if (!launchAlreadyComplete) {
-            launchMainActivityFromLauncher()
-        }
         awaitActivityTheme(theme, expectedNightMode)
         assertScreenshotBackground(expectedBackground)
         activityScenario!!.onActivity { activity ->

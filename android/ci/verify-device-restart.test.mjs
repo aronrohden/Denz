@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { runDeviceRestartVerification } from "./verify-device-restart.mjs";
 
-function recordingRun(apiLevel = "31") {
+function recordingRun({ apiLevel = "31", serial = "emulator-5554", avd = "denz_phone_api31" } = {}) {
   const events = [];
   const run = () =>
     runDeviceRestartVerification({
-      serial: "emulator-5554",
+      serial,
       runAdb: async (args) => {
         events.push(["adb", ...args]);
-        return apiLevel;
+        return args[2] === "emu" ? `${avd}\nOK` : apiLevel;
       },
       runGradle: async (args) => events.push(["gradle", ...args]),
       waitForBoot: async (serial) => events.push(["boot", serial]),
@@ -22,6 +22,7 @@ test("seeds settings, reboots the API 31 emulator and verifies them in a fresh p
   await run();
 
   assert.deepEqual(events, [
+    ["adb", "-s", "emulator-5554", "emu", "avd", "name"],
     ["adb", "-s", "emulator-5554", "shell", "getprop", "ro.build.version.sdk"],
     [
       "gradle",
@@ -42,10 +43,25 @@ test("seeds settings, reboots the API 31 emulator and verifies them in a fresh p
 });
 
 test("refuses a device that is not API 31 and still stops the adb server", async () => {
-  const { events, run } = recordingRun("37");
+  const { events, run } = recordingRun({ apiLevel: "37" });
   await assert.rejects(run, /must run API 31; found API 37/);
   assert.deepEqual(events.at(-1), ["adb", "kill-server"]);
   assert.ok(!events.some((event) => event.includes("reboot")));
+});
+
+test("rejects physical devices before issuing any commands", async () => {
+  const { events, run } = recordingRun({ serial: "physical-device" });
+  await assert.rejects(run, /Specify an emulator serial/);
+  assert.deepEqual(events, []);
+});
+
+test("refuses a different AVD before seeding or rebooting it", async () => {
+  const { events, run } = recordingRun({ avd: "another_avd" });
+  await assert.rejects(run, /Use the denz_phone_api31 AVD/);
+  assert.deepEqual(events, [
+    ["adb", "-s", "emulator-5554", "emu", "avd", "name"],
+    ["adb", "kill-server"],
+  ]);
 });
 
 test("requires a serial", async () => {

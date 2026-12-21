@@ -1,10 +1,15 @@
 package dk.rohden.denz
 
+import android.content.res.Configuration.UI_MODE_NIGHT_MASK
 import android.os.Bundle
 import android.window.SplashScreenView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import dk.rohden.denz.data.device.ThemeApplier
@@ -18,6 +23,8 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var themeApplier: ThemeApplier
 
+    private var drawnNightMode: Int? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         splashScreen.setOnExitAnimationListener(::removeSplashWhenThemeIsReady)
@@ -25,7 +32,17 @@ class MainActivity : ComponentActivity() {
         setContent {
             DenzTheme {
                 ProvideRegionalSettings {
-                    DenzApp(homeViewModelProvider = { hiltViewModel() })
+                    val nightMode = LocalConfiguration.current.uiMode and UI_MODE_NIGHT_MASK
+                    Box(
+                        modifier =
+                            Modifier.drawWithContent {
+                                drawContent()
+                                drawnNightMode = nightMode
+                            },
+                        propagateMinConstraints = true,
+                    ) {
+                        DenzApp(homeViewModelProvider = { hiltViewModel() })
+                    }
                 }
             }
         }
@@ -36,7 +53,12 @@ class MainActivity : ComponentActivity() {
             android.content.res.Resources
                 .getSystem()
                 .configuration.uiMode
-        if (themeApplier.isReadyForConfiguration(resources.configuration.uiMode, systemUiMode)) {
+        val applicationUiMode = resources.configuration.uiMode
+        // The configuration can change before Compose replaces the previously themed content.
+        if (
+            drawnNightMode == (applicationUiMode and UI_MODE_NIGHT_MASK) &&
+            themeApplier.isReadyForConfiguration(applicationUiMode, systemUiMode)
+        ) {
             splashView.remove()
         } else {
             window.decorView.postOnAnimation {

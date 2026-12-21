@@ -391,7 +391,8 @@ class ThemeStartupOrchestratorTest {
         awaitForegroundActivityWindow()
         val screenshot = instrumentation.uiAutomation.takeScreenshot()
         return try {
-            screenshot.getPixel(screenshot.width / 2, screenshot.height / 2)
+            // The Home rows can place a status pill at the screen centre. Sample the background in their left margin.
+            screenshot.getPixel(1, screenshot.height / 2)
         } finally {
             screenshot.recycle()
         }

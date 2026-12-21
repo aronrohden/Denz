@@ -163,6 +163,24 @@ class NameEditorTest {
     }
 
     @Test
+    fun aLargePaddedPasteStoresAndRestoresOnlyTheTrimmedName() {
+        val name = "💪".repeat(40)
+        val user = FakeProfileUser(null)
+        val viewModel = ProfileViewModel(user, applicationScope = scope, observationScope = scope)
+        val restoration = StateRestorationTester(rule)
+        restoration.setContent(profileUnderTest(viewModel))
+        rule.onNodeWithTag(PROFILE_HEADER_TAG).performClick()
+
+        rule.field().performTextReplacement(" ".repeat(1_000_000) + name)
+
+        assertThat(user.writes).containsExactly(name)
+        assertThat(fieldText().length).isEqualTo(name.length)
+        restoration.emulateSavedInstanceStateRestore()
+        assertThat(fieldText()).isEqualTo(name)
+        rule.onNodeWithText("40 / 40").assertIsDisplayed()
+    }
+
+    @Test
     fun aLineBreakIsRefusedInlineAndTheStoredNameIsNotReplaced() {
         val user = FakeProfileUser("Aron")
         showProfile(user)

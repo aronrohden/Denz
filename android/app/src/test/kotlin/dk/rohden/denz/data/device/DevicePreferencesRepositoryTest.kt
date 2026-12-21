@@ -3,6 +3,7 @@ package dk.rohden.denz.data.device
 import android.app.UiModeManager
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import assertk.assertThat
 import assertk.assertions.isEqualTo
@@ -10,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -74,6 +76,36 @@ class DevicePreferencesRepositoryTest {
                     .isEqualTo(DevicePreferences())
             } finally {
                 scope.cancel()
+            }
+        }
+
+    @Test
+    fun wrongTypedStoredDevicePreferencesUseDefaultsWithoutRewritingTheFile() =
+        runBlocking {
+            val file = temporaryFolder.newFile("wrong_types.preferences_pb")
+            val wrongTheme = intPreferencesKey("theme")
+            val wrongHandled = stringPreferencesKey("welcome_card_handled")
+            val writer = SupervisorJob()
+            try {
+                val store = PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + writer)) { file }
+                store.edit {
+                    it[wrongTheme] = 42
+                    it[wrongHandled] = "true"
+                }
+            } finally {
+                writer.cancelAndJoin()
+            }
+
+            val reader = SupervisorJob()
+            try {
+                val store = PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + reader)) { file }
+
+                assertThat(DevicePreferencesRepository(store).observe().first()).isEqualTo(DevicePreferences())
+                val persisted = store.data.first()
+                assertThat(persisted[wrongTheme]).isEqualTo(42)
+                assertThat(persisted[wrongHandled]).isEqualTo("true")
+            } finally {
+                reader.cancelAndJoin()
             }
         }
 

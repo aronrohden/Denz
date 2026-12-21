@@ -110,23 +110,50 @@ class DisplayNameStorageTest {
 
     @Test
     fun aNameConfirmedStoredIsStillTheNameAfterTheDatabaseIsReopened() =
-        runBlocking(Dispatchers.IO) {
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            context.deleteDatabase(DATABASE_NAME)
-            var database = Room.databaseBuilder(context, DenzDatabase::class.java, DATABASE_NAME).build()
-            try {
-                newRepository(database).setDisplayName("Aron R")
-                database.close()
+        withReopenedDatabase(
+            seed = { newRepository(it).setDisplayName("Aron R") },
+        ) { database, _ ->
+            assertThat(newRepository(database).observe().first()?.displayName).isEqualTo("Aron R")
+            assertThat(database.userProfileDao().findLive()!!.isDirty()).isTrue()
+        }
 
-                database = Room.databaseBuilder(context, DenzDatabase::class.java, DATABASE_NAME).build()
-
-                assertThat(newRepository(database).observe().first()?.displayName).isEqualTo("Aron R")
-                assertThat(database.userProfileDao().findLive()!!.isDirty()).isTrue()
-            } finally {
-                database.close()
-                context.deleteDatabase(DATABASE_NAME)
+    @Test
+    fun invalidNamesFromDiskReadAsNoNameWithoutRewritingTheRow() {
+        listOf("a".repeat(41), "Test\u0007Name", "   ").forEach { invalidName ->
+            withReopenedDatabase(
+                seed = { database ->
+                    newRepository(database).ensureLocalUser()
+                    val dao = database.userProfileDao()
+                    val invalid = requireNotNull(dao.findLive()).copy(displayName = invalidName)
+                    dao.update(invalid)
+                    invalid
+                },
+            ) { database, invalid ->
+                assertThat(newRepository(database).observe().first()).isEqualTo(LocalUser(invalid.id, null))
+                assertThat(database.userProfileDao().findLive()).isEqualTo(invalid)
             }
         }
+    }
+
+    private fun <Seed> withReopenedDatabase(
+        seed: suspend (DenzDatabase) -> Seed,
+        block: suspend (DenzDatabase, Seed) -> Unit,
+    ) = runBlocking(Dispatchers.IO) {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.deleteDatabase(DATABASE_NAME)
+        var database = Room.databaseBuilder(context, DenzDatabase::class.java, DATABASE_NAME).build()
+        try {
+            val seeded = seed(database)
+            database.close()
+
+            database = Room.databaseBuilder(context, DenzDatabase::class.java, DATABASE_NAME).build()
+
+            block(database, seeded)
+        } finally {
+            database.close()
+            context.deleteDatabase(DATABASE_NAME)
+        }
+    }
 
     private fun withDatabase(block: suspend (DenzDatabase, LocalUserRepository) -> Unit) =
         runBlocking(Dispatchers.IO) {

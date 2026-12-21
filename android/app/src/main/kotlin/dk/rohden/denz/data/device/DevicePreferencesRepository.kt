@@ -47,11 +47,11 @@ class DevicePreferencesRepository
                         throw exception
                     }
                 }.map { preferences ->
+                    val values = preferences.asMap()
+                    val themeCode = values[THEME_KEY] as? String
                     DevicePreferences(
-                        theme =
-                            ThemePreference.entries.firstOrNull { it.code == preferences[THEME_KEY] }
-                                ?: ThemePreference.SYSTEM,
-                        welcomeCardHandled = preferences[WELCOME_CARD_HANDLED_KEY] ?: false,
+                        theme = ThemePreference.entries.firstOrNull { it.code == themeCode } ?: ThemePreference.SYSTEM,
+                        welcomeCardHandled = values[WELCOME_CARD_HANDLED_KEY] as? Boolean ?: false,
                     )
                 }
 

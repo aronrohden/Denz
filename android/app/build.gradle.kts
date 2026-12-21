@@ -315,18 +315,32 @@ dependencies {
 }
 
 val releaseMergedManifest: RegularFileProperty = objects.fileProperty()
+val releaseBackupRules = objects.fileCollection()
 
 androidComponents {
     onVariants(selector().withBuildType("release")) { variant ->
         releaseMergedManifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
+        releaseBackupRules.from(
+            variant.sources.res
+                ?.all
+                ?.map { it.flatten() },
+        )
     }
 }
 
 // The merged release manifest is checked by MergedReleaseManifestTest, which shares its rules with ReleaseManifestPolicyTest.
 tasks.withType<Test>().configureEach {
     val manifest = releaseMergedManifest
+    val backupRules =
+        releaseBackupRules.asFileTree.matching {
+            include("xml*/data_extraction_rules.xml", "xml*/backup_rules.xml")
+        }
     inputs.file(manifest).withPropertyName("releaseMergedManifest")
-    jvmArgumentProviders += CommandLineArgumentProvider { listOf("-Ddenz.releaseManifest=${manifest.get().asFile}") }
+    inputs.files(backupRules).withPropertyName("releaseBackupRules")
+    jvmArgumentProviders +=
+        CommandLineArgumentProvider {
+            listOf("-Ddenz.releaseManifest=${manifest.get().asFile}", "-Ddenz.releaseBackupRules=${backupRules.asPath}")
+        }
 }
 
 val writeReleaseRuntimeDependencies =
@@ -352,7 +366,7 @@ tasks.withType<Test>().configureEach {
 tasks.register("verifyReleaseManifest") {
     group = "verification"
     description =
-        "Fails when the merged release manifest declares INTERNET or other unexpected permissions, enables backup or cleartext, or exports extra components."
+        "Checks release manifest permissions, exported components, cleartext, and backup policy (including backup rules XML)."
     dependsOn("testDebugUnitTest")
 }
 tasks.register<CheckComposeStabilityTask>("composeStabilityCheck") {

@@ -19,14 +19,24 @@ sealed interface DisplayNameResult {
 }
 
 fun validateDisplayName(input: String): DisplayNameResult {
-    val trimmed = input.trim()
-    val rejection =
-        input.rejectedCharacter()
-            ?: DisplayNameRejection.TOO_LONG.takeIf { displayNameLength(trimmed) > DISPLAY_NAME_MAX_CODE_POINTS }
-    return if (rejection != null) {
-        DisplayNameResult.Rejected(rejection)
-    } else {
-        DisplayNameResult.Accepted(trimmed.ifEmpty { null })
+    input.rejectedCharacter()?.let { return DisplayNameResult.Rejected(it) }
+
+    val start = input.indexOfFirst { !it.isWhitespace() }
+    val end = input.indexOfLast { !it.isWhitespace() } + 1
+    // A code point takes at most two UTF-16 units. Don't count or copy an oversized name.
+    return when {
+        start == -1 -> {
+            DisplayNameResult.Accepted(null)
+        }
+
+        end - start > 2 * DISPLAY_NAME_MAX_CODE_POINTS ||
+            input.codePointCount(start, end) > DISPLAY_NAME_MAX_CODE_POINTS -> {
+            DisplayNameResult.Rejected(DisplayNameRejection.TOO_LONG)
+        }
+
+        else -> {
+            DisplayNameResult.Accepted(input.substring(start, end))
+        }
     }
 }
 
@@ -35,11 +45,11 @@ fun displayNameLength(input: String): Int {
     return trimmed.codePointCount(0, trimmed.length)
 }
 
-private fun String.rejectedCharacter(): DisplayNameRejection? =
-    codePoints()
-        .toArray()
-        .asSequence()
-        .firstNotNullOfOrNull { codePoint ->
+private fun String.rejectedCharacter(): DisplayNameRejection? {
+    var index = 0
+    while (index < length) {
+        val codePoint = codePointAt(index)
+        val rejection =
             when (Character.getType(codePoint).toByte()) {
                 Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR -> {
                     DisplayNameRejection.LINE_BREAK
@@ -57,6 +67,10 @@ private fun String.rejectedCharacter(): DisplayNameRejection? =
                     null
                 }
             }
-        }
+        if (rejection != null) return rejection
+        index += Character.charCount(codePoint)
+    }
+    return null
+}
 
 private val LINE_BREAK_CONTROLS = setOf(0x0A, 0x0B, 0x0C, 0x0D, 0x85)

@@ -9,7 +9,17 @@ class MergedReleaseManifestTest {
     @Test
     fun mergedReleaseManifestHasNoViolations() {
         val path = checkNotNull(System.getProperty("denz.releaseManifest")) { "denz.releaseManifest is not set" }
+        val resources =
+            checkNotNull(System.getProperty("denz.releaseBackupRules")) { "denz.releaseBackupRules is not set" }
+        val rules =
+            resources
+                .split(File.pathSeparatorChar)
+                .filter { it.isNotEmpty() }
+                .map(::File)
+                .groupBy { it.name }
+                .filterValues { files -> files.any { it.parentFile?.name == "xml" } }
+                .mapValues { (_, files) -> files.map { it.readText() } }
 
-        assertThat(releaseManifestViolations(File(path).readText())).isEmpty()
+        assertThat(releaseManifestViolations(File(path).readText(), rules)).isEmpty()
     }
 }

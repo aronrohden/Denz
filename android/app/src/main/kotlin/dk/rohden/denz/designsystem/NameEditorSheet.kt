@@ -39,6 +39,9 @@ import dk.rohden.denz.data.user.DisplayNameRejection
 import dk.rohden.denz.data.user.DisplayNameResult
 import dk.rohden.denz.data.user.displayNameLength
 
+// Keep room for normal editing whitespace, including around a full name of astral characters.
+private const val MAX_RETAINED_NAME_LENGTH = 4 * DISPLAY_NAME_MAX_CODE_POINTS
+
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 fun NameEditorSheet(
@@ -73,7 +76,7 @@ fun NameEditorSheet(
                 onValueChange = { input ->
                     when (val result = onNameChange(input)) {
                         is DisplayNameResult.Accepted -> {
-                            name = input
+                            name = if (input.length <= MAX_RETAINED_NAME_LENGTH) input else result.displayName.orEmpty()
                             rejection = null
                         }
 

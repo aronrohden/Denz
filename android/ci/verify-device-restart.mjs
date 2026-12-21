@@ -19,9 +19,14 @@ export function gradleTestArguments(testMethod) {
 
 export async function runDeviceRestartVerification({ serial, runAdb, runGradle, waitForBoot }) {
   if (!serial) throw new Error("Specify the API 31 emulator serial with --serial or ANDROID_SERIAL.");
-  if (!/^[A-Za-z0-9._:-]+$/.test(serial)) throw new Error("The emulator serial contains unsupported characters.");
+  if (!/^emulator-\d+$/.test(serial)) throw new Error("Specify an emulator serial (emulator-<port>).");
 
   try {
+    const avd = (await runAdb(["-s", serial, "emu", "avd", "name"])).trim().split(/\s+/)[0];
+    if (avd !== "denz_phone_api31") {
+      throw new Error("Use the denz_phone_api31 AVD for device-restart verification.");
+    }
+
     const detectedApiLevel = (await runAdb(["-s", serial, "shell", "getprop", "ro.build.version.sdk"])).trim();
     if (detectedApiLevel !== apiLevel) {
       throw new Error(`Device ${serial} must run API ${apiLevel}; found API ${detectedApiLevel || "unknown"}.`);
