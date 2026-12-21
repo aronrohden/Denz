@@ -16,7 +16,7 @@
     "openspec-planner": {
       "description": "OpenSpec explore, propose and update. Started only by /opsx-explore, /opsx-propose and /opsx-update",
       "mode": "primary",
-      "model": "openai/gpt-6.2-sol",
+      "model": "openai/gpt-6.3-astra#high",
       "permissions": [
         { "action": "skill", "resource": "openspec-explore", "effect": "allow" },
         { "action": "skill", "resource": "openspec-propose", "effect": "allow" },
