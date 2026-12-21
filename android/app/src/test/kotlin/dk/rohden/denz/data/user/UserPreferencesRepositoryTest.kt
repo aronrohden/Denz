@@ -2,20 +2,29 @@ package dk.rohden.denz.data.user
 
 import android.content.Context
 import android.os.LocaleList
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isTrue
 import dk.rohden.denz.data.db.DenzDatabase
+import dk.rohden.denz.data.device.DevicePreferences
+import dk.rohden.denz.data.device.DevicePreferencesRepository
+import dk.rohden.denz.data.device.ThemePreference
 import dk.rohden.denz.data.sync.isDirty
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.Clock
@@ -25,6 +34,52 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 class UserPreferencesRepositoryTest {
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
+
+    @Test
+    fun devicePreferencesStaySeparateFromRoomRecordsWhileUnitChangesUpdateUserPreferences() =
+        runBlocking(Dispatchers.IO) {
+            val previousLocales = LocaleList.getDefault()
+            LocaleList.setDefault(LocaleList(DANISH_LOCALE))
+            val database = openInMemoryDatabase()
+            val repositories = repositories(database)
+            val devicePreferencesScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+            val devicePreferencesDataStore =
+                PreferenceDataStoreFactory.create(scope = devicePreferencesScope) {
+                    temporaryFolder.newFile("device.preferences_pb")
+                }
+            val devicePreferences = DevicePreferencesRepository(devicePreferencesDataStore)
+            try {
+                repositories.localUser.ensureLocalUser()
+                val profileBeforeDeviceWrites = database.userProfileDao().findLive()!!
+                val preferencesBeforeDeviceWrites = database.userPreferencesDao().findLive()!!
+
+                devicePreferences.setTheme(ThemePreference.DARK)
+                devicePreferences.setWelcomeCardHandled(true)
+
+                assertThat(devicePreferences.observe().first())
+                    .isEqualTo(DevicePreferences(ThemePreference.DARK, true))
+                assertThat(database.userProfileDao().findLive()).isEqualTo(profileBeforeDeviceWrites)
+                assertThat(database.userPreferencesDao().findLive()).isEqualTo(preferencesBeforeDeviceWrites)
+
+                repositories.preferences.setWeightUnit(WeightUnit.LB)
+
+                val preferencesAfterUnitChange = database.userPreferencesDao().findLive()!!
+                assertThat(database.userProfileDao().findLive()).isEqualTo(profileBeforeDeviceWrites)
+                assertThat(preferencesAfterUnitChange.weightUnit).isEqualTo(WeightUnit.LB.code)
+                assertThat(preferencesAfterUnitChange.weightUnitChangedAt)
+                    .isEqualTo(preferencesBeforeDeviceWrites.weightUnitChangedAt.plusMillis(1))
+                assertThat(preferencesAfterUnitChange.localRevision)
+                    .isEqualTo(preferencesBeforeDeviceWrites.localRevision + 1)
+                assertThat(preferencesAfterUnitChange.isDirty()).isTrue()
+            } finally {
+                devicePreferencesScope.cancel()
+                database.close()
+                LocaleList.setDefault(previousLocales)
+            }
+        }
+
     @Test
     fun unitWritesTrackTheirOwnChangeTimeAndNoOpWritesLeaveTheRowUnchanged() =
         runBlocking(Dispatchers.IO) {

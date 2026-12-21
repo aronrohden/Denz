@@ -4,6 +4,10 @@ import android.os.LocaleList
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dk.rohden.denz.data.device.DevicePreferencesRepository
+import dk.rohden.denz.data.device.ThemeApplier
+import dk.rohden.denz.data.device.ThemePreference
+import dk.rohden.denz.data.device.ThemeWriteQueue
 import dk.rohden.denz.data.user.UserPreferences
 import dk.rohden.denz.data.user.UserPreferencesRepository
 import dk.rohden.denz.di.ApplicationScope
@@ -18,14 +22,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.ArrayDeque
 import javax.inject.Inject
 
 data class SettingsUiState(
     val weightUnit: WeightUnit = WeightUnit.KG,
     val distanceUnit: DistanceUnit = DistanceUnit.KM,
+    val theme: ThemePreference = ThemePreference.SYSTEM,
 )
 
 internal interface SettingsPreferences {
@@ -34,6 +39,14 @@ internal interface SettingsPreferences {
     suspend fun setWeightUnit(weightUnit: WeightUnit)
 
     suspend fun setDistanceUnit(distanceUnit: DistanceUnit)
+}
+
+internal interface SettingsThemePreferences {
+    fun observeTheme(): Flow<ThemePreference>
+
+    suspend fun setTheme(theme: ThemePreference)
+
+    suspend fun applyTheme(theme: ThemePreference)
 }
 
 private class RepositorySettingsPreferences(
@@ -46,20 +59,38 @@ private class RepositorySettingsPreferences(
     override suspend fun setDistanceUnit(distanceUnit: DistanceUnit) = repository.setDistanceUnit(distanceUnit)
 }
 
+private class RepositorySettingsThemePreferences(
+    private val repository: DevicePreferencesRepository,
+    private val themeApplier: ThemeApplier,
+) : SettingsThemePreferences {
+    override fun observeTheme(): Flow<ThemePreference> = repository.observe().map { it.theme }
+
+    override suspend fun setTheme(theme: ThemePreference) = repository.setTheme(theme)
+
+    override suspend fun applyTheme(theme: ThemePreference) = themeApplier.applyAndAwaitConfiguration(theme)
+}
+
 @HiltViewModel
 class SettingsViewModel internal constructor(
     private val preferences: SettingsPreferences,
+    private val themePreferences: SettingsThemePreferences,
     @ApplicationScope private val applicationScope: CoroutineScope,
+    private val themeWriteQueue: ThemeWriteQueue = ThemeWriteQueue(applicationScope),
     initialUnits: UnitDefaults = UnitDefaults(WeightUnit.KG, DistanceUnit.KM),
     observationScope: CoroutineScope? = null,
 ) : ViewModel() {
     @Inject
     constructor(
         repository: UserPreferencesRepository,
+        devicePreferencesRepository: DevicePreferencesRepository,
+        themeApplier: ThemeApplier,
+        themeWriteQueue: ThemeWriteQueue,
         @ApplicationScope applicationScope: CoroutineScope,
     ) : this(
         preferences = RepositorySettingsPreferences(repository),
+        themePreferences = RepositorySettingsThemePreferences(devicePreferencesRepository, themeApplier),
         applicationScope = applicationScope,
+        themeWriteQueue = themeWriteQueue,
         initialUnits = defaultUnitsFor(LocaleList.getDefault()[0].country),
     )
 
@@ -71,8 +102,10 @@ class SettingsViewModel internal constructor(
     private var observedPreferences = UserPreferences(initialUnits.weightUnit, initialUnits.distanceUnit)
     private var pendingWeightUnit: WeightUnit? = null
     private var pendingDistanceUnit: DistanceUnit? = null
+    private var pendingTheme: ThemePreference? = null
     private var weightSelectionVersion = 0L
     private var distanceSelectionVersion = 0L
+    private var themeSelectionVersion = 0L
     private val writes = SettingsWriteQueue(preferences, applicationScope, ::writeCompleted, ::writeFailed)
 
     init {
@@ -88,6 +121,14 @@ class SettingsViewModel internal constructor(
                             )
                         }
                     }
+                }
+            }
+        }
+        stateScope.launch {
+            themePreferences.observeTheme().collect { stored ->
+                themeWriteQueue.initializeCompletedTheme(stored)
+                synchronized(lock) {
+                    mutableUiState.update { it.copy(theme = pendingTheme ?: stored) }
                 }
             }
         }
@@ -113,6 +154,69 @@ class SettingsViewModel internal constructor(
                 distanceSelectionVersion
             }
         writes.enqueue(UnitChange.Distance(distanceUnit, version))
+    }
+
+    fun selectTheme(theme: ThemePreference) {
+        val version =
+            synchronized(lock) {
+                themeSelectionVersion += 1
+                pendingTheme = theme
+                mutableUiState.update { it.copy(theme = theme) }
+                themeSelectionVersion
+            }
+        themeWriteQueue.enqueueTheme(
+            reconcile = ::restoreLastCompletedTheme,
+            write = { writeTheme(theme, version) },
+            reject = { writeThemeFailed(theme, version) },
+        )
+    }
+
+    private suspend fun writeTheme(
+        theme: ThemePreference,
+        version: Long,
+    ): Boolean {
+        try {
+            themePreferences.applyTheme(theme)
+            themePreferences.setTheme(theme)
+            themeWriteQueue.recordCompletedTheme(theme)
+            synchronized(lock) {
+                if (themeSelectionVersion == version && pendingTheme == theme) {
+                    pendingTheme = null
+                }
+            }
+            return true
+        } catch (cancellation: CancellationException) {
+            writeThemeFailed(theme, version)
+            throw cancellation
+        } catch (_: Exception) {
+            val restored = restoreLastCompletedTheme()
+            writeThemeFailed(theme, version)
+            return restored
+        }
+    }
+
+    private suspend fun restoreLastCompletedTheme(): Boolean {
+        val theme = themeWriteQueue.lastCompletedTheme()
+        try {
+            themePreferences.applyTheme(theme)
+            return true
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            return false
+        }
+    }
+
+    private fun writeThemeFailed(
+        theme: ThemePreference,
+        version: Long,
+    ) {
+        synchronized(lock) {
+            if (themeSelectionVersion == version && pendingTheme == theme) {
+                pendingTheme = null
+                mutableUiState.update { it.copy(theme = themeWriteQueue.lastCompletedTheme()) }
+            }
+        }
     }
 
     private fun writeCompleted(change: UnitChange) {

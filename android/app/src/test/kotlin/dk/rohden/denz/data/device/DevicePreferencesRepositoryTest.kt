@@ -1,0 +1,116 @@
+package dk.rohden.denz.data.device
+
+import android.app.UiModeManager
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import assertk.assertThat
+import assertk.assertions.isEqualTo
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+class DevicePreferencesRepositoryTest {
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
+
+    @Test
+    fun missingDevicePreferenceKeysUseTheirDefaults() =
+        runBlocking {
+            val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+            val dataStore =
+                PreferenceDataStoreFactory.create(scope = scope) {
+                    temporaryFolder.newFile("device.preferences_pb")
+                }
+
+            try {
+                assertThat(DevicePreferencesRepository(dataStore).observe().first())
+                    .isEqualTo(DevicePreferences())
+            } finally {
+                scope.cancel()
+            }
+        }
+
+    @Test
+    fun unknownStoredThemeUsesSystemDefault() =
+        runBlocking {
+            val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+            val dataStore =
+                PreferenceDataStoreFactory.create(scope = scope) {
+                    temporaryFolder.newFile("device.preferences_pb")
+                }
+            try {
+                dataStore.edit { it[stringPreferencesKey("theme")] = "sepia" }
+
+                assertThat(DevicePreferencesRepository(dataStore).observe().first())
+                    .isEqualTo(DevicePreferences())
+            } finally {
+                scope.cancel()
+            }
+        }
+
+    @Test
+    fun unreadableDevicePreferencesUseDefaultsForThemeAndWelcomeCard() =
+        runBlocking {
+            val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+            val fileBlocker = temporaryFolder.newFile("not_a_directory")
+            val dataStore =
+                PreferenceDataStoreFactory.create(scope = scope) {
+                    File(fileBlocker, "device.preferences_pb")
+                }
+            try {
+                assertThat(DevicePreferencesRepository(dataStore).observe().first())
+                    .isEqualTo(DevicePreferences())
+            } finally {
+                scope.cancel()
+            }
+        }
+
+    @Test
+    fun selectedThemeAndWelcomeCardStateSurviveStoreReopenAndThemeIsAppliedAtStartup() =
+        runBlocking {
+            val file = temporaryFolder.newFile("device.preferences_pb")
+            val firstScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+            val firstStore = PreferenceDataStoreFactory.create(scope = firstScope) { file }
+            try {
+                DevicePreferencesRepository(firstStore).setTheme(ThemePreference.DARK)
+                DevicePreferencesRepository(firstStore).setWelcomeCardHandled(true)
+            } finally {
+                firstScope.cancel()
+            }
+
+            val reopenedScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+            val reopenedStore = PreferenceDataStoreFactory.create(scope = reopenedScope) { file }
+            val reopenedRepository = DevicePreferencesRepository(reopenedStore)
+            val startupScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val appliedModes = mutableListOf<Int>()
+            val themeApplier =
+                ThemeApplier(
+                    reopenedRepository,
+                    startupScope,
+                    setApplicationNightMode = { appliedModes += it },
+                )
+            try {
+                assertThat(reopenedRepository.observe().first())
+                    .isEqualTo(DevicePreferences(ThemePreference.DARK, true))
+                themeApplier.start()
+
+                assertThat(themeApplier.appliedTheme.filterNotNull().first()).isEqualTo(ThemePreference.DARK)
+                assertThat(appliedModes).isEqualTo(listOf(UiModeManager.MODE_NIGHT_YES))
+            } finally {
+                reopenedScope.cancel()
+                startupScope.cancel()
+            }
+        }
+}

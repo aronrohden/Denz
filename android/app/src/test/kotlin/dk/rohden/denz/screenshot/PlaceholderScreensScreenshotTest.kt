@@ -47,6 +47,7 @@ class PlaceholderScreensScreenshotTest(
                     onNavigateUp = {},
                     onWeightUnitSelect = {},
                     onDistanceUnitSelect = {},
+                    onThemeSelect = {},
                 )
             }
         }

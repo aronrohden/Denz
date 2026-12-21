@@ -4,12 +4,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -19,13 +22,18 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.rememberNavController
 import assertk.assertThat
+import assertk.assertions.isEqualTo
 import assertk.assertions.isTrue
+import dk.rohden.denz.R
+import dk.rohden.denz.data.device.ThemePreference
 import dk.rohden.denz.data.user.UserPreferences
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.navigation.DenzApp
 import dk.rohden.denz.navigation.ProfileGraph
+import dk.rohden.denz.navigation.navigationItem
+import dk.rohden.denz.testing.showApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -57,6 +65,7 @@ class SettingsScreenTest {
         val general = rule.onNodeWithText("General").fetchSemanticsNode().boundsInRoot
         rule.onNodeWithText("kg").assertIsDisplayed()
         rule.onNodeWithText("km").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Theme, System").assertIsDisplayed().assertIsSelected()
         rule.onNodeWithText("About").performScrollTo().assertIsDisplayed()
         val about = rule.onNodeWithText("About").fetchSemanticsNode().boundsInRoot
 
@@ -65,10 +74,30 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun aboutSectionTitleHasItsOwnListItemAfterTheThemeRow() {
+        showSettings()
+
+        val settingsItemCount =
+            rule
+                .onNodeWithTag(SETTINGS_CONTENT_TAG)
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.CollectionInfo]
+                .rowCount
+
+        assertThat(settingsItemCount).isEqualTo(5)
+    }
+
+    @Test
     fun profileSettingsGearOpensTheSectionedSettingsScreen() {
         lateinit var navController: androidx.navigation.NavHostController
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val viewModel = SettingsViewModel(TestSettingsPreferences(), scope, observationScope = scope)
+        val viewModel =
+            SettingsViewModel(
+                TestSettingsPreferences(),
+                TestThemeSettingsPreferences(),
+                scope,
+                observationScope = scope,
+            )
         try {
             rule.setContent {
                 navController = rememberNavController()
@@ -98,17 +127,72 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun themeChoiceShowsTheSelectedValueAndUpdatesImmediately() {
+        showSettings()
+
+        rule.onNodeWithContentDescription("Theme, System").assertIsSelected().assertHasClickAction()
+        rule.onNodeWithContentDescription("Theme, Dark").performClick()
+
+        rule.onNodeWithContentDescription("Theme, Dark").assertIsSelected()
+        rule.onNodeWithContentDescription("Theme, System").assertIsNotSelected()
+    }
+
+    @Test
+    fun eachChoiceTitleAppearsAboveItsSelectionComponent() {
+        showSettings()
+
+        listOf(
+            "Weight unit" to "kg",
+            "Distance unit" to "km",
+            "Theme" to "System",
+        ).forEach { (titleText, selectionText) ->
+            val title = rule.onNodeWithText(titleText).fetchSemanticsNode().boundsInRoot
+            val selection = rule.onNodeWithText(selectionText).fetchSemanticsNode().boundsInRoot
+            assertThat(title.bottom <= selection.top).isTrue()
+        }
+    }
+
+    @Test
+    fun themeChoiceAtTwoHundredPercentFontScaleUsesAReadableChoiceSheet() {
+        RuntimeEnvironment.setFontScale(2f)
+        showSettings()
+
+        rule.onNodeWithContentDescription("Theme, System, Change").assertIsDisplayed().performClick()
+        rule.onNodeWithText("Choose Theme").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Theme, Dark").assertIsDisplayed().performClick()
+
+        rule.onNodeWithContentDescription("Theme, Dark, Change").assertIsDisplayed()
+    }
+
+    @Test
     fun settingsContentIsCappedAndCenteredOnTablet() {
         RuntimeEnvironment.setQualifiers("w1280dp-h800dp")
         RuntimeEnvironment.setFontScale(1f)
-        showSettings()
+        rule.showApp()
+        rule.navigationItem(R.string.profile_title).performClick()
+        rule.onNodeWithContentDescription("Settings").performClick()
 
         val content = rule.onNodeWithTag("settings_content").fetchSemanticsNode().boundsInRoot
         val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        val railBounds =
+            listOf(R.string.home_title, R.string.plan_title, R.string.profile_title)
+                .map { rule.navigationItem(it).fetchSemanticsNode().boundsInRoot }
+        val railRight = railBounds.maxOf { it.right }
+        val settingRows =
+            listOf(SETTINGS_WEIGHT_ROW_TAG, SETTINGS_DISTANCE_ROW_TAG, SETTINGS_THEME_ROW_TAG)
+                .map { rule.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
 
+        assertThat(railBounds.map { it.left }.distinct().size).isEqualTo(1)
+        assertThat(railBounds.map { it.top }.distinct().size).isEqualTo(3)
+        rule.onNodeWithText("General").assertIsDisplayed()
+        rule.onNodeWithText("About").performScrollTo().assertIsDisplayed()
+        rule.navigationItem(R.string.profile_title).assertIsSelected()
         assertThat(content.width <= 600.dp.value * rule.density.density).isTrue()
-        assertThat(content.left > 0f).isTrue()
-        assertThat(kotlin.math.abs((root.width - content.width) / 2f - content.left) < 1f).isTrue()
+        assertThat(content.left >= railRight).isTrue()
+        assertThat(content.right <= root.right).isTrue()
+        assertThat(kotlin.math.abs((content.left + content.right - railRight - root.right) / 2f) < 1f).isTrue()
+        assertThat(settingRows.map { it.top }.distinct().size).isEqualTo(3)
+        assertThat(settingRows.all { it.left >= content.left && it.right <= content.right }).isTrue()
     }
 
     @Test
@@ -117,22 +201,24 @@ class SettingsScreenTest {
         showSettings()
 
         rule.onNodeWithText("Weight unit").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithContentDescription("Weight unit, kg").assertIsDisplayed().performClick()
+        rule.onNodeWithContentDescription("Weight unit, kg, Change").assertIsDisplayed().performClick()
         rule.onNodeWithText("Choose Weight unit").assertIsDisplayed()
-        rule.onAllNodesWithContentDescription("Weight unit, kg").assertCountEquals(2)
+        rule.onAllNodesWithContentDescription("Weight unit, kg").assertCountEquals(1)
+        rule.onNodeWithContentDescription("Weight unit, kg").assertIsSelected()
         rule.onNodeWithContentDescription("Weight unit, lb").assertIsDisplayed().performClick()
-        rule.onNodeWithContentDescription("Weight unit, lb").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Weight unit, lb, Change").assertIsDisplayed()
 
         rule.onNodeWithText("Distance unit").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithContentDescription("Distance unit, km").assertIsDisplayed().performClick()
+        rule.onNodeWithContentDescription("Distance unit, km, Change").assertIsDisplayed().performClick()
         rule.onNodeWithText("Choose Distance unit").assertIsDisplayed()
-        rule.onAllNodesWithContentDescription("Distance unit, km").assertCountEquals(2)
+        rule.onAllNodesWithContentDescription("Distance unit, km").assertCountEquals(1)
+        rule.onNodeWithContentDescription("Distance unit, km").assertIsSelected()
         rule.onNodeWithContentDescription("Distance unit, mi").assertIsDisplayed().performClick()
-        rule.onNodeWithContentDescription("Distance unit, mi").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Distance unit, mi, Change").assertIsDisplayed()
     }
 
     @Test
-    fun narrowWidthUsesRadioSheetAndSelectsAUnit() {
+    fun choicesAtThreeHundredTwentyDpStackTitlesAboveSegmentedChoices() {
         RuntimeEnvironment.setQualifiers("w320dp-h891dp")
         RuntimeEnvironment.setFontScale(1f)
         showSettings()
@@ -144,12 +230,40 @@ class SettingsScreenTest {
                 .boundsInRoot.width
         assertThat(rootWidth < 360.dp.value * rule.density.density).isTrue()
 
-        rule.onNodeWithContentDescription("Weight unit, kg").assertIsDisplayed().performClick()
+        val title = rule.onNodeWithText("Weight unit").fetchSemanticsNode().boundsInRoot
+        val selection =
+            rule
+                .onNodeWithContentDescription("Weight unit, kg")
+                .assertIsDisplayed()
+                .assertIsSelected()
+                .fetchSemanticsNode()
+                .boundsInRoot
+        assertThat(title.bottom <= selection.top).isTrue()
+
+        rule.onNodeWithContentDescription("Weight unit, lb").assertIsDisplayed().performClick()
+        rule.onNodeWithContentDescription("Weight unit, lb").assertIsSelected()
+        rule.onAllNodesWithText("Choose Weight unit").assertCountEquals(0)
+        rule.onNodeWithContentDescription("Distance unit, km").assertIsSelected()
+    }
+
+    @Test
+    fun veryNarrowWidthUsesRadioSheetAndSelectsAUnit() {
+        RuntimeEnvironment.setQualifiers("w280dp-h891dp")
+        RuntimeEnvironment.setFontScale(1f)
+        showSettings()
+
+        val title = rule.onNodeWithText("Weight unit").fetchSemanticsNode().boundsInRoot
+        val choice = rule.onNodeWithContentDescription("Weight unit, kg, Change").assertIsDisplayed()
+        assertThat(title.bottom <= choice.fetchSemanticsNode().boundsInRoot.top).isTrue()
+
+        choice.performClick()
         rule.onNodeWithText("Choose Weight unit").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Weight unit, kg").assertIsSelected()
         rule.onNodeWithContentDescription("Weight unit, lb").assertIsDisplayed().performClick()
 
-        rule.onNodeWithContentDescription("Weight unit, lb").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Distance unit, km").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Weight unit, lb, Change").assertIsDisplayed()
+        rule.onNodeWithText("Distance unit").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithContentDescription("Distance unit, km, Change").assertIsDisplayed()
     }
 
     private fun showSettings() {
@@ -161,6 +275,7 @@ class SettingsScreenTest {
                     onNavigateUp = {},
                     onWeightUnitSelect = { state = state.copy(weightUnit = it) },
                     onDistanceUnitSelect = { state = state.copy(distanceUnit = it) },
+                    onThemeSelect = { state = state.copy(theme = it) },
                 )
             }
         }
@@ -181,5 +296,17 @@ class SettingsScreenTest {
         override suspend fun setDistanceUnit(distanceUnit: DistanceUnit) {
             values.value = values.value!!.copy(distanceUnit = distanceUnit)
         }
+    }
+
+    private class TestThemeSettingsPreferences : SettingsThemePreferences {
+        private val theme = MutableStateFlow(ThemePreference.SYSTEM)
+
+        override fun observeTheme() = theme
+
+        override suspend fun setTheme(theme: ThemePreference) {
+            this.theme.value = theme
+        }
+
+        override suspend fun applyTheme(theme: ThemePreference) = Unit
     }
 }

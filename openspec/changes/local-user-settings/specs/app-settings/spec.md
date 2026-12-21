@@ -114,15 +114,30 @@ General SHALL offer the theme with the choices System, Light and Dark, defaultin
 - **THEN** every screen switches to the brand dark scheme at once
 - **AND** the system bar icons stay legible on the dark background
 
-#### Scenario: System uses Android automatic night mode
-- **GIVEN** the theme setting is System
-- **WHEN** Android's automatic night mode selects night mode
-- **THEN** the app uses the brand dark scheme
+#### Scenario: System follows Android automatic day and night changes
+- **GIVEN** the theme setting is System and Android's automatic night mode is in day mode
+- **WHEN** Android's automatic night mode changes to night mode and later returns to day mode
+- **THEN** the app uses the brand dark scheme while night mode is active and the brand light scheme when day mode returns
+- **AND** System remains the selected theme throughout
+
+#### Scenario: System startup replaces a stale app-specific override
+- **GIVEN** System is stored, the device's automatic mode is day, and the app-specific mode is still Dark
+- **WHEN** the app starts in a fresh process
+- **THEN** the app returns to Android automatic night mode before Home appears
+- **AND** Home uses the brand light scheme
+- **BUT** no Dark-mode Home content appears
+- **AND** System remains selected
 
 #### Scenario: Override ignores device changes
 - **GIVEN** the theme setting is Light
 - **WHEN** the device switches to dark theme
 - **THEN** the app stays in the brand light scheme
+
+#### Scenario: Rapid theme selections finish with the last choice
+- **GIVEN** the theme setting is Light
+- **WHEN** the user quickly selects Dark and then Light
+- **THEN** the app finishes in the brand light scheme with legible system bar icons
+- **AND** Light remains selected after the app restarts
 
 #### Scenario: Navigation state kept on theme change
 - **GIVEN** the user scrolled Settings halfway down
@@ -177,6 +192,25 @@ Every setting change SHALL update the screen immediately without a Save action a
 - **THEN** the splash may briefly show the previous Light mode while the selection is reconciled
 - **AND** the first Home frame uses the brand dark scheme
 - **BUT** no Home content appears in Light mode
+
+#### Scenario: Failed theme update restores the last completed choice
+- **GIVEN** Dark is the last successfully completed theme
+- **WHEN** a Light update fails while being saved or applied
+- **THEN** Dark remains selected and is restored as the effective theme
+- **AND** a later queued theme selection can still complete
+
+#### Scenario: Later theme selection is rejected while rollback reconciliation fails
+- **GIVEN** Dark is the last completed theme, a Light update fails during persistence, and restoring Dark also fails
+- **WHEN** a later System selection is attempted and restoring Dark still fails
+- **THEN** System is not applied or stored
+- **AND** Dark remains selected as the last completed theme
+- **AND** later selections remain gated until reconciliation succeeds
+
+#### Scenario: Theme selection resumes after rollback reconciliation succeeds
+- **GIVEN** later theme selections are gated because restoring the last completed Dark theme failed
+- **WHEN** a later selection arrives and restoring Dark succeeds
+- **THEN** that selection can be applied and stored
+- **AND** the queue continues processing selections in their accepted order
 
 #### Scenario: Settings survive a device restart
 - **GIVEN** the weight unit is lb, the distance unit is mi and the theme is Dark

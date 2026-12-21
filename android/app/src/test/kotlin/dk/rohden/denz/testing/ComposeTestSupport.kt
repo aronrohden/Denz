@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.IntRect
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
+import dk.rohden.denz.data.device.ThemePreference
 import dk.rohden.denz.data.user.UserPreferences
 import dk.rohden.denz.designsystem.theme.DarkSurface
 import dk.rohden.denz.designsystem.theme.DenzTheme
@@ -28,6 +29,7 @@ import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.navigation.DenzApp
 import dk.rohden.denz.settings.ui.SettingsPreferences
+import dk.rohden.denz.settings.ui.SettingsThemePreferences
 import dk.rohden.denz.settings.ui.SettingsViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +37,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlin.math.abs
 
 /** Row index the scroll-position tests scroll to; far enough down that row 1 is off screen. */
@@ -96,6 +99,7 @@ private fun rememberSettingsViewModel(): SettingsViewModel {
         remember(scope) {
             SettingsViewModel(
                 preferences = TestSettingsPreferences(),
+                themePreferences = TestThemePreferences(),
                 applicationScope = scope,
                 observationScope = scope,
             )
@@ -118,6 +122,14 @@ private class TestSettingsPreferences : SettingsPreferences {
     override suspend fun setDistanceUnit(distanceUnit: DistanceUnit) {
         values.value = values.value!!.copy(distanceUnit = distanceUnit)
     }
+}
+
+private class TestThemePreferences : SettingsThemePreferences {
+    override fun observeTheme() = flowOf(ThemePreference.SYSTEM)
+
+    override suspend fun setTheme(theme: ThemePreference) = Unit
+
+    override suspend fun applyTheme(theme: ThemePreference) = Unit
 }
 
 /** The largest colour distance from the top-left (background) pixel within [region]; 0 when nothing is drawn there. */

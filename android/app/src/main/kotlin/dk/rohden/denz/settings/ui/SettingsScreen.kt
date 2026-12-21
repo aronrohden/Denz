@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,12 +20,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dk.rohden.denz.R
+import dk.rohden.denz.data.device.ThemePreference
 import dk.rohden.denz.designsystem.DenzIconButton
 import dk.rohden.denz.designsystem.DenzIcons
 import dk.rohden.denz.designsystem.DenzScaffold
-import dk.rohden.denz.designsystem.DistanceUnitChoice
+import dk.rohden.denz.designsystem.PreferenceChoice
+import dk.rohden.denz.designsystem.PreferenceChoiceOption
 import dk.rohden.denz.designsystem.ShowBarsAtContentTop
-import dk.rohden.denz.designsystem.WeightUnitChoice
 import dk.rohden.denz.designsystem.cappedContentWidth
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
@@ -41,6 +43,7 @@ fun SettingsRoute(
         onNavigateUp = onNavigateUp,
         onWeightUnitSelect = viewModel::selectWeightUnit,
         onDistanceUnitSelect = viewModel::selectDistanceUnit,
+        onThemeSelect = viewModel::selectTheme,
         modifier = modifier,
     )
 }
@@ -51,6 +54,7 @@ fun SettingsScreen(
     onNavigateUp: () -> Unit,
     onWeightUnitSelect: (WeightUnit) -> Unit,
     onDistanceUnitSelect: (DistanceUnit) -> Unit,
+    onThemeSelect: (ThemePreference) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     DenzScaffold(
@@ -76,36 +80,106 @@ fun SettingsScreen(
                 state = listState,
                 contentPadding = padding,
             ) {
-                item {
-                    SettingsSectionTitle(
-                        text = stringResource(R.string.settings_section_general),
-                        modifier = Modifier.padding(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 8.dp),
-                    )
-                }
-                item {
-                    WeightUnitChoice(
-                        title = stringResource(R.string.settings_weight_unit),
-                        selectedUnit = uiState.weightUnit,
-                        onSelect = onWeightUnitSelect,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
-                    )
-                }
-                item {
-                    DistanceUnitChoice(
-                        title = stringResource(R.string.settings_distance_unit),
-                        selectedUnit = uiState.distanceUnit,
-                        onSelect = onDistanceUnitSelect,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
-                    )
-                }
-                item {
-                    SettingsSectionTitle(
-                        text = stringResource(R.string.settings_section_about),
-                        modifier = Modifier.padding(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 8.dp),
-                    )
-                }
+                settingsRows(uiState, onWeightUnitSelect, onDistanceUnitSelect, onThemeSelect)
             }
         }
+    }
+}
+
+private fun LazyListScope.settingsRows(
+    uiState: SettingsUiState,
+    onWeightUnitSelect: (WeightUnit) -> Unit,
+    onDistanceUnitSelect: (DistanceUnit) -> Unit,
+    onThemeSelect: (ThemePreference) -> Unit,
+) {
+    item {
+        SettingsSectionTitle(
+            text = stringResource(R.string.settings_section_general),
+            modifier = Modifier.padding(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 8.dp),
+        )
+    }
+    weightUnitRow(uiState.weightUnit, onWeightUnitSelect)
+    distanceUnitRow(uiState.distanceUnit, onDistanceUnitSelect)
+    themeRow(uiState.theme, onThemeSelect)
+    aboutSection()
+}
+
+private fun LazyListScope.weightUnitRow(
+    selected: WeightUnit,
+    onSelect: (WeightUnit) -> Unit,
+) {
+    item {
+        PreferenceChoice(
+            title = stringResource(R.string.settings_weight_unit),
+            selected = selected,
+            choices =
+                listOf(
+                    PreferenceChoiceOption(WeightUnit.KG, stringResource(R.string.unit_kg)),
+                    PreferenceChoiceOption(WeightUnit.LB, stringResource(R.string.unit_lb)),
+                ),
+            onSelect = onSelect,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .testTag(SETTINGS_WEIGHT_ROW_TAG)
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
+        )
+    }
+}
+
+private fun LazyListScope.distanceUnitRow(
+    selected: DistanceUnit,
+    onSelect: (DistanceUnit) -> Unit,
+) {
+    item {
+        PreferenceChoice(
+            title = stringResource(R.string.settings_distance_unit),
+            selected = selected,
+            choices =
+                listOf(
+                    PreferenceChoiceOption(DistanceUnit.KM, stringResource(R.string.unit_km)),
+                    PreferenceChoiceOption(DistanceUnit.MI, stringResource(R.string.unit_mi)),
+                ),
+            onSelect = onSelect,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .testTag(SETTINGS_DISTANCE_ROW_TAG)
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
+        )
+    }
+}
+
+private fun LazyListScope.themeRow(
+    selected: ThemePreference,
+    onSelect: (ThemePreference) -> Unit,
+) {
+    item {
+        PreferenceChoice(
+            title = stringResource(R.string.settings_theme),
+            selected = selected,
+            choices =
+                listOf(
+                    PreferenceChoiceOption(ThemePreference.SYSTEM, stringResource(R.string.theme_system)),
+                    PreferenceChoiceOption(ThemePreference.LIGHT, stringResource(R.string.theme_light)),
+                    PreferenceChoiceOption(ThemePreference.DARK, stringResource(R.string.theme_dark)),
+                ),
+            onSelect = onSelect,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .testTag(SETTINGS_THEME_ROW_TAG)
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
+        )
+    }
+}
+
+private fun LazyListScope.aboutSection() {
+    item {
+        SettingsSectionTitle(
+            text = stringResource(R.string.settings_section_about),
+            modifier = Modifier.padding(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 8.dp),
+        )
     }
 }
 
@@ -122,3 +196,6 @@ private fun SettingsSectionTitle(
 }
 
 const val SETTINGS_CONTENT_TAG = "settings_content"
+const val SETTINGS_WEIGHT_ROW_TAG = "settings_weight_row"
+const val SETTINGS_DISTANCE_ROW_TAG = "settings_distance_row"
+const val SETTINGS_THEME_ROW_TAG = "settings_theme_row"

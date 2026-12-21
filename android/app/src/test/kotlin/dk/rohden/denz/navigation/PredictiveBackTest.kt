@@ -5,9 +5,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import assertk.assertThat
 import assertk.assertions.isCloseTo
 import assertk.assertions.isEqualTo
@@ -16,6 +17,7 @@ import assertk.assertions.isGreaterThan
 import assertk.assertions.isLessThan
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.theme.DenzMotion
+import dk.rohden.denz.settings.ui.SETTINGS_CONTENT_TAG
 import dk.rohden.denz.testing.AppHandles
 import dk.rohden.denz.testing.screenTitle
 import dk.rohden.denz.testing.showApp
@@ -24,6 +26,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+
+private const val SETTINGS_ABOUT_ITEM_INDEX = 4
 
 @RunWith(RobolectricTestRunner::class)
 class PredictiveBackTest {
@@ -97,7 +101,8 @@ class PredictiveBackTest {
     @Test
     fun cancellingTheBackSwipeReturnsSettingsToItsFullPositionWithItsStateUnchanged() {
         val app = showSettings()
-        rule.onNodeWithText("About").performScrollTo()
+        rule.onNodeWithTag(SETTINGS_CONTENT_TAG).performScrollToIndex(SETTINGS_ABOUT_ITEM_INDEX)
+        rule.onNodeWithText("About").assertIsDisplayed()
         rule.waitForIdle()
         val atRest = rule.screenTitle(R.string.settings_title).fetchSemanticsNode().boundsInRoot
         app.startBackGesture(progress = 0.5f)
