@@ -29,10 +29,10 @@ Commands using `.\gradlew.bat` run from `android/`. Run Maestro and `node ci/com
 
 ## 4. Settings' About section shows the app version, a complete offline licences list with full texts, and a visibly unavailable Privacy policy entry
 
-- [ ] 4.1 Add the bundled licences index and licence texts per design D11 and the completeness check in `quickCheck` that fails when a release runtime dependency has no entry. Verify the check passes on the real index and fails when an entry is removed
-- [ ] 4.2 Deliver the "About section shows version and licences" requirement: version name and build number from the build, the licences list and detail destinations inside the Profile graph with back returning to Settings at About, loaded off the main thread. Driven by repository tests, Compose navigation tests and screenshots, including the airplane-mode scenario
-- [ ] 4.3 Deliver the "Privacy policy entry is a placeholder" requirement: a disabled entry with supporting text that opens nothing and is announced as unavailable. Verified by Compose tests for tap and TalkBack semantics
-- [ ] 4.4 Run `.\gradlew.bat quickCheck` and confirm it passes
+- [x] 4.1 Add the bundled licences index and licence texts per design D11 and the completeness check in `quickCheck` that fails when a release runtime dependency has no entry. Verify the check passes on the real index and fails when an entry is removed
+- [x] 4.2 Deliver the "About section shows version and licences" requirement: version name and build number from the build, the licences list and detail destinations inside the Profile graph with back returning to Settings at About, loaded off the main thread. Driven by repository tests, Compose navigation tests and screenshots, including the airplane-mode scenario
+- [x] 4.3 Deliver the "Privacy policy entry is a placeholder" requirement: a disabled entry with supporting text that opens nothing and is announced as unavailable. Verified by Compose tests for tap and TalkBack semantics
+- [x] 4.4 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 5. The user sees their avatar and name on Profile, edits the name with autosave, and sees the signed-out "Local only" state and the Data placeholder
 

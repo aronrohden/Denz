@@ -79,6 +79,37 @@ abstract class CheckComposeStabilityTask : DefaultTask() {
         const val LAMBDA = 7
     }
 }
+
+abstract class WriteRuntimeDependenciesTask : DefaultTask() {
+    @get:Input
+    abstract val coordinates: SetProperty<String>
+
+    @get:OutputFile
+    abstract val output: RegularFileProperty
+
+    @TaskAction
+    fun write() {
+        output.get().asFile.writeText(coordinates.get().sorted().joinToString(separator = "\n", postfix = "\n"))
+    }
+}
+
+fun ResolvedComponentResult.moduleCoordinates(): Set<String> {
+    val visited = mutableSetOf<ResolvedComponentResult>()
+    val pending = ArrayDeque(listOf(this))
+    while (pending.isNotEmpty()) {
+        val component = pending.removeFirst()
+        if (visited.add(component)) {
+            component.dependencies
+                .filterIsInstance<ResolvedDependencyResult>()
+                .forEach { pending.addLast(it.selected) }
+        }
+    }
+    return visited
+        .mapNotNull { it.id as? ModuleComponentIdentifier }
+        .map { "${it.group}:${it.module}" }
+        .toSet()
+}
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -124,6 +155,7 @@ android {
     }
 
     buildFeatures {
+        buildConfig = true
         compose = true
     }
 
@@ -234,6 +266,7 @@ dependencies {
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
     implementation(libs.hilt.android)
     implementation(libs.kotlinx.serialization.core)
+    implementation(libs.kotlinx.serialization.json)
     ksp(libs.androidx.room.compiler)
     ksp(libs.hilt.compiler)
     // Hilt 2.61's processor otherwise cannot read Kotlin 2.5 metadata.
@@ -294,6 +327,26 @@ tasks.withType<Test>().configureEach {
     val manifest = releaseMergedManifest
     inputs.file(manifest).withPropertyName("releaseMergedManifest")
     jvmArgumentProviders += CommandLineArgumentProvider { listOf("-Ddenz.releaseManifest=${manifest.get().asFile}") }
+}
+
+val writeReleaseRuntimeDependencies =
+    tasks.register<WriteRuntimeDependenciesTask>("writeReleaseRuntimeDependencies") {
+        description = "Writes the release runtime dependency coordinates that the bundled licences index must cover."
+        coordinates.set(
+            configurations
+                .named("releaseRuntimeClasspath")
+                .flatMap { it.incoming.resolutionResult.rootComponent }
+                .map { it.moduleCoordinates() },
+        )
+        output.set(layout.buildDirectory.file("licences/release-runtime-dependencies.txt"))
+    }
+
+// LicencesIndexCompletenessTest fails when a release runtime dependency has no entry in the bundled licences index.
+tasks.withType<Test>().configureEach {
+    val dependencies = writeReleaseRuntimeDependencies.flatMap { it.output }
+    inputs.file(dependencies).withPropertyName("releaseRuntimeDependencies")
+    jvmArgumentProviders +=
+        CommandLineArgumentProvider { listOf("-Ddenz.releaseRuntimeDependencies=${dependencies.get().asFile}") }
 }
 
 tasks.register("verifyReleaseManifest") {

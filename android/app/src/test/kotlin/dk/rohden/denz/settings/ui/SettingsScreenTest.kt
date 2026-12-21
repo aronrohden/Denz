@@ -4,12 +4,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -22,8 +26,12 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.rememberNavController
 import assertk.assertThat
+import assertk.assertions.containsExactly
+import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
+import assertk.assertions.isNull
 import assertk.assertions.isTrue
+import dk.rohden.denz.BuildConfig
 import dk.rohden.denz.R
 import dk.rohden.denz.data.device.ThemePreference
 import dk.rohden.denz.data.user.UserPreferences
@@ -45,6 +53,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -84,7 +93,7 @@ class SettingsScreenTest {
                 .config[SemanticsProperties.CollectionInfo]
                 .rowCount
 
-        assertThat(settingsItemCount).isEqualTo(5)
+        assertThat(settingsItemCount).isEqualTo(8)
     }
 
     @Test
@@ -266,6 +275,90 @@ class SettingsScreenTest {
         rule.onNodeWithContentDescription("Distance unit, km, Change").assertIsDisplayed()
     }
 
+    @Test
+    fun aboutShowsTheInstalledVersionNameAndBuildNumber() {
+        showSettings()
+
+        rule
+            .onNodeWithText("Version")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextEquals("Version", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+    }
+
+    @Test
+    fun aboutShowsThePrivacyPolicyEntryAsNotAvailableWithItsSupportingText() {
+        showSettings()
+
+        rule
+            .onNodeWithText("Privacy policy")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+            .assertTextEquals("Privacy policy", "Available in a later version")
+    }
+
+    @Test
+    fun talkBackAnnouncesThePrivacyPolicyEntryAsUnavailable() {
+        showSettings()
+
+        val privacy = rule.onNodeWithText("Privacy policy").performScrollTo().fetchSemanticsNode()
+
+        assertThat(privacy.config.contains(SemanticsProperties.Disabled)).isTrue()
+        assertThat(privacy.config[SemanticsProperties.Role]).isEqualTo(Role.Button)
+        assertThat(privacy.config[SemanticsProperties.Text].map { it.text })
+            .containsExactly("Privacy policy", "Available in a later version")
+    }
+
+    @Test
+    fun tappingThePrivacyPolicyEntryOpensNothing() {
+        val opened = mutableListOf<String>()
+        rule.setContent {
+            DenzTheme {
+                SettingsScreen(
+                    uiState = SettingsUiState(),
+                    onNavigateUp = { opened += "up" },
+                    onWeightUnitSelect = {},
+                    onDistanceUnitSelect = {},
+                    onThemeSelect = {},
+                    onOpenLicences = { opened += "licences" },
+                )
+            }
+        }
+
+        rule.onNodeWithText("Privacy policy").performScrollTo().performClick()
+
+        rule.onNodeWithText("Privacy policy").assertIsDisplayed()
+        assertThat(opened).isEmpty()
+        assertThat(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity).isNull()
+    }
+
+    @Test
+    fun theOpenSourceLicencesEntryIsAButtonThatOpensTheLicences() {
+        var openedLicences = 0
+        rule.setContent {
+            DenzTheme {
+                SettingsScreen(
+                    uiState = SettingsUiState(),
+                    onNavigateUp = {},
+                    onWeightUnitSelect = {},
+                    onDistanceUnitSelect = {},
+                    onThemeSelect = {},
+                    onOpenLicences = { openedLicences += 1 },
+                )
+            }
+        }
+
+        rule
+            .onNodeWithText("Open-source licences")
+            .performScrollTo()
+            .assertIsEnabled()
+            .assertHasClickAction()
+            .performClick()
+
+        assertThat(openedLicences).isEqualTo(1)
+    }
+
     private fun showSettings() {
         rule.setContent {
             var state by remember { mutableStateOf(SettingsUiState(WeightUnit.KG, DistanceUnit.KM)) }
@@ -276,6 +369,7 @@ class SettingsScreenTest {
                     onWeightUnitSelect = { state = state.copy(weightUnit = it) },
                     onDistanceUnitSelect = { state = state.copy(distanceUnit = it) },
                     onThemeSelect = { state = state.copy(theme = it) },
+                    onOpenLicences = {},
                 )
             }
         }

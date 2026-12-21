@@ -15,13 +15,18 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import dk.rohden.denz.designsystem.theme.DenzMotion
 import dk.rohden.denz.home.ui.HomeViewModel
 import dk.rohden.denz.plan.ui.PlanScreen
 import dk.rohden.denz.profile.ui.ProfileScreen
+import dk.rohden.denz.settings.ui.LicenceViewModel
+import dk.rohden.denz.settings.ui.LicencesViewModel
 import dk.rohden.denz.settings.ui.SettingsViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel as defaultViewModel
 import dk.rohden.denz.home.ui.HomeRoute as HomeScreenRoute
+import dk.rohden.denz.settings.ui.LicenceRoute as LicenceScreenRoute
+import dk.rohden.denz.settings.ui.LicencesRoute as LicencesScreenRoute
 import dk.rohden.denz.settings.ui.SettingsRoute as SettingsScreenRoute
 
 @Composable
@@ -29,6 +34,10 @@ fun DenzApp(
     navController: NavHostController = rememberNavController(),
     homeViewModelProvider: @Composable () -> HomeViewModel = { defaultViewModel() },
     settingsViewModelProvider: @Composable () -> SettingsViewModel = { hiltViewModel() },
+    licencesViewModelProvider: @Composable () -> LicencesViewModel = { hiltViewModel() },
+    licenceViewModelProvider: @Composable (String) -> LicenceViewModel = { identifier ->
+        hiltViewModel<LicenceViewModel, LicenceViewModel.Factory> { it.create(identifier) }
+    },
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val selected = backStackEntry?.destination?.topLevelDestination()
@@ -61,6 +70,20 @@ fun DenzApp(
                 composable<SettingsRoute> {
                     SettingsScreenRoute(
                         viewModel = settingsViewModelProvider(),
+                        onNavigateUp = { navController.popBackStack() },
+                        onOpenLicences = { navController.navigate(LicencesRoute) { launchSingleTop = true } },
+                    )
+                }
+                composable<LicencesRoute> {
+                    LicencesScreenRoute(
+                        viewModel = licencesViewModelProvider(),
+                        onNavigateUp = { navController.popBackStack() },
+                        onOpenLicence = { navController.navigate(LicenceRoute(it)) { launchSingleTop = true } },
+                    )
+                }
+                composable<LicenceRoute> { entry ->
+                    LicenceScreenRoute(
+                        viewModel = licenceViewModelProvider(entry.toRoute<LicenceRoute>().identifier),
                         onNavigateUp = { navController.popBackStack() },
                     )
                 }

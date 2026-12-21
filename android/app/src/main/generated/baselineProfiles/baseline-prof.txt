@@ -20427,3 +20427,5 @@ SPLkotlinx/serialization/modules/SerializersModuleBuildersKt;->EmptySerializersM
 Lkotlinx/serialization/modules/SerializersModuleKt;
 SPLkotlinx/serialization/modules/SerializersModuleKt;-><clinit>()V
 SPLkotlinx/serialization/modules/SerializersModuleKt;->getEmptySerializersModule()Lkotlinx/serialization/modules/SerializersModule;
+Ldk/rohden/denz/settings/ui/LicenceScreenKt;
+Ldk/rohden/denz/settings/ui/LicencesScreenKt;

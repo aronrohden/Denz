@@ -28,6 +28,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 private const val SETTINGS_ABOUT_ITEM_INDEX = 4
+private const val SETTINGS_WEIGHT_ITEM_INDEX = 1
 
 @RunWith(RobolectricTestRunner::class)
 class PredictiveBackTest {
@@ -105,6 +106,7 @@ class PredictiveBackTest {
         rule.onNodeWithText("About").assertIsDisplayed()
         rule.waitForIdle()
         val atRest = rule.screenTitle(R.string.settings_title).fetchSemanticsNode().boundsInRoot
+        val aboutAtRest = rule.onNodeWithText("About").fetchSemanticsNode().boundsInRoot
         app.startBackGesture(progress = 0.5f)
         rule.waitForIdle()
 
@@ -113,7 +115,14 @@ class PredictiveBackTest {
 
         assertThat(rule.screenTitle(R.string.settings_title).fetchSemanticsNode().boundsInRoot).isEqualTo(atRest)
         rule.screenTitle(R.string.profile_title).assertDoesNotExist()
-        rule.onNodeWithText("About").assertIsDisplayed()
+        assertThat(
+            rule
+                .onNodeWithText("About")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .boundsInRoot,
+        ).isEqualTo(aboutAtRest)
+        rule.onNodeWithTag(SETTINGS_CONTENT_TAG).performScrollToIndex(SETTINGS_WEIGHT_ITEM_INDEX)
         rule.onNodeWithContentDescription("Weight unit, kg").assertIsDisplayed()
         rule.runOnIdle { assertThat(app.navController.countInBackStack<SettingsRoute>()).isEqualTo(1) }
     }

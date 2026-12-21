@@ -3,6 +3,11 @@ package dk.rohden.denz.screenshot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dk.rohden.denz.plan.ui.PlanScreen
 import dk.rohden.denz.profile.ui.ProfileScreen
+import dk.rohden.denz.settings.data.parseLicencesIndex
+import dk.rohden.denz.settings.ui.LicenceScreen
+import dk.rohden.denz.settings.ui.LicenceUiState
+import dk.rohden.denz.settings.ui.LicencesScreen
+import dk.rohden.denz.settings.ui.LicencesUiState
 import dk.rohden.denz.settings.ui.SettingsScreen
 import dk.rohden.denz.settings.ui.SettingsUiState
 import org.junit.Rule
@@ -10,6 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.ParameterizedRobolectricTestRunner.Parameters
+import java.io.File
 
 @RunWith(ParameterizedRobolectricTestRunner::class)
 class PlaceholderScreensScreenshotTest(
@@ -43,17 +49,43 @@ class PlaceholderScreensScreenshotTest(
         rule.setContent {
             MatrixHost {
                 SettingsScreen(
-                    uiState = SettingsUiState(),
+                    uiState = SettingsUiState(versionName = "0.1.0", versionCode = 1),
                     onNavigateUp = {},
                     onWeightUnitSelect = {},
                     onDistanceUnitSelect = {},
                     onThemeSelect = {},
+                    onOpenLicences = {},
                 )
             }
         }
 
         rule.checkAccessibility()
         rule.captureMatrixScreenshot("Settings", case)
+    }
+
+    @Test
+    fun licencesMatchesItsGoldenAndIsAccessible() {
+        val components = parseLicencesIndex(File("src/main/res/raw/third_party_licences.json").readText())
+        rule.setContent {
+            MatrixHost { LicencesScreen(uiState = LicencesUiState(components), onNavigateUp = {}, onOpenLicence = {}) }
+        }
+
+        rule.checkAccessibility()
+        rule.captureMatrixScreenshot("Licences", case)
+    }
+
+    @Test
+    fun licenceMatchesItsGoldenAndIsAccessible() {
+        val paragraphs =
+            File(
+                "src/main/res/raw/licence_apache_2_0.txt",
+            ).readText().split(Regex("""\r?\n\s*\r?\n""")).filter(String::isNotBlank)
+        rule.setContent {
+            MatrixHost { LicenceScreen(uiState = LicenceUiState("Material Symbols", paragraphs), onNavigateUp = {}) }
+        }
+
+        rule.checkAccessibility()
+        rule.captureMatrixScreenshot("Licence", case)
     }
 
     companion object {

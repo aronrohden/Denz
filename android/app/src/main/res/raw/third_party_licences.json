@@ -1,0 +1,18 @@
+[
+  { "name": "AndroidX and Jetpack Compose", "identifier": "androidx.*", "licence": "apache-2.0" },
+  { "name": "atomicfu", "identifier": "org.jetbrains.kotlinx:atomicfu*", "licence": "apache-2.0" },
+  { "name": "Dagger and Hilt", "identifier": "com.google.dagger:*", "licence": "apache-2.0" },
+  { "name": "Fraunces font", "identifier": "res/font/fraunces.ttf", "licence": "ofl-1.1-fraunces" },
+  { "name": "Guava ListenableFuture", "identifier": "com.google.guava:listenablefuture", "licence": "apache-2.0" },
+  { "name": "Inter font", "identifier": "res/font/inter.ttf", "licence": "ofl-1.1-inter" },
+  { "name": "Jakarta Dependency Injection", "identifier": "jakarta.inject:jakarta.inject-api", "licence": "apache-2.0" },
+  { "name": "javax.inject", "identifier": "javax.inject:javax.inject", "licence": "apache-2.0" },
+  { "name": "JetBrains Java Annotations", "identifier": "org.jetbrains:annotations", "licence": "apache-2.0" },
+  { "name": "JSpecify", "identifier": "org.jspecify:jspecify", "licence": "apache-2.0" },
+  { "name": "JSR 305 Annotations", "identifier": "com.google.code.findbugs:jsr305", "licence": "apache-2.0" },
+  { "name": "Kotlin Standard Library", "identifier": "org.jetbrains.kotlin:*", "licence": "apache-2.0" },
+  { "name": "kotlinx.coroutines", "identifier": "org.jetbrains.kotlinx:kotlinx-coroutines-*", "licence": "apache-2.0" },
+  { "name": "kotlinx.serialization", "identifier": "org.jetbrains.kotlinx:kotlinx-serialization-*", "licence": "apache-2.0" },
+  { "name": "Material Symbols", "identifier": "res/drawable/ic_*.xml", "licence": "apache-2.0" },
+  { "name": "Okio", "identifier": "com.squareup.okio:*", "licence": "apache-2.0" }
+]

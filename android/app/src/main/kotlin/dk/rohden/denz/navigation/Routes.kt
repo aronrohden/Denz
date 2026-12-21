@@ -28,3 +28,11 @@ data object ProfileRoute : TopLevelRoot
 
 @Serializable
 data object SettingsRoute
+
+@Serializable
+data object LicencesRoute
+
+@Serializable
+data class LicenceRoute(
+    val identifier: String,
+)
