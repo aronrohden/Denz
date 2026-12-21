@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -60,8 +61,14 @@ class ThemeApplier internal constructor(
 
     suspend fun applyAndAwaitConfiguration(theme: ThemePreference) {
         apply(theme)
-        while (!isReadyForConfiguration(applicationUiMode(), systemUiMode())) {
-            delay(CONFIGURATION_POLL_INTERVAL_MILLIS)
+        val configurationMatched =
+            withTimeoutOrNull(INTERACTIVE_CONFIGURATION_TIMEOUT_MILLIS) {
+                while (!isReadyForConfiguration(applicationUiMode(), systemUiMode())) {
+                    delay(CONFIGURATION_POLL_INTERVAL_MILLIS)
+                }
+            }
+        checkNotNull(configurationMatched) {
+            "Application configuration did not match $theme within $INTERACTIVE_CONFIGURATION_TIMEOUT_MILLIS ms"
         }
     }
 
@@ -81,6 +88,9 @@ class ThemeApplier internal constructor(
 
     companion object {
         private const val CONFIGURATION_POLL_INTERVAL_MILLIS = 16L
+
+        // Allow for slow configuration delivery without holding up later selections indefinitely.
+        private const val INTERACTIVE_CONFIGURATION_TIMEOUT_MILLIS = 2_000L
 
         fun platformNightMode(theme: ThemePreference): Int =
             when (theme) {

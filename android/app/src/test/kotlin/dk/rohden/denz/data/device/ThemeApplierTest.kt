@@ -6,27 +6,32 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
+import assertk.assertions.isInstanceOf
+import assertk.assertions.isNotNull
 import assertk.assertions.isTrue
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class ThemeApplierTest {
     @get:Rule
@@ -123,42 +128,64 @@ class ThemeApplierTest {
 
     @Test
     fun applyingThemeWaitsUntilTheApplicationConfigurationMatches() =
-        runBlocking {
-            val preferencesScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-            val applicationScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-            val applicationUiMode = AtomicInteger(Configuration.UI_MODE_NIGHT_NO)
-            val platformModeApplied = CountDownLatch(1)
-            val completed = CompletableDeferred<Unit>()
+        runTest {
+            var applicationUiMode = Configuration.UI_MODE_NIGHT_NO
             var platformMode: Int? = null
             val themeApplier =
                 ThemeApplier(
-                    repository(preferencesScope),
-                    applicationScope,
-                    setApplicationNightMode = {
-                        platformMode = it
-                        platformModeApplied.countDown()
-                    },
-                    applicationUiMode = applicationUiMode::get,
-                    systemUiMode = { Configuration.UI_MODE_NIGHT_NO },
+                    repository(backgroundScope),
+                    backgroundScope,
+                    setApplicationNightMode = { platformMode = it },
+                    applicationUiMode = { applicationUiMode },
                 )
-            try {
-                applicationScope.launch {
-                    themeApplier.applyAndAwaitConfiguration(ThemePreference.DARK)
-                    completed.complete(Unit)
+
+            val applying = launch { themeApplier.applyAndAwaitConfiguration(ThemePreference.DARK) }
+            advanceTimeBy(100)
+            assertThat(platformMode).isEqualTo(UiModeManager.MODE_NIGHT_YES)
+            assertThat(applying.isCompleted).isFalse()
+
+            applicationUiMode = Configuration.UI_MODE_NIGHT_YES
+            advanceTimeBy(100)
+            assertThat(applying.isCompleted).isTrue()
+        }
+
+    @Test
+    fun configurationThatNeverMatchesFailsWithoutCancellingTheCaller() =
+        runTest {
+            val themeApplier =
+                ThemeApplier(
+                    repository(backgroundScope),
+                    backgroundScope,
+                    setApplicationNightMode = {},
+                )
+            val applying =
+                async { runCatching { themeApplier.applyAndAwaitConfiguration(ThemePreference.DARK) } }
+
+            advanceTimeBy(2_000)
+            runCurrent()
+
+            assertThat(applying.isCompleted).isTrue()
+            assertThat(applying.await().exceptionOrNull()).isNotNull().isInstanceOf<IllegalStateException>()
+        }
+
+    @Test
+    fun callerTimeoutStillPropagatesAsCancellationWhileWaitingForConfiguration() =
+        runTest {
+            var platformMode: Int? = null
+            val themeApplier =
+                ThemeApplier(
+                    repository(backgroundScope),
+                    backgroundScope,
+                    setApplicationNightMode = { platformMode = it },
+                )
+
+            val result =
+                runCatching {
+                    withTimeout(100) { themeApplier.applyAndAwaitConfiguration(ThemePreference.DARK) }
                 }
 
-                assertThat(platformModeApplied.await(5, TimeUnit.SECONDS)).isTrue()
-                assertThat(platformMode).isEqualTo(UiModeManager.MODE_NIGHT_YES)
-                assertThat(completed.isCompleted).isFalse()
-
-                applicationUiMode.set(Configuration.UI_MODE_NIGHT_YES)
-
-                withTimeout(5_000) { completed.await() }
-                assertThat(completed.isCompleted).isTrue()
-            } finally {
-                preferencesScope.cancel()
-                applicationScope.cancel()
-            }
+            assertThat(platformMode).isEqualTo(UiModeManager.MODE_NIGHT_YES)
+            assertThat(result.exceptionOrNull()).isNotNull().isInstanceOf<TimeoutCancellationException>()
         }
 
     @Test
