@@ -86,7 +86,7 @@ jobs:
           java-version: "21"
           cache: gradle
       - run: chmod +x gradlew
-      - run: node --test ci/assert-every-test-ran.test.mjs
+      - run: node --test ci/assert-every-test-ran.test.mjs ci/verify-install-replace.test.mjs
       - name: Install Maestro
         env:
           MAESTRO_VERSION: "2.14.0"
@@ -121,6 +121,7 @@ jobs:
             node ci/assert-every-test-ran.mjs build/device-test-results/gesture build/device-test-results/three-button
             ./gradlew installDebug --console=plain
             maestro test --include-tags=smoke --test-output-dir=build/maestro-results maestro
+            ANDROID_SERIAL=emulator-5554 node ci/verify-install-replace.mjs
       - name: Upload Maestro recordings
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -1,0 +1,29 @@
+appId: dk.rohden.denz
+name: Seed local settings before install-replace
+---
+- launchApp:
+    clearState: true
+- assertVisible: "Placeholder: Home.*"
+- assertVisible: "Set your name and units"
+- tapOn: "Later"
+- assertNotVisible: "Set your name and units"
+- tapOn: "Profile"
+- tapOn: "Add your name"
+- inputText: "Aron"
+- pressKey: Enter
+- assertVisible: "Aron"
+- tapOn: "Settings"
+- tapOn: "Weight unit, kg"
+- tapOn: "Weight unit, lb"
+- tapOn: "Distance unit, km"
+- tapOn: "Distance unit, mi"
+- tapOn: "Theme, Dark"
+- assertVisible:
+    checked: true
+    containsChild: "Weight unit, lb"
+- assertVisible:
+    checked: true
+    containsChild: "Distance unit, mi"
+- assertVisible:
+    checked: true
+    containsChild: "Theme, Dark"

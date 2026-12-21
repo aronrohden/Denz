@@ -1,0 +1,31 @@
+appId: dk.rohden.denz
+name: Verify local settings after install-replace
+---
+- launchApp
+- assertVisible: "Placeholder: Home.*"
+- assertNotVisible: "Set your name and units"
+- tapOn: "Profile"
+- assertVisible: "Aron"
+- tapOn: "Settings"
+- assertVisible:
+    checked: true
+    containsChild: "Weight unit, lb"
+- assertVisible:
+    checked: true
+    containsChild: "Distance unit, mi"
+- assertVisible:
+    checked: true
+    containsChild: "Theme, Dark"
+- back
+# A set name also hides the card. Clear it so the stored handled flag is tested independently.
+- tapOn: "Aron"
+- tapOn:
+    text: "Aron"
+    focused: true
+- eraseText: 4
+- pressKey: Enter
+- assertVisible: "Add your name"
+- launchApp
+- assertVisible: "Placeholder: Home.*"
+- waitForAnimationToEnd
+- assertNotVisible: "Set your name and units"
