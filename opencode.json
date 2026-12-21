@@ -3,9 +3,30 @@
   "snapshots": false,
   "model": "openrouter/~anthropic/claude-opus-latest#medium",
   "permissions": [
-    { "action": "skill", "resource": "openspec-plus-tdd", "effect": "deny" }
+    { "action": "skill", "resource": "openspec-plus-tdd", "effect": "deny" },
+    { "action": "skill", "resource": "openspec-explore", "effect": "deny" },
+    { "action": "skill", "resource": "openspec-propose", "effect": "deny" },
+    { "action": "skill", "resource": "openspec-update-change", "effect": "deny" },
+    { "action": "skill", "resource": "openspec-plus-proposal", "effect": "deny" },
+    { "action": "skill", "resource": "openspec-plus-spec", "effect": "deny" },
+    { "action": "skill", "resource": "openspec-plus-design", "effect": "deny" },
+    { "action": "skill", "resource": "openspec-plus-tasks", "effect": "deny" }
   ],
   "agents": {
+    "openspec-planner": {
+      "description": "OpenSpec explore, propose and update. Started only by /opsx-explore, /opsx-propose and /opsx-update",
+      "mode": "primary",
+      "model": "openrouter/~anthropic/claude-opus-latest#medium",
+      "permissions": [
+        { "action": "skill", "resource": "openspec-explore", "effect": "allow" },
+        { "action": "skill", "resource": "openspec-propose", "effect": "allow" },
+        { "action": "skill", "resource": "openspec-update-change", "effect": "allow" },
+        { "action": "skill", "resource": "openspec-plus-proposal", "effect": "allow" },
+        { "action": "skill", "resource": "openspec-plus-spec", "effect": "allow" },
+        { "action": "skill", "resource": "openspec-plus-design", "effect": "allow" },
+        { "action": "skill", "resource": "openspec-plus-tasks", "effect": "allow" }
+      ]
+    },
     "explore": { "model": "openrouter/~openai/gpt-luna-latest#xhigh" }
   },
   "providers": { "openrouter": { "settings": { "chunkTimeout": 180000 } } },

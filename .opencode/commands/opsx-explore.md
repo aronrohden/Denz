@@ -1,5 +1,6 @@
 ---
 description: OpenSpec - explore an idea or problem before or during a change
+agent: openspec-planner
 model: openrouter/~anthropic/claude-opus-latest#medium
 ---
 
