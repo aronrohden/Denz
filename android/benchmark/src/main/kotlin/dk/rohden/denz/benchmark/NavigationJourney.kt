@@ -34,7 +34,16 @@ fun MacrobenchmarkScope.navigationAndScrollJourney() {
     openTopLevel("Profile")
     retryWhenStale { requireObject(By.desc("Settings")).click() }
     requireObject(By.text("Settings"))
-    flingPlaceholderContent(Direction.DOWN)
+    scrollToAbout()
+    retryWhenStale { requireObject(By.text("Open-source licences")).click() }
+    retryWhenStale { requireObject(By.text("Apache License 2.0")).click() }
+    device.wait(Until.hasObject(By.desc("Navigate up")), UI_TIMEOUT_MS)
+    device.pressBack()
+    device.waitForIdle()
+    requireObject(By.text("Apache License 2.0"))
+    device.pressBack()
+    device.waitForIdle()
+    requireObject(By.text("About"))
     device.pressBack()
     device.waitForIdle()
     openTopLevel("Home")
@@ -71,6 +80,19 @@ private fun Bitmap.hasNonBlackPixel(): Boolean =
             getPixel(width * column / GRID_STEPS, height * row / GRID_STEPS) != Color.BLACK
         }
     }
+
+// Settings is not scrollable when its content fits the window, so About may already be on screen.
+private fun MacrobenchmarkScope.scrollToAbout() {
+    repeat(GRID_STEPS) {
+        if (device.hasObject(By.text("About"))) return
+        device.findObject(By.scrollable(true))?.let { list ->
+            list.setGestureMargin(device.displayWidth / 5)
+            list.fling(Direction.DOWN)
+        }
+        device.waitForIdle()
+    }
+    requireObject(By.text("About"))
+}
 
 private fun MacrobenchmarkScope.scrollPlaceholderContent() {
     flingPlaceholderContent(Direction.DOWN)
