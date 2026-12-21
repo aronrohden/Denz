@@ -53,7 +53,7 @@ Commands using `.\gradlew.bat` run from `android/`. Run Maestro and `node ci/com
 - [x] 7.1 Verify the display name and weight and distance units survive an in-place install-replace of the same signed package
 - [x] 7.2 Verify the theme and welcome-card handled state survive an in-place install-replace of the same signed package
 - [x] 7.3 Deliver the security review per `docs/foundation/security.md`, run by a reviewer separate from the implementer: map each threat in design.md's Security section to its mitigation and the test that proves it, check untrusted-input validation, clock rollback and locale-default handling, secrets and personal data in code/logs/fixtures, permissions, exported components and dependencies, and confirm `verifyReleaseManifest` plus the data-extraction-rules assertion prove the backup/manifest boundary. Confirm `security-scan`, `dependency-review` and the supported CodeQL workflow are green with no new suppression. Kotlin CodeQL is not enabled while the pinned Kotlin version is unsupported; verify the compensating Detekt, Lint, Trivy and dependency-review checks instead. Record findings with severity, status and evidence in the PR body; an open HIGH or CRITICAL finding blocks the PR
-- [ ] 7.4 Run `.\gradlew.bat quickCheck` and `.\gradlew.bat connectedCheck`; confirm both pass and all required CI checks are green on the PR
+- [x] 7.4 Run `.\gradlew.bat quickCheck` and `.\gradlew.bat connectedCheck`; confirm both pass and all required CI checks are green on the PR
 
 ## Workflow follow-up
 
