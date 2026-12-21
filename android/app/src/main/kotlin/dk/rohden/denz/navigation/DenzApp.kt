@@ -3,6 +3,7 @@ package dk.rohden.denz.navigation
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -14,14 +15,31 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import dk.rohden.denz.designsystem.theme.DenzMotion
+import dk.rohden.denz.home.ui.HomeViewModel
 import dk.rohden.denz.plan.ui.PlanScreen
-import dk.rohden.denz.profile.ui.ProfileScreen
-import dk.rohden.denz.settings.ui.SettingsScreen
+import dk.rohden.denz.profile.ui.ProfileViewModel
+import dk.rohden.denz.settings.ui.LicenceViewModel
+import dk.rohden.denz.settings.ui.LicencesViewModel
+import dk.rohden.denz.settings.ui.SettingsViewModel
 import dk.rohden.denz.home.ui.HomeRoute as HomeScreenRoute
+import dk.rohden.denz.profile.ui.ProfileRoute as ProfileScreenRoute
+import dk.rohden.denz.settings.ui.LicenceRoute as LicenceScreenRoute
+import dk.rohden.denz.settings.ui.LicencesRoute as LicencesScreenRoute
+import dk.rohden.denz.settings.ui.SettingsRoute as SettingsScreenRoute
 
 @Composable
-fun DenzApp(navController: NavHostController = rememberNavController()) {
+fun DenzApp(
+    navController: NavHostController = rememberNavController(),
+    homeViewModelProvider: @Composable () -> HomeViewModel = { hiltViewModel() },
+    profileViewModelProvider: @Composable () -> ProfileViewModel = { hiltViewModel() },
+    settingsViewModelProvider: @Composable () -> SettingsViewModel = { hiltViewModel() },
+    licencesViewModelProvider: @Composable () -> LicencesViewModel = { hiltViewModel() },
+    licenceViewModelProvider: @Composable (String) -> LicenceViewModel = { identifier ->
+        hiltViewModel<LicenceViewModel, LicenceViewModel.Factory> { it.create(identifier) }
+    },
+) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val selected = backStackEntry?.destination?.topLevelDestination()
     DenzNavigationScaffold(selected = selected, onSelect = { navController.open(it, selected) }) {
@@ -36,21 +54,38 @@ fun DenzApp(navController: NavHostController = rememberNavController()) {
             predictivePopExitTransition = { DenzMotion.PredictiveBackExit },
         ) {
             navigation<HomeGraph>(startDestination = HomeRoute) {
-                composable<HomeRoute> { HomeScreenRoute() }
+                composable<HomeRoute> { HomeScreenRoute(viewModel = homeViewModelProvider()) }
             }
             navigation<PlanGraph>(startDestination = PlanRoute) {
                 composable<PlanRoute> { PlanScreen() }
             }
             navigation<ProfileGraph>(startDestination = ProfileRoute) {
                 composable<ProfileRoute> {
-                    ProfileScreen(onOpenSettings = {
-                        navController.navigate(SettingsRoute) {
-                            launchSingleTop =
-                                true
-                        }
-                    })
+                    ProfileScreenRoute(
+                        viewModel = profileViewModelProvider(),
+                        onOpenSettings = { navController.navigate(SettingsRoute) { launchSingleTop = true } },
+                    )
                 }
-                composable<SettingsRoute> { SettingsScreen(onNavigateUp = { navController.popBackStack() }) }
+                composable<SettingsRoute> {
+                    SettingsScreenRoute(
+                        viewModel = settingsViewModelProvider(),
+                        onNavigateUp = { navController.popBackStack() },
+                        onOpenLicences = { navController.navigate(LicencesRoute) { launchSingleTop = true } },
+                    )
+                }
+                composable<LicencesRoute> {
+                    LicencesScreenRoute(
+                        viewModel = licencesViewModelProvider(),
+                        onNavigateUp = { navController.popBackStack() },
+                        onOpenLicence = { navController.navigate(LicenceRoute(it)) { launchSingleTop = true } },
+                    )
+                }
+                composable<LicenceRoute> { entry ->
+                    LicenceScreenRoute(
+                        viewModel = licenceViewModelProvider(entry.toRoute<LicenceRoute>().identifier),
+                        onNavigateUp = { navController.popBackStack() },
+                    )
+                }
             }
         }
     }

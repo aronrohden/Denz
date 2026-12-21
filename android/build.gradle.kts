@@ -7,16 +7,23 @@ plugins {
     alias(libs.plugins.detekt) apply false
     alias(libs.plugins.kover) apply false
     alias(libs.plugins.roborazzi) apply false
+    alias(libs.plugins.androidx.room) apply false
+    alias(libs.plugins.hilt) apply false
+    alias(libs.plugins.ksp) apply false
     alias(libs.plugins.spotless)
 }
 
-// Trivy reads these lockfiles for real dependency versions. Only the compile and runtime classpaths are locked: locking
-// every configuration would also lock AGP's internal ones, which have no lock state.
+// Trivy reads these lockfiles for real dependency versions. Only the compile and runtime classpaths and the
+// on-device test utilities (Orchestrator) are locked: locking every configuration would also lock AGP's internal ones,
+// which have no lock state.
 subprojects {
     dependencyLocking.lockMode.set(LockMode.STRICT)
-    configurations.matching { it.name.matches(Regex("""\w+(Compile|Runtime)Classpath""")) }.configureEach {
-        resolutionStrategy.activateDependencyLocking()
-    }
+    configurations
+        .matching {
+            it.name.matches(Regex("""\w+(Compile|Runtime)Classpath""")) || it.name == "androidTestUtil"
+        }.configureEach {
+            resolutionStrategy.activateDependencyLocking()
+        }
 }
 
 spotless {

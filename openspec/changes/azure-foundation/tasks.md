@@ -24,7 +24,7 @@
 ## 3. The state bootstrap root is defined, passes offline tests, and every PR runs the infrastructure static checks
 
 - [ ] 3.1 Install tflint with the azurerm ruleset and Trivy, and record their Windows install steps in `AGENTS.md`. Verify `tflint --version` and `trivy --version` work as documented
-- [ ] 3.2 Deliver the bootstrap root under `infra/bootstrap/` per design D2/D3/D4, test-first with `infra/bootstrap/tests/*.tftest.hcl` (`mock_provider`). Cover:
+- [ ] 3.2 Deliver the bootstrap root under `infra/bootstrap/` per design D2/D3/D4, covered by `infra/bootstrap/tests/*.tftest.hcl` (`mock_provider`). Cover:
   - the "Remote infrastructure state is secretless and protected" posture: shared key off, OAuth default, no public nested items, HTTPS only, TLS 1.2, versioning, soft delete, `prevent_destroy`.
   - separate `tfstate-bootstrap` and `tfstate-dev` containers.
   - `rg-denz-shared-swc` and `stdenzsharedswc` named and tagged `env=shared`; `rg-denz-dev-swc` and the CI identities named and tagged `env=dev` (design D3).
@@ -48,7 +48,7 @@
 
 ## 5. Every pull request shows a read-only plan of the dev environment, tested offline for naming, tags and the secretless posture
 
-- [ ] 5.1 Deliver the environment root under `infra/` per design D2/D3/D5/D6/D7, test-first with `infra/tests/*.tftest.hcl` (`mock_provider`). Cover:
+- [ ] 5.1 Deliver the environment root under `infra/` per design D2/D3/D5/D6/D7, covered by `infra/tests/*.tftest.hcl` (`mock_provider`). Cover:
   - the "Resources follow naming, tagging and region conventions", "Data storage accepts only Entra-authenticated encrypted traffic" and "Backend publishing endpoints accept no basic credentials" requirements.
   - the "Backend runtime scales to zero and holds least-privilege access" requirement: FC1, .NET 10 isolated, 512 MB, lowest allowed max instances, no always-ready instances, user-assigned identity, exactly two role assignments scoped to `stdenzdevswc`.
   - the identity-based app settings with no connection string, key or monitoring setting.

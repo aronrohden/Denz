@@ -79,6 +79,37 @@ abstract class CheckComposeStabilityTask : DefaultTask() {
         const val LAMBDA = 7
     }
 }
+
+abstract class WriteRuntimeDependenciesTask : DefaultTask() {
+    @get:Input
+    abstract val coordinates: SetProperty<String>
+
+    @get:OutputFile
+    abstract val output: RegularFileProperty
+
+    @TaskAction
+    fun write() {
+        output.get().asFile.writeText(coordinates.get().sorted().joinToString(separator = "\n", postfix = "\n"))
+    }
+}
+
+fun ResolvedComponentResult.moduleCoordinates(): Set<String> {
+    val visited = mutableSetOf<ResolvedComponentResult>()
+    val pending = ArrayDeque(listOf(this))
+    while (pending.isNotEmpty()) {
+        val component = pending.removeFirst()
+        if (visited.add(component)) {
+            component.dependencies
+                .filterIsInstance<ResolvedDependencyResult>()
+                .forEach { pending.addLast(it.selected) }
+        }
+    }
+    return visited
+        .mapNotNull { it.id as? ModuleComponentIdentifier }
+        .map { "${it.group}:${it.module}" }
+        .toSet()
+}
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -87,6 +118,13 @@ plugins {
     alias(libs.plugins.kover)
     alias(libs.plugins.roborazzi)
     alias(libs.plugins.baselineprofile)
+    alias(libs.plugins.androidx.room)
+    alias(libs.plugins.hilt)
+    alias(libs.plugins.ksp)
+}
+
+room {
+    schemaDirectory("$projectDir/schemas")
 }
 
 kotlin {
@@ -104,6 +142,7 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunnerArguments["clearPackageData"] = "false"
     }
 
     buildTypes {
@@ -116,6 +155,7 @@ android {
     }
 
     buildFeatures {
+        buildConfig = true
         compose = true
     }
 
@@ -134,6 +174,7 @@ android {
     }
 
     testOptions {
+        execution = "ANDROIDX_TEST_ORCHESTRATOR"
         unitTests {
             isIncludeAndroidResources = true
         }
@@ -183,7 +224,18 @@ kover {
     reports {
         filters {
             excludes {
-                classes("dk.rohden.denz.MainActivity", "*ComposableSingletons*", "*.BuildConfig")
+                classes(
+                    "dk.rohden.denz.MainActivity",
+                    "*ComposableSingletons*",
+                    "*.BuildConfig",
+                    "dk.rohden.denz.*.db.*_Impl*",
+                    "dk.rohden.denz.*.user.*_Impl*",
+                    "dk.rohden.denz.di.*Factory",
+                    "dk.rohden.denz.home.ui.HomeViewModel_Factory*",
+                    "dk.rohden.denz.home.ui.*HiltModules*",
+                    "*GeneratedInjector",
+                )
+                packages("hilt_aggregated_deps")
                 annotatedBy("androidx.compose.ui.tooling.preview.Preview")
             }
         }
@@ -208,6 +260,17 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.profileinstaller)
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
+    implementation(libs.hilt.android)
+    implementation(libs.kotlinx.serialization.core)
+    implementation(libs.kotlinx.serialization.json)
+    ksp(libs.androidx.room.compiler)
+    ksp(libs.hilt.compiler)
+    // Hilt 2.61's processor otherwise cannot read Kotlin 2.5 metadata.
+    ksp(libs.kotlin.metadata.jvm)
 
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
@@ -228,6 +291,10 @@ dependencies {
     testImplementation(libs.roborazzi.compose)
     testImplementation(libs.roborazzi.junit.rule)
     testImplementation(libs.turbine)
+    testImplementation(libs.hilt.android.testing)
+    kspTest(libs.androidx.room.compiler)
+    kspTest(libs.hilt.compiler)
+    kspTest(libs.kotlin.metadata.jvm)
 
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
@@ -235,7 +302,9 @@ dependencies {
     androidTestImplementation(libs.androidx.test.espresso.core)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
+    androidTestUtil(libs.androidx.test.orchestrator)
     androidTestImplementation(libs.assertk)
+    androidTestImplementation(libs.androidx.room.testing)
 
     constraints {
         // accessibility-test-framework (via roborazzi-accessibility-check) pulls protobuf-javalite 3.19.1 (GHSA-4gg5-vx3j-xwc7,
@@ -246,24 +315,58 @@ dependencies {
 }
 
 val releaseMergedManifest: RegularFileProperty = objects.fileProperty()
+val releaseBackupRules = objects.fileCollection()
 
 androidComponents {
     onVariants(selector().withBuildType("release")) { variant ->
         releaseMergedManifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
+        releaseBackupRules.from(
+            variant.sources.res
+                ?.all
+                ?.map { it.flatten() },
+        )
     }
 }
 
 // The merged release manifest is checked by MergedReleaseManifestTest, which shares its rules with ReleaseManifestPolicyTest.
 tasks.withType<Test>().configureEach {
     val manifest = releaseMergedManifest
+    val backupRules =
+        releaseBackupRules.asFileTree.matching {
+            include("xml*/data_extraction_rules.xml", "xml*/backup_rules.xml")
+        }
     inputs.file(manifest).withPropertyName("releaseMergedManifest")
-    jvmArgumentProviders += CommandLineArgumentProvider { listOf("-Ddenz.releaseManifest=${manifest.get().asFile}") }
+    inputs.files(backupRules).withPropertyName("releaseBackupRules")
+    jvmArgumentProviders +=
+        CommandLineArgumentProvider {
+            listOf("-Ddenz.releaseManifest=${manifest.get().asFile}", "-Ddenz.releaseBackupRules=${backupRules.asPath}")
+        }
+}
+
+val writeReleaseRuntimeDependencies =
+    tasks.register<WriteRuntimeDependenciesTask>("writeReleaseRuntimeDependencies") {
+        description = "Writes the release runtime dependency coordinates that the bundled licences index must cover."
+        coordinates.set(
+            configurations
+                .named("releaseRuntimeClasspath")
+                .flatMap { it.incoming.resolutionResult.rootComponent }
+                .map { it.moduleCoordinates() },
+        )
+        output.set(layout.buildDirectory.file("licences/release-runtime-dependencies.txt"))
+    }
+
+// LicencesIndexCompletenessTest fails when a release runtime dependency has no entry in the bundled licences index.
+tasks.withType<Test>().configureEach {
+    val dependencies = writeReleaseRuntimeDependencies.flatMap { it.output }
+    inputs.file(dependencies).withPropertyName("releaseRuntimeDependencies")
+    jvmArgumentProviders +=
+        CommandLineArgumentProvider { listOf("-Ddenz.releaseRuntimeDependencies=${dependencies.get().asFile}") }
 }
 
 tasks.register("verifyReleaseManifest") {
     group = "verification"
     description =
-        "Fails when the merged release manifest declares INTERNET or other unexpected permissions, enables backup or cleartext, or exports extra components."
+        "Checks release manifest permissions, exported components, cleartext, and backup policy (including backup rules XML)."
     dependsOn("testDebugUnitTest")
 }
 tasks.register<CheckComposeStabilityTask>("composeStabilityCheck") {

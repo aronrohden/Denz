@@ -56,4 +56,4 @@ org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1=benchmarkReleaseCompileClass
 org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0=benchmarkReleaseRuntimeClasspath,nonMinifiedReleaseRuntimeClasspath
 org.jetbrains:annotations:23.0.0=benchmarkReleaseCompileClasspath,benchmarkReleaseRuntimeClasspath,nonMinifiedReleaseCompileClasspath,nonMinifiedReleaseRuntimeClasspath
 org.jspecify:jspecify:1.0.0=benchmarkReleaseCompileClasspath,benchmarkReleaseRuntimeClasspath,nonMinifiedReleaseCompileClasspath,nonMinifiedReleaseRuntimeClasspath
-empty=
+empty=androidTestUtil

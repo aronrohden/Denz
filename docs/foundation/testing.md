@@ -32,12 +32,12 @@ Principle: most checks run on the JVM in seconds with no emulator. Emulator and 
 
 ## Agent workflow
 
-1. Ensure every specified feature behavior and scenario has automated test coverage. Tests may be written before or after implementation; proving their order is not required.
+1. Ensure every feature and every OpenSpec spec scenario has automated test coverage. Writing a test before the code is fine, but test ordering never blocks work.
 2. Run the local fast loop (commands in `AGENTS.md`) and fix any failures.
 3. Open a PR. CI runs all required checks, and branch protection blocks merge until they are green.
 4. The human reviews the PR summary, screenshot diffs and Maestro recordings, not the code.
 
-Test-first development is optional, not a merge or completion gate. Missing evidence of test/implementation chronology is not a defect and is not a reason to redo working code. The hard testing requirement is that automated tests cover every feature behavior and pass.
+The hard testing requirement is that automated tests cover every feature and spec scenario and pass. The order in which tests and code were written is never checked.
 
 Agent assist: Maestro MCP (`maestro mcp`) and mobile-mcp let agents inspect and drive the emulator while authoring flows. Explored flows are committed as Maestro YAML so they run deterministically in CI.
 

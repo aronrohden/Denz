@@ -1,14 +1,23 @@
 package dk.rohden.denz.screenshot
 
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import dk.rohden.denz.data.user.validateDisplayName
 import dk.rohden.denz.plan.ui.PlanScreen
 import dk.rohden.denz.profile.ui.ProfileScreen
+import dk.rohden.denz.profile.ui.ProfileUiState
+import dk.rohden.denz.settings.data.parseLicencesIndex
+import dk.rohden.denz.settings.ui.LicenceScreen
+import dk.rohden.denz.settings.ui.LicenceUiState
+import dk.rohden.denz.settings.ui.LicencesScreen
+import dk.rohden.denz.settings.ui.LicencesUiState
 import dk.rohden.denz.settings.ui.SettingsScreen
+import dk.rohden.denz.settings.ui.SettingsUiState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.ParameterizedRobolectricTestRunner.Parameters
+import java.io.File
 
 @RunWith(ParameterizedRobolectricTestRunner::class)
 class PlaceholderScreensScreenshotTest(
@@ -31,21 +40,81 @@ class PlaceholderScreensScreenshotTest(
 
     @Test
     fun profileMatchesItsGoldenAndIsAccessible() {
-        rule.setContent { MatrixHost { ProfileScreen(onOpenSettings = {}) } }
+        showProfile(ProfileUiState(displayName = "Aron Rohden", avatarInitial = "A"))
 
         rule.checkAccessibility()
         rule.captureMatrixScreenshot("Profile", case)
     }
 
     @Test
+    fun profileWithoutANameMatchesItsGoldenAndIsAccessible() {
+        showProfile(ProfileUiState())
+
+        rule.checkAccessibility()
+        rule.captureMatrixScreenshot("ProfileNoName", case)
+    }
+
+    @Test
+    fun profileWithAFortyCodePointNameMatchesItsGoldenAndIsAccessible() {
+        showProfile(ProfileUiState(displayName = FORTY_CODE_POINT_NAME, avatarInitial = "A"))
+
+        rule.checkAccessibility()
+        rule.captureMatrixScreenshot("ProfileLongName", case)
+    }
+
+    @Test
     fun settingsMatchesItsGoldenAndIsAccessible() {
-        rule.setContent { MatrixHost { SettingsScreen(onNavigateUp = {}) } }
+        rule.setContent {
+            MatrixHost {
+                SettingsScreen(
+                    uiState = SettingsUiState(versionName = "0.1.0", versionCode = 1),
+                    onNavigateUp = {},
+                    onWeightUnitSelect = {},
+                    onDistanceUnitSelect = {},
+                    onThemeSelect = {},
+                    onOpenLicences = {},
+                )
+            }
+        }
 
         rule.checkAccessibility()
         rule.captureMatrixScreenshot("Settings", case)
     }
 
+    @Test
+    fun licencesMatchesItsGoldenAndIsAccessible() {
+        val components = parseLicencesIndex(File("src/main/res/raw/third_party_licences.json").readText())
+        rule.setContent {
+            MatrixHost { LicencesScreen(uiState = LicencesUiState(components), onNavigateUp = {}, onOpenLicence = {}) }
+        }
+
+        rule.checkAccessibility()
+        rule.captureMatrixScreenshot("Licences", case)
+    }
+
+    @Test
+    fun licenceMatchesItsGoldenAndIsAccessible() {
+        val paragraphs =
+            File(
+                "src/main/res/raw/licence_apache_2_0.txt",
+            ).readText().split(Regex("""\r?\n\s*\r?\n""")).filter(String::isNotBlank)
+        rule.setContent {
+            MatrixHost { LicenceScreen(uiState = LicenceUiState("Material Symbols", paragraphs), onNavigateUp = {}) }
+        }
+
+        rule.checkAccessibility()
+        rule.captureMatrixScreenshot("Licence", case)
+    }
+
+    private fun showProfile(uiState: ProfileUiState) {
+        rule.setContent {
+            MatrixHost { ProfileScreen(uiState, onNameChange = ::validateDisplayName, onOpenSettings = {}) }
+        }
+    }
+
     companion object {
+        const val FORTY_CODE_POINT_NAME = "Anne-Katrine Rosenkrantz-Mortensen-Lunde"
+
         @JvmStatic
         @Parameters(name = "{0}")
         fun cases(): List<MatrixCase> = MatrixCase.all

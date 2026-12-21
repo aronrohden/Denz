@@ -25,6 +25,8 @@ import assertk.assertions.isLessThan
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.testing.SCROLLED_ROW
+import dk.rohden.denz.testing.rememberHomeViewModel
+import dk.rohden.denz.testing.rememberProfileViewModel
 import dk.rohden.denz.testing.showApp
 import dk.rohden.denz.testing.string
 import org.junit.Rule
@@ -73,7 +75,12 @@ class NavigationAdaptsToWidthTest {
         var heightDp by mutableIntStateOf(800)
         rule.setContent {
             DenzTheme {
-                WithWindowSize(840, heightDp) { DenzApp() }
+                WithWindowSize(840, heightDp) {
+                    DenzApp(
+                        homeViewModelProvider = { rememberHomeViewModel() },
+                        profileViewModelProvider = { rememberProfileViewModel() },
+                    )
+                }
             }
         }
         assertThat(rule.navigationLayout()).isEqualTo(NavigationLayout.Rail)
@@ -112,7 +119,12 @@ class NavigationAdaptsToWidthTest {
                 CompositionLocalProvider(
                     LocalDensity provides Density(density.density, fontScale = 2f),
                 ) {
-                    WithWindowSize(widthDp, 262) { DenzApp() }
+                    WithWindowSize(widthDp, 262) {
+                        DenzApp(
+                            homeViewModelProvider = { rememberHomeViewModel() },
+                            profileViewModelProvider = { rememberProfileViewModel() },
+                        )
+                    }
                 }
             }
         }
@@ -156,7 +168,18 @@ class NavigationAdaptsToWidthTest {
     @Config(qualifiers = "w840dp-h800dp")
     fun resizingFromRailWidthToBarWidthKeepsPlanSelectedAtItsScrollPosition() {
         var widthDp by mutableIntStateOf(840)
-        rule.setContent { DenzTheme { WithWindowWidth(widthDp) { DenzApp() } } }
+        rule.setContent {
+            DenzTheme {
+                WithWindowWidth(
+                    widthDp,
+                ) {
+                    DenzApp(
+                        homeViewModelProvider = { rememberHomeViewModel() },
+                        profileViewModelProvider = { rememberProfileViewModel() },
+                    )
+                }
+            }
+        }
         rule.navigationItem(R.string.plan_title).performClick()
         rule.onNode(hasScrollAction()).performScrollToIndex(SCROLLED_ROW)
         assertThat(rule.navigationLayout()).isEqualTo(NavigationLayout.Rail)

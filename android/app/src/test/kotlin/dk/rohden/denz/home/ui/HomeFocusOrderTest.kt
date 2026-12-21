@@ -12,7 +12,11 @@ import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.testing.FontScaleCase
 import dk.rohden.denz.testing.inReadingOrder
 import dk.rohden.denz.testing.isControlOrHeading
+import dk.rohden.denz.testing.newHomeViewModel
+import dk.rohden.denz.testing.newTestScope
 import dk.rohden.denz.testing.string
+import kotlinx.coroutines.cancel
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,6 +27,9 @@ import org.robolectric.ParameterizedRobolectricTestRunner.Parameters
 class HomeFocusOrderTest(
     private val case: FontScaleCase,
 ) {
+    private val scope = newTestScope()
+    private val viewModel = newHomeViewModel(scope = scope)
+
     init {
         case.applyToEnvironment()
     }
@@ -30,9 +37,14 @@ class HomeFocusOrderTest(
     @get:Rule
     val rule = createComposeRule()
 
+    @After
+    fun cancelScope() {
+        scope.cancel()
+    }
+
     @Test
     fun controlsOnTheSameLineReceiveFocusFromLeftToRight() {
-        rule.setContent { DenzTheme { HomeRoute() } }
+        rule.setContent { DenzTheme { HomeRoute(viewModel) } }
 
         val controls =
             rule
@@ -52,7 +64,7 @@ class HomeFocusOrderTest(
 
     @Test
     fun theWholeScreenIsReadFromTheTopBarThroughTheRowsToThePinnedAction() {
-        rule.setContent { DenzTheme { HomeRoute() } }
+        rule.setContent { DenzTheme { HomeRoute(viewModel) } }
 
         val stops =
             rule

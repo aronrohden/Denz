@@ -8,7 +8,7 @@ import org.junit.Test
 class ReleaseManifestPolicyTest {
     private fun manifest(
         permissions: List<String> = listOf(OWN_PERMISSION),
-        applicationAttributes: String = """android:allowBackup="false"""",
+        applicationAttributes: String = """android:allowBackup="false" $DATA_EXTRACTION_REFERENCE""",
         components: String = "$LAUNCHER$PROFILE_INSTALLER",
     ) = """
         <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dk.rohden.denz">
@@ -18,6 +18,12 @@ class ReleaseManifestPolicyTest {
             </application>
         </manifest>
         """.trimIndent()
+
+    private fun releaseManifestViolations(
+        manifestXml: String,
+        dataExtractionRules: String = DATA_EXTRACTION_RULES,
+    ): List<String> =
+        releaseManifestViolations(manifestXml, mapOf("data_extraction_rules.xml" to listOf(dataExtractionRules)))
 
     @Test
     fun internetPermissionIsReported() {
@@ -38,6 +44,59 @@ class ReleaseManifestPolicyTest {
         val violations = releaseManifestViolations(manifest(applicationAttributes = ""))
 
         assertThat(violations).contains("does not disable allowBackup")
+    }
+
+    @Test
+    fun missingDataExtractionRulesReferenceIsReportedEvenWithBackupDisabled() {
+        val violations = releaseManifestViolations(manifest().replace(DATA_EXTRACTION_REFERENCE, ""))
+
+        assertThat(violations).contains("does not set android:dataExtractionRules to @xml/data_extraction_rules")
+    }
+
+    @Test
+    fun redirectedBackupRulesReferencesAreReported() {
+        val manifest =
+            manifest()
+                .replace("@xml/data_extraction_rules", "@xml/other")
+                .replace("<application ", """<application android:fullBackupContent="@xml/other_legacy" """)
+        val violations = releaseManifestViolations(manifest)
+
+        assertThat(violations).contains("does not set android:dataExtractionRules to @xml/data_extraction_rules")
+        assertThat(violations).contains("does not set android:fullBackupContent to @xml/backup_rules")
+    }
+
+    @Test
+    fun missingRulesXmlIsReported() {
+        assertThat(
+            releaseManifestViolations(manifest(), emptyMap()),
+        ).contains("missing XML for @xml/data_extraction_rules")
+    }
+
+    @Test
+    fun narrowedOrRemovedExclusionsAreReportedInBothSections() {
+        val weakenedRules =
+            DATA_EXTRACTION_RULES
+                .replace("""<exclude domain="database" />""", """<exclude domain="database" path="one.db" />""")
+                .replace("""<exclude domain="sharedpref" />""", "")
+        val violations = releaseManifestViolations(manifest(), weakenedRules)
+
+        for (section in listOf("cloud-backup", "device-transfer")) {
+            assertThat(violations).contains("$section does not exclude all of database")
+            assertThat(violations).contains("$section does not exclude all of sharedpref")
+        }
+    }
+
+    @Test
+    fun legacyBackupRulesAreCheckedWhenReferenced() {
+        val manifest =
+            manifest().replace("<application ", """<application android:fullBackupContent="@xml/backup_rules" """)
+        val modernRules = mapOf("data_extraction_rules.xml" to listOf(DATA_EXTRACTION_RULES))
+        val legacyRules = "<full-backup-content>$DOMAIN_EXCLUSIONS</full-backup-content>"
+
+        assertThat(releaseManifestViolations(manifest, modernRules)).contains("missing XML for @xml/backup_rules")
+        assertThat(
+            releaseManifestViolations(manifest, modernRules + ("backup_rules.xml" to listOf(legacyRules))),
+        ).isEmpty()
     }
 
     @Test
@@ -138,6 +197,20 @@ class ReleaseManifestPolicyTest {
     }
 
     private companion object {
+        const val DATA_EXTRACTION_REFERENCE = """android:dataExtractionRules="@xml/data_extraction_rules""""
+        const val DOMAIN_EXCLUSIONS = """
+            <exclude domain="root" />
+            <exclude domain="file" />
+            <exclude domain="database" />
+            <exclude domain="sharedpref" />
+            <exclude domain="external" />
+        """
+        const val DATA_EXTRACTION_RULES = """
+            <data-extraction-rules>
+                <cloud-backup>$DOMAIN_EXCLUSIONS</cloud-backup>
+                <device-transfer>$DOMAIN_EXCLUSIONS</device-transfer>
+            </data-extraction-rules>
+        """
         const val INTERNET = "android.permission.INTERNET"
         const val OWN_PERMISSION = "dk.rohden.denz.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
         const val LAUNCHER = """

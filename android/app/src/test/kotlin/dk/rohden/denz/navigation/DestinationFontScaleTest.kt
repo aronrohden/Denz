@@ -6,10 +6,13 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import dk.rohden.denz.R
+import dk.rohden.denz.profile.ui.PROFILE_CONTENT_TAG
+import dk.rohden.denz.settings.ui.SETTINGS_CONTENT_TAG
 import dk.rohden.denz.testing.FontScaleCase
 import dk.rohden.denz.testing.screenTitle
 import dk.rohden.denz.testing.showApp
@@ -46,7 +49,8 @@ class DestinationFontScaleTest(
         rule.navigationItem(R.string.profile_title).performClick()
 
         rule.assertTitleAndNavigationReachable(R.string.profile_title)
-        rule.assertLastPlaceholderRowScrollsIntoView()
+        rule.onNodeWithTag(PROFILE_CONTENT_TAG).performScrollToIndex(LAST_PROFILE_ITEM)
+        rule.onNodeWithText("Export and backup options will appear here").assertIsDisplayed()
         rule.onNodeWithContentDescription(string(R.string.action_settings)).assertIsDisplayed().performClick()
 
         rule.screenTitle(R.string.settings_title).assertIsDisplayed()
@@ -61,7 +65,8 @@ class DestinationFontScaleTest(
 
         rule.assertTitleAndNavigationReachable(R.string.settings_title)
         rule.onNodeWithContentDescription(string(R.string.action_navigate_up)).assertIsDisplayed()
-        rule.assertLastPlaceholderRowScrollsIntoView()
+        rule.onNodeWithTag(SETTINGS_CONTENT_TAG).performScrollToIndex(ABOUT_SECTION_ITEM_INDEX)
+        rule.onNodeWithText("About").assertIsDisplayed()
     }
 
     private fun ComposeTestRule.assertTitleAndNavigationReachable(title: Int) {
@@ -75,7 +80,9 @@ class DestinationFontScaleTest(
     }
 
     companion object {
+        private const val ABOUT_SECTION_ITEM_INDEX = 4
         private const val LAST_ROW = 40
+        private const val LAST_PROFILE_ITEM = 5
 
         @JvmStatic
         @Parameters(name = "{0}")

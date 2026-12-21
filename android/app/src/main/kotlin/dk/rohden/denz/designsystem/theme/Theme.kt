@@ -1,5 +1,7 @@
 package dk.rohden.denz.designsystem.theme
 
+import android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+import android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -10,7 +12,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
-import androidx.core.view.WindowCompat
 
 internal val DenzLightColorScheme =
     lightColorScheme(
@@ -134,9 +135,13 @@ object DenzTheme {
 private fun SystemBarIconStyle(darkTheme: Boolean) {
     val window = LocalActivity.current?.window ?: return
     SideEffect {
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = !darkTheme
-            isAppearanceLightNavigationBars = !darkTheme
-        }
+        val lightAppearance =
+            if (darkTheme) {
+                0
+            } else {
+                APPEARANCE_LIGHT_STATUS_BARS or APPEARANCE_LIGHT_NAVIGATION_BARS
+            }
+        val lightAppearanceMask = APPEARANCE_LIGHT_STATUS_BARS or APPEARANCE_LIGHT_NAVIGATION_BARS
+        window.insetsController?.setSystemBarsAppearance(lightAppearance, lightAppearanceMask)
     }
 }
