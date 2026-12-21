@@ -1,6 +1,10 @@
 {
   "$schema": "https://opencode.ai/config.json",
   "snapshots": false,
+  "model": "openrouter/~anthropic/claude-opus-latest#medium",
+  "agents": {
+    "explore": { "model": "openrouter/~openai/gpt-luna-latest#xhigh" }
+  },
   "providers": { "openrouter": { "settings": { "chunkTimeout": 180000 } } },
   "lsp": {
     "kotlin-ls": {

@@ -62,6 +62,17 @@ Each change that adds a toolchain adds its commands here (fast local loop first)
 - Local benchmarks and profile generation: run once at the end of a slice that touches a performance-sensitive path (startup, `Application`/`MainActivity`, navigation, shared scaffolding, scrolling lists, the baseline-profile journey). Skip them for feature screens, copy, theme tokens and tests, and report "benchmarks not run: no performance-sensitive change".
 - The nightly (`android-nightly`) is the performance monitor: it alerts on deterioration against the baseline and publishes the numbers in its job summary. Decide from its reports whether a special local run is needed.
 
+## Models
+Use these models for the task, passing the `model` parameter on every subagent dispatch that isn't already covered by `opencode.json`:
+
+| Task | Model |
+|---|---|
+| Planning / architecture, OpenSpec proposal creation (proposal, specs, design, tasks, plan amendments) | `openrouter/~anthropic/claude-opus-latest#medium` (session default in `opencode.json`) |
+| OpenSpec implementation (slice implementer subagents) | `openrouter/~anthropic/claude-sonnet-latest#medium` |
+| Code exploration | `openrouter/~openai/gpt-luna-latest#xhigh` (the `explore` agent, set in `opencode.json`) |
+| Code review (spec-compliance, code-quality, final, security and artifact reviewers) | `openrouter/~anthropic/claude-opus-latest#medium` |
+| Tests and small fixes (fix rounds, test backfill, direct bug-fix PRs) | `openrouter/~anthropic/claude-sonnet-latest#medium` |
+
 ## Token efficiency
 - Prefer CLI checks (`quickCheck`, `detekt`, `lintDebug`) over reading large files; opencode V2 runs no language servers and gives no LSP diagnostics. Use the Task tool for broad searches.
 - MCP servers that are off by default (terraform, maestro, mobile) are enabled only when a task needs them.
