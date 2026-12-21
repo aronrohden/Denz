@@ -7,6 +7,7 @@ import dk.rohden.denz.screenshot.MatrixCase
 import dk.rohden.denz.screenshot.MatrixHost
 import dk.rohden.denz.screenshot.captureMatrixScreenshot
 import dk.rohden.denz.screenshot.checkAccessibility
+import dk.rohden.denz.testing.rememberProfileViewModel
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,7 +27,7 @@ class NavigationScreenshotTest(
 
     @Test
     fun homeWithNavigationMatchesItsGoldenAndIsAccessible() {
-        rule.setContent { MatrixHost { DenzApp() } }
+        rule.setContent { MatrixHost { DenzApp(profileViewModelProvider = { rememberProfileViewModel() }) } }
 
         rule.checkAccessibility()
         rule.captureMatrixScreenshot("NavigationHome", case)
@@ -37,7 +38,7 @@ class NavigationScreenshotTest(
         lateinit var navController: NavHostController
         rule.setContent {
             navController = rememberNavController()
-            MatrixHost { DenzApp(navController) }
+            MatrixHost { DenzApp(navController, profileViewModelProvider = { rememberProfileViewModel() }) }
         }
         rule.runOnIdle { navController.navigate(ProfileGraph) }
 

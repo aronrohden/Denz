@@ -19,12 +19,13 @@ import androidx.navigation.toRoute
 import dk.rohden.denz.designsystem.theme.DenzMotion
 import dk.rohden.denz.home.ui.HomeViewModel
 import dk.rohden.denz.plan.ui.PlanScreen
-import dk.rohden.denz.profile.ui.ProfileScreen
+import dk.rohden.denz.profile.ui.ProfileViewModel
 import dk.rohden.denz.settings.ui.LicenceViewModel
 import dk.rohden.denz.settings.ui.LicencesViewModel
 import dk.rohden.denz.settings.ui.SettingsViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel as defaultViewModel
 import dk.rohden.denz.home.ui.HomeRoute as HomeScreenRoute
+import dk.rohden.denz.profile.ui.ProfileRoute as ProfileScreenRoute
 import dk.rohden.denz.settings.ui.LicenceRoute as LicenceScreenRoute
 import dk.rohden.denz.settings.ui.LicencesRoute as LicencesScreenRoute
 import dk.rohden.denz.settings.ui.SettingsRoute as SettingsScreenRoute
@@ -33,6 +34,7 @@ import dk.rohden.denz.settings.ui.SettingsRoute as SettingsScreenRoute
 fun DenzApp(
     navController: NavHostController = rememberNavController(),
     homeViewModelProvider: @Composable () -> HomeViewModel = { defaultViewModel() },
+    profileViewModelProvider: @Composable () -> ProfileViewModel = { hiltViewModel() },
     settingsViewModelProvider: @Composable () -> SettingsViewModel = { hiltViewModel() },
     licencesViewModelProvider: @Composable () -> LicencesViewModel = { hiltViewModel() },
     licenceViewModelProvider: @Composable (String) -> LicenceViewModel = { identifier ->
@@ -60,12 +62,10 @@ fun DenzApp(
             }
             navigation<ProfileGraph>(startDestination = ProfileRoute) {
                 composable<ProfileRoute> {
-                    ProfileScreen(onOpenSettings = {
-                        navController.navigate(SettingsRoute) {
-                            launchSingleTop =
-                                true
-                        }
-                    })
+                    ProfileScreenRoute(
+                        viewModel = profileViewModelProvider(),
+                        onOpenSettings = { navController.navigate(SettingsRoute) { launchSingleTop = true } },
+                    )
                 }
                 composable<SettingsRoute> {
                     SettingsScreenRoute(

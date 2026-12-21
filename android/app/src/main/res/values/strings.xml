@@ -26,7 +26,23 @@
     <string name="plan_title">Plan</string>
     <string name="plan_placeholder">Placeholder: Plan arrives with the plan changes</string>
     <string name="profile_title">Profile</string>
-    <string name="profile_placeholder">Placeholder: Profile arrives with the local-user-settings change</string>
+    <string name="profile_add_name">Add your name</string>
+    <string name="profile_edit_name">Edit name</string>
+    <string name="profile_account_sync_title">Account &amp; sync</string>
+    <string name="profile_local_only_title">Local only</string>
+    <string name="profile_local_only_text">Your data is stored only on this device</string>
+    <string name="profile_sign_in">Sign in</string>
+    <string name="profile_sign_in_unavailable">Sign-in arrives in a later version</string>
+    <string name="profile_data_title">Data</string>
+    <string name="profile_data_placeholder">Export and backup options will appear here</string>
+    <string name="name_editor_label">Name</string>
+    <string name="name_editor_counter">%1$d / %2$d</string>
+    <plurals name="name_editor_error_too_long">
+        <item quantity="one">Name can have at most %1$d character</item>
+        <item quantity="other">Name can have at most %1$d characters</item>
+    </plurals>
+    <string name="name_editor_error_line_break">Name cannot contain line breaks</string>
+    <string name="name_editor_error_control_character">Name cannot contain control characters</string>
     <string name="settings_title">Settings</string>
     <string name="settings_section_general">General</string>
     <string name="settings_section_about">About</string>

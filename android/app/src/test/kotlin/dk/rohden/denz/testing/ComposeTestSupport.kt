@@ -28,6 +28,8 @@ import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.navigation.DenzApp
+import dk.rohden.denz.profile.ui.ProfileUser
+import dk.rohden.denz.profile.ui.ProfileViewModel
 import dk.rohden.denz.settings.ui.SettingsPreferences
 import dk.rohden.denz.settings.ui.SettingsThemePreferences
 import dk.rohden.denz.settings.ui.SettingsViewModel
@@ -74,22 +76,35 @@ class AppHandles {
  * Shows `DenzApp` inside `DenzTheme`. Pass `restoration::setContent` to show it through a
  * `StateRestorationTester` instead of directly on the rule.
  */
-fun ComposeContentTestRule.showApp(
+internal fun ComposeContentTestRule.showApp(
     setContent: (@Composable () -> Unit) -> Unit = { content -> this.setContent(content) },
+    profileUser: ProfileUser = FakeProfileUser(),
 ): AppHandles {
     val handles = AppHandles()
     setContent {
         handles.backDispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
         handles.navController = rememberNavController()
+        val profileViewModel = rememberProfileViewModel(profileUser)
         val settingsViewModel = rememberSettingsViewModel()
         DenzTheme {
             DenzApp(
                 navController = handles.navController,
+                profileViewModelProvider = { profileViewModel },
                 settingsViewModelProvider = { settingsViewModel },
             )
         }
     }
     return handles
+}
+
+@Composable
+internal fun rememberProfileViewModel(profileUser: ProfileUser = FakeProfileUser()): ProfileViewModel {
+    val scope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Unconfined) }
+    val viewModel = remember(scope) { ProfileViewModel(profileUser, scope, scope) }
+    DisposableEffect(scope) {
+        onDispose { scope.cancel() }
+    }
+    return viewModel
 }
 
 @Composable

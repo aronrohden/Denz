@@ -22,4 +22,7 @@ enum class DenzIcons(
     Delete(R.drawable.ic_delete),
     Search(R.drawable.ic_search),
     Sort(R.drawable.ic_sort),
+    Person(R.drawable.ic_person),
+    Edit(R.drawable.ic_edit),
+    LocalOnly(R.drawable.ic_local_only),
 }

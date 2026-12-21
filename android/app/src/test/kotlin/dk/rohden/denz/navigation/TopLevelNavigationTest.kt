@@ -96,16 +96,14 @@ class TopLevelNavigationTest {
     }
 
     @Test
-    fun everyDestinationWithGenericPlaceholderRowsShowsItsTitleAndScrollsThem() {
+    fun planWithGenericPlaceholderRowsShowsItsTitleAndScrollsThem() {
         rule.showApp()
 
-        (TopLevelDestination.entries - TopLevelDestination.Home).forEach { destination ->
-            rule.navigationItem(destination.label).performClick()
+        rule.navigationItem(TopLevelDestination.Plan.label).performClick()
 
-            rule.screenTitle(destination.label).assertIsDisplayed()
-            rule.onNode(hasScrollAction()).performScrollToIndex(PLACEHOLDER_LAST_INDEX)
-            rule.onNodeWithText(string(R.string.placeholder_row, PLACEHOLDER_LAST_INDEX)).assertIsDisplayed()
-        }
+        rule.screenTitle(TopLevelDestination.Plan.label).assertIsDisplayed()
+        rule.onNode(hasScrollAction()).performScrollToIndex(PLACEHOLDER_LAST_INDEX)
+        rule.onNodeWithText(string(R.string.placeholder_row, PLACEHOLDER_LAST_INDEX)).assertIsDisplayed()
     }
 
     private companion object {

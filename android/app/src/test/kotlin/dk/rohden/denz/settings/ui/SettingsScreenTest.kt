@@ -41,6 +41,7 @@ import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.navigation.DenzApp
 import dk.rohden.denz.navigation.ProfileGraph
 import dk.rohden.denz.navigation.navigationItem
+import dk.rohden.denz.testing.rememberProfileViewModel
 import dk.rohden.denz.testing.showApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -110,7 +111,11 @@ class SettingsScreenTest {
         try {
             rule.setContent {
                 navController = rememberNavController()
-                DenzApp(navController = navController, settingsViewModelProvider = { viewModel })
+                DenzApp(
+                    navController = navController,
+                    profileViewModelProvider = { rememberProfileViewModel() },
+                    settingsViewModelProvider = { viewModel },
+                )
             }
             rule.runOnIdle { navController.navigate(ProfileGraph) }
 
