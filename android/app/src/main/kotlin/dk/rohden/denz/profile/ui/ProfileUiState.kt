@@ -5,6 +5,7 @@ import java.util.Locale
 data class ProfileUiState(
     val displayName: String? = null,
     val avatarInitial: String? = null,
+    val nameReady: Boolean = false,
 )
 
 internal fun avatarInitial(

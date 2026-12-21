@@ -25,10 +25,12 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isNotEqualTo
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.testing.FakeProfileUser
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.flow
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -70,6 +72,33 @@ class NameEditorTest {
 
         assertThat(fieldText()).isEqualTo("")
         rule.onNodeWithText("0 / 40").assertIsDisplayed()
+    }
+
+    @Test
+    fun tappingBeforeTheFirstObservationOpensWithTheStoredNameWhenItArrives() {
+        val user = FakeProfileUser("Stored name")
+        val releaseInitialName = CompletableDeferred<Unit>()
+        val delayedUser =
+            object : ProfileUser by user {
+                override fun observe() =
+                    flow {
+                        releaseInitialName.await()
+                        user.observe().collect { emit(it) }
+                    }
+            }
+        showProfile(delayedUser)
+
+        rule.onNodeWithText("Add your name").assertIsDisplayed()
+        rule.onNodeWithTag(PROFILE_HEADER_TAG).performClick()
+        rule.field().assertDoesNotExist()
+
+        releaseInitialName.complete(Unit)
+
+        rule.onNodeWithText("Edit name").assertIsDisplayed()
+        assertThat(fieldText()).isEqualTo("Stored name")
+        rule.field().performTextReplacement("Typed name ")
+        user.changeElsewhere("A name from storage")
+        assertThat(fieldText()).isEqualTo("Typed name ")
     }
 
     @Test
@@ -255,7 +284,7 @@ class NameEditorTest {
         assertThat(user.writes.last()).isNotEqualTo("Aron")
     }
 
-    private fun showProfile(user: FakeProfileUser) {
+    private fun showProfile(user: ProfileUser) {
         val viewModel = ProfileViewModel(user, applicationScope = scope, observationScope = scope)
         rule.setContent(profileUnderTest(viewModel))
     }

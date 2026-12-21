@@ -9,9 +9,10 @@ import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.device.ThemeApplier
 import dk.rohden.denz.data.device.ThemePreference
 import dk.rohden.denz.data.device.ThemeWriteQueue
+import dk.rohden.denz.data.user.LocalUserEdits
+import dk.rohden.denz.data.user.LocalUserWriteQueue
+import dk.rohden.denz.data.user.UnitEdits
 import dk.rohden.denz.data.user.UserPreferences
-import dk.rohden.denz.data.user.UserPreferencesRepository
-import dk.rohden.denz.di.ApplicationScope
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.WeightUnit
@@ -52,16 +53,6 @@ internal interface SettingsThemePreferences {
     suspend fun applyTheme(theme: ThemePreference)
 }
 
-private class RepositorySettingsPreferences(
-    private val repository: UserPreferencesRepository,
-) : SettingsPreferences {
-    override fun observe(): Flow<UserPreferences?> = repository.observe()
-
-    override suspend fun setWeightUnit(weightUnit: WeightUnit) = repository.setWeightUnit(weightUnit)
-
-    override suspend fun setDistanceUnit(distanceUnit: DistanceUnit) = repository.setDistanceUnit(distanceUnit)
-}
-
 private class RepositorySettingsThemePreferences(
     private val repository: DevicePreferencesRepository,
     private val themeApplier: ThemeApplier,
@@ -74,25 +65,43 @@ private class RepositorySettingsThemePreferences(
 }
 
 @HiltViewModel
-class SettingsViewModel internal constructor(
-    private val preferences: SettingsPreferences,
+class SettingsViewModel private constructor(
+    private val units: UnitEdits,
     private val themePreferences: SettingsThemePreferences,
-    @ApplicationScope private val applicationScope: CoroutineScope,
-    private val themeWriteQueue: ThemeWriteQueue = ThemeWriteQueue(applicationScope),
-    initialUnits: UnitDefaults = UnitDefaults(WeightUnit.KG, DistanceUnit.KM),
+    private val themeWriteQueue: ThemeWriteQueue,
+    private val initialUnits: UnitDefaults,
     observationScope: CoroutineScope? = null,
 ) : ViewModel() {
+    internal constructor(
+        preferences: SettingsPreferences,
+        themePreferences: SettingsThemePreferences,
+        applicationScope: CoroutineScope,
+        themeWriteQueue: ThemeWriteQueue = ThemeWriteQueue(applicationScope),
+        initialUnits: UnitDefaults = UnitDefaults(WeightUnit.KG, DistanceUnit.KM),
+        observationScope: CoroutineScope? = null,
+    ) : this(
+        units =
+            UnitEdits(
+                LocalUserWriteQueue(applicationScope),
+                preferences.observe(),
+                preferences::setWeightUnit,
+                preferences::setDistanceUnit,
+            ),
+        themePreferences = themePreferences,
+        themeWriteQueue = themeWriteQueue,
+        initialUnits = initialUnits,
+        observationScope = observationScope,
+    )
+
     @Inject
     constructor(
-        repository: UserPreferencesRepository,
+        edits: LocalUserEdits,
         devicePreferencesRepository: DevicePreferencesRepository,
         themeApplier: ThemeApplier,
         themeWriteQueue: ThemeWriteQueue,
-        @ApplicationScope applicationScope: CoroutineScope,
     ) : this(
-        preferences = RepositorySettingsPreferences(repository),
+        units = edits.units,
         themePreferences = RepositorySettingsThemePreferences(devicePreferencesRepository, themeApplier),
-        applicationScope = applicationScope,
         themeWriteQueue = themeWriteQueue,
         initialUnits = defaultUnitsFor(LocaleList.getDefault()[0].country),
     )
@@ -102,30 +111,12 @@ class SettingsViewModel internal constructor(
 
     private val stateScope = observationScope ?: viewModelScope
     private val lock = Any()
-    private var observedPreferences = UserPreferences(initialUnits.weightUnit, initialUnits.distanceUnit)
-    private var pendingWeightUnit: WeightUnit? = null
-    private var pendingDistanceUnit: DistanceUnit? = null
     private var pendingTheme: ThemePreference? = null
-    private var weightSelectionVersion = 0L
-    private var distanceSelectionVersion = 0L
     private var themeSelectionVersion = 0L
-    private val writes = SettingsWriteQueue(preferences, applicationScope, ::writeCompleted, ::writeFailed)
 
     init {
         stateScope.launch {
-            preferences.observe().collect { stored ->
-                if (stored != null) {
-                    synchronized(lock) {
-                        observedPreferences = stored
-                        mutableUiState.update { state ->
-                            state.copy(
-                                weightUnit = pendingWeightUnit ?: stored.weightUnit,
-                                distanceUnit = pendingDistanceUnit ?: stored.distanceUnit,
-                            )
-                        }
-                    }
-                }
-            }
+            units.state.collect { publishUnits() }
         }
         stateScope.launch {
             themePreferences.observeTheme().collect { stored ->
@@ -138,25 +129,25 @@ class SettingsViewModel internal constructor(
     }
 
     fun selectWeightUnit(weightUnit: WeightUnit) {
-        val version =
-            synchronized(lock) {
-                weightSelectionVersion += 1
-                pendingWeightUnit = weightUnit
-                mutableUiState.update { it.copy(weightUnit = weightUnit) }
-                weightSelectionVersion
-            }
-        writes.enqueue(UnitChange.Weight(weightUnit, version))
+        units.selectWeight(weightUnit)
+        publishUnits()
     }
 
     fun selectDistanceUnit(distanceUnit: DistanceUnit) {
-        val version =
-            synchronized(lock) {
-                distanceSelectionVersion += 1
-                pendingDistanceUnit = distanceUnit
-                mutableUiState.update { it.copy(distanceUnit = distanceUnit) }
-                distanceSelectionVersion
+        units.selectDistance(distanceUnit)
+        publishUnits()
+    }
+
+    private fun publishUnits() {
+        synchronized(lock) {
+            val shown = units.state.value.value
+            mutableUiState.update {
+                it.copy(
+                    weightUnit = shown.weight ?: initialUnits.weightUnit,
+                    distanceUnit = shown.distance ?: initialUnits.distanceUnit,
+                )
             }
-        writes.enqueue(UnitChange.Distance(distanceUnit, version))
+        }
     }
 
     fun selectTheme(theme: ThemePreference) {
@@ -221,129 +212,4 @@ class SettingsViewModel internal constructor(
             }
         }
     }
-
-    private fun writeCompleted(change: UnitChange) {
-        synchronized(lock) {
-            when (change) {
-                is UnitChange.Weight -> {
-                    if (weightSelectionVersion == change.version && pendingWeightUnit == change.value) {
-                        pendingWeightUnit = null
-                    }
-                }
-
-                is UnitChange.Distance -> {
-                    if (distanceSelectionVersion == change.version && pendingDistanceUnit == change.value) {
-                        pendingDistanceUnit = null
-                    }
-                }
-            }
-        }
-    }
-
-    private fun writeFailed(change: UnitChange) {
-        synchronized(lock) {
-            when (change) {
-                is UnitChange.Weight -> {
-                    if (weightSelectionVersion == change.version && pendingWeightUnit == change.value) {
-                        pendingWeightUnit = null
-                        mutableUiState.update { it.copy(weightUnit = observedPreferences.weightUnit) }
-                    }
-                }
-
-                is UnitChange.Distance -> {
-                    if (distanceSelectionVersion == change.version && pendingDistanceUnit == change.value) {
-                        pendingDistanceUnit = null
-                        mutableUiState.update { it.copy(distanceUnit = observedPreferences.distanceUnit) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-private class SettingsWriteQueue(
-    private val preferences: SettingsPreferences,
-    private val applicationScope: CoroutineScope,
-    private val onWriteCompleted: (UnitChange) -> Unit,
-    private val onWriteFailed: (UnitChange) -> Unit,
-) {
-    private val lock = Any()
-    private val queuedChanges = ArrayDeque<UnitChange>()
-    private var draining = false
-
-    fun enqueue(change: UnitChange) {
-        val startDrain =
-            synchronized(lock) {
-                queuedChanges.addLast(change)
-                if (draining) {
-                    false
-                } else {
-                    draining = true
-                    true
-                }
-            }
-        if (startDrain) applicationScope.launch { drain() }
-    }
-
-    private suspend fun drain() {
-        var currentChange: UnitChange? = null
-        try {
-            while (true) {
-                val nextChange =
-                    synchronized(lock) {
-                        if (queuedChanges.isEmpty()) {
-                            null
-                        } else {
-                            queuedChanges.removeFirst()
-                        }
-                    }
-                        ?: break
-                currentChange = nextChange
-                val writeSucceeded =
-                    try {
-                        when (nextChange) {
-                            is UnitChange.Weight -> preferences.setWeightUnit(nextChange.value)
-                            is UnitChange.Distance -> preferences.setDistanceUnit(nextChange.value)
-                        }
-                        true
-                    } catch (cancellation: CancellationException) {
-                        throw cancellation
-                    } catch (_: Exception) {
-                        false
-                    }
-                if (writeSucceeded) {
-                    onWriteCompleted(nextChange)
-                } else {
-                    onWriteFailed(nextChange)
-                }
-                currentChange = null
-            }
-        } catch (cancellation: CancellationException) {
-            currentChange?.let(onWriteFailed)
-            throw cancellation
-        } finally {
-            val restartDrain =
-                synchronized(lock) {
-                    if (queuedChanges.isEmpty()) {
-                        draining = false
-                        false
-                    } else {
-                        true
-                    }
-                }
-            if (restartDrain) applicationScope.launch { drain() }
-        }
-    }
-}
-
-private sealed interface UnitChange {
-    data class Weight(
-        val value: WeightUnit,
-        val version: Long,
-    ) : UnitChange
-
-    data class Distance(
-        val value: DistanceUnit,
-        val version: Long,
-    ) : UnitChange
 }

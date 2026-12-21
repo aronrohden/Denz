@@ -1,5 +1,6 @@
 package dk.rohden.denz.profile.ui
 
+import app.cash.turbine.test
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
@@ -10,6 +11,8 @@ import dk.rohden.denz.data.user.DisplayNameResult
 import dk.rohden.denz.testing.FakeProfileUser
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -24,7 +27,8 @@ class ProfileViewModelTest {
             val viewModel = profileViewModel(FakeProfileUser(displayName = null))
             runCurrent()
 
-            assertThat(viewModel.uiState.value).isEqualTo(ProfileUiState(displayName = null, avatarInitial = null))
+            assertThat(viewModel.uiState.value)
+                .isEqualTo(ProfileUiState(displayName = null, avatarInitial = null, nameReady = true))
         }
 
     @Test
@@ -41,7 +45,7 @@ class ProfileViewModelTest {
             val viewModel = profileViewModel(FakeProfileUser(displayName = "Aron Rohden"))
             runCurrent()
 
-            assertThat(viewModel.uiState.value).isEqualTo(ProfileUiState("Aron Rohden", "A"))
+            assertThat(viewModel.uiState.value).isEqualTo(ProfileUiState("Aron Rohden", "A", nameReady = true))
         }
 
     @Test
@@ -65,7 +69,7 @@ class ProfileViewModelTest {
             val viewModel = profileViewModel(FakeProfileUser(displayName = "💪 Aron"))
             runCurrent()
 
-            assertThat(viewModel.uiState.value).isEqualTo(ProfileUiState("💪 Aron", null))
+            assertThat(viewModel.uiState.value).isEqualTo(ProfileUiState("💪 Aron", null, nameReady = true))
             assertThat(avatarInitial("-Aron", Locale.ENGLISH)).isNull()
             assertThat(avatarInitial("7 Aron", Locale.ENGLISH)).isNull()
             assertThat(avatarInitial(null, Locale.ENGLISH)).isNull()
@@ -97,7 +101,7 @@ class ProfileViewModelTest {
             runCurrent()
 
             assertThat(user.writes).containsExactly("A", "Ar", "Aro", "Aron")
-            assertThat(viewModel.uiState.value).isEqualTo(ProfileUiState("Aron", "A"))
+            assertThat(viewModel.uiState.value).isEqualTo(ProfileUiState("Aron", "A", nameReady = true))
         }
 
     @Test
@@ -125,7 +129,7 @@ class ProfileViewModelTest {
             runCurrent()
 
             assertThat(user.writes).containsExactly(null)
-            assertThat(viewModel.uiState.value).isEqualTo(ProfileUiState(null, null))
+            assertThat(viewModel.uiState.value).isEqualTo(ProfileUiState(null, null, nameReady = true))
         }
 
     @Test
@@ -170,7 +174,7 @@ class ProfileViewModelTest {
             user.changeElsewhere("Søren 💪")
             runCurrent()
 
-            assertThat(viewModel.uiState.value).isEqualTo(ProfileUiState("Søren 💪", "S"))
+            assertThat(viewModel.uiState.value).isEqualTo(ProfileUiState("Søren 💪", "S", nameReady = true))
         }
 
     @Test
@@ -195,6 +199,40 @@ class ProfileViewModelTest {
         }
 
     @Test
+    fun aFirstObservationReadBeforeTheCommitCannotReplaceTheAcceptedName() =
+        runTest {
+            val user = FakeProfileUser(displayName = "Stored")
+            val releaseFirstRead = CompletableDeferred<Unit>()
+            var firstCollection = true
+            val delayedUser =
+                object : ProfileUser by user {
+                    override fun observe() =
+                        flow {
+                            if (firstCollection) {
+                                firstCollection = false
+                                val snapshot = user.observe().first()
+                                releaseFirstRead.await()
+                                emit(snapshot)
+                            }
+                            user.observe().collect { value -> emit(value) }
+                        }
+                }
+            val viewModel = profileViewModel(delayedUser)
+            runCurrent()
+
+            viewModel.saveDisplayName("Accepted")
+            runCurrent()
+            assertThat(viewModel.uiState.value.displayName).isEqualTo("Accepted")
+
+            viewModel.uiState.test {
+                assertThat(awaitItem()).isEqualTo(ProfileUiState("Accepted", "A", nameReady = true))
+                releaseFirstRead.complete(Unit)
+                runCurrent()
+                expectNoEvents()
+            }
+        }
+
+    @Test
     fun aFailedWriteShowsTheStoredNameAgain() =
         runTest {
             val user = FakeProfileUser(displayName = "Aron")
@@ -209,6 +247,6 @@ class ProfileViewModelTest {
             assertThat(viewModel.uiState.value.displayName).isEqualTo("Aron")
         }
 
-    private fun TestScope.profileViewModel(user: FakeProfileUser) =
+    private fun TestScope.profileViewModel(user: ProfileUser) =
         ProfileViewModel(user, applicationScope = backgroundScope, observationScope = backgroundScope)
 }

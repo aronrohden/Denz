@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
@@ -21,9 +22,11 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import dk.rohden.denz.R
 import dk.rohden.denz.data.db.DenzDatabase
+import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.user.LocalUser
 import dk.rohden.denz.data.user.LocalUserInitializer
 import dk.rohden.denz.data.user.LocalUserRepository
+import dk.rohden.denz.data.user.UserPreferencesRepository
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.navigation.DenzApp
@@ -33,9 +36,11 @@ import dk.rohden.denz.testing.screenTitle
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -44,11 +49,13 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowConnectivityManager
+import java.io.File
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -62,6 +69,9 @@ class HomeScreenTest {
 
     @get:Rule
     val rule = createComposeRule()
+
+    @get:Rule
+    val folder = TemporaryFolder()
 
     @After
     fun cancelScope() {
@@ -171,12 +181,12 @@ class HomeScreenTest {
 
     @Test
     fun firstLaunchShowsUsableHomeBeforeLocalUserCreationCompletes() {
-        val firstLaunch = FirstLaunchFixture()
+        val firstLaunch = FirstLaunchFixture(folder.newFolder())
         try {
             assertThat(firstLaunch.localUserRepository.observe().firstBlocking()).isEqualTo(null)
             firstLaunch.beginInitialization()
 
-            showHomeRoute()
+            showHomeRoute(firstLaunch.viewModel)
             assertHomeIsUsable()
             rule.onNodeWithText("Sign in").assertDoesNotExist()
             assertThat(firstLaunch.createdUser.isCompleted).isFalse()
@@ -196,7 +206,7 @@ class HomeScreenTest {
         val connectivity = shadowOf(connectivityManager)
         val previousAirplaneMode =
             Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0)
-        val firstLaunch = FirstLaunchFixture()
+        val firstLaunch = FirstLaunchFixture(folder.newFolder())
 
         try {
             Settings.Global.putInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 1)
@@ -209,7 +219,7 @@ class HomeScreenTest {
             assertThat(firstLaunch.localUserRepository.observe().firstBlocking()).isEqualTo(null)
             firstLaunch.beginInitialization()
 
-            showHomeRoute()
+            showHomeRoute(firstLaunch.viewModel)
             assertHomeIsUsable()
             rule.onNodeWithText("Sign in").assertDoesNotExist()
             assertThat(firstLaunch.createdUser.isCompleted).isFalse()
@@ -224,10 +234,10 @@ class HomeScreenTest {
         }
     }
 
-    private fun showHomeRoute() {
+    private fun showHomeRoute(firstLaunchViewModel: HomeViewModel) {
         rule.setContent {
             DenzTheme {
-                DenzApp(homeViewModelProvider = { viewModel })
+                DenzApp(homeViewModelProvider = { firstLaunchViewModel })
             }
         }
         rule.screenTitle(R.string.home_title).assertIsDisplayed()
@@ -245,7 +255,9 @@ class HomeScreenTest {
         val CREATED_AT: Instant = Instant.parse("2026-12-15T08:00:00Z")
     }
 
-    private class FirstLaunchFixture {
+    private class FirstLaunchFixture(
+        folder: File,
+    ) {
         val database =
             Room
                 .inMemoryDatabaseBuilder(
@@ -256,12 +268,21 @@ class HomeScreenTest {
         private val releaseTransaction = CompletableDeferred<Unit>()
         private val transactionStarted = CompletableDeferred<Unit>()
         private val ids = AtomicInteger()
+        private val clock = Clock.fixed(CREATED_AT, ZoneOffset.UTC)
         val localUserRepository =
             LocalUserRepository(
                 database = database,
-                clock = Clock.fixed(CREATED_AT, ZoneOffset.UTC),
+                clock = clock,
                 idGenerator = IdGenerator { "local-user-test-${ids.incrementAndGet()}" },
             )
+        private val preferences = UserPreferencesRepository(database, localUserRepository, clock)
+        private val device =
+            DevicePreferencesRepository(
+                PreferenceDataStoreFactory.create(scope = applicationScope) { File(folder, "device.preferences_pb") },
+            )
+        val viewModel by lazy {
+            newHomeViewModel(RepositoryHomeStores(localUserRepository, preferences, device), applicationScope)
+        }
         lateinit var createdUser: kotlinx.coroutines.Deferred<LocalUser>
             private set
 
@@ -302,7 +323,7 @@ class HomeScreenTest {
 
         fun close() {
             releaseTransaction.complete(Unit)
-            applicationScope.cancel()
+            runBlocking { applicationScope.coroutineContext[Job]?.cancelAndJoin() }
             database.close()
         }
     }

@@ -85,7 +85,7 @@ fun ProfileScreen(
                 item { DataPlaceholder() }
             }
         }
-        if (editingName) {
+        if (editingName && uiState.nameReady) {
             NameEditorSheet(
                 title = stringResource(R.string.profile_edit_name),
                 initialName = uiState.displayName.orEmpty(),

@@ -9,19 +9,21 @@ import dk.rohden.denz.data.device.DevicePreferences
 import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.user.DisplayNameResult
 import dk.rohden.denz.data.user.LocalUser
+import dk.rohden.denz.data.user.LocalUserEdits
 import dk.rohden.denz.data.user.LocalUserRepository
+import dk.rohden.denz.data.user.LocalUserWriteQueue
+import dk.rohden.denz.data.user.NameEdits
+import dk.rohden.denz.data.user.UnitEdits
 import dk.rohden.denz.data.user.UserPreferences
 import dk.rohden.denz.data.user.UserPreferencesRepository
 import dk.rohden.denz.data.user.validateDisplayName
 import dk.rohden.denz.designsystem.UndoPrompt
-import dk.rohden.denz.di.ApplicationScope
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.domain.units.defaultUnitsFor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -70,19 +72,38 @@ internal class RepositoryHomeStores(
 @HiltViewModel
 class HomeViewModel internal constructor(
     private val stores: HomeStores,
-    @ApplicationScope applicationScope: CoroutineScope,
-    initialUnits: UnitDefaults = UnitDefaults(WeightUnit.KG, DistanceUnit.KM),
+    private val writes: LocalUserWriteQueue,
+    private val name: NameEdits,
+    private val units: UnitEdits,
+    private val initialUnits: UnitDefaults,
     observationScope: CoroutineScope? = null,
 ) : ViewModel() {
+    internal constructor(
+        stores: HomeStores,
+        applicationScope: CoroutineScope,
+        initialUnits: UnitDefaults = UnitDefaults(WeightUnit.KG, DistanceUnit.KM),
+        observationScope: CoroutineScope? = null,
+        queue: LocalUserWriteQueue = LocalUserWriteQueue(applicationScope),
+    ) : this(
+        stores,
+        queue,
+        NameEdits(queue, stores.observeUser(), stores::setDisplayName),
+        UnitEdits(queue, stores.observePreferences(), stores::setWeightUnit, stores::setDistanceUnit),
+        initialUnits,
+        observationScope,
+    )
+
     @Inject
     constructor(
         localUser: LocalUserRepository,
         preferences: UserPreferencesRepository,
         device: DevicePreferencesRepository,
-        @ApplicationScope applicationScope: CoroutineScope,
+        edits: LocalUserEdits,
     ) : this(
         stores = RepositoryHomeStores(localUser, preferences, device),
-        applicationScope = applicationScope,
+        writes = edits.queue,
+        name = edits.name,
+        units = edits.units,
         initialUnits = defaultUnitsFor(LocaleList.getDefault()[0].country),
     )
 
@@ -99,33 +120,22 @@ class HomeViewModel internal constructor(
     private var lastPromptId = 0L
     private var undoableRemoval: UndoableRemoval? = null
 
-    private var storesReady = false
-    private val name = OptimisticValue<String?>(null)
-    private val weightUnit = OptimisticValue(initialUnits.weightUnit)
-    private val distanceUnit = OptimisticValue(initialUnits.distanceUnit)
-    private val handled = OptimisticValue(false)
-    private val writes = Channel<WelcomeWrite>(Channel.UNLIMITED)
+    private var storedHandled: Boolean? = null
+    private var handlingWelcome = false
 
     init {
         (observationScope ?: viewModelScope).launch {
-            combine(
-                stores.observeUser(),
-                stores.observePreferences(),
-                stores.observeDevice(),
-            ) { user, preferences, device -> Triple(user, preferences, device) }
-                .collect { (user, preferences, device) ->
-                    synchronized(lock) {
-                        storesReady = true
-                        name.observed(user?.displayName)
-                        weightUnit.observed(preferences?.weightUnit ?: initialUnits.weightUnit)
-                        distanceUnit.observed(preferences?.distanceUnit ?: initialUnits.distanceUnit)
-                        handled.observed(device.welcomeCardHandled)
-                        publishWelcome()
-                    }
-                }
+            combine(name.state, units.state) { _, _ -> Unit }.collect {
+                synchronized(lock) { publishWelcome() }
+            }
         }
-        applicationScope.launch {
-            for (write in writes) perform(write)
+        (observationScope ?: viewModelScope).launch {
+            stores.observeDevice().collect { device ->
+                synchronized(lock) {
+                    storedHandled = device.welcomeCardHandled
+                    publishWelcome()
+                }
+            }
         }
     }
 
@@ -170,80 +180,61 @@ class HomeViewModel internal constructor(
     fun saveDisplayName(input: String): DisplayNameResult {
         val result = validateDisplayName(input)
         if (result is DisplayNameResult.Accepted) {
-            synchronized(lock) {
-                name.request(result.displayName)
-                publishWelcome()
-            }
-            writes.trySend(WelcomeWrite.Name(result.displayName))
+            name.save(result.displayName)
+            synchronized(lock) { publishWelcome() }
         }
         return result
     }
 
     fun selectWeightUnit(unit: WeightUnit) {
-        synchronized(lock) {
-            weightUnit.request(unit)
-            publishWelcome()
-        }
-        writes.trySend(WelcomeWrite.Weight(unit))
+        units.selectWeight(unit)
+        synchronized(lock) { publishWelcome() }
     }
 
     fun selectDistanceUnit(unit: DistanceUnit) {
-        synchronized(lock) {
-            distanceUnit.request(unit)
-            publishWelcome()
-        }
-        writes.trySend(WelcomeWrite.Distance(unit))
+        units.selectDistance(unit)
+        synchronized(lock) { publishWelcome() }
     }
 
     fun markWelcomeHandled() {
         synchronized(lock) {
-            if (handled.shown) return
-            handled.request(true)
+            if (handlingWelcome || storedHandled == true) return
+            handlingWelcome = true
             publishWelcome()
+            writes.enqueue { saveWelcomeHandled() }
         }
-        writes.trySend(WelcomeWrite.Handled)
     }
 
-    override fun onCleared() {
-        writes.close()
-    }
-
-    private suspend fun perform(write: WelcomeWrite) {
-        val written =
-            try {
-                when (write) {
-                    is WelcomeWrite.Name -> stores.setDisplayName(write.value)
-                    is WelcomeWrite.Weight -> stores.setWeightUnit(write.value)
-                    is WelcomeWrite.Distance -> stores.setDistanceUnit(write.value)
-                    WelcomeWrite.Handled -> stores.setWelcomeCardHandled(true)
-                }
-                true
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                false
+    private suspend fun saveWelcomeHandled() {
+        var written = false
+        try {
+            stores.setWelcomeCardHandled(true)
+            written = true
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            // Keep the card available when the update cannot be saved.
+        } finally {
+            synchronized(lock) {
+                if (written) storedHandled = true
+                handlingWelcome = false
+                publishWelcome()
             }
-        synchronized(lock) {
-            when (write) {
-                is WelcomeWrite.Name -> name.finished(write.value, written)
-                is WelcomeWrite.Weight -> weightUnit.finished(write.value, written)
-                is WelcomeWrite.Distance -> distanceUnit.finished(write.value, written)
-                WelcomeWrite.Handled -> handled.finished(true, written)
-            }
-            publishWelcome()
         }
     }
 
     private fun publishWelcome() {
-        val displayName = name.shown
+        val name = name.state.value
+        val units = units.state.value
+        val showCard = name.ready && units.ready && storedHandled == false && !handlingWelcome && name.value == null
         mutableUiState.update {
             it.copy(
                 welcome =
                     WelcomeUiState(
-                        cardVisible = storesReady && !handled.shown && displayName == null,
-                        displayName = displayName,
-                        weightUnit = weightUnit.shown,
-                        distanceUnit = distanceUnit.shown,
+                        cardVisible = showCard,
+                        displayName = name.value,
+                        weightUnit = units.value.weight ?: initialUnits.weightUnit,
+                        distanceUnit = units.value.distance ?: initialUnits.distanceUnit,
                     ),
             )
         }
@@ -254,46 +245,4 @@ class HomeViewModel internal constructor(
         val row: SampleRow,
         val index: Int,
     )
-}
-
-private sealed interface WelcomeWrite {
-    data class Name(
-        val value: String?,
-    ) : WelcomeWrite
-
-    data class Weight(
-        val value: WeightUnit,
-    ) : WelcomeWrite
-
-    data class Distance(
-        val value: DistanceUnit,
-    ) : WelcomeWrite
-
-    data object Handled : WelcomeWrite
-}
-
-private class OptimisticValue<T>(
-    private var stored: T,
-) {
-    private var requested: T = stored
-    private var pending = 0
-
-    val shown: T get() = if (pending > 0) requested else stored
-
-    fun observed(value: T) {
-        stored = value
-    }
-
-    fun request(value: T) {
-        requested = value
-        pending += 1
-    }
-
-    fun finished(
-        value: T,
-        written: Boolean,
-    ) {
-        if (written) stored = value
-        pending -= 1
-    }
 }
