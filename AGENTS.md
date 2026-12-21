@@ -64,15 +64,21 @@ Each change that adds a toolchain adds its commands here (fast local loop first)
 - The nightly (`android-nightly`) is the performance monitor: it alerts on deterioration against the baseline and publishes the numbers in its job summary. Decide from its reports whether a special local run is needed.
 
 ## Models
-Use these models for the task, passing the `model` parameter on every subagent dispatch that isn't already covered by `opencode.json`:
+Use these models for the task. Always use the OpenAI provider (the owner's enterprise subscription) first. If the result reports throttling, a rate limit (429), quota exhaustion or a lack of tokens, re-dispatch the same task once with the OpenRouter model in the last column. Other errors are not retried on another provider. Say in the report when a fallback was used. Pass the `model` parameter on every subagent dispatch that isn't already covered by `opencode.json`.
 
-| Task | Model |
-|---|---|
-| Planning / architecture, OpenSpec explore, OpenSpec proposal creation (proposal, specs, design, tasks, plan amendments) | `openrouter/~anthropic/claude-opus-latest#medium` (session default in `opencode.json`; pinned in `/opsx-explore`, `/opsx-propose` and `/opsx-update`) |
-| OpenSpec implementation (slice implementer subagents) | `openrouter/~anthropic/claude-sonnet-latest#medium` |
-| Code exploration, including fetching or searching code during planning or explore | `openrouter/~openai/gpt-luna-latest#xhigh` (the `explore` agent, set in `opencode.json`) |
-| Code review (spec-compliance, code-quality, final, security and artifact reviewers) | `openrouter/~anthropic/claude-opus-latest#medium` |
-| Tests and small fixes (fix rounds, test backfill, direct bug-fix PRs) | `openrouter/~anthropic/claude-sonnet-latest#medium` |
+| Task | Effort | OpenAI (first) | OpenRouter (fallback) |
+|---|---|---|---|
+| OpenSpec explore, propose and update (proposal, specs, design, tasks, plan amendments); security and final review; escalation after two failed fix rounds | Astra high | `openai/gpt-6.3-astra#high` | `openrouter/~openai/gpt-astra-latest#high` |
+| Code review (spec-compliance, code-quality and artifact reviewers) | Astra medium | `openai/gpt-6.3-astra#medium` | `openrouter/~openai/gpt-astra-latest#medium` |
+| Re-review of fix diffs; Maestro flow authoring and debugging | Sol high | `openai/gpt-6.2-sol#high` | `openrouter/~openai/gpt-sol-latest#high` |
+| Slice implementation; fix rounds, test backfill, bug-fix PRs; main session | Sol medium | `openai/gpt-6.2-sol#medium` | `openrouter/~openai/gpt-sol-latest#medium` |
+| Code exploration, CI log triage, PR drafting | Sol low | `openai/gpt-6.2-sol#low` | `openrouter/~openai/gpt-sol-latest#low` |
+| Screenshot and visual checks | Terra medium | `openai/gpt-6.1-terra#medium` | `openrouter/~openai/gpt-terra-latest#medium` |
+| Emulator, benchmark and profile runs; minor cleanup | Luna medium | `openai/gpt-6-luna#medium` | `openrouter/~openai/gpt-luna-latest#medium` |
+
+- The `openai/` IDs are pinned to a version (that provider has no `-latest` alias): update them when a newer Astra, Sol, Terra or Luna ships. Use the plain models, not the `-fast` or `-ultrafast` variants.
+- `opencode.json` (default model, the `explore` and `openspec-planner` agents) and the three `/opsx-*` commands can name one model only, so they use the OpenAI models and do not fail over. If OpenAI is throttled, switch with `/models`.
+- Avoid `max` effort: it costs several times more than `high` for a small gain.
 
 ## Token efficiency
 - Prefer CLI checks (`quickCheck`, `detekt`, `lintDebug`) over reading large files; opencode V2 runs no language servers and gives no LSP diagnostics. Use the Task tool for broad searches.

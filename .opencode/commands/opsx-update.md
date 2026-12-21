@@ -1,7 +1,7 @@
 ---
 description: OpenSpec - revise a change's planning artifacts
 agent: openspec-planner
-model: openrouter/~anthropic/claude-opus-latest#medium
+model: openai/gpt-6.3-astra#high
 ---
 
 Load the `openspec-update-change` skill with the skill tool and follow its instructions.
