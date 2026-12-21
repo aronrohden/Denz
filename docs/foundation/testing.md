@@ -18,7 +18,8 @@ Principle: most checks run on the JVM in seconds with no emulator. Emulator and 
 | Backend unit / integration | xUnit + Azurite (service container) | Linux runner | Required |
 | API contract | OpenAPI spec committed; Spectral lint; oasdiff breaking-change gate; generated Kotlin client | Runner | Required |
 | IaC static | `terraform fmt -check`, `validate`, tflint (azurerm), Trivy config scan | Runner | Required |
-| IaC tests / plan | `terraform test` with `mock_provider`; `terraform plan` via GitHub OIDC posted to PR | Runner + Azure | Required; `apply` only from `main` with environment approval |
+| IaC tests / plan | `terraform test` with `mock_provider`; redacted dev compute plan via GitHub OIDC posted to PR | Runner + Azure | Required; CI checks bootstrap offline only. Dev compute applies only from `main` after owner environment approval. |
+| Owner bootstrap verification | `pwsh -NoProfile -File infra/owner/test-owner.ps1` and `terraform -chdir=infra/bootstrap test` after backend-free locked init | Local, isolated fixtures and mock providers | Slice gate; independent security clearance before delegating any live saved-plan attempt |
 | Security scan | Trivy (vulnerabilities, secrets, IaC misconfig), GitHub dependency review, CodeQL; detail in `security.md` | Runner | Required (`security-scan`, `dependency-review`, `codeql`) |
 | Cloud smoke | Ephemeral/dev Table Storage via managed identity; real Entra test user | Azure | Nightly |
 
@@ -38,6 +39,8 @@ Principle: most checks run on the JVM in seconds with no emulator. Emulator and 
 4. The human reviews the PR summary, screenshot diffs and Maestro recordings, not the code.
 
 The hard testing requirement is that automated tests cover every feature and spec scenario and pass. The order in which tests and code were written is never checked.
+
+The D4 saved-plan fixtures use synthetic owner attestations, temporary committed checkouts, an isolated attempt record and stand-ins for Azure and Terraform apply. They check the embedded and current backend/workspace and prior state, the exact saved-plan invocation, refusal before apply, two-process contention, process interruption, redaction and the separation from state maintenance and protected dev deployment. A separate Terraform 1.14.9 fixture creates only a saved plan for the built-in `terraform_data` resource in an isolated local root to check the archive format. Mapping and remaining live evidence are in [`infra/verification.md`](../../infra/verification.md). These checks cannot establish consent in an actual conversation or show what a live apply did.
 
 Agent assist: Maestro MCP (`maestro mcp`) and mobile-mcp let agents inspect and drive the emulator while authoring flows. Explored flows are committed as Maestro YAML so they run deterministically in CI.
 

@@ -1,4 +1,5 @@
 #Requires -Version 7.4
+$bootstrapLocalOverride = "terraform {`n  backend `"local`" {}`n}`n"
 
 function Assert-BootstrapPreflight {
     param($Transport)
@@ -42,12 +43,11 @@ function Set-BootstrapOverride {
     [CmdletBinding(SupportsShouldProcess)]
     param([string]$Root, [switch]$Remove)
     $path = Join-Path $Root 'backend_override.tf'
-    $contents = "terraform {`n  backend `"local`" {}`n}`n"
     $overrides = @(Get-BootstrapLocalFile $Root | Where-Object Name -Match 'override\.tf(\.json)?$')
     if ($Remove) {
         Assert-DefaultWorkspace $Root
         if ($overrides.Count -ne 1 -or $overrides[0].FullName -ne $path -or
-            $overrides[0].LinkType -or $overrides[0].PSIsContainer -or [IO.File]::ReadAllText($path) -cne $contents -or
+            $overrides[0].LinkType -or $overrides[0].PSIsContainer -or [IO.File]::ReadAllText($path) -cne $bootstrapLocalOverride -or
             !(Test-Path -LiteralPath "$Root/terraform.tfstate" -PathType Leaf)) { throw 'Unexpected local backend override.' }
         if ($PSCmdlet.ShouldProcess('First-run backend override', 'Remove')) { Remove-Item -LiteralPath $path }
     }
@@ -57,7 +57,7 @@ function Set-BootstrapOverride {
         }
         if ($PSCmdlet.ShouldProcess('First-run backend override', 'Create')) {
             $stream = [IO.File]::Open($path,[IO.FileMode]::CreateNew)
-            try { $stream.Write([Text.Encoding]::UTF8.GetBytes($contents)) }
+            try { $stream.Write([Text.Encoding]::UTF8.GetBytes($bootstrapLocalOverride)) }
             finally { $stream.Dispose() }
         }
     }
@@ -132,11 +132,16 @@ function Read-OwnerState {
 function Assert-RemoteBackend {
     param([string]$Root, [ValidateSet('bootstrap','dev')][string]$Target)
     $metadata = Read-OwnerJson ([IO.File]::ReadAllText((Join-Path $Root '.terraform/terraform.tfstate')))
-    $config = $metadata.backend.config
+    Assert-RemoteBackendConfig $metadata.backend $Target
+}
+
+function Assert-RemoteBackendConfig {
+    param($Backend, [ValidateSet('bootstrap','dev')][string]$Target)
+    $config = $Backend.config
     $fields = @{
         storage_account_name = 'stdenzsharedswc'; container_name = "tfstate-$Target"; key = "$Target.tfstate"
     }
-    if ($metadata.backend.type -isnot [string] -or ![string]::Equals($metadata.backend.type,'azurerm',[StringComparison]::Ordinal) -or
+    if ($Backend.type -cne 'azurerm' -or $Backend.type -isnot [string] -or
         $config -isnot [Collections.IDictionary] -or
         $config.use_azuread_auth -isnot [bool] -or !$config.use_azuread_auth -or
         ($Target -eq 'bootstrap' -and $null -eq $config.use_cli) -or
@@ -234,7 +239,10 @@ function Assert-BootstrapStateInventory {
         $output = $State.outputs["${purpose}_client_id"]
         Assert-Identifier $output.value
         $identity = $instances["azurerm_user_assigned_identity.ci[`"$purpose`"]"]
-        if ($output.type -cne 'string' -or $output.sensitive -isnot [bool] -or $output.sensitive -or
+        Assert-Identifier $identity.client_id
+        # Terraform state v4 omits the sensitive flag when it is false.
+        if ($output -isnot [Collections.IDictionary] -or $output['type'] -isnot [string] -or $output['type'] -cne 'string' -or
+            ($output.psbase.Keys -contains 'sensitive' -and ($output['sensitive'] -isnot [bool] -or $output['sensitive'])) -or
             ![string]::Equals($identity.client_id,$output.value,[StringComparison]::OrdinalIgnoreCase)) { throw 'Unverified bootstrap output.' }
     }
     Assert-BootstrapStateGrantInventory $instances $OwnerId
@@ -264,6 +272,7 @@ function Assert-BootstrapStateGrantInventory {
     $roleIds = @{}
     $rolePaths = @{}
     $definitions = '/providers/Microsoft.Authorization/roleDefinitions'
+    $permissionFields = @{ actions = 'actions'; notActions = 'not_actions'; dataActions = 'data_actions'; notDataActions = 'not_data_actions' }
     foreach ($key in 'read','inventory','compute','attach','state') {
         $attributes = $Instances["azurerm_role_definition.ci[`"$key`"]"]
         $expected = $expectations[$key]
@@ -276,8 +285,20 @@ function Assert-BootstrapStateGrantInventory {
             ![string]::Equals($attributes.id,"$path|$scope",$armIdComparison) -or
             ![string]::Equals($attributes.scope,$scope,$armIdComparison) -or
             $id -in $roleIds.Values -or $expectations.ContainsKey($id)) { throw 'Bootstrap role definition identity not verified.' }
+        if ($attributes.permissions -isnot [array]) { throw 'Unverified role definition.' }
         $permissions = @(foreach ($entry in $attributes.permissions) {
-            @{ actions = $entry.actions; notActions = $entry.not_actions; dataActions = $entry.data_actions; notDataActions = $entry.not_data_actions }
+            if ($entry -isnot [Collections.IDictionary]) { throw 'Incomplete role definition.' }
+            $permission = @{}
+            foreach ($list in $permissionFields.Keys) {
+                $field = $permissionFields[$list]
+                if (!$entry.Contains($field)) { throw 'Incomplete role definition.' }
+                $values = $entry[$field]
+                # AzureRM persists unused optional permission lists as explicit nulls in state.
+                if ($null -eq $values -and $list -cne 'actions' -and !$expected.permissions[$list].Count) { $values = @() }
+                if ($values -isnot [array] -or @($values | Where-Object { $_ -isnot [string] }).Count) { throw 'Incomplete role definition.' }
+                $permission[$list] = $values
+            }
+            $permission
         })
         Assert-ReviewedRole @{ roleName = $attributes.name; type = 'CustomRole'; assignableScopes = $attributes.assignable_scopes
             permissions = $permissions } $expected

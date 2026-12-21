@@ -235,13 +235,45 @@ function Get-BootstrapFixtureState {
 foreach ($mode in 'verify','cleanup','interrupted','wrong lineage','wrong resources','wrong target in both copies','missing output','missing version','wrong version',
     'changed before cleanup','wrong workspace','unrelated recovery','conflicting backup','local changed','new recovery during cleanup','unreadable backup',
     'verify with history','cleanup with history','history cannot replace primary','resume duplicate cleanup','wrong definition ARM ID','wrong definition scope',
-    'broader role permissions','wrong assignment ARM ID','wrong assignment role','wrong assignment principal','wrong assignment scope') {
+    'broader role permissions','wrong assignment ARM ID','wrong assignment role','wrong assignment principal','wrong assignment scope',
+    'verify Terraform and AzureRM state shape','null required data actions','empty required data actions','missing permission field',
+    'null actions','malformed permission collection','malformed optional permission','malformed data action entry',
+    'sensitive output','null sensitive flag','malformed sensitive flag','wrong output type','wrong output identity','malformed identity client ID') {
     Test-Case "bootstrap migration $mode" {
         $dir = [IO.Directory]::CreateTempSubdirectory()
         $state = Get-BootstrapFixtureState
         $role = ($state.resources | Where-Object type -CEQ 'azurerm_role_definition').instances | Where-Object index_key -CEQ 'state'
         $assignment = ($state.resources | Where-Object type -CEQ 'azurerm_role_assignment').instances | Where-Object index_key -CEQ 'owner_package'
         switch ($mode) {
+            'verify Terraform and AzureRM state shape' {
+                foreach ($output in $state.outputs.Values) { $output.Remove('sensitive') }
+                foreach ($definition in ($state.resources | Where-Object type -CEQ 'azurerm_role_definition').instances) {
+                    $permission = $definition.attributes.permissions[0]
+                    $permission.not_actions = $null
+                    $permission.not_data_actions = $null
+                    if (!$permission.data_actions.Count) { $permission.data_actions = $null }
+                }
+            }
+            'null required data actions' { $role.attributes.permissions[0].data_actions = $null }
+            'empty required data actions' { $role.attributes.permissions[0].data_actions = @() }
+            'missing permission field' { $role.attributes.permissions[0].Remove('not_actions') }
+            'null actions' { $role.attributes.permissions[0].actions = $null }
+            'malformed permission collection' { $role.attributes.permissions = $role.attributes.permissions[0] }
+            'malformed optional permission' { $role.attributes.permissions[0].not_data_actions = '' }
+            'malformed data action entry' {
+                $dataActions = $role.attributes.permissions[0].data_actions
+                $dataActions[0] = @($dataActions[0])
+            }
+            'sensitive output' { $state.outputs.plan_client_id.sensitive = $true }
+            'null sensitive flag' { $state.outputs.plan_client_id.sensitive = $null }
+            'malformed sensitive flag' { $state.outputs.plan_client_id.sensitive = 'false' }
+            'wrong output type' { $state.outputs.plan_client_id.type = @('string') }
+            'wrong output identity' { $state.outputs.plan_client_id.value = $state.outputs.deploy_client_id.value }
+            'malformed identity client ID' {
+                $identity = ($state.resources | Where-Object { $_.type -ceq 'azurerm_user_assigned_identity' -and $_.name -ceq 'ci' }).instances |
+                    Where-Object index_key -CEQ 'plan'
+                $identity.attributes.client_id = @($identity.attributes.client_id)
+            }
             'wrong definition ARM ID' { $role.attributes.role_definition_resource_id = $role.attributes.role_definition_resource_id.Replace('60000000','90000000') }
             'wrong definition scope' { $role.attributes.scope = $devGroup }
             'broader role permissions' { $role.attributes.permissions[0].data_actions += 'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/delete' }
@@ -291,7 +323,7 @@ foreach ($mode in 'verify','cleanup','interrupted','wrong lineage','wrong resour
                 }
                 $reply
             }
-            try { Assert-MigratedState $transport $dir.FullName -Clean:($mode -notin 'verify','verify with history') }
+            try { Assert-MigratedState $transport $dir.FullName -Clean:($mode -notin 'verify','verify with history','verify Terraform and AzureRM state shape') }
             finally {
                 $names = @((Get-BootstrapLocalFile $dir.FullName).Name)
                 $expectedFiles = if ($mode -in 'cleanup','resume duplicate cleanup') { @('foundation.tfplan','crash.log') }
@@ -301,6 +333,10 @@ foreach ($mode in 'verify','cleanup','interrupted','wrong lineage','wrong resour
                 if (Compare-Object $names $expectedFiles) {
                     throw 'Ignored local recovery files were mishandled.'
                 }
+                if ($mode -eq 'malformed identity client ID' -and
+                    ([IO.File]::ReadAllText($primary) -cne $nonEmpty -or [IO.File]::ReadAllText($backup) -cne $nonEmpty)) {
+                    throw 'Local recovery state changed after client ID rejection.'
+                }
                 if ($mode -like '*history*' -and [IO.File]::ReadAllText($backup) -cne $historical) { throw 'Historical backup changed.' }
             }
         }
@@ -308,7 +344,11 @@ foreach ($mode in 'verify','cleanup','interrupted','wrong lineage','wrong resour
     } $(switch ($mode) {
         { $_ -in 'interrupted','missing version' } { 'Remote bootstrap state or version unavailable.' }
         { $_ -in 'wrong lineage','history cannot replace primary' } { 'Remote bootstrap state differs from recovery copy.' }
-        { $_ -in 'wrong resources','missing output','broader role permissions' } { 'Inventory drift.' }
+        { $_ -in 'wrong resources','missing output','broader role permissions','empty required data actions' } { 'Inventory drift.' }
+        { $_ -in 'null required data actions','missing permission field','null actions','malformed optional permission','malformed data action entry' } { 'Incomplete role definition.' }
+        'malformed permission collection' { 'Unverified role definition.' }
+        { $_ -in 'sensitive output','null sensitive flag','malformed sensitive flag','wrong output type','wrong output identity' } { 'Unverified bootstrap output.' }
+        'malformed identity client ID' { 'Invalid identifier.' }
         { $_ -like 'wrong definition*' } { 'Bootstrap role definition identity not verified.' }
         { $_ -like 'wrong assignment*' } { 'Bootstrap role assignment not verified.' }
         'wrong target in both copies' { 'Bootstrap resource target differs.' }
@@ -463,3 +503,4 @@ foreach ($code in 'AuthorizationPermissionMismatch','AuthorizationFailure','Auth
 . "$PSScriptRoot/fixtures-access.ps1"
 . "$PSScriptRoot/fixtures-deployment.ps1"
 . "$PSScriptRoot/fixtures-dispatcher.ps1"
+. "$PSScriptRoot/fixtures-local-apply.ps1"
