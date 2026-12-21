@@ -5,7 +5,7 @@
 This change builds on three unarchived changes and reuses their decisions without redefining them:
 - `app-shell`: the Android project, navigation, `DenzScaffold`/`DenzTopAppBar`/`DenzIcons`, the undo pattern, the Konsist rules (app-shell D18), `quickCheck` (D19), StrictMode (D21), the Maestro smoke flow (D22), benchmarks (D23) and the CI jobs `android-quick`, `android-assemble` and `android-device`.
 - `local-user-settings`: Hilt modules in `dk.rohden.denz.di` (D9), `DenzDatabase` and the sync-ready entity convention (D3/D4), the storage split with device preferences in DataStore (D5), `LocalUserInitializer` and `ensureLocalUser()` (D6), and the Profile screen with its Account & sync section (D10).
-- `azure-foundation`: the owner-applied bootstrap root (D4) with its state in `stdenzsharedswc`, the environment root `infra/` (D5/D7), the backend skeleton with `TableServiceClientFactory` (D8), the OpenAPI gate (D9), `mock_provider` tests (D10), the static and policy checks (D11), the workflows (D12) and the post-deploy smoke (D13).
+- `azure-foundation`: the owner-controlled bootstrap root and local apply procedure (D4) with state in `stdenzsharedswc`, the environment root `infra/` (D5/D7), the backend skeleton with `TableServiceClientFactory` (D8), the OpenAPI gate (D9), `mock_provider` tests (D10), the static and policy checks (D11), the workflows (D12) and the post-deploy smoke (D13).
 
 See proposal.md (Why) for motivation and `specs/authentication` for the required behaviour. Constraints that shape this design:
 
@@ -30,11 +30,11 @@ See proposal.md (Why) for motivation and `specs/authentication` for the required
 - One account state source on the device, readable instantly from local storage, so Profile never waits for network (D7).
 - The first-sign-in decision as one pure, exhaustively tested function, and a local-data check that is safe by default: an unknown table counts as data (D8, D9).
 - Default-deny API protection: every function except `health` requires a valid Denz token, enforced in one place and checked by a test (D11).
-- Identity infrastructure in code wherever a provider exists, owner-applied, with no credential on any app registration and no new CI privilege (D3, D4, D5).
+- Identity infrastructure in code wherever a provider exists, with separate owner approval per local plan, no credential on any app registration and no new CI privilege (D3, D4, D5).
 - Zero added work on app start (Performance).
 
 **Non-Goals:**
-- No CI identity in the external tenant. Identity code is planned and applied by the owner, like the bootstrap root (D5).
+- No CI identity in the external tenant. Identity and bootstrap changes use the local approval procedure in `azure-foundation` D4.
 - No broker (Microsoft Authenticator / Company Portal) integration, no WebView sign-in, no native-authentication API (custom in-app passcode screens).
 - No generated Kotlin API client. `sync` introduces OpenAPI client generation. This change hand-writes one Retrofit method (D10).
 - No cloud data probe implementation beyond "none exists" (D12).
@@ -56,7 +56,7 @@ See proposal.md (Why) for motivation and `specs/authentication` for the required
 | `Microsoft.Azure.Functions.Worker.Extensions.Http.AspNetCore` | backend | `HttpContext` and authentication schemes in the isolated worker (ASP.NET Core integration) | Binding stack tooling. Already used if azure-foundation picked `ConfigureFunctionsWebApplication` (assumed) |
 | `Microsoft.IdentityModel.JsonWebTokens` | backend test | build signed test tokens with a test-only RSA key | Transitive dependency of Microsoft.Identity.Web |
 | Terraform `azuread` provider (pinned `~> 3.<minor>`, lock file committed) | infra/identity | app registrations, scopes, consent | Named in tech-stack.md |
-| Terraform `azapi` (added to the bootstrap root's pins and lock file with azure-foundation D2's pinning rule. azure-foundation pins it only in the environment root) | infra/bootstrap | the `ciamDirectories` tenant resource | Named in tech-stack.md |
+| Terraform `azapi` (already pinned in both roots by azure-foundation D2) | infra/bootstrap | the `ciamDirectories` tenant resource | Named in tech-stack.md |
 
 Deliberately not added:
 - the `msgraph` Terraform provider, which could manage the user flow. It is a new dependency and needs owner approval (Open Questions). The user flow is a checked owner step instead (D4).
@@ -86,8 +86,8 @@ Android app (dk.rohden.denz)
                       GET /api/health (anonymous, unchanged)
 
 Terraform
-  infra/bootstrap   (owner)  + azapi ciamDirectories in rg-denz-shared-swc
-  infra/identity    (owner, NEW)  azuread against the external tenant: Denz API + Denz Android
+  infra/bootstrap   (local, owner approval)  + azapi ciamDirectories in rg-denz-shared-swc
+  infra/identity    (local, separate owner approval, NEW)  azuread against the external tenant: Denz API + Denz Android
   infra             (CI)     + AzureAd__* app settings on func-denz-dev-swc
 ```
 
@@ -95,7 +95,7 @@ Package rules (adds to app-shell D18 and local-user-settings D13):
 - `auth` is a feature package (`auth.ui`, `auth.data`). `data.network` is a shared `data..` package, because `sync` reuses it. Hilt modules, real and fake, live in `di`.
 - Profile hosts the account UI, so one cross-feature exception is added to the Konsist rules: `profile.ui` may import `auth.ui` (the section and its dialogs) and `auth.data`'s `AccountRepository` and `AccountState`. No other feature imports `auth`. The Konsist rule lists this exception explicitly, so any other cross-feature import still fails.
 
-### D3. External tenant bootstrap (owner, `azapi` in the bootstrap root)
+### D3. External tenant bootstrap (owner-approved `azapi` plan)
 
 - The bootstrap root gains `azapi_resource` of type `Microsoft.AzureActiveDirectory/ciamDirectories@2023-05-17-preview`:
   - name `ciamdenzdeveu` (assumed: `ciam` after the resource type, `eu` for the data location. Pattern `^[a-zA-Z0-9]{1,26}`, so no hyphens. The name becomes `ciamdenzdeveu.onmicrosoft.com` and the sign-in host `ciamdenzdeveu.ciamlogin.com`).
@@ -103,8 +103,8 @@ Package rules (adds to app-shell D18 and local-user-settings D13):
   - location `Europe` (data residency), `countryCode = "DK"`, `displayName = "Denz (dev)"`, SKU `Standard`/`A0`.
   - tags `project=denz`, `env=dev`, `managed-by=terraform`.
   - `lifecycle { prevent_destroy = true }`, and `ignore_changes` on `body.properties.createTenantProperties`, because these are create-only and not returned by reads (assumed).
-- Naming and region exceptions: the resource deviates from `<abbrev>-denz-<env>-<region>`, and its location is a data geography, not `swedencentral`. Both are recorded here as exceptions (assumed, owner may rename before the first apply). The bootstrap `mock_provider` test asserts the exact values instead of the generic pattern. The live `plan-check.ps1` only runs on the environment root, so it is unaffected.
-- The `Microsoft.AzureActiveDirectory` resource provider is registered by the bootstrap root (owner rights). It is added to the provider's registration list (assumed mechanism: `resource_providers_to_register`).
+- Naming and region exceptions: the resource deviates from `<abbrev>-denz-<env>-<region>`, and its location is a data geography, not `swedencentral`. Both are recorded here as exceptions (assumed, owner may rename before the first apply). Bootstrap mock tests and private plan policy verify the exact reviewed exceptions only for this tenant resource.
+- Verify `Microsoft.AzureActiveDirectory` registration before planning. Registration needs separate owner authorization; planning must not change provider registrations. A local agent may apply the exact saved bootstrap plan only under `azure-foundation` D4.
 - Output: `external_tenant_id` (from `properties.tenantId`) and the tenant domain. Not sensitive.
 - **Fallback** if `azapi` creation fails (preview API): the owner creates the tenant in the Entra admin center with the same name, location and resource group. An `import` block then brings the resource into the bootstrap state, so it is still code-defined. AGENTS.md documents both paths.
 - The owner who creates the tenant becomes its first administrator. No other administrator is added.
@@ -123,13 +123,13 @@ Package rules (adds to app-shell D18 and local-user-settings D13):
   It is read-only. The owner runs it after setup and pastes the result into the PR. It is the "checked" part of the spec requirement.
 - This is the one tenant setting not under Terraform. It is recorded as an exception to "Terraform-only" (assumed acceptable, because it is Entra configuration, not an Azure resource). If the owner approves `msgraph`, a follow-up `/opsx-update` moves it into `infra/identity` without changing specs.
 
-### D5. Identity root `infra/identity/` (owner-applied, `azuread`)
+### D5. Identity root `infra/identity/` (separate owner-approved local plan, `azuread`)
 
 Layout follows azure-foundation D1:
 - files: `versions.tf`, `providers.tf`, `backend.tf`, `variables.tf`, `main.tf`, `outputs.tf`, `env/dev.tfvars`, `env/dev.backend.hcl`, `tests/identity.tftest.hcl`, `scripts/check-user-flow.ps1` and `.terraform.lock.hcl`.
 - state: `stdenzsharedswc`, container `tfstate-bootstrap` (owner only), key `identity-dev.tfstate`, `use_azuread_auth = true`.
 - provider: `azuread` with `tenant_id = var.external_tenant_id`, authenticated with the owner's own Azure CLI session in the external tenant (`az login --tenant <id> --allow-no-subscriptions`). This is secretless: an interactive user sign-in with the owner's MFA, and no stored credential. The backend still authenticates with the owner's workforce-tenant session.
-- why owner-applied and not CI: CI would need a Graph application permission in the external tenant, and whether one can be granted there is unverified (Context). The app registrations also change rarely: the release certificate is added once. Owner-applied matches the bootstrap convention. CI runs only the offline checks, and the owner pastes a local plan into the PR. A CI federated identity in the external tenant is deferred (Open Questions).
+- CI runs offline checks only for this root; no Graph application permission is granted to CI. Use `azure-foundation` D4 for each local apply. Verify the external tenant for identity operations and the workforce tenant, subscription and environment-specific state key for the backend. After private plan policy checks and owner review, the owner or an explicitly authorized local agent executes only that saved plan. A bootstrap approval never carries over. Share a redacted summary and outcome in the PR. A CI federated identity in the external tenant is deferred (Open Questions).
 
 Resources:
 
@@ -365,7 +365,7 @@ Without cloud storage, every account reports `hasCloudData = false`, so in produ
 | API abuse and cost | Anonymous calls end at the middleware with 401, with no storage access. Worst-case scale is capped by azure-foundation's `maximum_instance_count` |
 | Phishing look-alike sign-in page | Sign-in happens in the system browser on `*.ciamlogin.com`, with its address visible. Custom branding is out of scope |
 | Test fake shipped | Fake code only in `src/e2e`. A Gradle check on debug and release classes and Konsist rules |
-| Owner workstation compromise during identity apply | Same accepted risk as azure-foundation's bootstrap. Interactive MFA sign-in, no stored credential |
+| Owner workstation compromise or approval used for the wrong tenant or root | Interactive MFA sign-in, no stored credential; `azure-foundation` D4 checks and isolated tests for separate approvals, changed plan, wrong tenant or backend and reused authority |
 
 - **Data at rest**: no new user data in the cloud. On the device, the account keys live in `device_preferences` (app-private). The email address is personal data and is never logged or shown outside Profile.
 - **Data in transit**: TLS 1.2+ to `ciamlogin.com` and the Function app.
@@ -406,18 +406,18 @@ No new running cost. The only new Azure resource, the external tenant (`ciamdenz
 - [Until `sync`, `hasCloudData` is always false, so a user who signs in on two devices links both local users to one account] → Intended per the brief ("local data will upload when sync exists"). `sync` defines the merge of two local users' singleton records (D12).
 - [Committed debug keystore is misused] → Limited to dev, see Security. Prod never lists its hash.
 - [The interim release build is signed with the debug key and points at dev] → Unchanged from app-shell until `play-readiness`/`workout-logging` introduce real signing and its hash.
-- Trade-off: identity infrastructure is owner-applied, so PRs show no live plan for it. Accepted for rare changes. The owner pastes his local plan, like for bootstrap.
+- Trade-off: identity plans remain private on the owner workstation. PRs receive only redacted action summaries and outcomes, as for bootstrap.
 - Trade-off: no automated real-account sign-in in CI. A test user with a password would be a stored secret. Real sign-in is covered by the owner checkpoint and by the MSAL smoke for configuration.
 
 ## Migration Plan
 
 Rollout, all from the implementing branch:
 1. **Code first, no Azure dependency**: rules, detector, wiper, repository, UI with fakes, backend auth with test keys, identity and bootstrap Terraform with mock tests. `android-quick`, `backend-test`, `backend-contract` and `infra-static` stay green.
-2. **Owner: tenant**: applies the bootstrap root locally (D3), or uses the manual fallback plus import, and records the tenant id.
-3. **Owner: identity**: `az login` into the external tenant, applies `infra/identity` with `env/dev.tfvars` (containing the shared debug hash), sets up the user flow (D4), runs `check-user-flow.ps1` and pastes the plan and check result into the PR.
-4. **Values**: the agent commits the identity outputs into `infra/env/dev.tfvars` and `android/app/auth/dev.properties`. The `infra-plan` comment shows the new `AzureAd__*` settings. The MSAL smoke in `android-device` turns green against the real tenant.
-5. **Owner approval of the shared debug keystore** is required before step 4 is merged.
-6. **Merge**: `deploy-dev` applies the settings, deploys the backend and smoke-checks `/api/me` (401 anonymous). Then the owner checkpoint: real email-OTP sign-in on the S26 Ultra, sign-out keep and remove, airplane-mode behaviour.
+2. **Tenant**: after explicit owner approval, the owner or authorized local agent applies the saved bootstrap plan (D3). Manual fallback and import decisions remain with the owner. Verify the resulting tenant id.
+3. **Identity**: the owner signs in to the external tenant and reviews the separate `infra/identity` plan with `env/dev.tfvars` (including the shared debug hash). The owner or explicitly authorized local agent applies that saved plan. The owner sets up the user flow (D4) and runs `check-user-flow.ps1`. Publish only redacted summaries and the safe check result.
+4. **Values**: commit the verified public identity outputs into `infra/env/dev.tfvars` and `android/app/auth/dev.properties`. Verify the expected `AzureAd__*` setting names privately and publish only a redacted compute summary. The MSAL smoke in `android-device` turns green against the real tenant.
+5. **Before merge**: require owner approval of the shared debug keystore and the owner's real email-and-passcode check of the tenant sign-in flow on the S26 Ultra. The full app checkpoint needs the deployed API in step 6.
+6. **Merge**: after owner approval in the GitHub UI, `deploy-dev` applies the settings, deploys the backend and smoke-checks `/api/me` (401 anonymous). Then the owner checkpoint: real email-OTP sign-in on the S26 Ultra, sign-out keep and remove, airplane-mode behaviour.
 
 Rollback:
 - Revert the PR. The app goes back to the disabled Sign in placeholder. Stored account keys in DataStore are ignored by the old code, and MSAL's cache is removed with the app's data or left unused.
@@ -429,7 +429,7 @@ Rollback:
 - Tenant name `ciamdenzdeveu` (visible in the sign-in address bar) and display name "Denz (dev)" are assumed. The owner may choose others before the first bootstrap apply. Only tfvars and the resource name change.
 - Owner approval of the committed shared debug keystore (Security). It is needed before the values slice merges.
 - Owner approval of the `msgraph` Terraform provider, to move the user flow into code (D4). Specs and tasks stay the same apart from replacing the check script.
-- A federated CI identity in the external tenant (app registration with GitHub OIDC) once Graph application permissions there are verified. Until then identity changes are owner-applied.
+- A federated CI identity in the external tenant (app registration with GitHub OIDC) once Graph application permissions there are verified. Until then identity changes require owner-approved local plans.
 - The release signing certificate hash is added by the change that introduces release signing (`workout-logging` for the Play internal track, or `play-readiness`).
 - Scope name `Data.ReadWrite` and all dialog and status wordings are assumed. They can change without changing the approach.
 - For `sync`: implement `ICloudDataProbe`, and define how singleton records merge after `LinkReplaceLocal` or when two devices link two local users to one account.

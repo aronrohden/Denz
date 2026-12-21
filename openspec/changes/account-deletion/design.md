@@ -5,8 +5,8 @@
 This change builds on five unarchived changes and reuses their decisions without redefining them:
 - `app-shell`: `DenzScaffold`, `PinnedActionBar`, `DenzTopAppBar`, `DenzIcons`, the snackbar host, the Konsist rules, `quickCheck`, StrictMode, the Maestro smoke flow and the CI jobs.
 - `local-user-settings`: `DenzDatabase` and the sync-ready entity convention (D3), the storage split with `device_preferences` in DataStore (D5), `ensureLocalUser()` and `LocalUserInitializer` (D6), and the Profile and Settings screens (D10).
-- `azure-foundation`: `stdenzdevswc`, `func-denz-dev-swc` and its user-assigned identity `id-denz-dev-swc` (D5), `TableServiceClientFactory` (D8), the OpenAPI gate (D9), `mock_provider` tests (D10), the policy scans (D11), the owner-applied bootstrap root (D4) and the deploy smoke (D13).
-- `sign-in`: `AccountRepository` and `AccountState` (D7), `AuthClient`/MSAL with `Prompt.LOGIN` (D8), `LocalDataWiper` and the `pending_sign_out` recovery (D9), `NetworkMonitor` and the OkHttp/Retrofit setup (D10), the default-deny `AuthenticationMiddleware` with `DenzUser` (D11), the owner-applied `infra/identity` root and the owner's interactive session in the external tenant (D5), and the e2e fakes (D15).
+- `azure-foundation`: `stdenzdevswc`, `func-denz-dev-swc` and its user-assigned identity `id-denz-dev-swc` (D5), `TableServiceClientFactory` (D8), the OpenAPI gate (D9), `mock_provider` tests (D10), the policy scans (D11), the owner-controlled bootstrap root and local apply procedure (D4) and the deploy smoke (D13).
+- `sign-in`: `AccountRepository` and `AccountState` (D7), `AuthClient`/MSAL with `Prompt.LOGIN` (D8), `LocalDataWiper` and the `pending_sign_out` recovery (D9), `NetworkMonitor` and the OkHttp/Retrofit setup (D10), the default-deny `AuthenticationMiddleware` with `DenzUser` (D11), the owner-controlled `infra/identity` root and the owner's interactive session in the external tenant (D5), and the e2e fakes (D15).
 - `sync`: the single cloud table `userdata` with PartitionKey = `oid` holding data rows, `~c|…` change entries and the `~meta` counter (D6), the device-local Room tables `sync_state` (with `account_id`) and `sync_rejection` and the account-binding reset of `synced_revision` (D12), the WorkManager work `sync`, `sync-held` and `sync-periodic` with `SyncScheduler.cancelAll()` and `SyncTriggers` (D13), `onSignedIn()` and the sync-only OkHttp client with `AccountRepository.silentToken()` (D14), `SyncStatusRules`/`SyncStatusRepository` (D15), the generated client (`SyncApi`, `MeApi`) (D16), the Konsist rules (D17) and `FakeSyncApi` in `src/e2e` (D18). The few hooks this change adds to sync's code are listed in D11 as "adds to `sync`".
 
 See proposal.md (Why) for motivation and `specs/account-deletion` for the required behaviour. Constraints that shape this design:
@@ -101,7 +101,7 @@ Owner workstation (interactive az login, two tenants)
   - Graph: `AzureCliCredential` with `TenantId` = external tenant. The owner first runs `az login --tenant <external> --allow-no-subscriptions`. The owner, who created the tenant, holds Global Administrator there. User Administrator would be enough (recorded for a later least-privilege clean-up).
   - Tables: `AzureCliCredential` with the workforce tenant, through the existing `TableServiceClientFactory` code path for an explicit credential.
   - No credential is stored. Tokens live only in the Azure CLI cache.
-- Owner table role: the bootstrap root (owner-applied) assigns the owner's user object id `Storage Table Data Contributor` scoped to `stdenzdevswc`. The scope is built from the known resource id, because the account exists before this change is applied. It sits in the bootstrap root because the deploy identity's RBAC-admin condition only allows assignments to service principals (azure-foundation D4).
+- Owner table role: the bootstrap root assigns the owner's user object id `Storage Table Data Contributor` scoped to `stdenzdevswc`. Extend the reviewed grant inventory for this change only. The deploy identity has no RBAC administration rights (`azure-foundation` D4). Permission to execute the approved Terraform plan does not authorize an agent to run the deletion procedure.
 - Procedure (in `AGENTS.md`):
   - run `pending` weekly (assumed) and `complete` when it lists anything. Then run `prune`.
   - email requests: check that the request came from the address it names, reply to that address asking for confirmation, and after confirmation run `request --email`. Answer within 30 days.
@@ -132,7 +132,7 @@ Owner workstation (interactive az login, two tenants)
 5. When every table's partition query returns empty: set `DataDeletedAt` if not set and return 200 `{"status":"completed","identity":"pending"|"removed"}`. Otherwise return 202 `{"status":"inProgress"}`.
 6. `Cache-Control: no-store`. Storage failures give 503 with an empty body (retryable). Exceptions are never serialised.
 
-`UserDataTables` is one static list in the backend, created by this change with `userdata` as its only entry. Later changes that add a per-user table append it (D11). An xUnit test parses `infra/storage.tf` (or the Terraform table names exported for tests) and fails if any table other than `health` and `accountdeletion` is missing from the list. This is fail-safe, like `sign-in`'s local data detector.
+`UserDataTables` is one static list in the backend, created by this change with `userdata` as its only entry. Later changes that add a per-user table append it (D11). An xUnit test parses `infra/bootstrap/storage.tf` (or the Terraform table names exported for tests) and fails if any table other than `health` and `accountdeletion` is missing from the list. This is fail-safe, like `sign-in`'s local data detector.
 
 ### D6. Racing writes
 
@@ -285,11 +285,11 @@ No lock or lease is used. Table Storage has none across partitions, and these th
 
 ### D14. Infrastructure
 
-- `infra/storage.tf`: `accountdeletion` table.
+- `infra/bootstrap/storage.tf`: `accountdeletion` table alongside `health` and `userdata`.
 - `infra/function.tf`: app setting `Privacy__ContactEmail = var.privacy_contact_email`.
 - `infra/variables.tf`: `privacy_contact_email` (no default, validation).
 - `infra/env/dev.tfvars`: the value, once the owner provides it.
-- `infra/bootstrap`: the owner's `Storage Table Data Contributor` role assignment on `stdenzdevswc` (D3). Owner-applied, with the plan pasted into the PR.
+- `infra/bootstrap`: the owner's `Storage Table Data Contributor` role assignment on `stdenzdevswc` (D3). Use the local apply controls in `azure-foundation` D4 for the table and grant. Verify the approved principal, account and effective permissions before deployment. Share only the redacted action summary and outcome.
 - Tests (`mock_provider`):
   - the table name,
   - the setting present and its value from the variable,
@@ -422,10 +422,10 @@ No cost impact: no new resource with a running cost and no paid service. The Ext
 
 ## Migration Plan
 
-1. **Code with fakes**: backend eraser, endpoint, guard and pages (Azurite), owner tool (fake Graph), Android screen, worker and handlers (e2e fakes), Terraform with mock tests. All required checks green. No Azure dependency.
-2. **Owner provides the privacy contact email.** It is committed to `infra/env/dev.tfvars`. `infra-plan` stays red until then by design.
-3. **Owner applies the bootstrap change** (table data role) locally and pastes the plan into the PR.
-4. **Merge**: `deploy-dev` applies the table and setting, deploys the backend, and smoke-checks both pages and the 401 for anonymous deletion.
+1. **Code with fakes**: backend eraser, endpoint, guard and pages (Azurite), owner tool (fake Graph), Android screen, worker and handlers (e2e fakes), Terraform with mock tests. All offline checks green. No Azure dependency.
+2. **Owner provides the privacy contact email.** It is committed to `infra/env/dev.tfvars`. `infra-plan` stays red until then by design. Require independent security clearance and green required checks before the live bootstrap apply.
+3. **Bootstrap**: the owner privately reviews the saved table and grant plan. The owner or an explicitly authorized local agent applies it once. Block rollout until the grant inventory, table and clean re-plan are verified.
+4. **Merge**: after the owner approves in the GitHub UI, `deploy-dev` applies the setting, deploys the backend, and smoke-checks both pages and the 401 for anonymous deletion.
 5. **Owner checkpoint**:
    - sign up a test account on the S26 Ultra and let it sync.
    - delete it in the app with Keep, confirm the phone stays usable and signed out.

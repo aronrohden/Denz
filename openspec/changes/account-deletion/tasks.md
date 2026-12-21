@@ -2,7 +2,7 @@
 
 ## 1. A signed-in account can request deletion through the API, all its cloud data is erased idempotently, and the account is refused from then on
 
-- [ ] 1.1 Add the `accountdeletion` table to `infra/storage.tf` per design D4 and D14, with `mock_provider` assertions on its name in `infra/tests/dev.tftest.hcl`. Verify `terraform -chdir=infra fmt -check`, `terraform -chdir=infra validate` and `terraform -chdir=infra test` pass
+- [ ] 1.1 Add `accountdeletion` to `infra/bootstrap/storage.tf` per D4 and D14. Use bootstrap mock tests to assert name and parent and authority tests to exclude table management from CI. Verify recursive formatting, validation and tests for both roots
 - [ ] 1.2 Deliver the "The account's cloud data is deleted" and "Deletion requests are idempotent" requirements in the backend `AccountEraser` and the deletion record per design D4–D6:
   - insert-if-absent record that keeps the first request time,
   - partition-only erase of every table in `UserDataTables`, including tombstones, with paging, 100-entity batches and ignored 404s,
@@ -45,7 +45,7 @@
   - `request --email`: OData-escaped lookup, "no account" result, refusal on several matches, record with source `email`,
   - `prune`: records older than 30 days after identity removal.
   Uses `AzureCliCredential` for both tenants. This covers the "The sign-in identity is removed within 30 days", "Deletion can be requested by email" and "The deletion record is minimal and short-lived" requirements. Driven first by xUnit + Azurite tests with a fake Graph message handler
-- [ ] 3.2 Add the owner's `Storage Table Data Contributor` assignment on `stdenzdevswc` to `infra/bootstrap` per design D3 and D14, with `mock_provider` assertions on role, scope and principal. Verify `terraform -chdir=infra/bootstrap test` passes. Then (owner) apply it locally and paste the plan into the PR
+- [ ] 3.2 Add the owner's `Storage Table Data Contributor` assignment on `stdenzdevswc` to `infra/bootstrap` per D3 and D14. Extend the reviewed grant inventory and verify bootstrap mocks and owner fixtures accept exactly the intended role, scope and principal and reject extra grants. Run `terraform -chdir=infra/bootstrap test`
 - [ ] 3.3 Document the owner deletion procedure in `AGENTS.md` per design D3: two-tenant `az login`, the weekly `pending`/`complete`/`prune` routine, email request verification and reply, the 30-day promise and mailbox clean-up. Verify the documented commands run against Azurite with the fake Graph configuration
 - [ ] 3.4 Run `dotnet test backend` and `terraform -chdir=infra/bootstrap test`, and confirm both pass
 
@@ -100,7 +100,7 @@
 
 - [ ] 8.1 Add `FakeAccountApi` and 410 scenarios for `FakeSyncApi` and `FakeMeApi` in `src/e2e` per design D11, and Maestro flows on the `e2e` build per design D15: delete with keep (added to the smoke set), delete with remove, offline refusal, and a second device signed out after a fake 410. Verify the release-classes check still passes and StrictMode reports no main-thread disk or network access during the flows, covering the "Account deletion performance criteria" no-main-thread scenario
 - [ ] 8.2 Verify the remaining performance criteria per the design's Performance section: the Azurite 1,000-record timing test within 10 s, the guard overhead within 50 ms median, the page warm median under 1 s from the host smoke, and the status appearing within 100 ms in the ViewModel test with a controlled clock. Record the numbers in the PR
-- [ ] 8.3 After merge and the owner's `dev` approval, verify `deploy-dev` applies the table and setting, deploys the backend, and passes the extended smoke: both pages live with the configured email, anonymous deletion refused with 401, POST to a page refused. Record the result in the PR
+- [ ] 8.3 Verify offline that the bootstrap plan covers the table and owner grant, that the compute plan covers only the application setting for this change and that the deployment smoke rejects missing pages, incorrect email or unexpected access
 - [ ] 8.4 Add owner checkpoint instructions to the PR description per the design's Migration Plan step 5:
   - real sign-up, sync and deletion with Keep on the S26 Ultra,
   - `AccountTool pending` and `complete`,
@@ -109,7 +109,9 @@
   - deletion with Remove on the Tab S9.
   Verify the documented tool commands work against Azurite
 - [ ] 8.5 Deliver the security review per `docs/foundation/security.md`, run by a reviewer separate from the implementer: map each threat in design.md's Security section to its mitigation and the test that proves it, check untrusted-input validation, secrets and personal data in code/logs/fixtures, permissions, exported components and RBAC, and new dependencies and actions, and confirm `security-scan`, `dependency-review` and `codeql` are green with no new suppression. Record findings with severity, status and evidence in the PR body; an open HIGH or CRITICAL finding blocks the PR. Verified by the findings table in the PR and the green scan checks
-- [ ] 8.6 Run `.\gradlew.bat quickCheck`, `.\gradlew.bat connectedCheck`, `maestro test android\maestro`, `dotnet test backend` and `terraform -chdir=infra test`, and confirm all pass and all required CI checks are green on the PR
+- [ ] 8.6 Run `.\gradlew.bat quickCheck`, `.\gradlew.bat connectedCheck`, `maestro test android\maestro`, `dotnet test backend`, `terraform -chdir=infra test` and `terraform -chdir=infra/bootstrap test`, and confirm all pass and all required CI checks are green on the PR
+- [ ] 8.7 After independent security clearance and green checks, before merge, the owner or an explicitly authorized local agent applies the approved table and grant plan under `azure-foundation` D4. Verify the table, grant inventory and clean bootstrap re-plan; record only the redacted outcome
+- [ ] 8.8 After merge and the owner's `dev` approval in GitHub, verify `deploy-dev` applies the setting, deploys the backend and passes the extended smoke: both pages live with the configured email, anonymous deletion refused with 401, POST to a page refused. Record only redacted outcomes in the PR
 
 ## Workflow follow-up
 

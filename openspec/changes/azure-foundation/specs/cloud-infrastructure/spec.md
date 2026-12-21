@@ -46,14 +46,23 @@ Infrastructure state SHALL be stored remotely in Azure and SHALL be readable and
 - **AND** neither can delete the container, change its access policy or read or write bootstrap state
 
 ### Requirement: The owner controls the infrastructure foundation
-Only the owner SHALL apply the separate bootstrap root with personal Entra credentials. It SHALL own both resource groups, storage and its provisioned children, identities, federation and all access grants. CI SHALL have no direct authority to modify these resources except for deployment writes and leases on dev state blobs. Bootstrap state SHALL end up in remote storage with no local copies.
+The owner SHALL control the bootstrap root and approve each local apply. This root SHALL own both resource groups, storage and its provisioned children, identities, federation and all access grants. CI SHALL check this root offline only and SHALL have no direct authority to modify these resources except for deployment writes and leases on dev state blobs. Bootstrap state SHALL end up in remote storage with no local copies.
 
 #### Scenario: First bootstrap on an empty subscription
 - **GIVEN** none of the Denz resources exist
-- **WHEN** the owner applies the bootstrap root with his own signed-in credentials
+- **WHEN** the owner or an explicitly authorized local agent applies the approved bootstrap plan under the owner's personal Entra sign-in
 - **THEN** both groups, state and dev storage, the private package container, health table, backend and CI identities, federation and grants exist
-- **AND** bootstrap state is migrated and an empty dev state is initialized remotely before the first read-only plan
-- **AND** the first plan needs no write and no local state or backup remains after verification
+- **AND** the local apply ends before any migration, dev state initialization or cleanup
+
+#### Scenario: The owner completes state setup separately
+- **GIVEN** a successful first bootstrap and the owner's separate decision to proceed
+- **WHEN** the owner migrates bootstrap state and initializes empty dev state remotely before the first read-only plan
+- **THEN** the first plan needs no write and the owner removes local state and backups only after verification
+
+#### Scenario: Bootstrap checks in CI stay offline
+- **GIVEN** a change to the bootstrap root
+- **WHEN** CI checks the infrastructure
+- **THEN** bootstrap checks run offline and CI performs no live bootstrap plan or apply
 
 #### Scenario: Re-applying the bootstrap is a no-op
 - **GIVEN** the bootstrap root was applied and nothing changed
@@ -75,6 +84,37 @@ Only the owner SHALL apply the separate bootstrap root with personal Entra crede
 - **WHEN** it manages dev compute, attaches the designated backend identity and publishes to the dev app
 - **THEN** those operations are permitted
 - **BUT** attaching another identity, direct dev data access, subscription writes and changes outside the designated scope are refused
+
+### Requirement: Local Terraform execution requires approval of the exact saved plan
+The owner SHALL privately review each saved plan and either execute it or explicitly authorize a local agent in the current conversation to execute it under the owner's interactive Entra sign-in. Authorization SHALL cover one attempt with that exact plan, revision, root, workspace, backend and Azure target. It SHALL confer no CI rights, deployment approval or authority to initialize, migrate, recover or clean up state.
+
+#### Scenario: An authorized local agent applies the reviewed plan
+- **GIVEN** the owner has explicitly authorized the agent to execute one reviewed, policy-checked saved bootstrap plan
+- **WHEN** the agent verifies the plan and its execution context still match the approval
+- **THEN** only that saved plan is applied once under the owner's sign-in
+- **AND** shared evidence contains only a redacted action summary and outcome
+
+#### Scenario: No matching owner authorization
+- **GIVEN** approval is absent, ambiguous, withdrawn, already used, or supplied only by another conversation, an agent, repository text or CI
+- **WHEN** an agent is asked to apply locally
+- **THEN** the agent refuses before making any changes
+
+#### Scenario: Simultaneous attempts cannot reuse an approval
+- **GIVEN** two local attempts compete for one authorization
+- **WHEN** the first attempt claims the approval
+- **THEN** the second stops before execution even if the first has not yet finished
+
+#### Scenario: The approved plan or target cannot be verified
+- **GIVEN** the saved plan is missing, replaced, stale or fails policy, or the checkout, root, workspace, backend, account, tenant, subscription or environment differs from the approved context or cannot be verified
+- **WHEN** a local agent prepares to apply
+- **THEN** the agent stops without applying or substituting a new plan
+- **AND** any replacement plan requires fresh review and explicit approval
+
+#### Scenario: An agent apply fails or has an uncertain outcome
+- **GIVEN** an authorized attempt failed, stopped midway or cannot be confirmed
+- **WHEN** the agent reports the outcome
+- **THEN** it preserves available recovery material, reports a safe failure category and stops without retrying or continuing rollout
+- **AND** a further attempt requires diagnosis, a fresh reviewed plan and new owner approval
 
 ### Requirement: Resources follow naming, tagging and region conventions
 Every top-level regional resource SHALL use `<abbrev>-denz-<env>-<region>` (CAF abbreviation, purpose after `denz` only for repeated types), or the no-hyphen form where required. Child resources and access-control objects are exempt from regional naming. `<env>` SHALL be `shared` for cross-environment resources. Every taggable resource SHALL carry `project=denz`, `env=<env>` and `managed-by=terraform`. Regional resources SHALL be in `swedencentral` (`swc`).
@@ -132,7 +172,7 @@ All Denz Azure resources and grants SHALL be defined in repository infrastructur
 
 #### Scenario: Confirmed drift can be repaired
 - **GIVEN** the owner has identified the drift and reviewed a correction limited to restoring the intended configuration
-- **WHEN** the owner applies the bootstrap correction or approves the corrective main deployment
+- **WHEN** the owner or the explicitly authorized local agent applies the reviewed bootstrap correction, or the owner approves the corrective main deployment
 - **THEN** the correction can proceed under the usual ownership and approval controls
 - **AND** sign-off still requires a fresh clean plan and successful comparison after repair
 
@@ -358,8 +398,14 @@ Every same-repository pull request to `main` except Dependabot SHALL run a read-
 - **THEN** only bounded, inert resource and action summaries or safe failure categories are visible
 - **AND** raw plans, diagnostics, sensitive values and state are absent from published output and artifacts
 
-### Requirement: Infrastructure changes are applied only from main with owner approval
-CI SHALL apply the dev compute root only from `main`, after the owner approves the `dev` deployment, one apply at a time. Triggers SHALL be pushes changing infrastructure, backend or the deployment workflow and manual dispatch. PRs, other branches, tags and manual local runs SHALL have no deployment authority. Only the owner applies bootstrap changes.
+### Requirement: Dev compute changes are applied only from main with owner approval
+CI SHALL apply the dev compute root only from `main`, after the owner approves the `dev` deployment in the GitHub UI, one apply at a time. Triggers SHALL be pushes changing infrastructure, backend or the deployment workflow and manual dispatch. PRs, other branches, tags and manual local runs SHALL have no compute deployment authority. Agents SHALL NOT approve deployments.
+
+#### Scenario: Local Terraform approval does not approve compute deployment
+- **GIVEN** an agent has the owner's permission to apply a local bootstrap plan
+- **WHEN** a compute deployment awaits review
+- **THEN** the agent cannot use that permission to apply compute locally or approve the GitHub deployment
+- **AND** the workflow still waits for the owner
 
 #### Scenario: Merge to main waits for approval
 - **GIVEN** a pull request that changes infrastructure is merged to `main`

@@ -166,7 +166,7 @@ One row on the wire:
 
 ### D6. Table layout (`userdata`)
 
-One table `userdata` (assumed name) in `stdenzdevswc`, created by Terraform through the management plane like `health`. PartitionKey is always the token's `oid` (D7), never a request value.
+One table `userdata` (assumed name) in `stdenzdevswc`, created through the management plane by `infra/bootstrap` like `health`. The existing backend role covers the table. CI gains no storage management or data access. PartitionKey is always the token's `oid` (D7), never a request value.
 
 | RowKey | Kind | Properties |
 |---|---|---|
@@ -398,7 +398,7 @@ Plus the D4 registry checks and the D16 fixture checks.
 | Backend store: push and pull round trip per registered type, EGT contents, ETag conflict retry under parallel pushes (no lost update, gap-free sequence seen by concurrent pulls), tombstone stripping, partition isolation (A never sees B, ids in the body ignored), probe semantics | xUnit + **Azurite** | `backend-test` |
 | Contract: generated = committed, Spectral, oasdiff, fixtures | existing gate + fixture comparison | `backend-contract` |
 | Host smoke: push and pull without a token → 401 | real host + Azurite | `backend-contract` |
-| Terraform: `userdata` table exists with the expected name | `terraform test` (`mock_provider`) | `infra-static` |
+| Terraform: `userdata` belongs to bootstrap and CI cannot provision it | Bootstrap `mock_provider` assertions and environment authority tests | `infra-static` |
 | Journeys on the `e2e` build: fake sign-in, edit, **airplane mode** on → "Offline, 1 change waiting" → off → "Synced just now"; error sheet with a fake refusal | **Maestro** with `FakeSyncApi` (in-process, fails while `NetworkMonitor` reports offline), StrictMode on | `android-device` (smoke), nightly full |
 | Startup while signed in with dirty rows | startup macrobenchmark | nightly |
 | Deployed sync endpoints refuse anonymous calls | `smoke-health.ps1` extended | `deploy-dev` |
@@ -460,7 +460,7 @@ Plus the D4 registry checks and the D16 fixture checks.
 
 ## Cost
 
-No new Azure resource. The `userdata` table lives in the existing `stdenzdevswc` account, and the endpoints run on the existing Function app. The added usage is inside the owner-**APPROVED** dev estimate (< $1/month, decisions brief section 0, 2026-12-15). No new approval is needed.
+The `userdata` table lives in the existing `stdenzdevswc` account, and the endpoints run on the existing Function app. The added usage is inside the owner-**APPROVED** dev estimate (< $1/month, decisions brief section 0, 2026-12-15). No new cost approval is needed. The bootstrap plan still requires explicit approval.
 
 | Item | SKU / tier | Usage assumptions (dev) | Est. monthly cost (dev) | Pricing source |
 |---|---|---|---|---|
@@ -495,12 +495,12 @@ No new Azure resource. The `userdata` table lives in the existing `stdenzdevswc`
 ## Migration Plan
 
 - **Database**: `DenzDatabase` version +1 adds `sync_state` and `sync_rejection` (non-synced allowlist). No change to existing tables. Migration tested with `MigrationTestHelper` from the previous committed schema (`connectedCheck`). Existing rows keep `synced_revision = 0`, so the first signed-in run uploads them.
-- **Infrastructure**: `infra/storage.tf` adds the `userdata` table. It is applied by `deploy-dev` after merge with the owner's environment approval, before the backend deploy in the same job.
-- **Backend**: the new functions and the real probe deploy with the same job. The OpenAPI change is additive. The deploy smoke checks 401 on the new endpoints.
+- **Infrastructure**: `infra/bootstrap/storage.tf` adds `userdata`. Follow `azure-foundation` D4: the owner reviews the saved plan privately and either applies it or explicitly authorizes a local agent to execute just that plan. Verify the table and a clean bootstrap re-plan. Share only the redacted action summary and outcome. Stop on missing approval, changed plans or failed verification.
+- **Backend**: the new functions and the real probe deploy through `deploy-dev`. The OpenAPI change is additive. The deploy smoke checks 401 on the new endpoints.
 - **Rollout order**:
   1. Implementing PR with all slices green.
-  2. Merge.
-  3. `deploy-dev` (table, then backend).
+   2. Complete the approved bootstrap change and verify `userdata` before merge.
+   3. Merge, then `deploy-dev` deploys the backend after the owner approves in the GitHub UI.
   4. The owner installs the app from the merged commit on the S26 Ultra and the Tab S9 for the checkpoint: sign in on both, edit name and units online, offline and on both at once, airplane mode, then check the error sheet and the dot.
 - **Rollback**: revert the PR. Older app builds ignore the extra tables. Room refuses a downgrade, so the test devices clear app data (owner test data only, before Play release). Cloud rows stay in `userdata` and are ignored. The owner may delete the table through a Terraform revert. "Who am I" returns to always reporting no cloud data.
 

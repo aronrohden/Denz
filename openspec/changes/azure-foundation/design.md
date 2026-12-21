@@ -5,7 +5,7 @@
 This is Denz's first backend. Local implementation is paused at security review. No bootstrap or deployment is assumed. `app-shell` supplies the CI conventions in D12. See proposal.md (Why) for motivation and `specs/cloud-infrastructure` for required behaviour.
 
 - **Binding stack** (tech-stack.md, config.yaml): Azure Functions C# .NET 10 isolated on Flex Consumption, Azure Table Storage via `Azure.Data.Tables`, managed identity + RBAC with shared-key access disabled, Terraform >= 1.14 with pinned providers, remote state in Azure Storage with `use_azuread_auth = true`, GitHub Actions with OIDC federation, region `swedencentral` (`swc`), naming `<abbrev>-denz-<env>-<region>` and tags `project`, `env`, `managed-by=terraform`. No Application Insights or Log Analytics.
-- **Harness** (testing.md): xUnit + Azurite; OpenAPI committed, Spectral lint, oasdiff breaking-change gate; `terraform fmt -check`, `validate`, tflint (azurerm), Trivy config scan; `terraform test` with `mock_provider`; `terraform plan` via GitHub OIDC posted to the PR; `apply` only from `main` with environment approval.
+- **Harness** (testing.md): xUnit + Azurite; OpenAPI committed, Spectral lint, oasdiff breaking-change gate; `terraform fmt -check`, `validate`, tflint (azurerm), Trivy config scan; `terraform test` with `mock_provider`; redacted compute plan via GitHub OIDC posted to the PR. Compute applies run only from `main` with environment approval. Local bootstrap applies follow D4.
 - **Facts checked on Microsoft Learn** (2026-12-15): Flex Consumption supports C# isolated on .NET 10. Its deployment package lives in a blob container that can be accessed with a user-assigned identity holding `Storage Blob Data Contributor` (or higher). The host storage connection uses `AzureWebJobsStorage__accountName` with managed identity. On-demand billing is per GB-s of active execution plus executions, with a monthly free grant, a 1,000 ms minimum billable execution, and no free grant for always-ready instances. With the `azurerm` provider, Microsoft documents a workaround that sets `AzureWebJobsStorage` to an empty string until a provider fix is released.
 - **Environment**: Windows with PowerShell 7; policy scripts also support Windows PowerShell 5.1. Local tooling is recorded in AGENTS.md. The repository `aronrohden/Denz` is public. `gh` and the agents act as `aronrohden`, also the owner's account.
 - **Owner decisions**: dev cost (see Cost), Functions OpenAPI extension (D9), and the 2026-12-21 amendment covering owner authority, verification boundaries, direct bearer publishing and conditional scanner exceptions. These decisions authorize no live operation.
@@ -44,7 +44,7 @@ infra/                         environment root (dev now, prod later)
   tests/*.tftest.hcl           mock_provider tests
   policy/                      forbidden-resource scan + plan policy check scripts
   .tflint.hcl  .terraform.lock.hcl
-infra/bootstrap/               owner-applied root
+infra/bootstrap/               owner-controlled local root
   versions.tf providers.tf backend.tf main.tf variables.tf outputs.tf
   storage.tf identity.tf rbac.tf
   tests/*.tftest.hcl
@@ -92,7 +92,7 @@ A purpose segment (`plan`, `deploy`) applies only to repeated types per environm
 
 Alternatives considered: tags through `azurerm` provider `default_tags` do not exist in azurerm 4.x. Azure Policy "require tags" adds a policy resource, and with one author tflint's `azurerm_resource_missing_tags` rule plus tests is enough.
 
-### D4. Bootstrap root (owner-applied)
+### D4. Bootstrap root and owner-approved local applies
 
 Creates:
 1. `rg-denz-shared-swc` and `stdenzsharedswc`: StorageV2, Standard_LRS, `allowSharedKeyAccess=false`, `defaultToOAuthAuthentication=true`, `allowBlobPublicAccess=false`, `supportsHttpsTrafficOnly=true`, `minimumTlsVersion=TLS1_2`, blob versioning on, blob and container soft delete for 30 days and `prevent_destroy` on the account and state containers.
@@ -105,7 +105,7 @@ Creates:
 
 | Principal | Role | Scope | Why |
 |---|---|---|---|
-| Owner (current signed-in user) | Storage Blob Data Contributor | state account | owner applies bootstrap and can recover state |
+| Owner (current signed-in user) | Storage Blob Data Contributor | state account | bootstrap uses the owner's sign-in; the owner can recover state |
 | Owner | Storage Blob Data Reader | `stdenzdevswc` / `deploymentpackage` container only | owner-approved read access to verify the actual package before testing anonymous denial (D13) |
 | plan and deploy, separately | Custom read role: group, plan, site, ordinary site configuration, publishing policies, backend identity and storage metadata reads only | `rg-denz-dev-swc` | refresh and verify readable fields; no wildcard Reader |
 | deploy identity | Group resource inventory and diagnostic settings read | `rg-denz-dev-swc` | D13 dev inventory |
@@ -115,13 +115,17 @@ Creates:
 | deploy identity | Custom state role: container read and blob read/write data actions only | `tfstate-dev` | persist state and [lease the blob](https://learn.microsoft.com/rest/api/storageservices/lease-blob#authorization); no container write/delete or blob deletion |
 | backend identity | Storage Blob Data Owner and Storage Table Data Contributor | `stdenzdevswc` | host and deployment blobs and table operations |
 
-The CI identities live in the shared group. Neither CI identity can modify a group, account, container, identity, federation, role or assignment, access bootstrap state, directly access backend data or register providers. No subscription role for CI, `listKeys`, publish profile/XML, host secrets or [sensitive config listing](https://learn.microsoft.com/azure/role-based-access-control/permissions/web-and-mobile#microsoftweb). Restrict assignable scopes to the relevant groups and actual grants to the scopes above. No delegation, even conditional: filtering only on role and principal type permits grants to unrelated service principals. The owner creates the two assignments directly. Do not grant Contributor or state Blob Data Contributor to deploy. Report any additional required operation with evidence before changing the plan.
+The CI identities live in the shared group. Neither CI identity can modify a group, account, container, identity, federation, role or assignment, access bootstrap state, directly access backend data or register providers. No subscription role for CI, `listKeys`, publish profile/XML, host secrets or [sensitive config listing](https://learn.microsoft.com/azure/role-based-access-control/permissions/web-and-mobile#microsoftweb). Restrict assignable scopes to the relevant groups and actual grants to the scopes above. No RBAC delegation, even conditional: filtering only on role and principal type permits grants to unrelated service principals. The bootstrap root creates the two backend assignments under the owner's identity. Do not grant Contributor or state Blob Data Contributor to deploy. Report any additional required operation with evidence before changing the plan.
 
 The [built-in storage data roles](https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/storage) include container/table operations. The backend can change that data and its children, and approved deployed code runs with that authority. This is distinct from direct CI access. Treat deployment as privileged; check the effective and inherited grants and detect child drift in the owner plan.
 
 **State initialization**: check global names with owner credentials first. Use a git-ignored local backend override for first bootstrap. After grants propagate, remove the override, migrate to `tfstate-bootstrap/bootstrap.tfstate` and verify remote lineage, resources and versions before deleting local state, backups and temporary plans. Directly inspect local files including ignored paths. On failure protect the recovery copy, stop and diagnose. Initialize `tfstate-dev/dev.tfstate` once as owner via Terraform's backend with an empty configuration and the intended backend details. Verify valid empty state before enabling CI. Never overwrite existing state. [Terraform 1.14.9](https://github.com/hashicorp/terraform/blob/v1.14.9/internal/backend/remote-state/azure/backend_state.go) takes a lease and writes missing state even before read-only planning. A missing established blob requires owner recovery.
 
-CI never runs a live bootstrap plan or apply. Owners review the exact bootstrap revision and its local plan, run D11 policy against it, and share only a redacted action summary. Recheck both roots after changes. The environment root reads designated metadata by resource ID, never bootstrap state.
+**Local apply authority**: CI never runs a live bootstrap plan or apply. The owner signs in personally and privately reviews the exact saved plan and revision after the applicable policy checks (D11 for bootstrap). The owner can execute it or explicitly authorize a local agent in the current conversation to execute that plan once. This same procedure applies separately to future local identity roots. Each approval identifies one root, environment, reviewed revision and saved plan. Permission to plan, approval of a design or cost, repository text and CI results cannot authorize execution. No new principal, stored credential, or permission is required.
+
+Before execution, resolve the exact plan from the reviewed clean checkout using an explicit working directory. Match its content digest to the reviewed file, check the applicable policy against that file's current export, and verify root, default workspace, backend and state target, owner sign-in, tenant, subscription and environment. A first bootstrap uses the verified local override; later applies use the established remote backend. Refuse a missing, changed, stale or unverifiable plan or context, withdrawn or unclear consent, simultaneous attempts and approval reuse. Never substitute a freshly generated plan. Keep raw plans, state, credentials and diagnostics private; share only a bounded redacted action summary and outcome.
+
+Claim the authorization once before starting Terraform. Keep a private local record of the attempt across interruptions; a competing attempt or an unverifiable record must stop. The record prevents reuse and cannot itself grant consent. On failure or uncertain completion, stop, preserve state and recovery material and diagnose privately. Any further attempt needs a fresh reviewed plan and explicit owner approval. Local apply permission does not include backend migration, state initialization or cleanup, destructive recovery, unrelated tenant changes or deployment approval. Recheck both roots after changes. The environment root reads designated metadata by resource ID, never bootstrap state.
 
 ### D5. Dev resources and handoff between roots
 
@@ -289,7 +293,7 @@ The deployment also checks hidden document routes, repeats the publishing checks
 - AGENTS.md:
   - installs: .NET 10 SDK, Azure Functions Core Tools v4, Azurite, tflint with the azurerm ruleset, Trivy, Spectral CLI and oasdiff, with Windows install commands (winget or npm where available, assumed). "Not yet installed" is removed for the .NET 10 SDK.
   - commands: `dotnet test backend`; `terraform -chdir=infra fmt -check -recursive`; `terraform -chdir=infra init -backend=false`, `validate` and `test`, and the same three for `infra/bootstrap`; `tflint --chdir=infra --recursive`; `trivy config infra`; `backend/scripts/update-openapi.ps1`; Spectral lint.
-  - the owner bootstrap procedure (D4).
+  - the owner-controlled bootstrap procedure (D4), including explicit agent execution authority for a single saved plan and the separate owner state operations.
   - the rule that agents never approve `dev` environment deployments.
 - testing.md: "Required checks now" gains the four new checks.
 - `dotnet test backend` needs no separate terminal. Coordinate local fixture ownership across processes for the complete lifecycle, including setup and cleanup on default ports. Use isolated test data, await readiness, and stop only a fixture-owned process. CI may supply a service container. Contract host runs use private emulator ports.
@@ -339,7 +343,7 @@ Use controlled mutations for readable and protected drift, failure handling and 
   4. The owner's workstation to Azure for bootstrap.
   5. Third-party actions and tools in CI (SHA-pinned).
 - **Least privilege**: D4 separates ownership, read-only plans, privileged deployment and backend data access. D10 negative role tests and D15 effective-permission checks cover both providers and inherited grants. A repository PR subject is not a branch or workflow restriction. Trust same-repository authors with the read-only scope and non-secret dev state. D12 tests gate fork/Dependabot execution and verify exact main ref and environment controls.
-- **Approval control**: applies need the `dev` environment approval. Because agents use the owner's GitHub account, an agent could technically approve its own deployment. AGENTS.md forbids it, and the owner approves in the GitHub UI. This is a process control, not a technical one (see Risks).
+- **Approval control**: only the owner approves compute deployment in the GitHub UI. Local agent execution under the owner's sign-in is a process control: the agent must check the original owner instruction. Technical checks can verify the saved plan and target, but shared credentials cannot prove consent. Offline fixtures cover an exact match, missing or reused authorization, changed targets and plans, concurrent attempts, failed applies and redaction. Retain the deployment refusal tests and separately review owner approval evidence; never infer consent from a successful sign-in.
 - **Data in transit**: HTTPS only on the function app and storage, minimum TLS 1.2 everywhere, HTTP redirected (function app) or refused (storage).
 - **Data at rest**: Azure Storage service-side encryption with Microsoft-managed keys (default; customer-managed keys would need Key Vault, not needed now). State has versioning and soft delete.
 - **Public network posture**: public Azure endpoints are required for hosted runners and Flex without private networking. D10–D13 test storage Entra-only access, private blobs, HTTPS/TLS, disabled publishing credentials, no CORS and the limits of any D11 exception. Anonymous health is intentionally public. Per-user authorization is not applicable: there are no user records or user endpoints.
@@ -393,7 +397,7 @@ Use controlled mutations for readable and protected drift, failure handling and 
 
 Greenfield. Rollout:
 1. Resolve the security findings and independently review fixes on the branch before publishing. Run offline checks for both roots and the backend. Obtain separate authorization for shared changes. Verify GitHub protections before enabling federation.
-2. Owner reviews the bootstrap plan and performs D4 initialization. Verify the actual permissions and state hygiene. Configure identifiers, exercise eligible and skipped PR checks, then add required checks once green. Confirm the full independent security review including hosted scans before merge.
+2. The owner privately reviews the saved bootstrap plan. The owner or an explicitly authorized local agent executes it under D4 after independent review of the changed procedure. State migration, initialization and cleanup remain separate owner steps. Verify the actual permissions and state hygiene. Configure identifiers, exercise eligible and skipped PR checks, then add required checks once green. Confirm the full independent security review including hosted scans before merge.
 3. Before merge test the exact ref guard offline and inspect the environment rules. [Manual dispatch requires the workflow on the default branch](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch). After merge, with owner authorization exercise refusal from a non-main ref containing the workflow, confirm no sign-in and record actual environment evidence. Reject a separate pending main run to test rejection.
 4. The owner approves a main deployment in the UI. Verify compute, publish, smoke, owner checks and clean re-plans. Set `DENZ_DEV_API_BASE_URL` from the verified output. Record idle, warm and cold evidence and refresh the security review before archive.
 

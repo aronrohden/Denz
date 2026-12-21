@@ -6,7 +6,7 @@ Sign-in, sync and account deletion need a running backend, storage and a repeata
 
 ## What Changes
 
-- **Owner-controlled infrastructure**: the owner establishes remote state and manages storage, identities, access grants and resource groups through infrastructure code. State access uses Microsoft Entra identities exclusively. CI can maintain dev compute and its own dev state within those boundaries.
+- **Owner-controlled infrastructure**: the owner establishes remote state and manages storage, identities, access grants and resource groups through infrastructure code. After reviewing a saved plan, the owner can apply it personally or explicitly authorize a local agent to execute that plan once. State access uses Microsoft Entra identities exclusively. CI can maintain dev compute and its own dev state within those boundaries.
 - A **dev environment** in Sweden Central containing:
   - one storage account that holds the future user data (tables) and the backend's deployment package. It rejects shared-key and anonymous access and accepts only encrypted traffic (TLS 1.2 or newer).
   - a serverless backend that scales to zero when idle and runs as its own managed identity. That identity can reach only the data it needs.
@@ -50,7 +50,7 @@ Sign-in, sync and account deletion need a running backend, storage and a repeata
 - **Azure**: new resources in subscription `6a803e98-cebf-4e80-abac-1dc32db85b80` (tenant rohdenfamily): a shared state resource group and state storage, the CI identities with federated credentials, and the dev resource group with storage, the serverless backend plan and app, and the backend's managed identity. All of it is in Sweden Central and managed by Terraform.
 - **Dependencies on other changes**: depends on `app-shell` for CI conventions and the required-checks process only. `sign-in`, `sync` and `account-deletion` build on this change.
 - **New dependencies**: the binding stack's backend and test tools and the owner-approved Functions OpenAPI extension.
-- **Owner actions**: the owner initializes both states, applies bootstrap changes, configures GitHub protections, approves dev deployments in the GitHub UI and runs automated checks for protected settings, shared resources and deployment package privacy. Read access for the package check is limited to its container. No hands-on Android checkpoint is needed.
+- **Owner actions**: the owner controls state initialization, migration and cleanup, approves each bootstrap plan, configures GitHub protections, approves dev deployments in the GitHub UI and runs automated checks for protected settings, shared resources and deployment package privacy. Delegating a local apply grants no standing permission. Read access for the package check is limited to its container. No hands-on Android checkpoint is needed.
 - **Offline behaviour**: no impact. The Android app does not use the backend yet and keeps working fully offline and signed out.
 - **Sync**: no direct impact. This change only provides the place where `sync` will store data. No data is synced.
 - **Performance**: no impact on the app. The backend scales to zero, so the first call after idle can take several seconds. The design states the cold-start budget and how it is measured.

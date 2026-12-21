@@ -14,7 +14,7 @@
 
 ## 2. The committed OpenAPI description matches the backend and unmarked breaking changes fail
 
-- [ ] 2.1 Carry the existing owner approval for the OpenAPI extension into the PR evidence. Verify the pinned version against D8 and include the real-host compatibility results
+- [x] 2.1 Carry the existing owner approval for the OpenAPI extension into the PR evidence. Verify the pinned version against D8 and include the real-host compatibility results
 - [x] 2.2 Install Azure Functions Core Tools v4, Spectral CLI and oasdiff and record their Windows install steps in `AGENTS.md`. Verify each tool's version command works as documented
 - [x] 2.3 Generate the committed health description from the running host. Verify two identical regenerations, both response schemas and anonymous access
 - [x] 2.4 Gate merges with `backend-contract`. Exercise clean and missing baselines, drift, lint, comparison errors and breaking changes with label addition and removal in controlled workflow tests
@@ -42,6 +42,7 @@
 - [x] 4.5 Verify D13 package privacy with an owner-only container reader grant. Test exact scope, no write or CI access, authenticated existence, stable target across anonymous denial, and rejection of a missing, changed, ambiguous or readable blob
 - [x] 4.6 Document the `dev` environment, repository identifiers, restricted deployment identity, main-only branch rule, bypass controls and owner-only UI approval. Test the configuration verifier against missing or broadened protections and forbidden secret configuration
 - [x] 4.7 Verify the owner workflow offline with `terraform -chdir=infra/bootstrap test` and all owner-check fixtures. Reserve shared actions for 6.9–6.10 after independent security clearance
+- [x] 4.8 Implement the D4 local apply checks and document them in `AGENTS.md`, `infra/owner/README.md` and `docs/foundation/testing.md`. Isolated fixtures must prove one matching saved plan runs once; reject missing, withdrawn, ambiguous, cross-conversation, concurrent or reused authority and changed or unverifiable plans or targets. Verify failures and uncertain outcomes preserve recovery material, block retries without a fresh plan and approval, and expose only redacted results. Assert no automatic state operations, live CI bootstrap plan or apply, local compute deployment or agent deployment approval. Map the new scenarios to assertions in `infra/verification.md`. Require independent security clearance before delegation. Run `pwsh -NoProfile -File infra/owner/test-owner.ps1` and `terraform -chdir=infra/bootstrap test`
 
 ## 5. Eligible pull requests show a safe read-only plan and the owner can detect protected drift
 
@@ -62,8 +63,8 @@
 - [x] 6.5 Publish the locked SHA package through D12 direct bearer upload. Test wrong targets, unsafe FTP/SCM posture before and after, redirects, ambiguous deployment status, timeouts, stale SHA and failure redaction. Assert no wrapper, key lookup or Basic fallback
 - [x] 6.6 Extend supply-chain gates with built C# CodeQL, NuGet and both Terraform Dependabot scopes, reviewed locks and scanner checks. Verify Kotlin support or document the limitation and require Detekt, Lint, Trivy and dependency review
 - [x] 6.7 Security review before publication: a separate reviewer must recheck the open High findings on delegation and deployment, map D4–D15 threats to mitigations and tests, and review inputs, logs, privileges, dependencies and exceptions. Record severity, status and evidence. No PR or shared changes with an open High or Critical
-- [ ] 6.8 After clearance and authorization, open the PR through `create-pr`. Verify hosted backend, contract, infrastructure static and security checks and the controlled negative cases. Record the approved cost, dependency and scanner decisions, security findings and outstanding verification
-- [ ] 6.9 (owner) Configure and verify GitHub environment protections before enabling federation. Review the exact bootstrap plan, apply only with separate approval, migrate and initialize state per D4. Verify remote state, empty initial dev state, cleanup, live roles and subjects, posture and a no-op owner re-plan
+- [x] 6.8 After clearance and authorization, open the PR through `create-pr`. Verify hosted backend, contract, infrastructure static and security checks and the controlled negative cases. Record the approved cost, dependency and scanner decisions, security findings and outstanding verification
+- [ ] 6.9 Verify GitHub environment protections before enabling federation. After 4.8 and owner review, the owner or an explicitly authorized local agent applies the exact saved bootstrap plan once under D4. The owner controls migration, initialization and cleanup separately. Verify remote state, empty initial dev state, cleanup, live roles and subjects, posture and a no-op owner re-plan
 - [ ] 6.10 (owner) Configure the verified non-secret identifiers and exercise the first read-only live plan. Record safe comment updates, failure and skip evidence, state isolation, effective denials and absence of sensitive fields. Verify lock contention and version recovery only on separately authorized disposable state
 - [ ] 6.11 (owner) Once green, add `infra-static`, `infra-plan`, `backend-test` and `backend-contract` to existing required checks with authorization. Verify protection with `gh`, update testing.md and check the D14 commands and owner rules in `AGENTS.md`
 - [ ] 6.12 Security review before merge: independently reconcile hosted evidence with 6.7, verify environment controls and green `security-scan`, `dependency-review` and `codeql`. Record all findings and remaining live checks in the PR through `create-pr`; open High or Critical findings block merge
@@ -80,5 +81,5 @@
 
 ## Workflow follow-up
 
-- Reconcile dependent plans before their implementation: `sign-in` inherits AzAPI in both roots; `sync` and `account-deletion` need their tables in owner bootstrap with bootstrap tests and owner rollout. `sync` reuses the storage client factory.
+- Dependent plans follow D4: `sign-in` inherits AzAPI in both roots; `sync` and `account-deletion` provision tables through approved local bootstrap before compute deployment. `sync` reuses the storage client factory.
 - Archive only after the approved deployment and verification are complete.
