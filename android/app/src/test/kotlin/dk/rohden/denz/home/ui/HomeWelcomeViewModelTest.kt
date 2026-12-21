@@ -212,14 +212,26 @@ class HomeWelcomeViewModelTest {
 
     @Test
     fun unitSelectionsAreShownAtOnceAndWrittenThroughTheUnitStore() {
-        val stores = FakeHomeStores()
+        val stores = FakeHomeStores().apply { gate = CompletableDeferred() }
         val viewModel = newHomeViewModel(stores, scope)
 
         viewModel.selectWeightUnit(WeightUnit.LB)
+
+        assertThat(viewModel.uiState.value.welcome.weightUnit).isEqualTo(WeightUnit.LB)
+        assertThat(viewModel.uiState.value.welcome.distanceUnit).isEqualTo(DistanceUnit.KM)
+        assertThat(stores.storedWeightUnit).isEqualTo(WeightUnit.KG)
+        assertThat(stores.storedDistanceUnit).isEqualTo(DistanceUnit.KM)
+        stores.gate!!.complete(Unit)
+        assertThat(stores.storedWeightUnit).isEqualTo(WeightUnit.LB)
+
+        stores.gate = CompletableDeferred()
         viewModel.selectDistanceUnit(DistanceUnit.MI)
 
         assertThat(viewModel.uiState.value.welcome.weightUnit).isEqualTo(WeightUnit.LB)
         assertThat(viewModel.uiState.value.welcome.distanceUnit).isEqualTo(DistanceUnit.MI)
+        assertThat(stores.storedWeightUnit).isEqualTo(WeightUnit.LB)
+        assertThat(stores.storedDistanceUnit).isEqualTo(DistanceUnit.KM)
+        stores.gate!!.complete(Unit)
         assertThat(stores.weightWrites).containsExactly(WeightUnit.LB)
         assertThat(stores.distanceWrites).containsExactly(DistanceUnit.MI)
         assertThat(stores.storedWeightUnit).isEqualTo(WeightUnit.LB)

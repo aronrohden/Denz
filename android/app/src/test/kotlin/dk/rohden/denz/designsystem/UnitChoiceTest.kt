@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -86,8 +87,13 @@ class UnitChoiceTest {
             }
         }
 
-        rule.onNodeWithText("kg").assertIsDisplayed()
-        rule.onNodeWithText("Change").performClick()
+        rule
+            .onNodeWithContentDescription("Weight unit, kg, Change")
+            .assertIsDisplayed()
+            .assertTextEquals("kg · Change")
+            .performClick()
+        rule.onNodeWithText("Choose Weight unit").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Weight unit, kg").assertIsSelected()
         rule.onNodeWithContentDescription("Weight unit, lb").assertIsDisplayed().assertHasClickAction()
         rule.onNodeWithContentDescription("Weight unit, lb").performClick()
 

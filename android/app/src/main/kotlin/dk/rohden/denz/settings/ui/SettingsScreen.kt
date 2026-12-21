@@ -28,9 +28,11 @@ import dk.rohden.denz.data.device.ThemePreference
 import dk.rohden.denz.designsystem.DenzIconButton
 import dk.rohden.denz.designsystem.DenzIcons
 import dk.rohden.denz.designsystem.DenzScaffold
+import dk.rohden.denz.designsystem.DistanceUnitChoice
 import dk.rohden.denz.designsystem.PreferenceChoice
 import dk.rohden.denz.designsystem.PreferenceChoiceOption
 import dk.rohden.denz.designsystem.ShowBarsAtContentTop
+import dk.rohden.denz.designsystem.WeightUnitChoice
 import dk.rohden.denz.designsystem.cappedContentWidth
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
@@ -117,14 +119,9 @@ private fun LazyListScope.weightUnitRow(
     onSelect: (WeightUnit) -> Unit,
 ) {
     item {
-        PreferenceChoice(
+        WeightUnitChoice(
             title = stringResource(R.string.settings_weight_unit),
-            selected = selected,
-            choices =
-                listOf(
-                    PreferenceChoiceOption(WeightUnit.KG, stringResource(R.string.unit_kg)),
-                    PreferenceChoiceOption(WeightUnit.LB, stringResource(R.string.unit_lb)),
-                ),
+            selectedUnit = selected,
             onSelect = onSelect,
             modifier =
                 Modifier
@@ -140,14 +137,9 @@ private fun LazyListScope.distanceUnitRow(
     onSelect: (DistanceUnit) -> Unit,
 ) {
     item {
-        PreferenceChoice(
+        DistanceUnitChoice(
             title = stringResource(R.string.settings_distance_unit),
-            selected = selected,
-            choices =
-                listOf(
-                    PreferenceChoiceOption(DistanceUnit.KM, stringResource(R.string.unit_km)),
-                    PreferenceChoiceOption(DistanceUnit.MI, stringResource(R.string.unit_mi)),
-                ),
+            selectedUnit = selected,
             onSelect = onSelect,
             modifier =
                 Modifier

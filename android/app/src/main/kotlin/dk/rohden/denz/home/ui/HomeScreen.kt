@@ -208,11 +208,13 @@ private fun WelcomeSheet(
             title = stringResource(R.string.settings_weight_unit),
             selectedUnit = welcome.weightUnit,
             onSelect = actions.onWeightUnitSelect,
+            stackWhenNarrow = true,
         )
         DistanceUnitChoice(
             title = stringResource(R.string.settings_distance_unit),
             selectedUnit = welcome.distanceUnit,
             onSelect = actions.onDistanceUnitSelect,
+            stackWhenNarrow = true,
         )
     }
 }
