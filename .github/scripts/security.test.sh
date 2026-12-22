@@ -5,19 +5,6 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 workflow=.github/workflows/security.yml
 
-dependabot=.github/dependabot.yml
-nuget=$(sed -n '/^  - package-ecosystem: nuget$/,/^  - package-ecosystem: /p' "$dependabot")
-terraform=$(sed -n '/^  - package-ecosystem: terraform$/,/^  - package-ecosystem: /p' "$dependabot")
-terraform_roots=$(sed -n '/^    directories:$/,/^    [a-z]/{ /^      - /p; }' <<< "$terraform")
-terraform_allow=$(sed -n '/^    allow:$/,/^    [a-z]/{ /^      /p; }' <<< "$terraform")
-if ! grep -Fxq '    directory: /backend' <<< "$nuget" ||
-    [[ "$terraform_roots" != $'      - /infra\n      - /infra/bootstrap' ]] ||
-    [[ "$terraform_allow" != $'      - dependency-name: "*"\n        update-types: ["version-update:semver-patch"]' ]]; then
-  echo 'Dependabot must cover backend NuGet and allow patch version updates for all dependencies in both Terraform roots.' >&2
-  exit 1
-fi
-echo 'Passed: Dependabot covers NuGet and both Terraform roots with patch-only Terraform version updates'
-
 codeql=$(sed -n '/^  codeql:$/,/^  [a-z][a-z-]*:$/p' "$workflow")
 init=$(sed -n '/^      - uses: github\/codeql-action\/init@/,/^      - /p' <<< "$codeql")
 build=$(sed -n '/^      - name: Restore locked dependencies and build backend$/,/^      - /p' <<< "$codeql")

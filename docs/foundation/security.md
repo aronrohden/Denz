@@ -43,7 +43,6 @@ All free, no secrets, `contents: read` by default.
 | `security-scan` | Trivy (`trivy.yaml`): vulnerabilities in manifests and lockfiles, committed secrets, IaC misconfiguration; HIGH and CRITICAL, unfixed ignored | Whole repo; also weekly | Required |
 | `dependency-review` | GitHub dependency review | Dependencies a PR adds or changes | Required |
 | `codeql` | CodeQL | `actions` and `csharp` (locked .NET 10 build); `java-kotlin` pending support for the pinned Kotlin version | Required |
-| Dependabot | `.github/dependabot.yml` | Update PRs; each change adds its ecosystem | Not a gate |
 | Secret scanning + push protection | GitHub (repository setting) | Pushes | Blocks the push |
 
 Rules:
