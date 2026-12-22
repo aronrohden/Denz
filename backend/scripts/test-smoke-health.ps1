@@ -217,12 +217,12 @@ function Test-LiveWindow {
 Test-LiveWindow
 
 function Test-FailureNamesCheck {
-    $output = & pwsh -NoProfile -File "$PSScriptRoot/smoke-health.ps1" -BaseUrl http://127.0.0.1:1 -Local 2>&1 | Out-String
-    $line = (($output -split "`r?`n") | Where-Object { $_ -match 'did not return HTTP 200' } | Select-Object -First 1)
-    if (!$line -or $line -notmatch '\[health confirmation\] GET /api/health did not return HTTP 200 within 10 seconds\. Last result: no response\.') {
+    $script = "$PSScriptRoot/smoke-health.ps1"
+    $env:SMOKE_HEALTH_SCRIPT = $script
+    $output = & pwsh -NoProfile -Command 'try { & $env:SMOKE_HEALTH_SCRIPT -BaseUrl http://127.0.0.1:1 -Local; "NO FAILURE" } catch { "MESSAGE:" + $_.Exception.Message }' 2>&1 | Out-String
+    if ($output.Trim() -cne 'MESSAGE:[health confirmation] GET /api/health did not return HTTP 200 within 10 seconds. Last result: no response.') {
         throw "The failure must name the failing check and last result: $output"
-    }
-    $workflow = [IO.File]::ReadAllText("$PSScriptRoot/../../.github/workflows/deploy-dev.yml")
+    }    $workflow = [IO.File]::ReadAllText("$PSScriptRoot/../../.github/workflows/deploy-dev.yml")
     if ($workflow -notmatch "-cmatch '(?<pattern>[^'\r\n]*(?:''[^'\r\n]*)*)'\) \{\r?\n\s+throw ""Deployment health check failed: ") { throw 'Workflow does not print the failing check.' }
     $pattern = $Matches['pattern'].Replace("''", "'")
     $message = '[health confirmation] GET /api/health did not return HTTP 200 within 180 seconds. Last result: HTTP 503.'
