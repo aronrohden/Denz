@@ -73,3 +73,36 @@ foreach ($blob in $true, $false) {
     }
 }
 foreach ($case in 'HTTP leak', 'wrong code', 'generic denial', 'served') { Test-Transport $true '' $case }
+
+function Test-CurlResolution {
+    $root = Join-Path ([IO.Path]::GetTempPath()) "denz-curl-$([guid]::NewGuid())"
+    $path = $env:PATH
+    try {
+        $windows = $env:OS -eq 'Windows_NT'
+        foreach ($name in 'first', 'second') {
+            $dir = Join-Path $root $name
+            New-Item -ItemType Directory -Path $dir | Out-Null
+            if ($windows) {
+                [IO.File]::WriteAllText((Join-Path $dir 'curl.cmd'), "@echo off`r`necho FAKE-$name`r`necho RESULT 200 0`r`n")
+            }
+            else {
+                $file = Join-Path $dir 'curl'
+                [IO.File]::WriteAllText($file, "#!/bin/sh`necho FAKE-$name`necho 'RESULT 200 0 '`n")
+                & chmod +x $file
+            }
+        }
+        $sep = [IO.Path]::PathSeparator
+        $env:PATH = (Join-Path $root 'first') + $sep + (Join-Path $root 'second') + $sep + $path
+        if (@(Get-Command curl -CommandType Application -All).Count -lt 2) { throw 'The fixture must expose two curl commands.' }
+        $probe = Invoke-TransportProbe 'https://app.invalid/api/health' ''
+        if ($probe.Exit -ne 0 -or @($probe.Lines -cmatch 'FAKE-first').Count -ne 1 -or @($probe.Lines -cmatch 'FAKE-second').Count -ne 0) {
+            throw 'The first curl on PATH must run once when several are present.'
+        }
+    }
+    finally {
+        $env:PATH = $path
+        Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    Write-Output 'Passed: the first curl on PATH is used when several are present'
+}
+Test-CurlResolution

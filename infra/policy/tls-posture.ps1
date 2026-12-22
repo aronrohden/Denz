@@ -23,7 +23,7 @@ function Get-TransportOption {
 function Invoke-TransportProbe {
     param([string] $Url, [string] $Version, [switch] $Storage)
 
-    $curl = (Get-Command curl -CommandType Application).Source
+    $curl = (Get-Command curl -CommandType Application | Select-Object -First 1).Source
     $options = Get-TransportOption $Url $Version -Storage:$Storage
     $trace = @(& $curl @options 2>&1)
     return @{ Exit = $LASTEXITCODE; Lines = $trace }
