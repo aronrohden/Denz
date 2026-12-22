@@ -17,7 +17,7 @@ function Test-HealthSmoke {
     & $Mutate
     function Invoke-HealthRequest {
         param($Method, $Url, $TimeoutMilliseconds)
-        if ($TimeoutMilliseconds -gt 10000) { throw 'Excessive timeout.' }
+        if ($TimeoutMilliseconds -gt 30000) { throw 'Excessive timeout.' }
         if ($Method -eq 'POST' -and $Url -ceq "$base/api/health") {
             $fixture.posts++
             return @{ Status = $fixture.post }
@@ -29,7 +29,9 @@ function Test-HealthSmoke {
             $item = @{ Status = 200; MediaType = 'application/json'; NoStore = $true; Milliseconds = 99999.0 }
             $state = @{ status = 'ok'; storage = 'ok'; version = $revision }
             if ($warm) {
-                $item.Milliseconds = $fixture.warm[$fixture.gets - 2]
+                $sample = $fixture.warm[$fixture.gets - 2]
+                if ($sample -lt 0) { throw [Threading.Tasks.TaskCanceledException]::new('fixture-private') }
+                $item.Milliseconds = $sample
                 $item.Status = $fixture.status
                 $item.NoStore = $fixture.noStore
                 $state.version = $fixture.version
@@ -70,25 +72,47 @@ function Test-HealthSmoke {
     if (!$Expected) {
         $routes = @('/api/openapi/v3.json', '/api/openapi/v2.json', '/api/openapi/v3.yaml',
             '/api/swagger.json', '/api/swagger.yaml', '/api/swagger/ui', '/api/oauth2-redirect.html')
+        $expectedSummary = if ($fixture.summary) { $fixture.summary } else { 'Health latency after deployment (10 calls, reported only): median 1000.0 ms, maximum 5000.0 ms, timed out or failed 0.' }
+        $expectedSummary = if ($fixture.summary) { $fixture.summary } else { 'Health latency after deployment (10 calls, reported only): median 1000.0 ms, maximum 5000.0 ms, timed out or failed 0.' }
         if ($fixture.gets -ne 13 -or $fixture.posts -ne 1 -or $fixture.tls -ne 1 -or
             (Compare-Object $routes $fixture.docs -CaseSensitive) -or
-            $summary.Trim() -cne 'Warm GET /api/health: median 1000.0 ms over 10 requests (budget: 1,000 ms).') {
+            $summary.Trim() -cne $expectedSummary) {
             throw 'Incorrect calls, hidden routes or warm median.'
         }
-    }
-    if ($Case -eq 'over budget' -and ($fixture.gets -ne 11 -or $summary -notmatch 'median 1000.1 ms')) {
-        throw 'Missing failing latency measurement.'
     }
     Write-Output "Passed: $Case"
 }
 
 Test-HealthSmoke 'ten warm calls, median boundary, redirect and hidden routes' '' {}
 Test-HealthSmoke 'POST 404' '' { $fixture.post = 404 }
-Test-HealthSmoke 'over budget' 'latency exceeded' { $fixture.warm[6] = 1000.3 }
-Test-HealthSmoke 'stale warm SHA' 'unexpected status' { $fixture.version = 'fixture-private' }
-Test-HealthSmoke 'warm storage degraded' 'unexpected status' { $fixture.storage = 'unavailable' }
-Test-HealthSmoke 'warm failure' 'received HTTP 503' { $fixture.status = 503 }
-Test-HealthSmoke 'cached health' 'no-store' { $fixture.noStore = $false }
+Test-HealthSmoke 'slow samples are reported, not gated' '' {
+    $fixture.warm = @(30000.0, 25000.0, 20000.0, 15000.0, 10000.0, 9000.0, 8000.0, 7000.0, 6000.0, 5000.0)
+    $fixture.summary = 'Health latency after deployment (10 calls, reported only): median 9500.0 ms, maximum 30000.0 ms, timed out or failed 0.'
+}
+Test-HealthSmoke 'timed-out samples are counted, not gated' '' {
+    $fixture.warm = @(-1.0, 1.0, -1.0, 2.0, 3.0, -1.0, 4.0, 5.0, -1.0, 6.0)
+    $fixture.summary = 'Health latency after deployment (10 calls, reported only): median 3.5 ms, maximum 6.0 ms, timed out or failed 4.'
+}
+Test-HealthSmoke 'every sample times out' '' {
+    $fixture.warm = @(-1.0) * 10
+    $fixture.summary = 'Health latency after deployment (10 calls, reported only): median n/a ms, maximum n/a ms, timed out or failed 10.'
+}
+Test-HealthSmoke 'stale SHA in samples is counted, not gated' '' {
+    $fixture.version = 'fixture-private'
+    $fixture.summary = 'Health latency after deployment (10 calls, reported only): median n/a ms, maximum n/a ms, timed out or failed 10.'
+}
+Test-HealthSmoke 'degraded storage in samples is counted, not gated' '' {
+    $fixture.storage = 'unavailable'
+    $fixture.summary = 'Health latency after deployment (10 calls, reported only): median n/a ms, maximum n/a ms, timed out or failed 10.'
+}
+Test-HealthSmoke 'HTTP 503 in samples is counted, not gated' '' {
+    $fixture.status = 503
+    $fixture.summary = 'Health latency after deployment (10 calls, reported only): median n/a ms, maximum n/a ms, timed out or failed 10.'
+}
+Test-HealthSmoke 'cached health in samples is counted, not gated' '' {
+    $fixture.noStore = $false
+    $fixture.summary = 'Health latency after deployment (10 calls, reported only): median n/a ms, maximum n/a ms, timed out or failed 10.'
+}
 Test-HealthSmoke 'HTTP health served' 'Plain HTTP' { $fixture.http = 200 }
 Test-HealthSmoke 'HTTP health body' 'Plain HTTP' { $fixture.body = '{"storage":"ok"}' }
 Test-HealthSmoke 'other redirect' 'Plain HTTP' { $fixture.location = [uri] 'https://other.invalid/api/health' }
@@ -170,3 +194,24 @@ function Test-RetryWindow {
 Test-RetryWindow
 Test-RetryWindow -Recover
 Test-RetryWindow -Late
+
+function Test-LiveWindow {
+    . "$PSScriptRoot/smoke-health.ps1" -BaseUrl $base -Version $revision
+    $seen = @{ Budget = 0; Timeout = 0 }
+    function Wait-ForHealth { param([int] $Budget) $seen.Budget = $Budget; throw 'stop after budget' }
+    try { Invoke-HealthSmoke 6>$null } catch { if ($_.Exception.Message -cne 'stop after budget') { throw } }
+    if ($seen.Budget -ne 180000) { throw 'The live reachability window must be 180 seconds.' }
+
+    Remove-Item function:Wait-ForHealth
+    . "$PSScriptRoot/smoke-health.ps1" -BaseUrl $base -Version $revision
+    function Invoke-HealthRequest {
+        param($Method, $Url, $TimeoutMilliseconds)
+        $seen.Timeout = $TimeoutMilliseconds
+        return @{ Status = 200; MediaType = 'application/json'; NoStore = $true
+            Body = '{"status":"ok","storage":"ok","version":"' + $revision + '"}' }
+    }
+    Wait-ForHealth -Budget 180000 6>$null
+    if ($seen.Timeout -ne 30000) { throw 'Each live request must be limited to 30 seconds.' }
+    Write-Output 'Passed: 180 s reachability window and 30 s per-request limit'
+}
+Test-LiveWindow

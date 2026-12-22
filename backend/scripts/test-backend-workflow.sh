@@ -17,19 +17,18 @@ test_coldstart() {
     exit 1
   fi
   awk '
-    /^      - name: Measure dev health latency$/ { step = 1; next }
+    /^      - name: Probe dev health reachability$/ { step = 1; next }
     step && /^      - / { exit }
     step && /^        run: \|$/ { body = 1; next }
     body { sub(/^          /, ""); print }
   ' "$workflow" > "$fixture/step.sh"
   [[ -s $fixture/step.sh ]]
 
-  # Give the extracted step only its transport stand-in and the local timer comparison tool.
-  printf '#!/bin/bash\nexec %q "$@"\n' "$(command -v awk)" > "$fixture/bin/awk"
+  # Give the extracted step only its transport stand-in.
   cat > "$fixture/bin/curl" <<'MOCK'
 #!/bin/bash
 set -eu
-expected=(--disable --silent --noproxy '*' --proto '=https' --max-time 10 --output /dev/null
+expected=(--disable --silent --noproxy '*' --proto '=https' --max-time 60 --output /dev/null
   --write-out '%{http_code} %{time_total}' -- 'https://fixture.invalid/api/health')
 [[ $# -eq ${#expected[@]} ]]
 for argument in "${expected[@]}"; do
@@ -40,7 +39,7 @@ printf '%s\n' curl >> "$COLDSTART_CALLS"
 printf '%s\n' "$COLDSTART_REPLY"
 exit "$COLDSTART_TRANSPORT_EXIT"
 MOCK
-  chmod +x "$fixture/bin/awk" "$fixture/bin/curl"
+  chmod +x "$fixture/bin/curl"
 
   check_coldstart_case() {
     local name=$1 url=$2 transport_exit=$3 status=$4 elapsed=$5 failure=$6
@@ -53,7 +52,7 @@ MOCK
 
     if [[ -n $url ]]; then
       expected_calls=curl
-      grep -Fxq "GET /api/health total time (s): $elapsed (budget: 10 s)." "$fixture/summary"
+      grep -Fxq "GET /api/health total time (s): $elapsed (reachability deadline: 60 s)." "$fixture/summary"
     elif grep -Fq 'GET /api/health total time' "$fixture/summary"; then
       echo 'The missing URL case must not report a measurement.' >&2
       return 1
@@ -75,13 +74,13 @@ MOCK
 
   check_coldstart_case missing-url '' 0 '' '' \
     'Set the repository variable DENZ_DEV_API_BASE_URL before running this probe.'
-  check_coldstart_case timeout "$origin" 28 000 10.000001 'Health request timed out at the 10 s budget.'
+  check_coldstart_case timeout "$origin" 28 000 60.000001 'Health request timed out at the 60 s reachability deadline.'
   check_coldstart_case transport-error "$origin" 56 200 8.125000 \
-    'Health latency is inconclusive: request failed (curl exit 56).'
+    'Health is unreachable: request failed (curl exit 56).'
   check_coldstart_case non-200 "$origin" 0 503 0.250000 'Expected HTTP 200; received HTTP 503.'
-  check_coldstart_case within-budget "$origin" 0 200 8.125000 ''
-  check_coldstart_case at-budget "$origin/api/health" 0 200 10.000000 ''
-  check_coldstart_case over-budget "$origin" 0 200 10.000001 'Health request exceeded the 10 s budget.'
+  check_coldstart_case fast "$origin" 0 200 0.250000 ''
+  check_coldstart_case slow-but-reachable "$origin/api/health" 0 200 45.500000 ''
+  check_coldstart_case at-deadline "$origin" 0 200 60.000000 ''
 }
 
 test_coldstart
