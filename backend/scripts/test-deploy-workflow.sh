@@ -27,7 +27,9 @@ grep -Fxq '  queue: max' "$workflow"
 [[ $(sed -n '/^on:$/,/^permissions:$/p' "$workflow" | grep -E '^    branches:|^  [a-z_]+:') == $'  push:\n    branches: [main]\n  workflow_dispatch:' ]]
 [[ $(sed -n '/^    paths:$/,/^  workflow_dispatch:/p' "$workflow") == "$(printf '%s\n' '    paths:' "      - 'infra/**'" "      - 'backend/**'" "      - '.github/workflows/deploy-dev.yml'" '  workflow_dispatch:')" ]]
 if grep -Eq '^  pull_request|upload-artifact' "$workflow"; then exit 1; fi
-if grep -Eq 'id-token:|continue-on-error:|always\(|failure\(|cancelled\(' "$workflow"; then exit 1; fi
+if grep -Eq 'continue-on-error:|always\(|failure\(|cancelled\(' "$workflow"; then exit 1; fi
+[[ $(grep -c 'id-token:' "$workflow") == 1 && $(grep -Fc '      id-token: write' "$workflow") == 1 ]]
+awk '/^permissions:$/ { top=1; next } top && /^[^ ]/ { top=0 } top && /id-token/ { exit 1 } /^    environment: dev$/ { env=NR } /^      id-token: write$/ { tok=NR } END { exit !(env && tok > env) }' "$workflow"
 awk '/^jobs:$/ { in_jobs=1 } in_jobs && /^  [^ ]/ { jobs++ }
   in_jobs && /^      - / { steps++ } /^  deploy-dev:$/ { job=NR } /^    environment: dev$/ { environment=NR }
   /name: Require the main branch/ { ref=NR }
