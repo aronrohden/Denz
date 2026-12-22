@@ -311,7 +311,9 @@ function Test-Storage {
 }
 
 function Test-Compute {
-    Assert-Rejected function.tf 'maximumInstanceCount = 1' 'maximumInstanceCount = 2' 'Linux FC1'
+    Assert-Rejected function.tf 'maximumInstanceCount = 3' 'maximumInstanceCount = 1' 'Linux FC1'
+    Assert-Rejected function.tf 'maximumInstanceCount = 3' 'maximumInstanceCount = 2' 'Linux FC1'
+    Assert-Rejected function.tf 'maximumInstanceCount = 3' 'maximumInstanceCount = 4' 'Linux FC1'
     Assert-Rejected function.tf 'instanceMemoryMB     = 2048' 'instanceMemoryMB     = 512' 'Linux FC1'
     Assert-Rejected function.tf 'instanceMemoryMB     = 2048' 'instanceMemoryMB     = 4096' 'Linux FC1'
     Assert-Rejected function.tf 'alwaysReady          = []' 'alwaysReady = [{name = "http", instanceCount = 1}]' 'Linux FC1'

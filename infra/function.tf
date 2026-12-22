@@ -41,7 +41,7 @@ resource "azapi_resource" "backend" {
       functionAppConfig = {
         runtime = { name = "dotnet-isolated", version = "10.0" }
         scaleAndConcurrency = {
-          maximumInstanceCount = 1
+          maximumInstanceCount = 3
           instanceMemoryMB     = 2048
           alwaysReady          = []
         }
