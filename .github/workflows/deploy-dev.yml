@@ -138,8 +138,9 @@ jobs:
           try {
             ./backend/scripts/smoke-health.ps1 -BaseUrl $env:DEV_BASE_URL -Expect ok -Version $env:GITHUB_SHA *> $null
           } catch {
-            if ($_.Exception.Message -cmatch 'Last result: (HTTP [1-5][0-9]{2}|no response)') {
-              throw "Deployment health check failed. Last result: $($Matches[1])."
+            $detail = [string] $_.Exception.Message
+            if ($detail -cmatch '\A\[[A-Za-z ]{1,40}\] [A-Za-z0-9 .,:;/()_%''-]{1,240}\z') {
+              throw "Deployment health check failed: $detail"
             }
             throw 'Deployment health check failed.'
           }

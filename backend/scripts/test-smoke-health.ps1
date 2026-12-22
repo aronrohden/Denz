@@ -215,3 +215,20 @@ function Test-LiveWindow {
     Write-Output 'Passed: 180 s reachability window and 30 s per-request limit'
 }
 Test-LiveWindow
+
+function Test-FailureNamesCheck {
+    $script = "$PSScriptRoot/smoke-health.ps1"
+    $env:SMOKE_HEALTH_SCRIPT = $script
+    $output = & pwsh -NoProfile -Command 'try { & $env:SMOKE_HEALTH_SCRIPT -BaseUrl http://127.0.0.1:1 -Local; "NO FAILURE" } catch { "MESSAGE:" + $_.Exception.Message }' 2>&1 | Out-String
+    if ($output.Trim() -cne 'MESSAGE:[health confirmation] GET /api/health did not return HTTP 200 within 10 seconds. Last result: no response.') {
+        throw "The failure must name the failing check and last result: $output"
+    }    $workflow = [IO.File]::ReadAllText("$PSScriptRoot/../../.github/workflows/deploy-dev.yml")
+    if ($workflow -notmatch "-cmatch '(?<pattern>[^'\r\n]*(?:''[^'\r\n]*)*)'\) \{\r?\n\s+throw ""Deployment health check failed: ") { throw 'Workflow does not print the failing check.' }
+    $pattern = $Matches['pattern'].Replace("''", "'")
+    $message = '[health confirmation] GET /api/health did not return HTTP 200 within 180 seconds. Last result: HTTP 503.'
+    if ($message -cnotmatch $pattern -or "[x] fixture`nprivate" -cmatch $pattern -or ('[x] ' + ('a' * 241)) -cmatch $pattern) {
+        throw 'The workflow allowlist accepts or rejects the wrong messages.'
+    }
+    Write-Output 'Passed: smoke failure names the check and the workflow prints only the allowlisted detail'
+}
+Test-FailureNamesCheck

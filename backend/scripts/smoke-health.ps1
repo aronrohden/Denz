@@ -154,9 +154,11 @@ function Assert-HiddenDocumentation {
 }
 
 function Invoke-HealthSmoke {
+    $script:phase = 'health confirmation'
     Wait-ForHealth -Budget $(if ($Local) { 10000 } else { 180000 })
 
     if (!$Local) {
+        $script:phase = 'latency sample'
         $times = [Collections.Generic.List[double]]::new()
         $failed = 0
         foreach ($call in 1..10) {
@@ -181,6 +183,7 @@ function Invoke-HealthSmoke {
             Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $summary -Encoding utf8
         }
 
+        $script:phase = 'plain HTTP redirect'
         $httpUrl = [UriBuilder]::new($healthUrl)
         $httpUrl.Scheme = 'http'
         $httpUrl.Port = 80
@@ -192,10 +195,13 @@ function Invoke-HealthSmoke {
         }
         Write-Information 'Plain HTTP redirects to HTTPS without a health body.'
 
+        $script:phase = 'TLS posture'
         Assert-TransportPosture $healthUrl
+        $script:phase = 'hidden documentation routes'
         Assert-HiddenDocumentation
     }
 
+    $script:phase = 'POST and unknown route'
     $post = Invoke-HealthRequest POST $healthUrl
     if ($post.Status -notin @(404, 405)) {
         throw "POST /api/health must return HTTP 404 or 405; received HTTP $($post.Status)."
@@ -216,7 +222,15 @@ $handler.UseProxy = $false
 $handler.UseCookies = $false
 $client = [Net.Http.HttpClient]::new($handler)
 $client.MaxResponseContentBufferSize = 65536
-try { Invoke-HealthSmoke }
+try {
+    try { Invoke-HealthSmoke }
+    catch {
+        $cause = $_.Exception
+        while ($cause.InnerException) { $cause = $cause.InnerException }
+        $kind = if ($cause -is [Management.Automation.RuntimeException]) { '' } else { "$($cause.GetType().Name): " }
+        throw "[$script:phase] $kind$($cause.Message)"
+    }
+}
 finally {
     $client.Dispose()
 }
