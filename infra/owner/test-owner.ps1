@@ -1,10 +1,12 @@
 #Requires -Version 7.4
+param([string]$CaseFilter = '*')
+
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/verify.ps1" StateStorage
 
+$ownerRequestUnderTest = ${function:Send-OwnerRequest}
 function Send-OwnerRequest { throw 'External request in fixture.' }
 function Send-PublishRequest { throw 'External publishing request in fixture.' }
-function Invoke-OwnerTerraform { throw 'Terraform invoked without a fixture.' }
 function Read-GitHubEvidence { throw 'GitHub invoked without a fixture.' }
 function Assert-TransportPosture { throw 'Transport invoked without a fixture.' }
 function terraform {
@@ -16,17 +18,55 @@ function terraform {
 }
 
 function Test-Case {
-    param([string]$Case, [scriptblock]$Check, [string]$Failure)
+    param([string]$Case, [scriptblock]$Check, [string]$Failure, [switch]$AllowSkip)
+    if ($Case -notlike $CaseFilter) { return }
     $message = ''
     $result = @()
     try { $result = @(& $Check) }
     catch { $message = $_.Exception.Message }
     if ("$message $result" -match 'fixture-private') { throw "Unredacted diagnostics ($Case)." }
+    if ($AllowSkip -and !$message -and $result.Count -eq 1 -and $result[0] -is [hashtable] -and $result[0].SkipReason) {
+        return "Skipped: $Case ($($result[0].SkipReason))"
+    }
     if ($message -cne $Failure) {
         throw "Unexpected verdict ($Case): $message"
     }
     "Passed: $Case"
 }
+
+Test-Case 'state inspection rejects a header named Count' {
+    function Get-OwnerToken { throw 'Unexpected token request.' }
+    $transport = @{ ReadOnly = $true; InspectionKey = 'dev'; 'https://storage.azure.com' = 'fixture-token' }
+    & $ownerRequestUnderTest $transport "$stateOrigin/tfstate-dev/dev.tfstate" -Headers @{ Count = 0 }
+} 'Unverified state inspection request.'
+
+Test-Case 'bootstrap recovery request rejects an ambiguous conditional header' {
+    function Get-OwnerToken { throw 'Unexpected token request.' }
+    $headers = @{ 'x-ms-blob-type' = 'BlockBlob'; 'If-Match' = @('"expected"','*') }
+    & $ownerRequestUnderTest @{} "$stateOrigin/tfstate-bootstrap/bootstrap.tfstate" PUT -Headers $headers -Body ([byte[]]@(1))
+} 'Unverified recovery write request.'
+
+Test-Case 'bootstrap recovery request rejects a header named Count' {
+    function Get-OwnerToken { throw 'Unexpected token request.' }
+    $headers = @{ 'x-ms-blob-type' = 'BlockBlob'; 'If-None-Match' = '*'; Count = 2 }
+    & $ownerRequestUnderTest @{} "$stateOrigin/tfstate-bootstrap/bootstrap.tfstate" PUT -Headers $headers -Body ([byte[]]@(1))
+} 'Unverified recovery write request.'
+
+Test-Case 'bootstrap recovery request rejects a target outside the approved key' {
+    function Get-OwnerToken { throw 'Unexpected token request.' }
+    $headers = @{ 'x-ms-blob-type' = 'BlockBlob'; 'If-None-Match' = '*' }
+    & $ownerRequestUnderTest @{} "$stateOrigin/tfstate-dev/dev.tfstate" PUT -Headers $headers -Body ([byte[]]@(1))
+} 'Unverified recovery write request.'
+
+Test-Case 'collection continuation rejects an extra parameter named Count' {
+    $firstPage = "$arm/fixture?api-version=2022-04-01"
+    function Send-OwnerRequest {
+        param($Transport, $Url)
+        if ($Url -cne $firstPage) { throw 'Unexpected continuation request.' }
+        @{ Status = 200; Body = (ConvertTo-Json @{ value = @(); nextLink = "$firstPage&Count=1&skiptoken=fixture" } -Compress) }
+    }
+    Read-OwnerCollection $null $firstPage
+} 'Continuation changed collection query.'
 
 $owner = '11111111-1111-4111-8111-111111111111'
 $reviewer = '55555555-5555-4555-8555-555555555555'
@@ -96,6 +136,10 @@ foreach ($field in 'tenantId','id','state','environmentName','user') {
         Assert-OwnerContext $account
     } 'Wrong Azure context.'
 }
+
+Test-Case 'array-valued Azure context is rejected' {
+    Assert-OwnerContext @{ id = @($subscription); tenantId = $tenant; state = 'Enabled'; environmentName = 'AzureCloud'; user = @{ type = 'user' } }
+} 'Wrong Azure context.'
 
 foreach ($collision in '', 'stdenzsharedswc', 'stdenzdevswc', 'func-denz-dev-swc') {
     $errorText = if ($collision) { 'Required global name is unavailable.' } else { '' }
@@ -363,42 +407,6 @@ foreach ($mode in 'verify','cleanup','interrupted','wrong lineage','wrong resour
     })
 }
 
-foreach ($mode in 'first','exists','established missing','history','denied','nonempty') {
-    Test-Case "dev state $mode" {
-        $calls = [Collections.Generic.List[string]]::new()
-        function Send-OwnerRequest {
-            param($Transport, $Url)
-            if ($Transport.Owner -ne $owner) { throw 'Wrong fixture identity.' }
-            if ($Url -like '*comp=list*') {
-                $history = if ($mode -eq 'history') { '<Blob><Name>dev.tfstate</Name><VersionId>older</VersionId></Blob>' } else { '' }
-                return @{ Status = 200; Body = "<EnumerationResults><Blobs>$history</Blobs><NextMarker /></EnumerationResults>" }
-            }
-            if ($Url -cne "$stateOrigin/tfstate-dev/dev.tfstate") { throw 'Wrong dev state target.' }
-            if ($mode -eq 'denied') { return @{ Status = 403; 'x-ms-error-code' = 'AuthorizationPermissionMismatch' } }
-            if ($mode -eq 'exists' -or $calls.Count -eq 2) {
-                $body = if ($mode -in 'exists','nonempty') { $stateJson.Replace('"resources":[]','"resources":[{}]') } else { $stateJson }
-                return @{ Status = 200; Body = $body; 'x-ms-version-id' = 'verified-version' }
-            }
-            @{ Status = 404; 'x-ms-error-code' = 'BlobNotFound' }
-        }
-        function Invoke-OwnerTerraform {
-            $backendFile = Join-Path $args[0].Substring(7) 'backend.tf'
-            if ($args[1] -notin 'init','plan' -or [IO.File]::ReadAllText($backendFile) -notmatch 'use_azuread_auth\s*= true') { throw 'Wrong Terraform initialization.' }
-            $calls.Add($args[1])
-        }
-        try { Initialize-DevState $transport -FirstInitialization:($mode -ne 'established missing') }
-        finally {
-            $expected = if ($mode -in 'first','nonempty') { 'init,plan' } else { '' }
-            if (($calls -join ',') -cne $expected) { throw 'Dev state was initialized unexpectedly.' }
-        }
-    } $(switch ($mode) {
-        { $_ -in 'denied','established missing' } { 'Dev state unverified; recover established state before retrying.' }
-        'history' { 'Dev state history exists; use owner recovery.' }
-        'nonempty' { 'Initial dev state is not empty.' }
-        default { '' }
-    })
-}
-
 Test-Case 'state contains no credentials' { $null = Read-OwnerState $stateJson }
 foreach ($field in 'account_key','sas_token','client_secret','publishing_password','connectionString','client_certificate','Proxy-Authorization') {
     Test-Case "credential field $field is redacted" {
@@ -504,3 +512,12 @@ foreach ($code in 'AuthorizationPermissionMismatch','AuthorizationFailure','Auth
 . "$PSScriptRoot/fixtures-deployment.ps1"
 . "$PSScriptRoot/fixtures-dispatcher.ps1"
 . "$PSScriptRoot/fixtures-local-apply.ps1"
+. "$PSScriptRoot/fixtures-operation-guard.ps1"
+. "$PSScriptRoot/fixtures-bootstrap-snapshot.ps1"
+. "$PSScriptRoot/fixtures-bootstrap-migration.ps1"
+. "$PSScriptRoot/fixtures-bootstrap-reconciliation.ps1"
+. "$PSScriptRoot/fixtures-bootstrap-migration-cli.ps1"
+. "$PSScriptRoot/fixtures-dev-initialization.ps1"
+. "$PSScriptRoot/fixtures-bootstrap-recovery.ps1"
+. "$PSScriptRoot/fixtures-bootstrap-cleanup.ps1"
+Test-ProtectedSnapshotOrchestration

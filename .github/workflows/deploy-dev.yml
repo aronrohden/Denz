@@ -23,9 +23,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: dev
-    permissions:
-      contents: read
-      id-token: write
     env:
       DEV_RESOURCE_GROUP: rg-denz-dev-swc
       DEV_FUNCTION_APP: func-denz-dev-swc
@@ -39,6 +36,12 @@ jobs:
             echo '::error::Dev deployment requires refs/heads/main.'
             exit 1
           fi
+      - name: Require a cleared dev state safeguard
+        shell: bash
+        run: |
+          # A preflight cannot prevent Terraform from initializing lost or truncated state.
+          echo '::error::Dev deployment blocked: no cleared safeguard protects established state during Terraform backend access.'
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

@@ -1,4 +1,105 @@
 #Requires -Version 7.4
+$ownerStateVersionPattern = '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{7}Z\z'
+$ownerStateETagPattern = '^"[a-zA-Z0-9]{1,64}"\z'
+
+function Assert-CurrentStateProperties {
+    param($Reply, [switch]$AllowEmpty)
+    if ($Reply.Status -ne 200 -or $Reply.Length -isnot [long] -or $Reply.Length -lt 0 -or (!$AllowEmpty -and !$Reply.Length) -or $Reply.Length -gt 16MB -or
+        $Reply.ETag -isnot [string] -or $Reply.ETag -cnotmatch $ownerStateETagPattern -or
+        $Reply.'x-ms-version-id' -isnot [string] -or $Reply.'x-ms-version-id' -cnotmatch $ownerStateVersionPattern -or
+        $Reply.'x-ms-lease-status' -cne 'unlocked' -or $Reply.'x-ms-lease-state' -cne 'available') {
+        throw 'Current state or exclusive access unverified.'
+    }
+    $null = [DateTimeOffset]::ParseExact($Reply.'x-ms-version-id',"yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'",
+        [Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::AssumeUniversal)
+}
+
+function Read-CurrentStateSnapshot {
+    param($Transport, [ValidateSet('bootstrap','dev')][string]$Target)
+    $container = "$stateOrigin/tfstate-$Target"
+    $name = "$Target.tfstate"
+    $url = "$container/$name"
+    $reply = Send-OwnerRequest $Transport $url -StateBytes
+    Assert-CurrentStateProperties $reply
+    if ($reply.Bytes -isnot [byte[]] -or $reply.Bytes.Length -ne $reply.Length) { throw 'Incomplete snapshot bytes.' }
+    $state = Read-OwnerState ([Text.UTF8Encoding]::new($false,$true).GetString($reply.Bytes))
+    $current = @(Read-BlobListing $Transport $container $name -Versions -StrictHistory |
+        Where-Object { $_.Name -ceq $name -and $_.Current -ceq 'true' })
+    if ($current.Count -ne 1 -or $current[0].Version -cne $reply.'x-ms-version-id') { throw 'Current state history unverified.' }
+    return @{ Target = $url; Version = $reply.'x-ms-version-id'; ETag = $reply.ETag; Bytes = $reply.Bytes
+        Digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($reply.Bytes)); State = $state }
+}
+
+function Assert-CurrentStateSnapshot {
+    param($Transport, $Snapshot)
+    $current = Send-OwnerRequest $Transport $Snapshot.Target HEAD
+    Assert-CurrentStateProperties $current
+    if ($current.'x-ms-version-id' -cne $Snapshot.Version -or $current.ETag -cne $Snapshot.ETag -or
+        $current.Length -ne $Snapshot.Bytes.Length) { throw 'Current state snapshot changed.' }
+}
+
+function Read-StateFirstUseHistory {
+    param($Transport, [ValidateSet('bootstrap','dev')][string]$Key)
+    Read-BlobListing $Transport "$stateOrigin/tfstate-$Key" "$Key.tfstate" -MigrationHistory -StrictHistory
+}
+
+function Assert-StateFirstUseTargetAbsent {
+    param($Transport, [ValidateSet('bootstrap','dev')][string]$Key)
+    $Target = "$stateOrigin/tfstate-$Key/$Key.tfstate"
+    $before = Send-OwnerRequest $Transport $Target HEAD
+    $history = @(Read-StateFirstUseHistory $Transport $Key)
+    $after = Send-OwnerRequest $Transport $Target HEAD
+    foreach ($reply in $before,$after) {
+        if ($reply.Status -ne 404 -or $reply.'x-ms-error-code' -cne 'BlobNotFound' -or
+            $reply.ETag -or $reply.'x-ms-version-id' -or $history.Count) { throw 'State target first use is not verified.' }
+    }
+}
+
+function Read-OwnerStateBlob {
+    param($Reply, [switch]$Historical)
+    $reply = $Reply
+    if ($reply.Status -ne 200 -or $reply.Body -isnot [string] -or !$reply.Body.Length -or $reply.Body.Length -gt 16MB -or
+        $reply.ETag -isnot [string] -or $reply.ETag -cnotmatch $ownerStateETagPattern -or
+        $reply.'x-ms-version-id' -isnot [string] -or $reply.'x-ms-version-id' -cnotmatch $ownerStateVersionPattern -or
+        (!$Historical -and ($reply.'x-ms-lease-status' -cne 'unlocked' -or $reply.'x-ms-lease-state' -cne 'available'))) {
+        throw 'Established state or exclusive access unverified.'
+    }
+    $null = [DateTimeOffset]::ParseExact($reply.'x-ms-version-id',"yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'",
+        [Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::AssumeUniversal)
+    return @{ Version = $reply.'x-ms-version-id'; ETag = $reply.ETag; Digest = Get-OwnerOperationFingerprint $reply.Body
+        State = Read-OwnerState $reply.Body }
+}
+
+function Get-OwnerRemoteOperationEvidence {
+    param($Transport, [string]$Url, [switch]$RequireBootstrapInventory)
+    $uri = [uri]$Url
+    $container = "$stateOrigin/$($uri.Segments[1].TrimEnd('/'))"
+    $name = $uri.Segments[2]
+    $historical = [bool]$uri.Query
+    $reply = Send-OwnerRequest $Transport $Url
+    $missing = $reply.Status -eq 404 -and $reply.'x-ms-error-code' -ceq 'BlobNotFound' -and !$reply.ETag -and !$reply.'x-ms-version-id'
+    if (!$missing) { $blob = Read-OwnerStateBlob $reply -Historical:$historical }
+    if ($blob -and $RequireBootstrapInventory) { Assert-BootstrapStateInventory $blob.State $Transport.Owner }
+    $entries = @(Read-BlobListing $Transport $container $name -Versions -StrictHistory | Where-Object Name -CEQ $name)
+    $final = Send-OwnerRequest $Transport $Url
+    if ($missing) {
+        if ($historical -or $entries.Count -or $final.Status -ne 404 -or $final.'x-ms-error-code' -cne 'BlobNotFound' -or
+            $final.ETag -or $final.'x-ms-version-id') {
+            throw 'Remote state absence is not verified.'
+        }
+        return 'absent'
+    }
+    $version = @($entries | Where-Object Version -CEQ $blob.Version)
+    $current = @($entries | Where-Object Current -CEQ 'true')
+    if ($version.Count -ne 1 -or $version[0].Deleted -ceq 'true' -or $current.Count -ne 1 -or
+        (!$historical -and $current[0].Version -cne $blob.Version) -or
+        ($historical -and [uri]::UnescapeDataString($uri.Query.Substring(11)) -cne $blob.Version) -or
+        !(Test-OwnerJsonEqual $blob (Read-OwnerStateBlob $final -Historical:$historical))) {
+        throw 'Remote state evidence changed or is incomplete.'
+    }
+    $history = @($entries | Sort-Object -Property Version,Current,Deleted | ForEach-Object { "$($_.Version) $($_.Current) $($_.Deleted)" })
+    return Get-OwnerOperationFingerprint (ConvertTo-Json @($blob.ETag,$blob.Version,$blob.Digest,$history) -Depth 5 -Compress)
+}
 
 function Assert-AnonymousBlobDenial {
     param($Reply, [switch]$HasErrorBody)
@@ -11,7 +112,7 @@ function Assert-AnonymousBlobDenial {
     elseif ($Reply.Body) { throw 'Unexpected anonymous content.' }
 }
 
-function Assert-StateStorage {
+function Assert-StateStorageAccount {
     param($Transport)
     $account = Read-PublishResponse $Transport "$arm$stateId`?api-version=2025-06-01"
     $policy = Read-PublishObject $account.properties
@@ -24,6 +125,11 @@ function Assert-StateStorage {
     foreach ($retention in $service.deleteRetentionPolicy,$service.containerDeleteRetentionPolicy) {
         if ($retention.enabled -isnot [bool] -or !$retention.enabled -or $retention.days -ne 30) { throw 'Retention not verified.' }
     }
+}
+
+function Assert-StateStorage {
+    param($Transport)
+    Assert-StateStorageAccount $Transport
     foreach ($target in 'bootstrap','dev') {
         $container = "tfstate-$target"
         if ((Read-OwnerResource $Transport "$stateId/blobServices/default/containers/$container").properties.publicAccess -cne 'None') {

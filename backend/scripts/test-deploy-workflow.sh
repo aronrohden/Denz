@@ -2,6 +2,8 @@
 set -euo pipefail
 command -v jq >/dev/null || { echo 'Workflow fixtures require jq on PATH.' >&2; exit 1; }
 
+mode=${1-}
+if [[ -n $mode && $mode != --corrective-approval ]]; then exit 1; fi
 workflow=.github/workflows/deploy-dev.yml
 fixture=$(mktemp -d)
 trap 'rm -rf -- "$fixture"' EXIT
@@ -25,18 +27,26 @@ grep -Fxq '  queue: max' "$workflow"
 [[ $(sed -n '/^on:$/,/^permissions:$/p' "$workflow" | grep -E '^    branches:|^  [a-z_]+:') == $'  push:\n    branches: [main]\n  workflow_dispatch:' ]]
 [[ $(sed -n '/^    paths:$/,/^  workflow_dispatch:/p' "$workflow") == "$(printf '%s\n' '    paths:' "      - 'infra/**'" "      - 'backend/**'" "      - '.github/workflows/deploy-dev.yml'" '  workflow_dispatch:')" ]]
 if grep -Eq '^  pull_request|upload-artifact' "$workflow"; then exit 1; fi
-awk '/^  deploy-dev:$/ { job=NR } /^    environment: dev$/ { environment=NR }
-  /name: Require the main branch/ { guard=NR } /uses: azure\/login/ { login=NR }
+if grep -Eq 'id-token:|continue-on-error:|always\(|failure\(|cancelled\(' "$workflow"; then exit 1; fi
+awk '/^jobs:$/ { in_jobs=1 } in_jobs && /^  [^ ]/ { jobs++ }
+  in_jobs && /^      - / { steps++ } /^  deploy-dev:$/ { job=NR } /^    environment: dev$/ { environment=NR }
+  /name: Require the main branch/ { ref=NR } /name: Require a cleared dev state safeguard/ { guard=NR; guards++ }
+  /uses: actions\/checkout/ { checkout=NR; steps_before_checkout=steps-1 } /uses: azure\/login/ { login=NR }
   /id: terraform/ { terraform=NR } /name: Publish the locked backend/ { publish=NR }
-  END { exit !(job && job < environment && environment < guard && guard < login && login < terraform && terraform < publish) }' "$workflow"
-sed -n '/name: Require the main branch/,/uses: actions\/checkout/p' "$workflow" |
-  sed -n '/^        run: |$/,/^      - uses:/ { /^          /s/^          //p; }' > "$fixture/ref.sh"
+  END { exit !(jobs == 1 && job && job < environment && environment < ref && ref < guard && guards == 1 && steps_before_checkout == 2 && guard < checkout && checkout < login && login < terraform && terraform < publish) }' "$workflow"
+sed -n '/name: Require the main branch/,/name: Require a cleared dev state safeguard/p' "$workflow" |
+  sed -n '/^        run: |$/,$s/^          //p' > "$fixture/ref.sh"
+sed -n '/name: Require a cleared dev state safeguard/,/^      - uses: actions\/checkout/p' "$workflow" |
+  sed '1d;$d' > "$fixture/gate-step"
+[[ $(head -n 2 "$fixture/gate-step") == $'        shell: bash\n        run: |' ]]
+[[ $(grep -Ec '^        [^ ]' "$fixture/gate-step") == 2 ]]
+sed -n 's/^          //p' "$fixture/gate-step" > "$fixture/gate.sh"
 for ref in refs/heads/topic refs/tags/main refs/pull/2/merge; do
   if GITHUB_REF=$ref bash "$fixture/ref.sh" > "$fixture/ref-log"; then exit 1; fi
   grep -Fq 'requires refs/heads/main' "$fixture/ref-log"
 done
 GITHUB_REF=refs/heads/main bash "$fixture/ref.sh"
-echo 'Passed: exact main ref, trigger paths, protected environment and non-cancelling group.'
+if [[ -z $mode ]]; then echo 'Passed: exact main ref, trigger paths, protected environment and non-cancelling group.'; fi
 
 cat > "$fixture/az" <<'MOCK'
 #!/usr/bin/env bash
@@ -61,8 +71,9 @@ set -eu
       [[ $* == 'plan -input=false -var-file=env/dev.tfvars -out='* && $(umask) == 0077 ]]
       plan=${@: -1}; plan=${plan#-out=}
       case $scenario in
-        malformed) echo '<script>fixture-private</script>' > "$plan" ;;
-        policy) cp "$POLICY_FIXTURES/missing-tag.json.fixture" "$plan" ;;
+         malformed) echo '<script>fixture-private</script>' > "$plan" ;;
+         policy) cp "$POLICY_FIXTURES/missing-tag.json.fixture" "$plan" ;;
+         correction) cp -- "$CORRECTION_EXPORT" "$plan" ;;
         *)
           if [[ $(cat "$WORKFLOW_FIXTURE/remote-state") == first-resource-created ]]; then
             cp "$POLICY_FIXTURES/arm-dev.json.fixture" "$plan"
@@ -76,7 +87,8 @@ set -eu
       cksum -- "$3" > "$WORKFLOW_FIXTURE/checked"
       cat "$3" ;;
     apply)
-      plan=${@: -1}
+       plan=${@: -1}
+      [[ $* == "apply -json -input=false $plan" ]]
       [[ $(cksum -- "$plan") == "$(cat "$WORKFLOW_FIXTURE/checked")" ]]
       if [[ $scenario == hold-apply ]]; then
         printf '%s\n' apply-started >&3
@@ -86,9 +98,17 @@ set -eu
       if jq -e '.resource_changes[0].change.actions == ["create"]' "$plan" >/dev/null; then
         [[ $(cat "$WORKFLOW_FIXTURE/remote-state") == first-resource-absent ]]
         printf '%s\n' first-resource-created > "$WORKFLOW_FIXTURE/remote-state"
-      else
-        [[ $(cat "$WORKFLOW_FIXTURE/remote-state") == first-resource-created ]]
-      fi
+       else
+         [[ $(cat "$WORKFLOW_FIXTURE/remote-state") == first-resource-created ]]
+       fi
+       if [[ $scenario == correction ]]; then
+         jq -e '[.resource_changes[] | select(.change.actions != ["no-op"])] as $changes |
+           ($changes | length) == 1 and $changes[0].address == "azapi_resource.backend" and
+           $changes[0].change.actions == ["update"] and
+           any($changes[0].change.after.body.properties.siteConfig.appSettings[];
+             .name == "OpenApi__HideDocument" and .value == "true")' "$plan" >/dev/null
+         printf '%s %s\n' "$GITHUB_RUN_ID" "$GITHUB_SHA" >> "$WORKFLOW_FIXTURE/applied-correction"
+       fi
       if [[ $scenario == partial ]]; then
         exit 1
       fi ;;
@@ -115,9 +135,8 @@ chmod +x "$fixture/terraform" "$fixture/az"
 export PATH="$fixture:$PATH"
 for tool in az terraform; do [[ $(command -v "$tool") == "$fixture/$tool" ]]; done
 
-run_job() {
+run_deployment_steps() {
   local result=0 outcome=success allowed=0
-  GITHUB_REF=refs/heads/main bash "$fixture/ref.sh" || return 99
   printf '%s\n' sign-in >> "$fixture/calls" # Hosted Azure action is a sentinel only.
   (cd infra && scenario="$1" bash -eo pipefail "$fixture/apply.sh") || result=$?
   if ((result != 0)); then outcome=failure; fi
@@ -134,9 +153,16 @@ run_job() {
   return "$result"
 }
 
+run_job() {
+  export GITHUB_REF=refs/heads/main
+  bash "$fixture/ref.sh" || return 99
+  bash "$fixture/gate.sh" || return
+  run_deployment_steps "$1"
+}
+
 # Deterministic simulation: a run acquires the slot, waits for owner approval,
 # and retains the slot until it finishes. Multiple later runs stay queued.
-active='' gate='' waiting=()
+active='' gate='' waiting=() approval_scope=''
 enqueue() { waiting+=("$1"); }
 select_next() {
   if [[ -z $active && ${#waiting[@]} -gt 0 ]]; then
@@ -144,21 +170,90 @@ select_next() {
   fi
 }
 resolve_gate() {
-  [[ $active == "$1" && $gate == pending ]]
+  [[ $active == "$1" && $gate == pending && ${3-} == "$approval_scope" ]] || return 1
   case $2 in
     rejected) active='' gate=''; select_next ;;
     approved) gate=approved ;;
     *) return 99 ;;
   esac
 }
-finish_active() {
-  [[ $active == "$1" && $gate == approved ]]
+finish_active_in_deployment_simulation() {
+  [[ $active == "$1" && $gate == approved ]] || return 1
   printf 'start:%s\n' "$active" >> "$fixture/calls"
-  run_job success
+  # Test the retained downstream steps with stand-ins; no production gate is opened.
+  run_deployment_steps "${2-success}" || return
   printf 'finish:%s\n' "$active" >> "$fixture/calls"
   active='' gate=''
   select_next
 }
+
+if [[ $mode == --corrective-approval ]]; then
+  [[ $# == 6 && $2 == 18 && $3 =~ ^([a-f0-9]{40}|[a-f0-9]{64})$ && $4 != "$3" &&
+     $4 =~ ^([a-f0-9]{40}|[a-f0-9]{64})$ && -f $5 && $6 == 16116105 ]]
+  export GITHUB_RUN_ID=$2 GITHUB_SHA=$3 CORRECTION_EXPORT=$5
+  approval_scope="$6 $3 refs/heads/main dev"
+  printf '%s\n' first-resource-created > "$fixture/remote-state"
+  enqueue "$2"; select_next
+  if finish_active_in_deployment_simulation "$2" correction ||
+     resolve_gate 17 approved "$approval_scope" ||
+     resolve_gate "$2" approved "1 $3 refs/heads/main dev" ||
+     resolve_gate "$2" approved "$6 $4 refs/heads/main dev" ||
+     resolve_gate "$2" approved "$6 $3 refs/tags/main dev" ||
+     resolve_gate "$2" approved "$6 $3 refs/heads/main other"; then exit 1; fi
+  [[ $gate == pending && ! -e $fixture/applied-correction && ! -e $fixture/calls ]]
+  resolve_gate "$2" approved "$approval_scope"
+  finish_active_in_deployment_simulation "$2" correction > "$fixture/log" 2>&1
+  [[ $(cat "$fixture/applied-correction") == "$2 $3" &&
+     $(cat "$fixture/calls") == $'start:18\nsign-in\nstate\ninit\nvalidate\nplan\nshow\napply\noutput\noutput\npublish\nfinish:18' ]]
+  if grep -Eq 'fixture-private|<script>|::warning::' "$fixture/log" "$GITHUB_STEP_SUMMARY" "$GITHUB_OUTPUT"; then exit 1; fi
+  cat "$fixture/applied-correction"
+  exit 0
+fi
+
+printf '%s\n' '{"version":4,"serial":1,"lineage":"11111111-1111-4111-8111-111111111111","outputs":{},"resources":[]}' > "$fixture/expected-blob"
+printf '%s\n' '2026-12-21T12:00:00.0000000Z "fixture-etag"' > "$fixture/expected-identity"
+for scenario in approved disappears disappears-without-history truncated unverifiable; do
+  : > "$fixture/calls"
+  : > "$GITHUB_OUTPUT"
+  : > "$GITHUB_STEP_SUMMARY"
+  cp -- "$fixture/expected-blob" "$fixture/current-blob"
+  cp -- "$fixture/current-blob" "$fixture/historical-version"
+  cp -- "$fixture/expected-identity" "$fixture/current-identity"
+  [[ $(cat "$fixture/current-identity") == '2026-12-21T12:00:00.0000000Z "fixture-etag"' ]]
+  jq -e '.version == 4 and .serial == 1 and (.resources == []) and (.outputs == {})' "$fixture/current-blob" >/dev/null
+  cmp "$fixture/current-blob" "$fixture/historical-version"
+  case $scenario in
+    disappears) rm -- "$fixture/current-blob" ;;
+    disappears-without-history) rm -- "$fixture/current-blob" "$fixture/historical-version" ;;
+    truncated) : > "$fixture/current-blob" ;;
+    unverifiable) rm -- "$fixture/current-identity" ;;
+  esac
+  enqueue "$scenario"; select_next; resolve_gate "$scenario" approved
+  [[ $active == "$scenario" && $gate == approved ]]
+  result=0
+  INIT_RECEIPT=verified READ_ONLY_PLAN=passed DEPLOY_DEV_ENABLED=true \
+    INPUT_DEPLOY=true run_job "$scenario" > "$fixture/log" 2>&1 || result=$?
+  [[ $result == 1 && ! -s $fixture/calls && ! -s $GITHUB_OUTPUT && ! -s $GITHUB_STEP_SUMMARY && -z $(ls -A "$RUNNER_TEMP") ]]
+  [[ $(cat "$fixture/log") == '::error::Dev deployment blocked: no cleared safeguard protects established state during Terraform backend access.' ]]
+  case $scenario in
+    disappears*) [[ ! -e $fixture/current-blob ]] ;;
+    truncated) [[ -f $fixture/current-blob && ! -s $fixture/current-blob ]] ;;
+    *) cmp "$fixture/current-blob" "$fixture/expected-blob" ;;
+  esac
+  if [[ $scenario == disappears-without-history ]]; then
+    [[ ! -e $fixture/historical-version ]]
+  else
+    cmp "$fixture/historical-version" "$fixture/expected-blob"
+  fi
+  if [[ $scenario == unverifiable ]]; then
+    [[ ! -e $fixture/current-identity ]]
+  else
+    cmp "$fixture/current-identity" "$fixture/expected-identity"
+  fi
+  active='' gate=''
+  echo "Passed: closed production backend gate ($scenario)"
+done
+
 printf '%s\n' first-resource-created > "$fixture/remote-state"
 : > "$fixture/calls"
 enqueue first; select_next
@@ -168,7 +263,7 @@ gate=running
 printf '%s\n' start:first >> "$fixture/calls"
 coproc DEPLOY_FIXTURE {
   exec 3>&1 4<&0
-  run_job hold-apply > "$fixture/log" 2>&1
+  run_deployment_steps hold-apply > "$fixture/log" 2>&1
 }
 first_pid=$DEPLOY_FIXTURE_PID
 IFS= read -r -t 30 checkpoint <&"${DEPLOY_FIXTURE[0]}"
@@ -187,7 +282,7 @@ resolve_gate second rejected
 [[ $active == third && $gate == pending ]]
 [[ $(grep -E '^(start|finish|sign-in|publish)(:|$)' "$fixture/calls") == $'start:first\nsign-in\npublish\nfinish:first' ]]
 resolve_gate third approved; : > "$GITHUB_OUTPUT"
-finish_active third >> "$fixture/log" 2>&1
+finish_active_in_deployment_simulation third >> "$fixture/log" 2>&1
 [[ -z $active && ${#waiting[@]} == 0 ]]
 [[ $(grep -E '^(start|finish|sign-in|publish)(:|$)' "$fixture/calls") == $'start:first\nsign-in\npublish\nfinish:first\nstart:third\nsign-in\npublish\nfinish:third' ]]
 echo 'Passed: merges during simulated apply wait without interruption; the next run reaches its own approval gate.'
@@ -198,7 +293,7 @@ for scenario in success missing-state unreadable-state init validate plan malfor
   : > "$fixture/calls"
   if [[ $scenario == partial ]]; then printf '%s\n' first-resource-absent > "$fixture/remote-state"; fi
   result=0
-  run_job "$scenario" > "$fixture/log" 2>&1 || result=$?
+  run_deployment_steps "$scenario" > "$fixture/log" 2>&1 || result=$?
   if grep -Eq 'fixture-private|<script>|::warning::' "$fixture/log" "$GITHUB_STEP_SUMMARY" "$GITHUB_OUTPUT" ||
      [[ -n $(ls -A "$RUNNER_TEMP") ]]; then
     echo "Unsafe diagnostics or leftover private data: $scenario" >&2

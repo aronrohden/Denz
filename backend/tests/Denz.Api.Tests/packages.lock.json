@@ -941,8 +941,8 @@
       },
       "YamlDotNet": {
         "type": "Transitive",
-        "resolved": "12.0.1",
-        "contentHash": "MltVIOIX817Uz/TFkPSaZImdzB86X/k8QY0kFBQx6KI6GsKOk3rIlrptOhb28O0RD2WnibMoYLnCQnqfYduvaw=="
+        "resolved": "18.1.2",
+        "contentHash": "tICOyA2dfHxfaz1zYUQuos988sMUk/EMjmZ+BR97Y0I6vdjwSdAsIiZM5ev8abxYc+8Sbej1mYCYT2J3sjJ98w=="
       },
       "denz.api": {
         "type": "Project",
@@ -953,7 +953,8 @@
           "Microsoft.Azure.Functions.Worker.Extensions.Http": "[3.3.0, )",
           "Microsoft.Azure.Functions.Worker.Extensions.Http.AspNetCore": "[2.1.1, )",
           "Microsoft.Azure.Functions.Worker.Extensions.OpenApi": "[1.6.0, )",
-          "Microsoft.Azure.Functions.Worker.Sdk": "[2.1.0, )"
+          "Microsoft.Azure.Functions.Worker.Sdk": "[2.1.0, )",
+          "YamlDotNet": "[18.1.2, )"
         }
       }
     }

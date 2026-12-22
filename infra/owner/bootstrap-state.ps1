@@ -122,7 +122,11 @@ function Assert-DefaultWorkspace {
 function Read-OwnerState {
     param([string]$Body)
     $state = Read-OwnerJson $Body
-    if ($state.version -ne 4 -or $state.serial -isnot [long] -or $state.serial -lt 0 -or
+    if (@('version','serial','lineage','resources','outputs' | Where-Object { $_ -cnotin $state.psbase.Keys }).Count -or
+        $state.version -isnot [long] -or $state.version -ne 4 -or $state.serial -isnot [long] -or $state.serial -lt 0 -or
+        ($state.Contains('terraform_version') -and ($state.terraform_version -isnot [string] -or
+            $state.terraform_version -cnotmatch '\A[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.+-]+)?\z')) -or
+        ($null -ne $state.check_results -and $state.check_results -isnot [array]) -or
         $state.resources -isnot [array] -or $state.outputs -isnot [Collections.IDictionary]) { throw 'Invalid Terraform state.' }
     Assert-Identifier $state.lineage
     Assert-CredentialFreeJson $state
@@ -393,47 +397,4 @@ function Assert-MigratedState {
         Remove-Item -LiteralPath $primaryPath -ErrorAction Stop
         if ($historicalBackup) { 'Historical bootstrap backup preserved for private owner review.' }
     }
-}
-
-function Initialize-DevState {
-    param($Transport, [switch]$FirstInitialization)
-    $url = "$stateOrigin/tfstate-dev/dev.tfstate"
-    $response = Send-OwnerRequest $Transport $url
-    if ($response.Status -eq 200) {
-        $null = Read-OwnerState $response.Body
-        return 'Existing dev state verified and preserved.'
-    }
-    if (!$FirstInitialization -or $response.Status -ne 404 -or $response.'x-ms-error-code' -cne 'BlobNotFound') {
-        throw 'Dev state unverified; recover established state before retrying.'
-    }
-    $versions = @(Read-BlobListing $Transport "$stateOrigin/tfstate-dev" 'dev.tfstate' -Versions)
-    if ($versions.Count) { throw 'Dev state history exists; use owner recovery.' }
-    $directory = [IO.Directory]::CreateTempSubdirectory('denz-empty-state-')
-    try {
-        [IO.File]::WriteAllText((Join-Path $directory.FullName 'backend.tf'), @'
-terraform {
-  backend "azurerm" {
-    storage_account_name = "stdenzsharedswc"
-    container_name       = "tfstate-dev"
-    key                  = "dev.tfstate"
-    use_azuread_auth     = true
-    use_cli             = true
-  }
-}
-'@)
-        Invoke-OwnerTerraform ("-chdir=" + $directory.FullName) init -input=false
-        Assert-DefaultWorkspace $directory.FullName
-        Invoke-OwnerTerraform ("-chdir=" + $directory.FullName) plan -input=false
-        $response = Send-OwnerRequest $Transport $url
-        if ($response.Status -ne 200 -or !$response.'x-ms-version-id') { throw 'Cannot verify initialized dev state.' }
-        $state = Read-OwnerState $response.Body
-        if ($state.resources.Count -or $state.outputs.Count) { throw 'Initial dev state is not empty.' }
-    }
-    finally { $directory.Delete($true) }
-    return 'Empty dev state initialized and verified.'
-}
-
-function Invoke-OwnerTerraform {
-    & terraform @args *> $null
-    if ($LASTEXITCODE) { throw 'Terraform command failed; retain recovery copies.' }
 }

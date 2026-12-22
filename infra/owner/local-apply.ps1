@@ -1,108 +1,39 @@
 #Requires -Version 7.4
-. "$PSScriptRoot/verify.ps1" StateStorage
-$script:bootstrapApplyPolicy = "$PSScriptRoot/../policy/plan-check.ps1"
-
-function Get-BootstrapApplyItem {
-    param([string]$Path, [switch]$Directory)
-    if (![IO.Path]::IsPathFullyQualified($Path) -or $Path -cne [IO.Path]::GetFullPath($Path) -or
-        $Path -match '^[/\\]{2}' -or $Path.Substring([IO.Path]::GetPathRoot($Path).Length).Contains(':')) {
-        throw 'Unverified local path.'
+$ownerToolingRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
+$ownerToolingRevision = & git -C $ownerToolingRoot rev-parse --verify HEAD 2>$null
+$ownerToolingFiles = @(
+    'infra/owner/local-apply.ps1','infra/owner/operation-guard.ps1','infra/owner/bootstrap-snapshot.ps1',
+    'infra/owner/bootstrap-reconciliation.ps1','infra/owner/bootstrap-migration.ps1','infra/owner/dev-initialization.ps1',
+    'infra/owner/bootstrap-recovery.ps1','infra/owner/bootstrap-cleanup.ps1','infra/owner/verify.ps1',
+    'infra/owner/requests.ps1','infra/owner/bootstrap-state.ps1','infra/owner/storage-verification.ps1',
+    'infra/owner/grants.ps1','infra/owner/protected-settings.ps1','infra/owner/github-configuration.ps1','infra/owner/package-verification.ps1',
+    'infra/policy/smoke-dev-posture.ps1','infra/policy/monitoring-inventory.ps1','infra/policy/tls-posture.ps1',
+    'infra/policy/plan-check.ps1','infra/policy/monitoring-rules.ps1','infra/policy/plan-shape.ps1','infra/policy/plan-summary.ps1',
+    'backend/scripts/publish-dev.ps1'
+)
+$ownerToolingDigests = @{}
+$ownerToolingStreams = [Collections.Generic.List[IO.FileStream]]::new()
+try {
+    foreach ($ownerToolingFile in $ownerToolingFiles) {
+        $stream = [IO.File]::Open((Join-Path $ownerToolingRoot $ownerToolingFile),[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+        $ownerToolingStreams.Add($stream)
+        $ownerToolingDigests[$ownerToolingFile] = (Get-FileHash -InputStream $stream).Hash
     }
-    $item = Get-Item -LiteralPath $Path -Force
-    if ($item.PSIsContainer -ne $Directory.IsPresent) { throw 'Unverified local path type.' }
-    $entry = $item
-    while ($entry) {
-        if ($entry.LinkType -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Linked local path.' }
-        $entry = if ($entry -is [IO.FileInfo]) { $entry.Directory } else { $entry.Parent }
+    # PowerShell may have parsed the entry script before we opened the files.
+    if (![string]::Equals($MyInvocation.MyCommand.ScriptBlock.Ast.Extent.Text,[IO.File]::ReadAllText($PSCommandPath),[StringComparison]::Ordinal)) {
+        throw 'Unverified loaded tooling.'
     }
-    return $item
+    . "$PSScriptRoot/verify.ps1" StateStorage
+    . "$PSScriptRoot/operation-guard.ps1"
+    . "$PSScriptRoot/bootstrap-snapshot.ps1"
+    . "$PSScriptRoot/bootstrap-reconciliation.ps1"
+    . "$PSScriptRoot/bootstrap-migration.ps1"
+    . "$PSScriptRoot/dev-initialization.ps1"
+    . "$PSScriptRoot/bootstrap-recovery.ps1"
+    . "$PSScriptRoot/bootstrap-cleanup.ps1"
 }
-
-function Assert-BootstrapApplyShell {
-    Assert-OwnerShell
-    if (!$IsWindows -or @(Get-ChildItem Env: | Where-Object Name -Match '^(CI$|TF_|ARM_|AZAPI_|AZURE_|GIT_(TRACE|CURL_VERBOSE$|DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|CONFIG|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|REPLACE_REF_BASE|CEILING_DIRECTORIES))').Count) {
-        throw 'Unverified shell overrides.'
-    }
-    foreach ($path in @("$HOME/.terraformrc", "$env:APPDATA/terraform.rc")) {
-        if (Test-Path -LiteralPath $path) { throw 'Unverified Terraform CLI configuration.' }
-    }
-}
-
-function Assert-BootstrapBackupDestination {
-    param([string]$Root)
-    # Enumerate names rather than testing the target of a link at Terraform's backup path.
-    if (Get-ChildItem -LiteralPath $Root -Force | Where-Object { $_.Name.TrimEnd(' ','.') -ieq 'terraform.tfstate.backup' }) {
-        throw 'Terraform backup destination is occupied.'
-    }
-}
-
-function Assert-BootstrapApplyPrivatePath {
-    param([string]$Path)
-    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-    try { $trusted = @($identity.User.Value,'S-1-5-18','S-1-5-32-544') }
-    finally { $identity.Dispose() }
-    $acl = Get-Acl -LiteralPath $Path
-    $sidType = [Security.Principal.SecurityIdentifier]
-    if ($acl.GetOwner($sidType).Value -notin $trusted -or @($acl.GetAccessRules($true,$true,$sidType) | Where-Object {
-        $_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -notin $trusted
-    }).Count) { throw 'Unverified private access permissions.' }
-}
-
-function Get-BootstrapApplyCheckout {
-    param([string]$Checkout, [string]$Revision)
-    $directory = Get-BootstrapApplyItem $Checkout -Directory
-    $top = & git -C $Checkout rev-parse --show-toplevel 2>$null
-    if ($LASTEXITCODE -or $top -isnot [string] -or [IO.Path]::GetFullPath($top) -cne $directory.FullName) { throw 'Checkout differs.' }
-    $head = & git -C $Checkout rev-parse --verify HEAD 2>$null
-    if ($LASTEXITCODE -or $head -cne $Revision) { throw 'Revision differs.' }
-    $dirty = & git --no-optional-locks -C $Checkout -c core.fsmonitor=false status --porcelain --untracked-files=all 2>$null
-    if ($LASTEXITCODE -or $dirty) { throw 'Checkout is dirty.' }
-    $root = (Get-BootstrapApplyItem (Join-Path $Checkout 'infra/bootstrap') -Directory).FullName
-    $tracked = @(& git -C $root ls-files -v -- . 2>$null)
-    if ($LASTEXITCODE -or @($tracked | Where-Object { $_ -cnotlike 'H *' }).Count) { throw 'Bootstrap checkout cannot be verified.' }
-    $sources = @($tracked | Where-Object { $_ -cmatch '^H [a-z][a-z0-9_.-]*\.tf\z' } | ForEach-Object { $_.Substring(2) })
-    if ('backend.tf' -cnotin $sources -or 'H .terraform.lock.hcl' -cnotin $tracked) { throw 'Bootstrap sources unavailable.' }
-    return @{ Root = $root; Sources = $sources }
-}
-
-function Get-BootstrapApplyBackend {
-    param($Checkout, [string]$Mode)
-    $root = $Checkout.Root
-    $metadataPath = Join-Path $root '.terraform/terraform.tfstate'
-    $null = Get-BootstrapApplyItem $metadataPath
-    $metadata = Read-OwnerJson ([IO.File]::ReadAllText($metadataPath))
-    $backend = $metadata.backend
-    if ($metadata.version -ne 3 -or $metadata.terraform_version -cne '1.14.9' -or
-        $backend.config -isnot [Collections.IDictionary]) { throw 'Unverified backend metadata.' }
-    $null = Get-BootstrapLocalFile $root
-    $files = @($Checkout.Sources)
-    if ($Mode -ceq 'local') {
-        $override = Get-BootstrapApplyItem (Join-Path $root 'backend_override.tf')
-        if ($backend.type -cne 'local' -or $backend.config.Count -ne 2 -or
-            !$backend.config.Contains('path') -or !$backend.config.Contains('workspace_dir') -or
-            $null -ne $backend.config.path -or $null -ne $backend.config.workspace_dir -or
-            [IO.File]::ReadAllText($override.FullName) -cne $bootstrapLocalOverride) { throw 'Unexpected local backend.' }
-        $files += $override.Name
-    }
-    else {
-        Assert-RemoteBackendConfig $backend bootstrap
-        if ($backend.config.client_id) { throw 'Unexpected backend client override.' }
-    }
-    $actual = @(Get-ChildItem -LiteralPath $root -Force | Where-Object Name -Match '\.tf(\.json)?\z')
-    Assert-SameInventory $files @($actual.Name) -Ordinal
-    foreach ($item in $actual) { $null = Get-BootstrapApplyItem $item.FullName }
-    foreach ($item in Get-ChildItem -LiteralPath $root -Force) {
-        if ($item.Name -match '\.tfvars(\.json)?\z|\.tfstate(\..*)?\z|^\.terraform\.tfstate\.lock\.info\z') {
-            if ($Mode -cne 'local' -or $item.Name -cne 'terraform.tfstate') {
-                throw 'Unexpected input or local state artifact.'
-            }
-            $null = Get-BootstrapApplyItem $item.FullName
-        }
-    }
-    $selection = Join-Path $root '.terraform/environment'
-    if (Test-Path -LiteralPath $selection) { $null = Get-BootstrapApplyItem $selection }
-    Assert-DefaultWorkspace $root *> $null
-    return @{ Backend = $backend; Files = $files }
+finally {
+    foreach ($stream in $ownerToolingStreams) { $stream.Dispose() }
 }
 
 function Read-BootstrapPlanVarint {
@@ -199,7 +130,7 @@ function Read-BootstrapPlanEntry {
 }
 
 function Read-BootstrapPlanSnapshot {
-    param([IO.FileStream]$Stream, [string]$Root, $Current)
+    param([IO.FileStream]$Stream, [string]$Root, $Current, [switch]$PreparedMigration)
     $Stream.Position = 0
     $archive = [IO.Compression.ZipArchive]::new($Stream,[IO.Compression.ZipArchiveMode]::Read,$true)
     try {
@@ -209,9 +140,18 @@ function Read-BootstrapPlanSnapshot {
             @($Current.Files | ForEach-Object { "tfconfig/m-/$_" })) @($entries.Keys) -Ordinal
         $utf8 = [Text.UTF8Encoding]::new($false,$true)
         $module = Read-OwnerJson ($utf8.GetString((Read-BootstrapPlanEntry $entries 'tfconfig/modules.json'))) -AllowArray
-        if ($module -isnot [array] -or $module.Count -ne 1 -or $module[0].Dir -cne '.' -or
-            $module[0].Key -cne '' -or $module[0].Count -ne 2) { throw 'Unexpected plan configuration root.' }
+        if ($module -isnot [array] -or $module.Count -ne 1 -or $module[0] -isnot [Collections.IDictionary] -or
+            $module[0].Dir -cne '.' -or $module[0].Key -cne '' -or $module[0].psbase.Count -ne 2) {
+            throw 'Unexpected plan configuration root.'
+        }
         foreach ($name in $Current.Files) {
+            if ($PreparedMigration -and $name -ceq 'backend_override.tf') {
+                $savedOverride = $utf8.GetString((Read-BootstrapPlanEntry $entries 'tfconfig/m-/backend_override.tf'))
+                if (![string]::Equals($savedOverride,$bootstrapLocalOverride,[StringComparison]::Ordinal)) {
+                    throw 'Saved local override differs.'
+                }
+                continue
+            }
             $file = Get-BootstrapApplyItem (Join-Path $Root $name)
             $saved = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData((Read-BootstrapPlanEntry $entries "tfconfig/m-/$name")))
             if ($file.Length -gt 16MB -or $saved -cne (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash) {
@@ -252,12 +192,8 @@ function Read-BootstrapPlanSnapshot {
 function Get-BootstrapApplyState {
     param([string]$Root, [string]$Mode, $Transport, $Snapshot, [switch]$LocalContinuation)
     if ($Mode -ceq 'remote') {
-        $reply = Send-OwnerRequest $Transport "$stateOrigin/tfstate-bootstrap/bootstrap.tfstate"
-        if ($reply.Status -ne 200 -or $reply.ETag -isnot [string] -or $reply.ETag -cnotmatch '^"[a-zA-Z0-9]+"\z' -or
-            $reply.'x-ms-version-id' -isnot [string] -or !$reply.'x-ms-version-id') {
-            throw 'Established bootstrap state unavailable.'
-        }
-        $current = Read-OwnerState $reply.Body
+        $remote = Read-OwnerStateBlob (Send-OwnerRequest $Transport "$stateOrigin/tfstate-bootstrap/bootstrap.tfstate")
+        $current = $remote.State
         $targets = Get-BootstrapResourceTarget
         foreach ($target in 'azurerm_resource_group.shared','azapi_resource.state','azapi_resource.state_container["tfstate-bootstrap"]') {
             $type,$name = ($target -creplace '\[.*\]$','') -csplit '\.',2
@@ -272,19 +208,12 @@ function Get-BootstrapApplyState {
     }
     else {
         $path = Join-Path $Root 'terraform.tfstate'
-        if (!(Test-Path -LiteralPath $path)) {
-            if ($Snapshot.Prior.lineage.Length -ne 0 -or
-                $Snapshot.Prior.serial -ne 0 -or $Snapshot.Prior.outputs.Count -or
-                $Snapshot.Previous.resources.Count -or $Snapshot.Previous.outputs.Count) { throw 'First bootstrap state differs.' }
-            # Refresh can read data sources even when there was no persisted state before planning.
-            foreach ($resource in $Snapshot.Prior.resources) {
-                if ($resource -isnot [Collections.IDictionary] -or $resource['mode'] -isnot [string] -or
-                    ![string]::Equals($resource['mode'], 'data', [StringComparison]::Ordinal)) { throw 'First bootstrap state differs.' }
-            }
+        if (!(Get-BootstrapApplyItem $path -AllowMissing)) {
+            Assert-FirstBootstrapPlan $Snapshot
             return ''
         }
-        $null = Get-BootstrapApplyItem $path
-        $current = Read-OwnerState ([IO.File]::ReadAllText($path))
+        $body = Read-OwnerOperationFile $path
+        $current = Read-OwnerState $body
         if (!$LocalContinuation -and ($current.resources.Count -or $current.outputs.Count -or
             $Snapshot.Prior.resources.Count -or $Snapshot.Prior.outputs.Count)) { throw 'Populated local state requires a diagnosed continuation.' }
     }
@@ -293,71 +222,68 @@ function Get-BootstrapApplyState {
         !(Test-OwnerJsonEqual $Snapshot.Previous.outputs $current.outputs)) {
         throw 'The state changed since planning.'
     }
-    if ($Mode -ceq 'remote') { return "$($reply.ETag) $($reply.'x-ms-version-id')" }
-    return (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+    if ($Mode -ceq 'remote') { return "$($remote.ETag) $($remote.Version)" }
+    return Get-OwnerOperationFingerprint $body
 }
 
-function Get-BootstrapApplyJournalPath {
-    Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Denz/owner/bootstrap-attempts'
-}
-
-function Read-BootstrapApplyJournal {
-    param([IO.FileStream]$Journal, $Approval)
-    if ($Journal.Length -gt 1MB) { throw 'Private journal exceeds its bound.' }
-    $reader = [IO.StreamReader]::new($Journal,[Text.UTF8Encoding]::new($false,$true),$false,4096,$true)
-    try { $contents = $reader.ReadToEnd() }
-    finally { $reader.Dispose() }
-    $lines = $contents -csplit "`n"
-    if ($lines[0] -cne 'denz-bootstrap-attempts-v1' -or $lines[-1] -cne '' -or $lines.Count -lt 2) { throw 'Private journal is unverified.' }
-    $digests = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-    $ids = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-    $last = @{ Time = [DateTimeOffset]::MinValue; Status = 'none'; Id = ''; LocalScope = '' }
-    $claim = $false
-    foreach ($line in $lines | Select-Object -Skip 1 -SkipLast 1) {
-        if ($line -cmatch '^claim ([A-F0-9]{64}) ([0-9a-f-]{36}) ([0-9]{18})(?: local:([A-F0-9]{64}))?\z') {
-            $digest,$id,$ticks,$localScope = $Matches[1],$Matches[2],$Matches[3],$Matches[4]
-            Assert-Identifier $id
-            if (!$digests.Add($digest) -or !$ids.Add($id)) { throw 'Repeated private journal entry.' }
-            $status = 'uncertain'
-        }
-        elseif ($line -cmatch '^result (succeeded|failed|uncertain) ([0-9]{18})\z' -and $last.Status -ceq 'uncertain' -and $claim) {
-            $status,$ticks = $Matches[1],$Matches[2]
-        }
-        else { throw 'Malformed private journal entry.' }
-        $time = [DateTimeOffset]::new([long]$ticks,[TimeSpan]::Zero)
-        if ($time -lt $last.Time -or $time -gt [DateTimeOffset]::UtcNow) { throw 'Unverified journal chronology.' }
-        $claim = $line.StartsWith('claim ',[StringComparison]::Ordinal)
-        $last = @{ Time = $time; Status = $status; Id = $id; LocalScope = $localScope }
+function Assert-FirstBootstrapPlan {
+    param($Snapshot)
+    if ($Snapshot.Prior.lineage.Length -ne 0 -or $Snapshot.Prior.serial -ne 0 -or $Snapshot.Prior.outputs.Count -or
+        $Snapshot.Previous.resources.Count -or $Snapshot.Previous.outputs.Count) { throw 'First bootstrap state differs.' }
+    # Refresh can read data sources before there is any persisted state.
+    foreach ($resource in $Snapshot.Prior.resources) {
+        if ($resource -isnot [Collections.IDictionary] -or $resource['mode'] -isnot [string] -or
+            ![string]::Equals($resource['mode'], 'data', [StringComparison]::Ordinal)) { throw 'First bootstrap state differs.' }
     }
-    if ($digests.Contains($Approval.Digest) -or $ids.Contains($Approval.Id)) { throw 'The plan or approval was already claimed.' }
-    if ($last.Status -cin 'failed','uncertain' -and
-        ($Approval.DiagnosedAttempt -isnot [string] -or $Approval.DiagnosedAttempt -cne $last.Id)) { throw 'Owner diagnosis has not been attested.' }
-    return $last
-}
-
-function Write-BootstrapApplyJournal {
-    param([IO.FileStream]$Journal, [string]$Entry)
-    $Journal.Position = $Journal.Length
-    $Journal.Write([Text.Encoding]::UTF8.GetBytes("$Entry`n"))
-    $Journal.Flush($true)
 }
 
 function Assert-BootstrapApplyPolicy {
-    param([string]$Root, [string]$Plan, [string]$PrivateDirectory, [string]$Owner)
-    $export = & terraform "-chdir=$Root" show -json $Plan 2>$null 3>$null 4>$null 5>$null 6>$null
-    if ($LASTEXITCODE -or $export -isnot [string] -or $export.Length -gt 16MB) { throw 'Saved plan export unavailable.' }
+    param([string]$Root, [string]$Plan, [string]$PrivateDirectory, [string]$Owner, [switch]$AllowNoChanges, [ref]$PrivateExportPath,
+        [switch]$Snapshot)
+    if ($Snapshot) {
+        $result = Invoke-SnapshotTerraform $Root @('show','-json',$Plan) -CaptureOutput
+        if ($result.ExitCode -ne 0) { throw 'Snapshot plan export unavailable.' }
+        $export = $result.Output
+    }
+    else {
+        $export = & terraform "-chdir=$Root" show -json $Plan 2>$null 3>$null 4>$null 5>$null 6>$null
+        if ($LASTEXITCODE) { throw 'Saved plan export unavailable.' }
+    }
+    if ($export -isnot [string] -or $export.Length -gt 16MB) { throw 'Saved plan export unavailable.' }
+    $json = Join-Path $PrivateDirectory ("plan-" + [guid]::NewGuid() + '.json')
+    if ($null -ne $PrivateExportPath) { Write-BootstrapPolicyExport $json $export $PrivateExportPath }
     $planJson = Read-OwnerJson $export
-    Assert-CredentialFreeJson $planJson
-    if ($planJson.applyable -isnot [bool] -or !$planJson.applyable -or $planJson.variables.location.value -cne 'swedencentral' -or
-        $planJson.configuration.root_module.module_calls -or $planJson.planned_values.root_module.child_modules) {
+    Assert-BootstrapReviewedPlan $planJson $Owner -AllowNoChanges:$AllowNoChanges -CompleteInventory:$Snapshot
+    Invoke-OwnerPlanPolicy $json bootstrap -Export:($null -eq $PrivateExportPath) -Content $export
+    if ($Snapshot) { return $planJson }
+}
+
+function Assert-BootstrapReviewedPlan {
+    param($Plan, [string]$Owner, [switch]$AllowNoChanges, [switch]$CompleteInventory)
+    Assert-CredentialFreeJson $Plan
+    if ($Plan.applyable -isnot [bool] -or (!$Plan.applyable -and !$AllowNoChanges) -or $Plan.variables.location.value -cne 'swedencentral' -or
+        $Plan.configuration.root_module.module_calls -or $Plan.planned_values.root_module.child_modules) {
         throw 'Plan is outside the bootstrap root or is not applicable.'
     }
+    if ($AllowNoChanges -and ($Plan.applyable -or @(Get-PlanChangedResource $Plan).Count)) {
+        throw 'Saved plan disagrees with the no-change exit code.'
+    }
+    Assert-BootstrapPlanScope $Plan $Owner -CompleteInventory:$CompleteInventory
+}
+
+function Assert-BootstrapPlanScope {
+    param($Plan, [string]$Owner, [switch]$CompleteInventory)
     $targets = Get-BootstrapResourceTarget
-    foreach ($change in $planJson.resource_changes) {
+    foreach ($change in $Plan.resource_changes) {
         if ($change.address -cnotin $targets.Keys -or $change.previous_address) { throw 'Unexpected bootstrap resource change.' }
     }
+    if ($CompleteInventory) {
+        $managed = @($targets.Keys | Where-Object { $_ -cnotlike 'data.*' })
+        Assert-SameInventory $managed @($Plan.planned_values.root_module.resources | Where-Object mode -CEQ 'managed' |
+            ForEach-Object address) -Ordinal
+    }
     # Terraform records data sources read during planning in the refreshed prior state.
-    $ownerConfig = @($planJson.prior_state.values.root_module.resources | Where-Object {
+    $ownerConfig = @($Plan.prior_state.values.root_module.resources | Where-Object {
         $_.address -is [string] -and [string]::Equals($_.address, 'data.azurerm_client_config.owner', [StringComparison]::Ordinal)
     })
     if ($ownerConfig.Count -ne 1 -or $ownerConfig[0].mode -isnot [string] -or
@@ -372,19 +298,101 @@ function Assert-BootstrapApplyPolicy {
         $identity.subscription_id -isnot [string] -or ![string]::Equals($identity.subscription_id, $subscription, [StringComparison]::OrdinalIgnoreCase)) {
         throw 'Saved provider context differs.'
     }
-    $json = Join-Path $PrivateDirectory ("plan-" + [guid]::NewGuid() + '.json')
-    $scratch = [IO.File]::Open($json,[IO.FileMode]::CreateNew)
+}
+
+function Invoke-OwnerPlanPolicy {
+    param([string]$Path, [string]$Environment, [switch]$Export, [string]$Content)
+    $temporaryExport = $null
+    $policyStreams = [Collections.Generic.List[IO.FileStream]]::new()
     try {
-        try { $scratch.Write([Text.Encoding]::UTF8.GetBytes($export)) }
-        finally { $scratch.Dispose() }
-        & $bootstrapApplyPolicy -Environment bootstrap -PlanPath $json *> $null
-        if ($LASTEXITCODE -ne 0) { throw 'Bootstrap plan policy failed.' }
+        if ($Export) { Write-BootstrapPolicyExport $Path $Content ([ref]$temporaryExport) }
+        $policy = Join-Path $ownerToolingRoot 'infra/policy/plan-check.ps1'
+        foreach ($name in 'plan-check.ps1','plan-shape.ps1','monitoring-rules.ps1','plan-summary.ps1') {
+            $relative = "infra/policy/$name"
+            $policyFile = (Get-BootstrapApplyItem (Join-Path $ownerToolingRoot $relative)).FullName
+            $stream = [IO.File]::Open($policyFile,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+            $policyStreams.Add($stream)
+            if ((Get-FileHash -InputStream $stream).Hash -cne $ownerToolingDigests[$relative]) { throw 'Unverified policy tooling.' }
+        }
+        & $policy -Environment $Environment -PlanPath $Path *> $null
+        if ($LASTEXITCODE -ne 0) { throw 'Owner plan policy failed.' }
     }
-    finally { [IO.File]::Delete($json) }
+    finally {
+        foreach ($stream in $policyStreams) { $stream.Dispose() }
+        if ($temporaryExport) { [IO.File]::Delete($temporaryExport) }
+    }
+}
+
+function Write-BootstrapPolicyExport {
+    param([string]$Path, [string]$Export, [ref]$PrivateExportPath)
+    $directory = Get-BootstrapApplyItem (Split-Path $Path -Parent) -Directory
+    Assert-BootstrapApplyPrivatePath $directory.FullName
+    $scratch = [IO.File]::Open($Path,[IO.FileMode]::CreateNew)
+    try {
+        Assert-BootstrapApplyPrivatePath (Get-BootstrapApplyItem $Path).FullName
+        if ($null -ne $PrivateExportPath) { $PrivateExportPath.Value = $Path }
+        $scratch.Write([Text.Encoding]::UTF8.GetBytes($Export))
+    }
+    finally { $scratch.Dispose() }
+}
+
+function Get-BootstrapApplyProcessInfo {
+    param([string]$Root, [string]$Plan)
+    $binary = Get-Command terraform -CommandType Application | Select-Object -First 1
+    $info = [Diagnostics.ProcessStartInfo]::new($binary.Source)
+    foreach ($argument in "-chdir=$Root",'apply','-input=false',$Plan) { $info.ArgumentList.Add($argument) }
+    return $info
+}
+
+function Get-BootstrapApplyTimeoutMilliseconds { 900000 }
+
+function Invoke-BootstrapApplyProcess {
+    param([string]$Root, [string]$Plan)
+    $info = Get-BootstrapApplyProcessInfo $Root $Plan
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardInput = $info.RedirectStandardOutput = $info.RedirectStandardError = $true
+    $process = [Diagnostics.Process]::Start($info)
+    try {
+        $process.StandardInput.Close()
+        $null = $process.StandardOutput.BaseStream.CopyToAsync([IO.Stream]::Null)
+        $null = $process.StandardError.BaseStream.CopyToAsync([IO.Stream]::Null)
+        if (!$process.WaitForExit((Get-BootstrapApplyTimeoutMilliseconds))) {
+            $process.Kill($true)
+            $null = $process.WaitForExit(5000)
+            return 'uncertain'
+        }
+        switch ($process.ExitCode) { 0 { 'succeeded' } 1 { 'failed' } default { 'uncertain' } }
+    }
+    finally { $process.Dispose() }
+}
+
+function Assert-BootstrapAppliedState {
+    param($Checkout, $Approval, $Transport, $Snapshot)
+    $verifiedCheckout = Get-BootstrapApplyCheckout $Approval.Checkout $Approval.Revision
+    if ($verifiedCheckout.Root -cne $Checkout.Root) { throw 'Applied checkout changed.' }
+    $null = Get-BootstrapApplyBackend $verifiedCheckout $Approval.Backend -AllowRecoveryCopies:($Approval.Backend -ceq 'local')
+    $preparedDigest = $null
+    if ($Approval.Backend -ceq 'remote') {
+        $remote = Read-OwnerStateBlob (Send-OwnerRequest $Transport $Approval.StateTarget)
+        if ([string]::CompareOrdinal($remote.Version,$Approval.StateVersion) -le 0 -or $remote.ETag -ceq $Approval.StateETag) {
+            throw 'Remote result did not advance.'
+        }
+        $state = $remote.State
+        Assert-BootstrapStateInventory $state $Transport.Owner
+    }
+    else {
+        $prepared = Get-BootstrapPreparedEvidence $verifiedCheckout $Transport.Owner
+        $state = $prepared.State
+        $preparedDigest = $prepared.Digest
+    }
+    if ($state.serial -le $Snapshot.Prior.serial -or
+        ($Snapshot.Prior.lineage -and $state.lineage -cne $Snapshot.Prior.lineage)) { throw 'Applied state identity did not advance.' }
+    return @{ State = $state; PreparedDigest = $preparedDigest }
 }
 
 function Invoke-BootstrapSavedPlan {
-    param($Approval, [string]$CurrentConversation)
+    param($Approval, [string]$CurrentConversation, $Clearance, $Exclusivity)
     $ErrorActionPreference = 'Stop'
     $PSNativeCommandUseErrorActionPreference = $false
     $ProgressPreference = 'SilentlyContinue'
@@ -394,11 +402,11 @@ function Invoke-BootstrapSavedPlan {
     $stage = 'owner authority'
     try {
         # The caller must inspect the original owner message and any withdrawal in this conversation.
-        if ($Approval -isnot [Collections.IDictionary]) { throw 'No matching attestation.' }
-        foreach ($key in 'Status','Source','Conversation','Intent','Environment','Cloud','Workspace','Backend','Tenant','Subscription',
-            'StateTarget','Revision','Digest','PlanName','PlanPath','Checkout','Root','Id','Owner') {
-            if ($Approval[$key] -isnot [string] -or !$Approval[$key]) { throw 'No matching attestation.' }
-        }
+        $fields = @('Status','Source','Conversation','Intent','Environment','Cloud','Workspace','Backend','Tenant','Subscription',
+            'StateTarget','Revision','Digest','PlanName','PlanPath','Checkout','Root','Id','Owner')
+        Assert-OwnerEvidenceFields $Approval ($fields + 'SecurityCleared') @('DiagnosedAttempt','StateVersion','StateETag','StateDigest')
+        foreach ($key in $fields) { Assert-OwnerEvidenceText $Approval[$key] }
+        if ($null -ne $Approval.DiagnosedAttempt) { Assert-Identifier $Approval.DiagnosedAttempt }
         if ($Approval.Status -cne 'explicit' -or
             $Approval.Source -cne 'owner' -or $Approval.SecurityCleared -cne $true -or $Approval.SecurityCleared -isnot [bool] -or
             $CurrentConversation -cnotmatch '^[A-Za-z0-9_-]{1,128}\z' -or $Approval.Conversation -cne $CurrentConversation -or
@@ -409,32 +417,52 @@ function Invoke-BootstrapSavedPlan {
             $Approval.PlanName -cnotmatch '^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}\.tfplan\z') { throw 'No matching attestation.' }
         Assert-Identifier $Approval.Id
         Assert-Identifier $Approval.Owner
+        if ($Approval.Backend -ceq 'remote') {
+            if ($Approval.StateVersion -isnot [string] -or $Approval.StateVersion -cnotmatch $ownerStateVersionPattern -or
+                $Approval.StateETag -isnot [string] -or $Approval.StateETag -cnotmatch $ownerStateETagPattern -or $Approval.Contains('StateDigest')) {
+                throw 'Missing reviewed remote state identity.'
+            }
+            $reviewedState = "$($Approval.StateETag) $($Approval.StateVersion)"
+        }
+        else {
+            if ($Approval.StateDigest -isnot [string] -or $Approval.StateDigest -cnotmatch '\A(?:absent|[A-F0-9]{64})\z' -or
+                $Approval.Contains('StateVersion') -or $Approval.Contains('StateETag')) { throw 'Missing reviewed local state identity.' }
+            $reviewedState = if ($Approval.StateDigest -ceq 'absent') { '' } else { $Approval.StateDigest }
+        }
         if ($Approval.Id -cne $Approval.Id.ToLowerInvariant()) { throw 'Unverified authorization ID.' }
         $stage = 'checkout or shell'
         Assert-BootstrapApplyShell
+        $stage = 'operation clearance'
+        Assert-OwnerOperationClearance $Clearance 'bootstrap apply'
+        $stage = 'checkout or shell'
         $checkout = Get-BootstrapApplyCheckout $Approval.Checkout $Approval.Revision
         $root = $checkout.Root
         if ($Approval.Root -cne $root) { throw 'Approved root differs.' }
         $target = if ($Approval.Backend -ceq 'local') { Join-Path $root 'terraform.tfstate' } else { "$stateOrigin/tfstate-bootstrap/bootstrap.tfstate" }
         if ($Approval.StateTarget -cne $target) { throw 'Approved state target differs.' }
+        $context = @{}
+        foreach ($key in 'Checkout','Root','Revision','Environment','Workspace','Backend','Owner','Cloud','Tenant','Subscription') {
+            $context[$key] = $Approval[$key]
+        }
+        $context.Target = $target
+        $context.Source = $Approval.PlanPath
+        $context.SourceEvidence = $Approval.Digest
+        $context.TargetEvidence = if ($Approval.Backend -ceq 'remote') { $reviewedState } else { $Approval.StateDigest }
+        $stage = 'exclusive access'
+        Assert-OwnerOperationExclusivity $Exclusivity 'bootstrap apply' $context $CurrentConversation
         Assert-BootstrapApplyPrivatePath $root
         $stage = 'private attempt record'
-        $journalFile = Get-BootstrapApplyItem (Get-BootstrapApplyJournalPath)
-        foreach ($directory in $checkout.Root,$journalFile.Directory.FullName) {
-            $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($directory))
-            if ($drive.DriveType -ne 'Fixed' -or $drive.DriveFormat -cne 'NTFS') { throw 'Local NTFS storage required.' }
-        }
-        Assert-BootstrapApplyPrivatePath $journalFile.Directory.FullName
-        Assert-BootstrapApplyPrivatePath $journalFile.FullName
-        $journal = [IO.File]::Open($journalFile.FullName,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+        $journal = Open-OwnerOperationJournal $root
         $last = Read-BootstrapApplyJournal $journal $Approval
+        if ($last.Status -cin 'failed','uncertain' -and $last.Operation -cne 'bootstrap apply') { throw 'Unresolved state operation.' }
         $localScope = ''
+        $remoteScope = ''
         if ($Approval.Backend -ceq 'local') {
             $stage = 'local backup destination'
             Assert-BootstrapBackupDestination $root
-            $localScope = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
-                [Text.Encoding]::UTF8.GetBytes($target.ToUpperInvariant() + "`n" + $Approval.Owner.ToLowerInvariant())))
+            $localScope = Get-OwnerLocalApplyScope $target $Approval.Owner
         }
+        else { $remoteScope = Get-OwnerOperationFingerprint $target.ToUpperInvariant() }
         $localContinuation = $localScope -and $last.Status -cin 'failed','uncertain' -and $last.LocalScope -ceq $localScope
         $stage = 'saved plan or backend'
         $path = (Get-BootstrapApplyItem (Join-Path $root $Approval.PlanName)).FullName
@@ -444,6 +472,9 @@ function Invoke-BootstrapSavedPlan {
         if ($LASTEXITCODE) { throw 'Saved plan is not private to the checkout.' }
         $plan = [IO.File]::Open($path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
         if ($plan.Length -gt 16MB -or (Get-FileHash -InputStream $plan -Algorithm SHA256).Hash -cne $Approval.Digest) { throw 'Saved plan differs.' }
+        $stage = 'native plan provenance'
+        if (!$last.NativePlans.Contains((Get-BootstrapNativePlanProof $context))) { throw 'No matching native planning evidence.' }
+        $stage = 'saved plan or backend'
         $backend = Get-BootstrapApplyBackend $checkout $Approval.Backend
         $snapshot = Read-BootstrapPlanSnapshot $plan $root $backend
         if ($snapshot.Created -gt [DateTimeOffset]::UtcNow -or
@@ -452,14 +483,18 @@ function Invoke-BootstrapSavedPlan {
         $transport = Connect-Owner
         if ($transport.Owner -ne $Approval.Owner) { throw 'Signed-in owner differs.' }
         $state = Get-BootstrapApplyState $root $Approval.Backend $transport $snapshot -LocalContinuation:$localContinuation
+        if ($last.Status -cin 'failed','uncertain' -and !$localContinuation -and
+            (!$remoteScope -or $last.Scope -cne $remoteScope)) { throw 'Diagnosed execution context differs.' }
+        if ($state -cne $reviewedState) { throw 'State differs from reviewed evidence.' }
         $stage = 'saved plan policy'
-        Assert-BootstrapApplyPolicy $root $path $journalFile.Directory.FullName $transport.Owner
+        Assert-BootstrapApplyPolicy $root $path (Split-Path $journal.Name -Parent) $transport.Owner
         $stage = 'execution context changed'
         Assert-BootstrapApplyShell
+        Assert-OwnerOperationClearance $Clearance 'bootstrap apply'
+        Assert-OwnerOperationExclusivity $Exclusivity 'bootstrap apply' $context $CurrentConversation
         $checkout = Get-BootstrapApplyCheckout $Approval.Checkout $Approval.Revision
         $finalBackend = Get-BootstrapApplyBackend $checkout $Approval.Backend
         $null = Read-BootstrapPlanSnapshot $plan $root $finalBackend
-        if ((Get-BootstrapApplyState $root $Approval.Backend $transport $snapshot -LocalContinuation:$localContinuation) -cne $state) { throw 'State changed before execution.' }
         $transport.Deadline.Dispose()
         $transport.Client.Dispose()
         $transport = Connect-Owner
@@ -468,14 +503,28 @@ function Invoke-BootstrapSavedPlan {
             $stage = 'local backup destination'
             Assert-BootstrapBackupDestination $root
         }
+        $stage = 'execution context changed'
+        if ((Get-BootstrapApplyState $root $Approval.Backend $transport $snapshot -LocalContinuation:$localContinuation) -cne $reviewedState) {
+            throw 'State changed before execution.'
+        }
         $stage = 'private attempt record'
         $scope = if ($localScope) { " local:$localScope" }
+        else { " remote:$remoteScope" }
         Write-BootstrapApplyJournal $journal "claim $($Approval.Digest) $($Approval.Id) $([DateTimeOffset]::UtcNow.Ticks)$scope"
         $stage = 'apply outcome uncertain'
-        $global:LASTEXITCODE = $null
-        & terraform "-chdir=$root" apply '-input=false' $path *> $null
-        $status = switch ($LASTEXITCODE) { 0 { 'succeeded' } 1 { 'failed' } default { 'uncertain' } }
-        Write-BootstrapApplyJournal $journal "result $status $([DateTimeOffset]::UtcNow.Ticks)"
+        $status = Invoke-BootstrapApplyProcess $root $path
+        $applied = $null
+        if ($status -ceq 'succeeded') {
+            try {
+                $readback = Assert-BootstrapAppliedState $checkout $Approval $transport $snapshot
+                $proof = @{ Revision = $Approval.Revision; TargetScope = Get-BootstrapAppliedTargetScope $transport.Owner
+                    Lineage = $readback.State.lineage; Serial = $readback.State.serial }
+                if ($localScope) { $proof.PreparedDigest = $readback.PreparedDigest }
+                $applied = $proof
+            }
+            catch { $status = 'uncertain' }
+        }
+        Complete-OwnerOperationAttempt $journal $Approval.Id $status $applied
         return "Bootstrap saved-plan apply: $status."
     }
     catch { return "Bootstrap saved-plan apply stopped: $stage." }
@@ -483,5 +532,139 @@ function Invoke-BootstrapSavedPlan {
         if ($transport) { $transport.Deadline.Dispose(); $transport.Client.Dispose() }
         if ($plan) { $plan.Dispose() }
         if ($journal) { $journal.Dispose() }
+    }
+}
+
+function Invoke-OwnerStateInspection {
+    param([string]$Procedure, $Context, $Clearance, $Exclusivity, [string]$CurrentConversation, [string]$PlanName,
+        $Approval, $InitializationPreventionClearance, [string]$DiagnosedAttempt, [ref]$PrivateExportPath)
+    $ErrorActionPreference = 'Stop'
+    $PSNativeCommandUseErrorActionPreference = $false
+    $ProgressPreference = 'SilentlyContinue'
+    $VerbosePreference = 'SilentlyContinue'
+    $DebugPreference = 'SilentlyContinue'
+    $transport = $journal = $plan = $null
+    $stage = 'inspection authority'
+    try {
+        if ($null -ne $PrivateExportPath) { $PrivateExportPath.Value = $null }
+        Assert-BootstrapApplyShell
+        Assert-OwnerOperationContext $Context
+        $local = $Procedure -ceq 'bootstrap local plan'
+        $native = $Procedure -ceq 'bootstrap native remote plan'
+        if ($native) {
+            Assert-OwnerOperationAuthority $Approval $Clearance $Exclusivity $Procedure $Context $CurrentConversation
+        }
+        else {
+            if (!$local -and $Procedure -cne 'bootstrap remote verification') { throw 'Unknown inspection procedure.' }
+            if ($null -ne $Approval -or $null -ne $InitializationPreventionClearance) { throw 'Unexpected change authority.' }
+            if (!$local -and $Context.Contains('TargetEvidence')) { throw 'Remote capture does not accept reviewed target evidence.' }
+            Assert-OwnerOperationClearance $Clearance $Procedure
+            Assert-OwnerOperationExclusivity $Exclusivity $Procedure $Context $CurrentConversation
+        }
+        $stage = 'inspection context'
+        $checkout = Get-BootstrapApplyCheckout $Context.Checkout $Context.Revision
+        $root = $checkout.Root
+        $mode = if ($local) { 'local' } else { 'remote' }
+        $target = if ($local) { Join-Path $root 'terraform.tfstate' } else { "$stateOrigin/tfstate-bootstrap/bootstrap.tfstate" }
+        if ($Context.Root -cne $root -or $Context.Target -cne $target -or $Context.Backend -cne $mode -or
+            $Context.Environment -cne 'shared/dev' -or ($local -and $PlanName -cnotmatch '^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}\.tfplan\z') -or
+            (!$local -and $PlanName)) { throw 'Inspection context differs.' }
+        Assert-BootstrapApplyPrivatePath $root
+        $journal = Open-OwnerOperationJournal $root
+        $last = Read-BootstrapApplyJournal $journal $(if ($native) { $Approval })
+        if (!$local -and !$native -and ($last.Status -cin 'failed','uncertain' -or ($last.MigrationSeen -and !$last.VerifiedMigration))) {
+            throw 'Unresolved state operation.'
+        }
+        $localContinuation = $false
+        if ($last.Status -cin 'failed','uncertain' -and $local) {
+            $scope = Get-OwnerLocalApplyScope $target $Context.Owner
+            if ($last.Operation -cne 'bootstrap apply' -or $last.LocalScope -cne $scope -or $DiagnosedAttempt -cne $last.Id) {
+                throw 'Private diagnosis required.'
+            }
+            $localContinuation = $true
+        }
+        $metadata = Join-Path $root '.terraform/terraform.tfstate'
+        $before = Read-OwnerOperationFile $metadata 64KB
+        $transport = Connect-Owner
+        if ($transport.Owner -ine $Context.Owner) { throw 'Signed-in owner differs.' }
+        $stage = 'backend or state'
+        if ($native) {
+            $null = Get-BootstrapApplyBackend $checkout $mode -MetadataOnly
+            $evidence = Get-OwnerRemoteOperationEvidence $transport $target -RequireBootstrapInventory
+            if ($evidence -ceq 'absent' -or $evidence -cne $Context.TargetEvidence) { throw 'Established state differs.' }
+            $stage = 'initialization prevention clearance'
+            Assert-OwnerOperationClearance $InitializationPreventionClearance 'bootstrap native remote plan initialization prevention'
+            # Terraform can create empty state after preflight, even with -lock=false. No cleared prevention exists in this procedure.
+            $stage = 'initialization prevention unavailable'
+            throw 'Native remote planning is disabled.'
+        }
+        if (!$local) {
+            $remote = Read-OwnerStateBlob (Send-OwnerRequest $transport $target)
+            Assert-BootstrapStateInventory $remote.State $transport.Owner
+            $null = Get-BootstrapApplyBackend $checkout $mode -AllowRecoveryCopies -MetadataOnly
+            $copies = Get-VerifiedBootstrapRecoveryCopies $root $remote.State $transport.Owner
+            if (!(Test-OwnerJsonEqual $remote (Read-OwnerStateBlob (Send-OwnerRequest $transport $target))) -or
+                (Read-OwnerOperationFile $metadata 64KB) -cne $before -or
+                !(Test-OwnerJsonEqual $copies (Get-VerifiedBootstrapRecoveryCopies $root $remote.State $transport.Owner))) {
+                throw 'Verified target changed.'
+            }
+            return 'Bootstrap remote state verification: stable.'
+        }
+        $backend = Get-BootstrapApplyBackend $checkout $mode
+        $state = Get-OwnerLocalStateEvidence $root
+        if ($Context.TargetEvidence -cne $state) { throw 'Local state differs from inspection evidence.' }
+        $stage = 'private plan or policy'
+        $path = Join-Path $root $PlanName
+        if ($Context.Source -cne $path) { throw 'Plan destination differs.' }
+        & git -C $root check-ignore --quiet -- $PlanName *> $null
+        if ($LASTEXITCODE) { throw 'Plan destination is not ignored.' }
+        if (Get-ChildItem -LiteralPath $root -Force | Where-Object { $_.Name.TrimEnd(' ','.') -ieq $PlanName }) {
+            throw 'Plan destination is occupied.'
+        }
+        $null = Get-BootstrapApplyItem $path -AllowMissing
+        [IO.File]::Open($path,[IO.FileMode]::CreateNew).Dispose()
+        Assert-BootstrapApplyPrivatePath $path
+        & terraform "-chdir=$root" plan '-input=false' '-lock=false' '-detailed-exitcode' "-out=$path" *> $null
+        $planExit = $LASTEXITCODE
+        if ($planExit -notin 0,2) { throw 'Private planning failed.' }
+        $file = Get-BootstrapApplyItem $path
+        Assert-BootstrapApplyPrivatePath $file.FullName
+        $plan = [IO.File]::Open($file.FullName,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+        if ($plan.Length -gt 16MB) { throw 'Private plan exceeds its bound.' }
+        $snapshot = Read-BootstrapPlanSnapshot $plan $root $backend
+        $null = Get-BootstrapApplyState $root local $null $snapshot -LocalContinuation:$localContinuation
+        $retainedExport = $null
+        if ($null -eq $PrivateExportPath) { $PrivateExportPath = [ref]$retainedExport }
+        Assert-BootstrapApplyPolicy $root $path (Split-Path $journal.Name -Parent) $transport.Owner `
+            -AllowNoChanges:($planExit -eq 0) -PrivateExportPath $PrivateExportPath
+        $stage = 'inspection context changed'
+        $null = Get-BootstrapApplyCheckout $Context.Checkout $Context.Revision
+        $null = Get-BootstrapApplyBackend $checkout $mode
+        if ((Read-OwnerOperationFile $metadata 64KB) -cne $before -or (Get-OwnerLocalStateEvidence $root) -cne $state) {
+            throw 'Verified target changed.'
+        }
+        if ($planExit -eq 0) { return 'Bootstrap local plan: no changes; private review required.' }
+        $proof = @{}
+        foreach ($key in $Context.psbase.Keys) { $proof[$key] = $Context[$key] }
+        $plan.Position = 0
+        $proof.SourceEvidence = (Get-FileHash -InputStream $plan -Algorithm SHA256).Hash
+        $receipt = Get-BootstrapNativePlanProof $proof
+        if (!$last.NativePlans.Contains($receipt)) { Write-BootstrapApplyJournal $journal "native-plan $receipt" }
+        return 'Bootstrap local plan: changes; private review required.'
+    }
+    catch { return "Owner state inspection stopped: $stage." }
+    finally {
+        if ($plan) { $plan.Dispose() }
+        if ($journal) { $journal.Dispose() }
+        if ($transport) { $transport.Deadline.Dispose(); $transport.Client.Dispose() }
+    }
+}
+
+$ownerToolingFunctions = @{}
+foreach ($command in Get-Command -CommandType Function) {
+    $scriptBlock = $command.ScriptBlock
+    if ($scriptBlock.File -and $scriptBlock.File.StartsWith("$ownerToolingRoot\",[StringComparison]::OrdinalIgnoreCase)) {
+        $relative = [IO.Path]::GetRelativePath($ownerToolingRoot,$scriptBlock.File).Replace('\','/')
+        if ($ownerToolingDigests.ContainsKey($relative)) { $ownerToolingFunctions[$command.Name] = $scriptBlock }
     }
 }
