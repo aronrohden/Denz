@@ -262,7 +262,7 @@ All nine new refusal cases failed against the prior implementation and passed wi
 
 ### D12 protected deployment
 
-`backend/scripts/test-deploy-workflow.sh` exercises the actual main-ref shell step and the downstream deployment steps. It checks the ref guard precedes checkout, deploy login and Terraform in the sole protected job, and that the workflow has no `id-token` permission, alternate job or failure override. The fixture models GitHub UI approval; no agent applies or approves a deployment.
+`backend/scripts/test-deploy-workflow.sh` exercises the actual main-ref shell step and the downstream deployment steps. It checks the ref guard precedes checkout, deploy login and Terraform in the sole protected job, and that `id-token: write` is granted only on the protected job (never workflow-wide), with no alternate job or failure override. The fixture models GitHub UI approval; no agent applies or approves a deployment.
 
 **Passed:** `bash backend/scripts/test-deploy-workflow.sh` passes the approved-run, other-ref and rejected-approval cases and all existing standalone deployment regressions (run with Git Bash and jq 1.7.1).
 
