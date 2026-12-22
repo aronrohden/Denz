@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Measure dev health latency
+      - name: Probe dev health reachability
         shell: bash
         env:
           DENZ_DEV_API_BASE_URL: ${{ vars.DENZ_DEV_API_BASE_URL }}
@@ -44,21 +44,19 @@ jobs:
           fi
           health_url="${BASH_REMATCH[1]}/api/health"
 
-          budget_seconds=10
+          deadline_seconds=60
           curl_status=0
           measurement=$(curl --disable --silent --noproxy '*' --proto '=https' \
-            --max-time "$budget_seconds" --output /dev/null \
+            --max-time "$deadline_seconds" --output /dev/null \
             --write-out '%{http_code} %{time_total}' -- "$health_url") || curl_status=$?
           read -r http_status elapsed <<< "$measurement"
-          printf 'GET /api/health total time (s): %s (budget: %s s).\n\n' \
-            "${elapsed:-unavailable}" "$budget_seconds" >> "$GITHUB_STEP_SUMMARY"
+          printf 'GET /api/health total time (s): %s (reachability deadline: %s s).\n\n' \
+            "${elapsed:-unavailable}" "$deadline_seconds" >> "$GITHUB_STEP_SUMMARY"
 
           if [[ $curl_status == 28 ]]; then
-            fail "Health request timed out at the ${budget_seconds} s budget."
+            fail "Health request timed out at the ${deadline_seconds} s reachability deadline."
           elif [[ $curl_status != 0 ]]; then
-            fail "Health latency is inconclusive: request failed (curl exit $curl_status)."
+            fail "Health is unreachable: request failed (curl exit $curl_status)."
           elif [[ $http_status != 200 ]]; then
             fail "Expected HTTP 200; received HTTP $http_status."
-          elif LC_ALL=C awk -v elapsed="$elapsed" -v budget="$budget_seconds" 'BEGIN { exit !(elapsed > budget) }'; then
-            fail "Health request exceeded the ${budget_seconds} s budget."
           fi

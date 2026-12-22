@@ -533,7 +533,7 @@ The backend SHALL expose `GET /api/health` without any key or token. It SHALL re
 #### Scenario: First call after idle
 - **GIVEN** the backend has scaled to zero
 - **WHEN** a client calls `GET /api/health`
-- **THEN** the response is 200 within the cold-start budget stated in the Performance criteria
+- **THEN** the response is 200 within the reachability deadline stated in the Performance criteria
 
 ### Requirement: Backend publishing endpoints accept no basic credentials
 The dev backend SHALL NOT accept FTP or basic-authentication publishing credentials. Code SHALL be deployable only by an Entra identity holding a deployment role on the app.
@@ -849,14 +849,22 @@ The Android app SHALL keep working fully offline and signed out whether or not t
 - **AND** the app sends no request to the backend
 
 ### Requirement: Performance criteria
-The backend SHALL meet these measurable criteria in dev: `GET /api/health` on a warm instance responds within 1,000 ms at the median measured from a GitHub-hosted CI runner (this includes the network distance to Sweden Central). The first call after scale-to-zero responds within 10 seconds (cold-start budget). The smoke check's retry window covers the cold-start budget. No user-facing flow in the Android app waits on the backend.
+Measured from a GitHub-hosted runner, the dev backend SHALL return a healthy `GET /api/health` with the deployed commit within 180 seconds of deployment, retrying with 30 seconds per request (assumed). After scale-to-zero it SHALL return 200 within 60 seconds (reachability deadline, assumed). Latency SHALL be reported, not gated: the offline-first app never waits on the backend.
 
-#### Scenario: Warm health latency measured
-- **GIVEN** the backend has just answered a health call
-- **WHEN** the smoke check sends ten more health calls
-- **THEN** the median response time is reported in the workflow summary and is at most 1,000 ms
+#### Scenario: Deployed backend reachable with the exact commit
+- **GIVEN** a deployment has just published a commit
+- **WHEN** the smoke check retries `GET /api/health`
+- **THEN** it passes once a response is 200 with `storage` `ok` and `version` equal to that commit within 180 seconds
+- **AND** it fails and reports the last result if no such response arrives within 180 seconds
 
-#### Scenario: Cold-start latency measured
+#### Scenario: Health latency reported, not gated
+- **GIVEN** the smoke check has confirmed a healthy backend with the deployed commit
+- **WHEN** it sends ten more health calls
+- **THEN** the median and maximum response times and the number of timed-out or failed calls are reported in the workflow summary
+- **BUT** slow, timed-out or failed calls in this sample do not fail the check
+
+#### Scenario: Cold-start reachability measured
 - **GIVEN** the backend has scaled to zero
-- **WHEN** the nightly cold-start probe calls `GET /api/health`
-- **THEN** the response time is reported and a time above 10 seconds marks the probe failed
+- **WHEN** the nightly probe calls `GET /api/health`
+- **THEN** the response time is reported in the job summary
+- **AND** a non-200 response or no response within 60 seconds marks the probe failed

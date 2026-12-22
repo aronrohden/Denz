@@ -301,7 +301,7 @@ Conventions from `app-shell` apply (D20 there): `ubuntu-latest`, `contents: read
 | `backend.yml` / `backend-test` | pull_request, push to main | .NET 10 setup, `dotnet test backend` with an Azurite service container | none | Yes |
 | `backend.yml` / `backend-contract` | pull_request, push to main | D9: regenerate and compare, Spectral, oasdiff against `main` (label override), local HTTP smoke | none | Yes |
 | `deploy-dev.yml` / `deploy-dev` | push to main with paths `infra/**`, `backend/**`, `.github/workflows/deploy-dev.yml`; manual | Protected `dev`, exact main ref, concurrency `deploy-dev` without cancelling a running deployment. OIDC, validate, fresh locked plan with dev inputs, D11 policy and safe summary, apply that same private plan, publish the exact SHA, D13 checks | deploy | No (post-merge) |
-| `backend-nightly.yml` / `backend-coldstart` | schedule (nightly) + manual | anonymous timed `GET /api/health` against `vars.DENZ_DEV_API_BASE_URL` after the overnight idle, failing above 10 s. GitHub's default failed-scheduled-run e-mail alerts the owner | none | No (alerting) |
+| `backend-nightly.yml` / `backend-coldstart` | schedule (nightly) + manual | anonymous timed `GET /api/health` against `vars.DENZ_DEV_API_BASE_URL` after the overnight idle, failing on a non-200 response or no response within 60 s; time written to the job summary. GitHub's default failed-scheduled-run e-mail alerts the owner | none | No (alerting) |
 
 GitHub configuration, done once with `gh` (no secrets):
 - environment `dev` with required reviewer `aronrohden`, administrator bypass disabled, branch `main` only and no tags. Allow the owner to review their own runs; agents never approve.
@@ -324,8 +324,8 @@ Alternatives considered:
 ### D13. Post-deploy smoke and posture checks
 
 `smoke-health.ps1 -BaseUrl <url> [-Expect ok] [-Version <sha>]`:
-- Retries `GET /api/health` with backoff for up to 60 s (assumed, covers the cold start and the post-deploy restart). It then requires 200, `storage` `ok` and `version` = SHA.
-- Sends 10 warm calls and writes the median to the job summary, failing above 1,000 ms.
+- Retries `GET /api/health` with backoff for up to 180 s, each request limited to 30 s (assumed; covers the cold start, the post-deploy restart and the intermittent timeouts in the Performance section). It requires 200, `storage` `ok` and `version` = SHA, and fails with the last result if none arrives in the window.
+- Then sends 10 more calls (30 s limit each) and writes the median, maximum and count of timed-out or failed calls to the job summary. This is a measurement only; it never fails the check.
 - Checks that plain `http://` returns a redirect without a health body.
 - Check TLS 1.0 and 1.1 separately with a client proven capable of offering each version. Require successful modern TLS to the same host and evidence of peer rejection for the old version. Local protocol errors, DNS or network failures and missing evidence are inconclusive and block sign-off. Apply the same client controls to storage.
 - Checks that `POST` is not served.
@@ -381,10 +381,12 @@ Use controlled mutations for readable and protected drift, failure handling and 
 ## Performance
 
 - **Main-thread impact**: none. The Android app does not change and makes no calls to the backend. When `sync` starts calling it, calls run in WorkManager off the main thread, and the UI never waits on them (config.yaml).
-- **Expected latency** (dev, from a GitHub-hosted runner):
-  - warm `GET /api/health`: at most 1,000 ms median, including the runner's network distance to Sweden Central and a fresh TLS handshake per call. Measure the bounded one-page table query with its 2 s failure deadline.
-  - cold start after scale-to-zero: at most 10 s budget. The expectation for a minimal .NET isolated app at 512 MB is a few seconds (assumed). If the budget is missed, the first lever is instance memory (more CPU) before always-ready instances, which have a running cost and would need a new approval.
-- **How measured**: the deploy smoke reports and enforces the warm median. The nightly `backend-coldstart` job measures the first call after overnight idle. Both write numbers to the job summary. No App Insights is used. Free platform metrics (execution count and units in Azure Monitor metrics) are available in the portal for ad-hoc checks.
+- **Latency is reported, not gated**: backend health is not on a user-facing path. The app is offline-first and syncs in the background, so backend latency never blocks the UI. The gates check reachability only (dev, from a GitHub-hosted runner):
+  - after deployment: 200 with `storage` `ok` and the exact SHA within a 180 s retry window, 30 s per request (assumed). The ten-call median, maximum and timeout count are reported. The health table query keeps its 2 s failure deadline.
+  - first call after scale-to-zero: 200 within a 60 s reachability deadline (assumed); the time is reported.
+- **Accepted deviation** (owner decision 2026-12-22): the earlier budget was a warm median of at most 1,000 ms and a cold start of at most 10 s. Run 51116766378 on `main` measured the deployed `/api/health` at 0.6 s to 15.7 s with 5 of 12 requests timing out at the 20 s limit, and the nightly probe fails above 10 s. The gates are relaxed to reachability rather than met by adding capacity: no new resources or cost (no always-ready instances, no memory increase, no App Insights).
+- **Still to diagnose**: the timeouts are a reliability issue, not only latency, and their cause is not yet diagnosed. Diagnose them before `sync` depends on the backend. Any lever with a running cost (instance memory, always-ready instances) needs a new owner approval.
+- **How measured**: the deploy smoke reports the ten-call latency and gates only on reachability. The nightly `backend-coldstart` job measures the first call after overnight idle against the 60 s deadline. Both write numbers to the job summary. No App Insights is used. Free platform metrics (execution count and units in Azure Monitor metrics) are available in the portal for ad-hoc checks.
 
 ## Security
 
@@ -454,6 +456,7 @@ Use controlled mutations for readable and protected drift, failure handling and 
 - [PR plan differs from the approved job's fresh plan] → D12 checks both, publishes safe action summaries and applies only the protected job's own saved plan. Approval is for the revision, not a byte-identical PR plan.
 - [Established dev state disappears or is truncated during a deployment] → The run fails or plans creates against existing resources and uploads nothing. Recover from the retained blob versions under separate owner approval.
 - [Scale cap affects latency or usage exceeds the estimate] → Test the 512 MB HTTP group under expected load and measure warm and cold behaviour. Revisit sizing with owner approval before increasing cost or capacity.
+- [Intermittent health timeouts, cause undiagnosed (run 51116766378: 5 of 12 requests timed out at 20 s)] → The reachability gate with retries tolerates them, and every deploy and nightly run reports latency and timeouts. Diagnose the cause before `sync` relies on the backend; any fix that adds cost needs owner approval.
 - [Local state or inspection copies remain after verification] → Require D4's complete private inventory, separate cleanup approval and verified removal of the approved copies before sign-off. `git status` alone cannot account for ignored or external files.
 - [The legacy evidence cannot prove a single applied revision or unchanged prepared state] → Stop before migration and preserve the original history, checkout and private copies for owner review. No replay, inferred revision or replacement success record is permitted.
 - [`infra-plan` runs on every PR including Android-only ones] → Accepted, because required workflows must not use path filters. The plan is fast and free.
