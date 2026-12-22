@@ -25,8 +25,20 @@ function Invoke-TransportProbe {
 
     $curl = (Get-Command curl -CommandType Application | Select-Object -First 1).Source
     $options = Get-TransportOption $Url $Version -Storage:$Storage
-    $trace = @(& $curl @options 2>&1)
-    return @{ Exit = $LASTEXITCODE; Lines = $trace }
+    # PowerShell on Linux expands an unquoted '*' (--noproxy '*') against the current directory,
+    # so run from an empty directory where it matches nothing.
+    $empty = Join-Path ([IO.Path]::GetTempPath()) "denz-tls-$([guid]::NewGuid())"
+    New-Item -ItemType Directory -Path $empty | Out-Null
+    Push-Location -LiteralPath $empty
+    try {
+        $trace = @(& $curl @options 2>&1)
+        $exit = $LASTEXITCODE
+    }
+    finally {
+        Pop-Location
+        Remove-Item -LiteralPath $empty -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    return @{ Exit = $exit; Lines = $trace }
 }
 
 function Read-TransportEvidence {
