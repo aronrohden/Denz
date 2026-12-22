@@ -87,14 +87,25 @@ function Test-CurlResolution {
             }
             else {
                 $file = Join-Path $dir 'curl'
-                [IO.File]::WriteAllText($file, "#!/bin/sh`necho FAKE-$name`necho 'RESULT 200 0 '`n")
+                [IO.File]::WriteAllText($file, "#!/bin/sh`necho FAKE-$name`necho ""ARGS=$#""`necho 'RESULT 200 0 '`n")
                 & chmod +x $file
             }
         }
         $sep = [IO.Path]::PathSeparator
         $env:PATH = (Join-Path $root 'first') + $sep + (Join-Path $root 'second') + $sep + $path
         if (@(Get-Command curl -CommandType Application -All).Count -lt 2) { throw 'The fixture must expose two curl commands.' }
-        $probe = Invoke-TransportProbe 'https://app.invalid/api/health' ''
+        $crowded = Join-Path $root 'crowded'
+        New-Item -ItemType Directory -Path $crowded | Out-Null
+        foreach ($name in 'a', 'b', 'c') { [IO.File]::WriteAllText((Join-Path $crowded $name), '') }
+        Push-Location -LiteralPath $crowded
+        try { $probe = Invoke-TransportProbe 'https://app.invalid/api/health' '' }
+        finally { Pop-Location }
+        if (!$windows) {
+            $expected = (Get-TransportOption 'https://app.invalid/api/health' '').Count
+            if (@($probe.Lines -ceq "ARGS=$expected").Count -ne 1) {
+                throw 'A bare * must reach curl literally, not expand to the files in the working directory.'
+            }
+        }
         if ($probe.Exit -ne 0 -or @($probe.Lines -cmatch 'FAKE-first').Count -ne 1 -or @($probe.Lines -cmatch 'FAKE-second').Count -ne 0) {
             throw 'The first curl on PATH must run once when several are present.'
         }
