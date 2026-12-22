@@ -42,7 +42,7 @@ resource "azapi_resource" "backend" {
         runtime = { name = "dotnet-isolated", version = "10.0" }
         scaleAndConcurrency = {
           maximumInstanceCount = 1
-          instanceMemoryMB     = 512
+          instanceMemoryMB     = 2048
           alwaysReady          = []
         }
         deployment = {

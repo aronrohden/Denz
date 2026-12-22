@@ -108,10 +108,10 @@ run "dev_resource_plan" {
       azapi_resource.backend.body.properties.serverFarmId == azurerm_service_plan.backend.id &&
       azapi_resource.backend.body.properties.functionAppConfig.runtime == { name = "dotnet-isolated", version = "10.0" } &&
       azapi_resource.backend.body.properties.functionAppConfig.scaleAndConcurrency == {
-        maximumInstanceCount = 1, instanceMemoryMB = 512, alwaysReady = []
+        maximumInstanceCount = 1, instanceMemoryMB = 2048, alwaysReady = []
       }
     )
-    error_message = "Linux FC1 must run .NET 10 isolated at 512 MB with one on-demand instance and no always-ready instances."
+    error_message = "Linux FC1 must run .NET 10 isolated at 2048 MB with one on-demand instance and no always-ready instances."
   }
 
   assert {

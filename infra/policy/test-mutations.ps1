@@ -312,7 +312,8 @@ function Test-Storage {
 
 function Test-Compute {
     Assert-Rejected function.tf 'maximumInstanceCount = 1' 'maximumInstanceCount = 2' 'Linux FC1'
-    Assert-Rejected function.tf 'instanceMemoryMB     = 512' 'instanceMemoryMB     = 2048' 'Linux FC1'
+    Assert-Rejected function.tf 'instanceMemoryMB     = 2048' 'instanceMemoryMB     = 512' 'Linux FC1'
+    Assert-Rejected function.tf 'instanceMemoryMB     = 2048' 'instanceMemoryMB     = 4096' 'Linux FC1'
     Assert-Rejected function.tf 'alwaysReady          = []' 'alwaysReady = [{name = "http", instanceCount = 1}]' 'Linux FC1'
     Assert-Rejected function.tf 'version = "10.0"' 'version = "9.0"' 'Linux FC1'
     Assert-Rejected function.tf 'deploymentpackage' 'other' 'Only the backend identity'
