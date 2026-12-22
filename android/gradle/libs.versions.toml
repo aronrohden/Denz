@@ -1,7 +1,7 @@
 [versions]
 agp = "9.5.3"
 kotlin = "2.5.0"
-composeBom = "2026.09.00"
+composeBom = "2026.12.00"
 activityCompose = "1.13.0"
 spotless = "8.12.0"
 ktlint = "1.8.0"
@@ -25,15 +25,15 @@ benchmark = "1.5.0"
 profileinstaller = "1.4.1"
 uiautomator = "2.4.1"
 # Security overrides for transitive test dependencies with advisories (see the constraints blocks in app and benchmark).
-protobufJavalite = "4.37.0"
+protobufJavalite = "4.37.1"
 jsoup = "1.24.1"
 wire = "7.2.2"
-kotlinxSerialization = "1.8.1"
+kotlinxSerialization = "1.13.0"
 room = "2.8.5"
 datastore = "1.3.0"
 hilt = "2.61"
 androidxHilt = "1.4.0"
-ksp = "2.3.15"
+ksp = "2.3.16"
 kotlinMetadata = "2.5.0"
 
 [libraries]
