@@ -228,6 +228,16 @@ Before migration the agent SHALL establish the last successfully applied bootstr
 - **WHEN** the source, prepared backend, effective workspace, verified history or latest applied revision no longer matches the reviewed evidence
 - **THEN** the agent refuses migration before changing either end and preserves all copies
 
+### Requirement: The legacy checkout migrates once by plain owner-approved migration
+As a one-time exception, the existing legacy checkout (attempt `76dfad62-09cc-471b-a9cb-187566d6235b`, revision `729d77c`) SHALL be migrated with a single owner-approved `terraform init -migrate-state` after a backup copy, verified by remote readback and a no-change plan.
+
+#### Scenario: One-time migration of the legacy checkout
+- **GIVEN** the legacy checkout's original review, execution and preparation records were never retained
+- **AND** the journal claim digest matches the executed plan and the plan's sources match revision `729d77c`
+- **WHEN** the owner approves one `terraform init -migrate-state` and the agent first copies the local state to a backup
+- **THEN** the remote bootstrap blob has the same lineage and a serial at least as high as the local source
+- **AND** a fresh `terraform plan` against the remote backend shows no changes, and the backup and journal are kept
+
 ### Requirement: The agent preserves and verifies state throughout its lifecycle
 The agent SHALL obtain separate approvals for migration, standalone state initialization, recovery, manual unlock and cleanup. Migration approval SHALL cover the exact target and its native first-use effects. The agent SHALL preserve verified recovery copies before risking state, prevent competing writers, verify results independently of command success and block rollout on incomplete evidence.
 
