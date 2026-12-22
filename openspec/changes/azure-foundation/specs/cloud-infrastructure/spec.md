@@ -446,7 +446,7 @@ The dev storage account SHALL reject shared-key and shared-key-signed SAS author
 - **THEN** the infrastructure check fails
 
 ### Requirement: Backend runtime scales to zero and holds least-privilege access
-The dev backend SHALL have no always-ready instances, scale to zero and cap its HTTP scale group at one instance. Its user-assigned identity SHALL have only the two storage data roles needed for table data and host and deployment blobs on the dev account. It SHALL have no additional management role.
+The dev backend SHALL run .NET 10 isolated on Flex Consumption FC1 with 2048 MB instance memory. It SHALL have no always-ready instances, scale to zero and cap its HTTP scale group at one instance. Its user-assigned identity SHALL have only the two storage data roles needed for table data and host and deployment blobs on the dev account. It SHALL have no additional management role.
 
 #### Scenario: Backend reaches table data with its identity
 - **GIVEN** the dev backend is deployed
@@ -464,6 +464,12 @@ The dev backend SHALL have no always-ready instances, scale to zero and cap its 
 - **GIVEN** a proposed change grants another role, changes the intended principal or scope, or raises the HTTP scale limit above one
 - **WHEN** infrastructure checks run
 - **THEN** they fail regardless of how the change is declared
+
+#### Scenario: Flex runtime and instance memory are fixed
+- **GIVEN** the dev compute configuration
+- **WHEN** the infrastructure checks run
+- **THEN** the app is Linux FC1 running `dotnet-isolated` 10.0 with 2048 MB instance memory, one maximum instance and no always-ready instances
+- **AND** a pull request that changes the runtime or sets any other instance memory size fails the check
 
 #### Scenario: Idle backend runs no instances
 - **GIVEN** no request reached the dev backend for longer than the platform idle timeout
