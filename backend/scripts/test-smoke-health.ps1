@@ -229,6 +229,19 @@ function Test-FailureNamesCheck {
     if ($message -cnotmatch $pattern -or "[x] fixture`nprivate" -cmatch $pattern -or ('[x] ' + ('a' * 241)) -cmatch $pattern) {
         throw 'The workflow allowlist accepts or rejects the wrong messages.'
     }
+    $source = [IO.File]::ReadAllText("$PSScriptRoot/smoke-health.ps1")
+    $found = $source -match '(?m)^\s*\$text = (?<sanitize>[^\r\n]+)'
+    $sanitize = $Matches['sanitize']
+    if (!$found -or $source -notmatch '(?m)^\s*if \(\$text\.Length -gt 200\) \{ \$text = \$text\.Substring\(0, 200\) \}') {
+        throw 'The smoke script does not sanitize its failure message.'
+    }
+    $kind = 'SocketException: '
+    $cause = [pscustomobject] @{ Message = "bad`r`n::error::x `"quoted`" caf$([char]0xE9) $('a' * 400)" }
+    Invoke-Expression "`$text = $sanitize"
+    if ($text.Length -gt 200) { $text = $text.Substring(0, 200) }
+    if ("[latency sample] $text" -cnotmatch $pattern -or $text.Contains('"') -or $text -match '[\r\n]') {
+        throw 'A hostile exception message must be cleaned into the workflow allowlist.'
+    }
     Write-Output 'Passed: smoke failure names the check and the workflow prints only the allowlisted detail'
 }
 Test-FailureNamesCheck

@@ -228,7 +228,9 @@ try {
         $cause = $_.Exception
         while ($cause.InnerException) { $cause = $cause.InnerException }
         $kind = if ($cause -is [Management.Automation.RuntimeException]) { '' } else { "$($cause.GetType().Name): " }
-        throw "[$script:phase] $kind$($cause.Message)"
+        $text = (("$kind$($cause.Message)") -replace '[^A-Za-z0-9 .,:;/()_%''-]', ' ') -replace ' {2,}', ' '
+        if ($text.Length -gt 200) { $text = $text.Substring(0, 200) }
+        throw "[$script:phase] $text"
     }
 }
 finally {
