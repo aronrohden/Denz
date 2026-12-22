@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <RestoreLockedMode>true</RestoreLockedMode>
+  </PropertyGroup>
+
+  <!-- NuGet's forced re-evaluation can rewrite even a locked graph. -->
+  <Target Name="RequireReviewedDependencies" BeforeTargets="_GenerateRestoreGraphProjectEntry;PrepareForBuild;Publish">
+    <Error Condition="'$(RestoreForceEvaluate)' == 'true' or '$(RestoreLockedMode)' != 'true' or '$(RestorePackagesWithLockFile)' != 'true' or '$(NuGetLockFilePath)' != ''"
+           Text="Backend verification requires locked restore without re-evaluation or lock overrides." />
+    <Error Condition="!Exists('$(MSBuildProjectDirectory)/packages.lock.json')"
+           Text="Missing reviewed backend packages.lock.json." />
+  </Target>
+</Project>

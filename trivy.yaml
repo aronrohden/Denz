@@ -4,6 +4,13 @@ scan:
     - vuln
     - secret
     - misconfig
+  skip-dirs:
+    - 'infra/**/.terraform'
+    - 'infra/.terraform'
+misconfiguration:
+  terraform:
+    vars:
+      - infra/env/dev.tfvars
 severity:
   - HIGH
   - CRITICAL

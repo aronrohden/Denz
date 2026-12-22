@@ -1,0 +1,27 @@
+{
+  "format_version": "1.2",
+  "complete": true,
+  "errored": false,
+  "planned_values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "azurerm_resource_group.missing_env",
+          "mode": "managed",
+          "type": "azurerm_resource_group",
+          "values": {
+            "name": "rg-denz-dev-swc",
+            "location": "swedencentral",
+            "tags": { "project": "denz", "managed-by": "terraform" }
+          }
+        }
+      ]
+    }
+  },
+  "resource_changes": [{
+    "address": "azurerm_resource_group.missing_env", "mode": "managed", "type": "azurerm_resource_group",
+    "change": { "actions": ["create"], "before": null, "after_unknown": {}, "after": {
+      "name": "rg-denz-dev-swc", "location": "swedencentral", "tags": { "project": "denz", "managed-by": "terraform" }
+    } }
+  }]
+}

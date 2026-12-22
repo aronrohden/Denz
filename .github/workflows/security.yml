@@ -25,11 +25,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
         with:
-          scan-type: fs
-          scan-ref: .
-          trivy-config: trivy.yaml
+          version: v0.77.0
+      - name: Scan the repository
+        run: trivy fs --config trivy.yaml .
+      - name: Test the supply-chain workflow commands
+        run: bash .github/scripts/security.test.sh
 
   # Blocks a PR that adds a dependency with a known HIGH or CRITICAL advisory or a disallowed licence.
   dependency-review:
@@ -44,9 +46,7 @@ jobs:
         with:
           fail-on-severity: high
 
-  # Static analysis. Only `actions` (workflow injection and permissions) exists today. `java-kotlin` is not enabled yet:
-  # CodeQL's Kotlin extractor rejects the project's Kotlin 2.5 ("supports versions below 2.4.30"). Add it with a Gradle
-  # build step once CodeQL supports the pinned Kotlin. `csharp` is added by the change that adds C# code.
+  # The pinned CodeQL release does not support the Android Kotlin version (see docs/foundation/security.md).
   codeql:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -56,15 +56,29 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [actions]
+        language: [actions, csharp]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: matrix.language == 'csharp'
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: '10.0.x'
+          dotnet-quality: ga
+          skip-lts-prepass: true
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: ${{ matrix.language }}
-          build-mode: none
+          build-mode: ${{ matrix.language == 'csharp' && 'manual' || 'none' }}
+      - name: Restore locked dependencies and build backend
+        if: matrix.language == 'csharp'
+        shell: bash
+        run: |
+          dotnet restore backend --locked-mode --warnaserror
+          dotnet build backend --no-restore --warnaserror
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: /language:${{ matrix.language }}

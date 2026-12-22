@@ -1,0 +1,64 @@
+name: backend-nightly
+
+on:
+  schedule:
+    - cron: "37 2 * * *" # Overnight in Sweden
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-nightly-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  backend-coldstart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Measure dev health latency
+        shell: bash
+        env:
+          DENZ_DEV_API_BASE_URL: ${{ vars.DENZ_DEV_API_BASE_URL }}
+        run: |
+          fail() {
+            printf '%s\n' "$1" >> "$GITHUB_STEP_SUMMARY"
+            printf '::error::%s\n' "$1"
+            exit 1
+          }
+
+          {
+            printf '### Dev backend health probe\n\n'
+            printf 'Prior idle is assumed; other traffic can make this a warm sample.\n\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [[ -z ${DENZ_DEV_API_BASE_URL:-} ]]; then
+            fail 'Set the repository variable DENZ_DEV_API_BASE_URL before running this probe.'
+          fi
+
+          # Accept the dev origin or the full Terraform health URL.
+          host_label='[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?'
+          if [[ ! $DENZ_DEV_API_BASE_URL =~ ^(https://$host_label(\.$host_label)*(:[0-9]{1,5})?)(/api/health)?/?$ ]]; then
+            fail 'DENZ_DEV_API_BASE_URL must be an HTTPS origin or /api/health URL without credentials, a query or a fragment.'
+          fi
+          health_url="${BASH_REMATCH[1]}/api/health"
+
+          budget_seconds=10
+          curl_status=0
+          measurement=$(curl --disable --silent --noproxy '*' --proto '=https' \
+            --max-time "$budget_seconds" --output /dev/null \
+            --write-out '%{http_code} %{time_total}' -- "$health_url") || curl_status=$?
+          read -r http_status elapsed <<< "$measurement"
+          printf 'GET /api/health total time (s): %s (budget: %s s).\n\n' \
+            "${elapsed:-unavailable}" "$budget_seconds" >> "$GITHUB_STEP_SUMMARY"
+
+          if [[ $curl_status == 28 ]]; then
+            fail "Health request timed out at the ${budget_seconds} s budget."
+          elif [[ $curl_status != 0 ]]; then
+            fail "Health latency is inconclusive: request failed (curl exit $curl_status)."
+          elif [[ $http_status != 200 ]]; then
+            fail "Expected HTTP 200; received HTTP $http_status."
+          elif LC_ALL=C awk -v elapsed="$elapsed" -v budget="$budget_seconds" 'BEGIN { exit !(elapsed > budget) }'; then
+            fail "Health request exceeded the ${budget_seconds} s budget."
+          fi

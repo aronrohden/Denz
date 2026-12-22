@@ -1,0 +1,22 @@
+{
+  "format_version": "1.2",
+  "complete": true,
+  "errored": false,
+  "planned_values": {
+    "root_module": {
+      "child_modules": [
+        {
+          "address": "module.backend[\"fixture-private-value[\\\"nested\\\"]\"]",
+          "resources": [
+            {
+              "address": "module.backend[\"fixture-private-value[\\\"nested\\\"]\"].azurerm_application_insights.example[\"fixture-private-value\"]",
+              "mode": "managed",
+              "type": "azurerm_application_insights",
+              "values": {}
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

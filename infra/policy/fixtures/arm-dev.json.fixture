@@ -1,0 +1,40 @@
+{
+  "format_version": "1.2", "complete": true, "errored": false,
+  "planned_values": { "root_module": { "resources": [
+    { "address": "azapi_resource.backend", "mode": "managed", "type": "azapi_resource", "values": {
+      "type": "Microsoft.Web/sites@2025-03-01", "name": "func-denz-dev-swc", "location": "swedencentral",
+      "tags": { "project": "denz", "env": "dev", "managed-by": "terraform" },
+      "body": { "properties": { "siteConfig": { "appSettings": [{ "name": "DenzStorage__clientId", "value": null }] } } }
+    } },
+    { "address": "azapi_update_resource.web[\"fixture-private-value <script>@mention\"]", "mode": "managed", "type": "azapi_update_resource", "values": {
+      "type": "Microsoft.Web/sites/config@2025-03-01", "name": "web",
+      "body": { "properties": { "minTlsVersion": "1.2" } }
+    } }
+  ] } },
+  "prior_state": { "values": { "root_module": { "resources": [
+    { "address": "azapi_resource.backend", "mode": "managed", "type": "azapi_resource", "values": {
+      "type": "Microsoft.Web/sites@2025-03-01", "name": "func-denz-dev-swc", "location": "swedencentral",
+      "tags": { "project": "denz", "env": "dev", "managed-by": "terraform" },
+      "body": { "properties": { "siteConfig": { "appSettings": [{ "name": "DenzStorage__clientId", "value": null }] } } }
+    } },
+    { "address": "azapi_update_resource.web[\"fixture-private-value <script>@mention\"]", "mode": "managed", "type": "azapi_update_resource",
+      "values": { "type": "Microsoft.Web/sites/config@2025-03-01", "name": "web", "body": { "properties": { "minTlsVersion": "ssl3" } } } }
+  ] } } },
+  "resource_changes": [
+    { "address": "azapi_resource.backend", "mode": "managed", "type": "azapi_resource", "change": { "actions": ["no-op"],
+      "before": {
+        "type": "Microsoft.Web/sites@2025-03-01", "name": "func-denz-dev-swc", "location": "swedencentral",
+        "tags": { "project": "denz", "env": "dev", "managed-by": "terraform" },
+        "body": { "properties": { "siteConfig": { "appSettings": [{ "name": "DenzStorage__clientId", "value": null }] } } }
+      }, "after": {
+        "type": "Microsoft.Web/sites@2025-03-01", "name": "func-denz-dev-swc", "location": "swedencentral",
+        "tags": { "project": "denz", "env": "dev", "managed-by": "terraform" },
+        "body": { "properties": { "siteConfig": { "appSettings": [{ "name": "DenzStorage__clientId", "value": null }] } } }
+      }, "after_unknown": { "type": false, "body": { "properties": { "siteConfig": { "appSettings": [{ "name": false, "value": true }] } } } }
+    } },
+    { "address": "azapi_update_resource.web[\"fixture-private-value <script>@mention\"]", "mode": "managed", "type": "azapi_update_resource", "change": {
+      "actions": ["update"], "before": { "type": "Microsoft.Web/sites/config@2025-03-01", "name": "web", "body": { "properties": { "minTlsVersion": "ssl3" } } },
+      "after": { "type": "Microsoft.Web/sites/config@2025-03-01", "name": "web", "body": { "properties": { "minTlsVersion": "1.2" } } }, "after_unknown": {}
+    } }
+  ]
+}

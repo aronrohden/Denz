@@ -1,0 +1,201 @@
+name: backend
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backend-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: '10.0.x'
+          dotnet-quality: ga
+          skip-lts-prepass: true
+      - name: Restore locked dependencies
+        run: dotnet restore backend --locked-mode --warnaserror
+      # The 3.38.0 image CMD enables telemetry and writes to /data. Supply the
+      # Table-only command explicitly and publish only to the runner's loopback.
+      - name: Start the Azurite Table service container
+        id: azurite
+        shell: bash
+        run: |
+          container=$(docker run --detach --rm --publish 127.0.0.1:10002:10002 \
+            mcr.microsoft.com/azure-storage/azurite:3.38.0@sha256:c26024d62bf4a5b88a40968afd217234c00e1fc9a4790dc6105d1ca7979f6eec \
+            azurite-table --tableHost 0.0.0.0 --inMemoryPersistence --disableTelemetry --silent)
+          printf 'container=%s\n' "$container" >> "$GITHUB_OUTPUT"
+      - name: Wait for the unsigned Azurite Table response
+        shell: bash
+        run: |
+          for _ in {1..30}; do
+            if reply=$(curl --disable --silent --noproxy '*' --max-time 2 --output /dev/null \
+              --write-out '%{http_code} %header{server} %header{x-ms-error-code}' \
+              http://127.0.0.1:10002/devstoreaccount1/Tables) &&
+              [[ "$reply" == '403 Azurite-Table/3.38.0 AuthorizationFailure' ]]; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo '::error::The pinned Azurite Table service did not become ready.'
+          exit 1
+      - name: Build and run backend unit and integration tests
+        run: dotnet test backend --no-restore --warnaserror --logger 'console;verbosity=normal' -- RunConfiguration.TreatNoTestsAsError=true
+      - name: Verify backend test failure propagation in isolated copies
+        run: bash backend/scripts/test-backend-workflow.sh
+      - name: Stop the Azurite Table service container
+        if: always() && steps.azurite.outputs.container != ''
+        env:
+          AZURITE_CONTAINER: ${{ steps.azurite.outputs.container }}
+        run: docker stop --timeout 5 "$AZURITE_CONTAINER" > /dev/null
+      - name: Exercise the dev publishing safeguards offline
+        run: |
+          pwsh -NoProfile -File backend/scripts/test-publish-dev.ps1
+          pwsh -NoProfile -File backend/scripts/test-smoke-health.ps1
+          pwsh -NoProfile -File backend/scripts/test-fixture-output.ps1
+          pwsh -NoProfile -File infra/policy/test-tls-posture.ps1
+          pwsh -NoProfile -File infra/policy/test-dev-posture.ps1
+          bash backend/scripts/test-deploy-workflow.sh
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.77.0
+      - name: Verify clean worker restores and scanner discovery
+        run: pwsh -NoProfile -File backend/scripts/test-locks.ps1
+
+  backend-contract-compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      breaking: ${{ steps.compare.outputs.breaking }}
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: '10.0.x'
+          dotnet-quality: ga
+          skip-lts-prepass: true
+      - name: Install pinned contract tools
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location \
+            -o func.zip https://github.com/Azure/azure-functions-core-tools/releases/download/4.17.0/Azure.Functions.Cli.linux-x64.4.17.0.zip
+          printf '%s  %s\n' 39a83314502804bcfb70b5a9f280ae9a1afe7fe6a6c33386a05087a2c424ecd3 func.zip | sha256sum --check
+          unzip -q func.zip -d functions-core-tools
+          chmod +x functions-core-tools/func
+
+          curl --fail --silent --show-error --location \
+            -o oasdiff.tar.gz https://github.com/oasdiff/oasdiff/releases/download/v1.46.0/oasdiff_1.46.0_linux_amd64.tar.gz
+          printf '%s  %s\n' f426537c8798109d096d2b72e63b02bfcc1de03f3b732c215032b872f76b39c9 oasdiff.tar.gz | sha256sum --check
+          mkdir oasdiff
+          tar -xzf oasdiff.tar.gz -C oasdiff oasdiff
+          # The generator starts its own in-memory azurite@3.38.0 instance.
+          npm install --prefix contract-tools --no-audit --no-fund @stoplight/spectral-cli@6.17.1
+          printf '%s\n' "$PWD/functions-core-tools" "$PWD/oasdiff" "$PWD/contract-tools/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Regenerate OpenAPI and smoke-test the local Functions host
+        shell: pwsh
+        run: ./backend/scripts/update-openapi.ps1 -OutputPath "$env:RUNNER_TEMP/denz-api.json"
+      - name: Check for contract drift, lint and breaking changes
+        id: compare
+        shell: bash
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            # The checked-out main commit already includes any accepted PR changes.
+            baseline="$GITHUB_SHA"
+          else
+            [[ "$GITHUB_EVENT_NAME" == pull_request ]]
+            if [[ "$GITHUB_BASE_REF" == main ]]; then
+              baseline="${PR_BASE_SHA:?Missing main PR base SHA}"
+            else
+              baseline=refs/remotes/origin/main
+            fi
+          fi
+          verdict=$(mktemp "$RUNNER_TEMP/contract-verdict.XXXXXX")
+          trap 'rm -f -- "$verdict"' EXIT
+          bash backend/scripts/check-openapi.sh "$RUNNER_TEMP/denz-api.json" "$baseline" "$verdict"
+          breaking=$(cat "$verdict")
+          [[ "$breaking" == true || "$breaking" == false ]]
+          printf 'breaking=%s\n' "$breaking" >> "$GITHUB_OUTPUT"
+      - name: Exercise contract gate failure cases offline
+        shell: bash
+        run: bash backend/scripts/test-contract-workflow.sh
+      - name: Verify the approved extension and health schemas
+        shell: pwsh
+        run: ./backend/scripts/test-openapi.ps1
+
+  backend-contract:
+    needs: backend-contract-compare
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      pull-requests: read
+    steps:
+      # No checkout or PR code runs in the job that receives the label-read token.
+      - name: Require a verified contract comparison
+        shell: bash
+        env:
+          COMPARISON_RESULT: ${{ needs.backend-contract-compare.result }}
+          BREAKING: ${{ needs.backend-contract-compare.outputs.breaking }}
+        run: |
+          if [[ "$COMPARISON_RESULT" != success || ( "$BREAKING" != false && "$BREAKING" != true ) ]]; then
+            echo '::error::OpenAPI comparison did not produce a verified result.' >&2
+            exit 1
+          fi
+      - name: Verify the current PR label for listed breaking changes
+        if: success() && needs.backend-contract-compare.outputs.breaking == 'true'
+        shell: bash
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          LABEL_TOKEN: ${{ github.token }}
+        run: |
+          # A rerun uses the original event, so only the current API response can authorize.
+          fail() { echo "::error::$1" >&2; exit 1; }
+          [[ "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_REPOSITORY" == aronrohden/Denz &&
+             "$GITHUB_REPOSITORY_ID" == 1496371755 &&
+             "$PR_NUMBER" =~ ^[1-9][0-9]{0,9}$ && -n "$LABEL_TOKEN" ]] || fail 'Unverified PR identity.'
+          label_token=$LABEL_TOKEN
+          unset LABEL_TOKEN
+          response=$(mktemp)
+          trap 'rm -f -- "$response"' EXIT
+          status=$(printf 'Authorization: Bearer %s\n' "$label_token" |
+            curl --disable --silent --noproxy '*' --proto '=https' --connect-timeout 5 --max-time 15 \
+              --max-filesize 1048576 --header @- --header 'Accept: application/vnd.github+json' \
+              --header 'X-GitHub-Api-Version: 2022-11-28' --header 'Cache-Control: no-cache' \
+              --output "$response" --write-out '%{http_code}' \
+              "https://api.github.com/repos/aronrohden/Denz/pulls/$PR_NUMBER" 2>/dev/null) || fail 'PR label lookup failed.'
+          [[ "$status" == 200 ]] || fail 'PR label lookup failed.'
+          label=$(jq -ers --argjson pr "$PR_NUMBER" '
+            if length == 1 and (.[0] | type == "object" and .number == $pr and
+              .base.repo.full_name == "aronrohden/Denz" and .base.repo.id == 1496371755 and
+              (.labels | type == "array" and all(.[]; type == "object" and (.name | type == "string" and length > 0))))
+            then .[0].labels | any(.[]; .name == "api-breaking-change") | tostring
+            else error("Invalid PR response") end' "$response" 2>/dev/null) || fail 'Invalid PR label evidence.'
+          [[ "$label" == true ]] || fail 'Breaking OpenAPI change requires the current api-breaking-change PR label.'
+          echo 'Breaking OpenAPI change accepted by the current api-breaking-change PR label.'

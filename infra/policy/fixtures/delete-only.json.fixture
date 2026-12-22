@@ -1,0 +1,18 @@
+{
+  "format_version": "1.2",
+  "complete": true,
+  "errored": false,
+  "planned_values": { "root_module": {} },
+  "resource_changes": [
+    {
+      "address": "azurerm_application_insights.legacy",
+      "mode": "managed",
+      "type": "azurerm_application_insights",
+      "change": {
+        "actions": ["delete"],
+        "before": { "name": "legacy", "location": "westeurope", "connection_string": "fixture-private-value" },
+        "after": null
+      }
+    }
+  ]
+}

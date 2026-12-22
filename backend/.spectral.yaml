@@ -1,0 +1,22 @@
+extends: spectral:oas
+aliases:
+  DenzOperation:
+    - '$.paths[*][get,put,post,delete,options,head,patch,trace]'
+rules:
+  # The generated contract is independent of where the Functions host runs.
+  oas3-api-servers: off
+  operation-operationId: error
+  operation-summary:
+    description: Operations must have a summary.
+    severity: error
+    given: '#DenzOperation'
+    then:
+      field: summary
+      function: truthy
+  operation-response-description:
+    description: Every operation response must have a description.
+    severity: error
+    given: '#DenzOperation.responses[*]'
+    then:
+      field: description
+      function: truthy

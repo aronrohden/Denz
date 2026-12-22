@@ -40,7 +40,7 @@ After `sign-in`, a signed-in user's data still lives on one device only. Edits o
 - Purging deletion markers. They are kept for now (assumed), and a later change may add a purge once volume is measured.
 - A manual "sync now" button or sync settings. The only manual action is "try again" on an error.
 - Cross-device conflict review screens. Merges are automatic.
-- New Azure resources, a production environment, or monitoring services.
+- Azure resources beyond the one table in existing storage, a production environment, or monitoring services.
 - Everything on the brief's FUTURE list.
 
 ## Capabilities
@@ -56,7 +56,7 @@ After `sign-in`, a signed-in user's data still lives on one device only. Edits o
 - **Code**:
   - Android (`android/`): sync engine, background work, the type registry and sync mapping for `user_profile` and `user_preferences`, two device-local sync bookkeeping tables (with a tested database migration), the generated API client, the Profile status line, error sheet and navigation dot.
   - Backend (`backend/`): push and pull endpoints, server-side per-field merge with optimistic concurrency, the per-type allowlist and limits, and the real cloud-data check for "who am I". The OpenAPI contract is updated.
-  - Infra (`infra/`): one data table in the existing dev storage account.
+  - Infrastructure: the local agent provisions one table in the existing dev storage account before backend deployment, after private owner review and approval of that exact bootstrap plan.
 - **APIs**: new authenticated sync endpoints (additive, non-breaking). "Who am I" keeps its contract and starts reporting real cloud data.
 - **Dependencies**: Jetpack WorkManager and its Hilt integration (platform). Retrofit, OkHttp and kotlinx.serialization are already approved. An OpenAPI client generator (build-time only) needs owner approval, and design.md has the fallback. No new runtime library on the backend, and no new test library.
 - **Dependencies on other changes**: requires `app-shell` (navigation, shared UI, test harness), `local-user-settings` (sync-ready entity convention, database, profile and preferences), `azure-foundation` (Function app, storage account, OpenAPI gate) and `sign-in` (account state, tokens, first-sign-in decision, "who am I"). `exercise-master-data` and every later change with synced data register their types through this change's mechanism.
@@ -64,5 +64,5 @@ After `sign-in`, a signed-in user's data still lives on one device only. Edits o
 - **Sync**: this change is the sync mechanism. Profile and user preferences start syncing. Device preferences never sync.
 - **Performance**: all sync work runs in the background with no main-thread disk or network access. Local writes never wait for the network. Sync work is batched and limited to network-connected conditions to save battery and data. Startup is unchanged. Verified by the startup benchmark, StrictMode journeys and bounded transaction tests.
 - **Security**: secretless. Data is keyed only by the account identity from the validated token, never by anything in the request. All incoming data is treated as untrusted and validated against per-type limits. HTTPS only. Deleted content is removed from the cloud. No payload is logged.
-- **Cost**: no new resource. Extra Function executions and table transactions stay within the approved dev estimate (< $1/month).
+- **Cost**: no new independently billed service. Extra Function executions, table storage and transactions stay within the approved dev estimate (< $1/month).
 - **Owner hands-on checkpoint**: after apply, the owner signs in on the S26 Ultra and the Tab S9, edits the name and units on each (online, offline and on both at once), and judges the sync status and error behaviour before `account-deletion` starts.

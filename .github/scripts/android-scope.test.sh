@@ -53,7 +53,27 @@ check "mixed multi-commit push" push HEAD~2 HEAD false true
 commit_files .github/workflows/android.yml
 check "validator workflow" pull_request HEAD~1 HEAD false true
 
-for file in .github/workflows/security.yml .agents/skills/example/script.py \
+cloud_base=$(git rev-parse HEAD)
+commit_files backend/src/Denz.Api/HealthFunction.cs
+check "backend-only PR" pull_request "$cloud_base" HEAD true false
+commit_files infra/bootstrap/storage.tf
+check "infra-only PR" pull_request HEAD~1 HEAD true false
+commit_files .github/workflows/backend.yml .github/workflows/backend-nightly.yml \
+  .github/workflows/infra.yml .github/workflows/deploy-dev.yml .github/workflows/security.yml \
+  .github/scripts/security.test.sh .github/dependabot.yml trivy.yaml \
+  .github/scripts/android-scope.sh .github/scripts/android-scope.test.sh
+check "backend and infra CI only" pull_request HEAD~1 HEAD true false
+commit_files openspec/changes/cloud/tasks.md
+check "cloud and OpenSpec PR" pull_request "$cloud_base" HEAD true true
+check "cloud and OpenSpec push" push "$cloud_base" HEAD true true
+commit_files android/gradle/libs.versions.toml
+check "cloud and Android PR" pull_request "$cloud_base" HEAD false true
+git mv infra/bootstrap/storage.tf android/storage.tf
+git commit -qm rename
+check "rename into Android" pull_request HEAD~1 HEAD false false
+
+for file in .github/workflows/android-nightly.yml .github/workflows/unknown.yml \
+  .github/scripts/unknown.sh .agents/skills/example/script.py backend-tools/script.sh \
   android/third-party/icons/README.md android/app/gradle.lockfile android/Main.kt unknown/file; do
   commit_files "$file"
   check "$file" pull_request HEAD~1 HEAD false false

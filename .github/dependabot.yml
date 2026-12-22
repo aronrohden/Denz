@@ -1,4 +1,4 @@
-# Version and security updates. The changes that add NuGet or Terraform code add their ecosystem here.
+# Version and security updates.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -15,4 +15,23 @@ updates:
       interval: weekly
     groups:
       gradle:
+        patterns: ["*"]
+  - package-ecosystem: nuget
+    directory: /backend
+    schedule:
+      interval: weekly
+    groups:
+      nuget:
+        patterns: ["*"]
+  - package-ecosystem: terraform
+    directories:
+      - /infra
+      - /infra/bootstrap
+    schedule:
+      interval: weekly
+    allow:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-patch"]
+    groups:
+      terraform:
         patterns: ["*"]

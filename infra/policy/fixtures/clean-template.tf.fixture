@@ -1,0 +1,13 @@
+locals {
+  documentation = "See ${format("%s", "APPLICATIONINSIGHTS_CONNECTION_STRING = documentation example")}."
+  nested        = "See ${format("%s", "example ${join(" ", ["APPLICATIONINSIGHTS_CONNECTION_STRING", "= documentation"])}")}."
+  escaped       = "Example $${APPLICATIONINSIGHTS_CONNECTION_STRING = documentation only}"
+  value_only    = zipmap(["documentation"], ["APPLICATIONINSIGHTS_CONNECTION_STRING"])
+  nested_values = zipmap(keys({ docs = "APPLICATIONINSIGHTS_CONNECTION_STRING" }), ["example"])
+  nested_replace = zipmap([replace("APPLICATIONINSIGHTS_CONNECTION_STRING", "APPLICATIONINSIGHTS_", "")], ["example"])
+  nested_heredoc = "${trimspace(<<-DOC
+    APPLICATIONINSIGHTS_CONNECTION_STRING = example
+    resource "azurerm_application_insights" "example" {}
+  DOC
+  )}"
+}

@@ -1,0 +1,156 @@
+name: deploy-dev
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'infra/**'
+      - 'backend/**'
+      - '.github/workflows/deploy-dev.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  deploy-dev:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: dev
+    env:
+      DEV_RESOURCE_GROUP: rg-denz-dev-swc
+      DEV_FUNCTION_APP: func-denz-dev-swc
+      AZURE_CORE_OUTPUT: none
+      AZURE_LOGGING_ENABLE_LOG_FILE: 'false'
+    steps:
+      - name: Require the main branch before Azure sign-in
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo '::error::Dev deployment requires refs/heads/main.'
+            exit 1
+          fi
+      - name: Require a cleared dev state safeguard
+        shell: bash
+        run: |
+          # A preflight cannot prevent Terraform from initializing lost or truncated state.
+          echo '::error::Dev deployment blocked: no cleared safeguard protects established state during Terraform backend access.'
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.14.9"
+          terraform_wrapper: false
+      - name: Sign in to Azure with the deploy identity
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID_DEPLOY }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Plan and apply dev infrastructure
+        id: terraform
+        shell: bash
+        working-directory: infra
+        env:
+          TF_IN_AUTOMATION: 'true'
+          ARM_USE_OIDC: 'true'
+          ARM_USE_AZUREAD: 'true'
+          ARM_USE_CLI: 'false'
+          ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID_DEPLOY }}
+          ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          set +x
+          set -euo pipefail
+          unset TF_LOG TF_LOG_CORE TF_LOG_PROVIDER TF_LOG_PATH TF_CLI_ARGS TF_CLI_ARGS_init TF_CLI_ARGS_plan TF_CLI_ARGS_show TF_CLI_ARGS_apply
+          umask 077
+          work=$(mktemp -d "$RUNNER_TEMP/denz-dev-terraform.XXXXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          export TF_DATA_DIR="$work/data"
+          plan="$work/dev.tfplan"
+
+          if ! exists=$(az storage blob exists --account-name stdenzsharedswc --container-name tfstate-dev \
+            --name dev.tfstate --auth-mode login --subscription "$ARM_SUBSCRIPTION_ID" --query exists -o json --only-show-errors 2>/dev/null) ||
+             [[ "$exists" != true ]]; then
+            echo '::error::Dev state is missing or unreadable; owner verification is required.'
+            exit 1
+          fi
+          if ! terraform init -input=false -lockfile=readonly -backend-config=env/dev.backend.hcl >/dev/null 2>&1 ||
+             ! terraform validate -no-color >/dev/null 2>&1; then
+            echo '::error::Dev infrastructure initialization or validation failed.'
+            exit 1
+          fi
+          if ! terraform plan -input=false -var-file=env/dev.tfvars -out="$plan" >/dev/null 2>&1; then
+            echo '::error::Dev infrastructure plan failed.'
+            exit 1
+          fi
+          if ! terraform show -json "$plan" > "$work/plan.json" 2>/dev/null ||
+             ! pwsh -NoProfile -File ./policy/plan-check.ps1 -PlanPath "$work/plan.json" -Summary > "$work/plan.txt" 2>/dev/null; then
+            echo '::error::Dev infrastructure plan policy failed.'
+            exit 1
+          fi
+          {
+            printf '### Dev infrastructure plan\n\n'
+            cat "$work/plan.txt"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if ! terraform apply -json -input=false "$plan" >/dev/null 2>&1; then
+            echo '::error::Dev infrastructure apply failed. Backend deployment will not run.'
+            exit 1
+          fi
+
+          if ! health_url=$(terraform output -raw health_url 2>/dev/null) ||
+             ! storage_account=$(terraform output -raw storage_account_name 2>/dev/null) ||
+             [[ ! "$health_url" =~ ^https://func-denz-dev-swc(-[a-z0-9]+)?(\.[a-z0-9-]+)?\.azurewebsites\.net/api/health$ ||
+                "$storage_account" != stdenzdevswc ]]; then
+            echo '::error::Dev infrastructure output verification failed.'
+            exit 1
+          fi
+          printf 'base_url=%s\nstorage_account=%s\n' "${health_url%/api/health}" "$storage_account" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: '10.0.x'
+          dotnet-quality: ga
+          skip-lts-prepass: true
+      - name: Publish the locked backend to Flex Consumption
+        if: success() && steps.terraform.outcome == 'success'
+        shell: pwsh
+        env:
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          DEV_BASE_URL: ${{ steps.terraform.outputs.base_url }}
+        run: |
+          . ./backend/scripts/publish-dev.ps1
+          Invoke-DevPublish
+      - name: Verify the deployed health endpoint
+        shell: pwsh
+        env:
+          DEV_BASE_URL: ${{ steps.terraform.outputs.base_url }}
+        run: |
+          try {
+            ./backend/scripts/smoke-health.ps1 -BaseUrl $env:DEV_BASE_URL -Expect ok -Version $env:GITHUB_SHA *> $null
+          } catch {
+            if ($_.Exception.Message -cmatch 'Last result: (HTTP [1-5][0-9]{2}|no response)') {
+              throw "Deployment health check failed. Last result: $($Matches[1])."
+            }
+            throw 'Deployment health check failed.'
+          }
+          # The legacy TLS refusal probe expects a nonzero native curl exit.
+          exit 0
+      - name: Verify dev storage and monitoring posture
+        shell: pwsh
+        env:
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          DEV_STORAGE_ACCOUNT: ${{ steps.terraform.outputs.storage_account }}
+        run: ./infra/policy/smoke-dev-posture.ps1

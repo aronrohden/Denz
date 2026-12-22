@@ -34,6 +34,11 @@ while IFS= read -r -d '' path; do
     docs/*.md|docs/*.png|docs/*.jpg|docs/*.webp|docs/*.svg) ;;
     .agents/*.md|.agents/skills/.openspec-target|.opencode/*.md|opencode.json) ;;
     openspec/*.md|openspec/changes/*/.openspec.yaml|openspec/config.yaml|openspec/.plus/config.yaml|openspec/.plus/VERSION|openspec/*/.gitkeep) ;;
+    backend/*|infra/*) ;;
+    .github/workflows/backend.yml|.github/workflows/backend-nightly.yml|.github/workflows/infra.yml|.github/workflows/deploy-dev.yml) ;;
+    .github/workflows/security.yml|.github/scripts/security.test.sh|.github/dependabot.yml|trivy.yaml) ;;
+    # The changes job always exercises the classifier fixture, even when Android is skipped.
+    .github/scripts/android-scope.sh|.github/scripts/android-scope.test.sh) ;;
     # Nested Markdown can be a build input, e.g. android/third-party/icons/README.md.
     */*) skip_android=false ;;
     *.md) ;;

@@ -1,0 +1,3 @@
+locals {
+  app_settings = zipmap(concat(["HEALTH_CHECK"], ["APPLICATIONINSIGHTS_CONNECTION_STRING"]), ["enabled", "fixture-private-value"])
+}

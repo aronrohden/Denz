@@ -389,7 +389,7 @@ Alternative considered: a ViewModel-only state that writes per action and waits 
   - `versionCode = MAJOR × 1,000,000 + MINOR × 1,000 + PATCH`, parsed and range-checked in `buildSrc`;
   - the monotonic check in `android-assemble` against the merge base;
   - a tag `v<versionName>` on the uploaded commit.
-- **Environment** (assumed): internal-track builds use the dev configuration (`auth/dev.properties`), because prod does not exist yet. The Play app signing certificate SHA-1 and the upload certificate SHA-1 are added to `infra/identity/env/dev.tfvars` `android_signature_hashes` (owner-applied root, sign-in D5; fingerprints are public), so Play-installed builds can sign in to dev. `play-readiness` later moves release builds to prod (its D4).
+- **Environment** (assumed): internal-track builds use the dev configuration (`auth/dev.properties`), because prod does not exist yet. The Play app signing certificate SHA-1 and the upload certificate SHA-1 are added to `infra/identity/env/dev.tfvars` `android_signature_hashes` (owner-approved local plan, sign-in D5; fingerprints are public), so Play-installed builds can sign in to dev. `play-readiness` later moves release builds to prod (its D4).
 - **Owner steps**: create the app `dk.rohden.denz` in Play Console (account approved, $25), set up the internal testing track with the owner as the only tester, build `bundleRelease` locally with the key, upload, and install from Play on the S26 Ultra. Any Console declaration required for internal testing is completed with draft content and recorded in the PR (assumed).
 
 ### D21. Konsist and checks added
@@ -496,7 +496,7 @@ It is tested with `MigrationTestHelper` in `connectedCheck`. The schema conventi
 - **Home**: the interim entry card is added to the placeholder.
 - **Release**:
   - Interim debug-key release signing is removed. CI builds stay unsigned and green.
-  - The owner (after key approval) creates the upload key, enrols Play App Signing, adds both fingerprints to `infra/identity/env/dev.tfvars` and applies the identity root, then builds, tags `v0.1.0`, uploads to internal testing and installs.
+  - After key approval the owner creates the upload key, enrols Play App Signing and confirms both fingerprints. Add them to `infra/identity/env/dev.tfvars`. The local agent prepares the dev identity plan, obtains the owner's private review and explicit approval, applies it once and verifies a clean re-plan (`sign-in` D5, `azure-foundation` D4). Key handling, building, tagging `v0.1.0`, uploading to internal testing and installing stay with the owner.
 - **Rollout**: the existing required checks (`android-quick`, `android-assemble` with the version and keystore checks, `android-device`, and backend checks for the `sync-types.json` entries). No new required checks. After merge, `deploy-dev` deploys the allowlist before devices upload logs. Until then, rows are kept and retried automatically (sync D12).
 - **Owner checkpoint**: a real gym session with the Play-installed build on the S26 Ultra before `timers-notifications` starts.
 - **Rollback**: revert the PR. An older build refuses the newer database version, so test devices clear app data (owner test data only, internal track). Synced logs stay in Table Storage and are ignored by older clients. An internal-track release can be halted in Play Console.
