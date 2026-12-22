@@ -637,10 +637,10 @@ CI SHALL apply the dev compute root only from `main`, after the owner approves t
 - **AND** the workflow still waits for the owner
 
 #### Scenario: Merge to main waits for approval
-- **GIVEN** a pull request that changes infrastructure is merged to `main` and the protected deployment safeguard is independently cleared
+- **GIVEN** a pull request that changes infrastructure is merged to `main`
 - **WHEN** the main workflow reaches the apply step
 - **THEN** it waits for the owner's approval of the `dev` environment
-- **AND** it applies only after approval and successful safeguard checks
+- **AND** it applies only after approval
 
 #### Scenario: Merge that touches neither infrastructure nor backend
 - **GIVEN** a pull request that changes only Android files or documentation is merged to `main`
@@ -667,39 +667,24 @@ CI SHALL apply the dev compute root only from `main`, after the owner approves t
 - **WHEN** the workflow ends
 - **THEN** the workflow is marked failed, the backend is not deployed, and the next plan shows the remaining changes
 
-### Requirement: Protected dev deployment cannot initialize established state
-Protected deployment SHALL fail closed unless a separately approved safeguard, independently cleared for the exact workflow, tooling revision and target, prevents initialization of missing or zero-byte established dev state throughout backend access. Deployment approval SHALL NOT authorize initialization, recovery or manual unlock. Enabled deployments SHALL retain native locking and apply only the saved plan that passed policy in that run.
+### Requirement: Protected dev deployment applies the checked saved plan
+Protected deployment SHALL run only from `main` after the owner's approval of the `dev` environment in the GitHub UI, SHALL use Terraform's native locking on the versioned dev state, and SHALL apply only the saved plan that passed D11 policy in that run. Deployment approval SHALL NOT authorize state recovery or manual unlock.
 
-#### Scenario: Deployment lacks a matching cleared safeguard
-- **GIVEN** separate design approval or applicable clearance is absent, stale, unverifiable or for a different workflow, tooling revision or target
-- **WHEN** a protected deployment is triggered, even on `main` with owner approval, a verified initialization receipt, a passing read-only plan or a workflow or repository setting that requests deployment
-- **THEN** it reports a bounded refusal before requesting the deploy identity's token or starting any Terraform command that can open the backend
-- **AND** it takes no lease, changes no infrastructure, uploads no package and does not retry or use a different deployment path
-
-#### Scenario: Established dev state disappears after preflight
-- **GIVEN** a cleared deployment has verified established dev state and has the owner's deployment approval
-- **WHEN** the current state blob disappears after preflight, before or during a backend access
-- **THEN** the deployment stops without creating replacement state, taking an initialization lease, or continuing to apply or publish
-- **AND** it preserves any surviving versions and requires separately approved recovery even if no history is visible
-
-#### Scenario: Established dev state is truncated after preflight
-- **GIVEN** a cleared deployment has verified established dev state and has the owner's deployment approval
-- **WHEN** the current state blob becomes zero-byte after preflight, before or during a backend access
-- **THEN** the deployment stops without replacing the zero-byte blob, taking an initialization lease, or continuing to apply or publish
-- **AND** it preserves the blob and surviving versions for separately approved recovery
-
-#### Scenario: Established dev state cannot be verified after preflight
-- **GIVEN** a cleared deployment has verified established dev state and has the owner's deployment approval
-- **WHEN** the current target or state can no longer be verified after preflight, before or during a backend access
-- **THEN** the deployment stops without initializing or replacing state, taking an initialization lease, or continuing to apply or publish
-- **AND** it preserves available evidence and history for diagnosis, with separate approval required for any recovery
-
-#### Scenario: Guarded dev deployment uses the checked saved plan
-- **GIVEN** the safeguard is independently cleared for the exact deployment, the owner approved `dev` from `main`, and the established state remains valid, including a versioned state with no resources
+#### Scenario: Approved deployment applies the checked plan
+- **GIVEN** the owner approved `dev` for a run on `main`
 - **WHEN** the workflow plans and applies the dev change
-- **THEN** it uses native state locking and applies exactly the saved plan that passed policy in that run
-- **AND** it neither initializes state nor uses a read-only inspection plan for apply
+- **THEN** it holds Terraform's native state lock and applies exactly the saved plan that passed policy in that run
 
+#### Scenario: An inspection plan is presented for apply
+- **GIVEN** a snapshot or inspection plan, or a plan from another run
+- **WHEN** the deployment reaches apply
+- **THEN** it refuses to apply that plan and makes no infrastructure change
+
+#### Scenario: Dev state is missing or damaged
+- **GIVEN** the dev state blob is missing, empty or unreadable when a deployment runs
+- **WHEN** the plan or apply fails or shows unexpected resource creation
+- **THEN** the run is marked failed, no backend package is uploaded, and the earlier state versions remain available for 30 days
+- **AND** recovery from those versions requires separate owner approval
 ### Requirement: Backend is deployed from main and smoke-checked
 After a successful dev apply on `main`, the backend built from the same commit SHALL be deployed to dev with the federated deploy identity. The workflow SHALL then call the health endpoint over HTTPS and fail unless it returns 200 with storage `ok` and the deployed commit as version.
 

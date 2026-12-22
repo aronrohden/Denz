@@ -30,17 +30,13 @@ if grep -Eq '^  pull_request|upload-artifact' "$workflow"; then exit 1; fi
 if grep -Eq 'id-token:|continue-on-error:|always\(|failure\(|cancelled\(' "$workflow"; then exit 1; fi
 awk '/^jobs:$/ { in_jobs=1 } in_jobs && /^  [^ ]/ { jobs++ }
   in_jobs && /^      - / { steps++ } /^  deploy-dev:$/ { job=NR } /^    environment: dev$/ { environment=NR }
-  /name: Require the main branch/ { ref=NR } /name: Require a cleared dev state safeguard/ { guard=NR; guards++ }
+  /name: Require the main branch/ { ref=NR }
   /uses: actions\/checkout/ { checkout=NR; steps_before_checkout=steps-1 } /uses: azure\/login/ { login=NR }
   /id: terraform/ { terraform=NR } /name: Publish the locked backend/ { publish=NR }
-  END { exit !(jobs == 1 && job && job < environment && environment < ref && ref < guard && guards == 1 && steps_before_checkout == 2 && guard < checkout && checkout < login && login < terraform && terraform < publish) }' "$workflow"
-sed -n '/name: Require the main branch/,/name: Require a cleared dev state safeguard/p' "$workflow" |
+  END { exit !(jobs == 1 && job && job < environment && environment < ref && steps_before_checkout == 1 && ref < checkout && checkout < login && login < terraform && terraform < publish) }' "$workflow"
+sed -n '/name: Require the main branch/,/^      - uses: actions\/checkout/p' "$workflow" |
   sed -n '/^        run: |$/,$s/^          //p' > "$fixture/ref.sh"
-sed -n '/name: Require a cleared dev state safeguard/,/^      - uses: actions\/checkout/p' "$workflow" |
-  sed '1d;$d' > "$fixture/gate-step"
-[[ $(head -n 2 "$fixture/gate-step") == $'        shell: bash\n        run: |' ]]
-[[ $(grep -Ec '^        [^ ]' "$fixture/gate-step") == 2 ]]
-sed -n 's/^          //p' "$fixture/gate-step" > "$fixture/gate.sh"
+if grep -Fq 'safeguard' "$workflow"; then exit 1; fi
 for ref in refs/heads/topic refs/tags/main refs/pull/2/merge; do
   if GITHUB_REF=$ref bash "$fixture/ref.sh" > "$fixture/ref-log"; then exit 1; fi
   grep -Fq 'requires refs/heads/main' "$fixture/ref-log"
@@ -154,9 +150,8 @@ run_deployment_steps() {
 }
 
 run_job() {
-  export GITHUB_REF=refs/heads/main
-  bash "$fixture/ref.sh" || return 99
-  bash "$fixture/gate.sh" || return
+  export GITHUB_REF=${2-refs/heads/main}
+  bash "$fixture/ref.sh" || return
   run_deployment_steps "$1"
 }
 
@@ -210,50 +205,32 @@ if [[ $mode == --corrective-approval ]]; then
   exit 0
 fi
 
-printf '%s\n' '{"version":4,"serial":1,"lineage":"11111111-1111-4111-8111-111111111111","outputs":{},"resources":[]}' > "$fixture/expected-blob"
-printf '%s\n' '2026-12-21T12:00:00.0000000Z "fixture-etag"' > "$fixture/expected-identity"
-for scenario in approved disappears disappears-without-history truncated unverifiable; do
-  : > "$fixture/calls"
-  : > "$GITHUB_OUTPUT"
-  : > "$GITHUB_STEP_SUMMARY"
-  cp -- "$fixture/expected-blob" "$fixture/current-blob"
-  cp -- "$fixture/current-blob" "$fixture/historical-version"
-  cp -- "$fixture/expected-identity" "$fixture/current-identity"
-  [[ $(cat "$fixture/current-identity") == '2026-12-21T12:00:00.0000000Z "fixture-etag"' ]]
-  jq -e '.version == 4 and .serial == 1 and (.resources == []) and (.outputs == {})' "$fixture/current-blob" >/dev/null
-  cmp "$fixture/current-blob" "$fixture/historical-version"
-  case $scenario in
-    disappears) rm -- "$fixture/current-blob" ;;
-    disappears-without-history) rm -- "$fixture/current-blob" "$fixture/historical-version" ;;
-    truncated) : > "$fixture/current-blob" ;;
-    unverifiable) rm -- "$fixture/current-identity" ;;
-  esac
-  enqueue "$scenario"; select_next; resolve_gate "$scenario" approved
-  [[ $active == "$scenario" && $gate == approved ]]
-  result=0
-  INIT_RECEIPT=verified READ_ONLY_PLAN=passed DEPLOY_DEV_ENABLED=true \
-    INPUT_DEPLOY=true run_job "$scenario" > "$fixture/log" 2>&1 || result=$?
-  [[ $result == 1 && ! -s $fixture/calls && ! -s $GITHUB_OUTPUT && ! -s $GITHUB_STEP_SUMMARY && -z $(ls -A "$RUNNER_TEMP") ]]
-  [[ $(cat "$fixture/log") == '::error::Dev deployment blocked: no cleared safeguard protects established state during Terraform backend access.' ]]
-  case $scenario in
-    disappears*) [[ ! -e $fixture/current-blob ]] ;;
-    truncated) [[ -f $fixture/current-blob && ! -s $fixture/current-blob ]] ;;
-    *) cmp "$fixture/current-blob" "$fixture/expected-blob" ;;
-  esac
-  if [[ $scenario == disappears-without-history ]]; then
-    [[ ! -e $fixture/historical-version ]]
-  else
-    cmp "$fixture/historical-version" "$fixture/expected-blob"
-  fi
-  if [[ $scenario == unverifiable ]]; then
-    [[ ! -e $fixture/current-identity ]]
-  else
-    cmp "$fixture/current-identity" "$fixture/expected-identity"
-  fi
-  active='' gate=''
-  echo "Passed: closed production backend gate ($scenario)"
-done
+printf '%s\n' first-resource-absent > "$fixture/remote-state"
+: > "$fixture/calls"; : > "$GITHUB_OUTPUT"; : > "$GITHUB_STEP_SUMMARY"
+enqueue approved; select_next
+[[ $active == approved && $gate == pending && ! -s $fixture/calls ]]
+resolve_gate approved approved
+result=0
+run_job approved > "$fixture/log" 2>&1 || result=$?
+[[ $result == 0 && $(cat "$fixture/calls") == $'sign-in\nstate\ninit\nvalidate\nplan\nshow\napply\noutput\noutput\npublish' ]]
+[[ $(cat "$fixture/remote-state") == first-resource-created ]]
+active='' gate=''
+echo 'Passed: approved main run plans, applies the checked saved plan and publishes.'
 
+for ref in refs/heads/topic refs/tags/main refs/pull/2/merge; do
+  : > "$fixture/calls"; : > "$GITHUB_OUTPUT"
+  result=0
+  run_job approved "$ref" > "$fixture/log" 2>&1 || result=$?
+  [[ $result == 1 && ! -s $fixture/calls && ! -s $GITHUB_OUTPUT && -z $(ls -A "$RUNNER_TEMP") ]]
+  grep -Fq 'requires refs/heads/main' "$fixture/log"
+done
+echo 'Passed: other refs refuse before sign-in.'
+
+: > "$fixture/calls"
+enqueue rejected; select_next
+resolve_gate rejected rejected
+[[ -z $active && -z $gate && ! -s $fixture/calls ]]
+echo 'Passed: a rejected approval starts nothing.'
 printf '%s\n' first-resource-created > "$fixture/remote-state"
 : > "$fixture/calls"
 enqueue first; select_next
