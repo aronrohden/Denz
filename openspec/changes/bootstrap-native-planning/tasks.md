@@ -4,10 +4,10 @@ Slices 1-3 are one pull request and need nothing from Azure. Slice 4 runs after 
 
 ## 1. A merged but unapplied bootstrap resource no longer breaks the drift check
 
-- [ ] 1.1 Let the state inventory accept missing recognised resources and outputs for the drift check per design D2, with the owner context and the three identities always required (scenario "No trustworthy snapshot is available"). Cover it with `bootstrap state inventory` cases: missing resource, role, grant and output accepted; unknown address, wrong id, wrong permission, grant without its role, missing identity and empty state refused; exact inventory still required without the switch
-- [ ] 1.2 Remove `-CompleteInventory` from the plan check and deliver the scenarios "An applied resource is missing from state", "A merged resource awaits its first apply" and "An apply is not recorded yet". Cover them with `bootstrap drift check` cases, including one pinned-Terraform case for each result
-- [ ] 1.3 Replace the "correction remains blocked" message of protected verification per design D3. Cover it with the updated `bootstrap drift` case and a case where protected verification stays clean while a merged resource awaits its apply
-- [ ] 1.4 Run `test-owner.ps1` with `-CaseFilter 'bootstrap state inventory*'`, `'bootstrap drift check*'` and `'protected*'`, and confirm they pass
+- [x] 1.1 Let the state inventory accept missing recognised resources and outputs for the drift check per design D2, with the owner context and the three identities always required (scenario "No trustworthy snapshot is available"). Cover it with `bootstrap state inventory` cases: missing resource, role, grant and output accepted; unknown address, wrong id, wrong permission, grant without its role, missing identity and empty state refused; exact inventory still required without the switch
+- [x] 1.2 Remove `-CompleteInventory` from the plan check and deliver the scenarios "An applied resource is missing from state", "A merged resource awaits its first apply" and "An apply is not recorded yet". Cover them with `bootstrap drift check` cases, including one pinned-Terraform case for each result
+- [x] 1.3 Replace the "correction remains blocked" message of protected verification per design D3. Cover it with the updated `bootstrap drift` case and a case where protected verification stays clean while a merged resource awaits its apply
+- [x] 1.4 Run `test-owner.ps1` with `-CaseFilter 'bootstrap state inventory*'`, `'bootstrap drift check*'` and `'protected*'`, and confirm they pass
 
 ## 2. The agent can plan a bootstrap change against remote state, and a loss of state never yields a usable plan
 

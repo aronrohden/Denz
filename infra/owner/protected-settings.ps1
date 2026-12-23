@@ -301,7 +301,7 @@ function Invoke-OwnerProtectedVerification {
         }
         else {
             Get-OwnerDisposition $bootstrapChanges $devChanges $drift
-            if ($bootstrapChanges.Count) { 'Bootstrap correction remains blocked while native remote planning is disabled.' }
+            if ($bootstrapChanges.Count) { 'Correct the bootstrap first with its own reviewed plan and approval; dev correction waits.' }
         })
         if ($snapshot.State.serial -gt $record.minimumSerial) {
             $result += 'Note: the state serial is above the recorded minimum; the applied record may be out of date.'

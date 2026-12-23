@@ -37,7 +37,7 @@ $protectedStages = @{
     'freshness' = 'bootstrap changes during comparison','dev changes during comparison'
 }
 $protectedClean = 'clean','benign auth-related names','newer run waiting','newer run rejected','newer run cancelled','newer run cancelled without jobs',
-    'newer run expired'
+    'newer run expired','merged resource awaiting apply'
 $protectedDrift = 'bootstrap drift','dev drift','missing settings','changed settings','unexpected settings','duplicate settings','changed web configuration',
     'degraded drift','stale health drift','review and fresh sign-off','stale health correction','unrelated merge before correction'
 $protectedModes = $protectedClean + $protectedDrift + @($protectedStages.Values | ForEach-Object { $_ }) +
@@ -144,7 +144,9 @@ foreach ($mode in $protectedModes) {
                 'newer job without steps reporting success' { Complete-FixtureNewerRun success }
             }
 
-            $foundationBody = ConvertTo-Json (Get-BootstrapFixtureState) -Depth 30 -Compress
+            $foundationState = Get-BootstrapFixtureState
+            if ($mode -ceq 'merged resource awaiting apply') { Remove-FixtureStateAddress $foundationState 'azapi_resource.health' }
+            $foundationBody = ConvertTo-Json $foundationState -Depth 30 -Compress
             $foundation = [Text.Encoding]::UTF8.GetBytes($foundationBody)
             $devBytes = [Text.Encoding]::UTF8.GetBytes($stateJson)
             $events = [Collections.Generic.List[string]]::new()
@@ -316,7 +318,12 @@ foreach ($mode in $protectedModes) {
                         $path = Join-Path $Root 'inspection.tfplan'
                         if (($Arguments -join '|') -cne "show|-json|$path" -or ![IO.File]::Exists($path)) { throw 'Unexpected Protected plan export.' }
                         if (!$devPlan) {
-                            $exportMode = switch ($testMode) { 'bootstrap drift' { 'drift' } 'contradictory bootstrap output' { 'contradictory output' } default { 'no-op' } }
+                            $exportMode = switch ($testMode) {
+                                'bootstrap drift' { 'drift' }
+                                'contradictory bootstrap output' { 'contradictory output' }
+                                'merged resource awaiting apply' { $testMode }
+                                default { 'no-op' }
+                            }
                             return @{ ExitCode = 0; Output = Get-FixtureSnapshotExport $exportMode }
                         }
                         if ($testMode -clike 'removal *') {
@@ -369,7 +376,7 @@ foreach ($mode in $protectedModes) {
                 { $_ -cin $protectedClean } { 'Clean: fresh plans and protected comparison passed.' }
                 'bootstrap drift' {
                     $confirmed; 'Bootstrap plan changes.'; '- azurerm_resource_group.shared'
-                    'Bootstrap correction remains blocked while native remote planning is disabled.'
+                    'Correct the bootstrap first with its own reviewed plan and approval; dev correction waits.'
                 }
                 'dev drift' { $confirmed; 'Dev plan changes.'; '- azapi_resource.backend' }
                 { $_ -cin 'missing settings','unexpected settings','duplicate settings','changed web configuration','changed settings' } {
@@ -406,7 +413,7 @@ foreach ($mode in $protectedModes) {
             if ($expectedStage -ceq 'sign-in' -and ($events -join ',') -cne 'history') { throw 'Signed-out check read Azure.' }
 
             $sequence = 'history,health,bootstrap-GET,bootstrap-list,bootstrap-version,bootstrap-init,bootstrap-workspace,bootstrap-HEAD,bootstrap-plan,bootstrap-HEAD,bootstrap-show,bootstrap-HEAD,dev-GET,dev-list,dev-version,dev-init,dev-workspace,dev-HEAD,dev-plan,dev-HEAD,dev-show,dev-HEAD,settings,web,health,history'
-            if ($mode -cin 'clean','benign auth-related names' -and ($events -join ',') -cne "$sequence,dev-HEAD,bootstrap-HEAD") {
+            if ($mode -cin 'clean','benign auth-related names','merged resource awaiting apply' -and ($events -join ',') -cne "$sequence,dev-HEAD,bootstrap-HEAD") {
                 throw 'Clean verification skipped fresh evidence.'
             }
             if ($exportFailure.Expected -and ($exportFailure.Actual -cne $exportFailure.Expected -or

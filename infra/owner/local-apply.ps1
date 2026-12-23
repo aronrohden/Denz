@@ -239,13 +239,13 @@ function Assert-BootstrapApplyPolicy {
     $json = Join-Path $PrivateDirectory ("plan-" + [guid]::NewGuid() + '.json')
     if ($null -ne $PrivateExportPath) { Write-BootstrapPolicyExport $json $export $PrivateExportPath }
     $planJson = Read-OwnerJson $export
-    Assert-BootstrapReviewedPlan $planJson $Owner -AllowNoChanges:$AllowNoChanges -CompleteInventory:$Snapshot
+    Assert-BootstrapReviewedPlan $planJson $Owner -AllowNoChanges:$AllowNoChanges
     Invoke-OwnerPlanPolicy $json bootstrap -Export:($null -eq $PrivateExportPath) -Content $export
     if ($Snapshot) { return $planJson }
 }
 
 function Assert-BootstrapReviewedPlan {
-    param($Plan, [string]$Owner, [switch]$AllowNoChanges, [switch]$CompleteInventory)
+    param($Plan, [string]$Owner, [switch]$AllowNoChanges)
     Assert-CredentialFreeJson $Plan
     if ($Plan.applyable -isnot [bool] -or (!$Plan.applyable -and !$AllowNoChanges) -or $Plan.variables.location.value -cne 'swedencentral' -or
         $Plan.configuration.root_module.module_calls -or $Plan.planned_values.root_module.child_modules) {
@@ -254,19 +254,14 @@ function Assert-BootstrapReviewedPlan {
     if ($AllowNoChanges -and ($Plan.applyable -or @(Get-PlanChangedResource $Plan).Count)) {
         throw 'Saved plan disagrees with the no-change exit code.'
     }
-    Assert-BootstrapPlanScope $Plan $Owner -CompleteInventory:$CompleteInventory
+    Assert-BootstrapPlanScope $Plan $Owner
 }
 
 function Assert-BootstrapPlanScope {
-    param($Plan, [string]$Owner, [switch]$CompleteInventory)
+    param($Plan, [string]$Owner)
     $targets = Get-BootstrapResourceTarget
     foreach ($change in $Plan.resource_changes) {
         if ($change.address -cnotin $targets.Keys -or $change.previous_address) { throw 'Unexpected bootstrap resource change.' }
-    }
-    if ($CompleteInventory) {
-        $managed = @($targets.Keys | Where-Object { $_ -cnotlike 'data.*' })
-        Assert-SameInventory $managed @($Plan.planned_values.root_module.resources | Where-Object mode -CEQ 'managed' |
-            ForEach-Object address) -Ordinal
     }
     # Terraform records data sources read during planning in the refreshed prior state.
     $ownerConfig = @($Plan.prior_state.values.root_module.resources | Where-Object {
