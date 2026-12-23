@@ -173,7 +173,7 @@ foreach ($mode in 'valid correction','no site correction','unrelated correction'
     Test-Case "protected correction helper $mode" {
         $reference = Get-FixtureProtectedPlan reference
         $candidate = Get-FixtureProtectedPlan $mode
-        Assert-CorrectivePlan $reference $candidate @('changed settings') @{ backendClient = $backend } -Dev
+        Assert-CorrectivePlan $reference $candidate @('changed settings') @{ backendClient = $backend }
     } $(switch ($mode) {
         'no site correction' { 'Inventory drift.' }
         'unrelated correction' { 'Correction changes unrelated resource values.' }

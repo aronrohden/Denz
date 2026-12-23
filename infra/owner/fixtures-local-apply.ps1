@@ -218,6 +218,7 @@ $removedEntries = [ordered]@{
     'removed recovery result' = 'result succeeded {0} recovered'
     'removed cleanup result' = "result succeeded {0} cleaned:$([guid]::NewGuid()) none none $('A' * 64)"
     'removed prepared digest' = "result succeeded {0} applied:$('a' * 40) $('A' * 64) $([guid]::NewGuid()) 1 $('B' * 64)"
+    'unrecognised entry' = 'fixture-private {0}'
 }
 
 foreach ($mode in 'first local','established remote','absent','withdrawn','ambiguous','other conversation','repository','agent','CI authority','uncleared',
@@ -239,7 +240,7 @@ foreach ($mode in 'first local','established remote','absent','withdrawn','ambig
     'oversized approval','unknown approval field','wrong clearance procedure','exclusive context differs','redirected journal','oversized journal',
     'full journal','oversized local state','backend config Count shadow','plan module Count shadow','credential export',
     'removed reconciliation entry','removed operation entry','removed migration result','removed initialization result','removed restore readback',
-    'removed recovery result','removed cleanup result','removed prepared digest','future plan','uppercase approval ID','hidden checkout edit') {
+    'removed recovery result','removed cleanup result','removed prepared digest','unrecognised entry','future plan','uppercase approval ID','hidden checkout edit') {
     Test-Case "local apply $mode" {
         $dir = [IO.Directory]::CreateTempSubdirectory('denz-apply-fixture-')
         try {
@@ -378,7 +379,16 @@ foreach ($mode in 'first local','established remote','absent','withdrawn','ambig
                 }
                 { $removedEntries.Contains([string]$_) } {
                     $ticks = $clock.AddMinutes(-5).Ticks
-                    [IO.File]::AppendAllText($journalPath,"claim $('D' * 64) $([guid]::NewGuid()) $ticks local:$('E' * 64)`n$($removedEntries[[string]$_].Replace('{0}',"$ticks"))`n")
+                    $entry = $removedEntries[[string]$_].Replace('{0}',"$ticks")
+                    # Only a result line needs a pending claim. Without it, the entry stands alone after a completed success.
+                    if ($entry.StartsWith('result ')) { $entry = "claim $('D' * 64) $([guid]::NewGuid()) $ticks local:$('E' * 64)`n$entry" }
+                    [IO.File]::AppendAllText($journalPath,(Get-FixtureLegacySuccess $primary) + "$entry`n")
+                    $reader = [IO.File]::Open($journalPath,[IO.FileMode]::Open,[IO.FileAccess]::Read)
+                    $refusal = ''
+                    try { $null = Read-BootstrapApplyJournal $reader }
+                    catch { $refusal = $_.Exception.Message }
+                    finally { $reader.Dispose() }
+                    if ($refusal -cne 'Malformed private journal entry.') { throw "The entry itself was not refused: $refusal" }
                 }
             }
             if ($mode -cin 'same identifier new plan','previous failure undiagnosed','diagnosed but stale plan','new reviewed plan after diagnosis',
@@ -593,15 +603,13 @@ Start-Sleep -Seconds 60
                     ($readback -and $calls.Terraform[4] -cne "-chdir=$root|workspace|show")) { throw 'The verified plan did not run exactly once with independent readback.' }
                 if ($expected -ceq 'Bootstrap saved-plan apply: succeeded.' -and $backendMode -ceq 'local' -and
                     [IO.File]::ReadAllText($primary) -cne $successor) { throw 'Successful local state differs from independent readback.' }
-                $record = Open-OwnerOperationJournal $root
-                try { $applied = (Read-BootstrapApplyJournal $record).AppliedBootstrap }
-                finally { $record.Dispose() }
+                $record = [IO.File]::ReadAllText($journalPath)
                 if ($expected -ceq 'Bootstrap saved-plan apply: succeeded.') {
-                    if ($applied.Id -cne $approval.Id -or $applied.Revision -cne $approval.Revision -or
-                        $applied.TargetScope -cne (Get-BootstrapAppliedTargetScope $owner) -or $applied.Lineage -cne $owner -or
-                        $applied.Serial -ne (Read-OwnerState $successor).serial) { throw 'Apply did not record the verified source and state identity.' }
+                    if ($record -cnotmatch "`nclaim $($approval.Digest) $($approval.Id) [0-9]{18} $($backendMode):[A-F0-9]{64}`nresult succeeded [0-9]{18} applied:$($approval.Revision) $(Get-BootstrapAppliedTargetScope $owner) $owner $((Read-OwnerState $successor).serial)`n\z") {
+                        throw 'Apply did not record the verified source and state identity.'
+                    }
                 }
-                elseif ($applied) { throw 'Unverified apply issued source provenance.' }
+                elseif ($record.Contains(' applied:')) { throw 'Unverified apply issued source provenance.' }
                 $approval.Id = [guid]::NewGuid().ToString()
                 $claimedJournal = (Get-FileHash -LiteralPath $journalPath).Hash
                 $repeat = Invoke-BootstrapSavedPlan $approval $conversation $clearance $exclusivity

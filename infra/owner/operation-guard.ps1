@@ -42,11 +42,16 @@ function Read-OwnerOperationFile {
 
 function Assert-BootstrapApplyShell {
     Assert-OwnerShell
-    if (!$IsWindows -or @(Get-ChildItem Env: | Where-Object Name -Match '^(CI$|TF_|ARM_|AZAPI_|AZURE_|GIT_(TRACE|CURL_VERBOSE$|DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|CONFIG|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|REPLACE_REF_BASE|CEILING_DIRECTORIES))').Count) {
+    if (!$IsWindows -or @(Get-ChildItem Env: | Where-Object Name -Match '^(CI$|TF_|ARM_|AZAPI_|AZURE_|TERRAFORM_CONFIG$|GIT_(SSL_NO_VERIFY$|SSH(_COMMAND)?$|TRACE|CURL_VERBOSE$|DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|CONFIG|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|REPLACE_REF_BASE|CEILING_DIRECTORIES))').Count) {
         throw 'Unverified shell overrides.'
     }
     foreach ($path in @("$HOME/.terraformrc", "$env:APPDATA/terraform.rc")) {
         if (Test-Path -LiteralPath $path) { throw 'Unverified Terraform CLI configuration.' }
+    }
+    $directory = "$env:APPDATA/terraform.d"
+    if ((Test-Path -LiteralPath $directory) -and
+        @(Get-ChildItem -LiteralPath $directory -Force | Where-Object Name -Match '\.tfrc(\.json)?\z').Count) {
+        throw 'Unverified Terraform CLI configuration.'
     }
 }
 
@@ -160,7 +165,6 @@ function Read-BootstrapApplyJournal {
     $ids = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $nativePlans = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $last = @{ Time = [DateTimeOffset]::MinValue; Status = 'none'; Id = ''; LocalScope = ''; Scope = '' }
-    $applied = $null
     $claim = $false
     foreach ($line in $lines | Select-Object -Skip 1 -SkipLast 1) {
         if ($line -cmatch '^native-plan ([A-F0-9]{64})\z') {
@@ -173,18 +177,14 @@ function Read-BootstrapApplyJournal {
             if (!$digests.Add($digest)) { throw 'Repeated private journal entry.' }
             if ($last.Status -cin 'failed','uncertain' -and $last.Scope -and $last.Scope -cne $scope) { throw 'Unresolved state operation.' }
             $status = 'uncertain'
-            # A newer apply attempt may have changed the foundation even if it did not complete.
-            $applied = $null
         }
         elseif ($line -cmatch '^result (succeeded|failed|uncertain) ([0-9]{18})(?: applied:([a-f0-9]{40}|[a-f0-9]{64}) ([A-F0-9]{64}) ([0-9A-Fa-f-]{36}) ([0-9]{1,19}))?\z' -and
             $last.Status -ceq 'uncertain' -and $claim) {
             $status,$ticks = $Matches[1],$Matches[2]
             if ($Matches[3]) {
                 if ($status -cne 'succeeded' -or !($last.Scope -or $last.LocalScope)) { throw 'Unverified bootstrap apply result.' }
-                $applied = @{ Id = $last.Id; Revision = $Matches[3]; TargetScope = $Matches[4]; Lineage = $Matches[5]; Serial = [long]$Matches[6] }
-                if ($last.LocalScope) { $applied.LocalScope = $last.LocalScope }
-                if ($last.Scope) { $applied.RemoteScope = $last.Scope }
-                Assert-Identifier $applied.Lineage
+                $lineage,$null = $Matches[5],[long]$Matches[6]
+                Assert-Identifier $lineage
             }
         }
         else { throw 'Malformed private journal entry.' }
@@ -198,7 +198,6 @@ function Read-BootstrapApplyJournal {
     if ($null -ne $Approval -and $last.Status -cin 'failed','uncertain' -and
         ($Approval.DiagnosedAttempt -isnot [string] -or $Approval.DiagnosedAttempt -cne $last.Id)) { throw 'Owner diagnosis has not been attested.' }
     $last.NativePlans = $nativePlans
-    $last.AppliedBootstrap = $applied
     return $last
 }
 

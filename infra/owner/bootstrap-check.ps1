@@ -7,8 +7,16 @@ function Assert-MergedRevision {
     if ($LASTEXITCODE) { throw 'Revision is not on main.' }
 }
 
+function Test-DenzOrigin {
+    param([string]$Url)
+    return $Url -match '\A(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)aronrohden/Denz(?:\.git)?\z'
+}
+
 function Get-BootstrapCheckCommit {
     Assert-BootstrapApplyShell
+    # get-url applies url.insteadOf rewrites, so this is the address fetch uses.
+    $origin = & git -C $ownerToolingRoot remote get-url origin 2>$null
+    if ($LASTEXITCODE -or !(Test-DenzOrigin $origin)) { throw 'Unexpected origin.' }
     & git -C $ownerToolingRoot fetch --quiet --no-tags origin '+refs/heads/main:refs/remotes/origin/main' *> $null
     if ($LASTEXITCODE) { throw 'Cannot fetch main.' }
     $head = & git -C $ownerToolingRoot rev-parse --verify HEAD 2>$null
@@ -74,6 +82,8 @@ function Initialize-CheckRoot {
     $tree = if ($Dev) { 'infra' } else { 'infra/bootstrap' }
     $names = @(& git --no-replace-objects -C $ownerToolingRoot ls-tree --name-only "${Revision}:$tree" 2>$null)
     if ($LASTEXITCODE) { throw 'Sources unavailable.' }
+    # Terraform would load these, and they are not exported.
+    if (@($names -match '\.(tf\.json|auto\.tfvars(\.json)?)\z').Count) { throw 'Unsupported sources.' }
     $sources = @($names | Where-Object { $_ -cmatch '\A[a-z][a-z0-9_.-]*\.tf\z' })
     if ('backend.tf' -cnotin $sources -or '.terraform.lock.hcl' -cnotin $names) { throw 'Sources unavailable.' }
     $files = [ordered]@{}
@@ -114,6 +124,8 @@ function Initialize-CheckRoot {
 function Invoke-CheckPlan {
     param($Working, $Snapshot, $Transport, [ref]$Stage, [switch]$Dev)
     $Stage.Value = 'planning'
+    # Read transports share this deadline. A protected run has up to three plans.
+    $Transport.Deadline.CancelAfter([TimeSpan]::FromMinutes(15))
     $root = $Working.Root
     $path = Join-Path $root 'inspection.tfplan'
     [IO.File]::Open($path,[IO.FileMode]::CreateNew).Dispose()
@@ -145,7 +157,7 @@ function Invoke-CheckPlan {
                 !(Test-OwnerJsonEqual $embedded.Previous.resources $Snapshot.State.resources) -or
                 !(Test-OwnerJsonEqual $embedded.Previous.outputs $Snapshot.State.outputs)) { throw 'Plan was not made from the captured state.' }
             $Stage.Value = 'policy'
-            $json = if ($Dev) { Read-IsolatedDevPlan $root $path $plan.ExitCode }
+            $json = if ($Dev) { Read-IsolatedDevPlan $root $path }
             else { Assert-BootstrapApplyPolicy $root $path $root $Transport.Owner -Snapshot -AllowNoChanges:($plan.ExitCode -eq 0) }
         }
         finally { $archive.Dispose() }

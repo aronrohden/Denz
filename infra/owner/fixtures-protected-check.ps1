@@ -351,8 +351,8 @@ foreach ($mode in $protectedModes) {
             if ($exportFailure.Expected) {
                 $realDevExport = ${function:Read-IsolatedDevPlan}
                 function Read-IsolatedDevPlan {
-                    param([string]$Root,[string]$Path,[int]$PlanExit)
-                    try { & $realDevExport $Root $Path $PlanExit }
+                    param([string]$Root,[string]$Path)
+                    try { & $realDevExport $Root $Path }
                     catch { $exportFailure.Actual = $_.Exception.Message; throw }
                 }
             }

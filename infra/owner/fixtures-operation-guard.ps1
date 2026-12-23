@@ -142,6 +142,27 @@ exit $code
     finally { Remove-Item -LiteralPath $dir.FullName -Recurse -Force }
 }
 
+foreach ($name in '','TERRAFORM_CONFIG','GIT_SSL_NO_VERIFY','GIT_SSH','GIT_SSH_COMMAND','extra.tfrc','extra.tfrc.json') {
+    Test-Case "operation guarded shell $(if ($name) { "refuses $name" } else { 'accepts no overrides' })" {
+        $dir = [IO.Directory]::CreateTempSubdirectory('denz-shell-')
+        $variable = if ($name -cmatch '\A[A-Z_]+\z') { $name } else { 'APPDATA' }
+        $previous = [Environment]::GetEnvironmentVariable($variable)
+        try {
+            if ($variable -ceq 'APPDATA') {
+                $null = [IO.Directory]::CreateDirectory((Join-Path $dir.FullName 'terraform.d/plugins'))
+                if ($name) { [IO.File]::WriteAllText((Join-Path $dir.FullName "terraform.d/$name"),'fixture-private') }
+                $env:APPDATA = $dir.FullName
+            }
+            else { [Environment]::SetEnvironmentVariable($variable,'fixture-private') }
+            Assert-BootstrapApplyShell
+        }
+        finally {
+            [Environment]::SetEnvironmentVariable($variable,$previous ?? [NullString]::Value)
+            $dir.Delete($true)
+        }
+    } $(if ($name -clike '*.tfrc*') { 'Unverified Terraform CLI configuration.' } elseif ($name) { 'Unverified shell overrides.' })
+}
+
 function Get-FixtureOperationContext {
     param($Apply)
     @{ Checkout = $Apply.Checkout; Root = $Apply.Root; Revision = $Apply.Revision; Environment = $Apply.Environment
@@ -340,7 +361,7 @@ foreach ($scenario in 'missing lease approval','lease excluded','inspection cons
 foreach ($scenario in 'local plan with legacy success','local no changes','no-change policy denial','policy denial','missing metadata','changed state','existing output','device output',
     'remote verification','remote mismatched supplied evidence','missing remote','empty remote','leased remote','changed remote','oversized remote','remote wrong inventory','remote wrong workspace',
     'remote recognized copies','remote linked copy','remote unknown copy','remote changed copy','remote mismatched copy',
-    'remote other lineage copy','remote newer copy','remote unresolved record','local unresolved record') {
+    'remote other lineage copy','remote newer copy','remote unresolved record','local unresolved record','local plan with removed entry') {
     Test-Case "owner inspection $scenario" {
         $dir = [IO.Directory]::CreateTempSubdirectory('denz-inspection-')
         try {
@@ -358,9 +379,16 @@ foreach ($scenario in 'local plan with legacy success','local no changes','no-ch
                 $scope = Get-OwnerLocalApplyScope (Join-Path $root 'terraform.tfstate') $owner
                 [IO.File]::AppendAllText($journalPath,"claim $('D' * 64) $([guid]::NewGuid()) $([DateTimeOffset]::UtcNow.Ticks) local:$scope`n")
             }
+            if ($scenario -ceq 'local plan with removed entry') {
+                [IO.File]::AppendAllText($journalPath,(Get-FixtureLegacySuccess (Join-Path $root 'terraform.tfstate')) +
+                    "$($removedEntries['removed operation entry'].Replace('{0}',"$([DateTimeOffset]::UtcNow.Ticks)"))`n")
+            }
             $journalBefore = [IO.File]::ReadAllText($journalPath)
             function Get-BootstrapApplyJournalPath { $journalPath }
-            function Connect-Owner { Get-FixtureOwnerTransport $owner }
+            function Connect-Owner {
+                if ($scenario -ceq 'local plan with removed entry') { $calls.Add('sign-in') }
+                Get-FixtureOwnerTransport $owner
+            }
             $clearance = @{ Status = 'independently cleared'; Procedure = $procedure; ToolingRevision = Get-OwnerToolingRevision }
             $exclusive = @{ Status = 'verified exclusive'; Procedure = $procedure; Conversation = 'fixture-current'; Context = $context }
             $calls = [Collections.Generic.List[string]]::new()
@@ -458,7 +486,7 @@ foreach ($scenario in 'local plan with legacy success','local no changes','no-ch
                 'local no changes' { 'Bootstrap local plan: no changes; private review required.', 'workspace,plan,show,workspace' }
                 { $_ -cin 'policy denial','no-change policy denial' } { 'Owner state inspection stopped: private plan or policy.', 'workspace,plan,show' }
                 { $_ -cin 'existing output','device output' } { 'Owner state inspection stopped: private plan or policy.', 'workspace' }
-                { $_ -cin 'missing metadata','remote unresolved record','local unresolved record' } { 'Owner state inspection stopped: inspection context.', '' }
+                { $_ -cin 'missing metadata','remote unresolved record','local unresolved record','local plan with removed entry' } { 'Owner state inspection stopped: inspection context.', '' }
                 'remote mismatched supplied evidence' { 'Owner state inspection stopped: inspection authority.', '' }
                 'changed state' { 'Owner state inspection stopped: inspection context changed.', 'workspace,plan,show,workspace' }
                 { $_ -cin 'remote verification','remote recognized copies' } { 'Bootstrap remote state verification: stable.', 'state,state' }

@@ -195,12 +195,13 @@ Test-Case 'grant baseline committed file has the required shape' -AllowSkip {
 }
 
 # The real script in its own process, with only the Azure CLI replaced. Reaching sign-in proves the baseline was read.
-foreach ($grantCase in @(foreach ($check in 'Grants','Package') { foreach ($baseline in 'valid','missing') { @{ Check = $check; Baseline = $baseline } } })) {
+foreach ($grantCase in @(foreach ($check in 'Grants','Package') { foreach ($baseline in 'valid','missing','missing tooling') { @{ Check = $check; Baseline = $baseline } } })) {
     Test-Case "grant check script $($grantCase.Check) $($grantCase.Baseline) baseline" {
         $dir = [IO.Directory]::CreateTempSubdirectory('denz-grant-script-')
         $path = $env:PATH
         try {
-            $clone = New-FixtureGrantClone $dir.FullName $grantCase.Baseline
+            $clone = New-FixtureGrantClone $dir.FullName $(if ($grantCase.Baseline -ceq 'missing tooling') { 'valid' } else { $grantCase.Baseline })
+            if ($grantCase.Baseline -ceq 'missing tooling') { [IO.File]::Delete((Join-Path $clone.Clone 'infra/policy/plan-check.ps1')) }
             $bin = (New-Item -ItemType Directory (Join-Path $dir.FullName 'bin')).FullName
             [IO.File]::WriteAllText((Join-Path $bin 'az.cmd'),"@echo called> `"%~dp0called`"`r`n@echo fixture-private 1>&2`r`n@exit /b 1`r`n")
             $env:PATH = "$bin;$path"

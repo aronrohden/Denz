@@ -81,6 +81,20 @@ foreach ($write in 'bootstrap container','other blob','no lease query','extra qu
     } 'State writes are refused.'
 }
 
+foreach ($write in @{ Method = 'PUT'; Path = '' }, @{ Method = 'DELETE'; Path = '' }, @{ Method = 'PATCH'; Path = '/blobServices/default' },
+    @{ Method = 'DELETE'; Path = '/blobServices/default/containers/tfstate-dev' }, @{ Method = 'POST'; Path = '/listKeys' }) {
+    Test-Case "state request refuses management $($write.Method) on state account$($write.Path)" {
+        function Get-OwnerToken { throw 'Unexpected token request.' }
+        foreach ($url in "$arm$stateId$($write.Path)?api-version=2025-06-01","$arm$($stateId.ToUpperInvariant())$($write.Path)",
+            "$arm/$stateId$($write.Path)") {
+            $refusal = ''
+            try { & $ownerRequestUnderTest @{} $url $write.Method }
+            catch { $refusal = $_.Exception.Message }
+            if ($refusal -cne 'State writes are refused.') { throw "Accepted: $url $refusal" }
+        }
+    }
+}
+
 Test-Case 'disposable lock passes the request limits' {
     $sent = [Collections.Generic.List[string]]::new()
     $client = [pscustomobject]@{}

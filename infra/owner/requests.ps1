@@ -95,6 +95,10 @@ function Send-OwnerRequest {
         !($Method -ceq 'PUT' -and $Body -is [string] -and !$Body -and
           $Url -cmatch "\A$([regex]::Escape($stateOrigin))/tfstate-dev/owner-proof-[0-9a-f]{32}\.tfstate\?comp=lease\z" -and
           $Headers['x-ms-lease-action'] -cin 'acquire','release')) { throw 'State writes are refused.' }
+    if ($Method -cnotin 'GET','HEAD' -and ([uri]$Url).Host -ieq ([uri]$arm).Host -and
+        ([uri]::UnescapeDataString(([uri]$Url).AbsolutePath) -replace '/{2,}','/') -match "\A$([regex]::Escape($stateId))(/|\z)") {
+        throw 'State writes are refused.'
+    }
     $request = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::new($Method), $Url)
     try {
         $request.Headers.Add('Cache-Control', 'no-cache')

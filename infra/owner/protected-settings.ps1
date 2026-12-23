@@ -113,20 +113,18 @@ function Test-OwnerJsonEqual {
 }
 
 function Assert-CorrectivePlan {
-    param($Reference, $Candidate, [string[]]$ProtectedDrift, $Principals, [switch]$Dev)
+    param($Reference, $Candidate, [string[]]$ProtectedDrift, $Principals)
     $allowed = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($address in Get-PlanChangedResource $Reference) { $null = $allowed.Add($address) }
-    $siteRepair = $Dev -and @($ProtectedDrift -clike '* settings').Count -gt 0
+    $siteRepair = @($ProtectedDrift -clike '* settings').Count -gt 0
     if ($siteRepair) { $null = $allowed.Add('azapi_resource.backend') }
-    if ($Dev -and 'changed web configuration' -cin $ProtectedDrift) { $null = $allowed.Add('azapi_update_resource.web') }
+    if ('changed web configuration' -cin $ProtectedDrift) { $null = $allowed.Add('azapi_update_resource.web') }
     $changes = @(Get-PlanChangedResource $Candidate)
     Assert-SameInventory @($allowed) $changes -Ordinal
-    if ($Dev) {
-        $old = Get-ProtectedExpectation $Reference $Principals
-        $new = Get-ProtectedExpectation $Candidate $Principals
-        if (@(Get-SettingDifference $old.Settings $new.Settings).Count -or !(Test-WebExpectation $old.Web $new.Web)) {
-            throw 'Correction changes reviewed protected intent.'
-        }
+    $old = Get-ProtectedExpectation $Reference $Principals
+    $new = Get-ProtectedExpectation $Candidate $Principals
+    if (@(Get-SettingDifference $old.Settings $new.Settings).Count -or !(Test-WebExpectation $old.Web $new.Web)) {
+        throw 'Correction changes reviewed protected intent.'
     }
     foreach ($address in $changes) {
         if ($address -ceq 'output') {
@@ -181,17 +179,15 @@ function Get-OwnerDisposition {
 }
 
 function Read-IsolatedDevPlan {
-    param([string]$Root, [string]$Path, [int]$PlanExit)
+    param([string]$Root, [string]$Path)
     $result = Invoke-SnapshotTerraform $Root @('show','-json',$Path) -CaptureOutput
     if ($result.ExitCode -ne 0) { throw 'Private dev plan export unavailable.' }
     $plan = Read-OwnerJson $result.Output
     Assert-CredentialFreeJson $plan
-    if ($plan.applyable -isnot [bool] -or $plan.applyable -ne ($PlanExit -eq 2) -or
-        ($PlanExit -eq 0 -and @(Get-PlanChangedResource $plan).Count) -or $plan.variables.env.value -cne 'dev' -or
+    if ($plan.applyable -isnot [bool] -or $plan.variables.env.value -cne 'dev' -or
         $plan.configuration.root_module.module_calls -or $plan.planned_values.root_module.child_modules) { throw 'Private dev plan unverified.' }
     $export = Join-Path $Root ('plan-' + [guid]::NewGuid() + '.json')
-    $retained = $null
-    Write-BootstrapPolicyExport $export $result.Output ([ref]$retained)
+    Write-BootstrapPolicyExport $export $result.Output
     Invoke-OwnerPlanPolicy $export dev
     return $plan
 }
@@ -283,7 +279,7 @@ function Invoke-OwnerProtectedVerification {
             $working = Initialize-CheckRoot $CorrectionRevision $devSnapshot $root ([ref]$stage) -Dev
             $candidatePlan = Invoke-CheckPlan $working $devSnapshot $devRead ([ref]$stage) -Dev
             $stage = 'scope'
-            Assert-CorrectivePlan $devPlan $candidatePlan $drift $principals -Dev
+            Assert-CorrectivePlan $devPlan $candidatePlan $drift $principals
             $stage = 'settings'
             Assert-SameInventory $drift @(Compare-ProtectedSetting $transport $expected) -Ordinal
             $stage = 'health'

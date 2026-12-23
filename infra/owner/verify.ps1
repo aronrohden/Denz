@@ -23,6 +23,8 @@ param(
 . "$PSScriptRoot/github-configuration.ps1"
 . "$PSScriptRoot/package-verification.ps1"
 
+$grantLimitationNotice = 'Management group and tenant root scopes were not read directly; inherited grants are those Azure lists at subscription scope'
+
 function Assert-OwnerShell {
     $unsafe = @(Get-ChildItem Env: | Where-Object Name -Match '^(ARM_|AZAPI_|TF_(CLI_ARGS|LOG|DATA_DIR|WORKSPACE|VAR_|CLOUD_|CLI_CONFIG_FILE)|AZURE_HTTP_USER_AGENT|GH_(DEBUG|HOST|REPO)|GITHUB_ACTIONS$)')
     if ($unsafe.Count) { throw 'Unsafe authentication or tooling overrides.' }
@@ -126,7 +128,7 @@ catch {
     "Incomplete verification: $Check. No approval or sign-off."
 }
 finally {
-    if ($grantCheck) { 'Management group and tenant root scopes were not read directly; inherited grants are those Azure lists at subscription scope' }
+    if ($grantCheck) { $grantLimitationNotice }
     if ($transport) {
         $transport.Deadline.Dispose()
         $transport.Client.Dispose()
@@ -144,7 +146,10 @@ if ($MyInvocation.InvocationName -ne '.') {
             . "$PSScriptRoot/bootstrap-check.ps1"
         }
         catch {
-            if ($selected -in 'Grants','Package') { "Incomplete verification: $selected. No approval or sign-off." }
+            if ($selected -in 'Grants','Package') {
+                "Incomplete verification: $selected. No approval or sign-off."
+                $grantLimitationNotice
+            }
             else {
                 $name = if ($selected -eq 'Bootstrap') { 'Bootstrap drift check' } else { 'Protected verification' }
                 "${name}: incomplete (checkout). No sign-off."

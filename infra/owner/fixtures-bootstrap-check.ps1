@@ -1,6 +1,14 @@
 #Requires -Version 7.4
 . "$PSScriptRoot/bootstrap-check.ps1"
 
+# Fixture clones come from a directory next to them. The real check is kept for its own cases.
+$realOriginCheck = ${function:Test-DenzOrigin}
+function Test-DenzOrigin {
+    param([string]$Url)
+    $directory = Split-Path $ownerToolingRoot -Parent
+    return [IO.Path]::GetFullPath($Url) -iin (Join-Path $directory 'origin'),(Join-Path $directory 'absent')
+}
+
 function Get-FixtureSnapshotExport {
     param([string]$Mode)
     $plan = Read-OwnerJson (Get-FixtureBootstrapExport 'first local')
@@ -81,6 +89,10 @@ function New-FixtureCheckClone {
         $null = [IO.Directory]::CreateDirectory((Split-Path $target -Parent))
         [IO.File]::Copy((Join-Path $ownerToolingRoot $relative),$target)
     }
+    # Scripts run in their own process accept this local origin instead of GitHub.
+    if ($Mode -cne 'foreign origin') {
+        [IO.File]::AppendAllText((Join-Path $origin 'infra/owner/bootstrap-check.ps1'),"`nfunction Test-DenzOrigin { `$true }`n")
+    }
     [IO.File]::WriteAllText((Join-Path $origin '.gitignore'),".terraform/`n*.tfstate*`n*.tfplan`n")
     $null = & git init --quiet -b main $origin 2>$null
     $null = Invoke-FixtureGit $origin add --all
@@ -88,6 +100,10 @@ function New-FixtureCheckClone {
     $withoutSources = Invoke-FixtureGit $origin rev-parse HEAD
     if (!$SourceFiles) {
         $SourceFiles = @{ 'backend.tf' = "terraform {`n  backend `"azurerm`" {}`n}`n"; '.terraform.lock.hcl' = "# synthetic`n" }
+    }
+    switch ($Mode) {
+        'JSON sources' { $SourceFiles['extra.tf.json'] = '{}' }
+        'automatic variables' { $SourceFiles['extra.auto.tfvars'] = "location = `"fixture-private`"`n" }
     }
     $root = Join-Path $origin 'infra/bootstrap'
     $null = [IO.Directory]::CreateDirectory($root)
@@ -128,14 +144,15 @@ function New-FixtureCheckClone {
 
 $checkStages = @{
     'checkout' = 'modified file','untracked file','hidden edit','record locally modified','record uncommitted','unmerged checkout','removed from main',
-        'fetch failure','shell override'
+        'fetch failure','shell override','foreign origin'
     'applied record' = 'record missing','record malformed','record extra field','record missing field','record string serial','record negative serial',
         'record short revision','record uppercase lineage','record absent revision','record unmerged revision'
     'sign-in' = 'signed out','wrong tenant','wrong subscription','service principal','sign-in exception'
     'state capture' = 'missing','zero bytes','invalid UTF-8','malformed','string state version','malformed outputs','oversized','inaccessible',
         'leased on capture','credential capture','malformed history','no current version','history denied','incomplete history'
     'state identity' = 'wrong inventory','wrong grant','wrong output','wrong lineage','low serial','another user'
-    'source export' = @('revision without sources')
+    'source export' = 'revision without sources','JSON sources','automatic variables'
+    'temporary files' = @('public temporary directory')
     'initialization' = 'wrong terraform version','initialization failure','initialization exception','non-local backend','other workspace'
     'freshness' = 'pre version','pre ETag','pre unverified','pre lost lease','post version','post ETag','post unverified','post lost lease',
         'post drift version','post drift ETag','post version historical readable','post failed plan','final version','final ETag','final unverified',
@@ -171,9 +188,22 @@ foreach ($mode in $checkModes) {
                 'removed from main' { $null = Invoke-FixtureGit $fixture.Origin reset --quiet --hard HEAD~1 }
                 'fetch failure' { $null = Invoke-FixtureGit $clone remote set-url origin (Join-Path $dir.FullName 'absent') }
                 'shell override' { $env:TF_LOG = 'TRACE' }
+                # A fetchable copy of the same commits, at another address.
+                'foreign origin' {
+                    $other = Join-Path $dir.FullName 'other'
+                    $null = & git clone --quiet --bare -- $fixture.Origin $other 2>$null
+                    if ($LASTEXITCODE) { throw 'Synthetic clone failed.' }
+                    $null = Invoke-FixtureGit $clone remote set-url origin $other
+                }
             }
             $private = (New-Item -ItemType Directory (Join-Path $dir.FullName 'temporary')).FullName
             $env:TMP = $private
+            if ($mode -ceq 'public temporary directory') {
+                $acl = Get-Acl -LiteralPath $private
+                $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
+                    [Security.Principal.SecurityIdentifier]::new('S-1-5-32-545'),'Read','ContainerInherit,ObjectInherit','None','Allow'))
+                Set-Acl -LiteralPath $private -AclObject $acl
+            }
             $ownerToolingRoot = $clone
             $journalPath = Join-Path $dir.FullName 'bootstrap-attempts'
             function Get-BootstrapApplyJournalPath { throw 'fixture-private journal read' }
@@ -399,7 +429,7 @@ foreach ($mode in $checkModes) {
                 { $_ -cin 'missing','zero bytes','invalid UTF-8','malformed','string state version','malformed outputs','oversized','inaccessible',
                     'leased on capture','credential capture' } { 'get'; break }
                 'incomplete history' { 'get,list,list'; break }
-                { $stage -cin 'state capture','state identity','source export' } { $captured; break }
+                { $stage -cin 'state capture','state identity','source export','temporary files' } { $captured; break }
                 'wrong terraform version' { "$captured,version"; break }
                 { $_ -cin 'initialization failure','initialization exception','non-local backend' } { "$captured,version,init"; break }
                 'other workspace' { "$captured,version,init,workspace"; break }
@@ -526,8 +556,21 @@ Test-Case 'bootstrap drift check accepts a lowered minimum after a restore' {
     finally { Remove-Item -LiteralPath $dir.FullName -Recurse -Force }
 }
 
+Test-Case 'bootstrap drift check accepts only the Denz repository as origin' {
+    foreach ($url in 'https://github.com/aronrohden/Denz','https://github.com/aronrohden/Denz.git','git@github.com:aronrohden/Denz.git',
+        'git@github.com:aronrohden/Denz','ssh://git@github.com/aronrohden/Denz.git') {
+        if (!(& $realOriginCheck $url)) { throw "Refused: $url" }
+    }
+    foreach ($url in '','http://github.com/aronrohden/Denz','https://github.com.example.invalid/aronrohden/Denz',
+        'https://example.invalid/github.com/aronrohden/Denz','https://user@github.com/aronrohden/Denz','https://github.com/other/Denz',
+        'https://github.com/aronrohden/Denz-fork','https://github.com/aronrohden/Denz/extra','git@example.invalid:aronrohden/Denz.git',
+        'file:///C:/aronrohden/Denz','C:\aronrohden\Denz') {
+        if (& $realOriginCheck $url) { throw "Accepted: $url" }
+    }
+}
+
 # The real script in its own process, with only the Azure CLI replaced.
-foreach ($mode in 'signed out','unclean clone','missing tooling') {
+foreach ($mode in 'signed out','unclean clone','missing tooling','foreign origin') {
     Test-Case "bootstrap drift check script $mode" {
         $dir = [IO.Directory]::CreateTempSubdirectory('denz-drift-script-')
         $path = $env:PATH
