@@ -3,9 +3,7 @@ $ownerToolingRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $ownerToolingRevision = & git -C $ownerToolingRoot rev-parse --verify HEAD 2>$null
 $ownerToolingFiles = @(
     'infra/owner/local-apply.ps1','infra/owner/operation-guard.ps1','infra/owner/bootstrap-snapshot.ps1',
-    'infra/owner/bootstrap-reconciliation.ps1','infra/owner/bootstrap-migration.ps1','infra/owner/dev-initialization.ps1',
-    'infra/owner/bootstrap-recovery.ps1','infra/owner/bootstrap-cleanup.ps1','infra/owner/verify.ps1',
-    'infra/owner/requests.ps1','infra/owner/bootstrap-state.ps1','infra/owner/storage-verification.ps1',
+    'infra/owner/verify.ps1','infra/owner/requests.ps1','infra/owner/bootstrap-state.ps1','infra/owner/storage-verification.ps1',
     'infra/owner/grants.ps1','infra/owner/protected-settings.ps1','infra/owner/github-configuration.ps1','infra/owner/package-verification.ps1',
     'infra/policy/smoke-dev-posture.ps1','infra/policy/monitoring-inventory.ps1','infra/policy/tls-posture.ps1',
     'infra/policy/plan-check.ps1','infra/policy/monitoring-rules.ps1','infra/policy/plan-shape.ps1','infra/policy/plan-summary.ps1',
@@ -26,11 +24,6 @@ try {
     . "$PSScriptRoot/verify.ps1" StateStorage
     . "$PSScriptRoot/operation-guard.ps1"
     . "$PSScriptRoot/bootstrap-snapshot.ps1"
-    . "$PSScriptRoot/bootstrap-reconciliation.ps1"
-    . "$PSScriptRoot/bootstrap-migration.ps1"
-    . "$PSScriptRoot/dev-initialization.ps1"
-    . "$PSScriptRoot/bootstrap-recovery.ps1"
-    . "$PSScriptRoot/bootstrap-cleanup.ps1"
 }
 finally {
     foreach ($stream in $ownerToolingStreams) { $stream.Dispose() }
@@ -130,7 +123,7 @@ function Read-BootstrapPlanEntry {
 }
 
 function Read-BootstrapPlanSnapshot {
-    param([IO.FileStream]$Stream, [string]$Root, $Current, [switch]$PreparedMigration)
+    param([IO.FileStream]$Stream, [string]$Root, $Current)
     $Stream.Position = 0
     $archive = [IO.Compression.ZipArchive]::new($Stream,[IO.Compression.ZipArchiveMode]::Read,$true)
     try {
@@ -145,13 +138,6 @@ function Read-BootstrapPlanSnapshot {
             throw 'Unexpected plan configuration root.'
         }
         foreach ($name in $Current.Files) {
-            if ($PreparedMigration -and $name -ceq 'backend_override.tf') {
-                $savedOverride = $utf8.GetString((Read-BootstrapPlanEntry $entries 'tfconfig/m-/backend_override.tf'))
-                if (![string]::Equals($savedOverride,$bootstrapLocalOverride,[StringComparison]::Ordinal)) {
-                    throw 'Saved local override differs.'
-                }
-                continue
-            }
             $file = Get-BootstrapApplyItem (Join-Path $Root $name)
             $saved = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData((Read-BootstrapPlanEntry $entries "tfconfig/m-/$name")))
             if ($file.Length -gt 16MB -or $saved -cne (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash) {
@@ -372,7 +358,6 @@ function Assert-BootstrapAppliedState {
     $verifiedCheckout = Get-BootstrapApplyCheckout $Approval.Checkout $Approval.Revision
     if ($verifiedCheckout.Root -cne $Checkout.Root) { throw 'Applied checkout changed.' }
     $null = Get-BootstrapApplyBackend $verifiedCheckout $Approval.Backend -AllowRecoveryCopies:($Approval.Backend -ceq 'local')
-    $preparedDigest = $null
     if ($Approval.Backend -ceq 'remote') {
         $remote = Read-OwnerStateBlob (Send-OwnerRequest $Transport $Approval.StateTarget)
         if ([string]::CompareOrdinal($remote.Version,$Approval.StateVersion) -le 0 -or $remote.ETag -ceq $Approval.StateETag) {
@@ -382,13 +367,19 @@ function Assert-BootstrapAppliedState {
         Assert-BootstrapStateInventory $state $Transport.Owner
     }
     else {
-        $prepared = Get-BootstrapPreparedEvidence $verifiedCheckout $Transport.Owner
-        $state = $prepared.State
-        $preparedDigest = $prepared.Digest
+        $root = $verifiedCheckout.Root
+        Assert-BootstrapApplyPrivatePath $root
+        $primary = Join-Path $root 'terraform.tfstate'
+        Assert-BootstrapApplyPrivatePath $primary
+        $body = Read-OwnerOperationFile $primary
+        $state = Read-OwnerState $body
+        Assert-BootstrapStateInventory $state $Transport.Owner
+        $copies = Get-VerifiedBootstrapRecoveryCopies $root $state $Transport.Owner
+        if ($copies['terraform.tfstate'] -cne (Get-OwnerOperationFingerprint $body)) { throw 'Applied local state changed.' }
     }
     if ($state.serial -le $Snapshot.Prior.serial -or
         ($Snapshot.Prior.lineage -and $state.lineage -cne $Snapshot.Prior.lineage)) { throw 'Applied state identity did not advance.' }
-    return @{ State = $state; PreparedDigest = $preparedDigest }
+    return $state
 }
 
 function Invoke-BootstrapSavedPlan {
@@ -454,7 +445,6 @@ function Invoke-BootstrapSavedPlan {
         $stage = 'private attempt record'
         $journal = Open-OwnerOperationJournal $root
         $last = Read-BootstrapApplyJournal $journal $Approval
-        if ($last.Status -cin 'failed','uncertain' -and $last.Operation -cne 'bootstrap apply') { throw 'Unresolved state operation.' }
         $localScope = ''
         $remoteScope = ''
         if ($Approval.Backend -ceq 'local') {
@@ -517,10 +507,8 @@ function Invoke-BootstrapSavedPlan {
         if ($status -ceq 'succeeded') {
             try {
                 $readback = Assert-BootstrapAppliedState $checkout $Approval $transport $snapshot
-                $proof = @{ Revision = $Approval.Revision; TargetScope = Get-BootstrapAppliedTargetScope $transport.Owner
-                    Lineage = $readback.State.lineage; Serial = $readback.State.serial }
-                if ($localScope) { $proof.PreparedDigest = $readback.PreparedDigest }
-                $applied = $proof
+                $applied = @{ Revision = $Approval.Revision; TargetScope = Get-BootstrapAppliedTargetScope $transport.Owner
+                    Lineage = $readback.lineage; Serial = $readback.serial }
             }
             catch { $status = 'uncertain' }
         }
@@ -572,13 +560,13 @@ function Invoke-OwnerStateInspection {
         Assert-BootstrapApplyPrivatePath $root
         $journal = Open-OwnerOperationJournal $root
         $last = Read-BootstrapApplyJournal $journal $(if ($native) { $Approval })
-        if (!$local -and !$native -and ($last.Status -cin 'failed','uncertain' -or ($last.MigrationSeen -and !$last.VerifiedMigration))) {
+        if (!$local -and !$native -and $last.Status -cin 'failed','uncertain') {
             throw 'Unresolved state operation.'
         }
         $localContinuation = $false
         if ($last.Status -cin 'failed','uncertain' -and $local) {
             $scope = Get-OwnerLocalApplyScope $target $Context.Owner
-            if ($last.Operation -cne 'bootstrap apply' -or $last.LocalScope -cne $scope -or $DiagnosedAttempt -cne $last.Id) {
+            if ($last.LocalScope -cne $scope -or $DiagnosedAttempt -cne $last.Id) {
                 throw 'Private diagnosis required.'
             }
             $localContinuation = $true

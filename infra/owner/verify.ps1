@@ -1,19 +1,18 @@
 #Requires -Version 7.4
 param(
-    [Parameter(Mandatory)][ValidateSet('Preflight','PrepareLocal','PrepareMigration','VerifyMigration','CleanMigration',
-        'VerifyDevState','InitializeDevState','StateStorage','Recovery','Lock','NoStateRole','Grants','GitHub','Protected','Package')]
+    [Parameter(Mandatory)][ValidateSet('Bootstrap','Preflight','PrepareLocal','StateStorage','Recovery','Lock','NoStateRole','Grants','GitHub',
+        'Protected','Package')]
     [string]$Check,
     [string]$Revision,
     [string]$RunId,
-    [string]$ReviewedInventory,
     [string]$BypassEvidence,
     [string]$DisposableBlob,
     [string]$RolelessConfig,
-    [string]$CorrectionCheckout,
     [string]$CorrectionRevision,
     [switch]$BeforeIdentifiers,
     [switch]$BeforeDeployment,
-    [switch]$FoundationOnly
+    [switch]$FoundationOnly,
+    [switch]$Preview
 )
 
 . "$PSScriptRoot/requests.ps1"
@@ -23,6 +22,8 @@ param(
 . "$PSScriptRoot/protected-settings.ps1"
 . "$PSScriptRoot/github-configuration.ps1"
 . "$PSScriptRoot/package-verification.ps1"
+
+$grantLimitationNotice = 'Management group and tenant root scopes were not read directly; inherited grants are those Azure lists at subscription scope'
 
 function Assert-OwnerShell {
     $unsafe = @(Get-ChildItem Env: | Where-Object Name -Match '^(ARM_|AZAPI_|TF_(CLI_ARGS|LOG|DATA_DIR|WORKSPACE|VAR_|CLOUD_|CLI_CONFIG_FILE)|AZURE_HTTP_USER_AGENT|GH_(DEBUG|HOST|REPO)|GITHUB_ACTIONS$)')
@@ -38,14 +39,27 @@ function Invoke-OwnerCheck {
     $DebugPreference = 'SilentlyContinue'
     $transport = $null
     $ExitCode.Value = 1
-    if ($Check -in 'PrepareLocal','PrepareMigration','VerifyMigration','CleanMigration','VerifyDevState','InitializeDevState','Lock','Protected') {
+    if ($Check -eq 'Bootstrap') {
+        Invoke-BootstrapDriftCheck $ExitCode
+        return
+    }
+    if ($Check -eq 'Protected') {
+        Invoke-OwnerProtectedVerification $Options.Revision $Options.RunId $Options.CorrectionRevision $ExitCode
+        return
+    }
+    if ($Check -notin 'Preflight','StateStorage','Recovery','NoStateRole','Grants','GitHub','Package') {
         'Incomplete verification: operation-specific procedure required. No approval or sign-off.'
         return
     }
     $revision = $Options.Revision
     $runId = $Options.RunId
+    $grantCheck = $Check -in 'Grants','Package'
+    $preview = $Check -eq 'Grants' -and $Options.Preview -eq $true
+    $comparingGrants = $false
     try {
     Assert-OwnerShell
+    # Read before sign-in. The preview runs before a baseline is merged.
+    if ($grantCheck -and !$preview) { $parent = @(Read-ParentGrantBaseline (Get-BootstrapCheckCommit)) }
     if ($Check -ne 'GitHub' -or !$Options.BeforeIdentifiers) { $transport = Connect-Owner }
     switch ($Check) {
         'Preflight' { Assert-BootstrapPreflight $transport }
@@ -75,8 +89,14 @@ function Invoke-OwnerCheck {
             Assert-BlobUnchanged $before (Read-BlobProperty $transport $url)
         }
         'Grants' {
-            $baseline = Read-OwnerJson ([IO.File]::ReadAllText((Resolve-Path -LiteralPath $Options.ReviewedInventory).Path))
-            Assert-DenzGrantInventory $transport $baseline (Get-DenzPrincipal $transport) -FoundationOnly:($Options.FoundationOnly -eq $true)
+            if ($preview) {
+                Show-DenzGrantPreview $transport
+                $ExitCode.Value = 0
+                return
+            }
+            $comparingGrants = $true
+            Assert-DenzGrantInventory $transport $parent (Get-DenzPrincipal $transport) -FoundationOnly:($Options.FoundationOnly -eq $true)
+            $comparingGrants = $false
             Assert-DenzFederation $transport
         }
         'GitHub' {
@@ -89,8 +109,9 @@ function Invoke-OwnerCheck {
                 -BeforeDeployment:($Options.BeforeDeployment -eq $true) -Origin $origin
         }
         'Package' {
-            $baseline = Read-OwnerJson ([IO.File]::ReadAllText((Resolve-Path -LiteralPath $Options.ReviewedInventory).Path))
-            Assert-DenzGrantInventory $transport $baseline (Get-DenzPrincipal $transport)
+            $comparingGrants = $true
+            Assert-DenzGrantInventory $transport $parent (Get-DenzPrincipal $transport)
+            $comparingGrants = $false
             $job = Assert-DeploymentRevision $Revision $RunId -Package
             Assert-PackagePrivacy $transport $Revision $job
         }
@@ -99,7 +120,7 @@ function Invoke-OwnerCheck {
     $ExitCode.Value = 0
 }
 catch {
-    if ($Check -ceq 'Grants' -and $_.Exception.Message -ceq 'Inventory drift.') {
+    if ($comparingGrants -and $_.Exception.Message -ceq 'Inventory drift.') {
         'Confirmed inventory discrepancy; block ordinary approval.'
         $ExitCode.Value = 2
         return
@@ -107,6 +128,7 @@ catch {
     "Incomplete verification: $Check. No approval or sign-off."
 }
 finally {
+    if ($grantCheck) { $grantLimitationNotice }
     if ($transport) {
         $transport.Deadline.Dispose()
         $transport.Client.Dispose()
@@ -116,6 +138,25 @@ finally {
 
 if ($MyInvocation.InvocationName -ne '.') {
     $code = 1
-    Invoke-OwnerCheck $Check $PSBoundParameters ([ref]$code)
+    # Loading local-apply.ps1 dot-sources this script again, which overwrites its parameters.
+    $selected, $options = $Check, $PSBoundParameters
+    if ($selected -in 'Bootstrap','Protected','Grants','Package') {
+        try {
+            . "$PSScriptRoot/local-apply.ps1"
+            . "$PSScriptRoot/bootstrap-check.ps1"
+        }
+        catch {
+            if ($selected -in 'Grants','Package') {
+                "Incomplete verification: $selected. No approval or sign-off."
+                $grantLimitationNotice
+            }
+            else {
+                $name = if ($selected -eq 'Bootstrap') { 'Bootstrap drift check' } else { 'Protected verification' }
+                "${name}: incomplete (checkout). No sign-off."
+            }
+            exit 1
+        }
+    }
+    Invoke-OwnerCheck $selected $options ([ref]$code)
     exit $code
 }

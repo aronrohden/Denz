@@ -40,24 +40,89 @@ Test-Case 'state inspection rejects a header named Count' {
     & $ownerRequestUnderTest $transport "$stateOrigin/tfstate-dev/dev.tfstate" -Headers @{ Count = 0 }
 } 'Unverified state inspection request.'
 
-Test-Case 'bootstrap recovery request rejects an ambiguous conditional header' {
-    function Get-OwnerToken { throw 'Unexpected token request.' }
-    $headers = @{ 'x-ms-blob-type' = 'BlockBlob'; 'If-Match' = @('"expected"','*') }
-    & $ownerRequestUnderTest @{} "$stateOrigin/tfstate-bootstrap/bootstrap.tfstate" PUT -Headers $headers -Body ([byte[]]@(1))
-} 'Unverified recovery write request.'
+$leaseUrl = "$stateOrigin/tfstate-dev/owner-proof-11111111111141118111111111111111.tfstate?comp=lease"
+foreach ($target in 'bootstrap','dev') {
+    $stateUrl = "$stateOrigin/tfstate-$target/$target.tfstate"
+    foreach ($write in 'conditional byte body','create byte body','text body','DELETE','POST','established lease','encoded name','explicit port','other host case') {
+        Test-Case "state request refuses $write on $target state" {
+            function Get-OwnerToken { throw 'Unexpected token request.' }
+            $request = @{ Url = $stateUrl; Method = 'PUT'; Headers = @{ 'x-ms-blob-type' = 'BlockBlob'; 'If-Match' = '"expected"' }
+                Body = [byte[]]@(1) }
+            switch ($write) {
+                'create byte body' { $request.Headers = @{ 'x-ms-blob-type' = 'BlockBlob'; 'If-None-Match' = '*' } }
+                'text body' { $request.Body = 'fixture-private' }
+                'DELETE' { $request = @{ Url = $stateUrl; Method = 'DELETE' } }
+                'POST' { $request = @{ Url = $stateUrl; Method = 'POST'; Body = '' } }
+                'established lease' { $request = @{ Url = "$stateUrl`?comp=lease"; Method = 'PUT'; Headers = @{ 'x-ms-lease-action' = 'acquire' }; Body = '' } }
+                'encoded name' { $request.Url = $stateUrl.Replace('/tfstate-','/tfstate%2D') }
+                'explicit port' { $request.Url = $stateUrl.Replace('.net/','.net:443/') }
+                'other host case' { $request.Url = $stateUrl.Replace('stdenzsharedswc','STDENZSHAREDSWC') }
+            }
+            & $ownerRequestUnderTest @{} @request
+        } 'State writes are refused.'
+    }
+}
 
-Test-Case 'bootstrap recovery request rejects a header named Count' {
-    function Get-OwnerToken { throw 'Unexpected token request.' }
-    $headers = @{ 'x-ms-blob-type' = 'BlockBlob'; 'If-None-Match' = '*'; Count = 2 }
-    & $ownerRequestUnderTest @{} "$stateOrigin/tfstate-bootstrap/bootstrap.tfstate" PUT -Headers $headers -Body ([byte[]]@(1))
-} 'Unverified recovery write request.'
+foreach ($write in 'bootstrap container','other blob','no lease query','extra query','break','body','byte body','DELETE') {
+    Test-Case "state request refuses a proof blob write: $write" {
+        function Get-OwnerToken { throw 'Unexpected token request.' }
+        $request = @{ Url = $leaseUrl; Method = 'PUT'; Headers = @{ 'x-ms-lease-action' = 'acquire' }; Body = '' }
+        switch ($write) {
+            'bootstrap container' { $request.Url = $leaseUrl.Replace('tfstate-dev','tfstate-bootstrap') }
+            'other blob' { $request.Url = "$stateOrigin/tfstate-dev/dev.tfstate?comp=lease" }
+            'no lease query' { $request.Url = $leaseUrl.Replace('?comp=lease','') }
+            'extra query' { $request.Url = "$leaseUrl&fixture=1" }
+            'break' { $request.Headers = @{ 'x-ms-lease-action' = 'break' } }
+            'body' { $request.Body = 'fixture-private' }
+            'byte body' { $request.Body = [byte[]]@(1) }
+            'DELETE' { $request.Method = 'DELETE' }
+        }
+        & $ownerRequestUnderTest @{} @request
+    } 'State writes are refused.'
+}
 
-Test-Case 'bootstrap recovery request rejects a target outside the approved key' {
-    function Get-OwnerToken { throw 'Unexpected token request.' }
-    $headers = @{ 'x-ms-blob-type' = 'BlockBlob'; 'If-None-Match' = '*' }
-    & $ownerRequestUnderTest @{} "$stateOrigin/tfstate-dev/dev.tfstate" PUT -Headers $headers -Body ([byte[]]@(1))
-} 'Unverified recovery write request.'
+foreach ($write in @{ Method = 'PUT'; Path = '' }, @{ Method = 'DELETE'; Path = '' }, @{ Method = 'PATCH'; Path = '/blobServices/default' },
+    @{ Method = 'DELETE'; Path = '/blobServices/default/containers/tfstate-dev' }, @{ Method = 'POST'; Path = '/listKeys' }) {
+    Test-Case "state request refuses management $($write.Method) on state account$($write.Path)" {
+        function Get-OwnerToken { throw 'Unexpected token request.' }
+        foreach ($url in "$arm$stateId$($write.Path)?api-version=2025-06-01","$arm$($stateId.ToUpperInvariant())$($write.Path)",
+            "$arm/$stateId$($write.Path)") {
+            $refusal = ''
+            try { & $ownerRequestUnderTest @{} $url $write.Method }
+            catch { $refusal = $_.Exception.Message }
+            if ($refusal -cne 'State writes are refused.') { throw "Accepted: $url $refusal" }
+        }
+    }
+}
 
+Test-Case 'disposable lock passes the request limits' {
+    $sent = [Collections.Generic.List[string]]::new()
+    $client = [pscustomobject]@{}
+    $client | Add-Member ScriptMethod SendAsync {
+        param($request,$token)
+        $action = if ($request.Headers.Contains('x-ms-lease-action')) { $request.Headers.GetValues('x-ms-lease-action') -join '' }
+        $sent.Add("$($request.Method) $action")
+        $reply = [Net.Http.HttpResponseMessage]::new(200)
+        $reply.Content = [Net.Http.StringContent]::new('x')
+        if ($request.Method.Method -ceq 'HEAD') {
+            $null = $reply.Headers.TryAddWithoutValidation('ETag','"v1"')
+            $reply.Content.Headers.LastModified = [DateTimeOffset]'2026-12-21T12:00:00Z'
+        }
+        elseif ($action -ceq 'acquire' -and @($sent | Where-Object { $_ -ceq 'PUT acquire' }).Count -eq 2) {
+            $reply.StatusCode = 409
+            $null = $reply.Headers.TryAddWithoutValidation('x-ms-error-code','LeaseAlreadyPresent')
+        }
+        else {
+            if ($action -ceq 'acquire') { $reply.StatusCode = 201 }
+            $null = $reply.Headers.TryAddWithoutValidation('x-ms-lease-id','11111111-1111-4111-8111-111111111111')
+        }
+        [Threading.Tasks.Task]::FromResult($reply)
+    }
+    ${function:Send-OwnerRequest} = $ownerRequestUnderTest
+    Assert-StateLock @{ Client = $client; Deadline = [Threading.CancellationTokenSource]::new()
+        'https://storage.azure.com' = 'fixture-token' } 'owner-proof-11111111111141118111111111111111.tfstate'
+    if (($sent -join ',') -cne 'HEAD ,PUT acquire,PUT acquire,HEAD ,PUT release') { throw "Unexpected lock requests: $($sent -join ',')" }
+}
 Test-Case 'collection continuation rejects an extra parameter named Count' {
     $firstPage = "$arm/fixture?api-version=2022-04-01"
     function Send-OwnerRequest {
@@ -90,35 +155,29 @@ foreach ($mode in 'bootstrap','dev default CLI','public IDs and empty auth field
     'custom endpoint','wrong tenant','wrong subscription','client ID disguised credential','bootstrap default CLI','CLI disabled','OIDC enabled',
     'non-boolean MSI','invalid empty client certificate','wrong state target') {
     Test-Case "initialized backend $mode" {
-        $dir = [IO.Directory]::CreateTempSubdirectory('denz-backend-shape-')
-        try {
-            $target = if ($mode -eq 'dev default CLI') { 'dev' } else { 'bootstrap' }
-            $metadata = Read-FixtureBackendConfig $target
-            $config = $metadata.backend.config
-            switch ($mode) {
-                'public IDs and empty auth fields' {
-                    $config.client_id = $owner; $config.tenant_id = $tenant; $config.subscription_id = $subscription
-                    $config.environment = 'public'; $config.use_msi = $false; $config.client_certificate = ''; $config.oidc_request_token = ''
-                }
-                'certificate' { $config.client_certificate = 'fixture-private' }
-                'client secret file' { $config.client_secret_file_path = 'fixture-private' }
-                'unknown auth field' { $config.unrecognized_auth_field = 'fixture-private' }
-                'custom endpoint' { $config.metadata_host = 'https://fixture-private.invalid' }
-                'wrong tenant' { $config.tenant_id = $reviewer }
-                'wrong subscription' { $config.subscription_id = $reviewer }
-                'client ID disguised credential' { $config.client_id = 'fixture-private' }
-                'bootstrap default CLI' { $config.use_cli = $null }
-                'CLI disabled' { $config.use_cli = $false }
-                'OIDC enabled' { $config.use_oidc = $true }
-                'non-boolean MSI' { $config.use_msi = '' }
-                'invalid empty client certificate' { $config.client_certificate = @() }
-                'wrong state target' { $config.key = 'dev.tfstate' }
+        $target = if ($mode -eq 'dev default CLI') { 'dev' } else { 'bootstrap' }
+        $metadata = Read-FixtureBackendConfig $target
+        $config = $metadata.backend.config
+        switch ($mode) {
+            'public IDs and empty auth fields' {
+                $config.client_id = $owner; $config.tenant_id = $tenant; $config.subscription_id = $subscription
+                $config.environment = 'public'; $config.use_msi = $false; $config.client_certificate = ''; $config.oidc_request_token = ''
             }
-            $null = [IO.Directory]::CreateDirectory((Join-Path $dir.FullName '.terraform'))
-            [IO.File]::WriteAllText((Join-Path $dir.FullName '.terraform/terraform.tfstate'), (ConvertTo-Json $metadata -Depth 6))
-            Assert-RemoteBackend $dir.FullName $target
+            'certificate' { $config.client_certificate = 'fixture-private' }
+            'client secret file' { $config.client_secret_file_path = 'fixture-private' }
+            'unknown auth field' { $config.unrecognized_auth_field = 'fixture-private' }
+            'custom endpoint' { $config.metadata_host = 'https://fixture-private.invalid' }
+            'wrong tenant' { $config.tenant_id = $reviewer }
+            'wrong subscription' { $config.subscription_id = $reviewer }
+            'client ID disguised credential' { $config.client_id = 'fixture-private' }
+            'bootstrap default CLI' { $config.use_cli = $null }
+            'CLI disabled' { $config.use_cli = $false }
+            'OIDC enabled' { $config.use_oidc = $true }
+            'non-boolean MSI' { $config.use_msi = '' }
+            'invalid empty client certificate' { $config.client_certificate = @() }
+            'wrong state target' { $config.key = 'dev.tfstate' }
         }
-        finally { $dir.Delete($true) }
+        Assert-RemoteBackendConfig (Read-OwnerJson (ConvertTo-Json $metadata -Depth 6)).backend $target
     } $(switch ($mode) {
         { $_ -in 'bootstrap','dev default CLI','public IDs and empty auth fields' } { '' }
         'client ID disguised credential' { 'Invalid identifier.' }
@@ -276,15 +335,12 @@ function Get-BootstrapFixtureState {
     return $state
 }
 
-foreach ($mode in 'verify','cleanup','interrupted','wrong lineage','wrong resources','wrong target in both copies','missing output','missing version','wrong version',
-    'changed before cleanup','wrong workspace','unrelated recovery','conflicting backup','local changed','new recovery during cleanup','unreadable backup',
-    'verify with history','cleanup with history','history cannot replace primary','resume duplicate cleanup','wrong definition ARM ID','wrong definition scope',
+foreach ($mode in 'verify','wrong resources','wrong target','missing output','wrong definition ARM ID','wrong definition scope',
     'broader role permissions','wrong assignment ARM ID','wrong assignment role','wrong assignment principal','wrong assignment scope',
     'verify Terraform and AzureRM state shape','null required data actions','empty required data actions','missing permission field',
     'null actions','malformed permission collection','malformed optional permission','malformed data action entry',
     'sensitive output','null sensitive flag','malformed sensitive flag','wrong output type','wrong output identity','malformed identity client ID') {
-    Test-Case "bootstrap migration $mode" {
-        $dir = [IO.Directory]::CreateTempSubdirectory()
+    Test-Case "bootstrap state inventory $mode" {
         $state = Get-BootstrapFixtureState
         $role = ($state.resources | Where-Object type -CEQ 'azurerm_role_definition').instances | Where-Object index_key -CEQ 'state'
         $assignment = ($state.resources | Where-Object type -CEQ 'azurerm_role_assignment').instances | Where-Object index_key -CEQ 'owner_package'
@@ -326,68 +382,14 @@ foreach ($mode in 'verify','cleanup','interrupted','wrong lineage','wrong resour
             'wrong assignment principal' { $assignment.attributes.principal_id = $reviewer }
             'wrong assignment scope' { $assignment.attributes.scope = $storageId }
         }
-        $nonEmpty = ConvertTo-Json $state -Depth 20 -Compress
-        if ($mode -eq 'wrong target in both copies') { $nonEmpty = $nonEmpty.Replace('/tables/health','/tables/other') }
-        try {
-            $null = [IO.Directory]::CreateDirectory((Join-Path $dir.FullName '.terraform'))
-            [IO.File]::WriteAllText((Join-Path $dir.FullName '.terraform/terraform.tfstate'),
-                (ConvertTo-Json (Read-FixtureBackendConfig 'bootstrap') -Depth 6))
-            foreach ($name in 'terraform.tfstate','terraform.tfstate.backup','foundation.tfplan','crash.log') {
-                [IO.File]::WriteAllText((Join-Path $dir.FullName $name), $nonEmpty)
-            }
-            if ($mode -eq 'wrong workspace') { [IO.File]::WriteAllText((Join-Path $dir.FullName '.terraform/environment'), 'sandbox') }
-            if ($mode -eq 'unrelated recovery') { [IO.File]::WriteAllText((Join-Path $dir.FullName 'private.tfstate.recovery'), 'keep') }
-            if ($mode -eq 'conflicting backup') { [IO.File]::WriteAllText((Join-Path $dir.FullName 'terraform.tfstate.backup'), $nonEmpty.Replace('/synthetic/','/other/')) }
-            if ($mode -eq 'unreadable backup') { [IO.File]::WriteAllText((Join-Path $dir.FullName 'terraform.tfstate.backup'), '{fixture-private') }
-            $primary = Join-Path $dir.FullName 'terraform.tfstate'
-            $backup = Join-Path $dir.FullName 'terraform.tfstate.backup'
-            $historical = $nonEmpty.Replace('"serial":1','"serial":0')
-            if ($mode -like '*history*') { [IO.File]::WriteAllText($backup,$historical) }
-            if ($mode -eq 'history cannot replace primary') { [IO.File]::Delete($primary) }
-            if ($mode -eq 'resume duplicate cleanup') { [IO.File]::Delete($backup) }
-            function Send-OwnerRequest {
-                param($Transport, $Url, $Method)
-                if ($Transport.Owner -ne $owner) { throw 'Wrong fixture identity.' }
-                if ($Url -like '*comp=list*') {
-                    $version = if ($mode -eq 'wrong version') { 'other' } else { 'version' }
-                    return @{ Status = 200; Body = "<EnumerationResults><Blobs><Blob><Name>bootstrap.tfstate</Name><VersionId>$version</VersionId><IsCurrentVersion>true</IsCurrentVersion></Blob></Blobs><NextMarker /></EnumerationResults>" }
-                }
-                if ($Url -cne "$stateOrigin/tfstate-bootstrap/bootstrap.tfstate") { throw 'Wrong migration target.' }
-                $reply = @{ Status = 200; Body = $nonEmpty; 'x-ms-version-id' = 'version'; ETag = '"state"' }
-                if ($Method -eq 'HEAD' -and $mode -eq 'changed before cleanup') { $reply.ETag = '"changed"' }
-                if ($Method -eq 'HEAD' -and $mode -eq 'local changed') { [IO.File]::AppendAllText((Join-Path $dir.FullName 'terraform.tfstate'), ' ') }
-                if ($Method -eq 'HEAD' -and $mode -eq 'new recovery during cleanup') { [IO.File]::WriteAllText((Join-Path $dir.FullName 'private.tfstate.recovery'), 'keep') }
-                switch ($mode) {
-                    'interrupted' { $reply.Status = 404 }
-                    'wrong lineage' { $reply.Body = $reply.Body.Replace('"lineage":"' + $owner + '"','"lineage":"' + $reviewer + '"') }
-                    'wrong resources' { $reply.Body = $reply.Body.Replace('"azurerm_resource_group"','"unexpected_type"') }
-                    'missing output' { $reply.Body = $reply.Body.Replace('"plan_client_id"','"other_client_id"') }
-                    'missing version' { $null = $reply.Remove('x-ms-version-id') }
-                    'resume duplicate cleanup' { $reply.Body = $reply.Body.Replace('"serial":1','"serial":2') }
-                }
-                $reply
-            }
-            try { Assert-MigratedState $transport $dir.FullName -Clean:($mode -notin 'verify','verify with history','verify Terraform and AzureRM state shape') }
-            finally {
-                $names = @((Get-BootstrapLocalFile $dir.FullName).Name)
-                $expectedFiles = if ($mode -in 'cleanup','resume duplicate cleanup') { @('foundation.tfplan','crash.log') }
-                elseif ($mode -in 'cleanup with history','history cannot replace primary') { @('terraform.tfstate.backup','foundation.tfplan','crash.log') }
-                elseif ($mode -in 'unrelated recovery','new recovery during cleanup') { @('terraform.tfstate','terraform.tfstate.backup','foundation.tfplan','crash.log','private.tfstate.recovery') }
-                else { @('terraform.tfstate','terraform.tfstate.backup','foundation.tfplan','crash.log') }
-                if (Compare-Object $names $expectedFiles) {
-                    throw 'Ignored local recovery files were mishandled.'
-                }
-                if ($mode -eq 'malformed identity client ID' -and
-                    ([IO.File]::ReadAllText($primary) -cne $nonEmpty -or [IO.File]::ReadAllText($backup) -cne $nonEmpty)) {
-                    throw 'Local recovery state changed after client ID rejection.'
-                }
-                if ($mode -like '*history*' -and [IO.File]::ReadAllText($backup) -cne $historical) { throw 'Historical backup changed.' }
-            }
+        $body = ConvertTo-Json $state -Depth 20 -Compress
+        switch ($mode) {
+            'wrong resources' { $body = $body.Replace('"azurerm_resource_group"','"unexpected_type"') }
+            'wrong target' { $body = $body.Replace('/tables/health','/tables/other') }
+            'missing output' { $body = $body.Replace('"plan_client_id"','"other_client_id"') }
         }
-        finally { $dir.Delete($true) }
+        Assert-BootstrapStateInventory (Read-OwnerState $body) $owner
     } $(switch ($mode) {
-        { $_ -in 'interrupted','missing version' } { 'Remote bootstrap state or version unavailable.' }
-        { $_ -in 'wrong lineage','history cannot replace primary' } { 'Remote bootstrap state differs from recovery copy.' }
         { $_ -in 'wrong resources','missing output','broader role permissions','empty required data actions' } { 'Inventory drift.' }
         { $_ -in 'null required data actions','missing permission field','null actions','malformed optional permission','malformed data action entry' } { 'Incomplete role definition.' }
         'malformed permission collection' { 'Unverified role definition.' }
@@ -395,18 +397,10 @@ foreach ($mode in 'verify','cleanup','interrupted','wrong lineage','wrong resour
         'malformed identity client ID' { 'Invalid identifier.' }
         { $_ -like 'wrong definition*' } { 'Bootstrap role definition identity not verified.' }
         { $_ -like 'wrong assignment*' } { 'Bootstrap role assignment not verified.' }
-        'wrong target in both copies' { 'Bootstrap resource target differs.' }
-        'wrong version' { 'Remote bootstrap version not verified.' }
-        'changed before cleanup' { 'Remote state changed during migration verification.' }
-        'wrong workspace' { 'Default Terraform workspace not verified.' }
-        'unrelated recovery' { 'Unexpected local state artifact.' }
-        { $_ -in 'conflicting backup','unreadable backup' } { 'Unknown recovery copy.' }
-        'new recovery during cleanup' { 'Inventory drift.' }
-        'local changed' { 'Local recovery copy changed.' }
+        'wrong target' { 'Bootstrap resource target differs.' }
         default { '' }
     })
 }
-
 Test-Case 'state contains no credentials' { $null = Read-OwnerState $stateJson }
 foreach ($field in 'account_key','sas_token','client_secret','publishing_password','connectionString','client_certificate','Proxy-Authorization') {
     Test-Case "credential field $field is redacted" {
@@ -513,11 +507,6 @@ foreach ($code in 'AuthorizationPermissionMismatch','AuthorizationFailure','Auth
 . "$PSScriptRoot/fixtures-dispatcher.ps1"
 . "$PSScriptRoot/fixtures-local-apply.ps1"
 . "$PSScriptRoot/fixtures-operation-guard.ps1"
-. "$PSScriptRoot/fixtures-bootstrap-snapshot.ps1"
-. "$PSScriptRoot/fixtures-bootstrap-migration.ps1"
-. "$PSScriptRoot/fixtures-bootstrap-reconciliation.ps1"
-. "$PSScriptRoot/fixtures-bootstrap-migration-cli.ps1"
-. "$PSScriptRoot/fixtures-dev-initialization.ps1"
-. "$PSScriptRoot/fixtures-bootstrap-recovery.ps1"
-. "$PSScriptRoot/fixtures-bootstrap-cleanup.ps1"
-Test-ProtectedSnapshotOrchestration
+. "$PSScriptRoot/fixtures-bootstrap-check.ps1"
+. "$PSScriptRoot/fixtures-protected-check.ps1"
+. "$PSScriptRoot/fixtures-grant-check.ps1"

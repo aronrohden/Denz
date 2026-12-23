@@ -1,5 +1,8 @@
 #Requires -Version 7.4
 
+# The only role an inherited grant may have.
+$ownerRoleId = '8e3af657-a8ff-443c-a75c-2fe8c4bcb635'
+
 function Assert-SameInventory {
     param([AllowEmptyCollection()][string[]]$Expected, [AllowEmptyCollection()][string[]]$Actual, [switch]$Ordinal)
     $comparer = if ($Ordinal) { [StringComparer]::Ordinal } else { [StringComparer]::OrdinalIgnoreCase }
@@ -109,28 +112,110 @@ function Get-DenzDirectGrant {
     }
 }
 
-function ConvertTo-GrantIdentity {
-    param($Properties)
-    $role = ($Properties.roleDefinitionId -split '/')[-1]
-    Assert-Identifier $role
-    Assert-Identifier $Properties.principalId
-    if ($Properties.scope -notmatch '^/(?:providers/Microsoft.Management/managementGroups|subscriptions)/[a-z0-9_.()/\-]+$' -or
-        $Properties.principalType -notin 'User','Group','ServicePrincipal','ForeignGroup' -or
-        $Properties.condition -or $Properties.conditionVersion -or $Properties.delegatedManagedIdentityResourceId) {
-        throw 'Unsupported assignment evidence.'
-    }
-    "$($Properties.scope)|$($Properties.principalId)|$role|$($Properties.principalType)"
+function Test-ParentGrantScope {
+    param($Scope)
+    $Scope -is [string] -and ($Scope -ceq '/' -or $Scope -ieq $subscriptionPath -or
+        $Scope -match '\A/providers/Microsoft\.Management/managementGroups/[a-z0-9_.()\-]+\z')
 }
 
-function ConvertTo-LiveGrantIdentity {
+function Get-ParentGrantDigest {
+    param([string]$ObjectId)
+    $bytes = [Text.Encoding]::UTF8.GetBytes("$tenant/$ObjectId".ToLowerInvariant())
+    [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
+}
+
+# The baseline entry for an inherited grant, or nothing if no baseline can admit it (design D15).
+function Get-ParentGrantEntry {
+    param($Properties)
+    if ($Properties.scope -ine $subscriptionPath -or $Properties.principalType -cne 'User' -or
+        ($Properties.roleDefinitionId -split '/')[-1] -ine $ownerRoleId -or
+        $Properties.condition -or $Properties.conditionVersion -or $Properties.delegatedManagedIdentityResourceId) { return }
+    [ordered]@{ role = 'Owner'; principalType = 'User'; digest = Get-ParentGrantDigest $Properties.principalId }
+}
+
+function ConvertTo-ParentGrantKey {
+    param($Entry)
+    "parent|$($Entry.role)|$($Entry.principalType)|$($Entry.digest)"
+}
+
+function Assert-LiveGrant {
     param($Assignment)
     Assert-Identifier $Assignment.name
-    if (![string]::Equals($Assignment.id,"$($Assignment.properties.scope)/providers/Microsoft.Authorization/roleAssignments/$($Assignment.name)",
+    $scope = $Assignment.properties.scope
+    $base = if ($scope -ceq '/') { '' } else { $scope }
+    if (![string]::Equals($Assignment.id,"$base/providers/Microsoft.Authorization/roleAssignments/$($Assignment.name)",
             [StringComparison]::OrdinalIgnoreCase) -or $Assignment.type -ne 'Microsoft.Authorization/roleAssignments' -or
         $Assignment.properties.roleDefinitionId -notmatch '(?i)\A(?:/subscriptions/[a-f0-9-]+|/providers/Microsoft.Management/managementGroups/[a-z0-9_.()\-]+)?/providers/Microsoft.Authorization/roleDefinitions/[a-f0-9-]+\z') {
         throw 'Role assignment identity unverified.'
     }
-    ConvertTo-GrantIdentity $Assignment.properties
+    Assert-Identifier ($Assignment.properties.roleDefinitionId -split '/')[-1]
+    Assert-Identifier $Assignment.properties.principalId
+    if (($scope -cne '/' -and $scope -notmatch '^/(?:providers/Microsoft.Management/managementGroups|subscriptions)/[a-z0-9_.()/\-]+$') -or
+        $Assignment.properties.principalType -notin 'User','Group','ServicePrincipal','ForeignGroup') {
+        throw 'Unsupported assignment evidence.'
+    }
+}
+
+function ConvertTo-LiveGrantIdentity {
+    param($Assignment)
+    Assert-LiveGrant $Assignment
+    $properties = $Assignment.properties
+    if (Test-ParentGrantScope $properties.scope) {
+        $entry = Get-ParentGrantEntry $properties
+        if (!$entry) { throw 'Inventory drift.' }
+        return ConvertTo-ParentGrantKey $entry
+    }
+    if ($properties.condition -or $properties.conditionVersion -or $properties.delegatedManagedIdentityResourceId) {
+        throw 'Unsupported assignment evidence.'
+    }
+    "$($properties.scope)|$($properties.principalId)|$(($properties.roleDefinitionId -split '/')[-1])|$($properties.principalType)"
+}
+
+# Reads the committed baseline, never the working tree. Live grants are never a substitute.
+function Read-ParentGrantBaseline {
+    param([string]$Commit)
+    $lines = @(& git --no-replace-objects -C $ownerToolingRoot cat-file blob "${Commit}:infra/owner/parent-grants.json" 2>$null)
+    if ($LASTEXITCODE) { throw 'Grant baseline unavailable.' }
+    $baseline = Read-OwnerJson ($lines -join "`n")
+    if ($baseline.psbase.Count -ne 1 -or $baseline.grants -isnot [array]) { throw 'Invalid grant baseline.' }
+    $keys = @(foreach ($entry in $baseline.grants) {
+        if ($entry -isnot [Collections.IDictionary] -or $entry.psbase.Count -ne 3 -or
+            $entry.role -isnot [string] -or $entry.role -cne 'Owner' -or
+            $entry.principalType -isnot [string] -or $entry.principalType -cne 'User' -or
+            $entry.digest -isnot [string] -or $entry.digest -cnotmatch '\A[a-f0-9]{64}\z') { throw 'Invalid grant baseline.' }
+        ConvertTo-ParentGrantKey $entry
+    })
+    if (@($keys | Sort-Object -Unique).Count -ne $keys.Count) { throw 'Invalid grant baseline.' }
+    return $keys
+}
+
+# Prints names, so only for the owner's private terminal.
+function Show-DenzGrantPreview {
+    param($Transport)
+    $uri = "$arm$subscriptionPath/providers/Microsoft.Authorization/roleAssignments?api-version=2022-04-01&%24filter=atScope()"
+    $entries = [Collections.Generic.List[object]]::new()
+    $lines = @(foreach ($assignment in Read-OwnerCollection $Transport $uri) {
+        Assert-LiveGrant $assignment
+        $properties = $assignment.properties
+        if (!(Test-ParentGrantScope $properties.scope)) { throw 'Unsupported assignment evidence.' }
+        $reply = Send-OwnerRequest $Transport "$graph/v1.0/directoryObjects/$($properties.principalId)"
+        if ($reply.Status -ne 200) { throw 'Principal name unavailable.' }
+        $principal = Read-OwnerJson $reply.Body
+        if ($principal.id -ine $properties.principalId -or $principal.displayName -isnot [string] -or !$principal.displayName) {
+            throw 'Principal name unavailable.'
+        }
+        $name = (@($principal.displayName,$principal.userPrincipalName) -ne $null -join ', ') -replace '\p{C}',''
+        $roleId = ($properties.roleDefinitionId -split '/')[-1]
+        $role = if ($roleId -ieq $ownerRoleId) { 'Owner' } else { "role $roleId" }
+        $scope = if ($properties.scope -ieq $subscriptionPath) { 'subscription' } else { $properties.scope }
+        $entry = Get-ParentGrantEntry $properties
+        if ($entry) { $entries.Add($entry); "- ${name}: $role ($($properties.principalType)) at $scope" }
+        else { "- ${name}: $role ($($properties.principalType)) at $scope - not admissible, the check reports it as a discrepancy" }
+    })
+    'Inherited grants. Private: this names people, so keep it out of the repository, pull requests and logs.'
+    $lines
+    'Proposed infra/owner/parent-grants.json:'
+    ConvertTo-Json ([ordered]@{ grants = @($entries | Sort-Object { $_.digest }) }) -Depth 3
 }
 
 function Assert-ReviewedRole {
@@ -169,6 +254,7 @@ function Get-DenzRoleExpectation {
             'Microsoft.Web/sites/publish/action','Microsoft.Web/sites/deployments/read')
         attach = Get-RoleExpectation 'denz-dev-attach' $devGroup @('Microsoft.ManagedIdentity/userAssignedIdentities/assign/action')
         state = Get-RoleExpectation 'denz-dev-state' $sharedGroup @("$containers/read") @("$blob/read","$blob/write")
+        $ownerRoleId = Get-RoleExpectation 'Owner' '/' @('*')
         '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1' = Get-RoleExpectation 'Storage Blob Data Reader' '/' @("$containers/read",$delegation) @("$blob/read")
         'ba92f5b4-2d11-453d-a403-e96b0029c9fe' = Get-RoleExpectation 'Storage Blob Data Contributor' '/' @(
             "$containers/delete","$containers/read","$containers/write",$delegation) @("$blob/delete","$blob/read","$blob/write","$blob/move/action","$blob/add/action")
@@ -219,51 +305,10 @@ function Read-RoleDefinition {
 }
 
 function Assert-DenzGrantInventory {
-    param($Transport, $Review, $Principals, [switch]$FoundationOnly)
-    if ($Review.inherited -isnot [array] -or $Review.definitions -isnot [Collections.IDictionary] -or
-        $Review.groups -isnot [Collections.IDictionary]) { throw 'Missing reviewed inventory.' }
-    Assert-SameInventory @('inherited','definitions','groups') @($Review.psbase.Keys) -Ordinal
+    param($Transport, [AllowEmptyCollection()][string[]]$Parent, $Principals, [switch]$FoundationOnly)
     $direct = @(Get-DenzDirectGrant $Principals (Read-DenzRole $Transport))
-    $parent = @(foreach ($grant in $Review.inherited) {
-        if ($grant.scope -ne $subscriptionPath -and $grant.scope -notmatch '^/providers/Microsoft.Management/managementGroups/[a-z0-9_.()\-]+$') {
-            throw 'Unexpected inherited scope in review.'
-        }
-        ConvertTo-GrantIdentity $grant
-    })
-    $reviewedRoles = @($Review.inherited | ForEach-Object { ($_.roleDefinitionId -split '/')[-1] } | Sort-Object -Unique)
-    Assert-SameInventory $reviewedRoles @($Review.definitions.psbase.Keys)
-    foreach ($grant in $Review.inherited) {
-        $id = ($grant.roleDefinitionId -split '/')[-1]
-        $role = Read-RoleDefinition $Transport $id $grant.scope
-        Assert-ReviewedRole $role $Review.definitions[$id]
-        if ($role.permissions[0].dataActions.Count) { throw 'Inherited data access is outside the reviewed foundation.' }
-    }
-    $groupIds = @(foreach ($grant in $Review.inherited) {
-        if ($grant.principalType -eq 'ForeignGroup') { throw 'Foreign group visibility unverified.' }
-        if ($grant.principalType -eq 'Group') { $grant.principalId }
-    })
-    $groups = @($groupIds | Sort-Object -Unique)
-    Assert-SameInventory $groups @($Review.groups.psbase.Keys)
-    foreach ($id in $groups) {
-        $reply = Send-OwnerRequest $Transport "$graph/v1.0/groups/$id`?`$select=id,visibility"
-        if ($reply.Status -ne 200) { throw 'Group visibility unavailable.' }
-        $group = Read-OwnerJson $reply.Body
-        if ($group.id -ne $id -or $group.visibility -notin 'Private','Public') { throw 'Group member visibility unverified.' }
-        $memberIds = @(foreach ($member in Read-OwnerCollection $Transport "$graph/v1.0/groups/$id/transitiveMembers?`$top=100") {
-            Assert-Identifier $member.id
-            if ($member.'@odata.type' -notin '#microsoft.graph.user','#microsoft.graph.group','#microsoft.graph.servicePrincipal' -or
-                !$member.displayName) { throw 'Incomplete group member visibility.' }
-            if ($member.id -in $Principals.plan,$Principals.deploy,$Principals.backend) { throw 'Managed identity has inherited group access.' }
-            $member.id
-        })
-        if ($Review.groups[$id] -isnot [array]) { throw 'Missing reviewed group.' }
-        Assert-SameInventory $Review.groups[$id] $memberIds
-    }
-    foreach ($grant in $Review.inherited) {
-        if ($grant.principalId -in $Principals.plan,$Principals.deploy,$Principals.backend) { throw 'Managed identity has inherited access.' }
-    }
     foreach ($scope in Get-DenzGrantScope -FoundationOnly:$FoundationOnly) {
-        $expected = @($parent) + @($direct | Where-Object {
+        $expected = @($Parent) + @($direct | Where-Object {
             $at = ($_ -split '\|')[0]
             $scope -eq $at -or $scope.StartsWith("$at/", [StringComparison]::OrdinalIgnoreCase)
         })
@@ -280,7 +325,7 @@ function Assert-DenzGrantInventory {
             if ($scope -eq $group -or $scope.StartsWith("$group/", [StringComparison]::OrdinalIgnoreCase)) {
                 $identity
             }
-            elseif ($identity -notin $parent) { throw 'Inventory drift.' }
+            elseif ($identity -notin $Parent) { throw 'Inventory drift.' }
         })
         Assert-SameInventory $expected $actual
     }

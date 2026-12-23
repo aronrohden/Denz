@@ -80,26 +80,8 @@ function Get-OwnerToken {
     return $Transport[$Resource]
 }
 
-function New-StateFirstUseInspectionTransport {
-    param($Transport, [ValidateSet('bootstrap','dev')][string]$Key = 'bootstrap')
-    $client = Get-PublishClient
-    $client.MaxResponseContentBufferSize = 16MB
-    return @{ Owner = $Transport.Owner; Client = $client; ReadOnly = $true; InspectionKey = $Key
-        Deadline = [Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(30))
-        'https://storage.azure.com' = $Transport['https://storage.azure.com'] }
-}
-
 function Send-OwnerRequest {
     param($Transport, [string]$Url, $Method = 'GET', [switch]$Anonymous, $Headers = @{}, $Body, [switch]$Package, [switch]$StateBytes)
-    $recoveryWrite = $Body -is [byte[]]
-    if ($recoveryWrite -and ($Transport.ReadOnly -or $Method -cne 'PUT' -or $Anonymous -or $Package -or $StateBytes -or
-        $Url -cne "$stateOrigin/tfstate-bootstrap/bootstrap.tfstate" -or !$Body.Length -or $Body.Length -gt 16MB -or
-        $Headers -isnot [Collections.IDictionary] -or $Headers.psbase.Count -ne 2 -or
-        $Headers['x-ms-blob-type'] -isnot [string] -or $Headers['x-ms-blob-type'] -cne 'BlockBlob' -or
-        !(($Headers['If-Match'] -is [string] -and $Headers['If-Match'] -cmatch $ownerStateETagPattern) -or
-          ($Headers['If-None-Match'] -is [string] -and $Headers['If-None-Match'] -ceq '*')))) {
-        throw 'Unverified recovery write request.'
-    }
     if ($Transport.ReadOnly) {
         $key = $Transport.InspectionKey
         if ($key -cnotin 'bootstrap','dev') { throw 'Unverified state inspection scope.' }
@@ -108,8 +90,16 @@ function Send-OwnerRequest {
             ($Url -cne "$container/$key.tfstate" -and !$Url.StartsWith("$container`?restype=container&comp=list&prefix=$key.tfstate&",[StringComparison]::Ordinal)) -or
             !$Transport['https://storage.azure.com']) { throw 'Unverified state inspection request.' }
     }
+    # No owner tool writes or deletes state. The one exception takes and releases a lease on a disposable proof blob.
+    if ($Method -cnotin 'GET','HEAD' -and ([uri]$Url).Host -ieq ([uri]$stateOrigin).Host -and
+        !($Method -ceq 'PUT' -and $Body -is [string] -and !$Body -and
+          $Url -cmatch "\A$([regex]::Escape($stateOrigin))/tfstate-dev/owner-proof-[0-9a-f]{32}\.tfstate\?comp=lease\z" -and
+          $Headers['x-ms-lease-action'] -cin 'acquire','release')) { throw 'State writes are refused.' }
+    if ($Method -cnotin 'GET','HEAD' -and ([uri]$Url).Host -ieq ([uri]$arm).Host -and
+        ([uri]::UnescapeDataString(([uri]$Url).AbsolutePath) -replace '/{2,}','/') -match "\A$([regex]::Escape($stateId))(/|\z)") {
+        throw 'State writes are refused.'
+    }
     $request = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::new($Method), $Url)
-    $writeClient = $null
     try {
         $request.Headers.Add('Cache-Control', 'no-cache')
         $blob = $Url.StartsWith("$stateOrigin/") -or $Url.StartsWith($packageContainer)
@@ -127,16 +117,8 @@ function Send-OwnerRequest {
             $request.Headers.Authorization = [Net.Http.Headers.AuthenticationHeaderValue]::new('Bearer', $bearer)
         }
         foreach ($key in $Headers.psbase.Keys) { $request.Headers.Add($key, $Headers[$key]) }
-        if ($recoveryWrite) {
-            # The conditional write does not reuse the connection used for inspection.
-            $writeClient = Get-PublishClient
-            $request.Headers.ConnectionClose = $true
-            $request.Content = [Net.Http.ByteArrayContent]::new($Body)
-            $request.Content.Headers.ContentType = [Net.Http.Headers.MediaTypeHeaderValue]::new('application/json')
-        }
-        elseif ($null -ne $Body) { $request.Content = [Net.Http.StringContent]::new($Body, [Text.Encoding]::UTF8, 'application/json') }
-        $client = if ($writeClient) { $writeClient } else { $Transport.Client }
-        $reply = $client.SendAsync($request, $Transport.Deadline.Token).GetAwaiter().GetResult()
+        if ($null -ne $Body) { $request.Content = [Net.Http.StringContent]::new($Body, [Text.Encoding]::UTF8, 'application/json') }
+        $reply = $Transport.Client.SendAsync($request, $Transport.Deadline.Token).GetAwaiter().GetResult()
         try {
             if ($reply.Headers.Contains('Location')) { throw 'Unexpected redirect.' }
             $result = @{
@@ -148,11 +130,7 @@ function Send-OwnerRequest {
                 $result.Bytes = $reply.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()
             }
             else { $result.Body = $reply.Content.ReadAsStringAsync().GetAwaiter().GetResult() }
-            $headersToRead = @('ETag','x-ms-error-code','x-ms-version-id','x-ms-lease-id','x-ms-lease-status','x-ms-lease-state')
-            if ($StateBytes -or $Method -ceq 'HEAD') {
-                $headersToRead += @($reply.Headers | Where-Object Key -Like 'x-ms-meta-*' | ForEach-Object Key)
-            }
-            foreach ($key in $headersToRead) {
+            foreach ($key in 'ETag','x-ms-error-code','x-ms-version-id','x-ms-lease-id','x-ms-lease-status','x-ms-lease-state') {
                 if ($reply.Headers.Contains($key)) {
                     $values = @($reply.Headers.GetValues($key))
                     if ($values.Count -ne 1) { throw 'Ambiguous metadata.' }
@@ -163,19 +141,13 @@ function Send-OwnerRequest {
         }
         finally { $reply.Dispose() }
     }
-    finally {
-        $request.Dispose()
-        if ($writeClient) { $writeClient.Dispose() }
-    }
+    finally { $request.Dispose() }
 }
 
 function Read-BlobListing {
-    param($Transport, [string]$Container, [string]$Prefix, [switch]$Versions, [switch]$Anonymous, [switch]$StrictHistory,
-        [switch]$MigrationHistory, [switch]$RecoveryHistory)
+    param($Transport, [string]$Container, [string]$Prefix, [switch]$Versions, [switch]$Anonymous, [switch]$StrictHistory)
     $query = "$Container`?restype=container&comp=list&prefix=$([uri]::EscapeDataString($Prefix))"
-    if ($MigrationHistory) { $query += '&include=versions%2Cdeleted%2Cdeletedwithversions%2Csnapshots%2Cuncommittedblobs' }
-    elseif ($RecoveryHistory) { $query += '&include=versions%2Cdeleted%2Csnapshots%2Cuncommittedblobs' }
-    elseif ($Versions) { $query += '&include=versions,deleted' }
+    if ($Versions) { $query += '&include=versions,deleted' }
     $containerUri = [uri]$Container
     $attributes = @{ ServiceEndpoint = "$($containerUri.Scheme)://$($containerUri.Authority)/"; ContainerName = $containerUri.AbsolutePath.TrimStart('/') }
     $url = $query
@@ -206,7 +178,7 @@ function Read-BlobListing {
         }
         foreach ($field in $attributes.Keys) {
             $attribute = $root.SelectSingleNode("@$field")
-            if (($RecoveryHistory -and !$attribute) -or ($attribute -and $attribute.Value -cne $attributes[$field])) {
+            if ($attribute -and $attribute.Value -cne $attributes[$field]) {
                 throw 'Blob listing does not match the request.'
             }
         }
@@ -214,8 +186,7 @@ function Read-BlobListing {
         foreach ($field in $echoes.Keys) {
             $echo = $root.SelectNodes($field)
             if ($echo.Count -gt 1) { throw 'Invalid blob listing.' }
-            if (($RecoveryHistory -and !$echo.Count -and ($field -ceq 'Prefix' -or ($field -ceq 'Marker' -and $marker))) -or
-                ($echo.Count -eq 1 -and $echo[0].InnerText -cne $echoes[$field])) { throw 'Blob listing does not match the request.' }
+            if ($echo.Count -eq 1 -and $echo[0].InnerText -cne $echoes[$field]) { throw 'Blob listing does not match the request.' }
         }
         foreach ($blob in $root.SelectNodes('Blobs/Blob')) {
             if (++$entries -gt 10000 -or $blob.SelectNodes('Name').Count -ne 1 -or
@@ -224,53 +195,20 @@ function Read-BlobListing {
             }
             $name = $blob.SelectSingleNode('Name').InnerText
             if (!$name -or !$name.StartsWith($Prefix, [StringComparison]::Ordinal)) { throw 'Unexpected blob listing.' }
-            if (($MigrationHistory -or $RecoveryHistory) -and ($name -cne $Prefix -or $blob.SelectNodes('Snapshot|HasVersionsOnly|DeletionId').Count)) {
-                throw 'Unexpected migration history or workspace.'
-            }
             $version = $blob.SelectSingleNode('VersionId').InnerText
             $current = $blob.SelectSingleNode('IsCurrentVersion').InnerText
             if ($version.Length -gt 128 -or ($current -and $current -cnotin 'true','false') -or ($current -and !$version)) {
                 throw 'Invalid blob listing.'
             }
             $deleted = $blob.SelectSingleNode('Deleted').InnerText
-            if (($StrictHistory -or $MigrationHistory) -and ($blob.SelectNodes('Deleted').Count -gt 1 -or
+            if ($StrictHistory -and ($blob.SelectNodes('Deleted').Count -gt 1 -or
                 $blob.SelectNodes('Name/*|VersionId/*|IsCurrentVersion/*|Deleted/*').Count -or
                 ($deleted -and $deleted -cnotin 'true','false') -or
                 ($version -cnotmatch '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{7}Z\z' -and !(!$version -and $deleted -ceq 'true')) -or
                 ($current -ceq 'true' -and $deleted -ceq 'true') -or !$seenVersions.Add("$name`n$version"))) {
                 throw 'Invalid blob version history.'
             }
-            $etag = $length = $null
-            if ($RecoveryHistory -and $blob.SelectNodes('@*|text()[normalize-space(.) != ""]|*[not(self::Name or self::VersionId or self::IsCurrentVersion or self::Deleted or self::Properties)]|Name/@*|VersionId/@*|IsCurrentVersion/@*|Deleted/@*').Count) {
-                throw 'Unexpected recovery history fields.'
-            }
-            if ($RecoveryHistory -and $blob.SelectNodes('Properties/*/*|Properties/*[namespace-uri() != "" or self::Name or self::VersionId or self::IsCurrentVersion or self::Deleted or self::Snapshot or self::HasVersionsOnly or self::DeletionId]|Properties/@*|Properties/text()[normalize-space(.) != ""]').Count) {
-                throw 'Misplaced recovery history fields.'
-            }
-            if ($current -ceq 'true' -or ($RecoveryHistory -and $version)) {
-                if ($blob.SelectNodes('Properties').Count -gt 1 -or $blob.SelectNodes('Properties/Etag').Count -gt 1 -or
-                    $blob.SelectNodes('Properties/Content-Length').Count -gt 1 -or
-                    $blob.SelectNodes('Properties/Etag/*|Properties/Content-Length/*|Properties/Etag/@*|Properties/Content-Length/@*').Count) {
-                    throw 'Invalid current blob properties.'
-                }
-                $etag = $blob.SelectSingleNode('Properties/Etag').InnerText
-                if ($etag -cmatch '\A[A-Za-z0-9]{1,64}\z') { $etag = '"' + $etag + '"' }
-                $lengthNode = $blob.SelectSingleNode('Properties/Content-Length')
-                if ($lengthNode) {
-                    $size = 0L
-                    if (![long]::TryParse($lengthNode.InnerText,[Globalization.NumberStyles]::None,
-                            [Globalization.CultureInfo]::InvariantCulture,[ref]$size)) { throw 'Invalid current blob properties.' }
-                    $length = $size
-                }
-            }
-            if ($RecoveryHistory -and (!$version -or $etag -cnotmatch $ownerStateETagPattern -or $length -isnot [long])) {
-                throw 'Incomplete recovery history properties.'
-            }
-            if ($RecoveryHistory) {
-                $null = [DateTimeOffset]::ParseExact($version,"yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'",
-                    [Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::AssumeUniversal)
-            }
-            @{ Name = $name; Version = $version; Current = $current; Deleted = $deleted; ETag = $etag; Length = $length }
+            @{ Name = $name; Version = $version; Current = $current; Deleted = $deleted }
         }
         $marker = $root.SelectSingleNode('NextMarker').InnerText
         if ($marker.Length -gt 4096) { throw 'Invalid blob continuation.' }

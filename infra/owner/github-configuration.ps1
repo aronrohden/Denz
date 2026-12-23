@@ -114,6 +114,7 @@ function Read-ApplyAttempt {
     $jobs = @(Read-GitHubInventory "$repoApi/actions/runs/$($Run.id)/attempts/$Attempt/jobs" 'jobs')
     $waiting = @('waiting','requested','queued','pending')
     if (!$jobs.Count -and $Attempt -eq $Run.run_attempt -and $Run.status -cin $waiting) { return }
+    if (!$jobs.Count -and $Attempt -eq $Run.run_attempt -and $Run.status -ceq 'completed' -and $Run.conclusion -ceq 'cancelled') { return }
     if ($jobs.Count -ne 1 -or $jobs[0].name -cne 'deploy-dev' -or $jobs[0].run_id -ne $Run.id -or
         $jobs[0].run_attempt -ne $Attempt -or $jobs[0].head_sha -cne $Run.head_sha -or $jobs[0].steps -isnot [array]) {
         throw 'Incomplete deployment job evidence.'
@@ -123,6 +124,8 @@ function Read-ApplyAttempt {
     if ($job.status -cnotin (@('in_progress','completed') + $waiting) -or ($completedAttempt -and $job.status -cne 'completed')) {
         throw 'Incomplete deployment job evidence.'
     }
+    # A rejected, cancelled or expired run ends before any step, so it applied nothing.
+    if (!$job.steps.Count -and $job.status -ceq 'completed' -and $job.conclusion -cin 'failure','cancelled','skipped','timed_out') { return }
     if (!$job.steps.Count -and $job.status -cin $waiting -and $Attempt -eq $Run.run_attempt -and $Run.status -cin $waiting) { return }
     $steps = @($job.steps | Where-Object name -CEQ 'Plan and apply dev infrastructure')
     if ($steps.Count -ne 1) { throw 'Incomplete protected apply step evidence.' }
