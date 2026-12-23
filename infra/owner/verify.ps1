@@ -1,6 +1,6 @@
 #Requires -Version 7.4
 param(
-    [Parameter(Mandatory)][ValidateSet('Preflight','PrepareLocal','PrepareMigration','VerifyMigration','CleanMigration',
+    [Parameter(Mandatory)][ValidateSet('Bootstrap','Preflight','PrepareLocal','PrepareMigration','VerifyMigration','CleanMigration',
         'VerifyDevState','InitializeDevState','StateStorage','Recovery','Lock','NoStateRole','Grants','GitHub','Protected','Package')]
     [string]$Check,
     [string]$Revision,
@@ -38,6 +38,10 @@ function Invoke-OwnerCheck {
     $DebugPreference = 'SilentlyContinue'
     $transport = $null
     $ExitCode.Value = 1
+    if ($Check -eq 'Bootstrap') {
+        Invoke-BootstrapDriftCheck $ExitCode
+        return
+    }
     if ($Check -in 'PrepareLocal','PrepareMigration','VerifyMigration','CleanMigration','VerifyDevState','InitializeDevState','Lock','Protected') {
         'Incomplete verification: operation-specific procedure required. No approval or sign-off.'
         return
@@ -116,6 +120,18 @@ finally {
 
 if ($MyInvocation.InvocationName -ne '.') {
     $code = 1
-    Invoke-OwnerCheck $Check $PSBoundParameters ([ref]$code)
+    # Loading local-apply.ps1 dot-sources this script again, which overwrites its parameters.
+    $selected, $options = $Check, $PSBoundParameters
+    if ($selected -eq 'Bootstrap') {
+        try {
+            . "$PSScriptRoot/local-apply.ps1"
+            . "$PSScriptRoot/bootstrap-check.ps1"
+        }
+        catch {
+            'Bootstrap drift check: incomplete (checkout). No sign-off.'
+            exit 1
+        }
+    }
+    Invoke-OwnerCheck $selected $options ([ref]$code)
     exit $code
 }

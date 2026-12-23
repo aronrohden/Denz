@@ -152,29 +152,45 @@ For established remote state, `bootstrap remote verification` is a preliminary c
 
 Native remote saved-plan creation is disabled. An authenticated preflight and `-lock=false` cannot prevent the Azure backend from initializing a blob that disappears or becomes empty before Terraform opens it. `Invoke-OwnerStateInspection -Procedure 'bootstrap native remote plan'` requires matching clearance and a current-conversation one-attempt approval that explicitly includes the lease. Even with those and a successful read-only preflight, it refuses until there is an independently cleared mechanism preventing initialization throughout backend access. It opens no Terraform backend and does not substitute a snapshot plan. Any future native plan still needs private policy review and separate apply approval.
 
-### Read-only bootstrap snapshot check
+### Repeatable bootstrap drift check
 
-1. Before live use, independently clear the exact `bootstrap snapshot check` procedure and tooling revision. Verify the owner's inspection authority, owner sign-in and exclusive access to the profile, both checkouts and state (including other clients and CI). Use the clean, private bootstrap checkout of the exact revision recorded in the last verified bootstrap apply outcome, with initialized remote metadata and the `default` workspace. That recorded source revision may differ from the cleared tooling revision. The guarded apply writes the revision, logical bootstrap target and owner binding, lineage and serial with the success outcome after verified readback. The snapshot requires the same lineage and a serial at least as recent as that outcome, with an exception only for the [exact verified recovery](#guarded-bootstrap-recovery). Separately identify the exact expected current lineage, serial and SHA-256 from the reviewed migration, recovery or verified apply evidence. Verify and inventory any retained copies. Do not derive the expected identity from the unchecked reply you are about to verify.
+One command checks established remote bootstrap state against the applied revision. Run it from any clone, in a Windows PowerShell 7.4+ shell without Terraform, ARM, Azure or Git overrides, under the owner's `az` sign-in:
 
-   An unresolved operation, a more recent bootstrap attempt without verified success or missing provenance blocks the check before Terraform. Ordinary snapshots and Protected verification require a verified migration receipt before using a local apply's provenance. The receipt must name the exact local apply attempt and revision; legacy provenance also requires [prepared-source reconciliation](#prepared-bootstrap-source-reconciliation). While the local apply is the source of provenance, the remote state must match the receipt's exact serial, version ID, ETag and digest. A later verified remote apply establishes its own provenance.
-2. Use the same context and procedure-specific attestation shapes as for local inspection. Set `Backend = 'remote'`, `Environment = 'shared/dev'`, `Target = 'https://stdenzsharedswc.blob.core.windows.net/tfstate-bootstrap/bootstrap.tfstate'`, and `SourceEvidence` to the expected state SHA-256. Omit `Source`. When verifying migration readback or restored state, also set `TargetEvidence` to the verified ETag followed by one space and the exact version ID. `ExpectedState` contains `Lineage` and the numeric `Serial` as `[long]`. Inventory external retained bootstrap state copies using a private hashtable of absolute path to exact SHA-256. Include an empty map only if verified. Bind it to `Context.FileInventoryDigest` before preparing `Exclusivity.Context`:
+```powershell
+pwsh -NoProfile -File infra/owner/verify.ps1 Bootstrap
+```
 
-   ```powershell
-   $records = @(foreach ($path in $externalRecoveryCopies.Keys | Sort-Object -CaseSensitive) {
-       "$path`n$($externalRecoveryCopies[$path])"
-   })
-   $snapshotContext.FileInventoryDigest = Get-OwnerOperationFingerprint (ConvertTo-Json -InputObject $records -Compress)
-   $snapshotExclusivity = @{ Status = 'verified exclusive'; Procedure = 'bootstrap snapshot check'
-       Conversation = $currentConversation; Context = $snapshotContext.Clone() }
-   $evidence = $snapshotDirectory = $null
-   $status = 1
-   Invoke-BootstrapSnapshotCheck -Context $snapshotContext -Clearance $snapshotClearance -Exclusivity $snapshotExclusivity `
-       -CurrentConversation $currentConversation -ExpectedState $reviewedState -RecoveryCopies $externalRecoveryCopies `
-       -Evidence ([ref]$evidence) -PrivateDirectory ([ref]$snapshotDirectory) -ExitCode ([ref]$status)
-   ```
+It needs no approval, clearance, exclusivity statement, attempt record, migration receipt or retained copy, because it changes nothing. The agent may run it. Its code gets the security review of task 8.7, and later changes arrive by PR.
 
-3. The agent reads the exact current blob and complete version history using Entra, validates the typed Terraform v4 header and state and recovery inventories before staging, and stages the exact bytes under `%LOCALAPPDATA%\Denz\owner\snapshot-*` using the locked sources from the applied revision and an explicit local backend. The agent's commands run with stdin closed. The check reads current blob properties immediately before and after refresh, even on a planning error, and verifies the same version and ETag again before accepting the policy result. The complete export, actionable changes and detailed CLI exit code must agree. Validated refresh drift counts even when Terraform proposes no action. On a failed precheck no plan starts. Unavailable, stale or changed evidence discards the verdict and blocks sign-off pending a fresh check. The check does not contact Terraform's remote bootstrap backend, acquire a lease, write shared state or grant any repair, cleanup or deployment approval.
-4. Report the fixed verdict only: `0` is no changes, `2` is confirmed drift that blocks unrelated work, and `1` is incomplete. Keep the optional evidence and directory references private. Only a complete result populates evidence (target, applied revision, version, ETag, digest, lineage, serial and whether clean); this describes that run and cannot be replayed to sign off. Keep any created snapshot, saved plan and export even on failure, and preserve recovery copies. Separately review and authorize the exact cleanup. If the check reports credential evidence, stop and notify the owner privately without copying the values.
+The clone must have no modified or untracked files, and its checked-out commit must be on `origin/main`; the command fetches `main` itself. It reads the committed [applied record](bootstrap-applied.json) from that commit: the `revision` on `main` whose `infra/bootstrap` sources were applied, the state `lineage` and the `minimumSerial`. It reads the state blob with GET and HEAD only, copies the recorded revision's sources and provider lock from Git into a new temporary directory with a local backend, plans with refresh there using Terraform 1.14.9, and applies the D11 policy. The blob's version and ETag must be unchanged immediately before planning, after planning and after policy. The command does not open the remote backend, take a lease, change state or keep a plan.
+
+| Exit | Verdict | Meaning |
+|---|---|---|
+| `0` | `clean` | Live resources match the recorded revision |
+| `2` | `drift` | The listed resource addresses (or `outputs`) differ. It blocks unrelated changes and grants no authority to repair |
+| `1` | `incomplete (<stage>)` | No result and no sign-off |
+
+A note after `clean` or `drift` says that the state serial is above `minimumSerial`, so the applied record may be out of date. An `incomplete` verdict names one stage:
+
+| Stage | Check |
+|---|---|
+| `checkout` | Shell overrides, fetch, clean clone, commit on `main` |
+| `applied record` | Committed record with exactly its three fields, and a revision on `main` |
+| `sign-in` | Tenant, subscription and user sign-in |
+| `state capture` | A current, unleased, non-empty, readable state blob with a complete version listing. Credential material in it is reported as such: stop and notify the owner privately without copying values |
+| `state identity` | Recorded lineage, serial at least the minimum, expected resources, grants and outputs for the signed-in owner |
+| `source export` | Bootstrap sources of the recorded revision |
+| `initialization` | Terraform version, local backend, default workspace |
+| `planning` | Refresh and plan from the unchanged captured copy |
+| `freshness` | Unchanged version and ETag, and no lease. Run again |
+| `policy` | Plan export, plan consistency and D11 |
+| `temporary files` | The temporary directory could not be created privately or removed. The verdict prints its path if it still exists: delete it |
+
+A process killed from outside can leave a `denz-bootstrap-check-*` directory in `%TEMP%`. It holds a copy of bootstrap state: delete it.
+
+A clean verdict does not resolve a failed or uncertain guarded apply. Sign-off still needs its reviewed diagnosis, and the next guarded apply stays blocked.
+
+**After every bootstrap apply**, update the applied record by PR: `revision` is a commit on `main` whose `infra/bootstrap` tree equals the applied one, `lineage` is the state lineage and `minimumSerial` the serial read back after the apply. Agents ask the owner to confirm the exact change in the conversation before merging it. The merge queues a `deploy-dev` run, which the owner may approve or reject.
 
 ## Owner authority for a single saved plan
 
@@ -309,7 +325,7 @@ After a protected deployment, identify the last successful protected Terraform a
 pwsh -NoProfile -File infra/owner/verify.ps1 Package -Revision $appliedSha -RunId $appliedRunId -ReviewedInventory $inventoryPath
 ```
 
-Protected comparison uses the verified latest Terraform apply and its checkout as the settings reference. A correctly shaped health response with a stale running SHA after a publish failure, or a correctly shaped degraded `503`, still permits drift diagnosis and evaluation of a restricted correction. Clean sign-off requires a healthy `200` for the exact applied SHA, and `Package` also requires that exact healthy SHA. Malformed health evidence blocks verification. In the cleared private shell, use `Invoke-OwnerProtectedVerification` with clearance for `protected verification` and the matching bootstrap snapshot clearance and input evidence. Verify exclusive access also covers the applied dev checkout, dev state and any candidate checkout. The dev checkout must be clean and its dev backend metadata and default workspace verified; the check uses an isolated local copy for the dev plan too. The legacy `Protected` dispatcher mode still refuses because it has no operation-specific clearance or snapshot context.
+Protected comparison uses the verified latest Terraform apply and its checkout as the settings reference. A correctly shaped health response with a stale running SHA after a publish failure, or a correctly shaped degraded `503`, still permits drift diagnosis and evaluation of a restricted correction. Clean sign-off requires a healthy `200` for the exact applied SHA, and `Package` also requires that exact healthy SHA. Malformed health evidence blocks verification. In the cleared private shell, use `Invoke-OwnerProtectedVerification` with clearance for `protected verification` and the matching bootstrap snapshot clearance and input evidence. Until task 8.2 moves it to the repeatable check, it still takes the journal-based snapshot inputs, which the legacy journal entry cannot prove, so it cannot pass for this foundation. Verify exclusive access also covers the applied dev checkout, dev state and any candidate checkout. The dev checkout must be clean and its dev backend metadata and default workspace verified; the check uses an isolated local copy for the dev plan too. The legacy `Protected` dispatcher mode still refuses because it has no operation-specific clearance or snapshot context.
 
 ```powershell
 $status = 1

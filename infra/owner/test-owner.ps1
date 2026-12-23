@@ -513,6 +513,7 @@ foreach ($code in 'AuthorizationPermissionMismatch','AuthorizationFailure','Auth
 . "$PSScriptRoot/fixtures-dispatcher.ps1"
 . "$PSScriptRoot/fixtures-local-apply.ps1"
 . "$PSScriptRoot/fixtures-operation-guard.ps1"
+. "$PSScriptRoot/fixtures-bootstrap-check.ps1"
 . "$PSScriptRoot/fixtures-bootstrap-snapshot.ps1"
 . "$PSScriptRoot/fixtures-bootstrap-migration.ps1"
 . "$PSScriptRoot/fixtures-bootstrap-reconciliation.ps1"
