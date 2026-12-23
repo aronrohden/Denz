@@ -100,6 +100,7 @@ Bootstrap drift SHALL be checkable from any clean clone under the owner's sign-i
 - **WHEN** the check compares live resources with that revision and all remote freshness checks match
 - **THEN** it reports drift and names the affected resources without exposing their values or changing the resource or remote state
 - **AND** the result blocks unrelated changes and grants no authority to repair
+- **BUT** a refresh difference that is only null against an empty list is not a change
 
 #### Scenario: The applied record cannot be used
 - **GIVEN** the applied record is missing, malformed or locally modified, its revision is absent from the clone or was never merged to `main`, or the checked-out commit itself is not on `main`
@@ -107,9 +108,15 @@ Bootstrap drift SHALL be checkable from any clean clone under the owner's sign-i
 - **THEN** it stops before reading state, reports incomplete with the failing stage and does not try another revision
 
 #### Scenario: The clone or sign-in is not acceptable
-- **GIVEN** the clone has modified or untracked files, or the caller is signed out or signed in as another user or to another tenant or subscription
+- **GIVEN** the clone has modified or untracked files, or the caller is signed out, is not signed in as a user, or is signed in to another tenant or subscription
 - **WHEN** the check starts
 - **THEN** it stops before reading state and reports incomplete with the failing stage
+
+#### Scenario: Another user of the same tenant and subscription
+- **GIVEN** the caller is signed in to the owner's tenant and subscription as a user other than the owner
+- **WHEN** the check runs
+- **THEN** it stops after sign-in, because Azure refuses the state read or the state names a different owner, and reports incomplete with the failing stage
+- **AND** it stops before any Terraform run and before writing any local file
 
 #### Scenario: No trustworthy snapshot is available
 - **GIVEN** the state is missing, zero-byte, malformed, oversized, inaccessible, leased or from another target, has a lineage other than the recorded one or a serial below the recorded minimum, or differs from the expected resource inventory
@@ -381,7 +388,7 @@ Every top-level regional resource SHALL use `<abbrev>-denz-<env>-<region>` (CAF 
 - **THEN** those child resources do not fail the check
 
 ### Requirement: Azure resources exist only through infrastructure code
-All Denz Azure resources and grants SHALL be defined in repository infrastructure code. Each root SHALL converge to an empty plan. PRs SHALL report changes to readable dev compute settings. Bootstrap drift and protected settings SHALL be checked against the applied revision after deployment and before later owner approvals, from any clean clone without private local records. Unverified settings SHALL never be reported as matching.
+All Denz Azure resources and grants SHALL be defined in repository infrastructure code. Each root SHALL converge to an empty plan. PRs SHALL report changes to readable dev compute settings, except Function App values that differ only in letter case. Bootstrap drift and protected settings SHALL be checked against the applied revision after deployment and before later owner approvals, from any clean clone without private local records. Unverified settings SHALL never be reported as matching.
 
 #### Scenario: No drift after apply
 - **GIVEN** both roots have been applied successfully and the backend deployed
@@ -392,6 +399,7 @@ All Denz Azure resources and grants SHALL be defined in repository infrastructur
 - **GIVEN** someone changed a readable managed dev compute setting in the portal
 - **WHEN** the next pull-request plan runs
 - **THEN** the plan shows the change needed to restore the coded setting
+- **BUT** a Function App value that differs only in letter case is not shown; live app settings are still compared case-sensitively by protected verification
 
 #### Scenario: Drift outside the PR plan
 - **GIVEN** an owner-managed resource changed or a protected setting was added, changed or removed
@@ -695,9 +703,10 @@ CI SHALL apply the dev compute root only from `main`, after the owner approves t
 - **AND** it applies only after approval
 
 #### Scenario: Merge that touches neither infrastructure nor backend
-- **GIVEN** a pull request that changes only Android files or documentation is merged to `main`
+- **GIVEN** a pull request that changes only Android files or documentation outside `infra/` and `backend/` is merged to `main`
 - **WHEN** CI runs on `main`
 - **THEN** no dev deployment is started and no approval is requested
+- **BUT** a merge that changes any file under `infra/` or `backend/`, including documentation, starts a deployment that waits for approval
 
 #### Scenario: Approval rejected
 - **GIVEN** an apply is waiting for approval
@@ -705,9 +714,10 @@ CI SHALL apply the dev compute root only from `main`, after the owner approves t
 - **THEN** no infrastructure change is made and no backend is deployed
 
 #### Scenario: Apply from another branch refused
-- **GIVEN** a workflow on another branch or a tag, including a tag named `main`, targets `dev`
+- **GIVEN** the deployment workflow is started for another branch or a tag, including a tag named `main`
 - **WHEN** it runs
-- **THEN** the environment refuses the deployment and no Azure sign-in for apply happens
+- **THEN** the deployment job is skipped before the `dev` environment is evaluated and no Azure sign-in happens
+- **AND** if the workflow on that ref lacks this condition, the environment's own `main`-only rule refuses the job before any step runs, also without an Azure sign-in
 
 #### Scenario: Two merges in quick succession
 - **GIVEN** an apply of dev is running
