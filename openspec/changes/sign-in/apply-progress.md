@@ -35,4 +35,13 @@ Last updated: 2026-12-23/24, branch `sign-in` (pushed). 47 of 61 tasks done. Not
 - The tenant import fallback is refused by the tooling; fix only if tenant creation fails (design D3).
 
 ## Hang investigation
-Pending the implementer's report.
+Cause not found; no files changed by the investigation.
+
+- Unfiltered `testDebugUnitTest` passes on Windows: 956 tests, 0 failures, 3m 13s (slowest: `AccountRepositorySignOutTest` 62 s, `LocalDataWiperTest` 28 s).
+- The CI log shows only that `testDebugUnitTest` started and never ended.
+- Suspects, unconfirmed:
+  1. Screenshot capture (CI runs `recordRoborazziDebug`; the local run captured nothing), for example a never-settling animation in `AccountScreenshotTest`.
+  2. Non-suspending `while` retry loops that `runTest`'s timeout cannot stop: `AccountRepositoryFirstSignInTest.kt:285`, `AccountRepositorySessionTest.kt:194`, `AccountRepositorySignInTest.kt:334` and `:339`, `AccountRepositorySignOutTest.kt:481`.
+  3. Something Linux-specific.
+- Next: run `.\gradlew.bat verifyRoborazziDebug` in the background with a log and a time limit (golden mismatches expected). If it stalls, add temporary test logging (`jcmd` was denied here). Otherwise reproduce on Linux, or push temporary per-test logging and a test timeout and rerun the workflow.
+- Whatever the cause, bound those loops and consider a timeout on the Gradle test task.
