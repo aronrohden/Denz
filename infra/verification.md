@@ -296,7 +296,7 @@ Targeted runs, all **Passed**: `native remote*` 77, `owner inspection*` 27, `loc
 
 ### Reviews of this change (2026-12-23)
 
-Separate spec and quality, and security reviews ran at `d300512`: **no Critical or High findings**. The same reviewers checked the fix diff at `9cd4339`: the findings below are resolved, F-1, F-3 and F-4 procedurally and F-2 as a manual control. The security reviewer judged `bootstrap native remote plan` and the remote `bootstrap apply` suitable for live use; the operational clearance (task 4.1) is still outstanding.
+Separate spec and quality, and security reviews ran at `d300512`: **no Critical or High findings**. The same reviewers checked the fix diff at `9cd4339`: the findings below are resolved, F-1, F-3 and F-4 procedurally and F-2 as a manual control. The security reviewer judged `bootstrap native remote plan` and the remote `bootstrap apply` suitable for live use; see the operational clearance below.
 
 | Severity | Finding | Disposition and evidence |
 |---|---|---|
@@ -309,6 +309,12 @@ Separate spec and quality, and security reviews ran at `d300512`: **no Critical 
 | Low | F-4: `errored.tfstate` was not named | **Fixed in the runbook:** diagnosis and restore check for it, also before `-DiagnosedAttempt`. Procedural. |
 | Low | F-5 (re-review): restore step 7 requires a clean check, but an unrecorded apply in the restored state reports drift | **Fixed in the runbook:** restore step 7 names that drift as expected, forbids another restore for it and keeps sign-off until a clean check. Procedural. |
 
+### Operational clearance and live proof (2026-12-23)
+
+**Clearance (task 4.1):** the security reviewer confirmed that the merged tree equals the reviewed one (`5d26a3b`, empty diff) and cleared `bootstrap native remote plan` and `bootstrap apply` at `main` revision `63bf67e97e33bfbfd008c6aba16d0959863c9b17a40bb5b864f219a1feb1e305`. It covers no other tooling `HEAD`, also not a documentation-only commit, and no restore, first bootstrap or state correction. `sign-in` changes the owner tooling and needs a new clearance. It is not the owner's approval of an apply.
+
+**Live proof (task 4.2), Passed:** under the owner's sign-in and confirmed exclusive access, `Bootstrap` was clean from a separate private checkout of that revision, then one native plan of the unchanged bootstrap reported no changes. The state's version, ETag and lease state, read independently before and after, were unchanged, no state identity was returned and no plan file remained. The private JSON export is retained until it is removed as a local copy. `Bootstrap` was clean again afterwards (task 4.3). Nothing was applied.
+
 **Spike** (2026-12-23, not an automated test): Terraform 1.14.9 against Azurite 3.38.0 in one container without a network adapter, with a random key and the built-in `terraform_data` resource. Nothing was committed. Repeat it on a Terraform upgrade.
 
 | Case | Result |
@@ -319,7 +325,7 @@ Separate spec and quality, and security reviews ran at `d300512`: **no Critical 
 | Same saved plan on the restored healthy state | Applied |
 | `Read-BootstrapPlanSnapshot` on a plan made after a loss | Accepted the file, so only the comparison with the captured state detects the loss |
 
-Azurite has no blob versioning, so version IDs are first exercised against real storage in the live proof.
+Azurite has no blob versioning, so version IDs were first exercised against real storage in the live proof.
 
 ## D12 protected deployment
 
@@ -438,8 +444,6 @@ Scope: [PR #50](https://github.com/aronrohden/Denz/pull/50) at `82e9829`, `main`
 | Deployment workflow lint | **Inconclusive** for `queue: max`: [Actionlint 1.7.12](https://github.com/rhysd/actionlint/releases/tag/v1.7.12) rejects it. The workflow passes with only that diagnostic filtered. The offline fixture asserts the key, [GitHub documents it](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) for workflows with up to 100 pending runs, and hosted `deploy-dev` runs have accepted the file. Queued runs were observed live: run 51321060193 started only after 51321013023 finished and had its own approval, and run 51325392385 stayed pending until the rejected run finished. | Longer queues are unverified. |
 | D4 delegated apply (4.8) | **Passed** 336 offline owner cases, including the native first-run regression, saved provider identity checks and two-process interruption, plus all six mock bootstrap cases and independent security clearance. The guarded live apply of the freshly reviewed plan succeeded. | Authority was scoped to the one bootstrap plan. Subsequent state operations require separate owner action. |
 | Guarded apply authority and legacy journal (4.9, 8.4) | **Passed:** targeted offline cases. **Not run:** a live guarded apply with these changes. | Conversation, checkout and profile exclusivity and live operations need separate verification and approval. |
-| Operational clearance of native planning and the remote apply (bootstrap-native-planning) | **Not run:** needs the merged `main` revision (task 4.1). Neither procedure is cleared for live use yet. | Merged tooling could differ from the reviewed one. |
-| Native plan of the unchanged bootstrap (live proof, design D5) | **Not run:** follows the merge and clearance. | Azure version IDs and ETags may differ from the fixtures and Azurite; planning should then refuse. |
 | First live remote bootstrap apply | **Not run:** expected in `sign-in`. | The remote apply path rests on offline fixtures. |
 | D4 live drift check and D7 protected verification (8.1, 8.2) | **Passed live** (2026-12-23): `Bootstrap` and `Protected` clean. **Not run live:** drift, correction and failure cases, including the job shapes of cancelled and expired runs. | Those cases rest on offline fixtures. |
 | Protected dev deployment (4.12, 6.14) | **Passed:** offline workflow cases and the live approved deployment. **Observed live:** a failed smoke check on approved runs 51116766378, 51122216934, 51131057172, 51134676001, 51136943696, 51139773828 and 51141630630, which all failed at the health step (some because of TLS probe defects, not the backend), and queued runs. **Not run live:** partial apply. | Accepted residual risk (D12): Terraform can initialize lost or zero-byte state during a run. Dev state is versioned (30-day retention), locked and owner-approved; a restore from versions needs separate approval. |
