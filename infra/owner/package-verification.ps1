@@ -80,12 +80,20 @@ function Assert-PackagePrivacy {
     if ($storage.type -cne 'blobContainer' -or $storage.value -cne $packageContainer -or
         $storage.authentication.type -cne 'UserAssignedIdentity' -or $storage.authentication.userAssignedIdentityResourceId -ne $identityId -or
         $policy.properties.publicAccess -cne 'None') { throw 'Private package container unverified.' }
-    $packages = @(Read-BlobListing $Transport $packageContainer '' | Where-Object Name -Match '\.zip\z')
-    if ($packages.Count -ne 1 -or $packages[0].Name -cne 'released-package.zip') { throw 'Missing or ambiguous release package.' }
-    $url = "$packageContainer/released-package.zip"
-    $first = Read-BlobProperty $Transport $url
-    if ($first.Modified -lt [DateTimeOffset]$Job.started_at -or $first.Modified -gt [DateTimeOffset]$Job.completed_at -or
-        $first.Length -gt 128MB) { throw 'Release package outside verified deployment window or size.' }
+    $names = @(Read-BlobListing $Transport $packageContainer '' | Where-Object Name -Match '\.zip\z' | ForEach-Object Name)
+    # Flex keeps one zip per deployment attempt, so select the one written inside the verified job window.
+    $deployed = @(foreach ($name in $names) {
+        if ($name -cnotmatch '\A[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.zip\z') { throw 'Unexpected release package name.' }
+        $properties = Read-BlobProperty $Transport "$packageContainer/$name"
+        if ($properties.Modified -ge [DateTimeOffset]$Job.started_at -and $properties.Modified -le [DateTimeOffset]$Job.completed_at) {
+            @{ Name = $name; Properties = $properties }
+        }
+    })
+    if ($deployed.Count -ne 1) { throw 'Missing or ambiguous release package.' }
+    $url = "$packageContainer/$($deployed[0].Name)"
+    $first = $deployed[0].Properties
+    if ($first.Length -gt 128MB) { throw 'Release package outside verified deployment window or size.' }
+
     # HttpClient buffer configuration cannot be changed after the first request.
     $blobTransport = $Transport.Clone()
     $blobTransport.Client = Get-PublishClient

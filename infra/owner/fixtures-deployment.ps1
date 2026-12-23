@@ -38,11 +38,11 @@ foreach ($mode in 'private','missing','changed','ambiguous','readable','unrelate
                 return @{ Status = 200; Body = ('{"status":"ok","storage":"ok","version":"' + $running + '"}') }
             }
             if ($Url.StartsWith("$packageContainer`?")) {
-                $blobs = if ($mode -eq 'missing') { '' } else { '<Blob><Name>released-package.zip</Name></Blob>' }
-                if ($mode -eq 'ambiguous') { $blobs += '<Blob><Name>other.zip</Name></Blob>' }
+                $blobs = if ($mode -eq 'missing') { '' } else { '<Blob><Name>86be3e03-1fb4-431c-9219-80555c5cb6d8.zip</Name></Blob>' }
+                if ($mode -eq 'ambiguous') { $blobs += '<Blob><Name>8d68e775-0bc1-4666-b393-1282db921707.zip</Name></Blob>' }
                 return @{ Status = 200; Body = "<EnumerationResults><Blobs>$blobs</Blobs><NextMarker /></EnumerationResults>" }
             }
-            if ($Url -cne "$packageContainer/released-package.zip") { throw 'Unstable package target.' }
+            if ($Url -cnotmatch ([regex]::Escape($packageContainer) + '/(?:86be3e03-1fb4-431c-9219-80555c5cb6d8|8d68e775-0bc1-4666-b393-1282db921707)\.zip\z')) { throw 'Unstable package target.' }
             if ($Method -eq 'HEAD' -and !$Anonymous) {
                 $fixture.Head++
                 if ($mode -eq 'unreadable') { return @{ Status = 403 } }
