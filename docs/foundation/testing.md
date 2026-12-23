@@ -62,13 +62,21 @@ Status: enabled from the start (2026-12-14). Required status checks are added by
 
 ## Required checks now
 
-Branch protection lists only the checks that exist. Current list (workflow `.github/workflows/android.yml`; `android-quick` runs `quickCheck`, `android-assemble` builds debug and release, and `android-device` runs the instrumented tests on an emulator with gesture and 3-button navigation, then the Maestro smoke flow):
+Branch protection lists only the checks that exist. Current list on `main`:
 
+- `security-scan`
+- `dependency-review`
+- `codeql (actions)`
+- `codeql (csharp)`
 - `android-quick`
 - `android-assemble`
 - `android-device`
+- `infra-static`
+- `infra-plan`
+- `backend-test`
+- `backend-contract`
 
-The security checks are listed in `security.md`. Add a check here in the same PR that adds it to branch protection.
+In `.github/workflows/android.yml`, `android-quick` runs `quickCheck`, `android-assemble` builds debug and release, and `android-device` runs the instrumented tests on an emulator with gesture and 3-button navigation, then the Maestro smoke flow. The security checks are described in `security.md`. Add a check here in the same PR that adds it to branch protection.
 
 ## When Android CI runs
 
