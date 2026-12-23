@@ -251,6 +251,7 @@ function Get-BootstrapFixtureState {
         'data.azurerm_client_config.owner' = @(); 'azurerm_resource_group.shared' = @(); 'azurerm_resource_group.dev' = @()
         'azapi_resource.state' = @(); 'azapi_resource.backend' = @(); 'azapi_update_resource.blobs' = @('state','backend')
         'azapi_resource.state_container' = @('tfstate-bootstrap','tfstate-dev'); 'azapi_resource.deployment' = @(); 'azapi_resource.health' = @()
+        'azapi_resource.external_tenant' = @()
         'azurerm_user_assigned_identity.backend' = @(); 'azurerm_user_assigned_identity.ci' = @('plan','deploy')
         'azurerm_federated_identity_credential.ci' = @('plan','deploy'); 'azurerm_role_definition.ci' = @('read','inventory','compute','attach','state')
         'azurerm_role_assignment.bootstrap' = @('owner_state','owner_package','plan_dev','plan_state','deploy_dev','deploy_inventory',
@@ -281,6 +282,7 @@ function Get-BootstrapFixtureState {
         'azapi_resource.deployment' = "$storageId/blobServices/default/containers/deploymentpackage"
         'azapi_resource.health' = "$storageId/tableServices/default/tables/health"
         'azurerm_user_assigned_identity.backend' = $identityId
+        'azapi_resource.external_tenant' = "$sharedGroup/providers/Microsoft.AzureActiveDirectory/ciamDirectories/ciamdenzdeveu"
     }
     $state = Read-OwnerJson $stateJson
     $state.resources = @(foreach ($address in ($inventory.Keys | Sort-Object)) {
@@ -356,7 +358,7 @@ foreach ($mode in 'verify','wrong resources','wrong target','missing output','wr
     'allowed missing resource','allowed missing role','allowed missing grant','allowed missing output','allowed only required',
     'allowed unknown address','allowed unknown output','allowed wrong target','allowed broader role permissions','allowed grant without its role',
     'allowed missing owner context','allowed missing plan identity','allowed missing deploy identity','allowed missing backend identity',
-    'allowed empty state') {
+    'allowed empty state','applied tenant','missing tenant','allowed missing tenant','tainted tenant','allowed tainted tenant','allowed other tenant') {
     Test-Case "bootstrap state inventory $mode" {
         $state = Get-BootstrapFixtureState
         $role = ($state.resources | Where-Object type -CEQ 'azurerm_role_definition').instances | Where-Object index_key -CEQ 'state'
@@ -420,12 +422,15 @@ foreach ($mode in 'verify','wrong resources','wrong target','missing output','wr
             'allowed missing deploy identity' { Remove-FixtureStateAddress $state 'azurerm_user_assigned_identity.ci["deploy"]' }
             'allowed missing backend identity' { Remove-FixtureStateAddress $state 'azurerm_user_assigned_identity.backend' }
             'allowed empty state' { $state = Read-OwnerJson $stateJson }
+            { $_ -clike '*missing tenant' } { Remove-FixtureStateAddress $state 'azapi_resource.external_tenant' }
+            { $_ -clike '*tainted tenant' } { ($state.resources | Where-Object name -CEQ 'external_tenant').instances[0].status = 'tainted' }
         }
         $body = ConvertTo-Json $state -Depth 20 -Compress
         switch ($mode) {
             'wrong resources' { $body = $body.Replace('"azurerm_resource_group"','"unexpected_type"') }
             { $_ -clike '*wrong target' } { $body = $body.Replace('/tables/health','/tables/other') }
             'missing output' { $body = $body.Replace('"plan_client_id"','"other_client_id"') }
+            'allowed other tenant' { $body = $body.Replace('/ciamDirectories/ciamdenzdeveu','/ciamDirectories/ciamdenzprodeu') }
         }
         Assert-BootstrapStateInventory (Read-OwnerState $body) $owner -AllowMissing:($mode -clike 'allowed *')
     } $(switch ($mode) {
@@ -436,7 +441,9 @@ foreach ($mode in 'verify','wrong resources','wrong target','missing output','wr
             'Inventory drift.'
         }
         'allowed grant without its role' { 'Bootstrap role assignment not verified.' }
-        'allowed wrong target' { 'Bootstrap resource target differs.' }
+        { $_ -cin 'allowed wrong target','allowed other tenant' } { 'Bootstrap resource target differs.' }
+        'missing tenant' { 'Inventory drift.' }
+        { $_ -clike '*tainted tenant' } { 'Unverified bootstrap resource instance.' }
         { $_ -in 'null required data actions','missing permission field','null actions','malformed optional permission','malformed data action entry' } { 'Incomplete role definition.' }
         'malformed permission collection' { 'Unverified role definition.' }
         { $_ -in 'sensitive output','null sensitive flag','malformed sensitive flag','wrong output type','wrong output identity' } { 'Unverified bootstrap output.' }

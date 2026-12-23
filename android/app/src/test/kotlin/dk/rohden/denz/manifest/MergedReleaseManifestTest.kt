@@ -2,6 +2,7 @@ package dk.rohden.denz.manifest
 
 import assertk.assertThat
 import assertk.assertions.isEmpty
+import dk.rohden.denz.auth.committedSignatureHash
 import org.junit.Test
 import java.io.File
 
@@ -20,6 +21,7 @@ class MergedReleaseManifestTest {
                 .filterValues { files -> files.any { it.parentFile?.name == "xml" } }
                 .mapValues { (_, files) -> files.map { it.readText() } }
 
-        assertThat(releaseManifestViolations(File(path).readText(), rules)).isEmpty()
+        val redirectPath = "/${committedSignatureHash()}"
+        assertThat(releaseManifestViolations(File(path).readText(), rules, redirectPath)).isEmpty()
     }
 }

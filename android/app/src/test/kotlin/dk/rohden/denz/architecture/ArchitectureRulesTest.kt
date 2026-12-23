@@ -295,6 +295,63 @@ class ArchitectureTextAndLayerRulesTest : ArchitectureRulesTestSupport() {
     }
 
     @Test
+    fun profileMayHostTheAccountUi() {
+        val scope =
+            scopeOf(
+                "profile/ui/ProfileScreen.kt",
+                """
+                package dk.rohden.denz.profile.ui
+
+                import dk.rohden.denz.auth.data.AccountRepository
+                import dk.rohden.denz.auth.data.AccountState
+                import dk.rohden.denz.auth.ui.AccountSection
+                """.trimIndent(),
+            )
+
+        assertThat(layerDirectionViolations(scope)).isEmpty()
+        assertThat(accountBoundaryViolations(scope)).isEmpty()
+    }
+
+    @Test
+    fun profileUsingOtherAccountDataIsCaught() {
+        val scope =
+            scopeOf(
+                "profile/ui/ProfileViewModel.kt",
+                """
+                package dk.rohden.denz.profile.ui
+
+                import dk.rohden.denz.auth.data.AuthClient
+                """.trimIndent(),
+            )
+
+        assertThat(accountBoundaryViolations(scope)).hasSize(1)
+    }
+
+    @Test
+    fun anotherFeatureOrSharedDataUsingAuthIsCaught() {
+        scopeOf(
+            "home/ui/HomeScreen.kt",
+            """
+            package dk.rohden.denz.home.ui
+
+            import dk.rohden.denz.auth.ui.AccountSection
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "data/user/LocalUserRepository.kt",
+                """
+                package dk.rohden.denz.data.user
+
+                import dk.rohden.denz.auth.data.AccountState
+                """.trimIndent(),
+            )
+
+        assertThat(accountBoundaryViolations(scope)).hasSize(2)
+        assertThat(layerDirectionViolations(scope)).hasSize(1)
+    }
+
+    @Test
     fun domainImportingAndroidIsCaught() {
         val scope =
             scopeOf(

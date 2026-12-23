@@ -29,6 +29,7 @@ import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.home.ui.HomeViewModel
 import dk.rohden.denz.navigation.DenzApp
+import dk.rohden.denz.profile.ui.ProfileAccount
 import dk.rohden.denz.profile.ui.ProfileUser
 import dk.rohden.denz.profile.ui.ProfileViewModel
 import dk.rohden.denz.settings.ui.SettingsPreferences
@@ -80,13 +81,14 @@ class AppHandles {
 internal fun ComposeContentTestRule.showApp(
     setContent: (@Composable () -> Unit) -> Unit = { content -> this.setContent(content) },
     profileUser: ProfileUser = FakeProfileUser(),
+    profileAccount: ProfileAccount = FakeProfileAccount(),
 ): AppHandles {
     val handles = AppHandles()
     setContent {
         handles.backDispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
         handles.navController = rememberNavController()
         val homeViewModel = rememberHomeViewModel()
-        val profileViewModel = rememberProfileViewModel(profileUser)
+        val profileViewModel = rememberProfileViewModel(profileUser, profileAccount)
         val settingsViewModel = rememberSettingsViewModel()
         DenzTheme {
             DenzApp(
@@ -111,9 +113,12 @@ internal fun rememberHomeViewModel(stores: FakeHomeStores = FakeHomeStores(welco
 }
 
 @Composable
-internal fun rememberProfileViewModel(profileUser: ProfileUser = FakeProfileUser()): ProfileViewModel {
+internal fun rememberProfileViewModel(
+    profileUser: ProfileUser = FakeProfileUser(),
+    profileAccount: ProfileAccount = FakeProfileAccount(),
+): ProfileViewModel {
     val scope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Unconfined) }
-    val viewModel = remember(scope) { ProfileViewModel(profileUser, scope, scope) }
+    val viewModel = remember(scope) { ProfileViewModel(profileUser, profileAccount, scope, scope) }
     DisposableEffect(scope) {
         onDispose { scope.cancel() }
     }

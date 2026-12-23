@@ -91,6 +91,8 @@ private val Licence.title: Int
         when (this) {
             Licence.APACHE_2_0 -> R.string.licence_apache_2_0
             Licence.OFL_1_1_FRAUNCES, Licence.OFL_1_1_INTER -> R.string.licence_ofl_1_1
+            Licence.MIT_MICROSOFT, Licence.MIT_SLF4J -> R.string.licence_mit
+            Licence.ANDROID_SDK -> R.string.licence_android_sdk
         }
 
 const val LICENCES_CONTENT_TAG = "licences_content"

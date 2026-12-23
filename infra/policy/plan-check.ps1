@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory = $true, Position = 0)]
     [string]$PlanPath,
 
-    [ValidateSet('dev', 'shared', 'bootstrap')]
+    [ValidateSet('dev', 'shared', 'bootstrap', 'identity')]
     [string]$Environment = 'dev',
     [switch]$Summary
 )
@@ -77,9 +77,57 @@ $azureRmChildTypes = @(
 $azApiChildWithoutTags = '\A(?:Microsoft\.Storage/storageAccounts/(?:blobServices(?:/containers)?|tableServices/tables)|Microsoft\.Authorization/roleAssignments|Microsoft\.ManagedIdentity/userAssignedIdentities/federatedIdentityCredentials|Microsoft\.Web/sites/(?:config|basicPublishingCredentialsPolicies))\z'
 
 $violations = [Collections.Generic.List[string]]::new()
+
+# The identity root allows only the resources of its two secretless app registrations, and nothing else.
+$identityTypes = @(
+    'azuread_application'
+    'azuread_application_identifier_uri'
+    'azuread_application_pre_authorized'
+    'azuread_service_principal'
+    'azuread_service_principal_delegated_permission_grant'
+)
+if ($environmentName -ceq 'identity') {
+    foreach ($entry in $changes) {
+        if ($entry.type -cnotin $identityTypes) {
+            $address = $entry.address -creplace $stringInstanceKey, '["<redacted>"]'
+            $violations.Add("${address}: resource type is not allowed in the identity root.")
+        }
+    }
+    foreach ($resource in $desired.Values) {
+        if ($resource.type -cnotin $identityTypes) { continue }
+        $values = $resource.values
+        $address = $resource.address -creplace $stringInstanceKey, '["<redacted>"]'
+        $unknown = $unknownByAddress[$resource.address]
+        if (Test-UnknownValue $unknown) {
+            $violations.Add("${address}: identity settings must be known in the plan.")
+            continue
+        }
+        if ((Test-UnknownValue $unknown.password) -or @($values.password | Where-Object { $null -ne $_ }).Count) {
+            $violations.Add("${address}: a password credential is not allowed.")
+        }
+        if ($resource.type -cne 'azuread_application') { continue }
+        if ((Test-UnknownValue $unknown.sign_in_audience) -or $values.sign_in_audience -isnot [string] -or
+            $values.sign_in_audience -cne 'AzureADMyOrg') {
+            $violations.Add("${address}: sign-in audience must be AzureADMyOrg.")
+        }
+        foreach ($platform in 'public_client', 'web', 'single_page_application') {
+            $unverified = (Test-UnknownValue $unknown.$platform) -or
+                @($unknown.$platform.redirect_uris | Where-Object { Test-UnknownValue $_ }).Count
+            $foreign = @($values.$platform.redirect_uris | Where-Object {
+                $null -ne $_ -and ($_ -isnot [string] -or !$_.StartsWith('msauth://dk.rohden.denz/', [StringComparison]::Ordinal))
+            }).Count
+            if ($unverified -or $foreign) {
+                $violations.Add("${address}: redirect URIs must be known and start with msauth://dk.rohden.denz/.")
+                break
+            }
+        }
+    }
+}
+
 $countByType = @{}
 $azureResources = @(
     foreach ($resource in $desired.Values) {
+        if ($environmentName -ceq 'identity') { break }
         $type = $resource.type
         $values = $resource.values
         $address = $resource.address -creplace $stringInstanceKey, '["<redacted>"]'
@@ -101,6 +149,9 @@ $azureResources = @(
                 continue
             }
             $type = ($values.type -split '@', 2)[0]
+        } elseif ($type -match '\A(?:azuread|msgraph)_') {
+            $violations.Add("${address}: identity-directory resources belong only to the identity root.")
+            continue
         } elseif ($type -clike 'azapi_*') {
             $violations.Add("${address}: Azure resource type is missing from the CAF policy catalog.")
             continue
@@ -108,6 +159,9 @@ $azureResources = @(
             continue
         }
 
+        # The one naming and region exception: the customer tenant, at its reviewed address in the bootstrap root.
+        $isCustomerTenant = $environmentName -ceq 'bootstrap' -and $resource.type -ceq 'azapi_resource' -and
+            $resource.address -ceq 'azapi_resource.external_tenant' -and $type -ceq 'Microsoft.AzureActiveDirectory/ciamDirectories'
         $knownUntaggedChild = $isAzApi -and $type -match $azApiChildWithoutTags
         $isChild = $type -cin $azureRmChildTypes -or $knownUntaggedChild
         $resourceEnv = $environmentName
@@ -115,7 +169,7 @@ $azureResources = @(
             $resourceEnv = 'dev'
             if ($resource.address -cin 'azurerm_resource_group.shared', 'azapi_resource.state') { $resourceEnv = 'shared' }
         }
-        if (-not $isChild) {
+        if (-not $isChild -and -not $isCustomerTenant) {
             if ($isAzApi -and $armAliases.ContainsKey($type)) { $type = $armAliases[$type] }
             if (-not $cafAbbreviations.ContainsKey($type)) {
                 $violations.Add("${address}: top-level Azure resource type is missing from the CAF policy catalog.")
@@ -134,6 +188,7 @@ $azureResources = @(
             Unknown = $unknown
             IsChild = $isChild
             KnownUntaggedChild = $knownUntaggedChild
+            IsCustomerTenant = $isCustomerTenant
         }
     }
 )
@@ -146,7 +201,13 @@ foreach ($resource in $azureResources) {
     $resourceEnv = $resource.Environment
     $requiredTags = [ordered]@{ project = 'denz'; env = $resourceEnv; 'managed-by' = 'terraform' }
 
-    if ($isTopLevel) {
+    $expectedLocation = if ($resource.IsCustomerTenant) { 'Europe' } else { 'swedencentral' }
+
+    if ($resource.IsCustomerTenant) {
+        if ((Test-UnknownValue $unknown) -or (Test-UnknownValue $unknown.name) -or $values.name -cne 'ciamdenzdeveu') {
+            $violations.Add("${address}: the customer tenant must be named ciamdenzdeveu.")
+        }
+    } elseif ($isTopLevel) {
         $abbreviation = $cafAbbreviations[$resource.Type]
         $separator = '-'
         if ($abbreviation -eq 'st') { $separator = '' }
@@ -166,8 +227,8 @@ foreach ($resource in $azureResources) {
     if ($locationUnknown -and -not $resource.KnownUntaggedChild) {
         $violations.Add("${address}: location must be known in the plan.")
     } elseif (($isTopLevel -or (-not $resource.KnownUntaggedChild -and $values.PSObject.Properties['location'])) -and
-        ($values.location -isnot [string] -or $values.location -cne 'swedencentral')) {
-        $violations.Add("${address}: location must be swedencentral.")
+        ($values.location -isnot [string] -or $values.location -cne $expectedLocation)) {
+        $violations.Add("${address}: location must be $expectedLocation.")
     }
 
     if ($isTopLevel -or (-not $resource.KnownUntaggedChild -and

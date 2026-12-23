@@ -55,8 +55,8 @@ class DevicePreferencesRepository
                     )
                 }
 
-        private companion object {
-            val THEME_KEY = stringPreferencesKey("theme")
+        internal companion object {
+            private val THEME_KEY = stringPreferencesKey("theme")
             val WELCOME_CARD_HANDLED_KEY = booleanPreferencesKey("welcome_card_handled")
         }
     }

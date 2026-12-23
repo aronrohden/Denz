@@ -25,4 +25,7 @@ enum class DenzIcons(
     Person(R.drawable.ic_person),
     Edit(R.drawable.ic_edit),
     LocalOnly(R.drawable.ic_local_only),
+    SignedIn(R.drawable.ic_signed_in),
+    SignInAgain(R.drawable.ic_sign_in_again),
+    AccountBusy(R.drawable.ic_account_busy),
 }

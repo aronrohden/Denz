@@ -1,5 +1,6 @@
 import com.android.build.api.artifact.SingleArtifact
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+import java.net.URLEncoder
 import java.util.Properties
 
 abstract class CheckComposeStabilityTask : DefaultTask() {
@@ -93,6 +94,56 @@ abstract class WriteRuntimeDependenciesTask : DefaultTask() {
     }
 }
 
+abstract class GenerateMsalConfigTask : DefaultTask() {
+    @get:Input
+    abstract val clientId: Property<String>
+
+    @get:Input
+    abstract val tenantId: Property<String>
+
+    @get:Input
+    abstract val tenantSubdomain: Property<String>
+
+    @get:Input
+    abstract val packageName: Property<String>
+
+    @get:Input
+    abstract val signatureHash: Property<String>
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val redirectUri = "msauth://${packageName.get()}/${URLEncoder.encode(signatureHash.get(), Charsets.UTF_8)}"
+        val raw =
+            output
+                .get()
+                .asFile
+                .resolve("raw")
+                .apply { mkdirs() }
+        raw.resolve("msal_config.json").writeText(
+            """
+            {
+              "client_id": "${clientId.get()}",
+              "redirect_uri": "$redirectUri",
+              "account_mode": "SINGLE",
+              "authorization_user_agent": "DEFAULT",
+              "broker_redirect_uri_registered": false,
+              "authorities": [
+                {
+                  "type": "CIAM",
+                  "authority_url": "https://${tenantSubdomain.get()}.ciamlogin.com/${tenantId.get()}",
+                  "default": true
+                }
+              ],
+              "logging": { "pii_enabled": false, "log_level": "ERROR", "logcat_enabled": false }
+            }
+            """.trimIndent() + "\n",
+        )
+    }
+}
+
 fun ResolvedComponentResult.moduleCoordinates(): Set<String> {
     val visited = mutableSetOf<ResolvedComponentResult>()
     val pending = ArrayDeque(listOf(this))
@@ -131,6 +182,19 @@ kotlin {
     jvmToolchain(21)
 }
 
+val authProperties =
+    Properties().apply {
+        providers
+            .fileContents(layout.projectDirectory.file("auth/dev.properties"))
+            .asText
+            .get()
+            .reader()
+            .use(::load)
+    }
+
+fun authProperty(name: String): String =
+    checkNotNull(authProperties.getProperty(name)) { "auth/dev.properties must define $name" }
+
 android {
     namespace = "dk.rohden.denz"
     compileSdk = 37
@@ -143,13 +207,28 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testInstrumentationRunnerArguments["clearPackageData"] = "false"
+        manifestPlaceholders["msalRedirectPath"] = "/${authProperty("signatureHash")}"
+        buildConfigField("String", "TENANT_ID", "\"${authProperty("tenantId")}\"")
+        buildConfigField("String", "API_BASE_URL", "\"${authProperty("apiBaseUrl")}\"")
+        buildConfigField("String", "API_SCOPE", "\"${authProperty("apiScope")}\"")
+    }
+
+    signingConfigs {
+        // Committed and shared by every machine and CI because the sign-in redirect is bound to the signing
+        // certificate. These are the Android SDK's public debug credentials.
+        getByName("debug") {
+            storeFile = rootProject.file("keystores/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("debug")
         }
     }
@@ -214,6 +293,7 @@ detekt {
         "src/main/kotlin",
         "src/debug/kotlin",
         "src/release/kotlin",
+        "src/msal/kotlin",
         "src/test/kotlin",
         "src/testDebug/kotlin",
         "src/androidTest/kotlin",
@@ -228,6 +308,8 @@ kover {
                     "dk.rohden.denz.MainActivity",
                     "*ComposableSingletons*",
                     "*.BuildConfig",
+                    // A thin adapter over MSAL that the JVM cannot run; MsalSmokeTest and the owner's check cover it.
+                    "dk.rohden.denz.auth.data.MsalAuthClient*",
                     "dk.rohden.denz.*.db.*_Impl*",
                     "dk.rohden.denz.*.user.*_Impl*",
                     "dk.rohden.denz.di.*Factory",
@@ -267,6 +349,10 @@ dependencies {
     implementation(libs.hilt.android)
     implementation(libs.kotlinx.serialization.core)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.msal)
+    implementation(libs.okhttp)
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.converter.kotlinx.serialization)
     ksp(libs.androidx.room.compiler)
     ksp(libs.hilt.compiler)
     // Hilt 2.61's processor otherwise cannot read Kotlin 2.5 metadata.
@@ -284,6 +370,7 @@ dependencies {
     testImplementation(libs.assertk)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.konsist)
     testImplementation(libs.robolectric)
     testImplementation(libs.roborazzi)
@@ -318,6 +405,20 @@ val releaseMergedManifest: RegularFileProperty = objects.fileProperty()
 val releaseBackupRules = objects.fileCollection()
 
 androidComponents {
+    onVariants { variant ->
+        // The real sign-in code is in every build type except e2e, which has fakes instead.
+        if (variant.buildType != "e2e") variant.sources.kotlin?.addStaticSourceDirectory("src/msal/kotlin")
+        val taskName = "generate${variant.name.replaceFirstChar(Char::uppercase)}MsalConfig"
+        val msalConfig =
+            tasks.register<GenerateMsalConfigTask>(taskName) {
+                clientId.set(authProperty("clientId"))
+                tenantId.set(authProperty("tenantId"))
+                tenantSubdomain.set(authProperty("tenantSubdomain"))
+                packageName.set(variant.applicationId)
+                signatureHash.set(authProperty("signatureHash"))
+            }
+        variant.sources.res?.addGeneratedSourceDirectory(msalConfig, GenerateMsalConfigTask::output)
+    }
     onVariants(selector().withBuildType("release")) { variant ->
         releaseMergedManifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
         releaseBackupRules.from(
@@ -333,7 +434,7 @@ tasks.withType<Test>().configureEach {
     val manifest = releaseMergedManifest
     val backupRules =
         releaseBackupRules.asFileTree.matching {
-            include("xml*/data_extraction_rules.xml", "xml*/backup_rules.xml")
+            include("xml*/data_extraction_rules.xml", "xml*/backup_rules.xml", "xml*/network_security_config.xml")
         }
     inputs.file(manifest).withPropertyName("releaseMergedManifest")
     inputs.files(backupRules).withPropertyName("releaseBackupRules")
@@ -361,6 +462,28 @@ tasks.withType<Test>().configureEach {
     inputs.file(dependencies).withPropertyName("releaseRuntimeDependencies")
     jvmArgumentProviders +=
         CommandLineArgumentProvider { listOf("-Ddenz.releaseRuntimeDependencies=${dependencies.get().asFile}") }
+}
+
+// SigningTest checks that the shipped build types sign with the committed keystore.
+tasks.withType<Test>().configureEach {
+    val signingStores =
+        listOf("debug", "release").map { buildType ->
+            val store =
+                android.buildTypes
+                    .getByName(buildType)
+                    .signingConfig
+                    ?.storeFile
+            "-Ddenz.signingStore.$buildType=$store"
+        }
+    jvmArgumentProviders += CommandLineArgumentProvider { signingStores }
+    inputs.file(rootProject.file("keystores/debug.keystore")).withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+// MeApiContractTest reads the committed API description, so a change to it re-runs the tests.
+tasks.withType<Test>().configureEach {
+    val openApi = rootProject.file("../backend/openapi/denz-api.json")
+    inputs.file(openApi).withPropertyName("openApiDocument").withPathSensitivity(PathSensitivity.NONE)
+    jvmArgumentProviders += CommandLineArgumentProvider { listOf("-Ddenz.openApi=$openApi") }
 }
 
 tasks.register("verifyReleaseManifest") {

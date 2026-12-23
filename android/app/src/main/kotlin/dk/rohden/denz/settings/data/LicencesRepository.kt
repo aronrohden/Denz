@@ -27,6 +27,15 @@ enum class Licence(
 
     @SerialName("ofl-1.1-inter")
     OFL_1_1_INTER(R.raw.licence_ofl_1_1_inter),
+
+    @SerialName("mit-microsoft")
+    MIT_MICROSOFT(R.raw.licence_mit_microsoft),
+
+    @SerialName("mit-slf4j")
+    MIT_SLF4J(R.raw.licence_mit_slf4j),
+
+    @SerialName("android-sdk")
+    ANDROID_SDK(R.raw.licence_android_sdk),
 }
 
 /** A bundled third-party component; [identifier] is a version-free Maven pattern or a bundled asset path. */

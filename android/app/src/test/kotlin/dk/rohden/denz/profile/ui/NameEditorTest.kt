@@ -24,6 +24,7 @@ import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNotEqualTo
 import dk.rohden.denz.designsystem.theme.DenzTheme
+import dk.rohden.denz.testing.FakeProfileAccount
 import dk.rohden.denz.testing.FakeProfileUser
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -195,7 +196,7 @@ class NameEditorTest {
     fun aLargePaddedPasteStoresAndRestoresOnlyTheTrimmedName() {
         val name = "💪".repeat(40)
         val user = FakeProfileUser(null)
-        val viewModel = ProfileViewModel(user, applicationScope = scope, observationScope = scope)
+        val viewModel = ProfileViewModel(user, FakeProfileAccount(), applicationScope = scope, observationScope = scope)
         val restoration = StateRestorationTester(rule)
         restoration.setContent(profileUnderTest(viewModel))
         rule.onNodeWithTag(PROFILE_HEADER_TAG).performClick()
@@ -271,7 +272,7 @@ class NameEditorTest {
     @Test
     fun theOpenEditorAndItsTypedTextSurviveARotation() {
         val user = FakeProfileUser("Aron")
-        val viewModel = ProfileViewModel(user, applicationScope = scope, observationScope = scope)
+        val viewModel = ProfileViewModel(user, FakeProfileAccount(), applicationScope = scope, observationScope = scope)
         val restoration = StateRestorationTester(rule)
         restoration.setContent(profileUnderTest(viewModel))
         rule.onNodeWithTag(PROFILE_HEADER_TAG).performClick()
@@ -285,7 +286,7 @@ class NameEditorTest {
     }
 
     private fun showProfile(user: ProfileUser) {
-        val viewModel = ProfileViewModel(user, applicationScope = scope, observationScope = scope)
+        val viewModel = ProfileViewModel(user, FakeProfileAccount(), applicationScope = scope, observationScope = scope)
         rule.setContent(profileUnderTest(viewModel))
     }
 

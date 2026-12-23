@@ -16,6 +16,8 @@ captures/
 *.aab
 *.keystore
 *.jks
+# The shared public debug keystore is the one approved exception (the sign-in redirect is bound to it).
+!android/keystores/debug.keystore
 
 # .NET
 bin/

@@ -22,7 +22,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w1000dp-h600dp")
+@Config(qualifiers = "w1200dp-h600dp")
 class DenzIconsDrawnTest {
     @get:Rule
     val rule = createComposeRule()

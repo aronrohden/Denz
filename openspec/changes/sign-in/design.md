@@ -2,12 +2,12 @@
 
 ## Context
 
-This change builds on three archived changes, now covered by the main specs, and reuses their decisions without redefining them. Decision numbers refer to the archived design documents under `openspec/changes/archive/`.
+This change builds on four archived changes, now covered by the main specs, and reuses their decisions without redefining them. Decision numbers refer to the archived design documents under `openspec/changes/archive/`.
 - `app-shell`: the Android project, navigation, `DenzScaffold`/`DenzTopAppBar`/`DenzIcons`, the undo pattern, the Konsist rules (app-shell D18), `quickCheck` (D19), StrictMode (D21), the Maestro smoke flow (D22), benchmarks (D23) and the CI jobs `android-quick`, `android-assemble` and `android-device`.
 - `local-user-settings`: Hilt modules in `dk.rohden.denz.di` (D9), `DenzDatabase` and the sync-ready entity convention (D3/D4), the storage split with device preferences in DataStore (D5), `LocalUserInitializer`, `ensureLocalUser()` and the edit queue in `LocalUserEdits` (D6), and the Profile screen with its Account & sync section (D10).
 - `azure-foundation`: the owner-controlled bootstrap root and its guarded apply (D4) with state in `stdenzsharedswc`, the environment root `infra/` (D5/D7), the backend skeleton with `TableServiceClientFactory` (D8), the OpenAPI gate (D9), `mock_provider` tests (D10), the static and policy checks (D11), the workflows (D12) and the post-deploy smoke (D13).
 
-It also **depends on the separate change `bootstrap-native-planning`** (working name). No bootstrap apply can run today, because native planning against the established remote state is disabled (`infra/owner/README.md`, "The next bootstrap apply is blocked"). That change provides safe native planning. All code here is written meanwhile, but PR 1 (D16), and with it everything live, waits until it is on `main`.
+- `bootstrap-native-planning` (merged and archived on 2026-12-23, PRs #53–#55): native planning against the established bootstrap state (D1), missing resources judged by the plan (D2) and the order merge, plan, apply, record (D4). The procedure is in `infra/owner/README.md` ("Changing the established bootstrap"). Its live proof was a plan without changes, so creating the tenant is the first live remote apply.
 
 See proposal.md (Why) for motivation and `specs/authentication` for the required behaviour. Constraints that shape this design:
 
@@ -20,7 +20,7 @@ See proposal.md (Why) for motivation and `specs/authentication` for the required
   - Microsoft.Identity.Web validates signature, issuer, audience, lifetime and scopes. The documented authority form for external tenants is `https://<subdomain>.ciamlogin.com/`.
 - **Measured on 2026-12-23** (read-only checks, nothing committed):
   - *Issuer format, confirmed.* The public OpenID metadata of an existing external tenant (`contoso.ciamlogin.com`) states the issuer `https://<tenant-id>.ciamlogin.com/<tenant-id>/v2.0`, with token and key endpoints under `https://<subdomain>.ciamlogin.com/<tenant-id>/`. The host of the issuer is the tenant id, not the subdomain.
-  - *User-flow scope.* `GET /identity/authenticationEventsFlows` needs the delegated Graph permission `EventListener.Read.All` (Learn). An Azure CLI token is not known to carry it, so the check judges exported responses (D4).
+  - *User-flow scope.* `GET /identity/authenticationEventsFlows` needs the delegated Graph permission `EventListener.Read.All` (Learn). Creating or changing a flow needs `EventListener.ReadWrite.All` (Learn). An Azure CLI Graph token for the workforce tenant carries neither. Its scopes are `Application.ReadWrite.All`, `AppRoleAssignment.ReadWrite.All`, `AuditLog.Read.All`, `DelegatedPermissionGrant.ReadWrite.All`, `Directory.AccessAsUser.All`, `Group.ReadWrite.All`, `User.Read.All`, `User.ReadWrite.All`, `SubjectNameRegistration.ReadWrite` and the OIDC scopes. Not tried against an external tenant. So the check judges exported responses (D4).
   - *MSAL's manifest.* The published manifests of MSAL 8.7.1 and its dependencies add `INTERNET`, `ACCESS_NETWORK_STATE`, `NFC` (from YubiKit) and three exported components: `BrowserTabActivity`, `CurrentTaskBrowserTabActivity` and Google's `RevocationBoundService`. D6 removes what Denz does not use.
   - *MSAL's dependencies.* `common` 25.1.1 still needs `com.microsoft.device.display:display-mask`, which is not on Google's or Maven Central's repository (D1).
   - *`azuread` provider.* The source of 3.10.0 accepts any URI scheme with a host in `public_client.redirect_uris`, so `msauth://dk.rohden.denz/<hash>` passes its validation.
@@ -44,7 +44,7 @@ See proposal.md (Why) for motivation and `specs/authentication` for the required
 
 **Non-Goals:**
 - No CI identity in the external tenant. Bootstrap changes use the guarded apply of `azure-foundation` D4, identity changes the lighter procedure in D5.
-- No safe native planning for the bootstrap root. `bootstrap-native-planning` owns it (D3 lists the boundary).
+- No change to the native planning procedure of `bootstrap-native-planning`. This change only uses it (D3 lists the boundary).
 - No broker (Microsoft Authenticator / Company Portal) integration, no WebView sign-in, no native-authentication API (custom in-app passcode screens).
 - No generated Kotlin API client. `sync` introduces OpenAPI client generation. This change hand-writes one Retrofit method (D10).
 - No cloud data probe implementation beyond "none exists" (D12).
@@ -72,7 +72,7 @@ Each dependency change regenerates and commits its lock files: `app/gradle.lockf
 
 Deliberately not added:
 - excluding `display-mask` instead of adding the feed: MSAL's browser activity refers to its classes, so the exclusion would be an unsupported configuration.
-- the `msgraph` Terraform provider, which could manage the user flow. It is a new dependency and needs owner approval (Open Questions). The user flow is a checked owner step instead (D4).
+- the `msgraph` Terraform provider, which could manage the user flow. Considered again on 2026-12-23 and not used (D4). The user flow is a checked owner step instead.
 - a JWT library on Android: the app never validates tokens.
 - certificate pinning libraries.
 - Ktor: Retrofit is approved and reused by `sync`.
@@ -118,7 +118,7 @@ Package rules (adds to app-shell D18 and local-user-settings D13):
   - parent `rg-denz-shared-swc`, where CI has no rights, so a compromised workflow cannot delete the tenant.
   - location `Europe` (data residency), `countryCode = "DK"`, `displayName = "Denz (dev)"` (confirmed by the owner on 2026-12-23; it appears on the sign-in page and in the passcode email, and can be changed later), SKU `Standard`/`A0`.
   - tags `project=denz`, `env=dev`, `managed-by=terraform`.
-  - `lifecycle { prevent_destroy = true }`, and `ignore_changes` on the `createTenantProperties` part of `body`, because these are create-only and not returned by reads (assumed).
+  - `lifecycle { prevent_destroy = true }` and no `ignore_changes`. `test-authority.ps1` rejects every drift override in both roots, and none should be needed: `createTenantProperties` is create-only and probably not returned by reads (assumed), and `azapi` 2.14 hides differences for `body` properties that the API does not return (`ignore_missing_property`, on by default). The re-plan after the apply proves it (below).
   - `timeouts { create = "45m" }`, because Learn allows up to 30 minutes for creation.
 - **No new bootstrap output.** The agent reads `properties.tenantId` once with a read-only `az resource show` after the apply and compares it with the tenant's public OpenID metadata. This keeps the state's output allow-list unchanged.
 - **Naming and region exception**: the resource deviates from `<abbrev>-denz-<env>-<region>`, and its location is a data geography, not `swedencentral`. The `cloud-infrastructure` delta records this for this one resource.
@@ -129,6 +129,7 @@ Package rules (adds to app-shell D18 and local-user-settings D13):
 | `infra/policy/plan-check.ps1` | catalog entry for `ciamDirectories`, accepted only in `bootstrap` mode at `azapi_resource.external_tenant` with exactly this name, `Europe` and the three tags. Any other address, name or location still fails |
 | `infra/owner/bootstrap-state.ps1` | `azapi_resource.external_tenant` with its ARM id in `Get-BootstrapResourceTarget` |
 | `infra/policy/monitoring-inventory.ps1` | the tenant in the expected `shared` inventory |
+| `infra/policy/test-authority.ps1` | the tenant in the list of approved bootstrap resources, and in the check that `prevent_destroy` stays on, which covers only `state` and `state_container` today |
 | `infra/owner/local-apply.ps1` | apply time limit from 15 to 60 minutes. Today the guard kills Terraform after 15 minutes and reports `uncertain`, which a normal tenant creation could hit |
 | `infra/owner/local-apply.ps1` | a new Azure connection for the check after the apply (below) |
 | fixtures, `infra/bootstrap/tests`, `infra/policy/test-*.ps1` | matching cases, including a plan that imports the tenant (fallback below) |
@@ -137,10 +138,14 @@ Package rules (adds to app-shell D18 and local-user-settings D13):
   - When Terraform reports success, the guard closes the old connection, calls `Connect-Owner` again, requires the approved owner and then reads back. It already does the same between the policy check and the apply.
   - If the new sign-in fails or shows another user, the outcome stays `uncertain`, as for any failed readback.
   - Rejected: only extending the deadline of the old connection. Its token could expire during a 60-minute apply. The 15-minute deadline in `Connect-Owner` stays for all other tools.
-- **Boundary with `bootstrap-native-planning`**: that change owns the native planning procedure and its safeguard against initializing missing state, the removal of the "blocked" wording, and the handling of resources that the tooling lists but the applied record does not cover yet. It leaves those to the plan to judge: drift if they were applied before, clean if they await their first apply. Without this, merging the target entry above would make the drift check and protected verification incomplete until the apply. This change owns everything specific to the tenant.
-- **Order (owner decision 2026-12-23)**: bootstrap code is merged first, planned and applied from that `main` commit, and recorded in `infra/owner/bootstrap-applied.json` by a second PR (D16). Between the apply and the record PR the drift check reports drift, so no deployment is approved from the apply until a clean drift check after PR 2 (confirmed by the owner on 2026-12-23). `verify.ps1 StateStorage` compares an exact list and fails from the merge until the apply, so it runs only after the apply.
+- **Boundary with `bootstrap-native-planning`** (checked against the merged code on 2026-12-23): it provides the native planning procedure and lets the plan judge resources that the tooling lists but the state lacks: drift if the recorded revision defines them, clean if they await their first apply. So the target entry above can be merged without making the drift check or protected verification incomplete. The readback after an apply still requires every listed resource. This change owns everything specific to the tenant and changes nothing in the planning procedure.
+- **Order (owner decision 2026-12-23, runbook "Changing the established bootstrap")**: bootstrap code is merged first, planned and applied from that `main` commit, and recorded in `infra/owner/bootstrap-applied.json` by a second PR (D16). Between the apply and the record PR the drift check reports drift, so no deployment is approved from the apply until a clean drift check after PR 2 (confirmed by the owner on 2026-12-23). `verify.ps1 StateStorage` compares an exact list and fails from the merge until the apply, so it runs only after the apply. `bootstrap remote verification` fails in the same window.
+- **Re-plan right after the apply**: the native procedure runs again on the same commit and must report no changes. PR 2 follows only then. If it shows a change to the tenant, for example in `createTenantProperties`:
+  - Nothing is applied to clear it, because that could send creation values to an existing tenant. PR 2 and all deployments wait.
+  - The cause is corrected in code by PR, and a native plan from that commit must show no changes. An exception in `test-authority.ps1` for exactly this property of this resource is the last resort and needs the owner's approval.
+  - The applied record then has to name the corrected commit, because the applied one would keep reporting drift. The runbook expects the sources that were applied, so the owner approves this deviation together with the correction.
 - Verify the `Microsoft.AzureActiveDirectory` provider registration before planning. Registration needs separate owner authorization; planning must not change provider registrations.
-- **After a failed or uncertain creation**: retry nothing and approve no deployment. Read privately whether the tenant exists in Azure and has finished provisioning, and whether the state holds it as tainted. Terraform may record a half-finished creation that way, and then the drift check, protected verification and native planning all stop as incomplete. A new plan cannot repair it either, because replacing the tenant is blocked by `prevent_destroy`. The state then needs its own correction:
+- **After a failed or uncertain creation**: retry nothing and approve no deployment. First look for `errored.tfstate` in the root that ran the apply. If it exists, keep it: the remote state may be behind, and the runbook's one-off restore comes first. Then read privately whether the tenant exists in Azure and has finished provisioning, and whether the state holds it as tainted. Terraform may record a half-finished creation that way, and then the drift check, protected verification and native planning all stop as incomplete. A new plan cannot repair it either, because replacing the tenant is blocked by `prevent_destroy`. The state then needs its own correction:
 
 | Found in Azure | Correction the owner decides on |
 |---|---|
@@ -155,7 +160,10 @@ Package rules (adds to app-shell D18 and local-user-settings D13):
 
 ### D4. Sign-up/sign-in user flow (checked owner step)
 
-- The `azuread` provider has no user-flow resource (assumed), and `msgraph` is not approved. So the flow is an owner step in the Entra admin center, documented in the runbook:
+- The `azuread` provider has no user-flow resource (assumed). The `msgraph` provider was considered again on 2026-12-23 and is not used (owner decision):
+  - With Azure CLI sign-in it would need `EventListener.ReadWrite.All`, which the CLI's Graph token does not carry (measured on the workforce tenant, see Context; not tried against an external tenant).
+  - Its service principal options need a stored secret or certificate. Managed identity and OpenID Connect need none, but work only from Azure or CI and need another privileged identity in the external tenant.
+- So the flow is a manual owner step in the Entra admin center, documented in the runbook:
   - Email one-time passcode enabled as a local-account method.
   - One user flow "Denz sign-up and sign-in" with **Email one-time passcode** only, no password, no social providers, and no extra attributes collected (assumed: email only, since the display name lives in the app).
   - "Denz Android (dev)" linked to that flow.
@@ -164,7 +172,7 @@ Package rules (adds to app-shell D18 and local-user-settings D13):
   - The script fails unless exactly one flow exists, its only identity provider is email one-time passcode (`EmailOtpSignup-OAUTH`, assumed id), sign-up is allowed, no attribute but the email is collected, and the only linked application is the given Android client id. A missing, malformed, oversized or paged (`@odata.nextLink`) response fails.
   - With `-TenantId` and `-Subdomain` it also reads the tenant's public OpenID metadata without sign-in and fails unless the issuer is exactly the value that the API pins (D11).
 - It runs after setup and after every identity change. The verdict goes into the PR.
-- This is the one tenant setting not under Terraform. It is recorded as an exception to "Terraform-only" (assumed acceptable, because it is Entra configuration, not an Azure resource). If the owner approves `msgraph`, a follow-up `/opsx-update` moves it into `infra/identity` without changing specs.
+- This is the one tenant setting not under Terraform. It is recorded as an exception to "Terraform-only", confirmed by the owner on 2026-12-23. It is Entra configuration, not an Azure resource.
 
 ### D5. Identity root `infra/identity/` (separate owner-approved local plan, `azuread`)
 
@@ -176,10 +184,10 @@ Package rules (adds to app-shell D18 and local-user-settings D13):
 **Procedure (owner decision 2026-12-23: lighter than the bootstrap guard, no new guard scripts).** It is one new section in `infra/owner/README.md`, cleared by this change's security review. It runs from a clean checkout of `main`:
 1. State setup, once: the runbook's existing plain `terraform init` for "a later identity root" (State setup, step 6), under its own approval, after confirming that the blob is absent without history. Established state that is missing or damaged goes to the one-off restore, never to a new init.
 2. Verify the signed-in owner, the external tenant id, the workforce backend and the revision.
-3. `terraform plan -out` to a private temporary file, then `terraform show -json` and `plan-check.ps1 -Environment identity`.
+3. Note the version and ETag of the state blob, which must exist, hold state and be unleased. Run `terraform init -input=false -lockfile=readonly` if the checkout needs it, and `terraform plan -lock=false -out` to a private temporary file, so that planning takes no lease. Then `terraform show -json` and `plan-check.ps1 -Environment identity`. If the version or ETag has changed by then, discard the plan and diagnose. The remaining risk needs the owner's decision (Open Questions).
 4. The owner privately reviews the plan and approves it in the conversation by its SHA-256, target tenant and revision. The same approval names the plan and its export for deletion in step 6.
 5. `terraform apply` of exactly that file. Terraform's state lock stops a parallel apply, and Terraform refuses a saved plan whose state has changed since, so a plan cannot be applied twice.
-6. `terraform plan -detailed-exitcode` must report no changes. Then the plan and its export are deleted.
+6. `terraform plan -lock=false -detailed-exitcode`, with the same check of the state blob, must report no changes. Then the plan and its export are deleted.
 
 A changed plan, tenant or revision needs a new approval. A failed or interrupted apply stops the rollout until its result is known. A bootstrap approval never covers an identity change, or the reverse. PRs carry only a redacted summary.
 
@@ -401,8 +409,8 @@ The owner decided on 2026-12-23 that bootstrap code is merged before it is plann
 
 | PR | Content | Merges when | After the merge |
 |---|---|---|---|
-| 1 Foundation | Slices 1–2: `GET /api/me`, tenant and identity Terraform, policy, owner tooling, runbook, CI wiring, shared debug keystore | `bootstrap-native-planning` is on `main` and the whole-change review is clear | `deploy-dev` may be approved: no infrastructure change, and `/api/me` answers 401 to everyone. Then the tenant is planned and applied from this commit |
-| 2 Record | `infra/owner/bootstrap-applied.json` and `external_tenant_id` in `infra/identity/env/dev.tfvars` | the tenant apply succeeded and the owner confirmed the record | Clean drift check and `StateStorage`. Then identity state setup, identity apply, user flow and its check |
+| 1 Foundation | Slices 1–2: `GET /api/me`, tenant and identity Terraform, policy, owner tooling, runbook, CI wiring, shared debug keystore | the whole-change review is clear and every required check is green | `deploy-dev` may be approved: no infrastructure change, and `/api/me` answers 401 to everyone. Once that run has ended, the tenant is planned and applied from this commit |
+| 2 Record | `infra/owner/bootstrap-applied.json` and `external_tenant_id` in `infra/identity/env/dev.tfvars` | the tenant apply succeeded, its re-plan shows no changes and the owner confirmed the record | Clean drift check and `StateStorage`. Then identity state setup, identity apply, user flow and its check |
 | 3 API settings | D13: variables, values and `AzureAd__*` settings | the identity re-plan is clean and the user-flow check passed | The owner approves `deploy-dev`. The API accepts Denz tokens |
 | 4 App | Slices 3–8 with the real `dev.properties` | the owner's full sign-in check on the S26 Ultra, with a build of this PR | Nothing to deploy |
 
@@ -495,15 +503,15 @@ No new running cost. The only new Azure resource, the external tenant (`ciamdenz
 
 ## Risks / Trade-offs
 
-- [`bootstrap-native-planning` is delayed or changes shape] → Only PR 1 and what follows wait. All code and its offline tests are finished meanwhile. If its procedure differs from D3's boundary, amend D3 and tasks 2 and 10 before the apply.
+- [The tenant is the first live remote bootstrap apply. The native procedure has only been proven live with a plan without changes] → Every mismatch makes planning or the apply refuse, not pass. Listed under Outstanding verification until it has run.
 - [The `ciamDirectories` API is preview-only and may fail or change] → Fallback: manual creation in the admin center plus a Terraform `import` (D3). `prevent_destroy` guards against accidental deletion. The tenant id is copied into tfvars, so no other root depends on the azapi resource's shape.
 - [A failed or interrupted tenant creation leaves a tainted entry in the bootstrap state] → All bootstrap checks and plans stop, and with them deployment approvals, until a separately approved state correction (D3). Diagnose in Azure first. The state storage keeps earlier versions.
 - [Tenant creation takes longer than the 15 minutes the owner tooling allows today] → 60-minute apply limit and a new connection for the readback (D3). If Terraform still runs out of time, the outcome is treated as uncertain.
-- [The tenant's ARM id or location comes back in another form than coded, so the re-plan or the inventory check differs] → The verify re-plan right after the apply shows it. Correct the code or the expected id by PR. Do not edit state.
+- [The tenant's ARM id or location comes back in another form than coded, or `createTenantProperties` shows as a change, so the re-plan or the inventory check differs] → A different id makes the readback fail and the outcome uncertain. The re-plan right after the apply shows the rest. Correct the code or the expected id by PR as described in D3. Do not edit state and do not apply an update to clear it.
 - [The `azuread` provider or the Azure CLI token does not work against an external tenant (unverified)] → Seen at the first plan, before anything changes. Fallback: the owner creates the two registrations by hand from the documented values, as the spec allows for settings that code cannot manage, and they are imported once the provider works. Recorded in the PR.
 - [Graph Explorer cannot export the user flow, or the email passcode provider id differs] → The owner checks the same five points in the admin center and records them, and the checker's expected id is corrected from the first real response.
 - [MSAL refuses to build its client from the placeholder values] → The smoke test shows it while the slice is written. Fallback: use a real-looking random GUID on the branch.
-- [The user flow is not in Terraform, so it can drift] → The check script, run on setup and on every identity change, with its result in the PR. Moving it into code needs `msgraph` approval (Open Questions).
+- [The user flow is not in Terraform, so it can drift] → The check script, run on setup and on every identity change, with its result in the PR. Accepted by the owner on 2026-12-23 (D4).
 - [Wrong identity values are copied into tfvars or Android properties] → The real-values test catches placeholders and a wrong hash. A wrong API client id fails the owner's sign-in check before PR 4 merges.
 - [MSAL behaviour with `Prompt.LOGIN` or CIAM authority on Samsung browsers] → Owner check on the S26 Ultra with Samsung Internet and Chrome as default browser, before PR 4 merges.
 - [Tokens of an interrupted sign-out stay on the device until Profile is next shown] → They are encrypted, app-private and unused, because no link exists. Accepted, so MSAL never starts at launch.
@@ -518,12 +526,12 @@ No new running cost. The only new Azure resource, the external tenant (`ciamdenz
 
 ## Migration Plan
 
-Steps 1–2 need nothing from Azure. Everything after them waits for `bootstrap-native-planning` on `main`.
+Steps 1–2 need nothing from Azure. Steps 3–5 follow the runbook's order for changing the established bootstrap.
 
 1. **Write all code** on the working branch: slices 1–8 with offline tests, mock providers and placeholders.
 2. **Verify and review the whole change** offline (slice 9). The security review also clears the identity procedure (D5) and the tooling edits (D3).
-3. **PR 1**: merge once `bootstrap-native-planning` is on `main`. Approve its deployment after clean protected verification. Installs signed with a per-machine key must be uninstalled once (D6).
-4. **Tenant**: from that `main` commit, verify the provider registration, then plan with the native procedure, get private owner review and one approval, apply, and read the tenant id. Approve no deployment until step 5 is done.
+3. **PR 1**: merge. Approve its deployment after clean protected verification. Installs signed with a per-machine key must be uninstalled once (D6).
+4. **Tenant**: wait until no deployment is running. Clear the merged tooling revision, prepare a separate clean checkout of that `main` commit and require a clean drift check from it. Verify the provider registration, plan with the native procedure (exactly one creation, nothing else), get private owner review and one approval, and apply. Run the native procedure again, which must report no changes (D3), and read the tenant id. Approve no deployment until step 5 is done.
 5. **PR 2**: update the applied record and add the tenant id. The owner confirms the record before the merge. Require a clean drift check, and run `StateStorage`. The deployment that this merge queues may be approved or rejected: nothing changes.
 6. **Identity**: from that `main` commit, set up the state, then plan, check, approve, apply and re-plan (D5). The owner creates the user flow and exports the two responses, and `check-user-flow.ps1` passes.
 7. **PR 3**: add the settings and values. After the merge the owner approves `deploy-dev`. The smoke confirms that anonymous calls get 401, and protected verification is clean.
@@ -538,7 +546,8 @@ Rollback:
 ## Open Questions
 
 - Social or other OIDC sign-in providers can be added later by a separate change. Google and Apple need a client secret stored in the tenant, so that change needs secret approval. Existing users keep their original sign-in method (Microsoft Learn). Whether a social sign-in can be linked to an existing email-passcode account is unverified.
-- Owner approval of the `msgraph` Terraform provider, to move the user flow into code (D4). Specs and tasks stay the same apart from replacing the check script.
+- **For the owner, before the first identity plan (task 10.4)**: Terraform may write an empty identity state if the blob is lost while `init` or `plan` runs. The main `cloud-infrastructure` spec accepts this risk only for native bootstrap planning. Recommended: accept it for the identity root too, with the version and ETag check in D5. The same storage account keeps earlier versions, and the plan is discarded. The scenario "Plan and verify without changing state" then gets the words "or identity planning" through this change's delta. Otherwise each identity plan needs its own approval first.
+- The `msgraph` provider is closed for this change (considered again on 2026-12-23, D4). It becomes worth another look only if the Azure CLI token gains `EventListener.ReadWrite.All`, or a CI identity exists in the external tenant (next point).
 - A federated CI identity in the external tenant (app registration with GitHub OIDC) once Graph application permissions there are verified. Until then identity changes require owner-approved local plans.
 - The release signing certificate hash is added by the change that introduces release signing (`workout-logging` for the Play internal track, or `play-readiness`).
 - Scope name `Data.ReadWrite` and all dialog and status wordings are assumed. They can change without changing the approach.

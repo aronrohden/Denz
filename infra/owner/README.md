@@ -43,7 +43,7 @@ Use this only when the state never existed, or the owner confirms in the convers
 3. Bootstrap only. Copy the local state to a private backup outside the checkout and verify that its digest matches before anything removes the override. Confirm that neither the backend configuration nor the shell enables automatic blob snapshots. The approval for this one attempt names deletion of the override and the writes Terraform makes before it asks for confirmation: a zero-byte blob, a lease and an empty state. Run `Set-BootstrapOverride $bootstrapRoot -Remove`, because Terraform keeps using local state while the override exists. Then run one `terraform init -migrate-state` and answer only the expected question about copying to the empty destination.
 4. Verify the remote default workspace, lineage, inventory and released lease. The remote serial must be at least the local one; Terraform normally advances it by one.
 5. Update the applied record by PR, run the [repeatable drift check](#repeatable-bootstrap-drift-check) and require clean. Then [remove the local copies](#removing-local-copies).
-6. Any other root (dev, a later identity root, prod): run one approved plain `terraform init` from an empty root that holds only the backend. Verify a valid, versioned, empty state before CI may read it.
+6. Any other root (dev, the [identity root](#identity-state-setup), prod): run one approved plain `terraform init` from an empty root that holds only the backend. Verify a valid, versioned, empty state before CI may read it.
 7. After any failure, interruption or unexpected prompt, stop, keep both sides and diagnose. Never retry, overwrite, delete or unlock without new approval.
 
 No code enforces the absence check, the expected question or the result, and no attempt record or receipt is kept for steps 2–7.
@@ -218,6 +218,107 @@ This applies a plan made by [`bootstrap local plan`](#planning-inspection-and-na
      If the guard reports `local backup destination`, stop. Terraform can overwrite `terraform.tfstate.backup`, and the guard refuses an occupied destination even after diagnosis. Privately establish the provenance, lineage, serial and integrity of the primary and recovery material. Under separate recovery authority, the agent protects and verifies surviving copies before any approved change. Treat links, ambiguous entries and unreadable recovery material as unresolved. Keep the primary unless a separately reviewed recovery action requires changing it.
 
 The helper ends after one bootstrap apply attempt. The owner separately decides when to set up or restore state or remove local copies. CI checks bootstrap offline. Local bootstrap approval cannot apply dev compute or approve a protected GitHub deployment; `deploy-dev` still waits for the owner in the UI.
+
+## Customer tenant and identity
+
+The customer tenant `ciamdenzdeveu` is part of the bootstrap root (`infra/bootstrap/tenant.tf`). Its app registrations are the separate root `infra/identity`. Each has its own saved plan and its own approval: a bootstrap approval never covers an identity change, and an identity approval never covers a bootstrap change. CI checks both roots offline only. The sign-up/sign-in user flow is a manual owner step.
+
+### Creating the tenant
+
+1. Confirm by an authenticated read that the `Microsoft.AzureActiveDirectory` provider is registered in the subscription (`az provider show --namespace Microsoft.AzureActiveDirectory --query registrationState`). Registration needs its own approval; planning never registers providers.
+2. Follow [Changing the established bootstrap](#changing-the-established-bootstrap). The guarded apply allows 60 minutes, and tenant creation can take 30.
+3. Right after the apply, run [native remote planning](#native-remote-planning) again on the same commit. It must report no changes before the applied record is updated. If it shows a change to the tenant, apply nothing to clear it: correct the cause in code by PR and require a native plan from that commit without changes. The applied record then names the corrected commit, which the owner approves together with the correction.
+4. Read the tenant id once with `az resource show --ids <tenant resource id> --api-version 2023-05-17-preview --query properties.tenantId`, and compare it with the `issuer` in `https://ciamdenzdeveu.ciamlogin.com/<tenant-id>/v2.0/.well-known/openid-configuration`. Add it to `infra/identity/env/dev.tfvars` by PR.
+
+The owner who creates the tenant is its first administrator. Add no other.
+
+### After a failed or uncertain tenant creation
+
+Retry nothing and approve no deployment. First look for `errored.tfstate` in the root that ran the apply: if it exists, keep it, and do the [one-off restore](#one-off-state-restore) first. Then establish privately whether the tenant exists in Azure and has finished provisioning, and whether state holds it as tainted. While it is tainted, the drift check, protected verification and native planning stop as incomplete, and `prevent_destroy` blocks a replacement. Until the outcome is established, no fallback and no import may be proposed.
+
+| Found in Azure | Correction the owner decides on |
+|---|---|
+| Tenant exists, is complete and matches the code | `terraform untaint azapi_resource.external_tenant` |
+| No tenant | `terraform state rm azapi_resource.external_tenant`, if state holds it; then plan again or use the fallback |
+| Tenant exists but is incomplete or different | Change no state until the owner has decided what happens to the tenant. Only the owner deletes it, by hand |
+
+The correction is a one-off, not tooling. A reviewer separate from the author clears the exact command, the owner approves one attempt, and the state version before it is noted for a restore. Afterwards read the state back and confirm that only this entry changed. Then a native plan that names the diagnosed attempt must show no changes (after `untaint`) or exactly the expected creation or import. Update the applied record only once the tenant is in state and that plan is clean.
+
+### Tenant fallback: create by hand and import
+
+Only after the diagnosis above has established that no tenant was created and state holds no entry for it (an `import` block does nothing for an address already in state). The owner decides, then creates the tenant in the Entra admin center with the same name, location, country, display name, SKU and resource group. An `import` block in `infra/bootstrap` is added by PR:
+
+```hcl
+import {
+  to = azapi_resource.external_tenant
+  id = "/subscriptions/6a803e98-cebf-4e80-abac-1dc32db85b80/resourceGroups/rg-denz-shared-swc/providers/Microsoft.AzureActiveDirectory/ciamDirectories/ciamdenzdeveu?api-version=2023-05-17-preview"
+}
+```
+
+The import is planned and applied from `main` by the guarded procedure under its own approval. A tenant creation approval covers no import.
+
+**The guard cannot run this yet.** Terraform records an imported resource in the saved plan's previous state, which the guard compares with the captured state, so native planning stops with `established state changed`. The guard needs a reviewed change first. Never run the import outside the guard.
+
+### Identity state setup
+
+Once, before the first identity plan, under its own approval. Missing or damaged established state goes to the [one-off restore](#one-off-state-restore), never to a new init.
+
+1. Confirm by authenticated read that the blob `identity-dev.tfstate` in `tfstate-bootstrap` is absent and has no versions, deleted versions or snapshots, as in step 2 of [state setup](#state-setup-for-a-new-or-rebuilt-environment).
+2. Copy only `infra/identity/backend.tf` and `infra/identity/env/dev.backend.hcl` from a clean checkout of `main` into an empty directory, and run `terraform init -input=false -backend-config=dev.backend.hcl` there once.
+3. Verify a valid, versioned, empty state at that blob, with no lease.
+
+### Identity plan and apply
+
+Run from a clean checkout of `main`. The provider uses the owner's own Azure CLI session in the external tenant; no credential is stored. The backend stays pinned to the workforce tenant.
+
+```powershell
+az login --tenant <external-tenant-id> --allow-no-subscriptions
+az account set --subscription 6a803e98-cebf-4e80-abac-1dc32db85b80
+```
+
+1. Verify the signed-in owner, the external tenant id in `env/dev.tfvars`, the workforce backend and the revision.
+2. Note the version and ETag of the state blob, which must exist, hold state and be unleased:
+
+   ```powershell
+   az storage blob show --account-name stdenzsharedswc --container-name tfstate-bootstrap --name identity-dev.tfstate --auth-mode login `
+       --query '{etag:properties.etag, version:versionId, lease:properties.lease.state, size:properties.contentLength}'
+   ```
+
+3. Plan without a lease into a private directory outside the checkout, and check the plan:
+
+   ```powershell
+   terraform -chdir=infra/identity init -input=false -lockfile=readonly -backend-config=env/dev.backend.hcl
+   terraform -chdir=infra/identity plan -input=false -lock=false -var-file=env/dev.tfvars "-out=$plan"
+   terraform -chdir=infra/identity show -json $plan > $export
+   pwsh -NoProfile -File infra/policy/plan-check.ps1 -PlanPath $export -Environment identity
+   ```
+
+   If the policy check fails, do not present the plan for approval. If the blob's version or ETag changed meanwhile, discard the plan and diagnose.
+4. The owner privately reviews the plan and approves it in the conversation by its SHA-256, target tenant and revision. The same approval names the plan and its export for deletion in step 6. A changed plan, tenant or revision needs a new approval.
+5. `terraform -chdir=infra/identity apply -input=false $plan`, exactly that file. The state lock stops a parallel apply, and Terraform refuses a plan whose state changed since, so it cannot be applied twice. A failed or interrupted apply stops the rollout until its result is known.
+6. `terraform -chdir=infra/identity plan -input=false -lock=false -detailed-exitcode -var-file=env/dev.tfvars`, with the same check of the state blob, must report no changes (exit `0`). Then delete the plan and its export.
+
+PRs carry only a redacted summary. Copy the outputs into the app and backend settings by PR.
+
+### User flow
+
+The owner sets it up once in the Entra admin center of the external tenant:
+
+1. Enable Email one-time passcode as a local-account method.
+2. Create one user flow "Denz sign-up and sign-in" with Email one-time passcode only: no password, no social providers, and no collected attribute but the email.
+3. Link "Denz Android (dev)" to that flow.
+
+After setup and after every identity change, check it. In Graph Explorer, signed in to the external tenant, consent to `EventListener.Read.All`, run both requests and save each JSON response:
+
+- `GET https://graph.microsoft.com/v1.0/identity/authenticationEventsFlows`
+- `GET https://graph.microsoft.com/v1.0/identity/authenticationEventsFlows/{id}/conditions/applications/includeApplications`
+
+```powershell
+pwsh -NoProfile -File infra/identity/scripts/check-user-flow.ps1 -FlowsPath <flows.json> -ApplicationsPath <applications.json> `
+    -AndroidClientId <android client id> -TenantId <external-tenant-id> -Subdomain ciamdenzdeveu
+```
+
+It signs in nowhere. With `-TenantId` and `-Subdomain` it also requires the public issuer to be the one the API accepts. Put the verdict in the PR.
 
 ## Storage posture, isolation, and versions
 

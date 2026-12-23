@@ -21,6 +21,7 @@ class ArchitectureTest {
                 ::packageLayoutViolations,
                 ::domainPurityViolations,
                 ::layerDirectionViolations,
+                ::accountBoundaryViolations,
                 ::dataPurityViolations,
                 ::uiStorageViolations,
                 ::directClockOrUuidViolations,

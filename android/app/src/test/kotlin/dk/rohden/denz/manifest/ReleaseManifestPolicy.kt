@@ -3,34 +3,39 @@ package dk.rohden.denz.manifest
 import org.w3c.dom.Element
 import javax.xml.parsers.DocumentBuilderFactory
 
-private val allowedPermissions = setOf("dk.rohden.denz.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
+private val networkPermissions = setOf("android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE")
+private val allowedPermissions =
+    networkPermissions + "dk.rohden.denz.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+private const val REDIRECT_ACTIVITY = "com.microsoft.identity.client.BrowserTabActivity"
 private val backupDomains = setOf("root", "file", "database", "sharedpref", "external")
 
+/** [xmlResources] holds the XML resources by file name; [redirectPath] is the path of the one sign-in redirect. */
 fun releaseManifestViolations(
     manifestXml: String,
-    backupRules: Map<String, List<String>>,
+    xmlResources: Map<String, List<String>>,
+    redirectPath: String,
 ): List<String> {
     val manifest = parseXml(manifestXml)
     val violations = mutableListOf<String>()
 
-    listOf("uses-permission", "uses-permission-sdk-23", "uses-permission-sdk-m")
-        .flatMap { manifest.children(it) }
-        .map { it.androidName() }
-        .forEach { permission ->
-            when (permission) {
-                "android.permission.INTERNET" -> violations += "declares the INTERNET permission"
-                !in allowedPermissions -> violations += "declares the unexpected permission $permission"
-            }
-        }
+    val permissions =
+        listOf("uses-permission", "uses-permission-sdk-23", "uses-permission-sdk-m")
+            .flatMap { manifest.children(it) }
+            .map { it.androidName() }
+    (permissions.toSet() - allowedPermissions)
+        .forEach { violations += "declares the unexpected permission $it" }
+    (networkPermissions - permissions.toSet()).forEach { violations += "does not declare the permission $it" }
     val application = manifest.children("application").single()
     if (application.getAttribute("android:allowBackup") != "false") violations += "does not disable allowBackup"
-    if (application.getAttribute("android:usesCleartextTraffic") == "true") violations += "enables usesCleartextTraffic"
-    violations += checkBackupRules(application, backupRules, "dataExtractionRules", "data_extraction_rules")
+    violations += cleartextViolations(application, xmlResources)
+    violations += checkBackupRules(application, xmlResources, "dataExtractionRules", "data_extraction_rules")
     if (application.hasAttribute("android:fullBackupContent")) {
-        violations += checkBackupRules(application, backupRules, "fullBackupContent", "backup_rules")
+        violations += checkBackupRules(application, xmlResources, "fullBackupContent", "backup_rules")
     }
+    violations += redirectViolations(application, redirectPath)
 
-    val allowedExported = setOf("dk.rohden.denz.MainActivity", "androidx.profileinstaller.ProfileInstallReceiver")
+    val allowedExported =
+        setOf("dk.rohden.denz.MainActivity", "androidx.profileinstaller.ProfileInstallReceiver", REDIRECT_ACTIVITY)
     listOf("activity", "activity-alias", "service", "receiver", "provider")
         .flatMap { application.children(it) }
         .filter { it.isExported() && it.androidName() !in allowedExported }
@@ -41,6 +46,59 @@ fun releaseManifestViolations(
         .filter { it.getAttribute("android:permission") != "android.permission.DUMP" }
         .forEach { violations += "does not guard ${it.androidName()} with android.permission.DUMP" }
     return violations
+}
+
+private fun cleartextViolations(
+    application: Element,
+    xmlResources: Map<String, List<String>>,
+): List<String> {
+    val violations = mutableListOf<String>()
+    if (application.getAttribute("android:usesCleartextTraffic") != "false") {
+        violations += "does not disable usesCleartextTraffic"
+    }
+    if (application.getAttribute("android:networkSecurityConfig") != "@xml/network_security_config") {
+        violations += "does not set android:networkSecurityConfig to @xml/network_security_config"
+    }
+    val files = xmlResources["network_security_config.xml"].orEmpty()
+    if (files.isEmpty()) violations += "missing XML for @xml/network_security_config"
+    files.map(::parseXml).forEach { root ->
+        // One base-config and nothing else: a domain or debug override could allow cleartext again.
+        val sections = root.children("*")
+        val refusesCleartext =
+            root.tagName == "network-security-config" &&
+                sections.map { it.tagName } == listOf("base-config") &&
+                sections.single().getAttribute("cleartextTrafficPermitted") == "false"
+        if (!refusesCleartext) violations += "@xml/network_security_config does not only refuse cleartext traffic"
+    }
+    return violations
+}
+
+private fun redirectViolations(
+    application: Element,
+    redirectPath: String,
+): List<String> {
+    val redirect =
+        application.children("activity").singleOrNull { it.androidName() == REDIRECT_ACTIVITY }
+            ?: return listOf("does not declare $REDIRECT_ACTIVITY once")
+    val filter = redirect.children("intent-filter").singleOrNull()
+    val expected =
+        listOf(
+            "action android:name=android.intent.action.VIEW",
+            "category android:name=android.intent.category.BROWSABLE",
+            "category android:name=android.intent.category.DEFAULT",
+            "data android:host=dk.rohden.denz android:path=$redirectPath android:scheme=msauth",
+        )
+    val actual = filter?.children("*")?.map { it.describe() }?.sorted()
+    return if (actual == expected) emptyList() else listOf("$REDIRECT_ACTIVITY accepts more than the Denz redirect")
+}
+
+private fun Element.describe(): String {
+    val values =
+        (0 until attributes.length)
+            .map { attributes.item(it) }
+            .map { "${it.nodeName}=${it.nodeValue}" }
+            .sorted()
+    return (listOf(tagName) + values).joinToString(" ")
 }
 
 private fun checkBackupRules(

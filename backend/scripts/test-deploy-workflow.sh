@@ -303,3 +303,48 @@ for scenario in success missing-state unreadable-state init validate plan malfor
   fi
   echo "Passed: private Terraform output ($scenario)"
 done
+
+# The workflow's smoke step runs the real smoke script; only its network calls are replaced.
+sed -n '/^      - name: Verify the deployed health endpoint$/,/^      - name: Verify dev storage and monitoring posture$/p' "$workflow" |
+  sed -n '/^        run: |$/,$s/^          //p' > "$fixture/smoke.ps1"
+[[ -s $fixture/smoke.ps1 ]]
+cat > "$fixture/publish-root/backend/scripts/smoke-health.ps1" <<'MOCK'
+param($BaseUrl, $Expect, $Version)
+. $env:REAL_SMOKE -BaseUrl $BaseUrl -Expect $Expect -Version $Version
+function Assert-TransportPosture {}
+function Invoke-HealthRequest {
+    param($Method, $Url)
+    $path = ([uri] $Url).AbsolutePath
+    if (([uri] $Url).Scheme -eq 'http') { return @{ Status = 301; Location = [uri] $healthUrl } }
+    if ($path -eq '/api/me') {
+        [IO.File]::AppendAllText((Join-Path $env:WORKFLOW_FIXTURE 'calls'), "me`n")
+        return @{
+            Status = if ($env:SMOKE_SCENARIO -eq 'wrong-status') { 200 } else { 401 }
+            Body = if ($env:SMOKE_SCENARIO -eq 'body') { 'fixture-private' } else { '' }
+            Milliseconds = if ($env:SMOKE_SCENARIO -eq 'slow') { 25000.0 } else { 20.0 }
+        }
+    }
+    if ($path -ne '/api/health') { return @{ Status = 404; Body = '' } }
+    return @{ Status = if ($Method -eq 'GET') { 200 } else { 405 }; MediaType = 'application/json'; NoStore = $true; Milliseconds = 20.0
+        Body = "{`"status`":`"ok`",`"storage`":`"ok`",`"version`":`"$Version`"}" }
+}
+$source = [IO.File]::ReadAllText($env:REAL_SMOKE)
+Invoke-Expression ($source -split [regex]::Escape("if (`$MyInvocation.InvocationName -eq '.') { return }"), 2)[1]
+MOCK
+export REAL_SMOKE="$PWD/backend/scripts/smoke-health.ps1"
+for scenario in success slow wrong-status body; do
+  : > "$GITHUB_STEP_SUMMARY"; : > "$fixture/calls"
+  result=0
+  (cd "$fixture/publish-root" && SMOKE_SCENARIO=$scenario GITHUB_SHA=$(printf 'a%.0s' {1..40}) \
+    DEV_BASE_URL=https://health.invalid pwsh -NoProfile -File "$fixture/smoke.ps1") > "$fixture/log" 2>&1 || result=$?
+  if grep -Fq 'fixture-private' "$fixture/log" "$GITHUB_STEP_SUMMARY"; then exit 1; fi
+  if [[ $scenario == success || $scenario == slow ]]; then
+    median=20.0; if [[ $scenario == slow ]]; then median=25000.0; fi
+    [[ $result == 0 && $(grep -cx me "$fixture/calls") == 10 ]]
+    grep -Fq "Who am I latency after deployment (10 anonymous calls, reported only): median $median ms." "$GITHUB_STEP_SUMMARY"
+  else
+    [[ $result != 0 && $(grep -cx me "$fixture/calls") == 1 ]]
+    grep -Fq '[anonymous account calls] Anonymous GET /api/me call 1' "$fixture/log"
+  fi
+  echo "Passed: deployed anonymous account calls ($scenario)"
+done

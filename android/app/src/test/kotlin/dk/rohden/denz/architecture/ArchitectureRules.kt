@@ -26,6 +26,13 @@ private val uiPackage = Regex("""^$ROOT_PACKAGE\.[a-z]+\.ui(\.|$)""")
 private val dataPackage = Regex("""^$ROOT_PACKAGE\.[a-z]+\.data(\.|$)""")
 private val sharedDataPackage = Regex("""^$DATA_PACKAGE(\.|$)""")
 
+private const val AUTH_PACKAGE = "$ROOT_PACKAGE.auth"
+private const val PROFILE_UI_PACKAGE = "$ROOT_PACKAGE.profile.ui"
+
+// The one cross-feature exception: Profile hosts the account section.
+private val accountImportsOfProfile =
+    listOf("$AUTH_PACKAGE.ui.", "$AUTH_PACKAGE.data.AccountRepository", "$AUTH_PACKAGE.data.AccountState")
+
 private val userFacingLiteral = Regex("""\bText\(\s*(text\s*=\s*)?"|\b(contentDescription|label)\s*=\s*"""")
 private val dynamicColourCall = Regex("""\bdynamic(Light|Dark)ColorScheme\s*\(""")
 private val colourLiteral = Regex("""\bColor\(\s*0[xX]|\bColor\.(parseColor|rgb|argb)\b""")
@@ -87,11 +94,29 @@ fun layerDirectionViolations(scope: KoScope): List<String> =
             if (dataPackage.containsMatchIn(file.packageName) && importedUiFeatures.isNotEmpty()) {
                 add("a feature data package must not import a ui package")
             }
-            if (ownFeature != null && importedUiFeatures.any { it != ownFeature }) {
+            val allowedUi = setOfNotNull(ownFeature, "auth".takeIf { file.packageName == PROFILE_UI_PACKAGE })
+            if (ownFeature != null && importedUiFeatures.any { it !in allowedUi }) {
                 add("a feature must not import another feature's ui")
             }
         }.map { "${file.path}: $it" }
     }
+
+/** Only the auth feature, Hilt and the root wiring know accounts; Profile sees [accountImportsOfProfile] only. */
+fun accountBoundaryViolations(scope: KoScope): List<String> =
+    scope.files
+        .filterNot { it.knowsAccounts() }
+        .filter { file ->
+            file.imports
+                .map { it.name }
+                .filter { it.startsWith("$AUTH_PACKAGE.") }
+                .any { file.packageName != PROFILE_UI_PACKAGE || !it.isAccountImportOfProfile() }
+        }.map { "${it.path}: only profile.ui may use auth, and only its ui, AccountRepository and AccountState" }
+
+private fun KoFileDeclaration.knowsAccounts(): Boolean =
+    packageName == ROOT_PACKAGE || packageName == "$ROOT_PACKAGE.di" || packageName.startsWith("$AUTH_PACKAGE.")
+
+private fun String.isAccountImportOfProfile(): Boolean =
+    accountImportsOfProfile.any { this == it || startsWith(if (it.endsWith('.')) it else "$it.") }
 
 fun dataPurityViolations(scope: KoScope): List<String> =
     scope.files

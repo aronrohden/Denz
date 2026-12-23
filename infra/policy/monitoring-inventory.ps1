@@ -47,6 +47,7 @@ function Assert-MonitoringInventory {
         foreach ($purpose in 'plan', 'deploy') {
             $expected["$identity/id-denz-$purpose-dev-swc"] = 'Microsoft.ManagedIdentity/userAssignedIdentities'
         }
+        $expected["$provider/Microsoft.AzureActiveDirectory/ciamDirectories/ciamdenzdeveu"] = 'Microsoft.AzureActiveDirectory/ciamDirectories'
     }
     foreach ($resource in Read-InventoryItem $Transport "$group/resources" '2021-04-01') {
         $id = $resource.id.GetString()

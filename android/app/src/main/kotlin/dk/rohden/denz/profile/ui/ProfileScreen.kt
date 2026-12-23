@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,10 +31,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.dp
 import dk.rohden.denz.R
+import dk.rohden.denz.auth.ui.AccountActions
+import dk.rohden.denz.auth.ui.AccountPrompt
+import dk.rohden.denz.auth.ui.AccountSection
+import dk.rohden.denz.auth.ui.toPrompt
 import dk.rohden.denz.data.user.DisplayNameResult
 import dk.rohden.denz.designsystem.DenzIcons
 import dk.rohden.denz.designsystem.DenzScaffold
@@ -51,6 +51,7 @@ fun ProfileScreen(
     onNameChange: (String) -> DisplayNameResult,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    accountActions: AccountActions = AccountActions(),
 ) {
     var editingName by rememberSaveable { mutableStateOf(false) }
     DenzScaffold(
@@ -64,6 +65,12 @@ fun ProfileScreen(
                     onClick = onOpenSettings,
                 ),
             ),
+        messagePrompt = uiState.message?.toPrompt(),
+        onMessageAction = { id ->
+            accountActions.messageHandled(id)
+            accountActions.retry()
+        },
+        onMessageDismiss = accountActions.messageHandled,
     ) { padding ->
         Box(Modifier.fillMaxSize()) {
             val listState = rememberLazyListState()
@@ -79,12 +86,12 @@ fun ProfileScreen(
             ) {
                 item { ProfileHeader(uiState, onEdit = { editingName = true }) }
                 item { SectionTitle(stringResource(R.string.profile_account_sync_title)) }
-                item { LocalOnlyStatus() }
-                item { SignInButton() }
+                item { AccountSection(uiState.account, accountActions) }
                 item { SectionTitle(stringResource(R.string.profile_data_title)) }
                 item { DataPlaceholder() }
             }
         }
+        AccountPrompt(uiState.account, accountActions)
         if (editingName && uiState.nameReady) {
             NameEditorSheet(
                 title = stringResource(R.string.profile_edit_name),
@@ -160,57 +167,6 @@ private fun Avatar(initial: String?) {
 }
 
 @Composable
-private fun LocalOnlyStatus() {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .semantics(mergeDescendants = true) {}
-                .padding(horizontal = 24.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Icon(
-            painter = painterResource(DenzIcons.LocalOnly.drawable),
-            contentDescription = null,
-            modifier = Modifier.testTag(PROFILE_LOCAL_ONLY_ICON_TAG),
-        )
-        Column(Modifier.weight(1f).padding(start = 16.dp)) {
-            Text(stringResource(R.string.profile_local_only_title), style = MaterialTheme.typography.titleMedium)
-            Text(
-                text = stringResource(R.string.profile_local_only_text),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun SignInButton() {
-    val supportingText = stringResource(R.string.profile_sign_in_unavailable)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp)) {
-        Button(
-            onClick = {},
-            enabled = false,
-            colors =
-                ButtonDefaults.buttonColors(
-                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                ),
-            modifier = Modifier.semantics { stateDescription = supportingText },
-        ) {
-            Text(stringResource(R.string.profile_sign_in))
-        }
-        Text(
-            text = supportingText,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 8.dp).clearAndSetSemantics { testTag = PROFILE_SIGN_IN_SUPPORTING_TAG },
-        )
-    }
-}
-
-@Composable
 private fun DataPlaceholder() {
     Text(
         text = stringResource(R.string.profile_data_placeholder),
@@ -237,5 +193,3 @@ const val PROFILE_CONTENT_TAG = "profile_content"
 const val PROFILE_HEADER_TAG = "profile_header"
 const val PROFILE_AVATAR_TAG = "profile_avatar"
 const val PROFILE_AVATAR_ICON_TAG = "profile_avatar_icon"
-const val PROFILE_LOCAL_ONLY_ICON_TAG = "profile_local_only_icon"
-const val PROFILE_SIGN_IN_SUPPORTING_TAG = "profile_sign_in_supporting"

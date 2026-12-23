@@ -74,10 +74,14 @@ check "rename into Android" pull_request HEAD~1 HEAD false false
 
 for file in .github/workflows/android-nightly.yml .github/workflows/unknown.yml \
   .github/scripts/unknown.sh .agents/skills/example/script.py backend-tools/script.sh \
-  android/third-party/icons/README.md android/app/gradle.lockfile android/Main.kt unknown/file; do
+  android/third-party/icons/README.md android/app/gradle.lockfile android/Main.kt unknown/file \
+  backend/openapi/denz-api.json; do
   commit_files "$file"
   check "$file" pull_request HEAD~1 HEAD false false
 done
+
+commit_files backend/openapi/denz-api.json
+check "API description push" push HEAD~1 HEAD false false
 
 git switch -qc docs "$start"
 commit_files docs/guide.md

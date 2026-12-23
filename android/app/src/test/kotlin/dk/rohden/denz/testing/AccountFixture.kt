@@ -1,0 +1,195 @@
+package dk.rohden.denz.testing
+
+import android.app.Activity
+import android.content.Context
+import android.os.LocaleList
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import dagger.Lazy
+import dk.rohden.denz.auth.data.AccountLinkStore
+import dk.rohden.denz.auth.data.AccountRepository
+import dk.rohden.denz.auth.data.AccountSession
+import dk.rohden.denz.auth.data.AccountState
+import dk.rohden.denz.auth.data.AuthClient
+import dk.rohden.denz.auth.data.FirstSignIn
+import dk.rohden.denz.auth.data.LocalDataDetector
+import dk.rohden.denz.auth.data.MeApi
+import dk.rohden.denz.data.db.DenzDatabase
+import dk.rohden.denz.data.device.DevicePreferencesRepository
+import dk.rohden.denz.data.device.ThemePreference
+import dk.rohden.denz.data.user.LocalDataWiper
+import dk.rohden.denz.data.user.LocalUser
+import dk.rohden.denz.data.user.LocalUserEdits
+import dk.rohden.denz.data.user.LocalUserRepository
+import dk.rohden.denz.data.user.LocalUserWriteQueue
+import dk.rohden.denz.data.user.UserPreferences
+import dk.rohden.denz.data.user.UserPreferencesRepository
+import dk.rohden.denz.di.IdGenerator
+import dk.rohden.denz.domain.units.WeightUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.runBlocking
+import java.io.File
+import java.io.IOException
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
+
+/** A DataStore that can refuse writes, or run something before the next read. */
+internal class HookedDataStore(
+    private val delegate: DataStore<Preferences>,
+) : DataStore<Preferences> {
+    @Volatile
+    var failWrites = false
+
+    @Volatile
+    var beforeNextRead: (suspend () -> Unit)? = null
+
+    override val data: Flow<Preferences> =
+        flow {
+            beforeNextRead?.also { beforeNextRead = null }?.invoke()
+            delegate.data.collect { emit(it) }
+        }
+
+    override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+        if (failWrites) throw IOException("refused")
+        return delegate.updateData(transform)
+    }
+}
+
+/** The real repository over file-backed Room and DataStore; only sign-in, the API and the network are fakes. */
+internal class AccountFixture(
+    private val folder: File,
+) {
+    val auth = FakeAuthClient()
+    val me = FakeMeApi()
+
+    @Volatile
+    var online = true
+    val activity = Activity()
+    val authClientRequests = AtomicInteger()
+    val meApiRequests = AtomicInteger()
+
+    private val previousLocales = LocaleList.getDefault()
+    private val ids = AtomicInteger()
+
+    lateinit var scope: CoroutineScope
+        private set
+    lateinit var database: DenzDatabase
+        private set
+    lateinit var dataStore: HookedDataStore
+        private set
+    lateinit var localUser: LocalUserRepository
+        private set
+    lateinit var preferences: UserPreferencesRepository
+        private set
+    lateinit var device: DevicePreferencesRepository
+        private set
+    lateinit var edits: LocalUserEdits
+        private set
+    lateinit var repository: AccountRepository
+        private set
+
+    init {
+        LocaleList.setDefault(LocaleList(Locale.forLanguageTag("da-DK")))
+        open()
+    }
+
+    private fun open() {
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        database =
+            Room
+                .databaseBuilder(
+                    ApplicationProvider.getApplicationContext<Context>(),
+                    DenzDatabase::class.java,
+                    File(folder, "denz.db").path,
+                ).build()
+        dataStore =
+            HookedDataStore(
+                PreferenceDataStoreFactory.create(scope = scope) { File(folder, "device.preferences_pb") },
+            )
+        val clock = Clock.fixed(Instant.parse("2026-12-15T08:00:00Z"), ZoneOffset.UTC)
+        val idPrefix = "user-${ids.incrementAndGet()}"
+        val created = AtomicInteger()
+        localUser = LocalUserRepository(database, clock, IdGenerator { "$idPrefix-${created.incrementAndGet()}" })
+        preferences = UserPreferencesRepository(database, localUser, clock)
+        device = DevicePreferencesRepository(dataStore)
+        val queue = LocalUserWriteQueue(scope)
+        edits = LocalUserEdits(localUser, preferences, queue)
+        runBlocking(Dispatchers.IO) { localUser.ensureLocalUser() }
+        val linkStore = AccountLinkStore(dataStore)
+        val authClient =
+            Lazy<AuthClient> {
+                authClientRequests.incrementAndGet()
+                auth
+            }
+        val meApi =
+            Lazy<MeApi> {
+                meApiRequests.incrementAndGet()
+                me
+            }
+        val wiper = LocalDataWiper(queue, database, dataStore, localUser, Dispatchers.IO)
+        repository =
+            AccountRepository(
+                session = AccountSession(authClient, linkStore),
+                firstSignIn =
+                    FirstSignIn(meApi, linkStore, LocalDataDetector(database, Dispatchers.IO), wiper, Dispatchers.IO),
+                networkMonitor = { online },
+                linkStore = linkStore,
+                scope = scope,
+            )
+    }
+
+    /** As after the process was killed: everything in memory is gone, the files stay. */
+    fun restart() {
+        shutDown()
+        open()
+    }
+
+    fun close() {
+        shutDown()
+        LocaleList.setDefault(previousLocales)
+    }
+
+    private fun shutDown() {
+        runBlocking { scope.coroutineContext[Job]?.cancelAndJoin() }
+        database.close()
+    }
+
+    suspend fun awaitState(state: AccountState) {
+        repository.state.first { it == state }
+    }
+
+    suspend fun awaitMessage(): AccountState.MessageKind = repository.message.first { it != null }!!.kind
+
+    suspend fun awaitStored(condition: (Preferences) -> Boolean): Preferences = dataStore.data.first(condition)
+
+    suspend fun stored(): Preferences = dataStore.data.first()
+
+    suspend fun store(change: suspend (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
+        dataStore.edit { change(it) }
+    }
+
+    /** A name, a changed unit and device preferences. */
+    suspend fun storeUserData() {
+        localUser.setDisplayName("Aron")
+        preferences.setWeightUnit(WeightUnit.LB)
+        device.setTheme(ThemePreference.DARK)
+        device.setWelcomeCardHandled(true)
+    }
+
+    suspend fun userData(): Pair<LocalUser?, UserPreferences?> =
+        localUser.observe().first() to preferences.observe().first()
+}

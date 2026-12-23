@@ -8,6 +8,7 @@ import androidx.room.Room
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNotEqualTo
+import assertk.assertions.isSameInstanceAs
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -17,6 +18,8 @@ import dagger.hilt.android.testing.HiltTestApplication
 import dagger.hilt.components.SingletonComponent
 import dagger.hilt.testing.TestInstallIn
 import dk.rohden.denz.data.db.DenzDatabase
+import dk.rohden.denz.data.user.LocalUserEdits
+import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.data.user.UserPreferencesDao
 import dk.rohden.denz.data.user.UserProfileDao
 import kotlinx.coroutines.CoroutineDispatcher
@@ -69,6 +72,19 @@ class HiltGraphTest {
     @Inject
     @IoDispatcher
     lateinit var ioDispatcher: CoroutineDispatcher
+
+    @Inject
+    lateinit var localUserEdits: LocalUserEdits
+
+    @Inject
+    lateinit var localUserWriteQueue: LocalUserWriteQueue
+
+    @Test
+    fun editsShareTheOneLocalUserWriteQueue() {
+        hiltRule.inject()
+
+        assertThat(localUserEdits.queue).isSameInstanceAs(localUserWriteQueue)
+    }
 
     @After
     fun closeDatabase() {

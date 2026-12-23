@@ -6,8 +6,10 @@ import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNull
+import dk.rohden.denz.auth.data.AccountState
 import dk.rohden.denz.data.user.DisplayNameRejection
 import dk.rohden.denz.data.user.DisplayNameResult
+import dk.rohden.denz.testing.FakeProfileAccount
 import dk.rohden.denz.testing.FakeProfileUser
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -248,5 +250,10 @@ class ProfileViewModelTest {
         }
 
     private fun TestScope.profileViewModel(user: ProfileUser) =
-        ProfileViewModel(user, applicationScope = backgroundScope, observationScope = backgroundScope)
+        ProfileViewModel(
+            user,
+            FakeProfileAccount(AccountState.Loading),
+            applicationScope = backgroundScope,
+            observationScope = backgroundScope,
+        )
 }

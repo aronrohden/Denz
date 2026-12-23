@@ -12,6 +12,7 @@ function Test-HealthSmoke {
         status = 200; version = $revision; storage = 'ok'; noStore = $true
         http = 301; location = [uri] "$base/api/health"; body = ''
         hidden = 404; content = ''; post = 405; unknown = 404
+        meStatus = 401; meBody = ''; meTimes = @(70.0, 10.0, 60.0, 20.0, 50.0, 30.0, 40.0, 80.0, 90.0, 100.0); badCall = 1; mes = 0
         gets = 0; tls = 0; posts = 0; docs = [Collections.Generic.List[string]]::new()
     }
     & $Mutate
@@ -39,6 +40,17 @@ function Test-HealthSmoke {
             }
             $item.Body = ConvertTo-Json $state -Compress
             return $item
+        }
+        if ($Url -ceq "$base/api/me") {
+            $sample = $fixture.meTimes[$fixture.mes]
+            $fixture.mes++
+            if ($sample -lt 0) { throw [Threading.Tasks.TaskCanceledException]::new('fixture timeout') }
+            $bad = $fixture.mes -ge $fixture.badCall
+            return @{
+                Status = if ($bad) { $fixture.meStatus } else { 401 }
+                Body = if ($bad) { $fixture.meBody } else { '' }
+                Milliseconds = $sample
+            }
         }
         if ($Url -ceq 'http://health.invalid/api/health') {
             return @{ Status = $fixture.http; Location = $fixture.location; Body = $fixture.body }
@@ -74,9 +86,10 @@ function Test-HealthSmoke {
             '/api/swagger.json', '/api/swagger.yaml', '/api/swagger/ui', '/api/oauth2-redirect.html')
         $expectedSummary = if ($fixture.summary) { $fixture.summary } else { 'Health latency after deployment (10 calls, reported only): median 1000.0 ms, maximum 5000.0 ms, timed out or failed 0.' }
         $expectedSummary = if ($fixture.summary) { $fixture.summary } else { 'Health latency after deployment (10 calls, reported only): median 1000.0 ms, maximum 5000.0 ms, timed out or failed 0.' }
-        if ($fixture.gets -ne 13 -or $fixture.posts -ne 1 -or $fixture.tls -ne 1 -or
+        $meSummary = if ($fixture.meSummary) { $fixture.meSummary } else { 'Who am I latency after deployment (10 anonymous calls, reported only): median 55.0 ms.' }
+        if ($fixture.gets -ne 13 -or $fixture.mes -ne 10 -or $fixture.posts -ne 1 -or $fixture.tls -ne 1 -or
             (Compare-Object $routes $fixture.docs -CaseSensitive) -or
-            $summary.Trim() -cne $expectedSummary) {
+            ($summary.Trim() -split '\r?\n' -join "`n") -cne "$expectedSummary`n$meSummary") {
             throw 'Incorrect calls, hidden routes or warm median.'
         }
     }
@@ -113,6 +126,20 @@ Test-HealthSmoke 'cached health in samples is counted, not gated' '' {
     $fixture.noStore = $false
     $fixture.summary = 'Health latency after deployment (10 calls, reported only): median n/a ms, maximum n/a ms, timed out or failed 10.'
 }
+Test-HealthSmoke 'slow anonymous account calls are reported, not gated' '' {
+    $fixture.meTimes = @(29000.0) * 10
+    $fixture.meSummary = 'Who am I latency after deployment (10 anonymous calls, reported only): median 29000.0 ms.'
+}
+foreach ($status in 200, 403, 404, 500) {
+    Test-HealthSmoke "anonymous account call answered $status" "call 1 must return HTTP 401 with an empty body; received HTTP $status." { $fixture.meStatus = $status }
+}
+Test-HealthSmoke 'anonymous account call with a body' 'call 1 must return HTTP 401 with an empty body' { $fixture.meBody = 'fixture-private' }
+Test-HealthSmoke 'anonymous account call with a whitespace body' 'call 1 must return HTTP 401 with an empty body' { $fixture.meBody = ' ' }
+Test-HealthSmoke 'only the tenth anonymous account call is served' 'call 10 must return HTTP 401' {
+    $fixture.meStatus = 200
+    $fixture.badCall = 10
+}
+Test-HealthSmoke 'anonymous account call times out' 'fixture timeout' { $fixture.meTimes = @(-1.0) * 10 }
 Test-HealthSmoke 'HTTP health served' 'Plain HTTP' { $fixture.http = 200 }
 Test-HealthSmoke 'HTTP health body' 'Plain HTTP' { $fixture.body = '{"storage":"ok"}' }
 Test-HealthSmoke 'other redirect' 'Plain HTTP' { $fixture.location = [uri] 'https://other.invalid/api/health' }

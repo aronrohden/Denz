@@ -1,11 +1,16 @@
 package dk.rohden.denz.profile.ui
 
+import androidx.compose.runtime.Immutable
+import dk.rohden.denz.auth.data.AccountState
 import java.util.Locale
 
+@Immutable
 data class ProfileUiState(
     val displayName: String? = null,
     val avatarInitial: String? = null,
     val nameReady: Boolean = false,
+    val account: AccountState = AccountState.Loading,
+    val message: AccountState.Message? = null,
 )
 
 internal fun avatarInitial(
