@@ -242,34 +242,39 @@ Retry nothing and approve no deployment. First look for `errored.tfstate` in the
 | No tenant | `terraform state rm azapi_resource.external_tenant`, if state holds it; then plan again or use the fallback |
 | Tenant exists but is incomplete or different | Change no state until the owner has decided what happens to the tenant. Only the owner deletes it, by hand |
 
-The correction is a one-off, not tooling. A reviewer separate from the author clears the exact command, the owner approves one attempt, and the state version before it is noted for a restore. Afterwards read the state back and confirm that only this entry changed. Then a native plan that names the diagnosed attempt must show no changes (after `untaint`) or exactly the expected creation or import. Update the applied record only once the tenant is in state and that plan is clean.
+The correction is a one-off, not tooling. A reviewer separate from the author clears the exact command, the owner approves one attempt, and the state version before it is noted for a restore. Afterwards read the state back and confirm that only this entry changed. Then a native plan that names the diagnosed attempt must show no changes (after `untaint`) or exactly the expected creation. An import comes only after the fix in the [tenant fallback](#tenant-fallback-create-by-hand-and-import). Update the applied record only once the tenant is in state and that plan is clean.
 
 ### Tenant fallback: create by hand and import
 
-Only after the diagnosis above has established that no tenant was created and state holds no entry for it (an `import` block does nothing for an address already in state). The owner decides, then creates the tenant in the Entra admin center with the same name, location, country, display name, SKU and resource group. An `import` block in `infra/bootstrap` is added by PR:
+Only after the diagnosis above has established that no tenant was created and state holds no entry for it (an `import` block does nothing for an address already in state). The owner decides, then creates the tenant in the Entra admin center with the same name, location, country, display name, SKU and resource group.
 
-```hcl
-import {
-  to = azapi_resource.external_tenant
-  id = "/subscriptions/6a803e98-cebf-4e80-abac-1dc32db85b80/resourceGroups/rg-denz-shared-swc/providers/Microsoft.AzureActiveDirectory/ciamDirectories/ciamdenzdeveu?api-version=2023-05-17-preview"
-}
-```
+**The guarded procedure refuses the import today.** A saved plan with an `import` block lists the tenant in its previous state, while the captured state lacks it, so native planning stops with `established state changed` and leaves no usable plan. Neither the tenant nor the state changes. Do not work around the refusal: never import with `terraform import` or a plain apply.
 
-The import is planned and applied from `main` by the guarded procedure under its own approval. A tenant creation approval covers no import.
+1. First, a separate reviewed PR changes the safety check in `infra/owner/local-apply.ps1`. It ignores only `azapi_resource.external_tenant`, and only when the plan marks it as importing and the captured state lacks it. Its `test-owner.ps1` cases show that this import passes and that every other difference is still refused: another address, a tenant already in state, or an entry not marked as importing.
+2. After that PR is merged and cleared, add this block to `infra/bootstrap` by PR:
 
-**The guard cannot run this yet.** Terraform records an imported resource in the saved plan's previous state, which the guard compares with the captured state, so native planning stops with `established state changed`. The guard needs a reviewed change first. Never run the import outside the guard.
+   ```hcl
+   import {
+     to = azapi_resource.external_tenant
+     id = "/subscriptions/6a803e98-cebf-4e80-abac-1dc32db85b80/resourceGroups/rg-denz-shared-swc/providers/Microsoft.AzureActiveDirectory/ciamDirectories/ciamdenzdeveu?api-version=2023-05-17-preview"
+   }
+   ```
+
+3. Plan and apply it from `main` by the guarded procedure, under its own approval. An approval for tenant creation or for this manual fallback covers no import. If the intended tenant or state cannot be verified, import nothing.
+
+Until the import is applied, the tenant stays outside state: approve no deployment, and apply no bootstrap plan that would create it.
 
 ### Identity state setup
 
-Once, before the first identity plan, under its own approval. Missing or damaged established state goes to the [one-off restore](#one-off-state-restore), never to a new init.
+Once, before the first identity plan, under its own approval: no tenant, fallback or plan approval covers it. If the intended state or tenant cannot be verified, set up nothing. A missing or damaged state that existed before goes to the [one-off restore](#one-off-state-restore), never to a new init.
 
 1. Confirm by authenticated read that the blob `identity-dev.tfstate` in `tfstate-bootstrap` is absent and has no versions, deleted versions or snapshots, as in step 2 of [state setup](#state-setup-for-a-new-or-rebuilt-environment).
 2. Copy only `infra/identity/backend.tf` and `infra/identity/env/dev.backend.hcl` from a clean checkout of `main` into an empty directory, and run `terraform init -input=false -backend-config=dev.backend.hcl` there once.
-3. Verify a valid, versioned, empty state at that blob, with no lease.
+3. Verify a valid, versioned, empty state at that blob, with no lease, and note its lineage for the checks below.
 
 ### Identity plan and apply
 
-Run from a clean checkout of `main`. The provider uses the owner's own Azure CLI session in the external tenant; no credential is stored. The backend stays pinned to the workforce tenant.
+Run from a clean checkout of `main`. Planning takes no lease and needs no approval; applying needs one. The provider uses the owner's own Azure CLI session in the external tenant; no credential is stored. The backend stays pinned to the workforce tenant.
 
 ```powershell
 az login --tenant <external-tenant-id> --allow-no-subscriptions
@@ -277,13 +282,15 @@ az account set --subscription 6a803e98-cebf-4e80-abac-1dc32db85b80
 ```
 
 1. Verify the signed-in owner, the external tenant id in `env/dev.tfvars`, the workforce backend and the revision.
-2. Note the version and ETag of the state blob, which must exist, hold state and be unleased:
+2. Check the state blob before Terraform opens it, and note its version and ETag:
 
    ```powershell
-   az storage blob show --account-name stdenzsharedswc --container-name tfstate-bootstrap --name identity-dev.tfstate --auth-mode login `
-       --query '{etag:properties.etag, version:versionId, lease:properties.lease.state, size:properties.contentLength}'
+   $blob = '--account-name', 'stdenzsharedswc', '--container-name', 'tfstate-bootstrap', '--name', 'identity-dev.tfstate', '--auth-mode', 'login', '--only-show-errors'
+   az storage blob show @blob --query '{etag:properties.etag, version:versionId, lease:properties.lease.state, size:properties.contentLength}'
+   az storage blob download @blob | ConvertFrom-Json | Select-Object lineage, serial, @{ n = 'resources'; e = { @($_.resources).Count } }
    ```
 
+   The blob must exist, be unleased, have the lineage noted at state setup and, after the first apply, hold resources. If it is missing, empty or leased, stop here and run no Terraform command: diagnose, and restore a lost state under its own approval.
 3. Plan without a lease into a private directory outside the checkout, and check the plan:
 
    ```powershell
@@ -291,12 +298,15 @@ az account set --subscription 6a803e98-cebf-4e80-abac-1dc32db85b80
    terraform -chdir=infra/identity plan -input=false -lock=false -var-file=env/dev.tfvars "-out=$plan"
    terraform -chdir=infra/identity show -json $plan > $export
    pwsh -NoProfile -File infra/policy/plan-check.ps1 -PlanPath $export -Environment identity
+   az storage blob show @blob --query '{etag:properties.etag, version:versionId, lease:properties.lease.state, size:properties.contentLength}'
    ```
 
-   If the policy check fails, do not present the plan for approval. If the blob's version or ETag changed meanwhile, discard the plan and diagnose.
-4. The owner privately reviews the plan and approves it in the conversation by its SHA-256, target tenant and revision. The same approval names the plan and its export for deletion in step 6. A changed plan, tenant or revision needs a new approval.
-5. `terraform -chdir=infra/identity apply -input=false $plan`, exactly that file. The state lock stops a parallel apply, and Terraform refuses a plan whose state changed since, so it cannot be applied twice. A failed or interrupted apply stops the rollout until its result is known.
-6. `terraform -chdir=infra/identity plan -input=false -lock=false -detailed-exitcode -var-file=env/dev.tfvars`, with the same check of the state blob, must report no changes (exit `0`). Then delete the plan and its export.
+   If the policy check fails, do not present the plan for approval. After the policy check, the version and ETag must be the ones from step 2. Otherwise discard the plan, never present it, and diagnose.
+
+   **Accepted risk** (owner decision, 2026-12-23), as for native bootstrap planning: if the state is lost while Terraform runs, Terraform may write an empty one. Never accept an empty state as established. Stop, diagnose the blob and its versions, and use the [one-off restore](#one-off-state-restore) under its separate approval, never a new setup. For this root, its final check is an identity plan without changes.
+4. The owner privately reviews the plan and approves it in the conversation by its SHA-256, target tenant and revision. The same approval names the plan and its export for deletion in step 6. A replaced plan, or another tenant, environment or revision, needs a new approval; until then change nothing.
+5. Verify the plan's digest, the target tenant and the state, then run `terraform -chdir=infra/identity apply -input=false $plan`, exactly that file, under the owner's sign-in. Create no credential and grant CI nothing for it. The state lock stops a parallel apply. Terraform refuses a plan whose state changed since it was made, including one already applied, without changing anything; a new plan then needs a new approval. A failed or interrupted apply stops the rollout until its result is known.
+6. `terraform -chdir=infra/identity plan -input=false -lock=false -detailed-exitcode -var-file=env/dev.tfvars`, with the same checks of the state blob before and after, must report no changes (exit `0`). Then delete the plan and its export.
 
 PRs carry only a redacted summary. Copy the outputs into the app and backend settings by PR.
 
