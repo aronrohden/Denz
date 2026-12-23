@@ -119,10 +119,25 @@ Bootstrap drift SHALL be checkable from any clean clone under the owner's sign-i
 - **AND** it stops before any Terraform run and before writing any local file
 
 #### Scenario: No trustworthy snapshot is available
-- **GIVEN** the state is missing, zero-byte, malformed, oversized, inaccessible, leased or from another target, has a lineage other than the recorded one or a serial below the recorded minimum, or differs from the expected resource inventory
+- **GIVEN** the state is missing, zero-byte, malformed, oversized, inaccessible, leased or from another target, has a lineage other than the recorded one or a serial below the recorded minimum, holds a resource, identifier, grant or output that the check does not recognise, or lacks the owner context or an identity that grants are checked against
 - **WHEN** the check tries to capture the state
 - **THEN** it stops before planning, reports incomplete with the failing stage and changes nothing
 - **AND** it creates no replacement state
+
+#### Scenario: An applied resource is missing from state
+- **GIVEN** the recorded revision defines a recognised resource or output that an otherwise trustworthy state lacks
+- **WHEN** the check completes
+- **THEN** it reports drift and names what is missing
+
+#### Scenario: A merged resource awaits its first apply
+- **GIVEN** a resource or output is merged and recognised by the check, but neither the recorded revision nor the state contains it
+- **WHEN** the check completes and nothing else differs
+- **THEN** it reports clean
+
+#### Scenario: An apply is not recorded yet
+- **GIVEN** an approved apply created a resource and the applied record still names the earlier revision
+- **WHEN** the check completes
+- **THEN** it reports drift and names that resource until the record is updated on `main`
 
 #### Scenario: State is newer than the applied record
 - **GIVEN** the state has the recorded lineage and a serial above the recorded minimum
@@ -156,21 +171,6 @@ Bootstrap drift SHALL be checkable from any clean clone under the owner's sign-i
 - **GIVEN** a later bootstrap apply succeeded
 - **WHEN** the applied record is updated
 - **THEN** the update reaches `main` only through a reviewed pull request that the owner confirmed, and holds only the applied revision, state lineage and minimum serial
-
-### Requirement: Native remote bootstrap plan creation cannot initialize state
-The agent SHALL prepare a native saved plan for subsequent bootstrap apply only through a separately cleared procedure that prevents initialization of missing or zero-byte established state throughout backend access. Any write lease SHALL require separate, explicit one-attempt owner approval before launch. Neither inspection nor plan creation SHALL authorize apply.
-
-#### Scenario: Native planning cannot guarantee state preservation
-- **GIVEN** a native plan could initialize missing or zero-byte state, including if the target disappears or becomes empty after a successful preflight
-- **WHEN** the agent checks readiness to create a saved plan for the remote backend
-- **THEN** it refuses before opening that backend even with owner approval for a lease
-- **AND** it neither initializes state nor substitutes a snapshot plan
-
-#### Scenario: Native planning has a separate authority boundary
-- **GIVEN** independent clearance covers the exact native planning procedure and tooling, initialization is prevented throughout and the established target is verified
-- **WHEN** the procedure requires a write lease
-- **THEN** it may start only with matching one-attempt approval for that operation including the lease
-- **AND** any resulting native plan still requires private policy review and separate owner approval before apply
 
 ### Requirement: Local Terraform applies require approval of the exact saved plan
 The local agent SHALL prepare the plan and privately present it for owner review. The owner SHALL explicitly authorize each apply in the current conversation under the owner's interactive Entra sign-in. Authorization SHALL cover one attempt with that exact plan, revision, root, workspace, backend and Azure target. It SHALL confer no CI rights, deployment approval or authority to initialize, migrate, recover or clean up state.
@@ -220,7 +220,7 @@ The agent SHALL run all local Terraform commands, answer only expected prompts a
 - **GIVEN** the agent has a verified target and authority to inspect it
 - **WHEN** the agent prepares a plan or checks drift
 - **THEN** it presents the result for private review without changing infrastructure or persisted state
-- **BUT** if the operation could initialize, lock for writing or change state it stops before that effect without matching approval
+- **BUT** without matching approval it stops before an operation that would lock state for writing or change it, or that could initialize state in any case other than the loss accepted for native planning
 
 #### Scenario: Approval is missing or specific to another operation
 - **GIVEN** clearance is missing or owner authorization is absent, unclear, withdrawn, from elsewhere, used, or covers a different action, source, destination or execution context
@@ -297,7 +297,7 @@ First-time setup SHALL target only a state that is absent, has no history and ei
 
 #### Scenario: Existing or missing established state
 - **GIVEN** a target already exists, has prior history, cannot be inspected completely, or was previously established without the owner confirming that its environment was deliberately removed
-- **WHEN** first-time setup is requested or a plan would open a missing backend
+- **WHEN** first-time setup is requested, or a plan is requested while the established state is missing
 - **THEN** existing state is preserved and no replacement is created
 - **AND** missing established state is never treated as new, even if no history is visible
 
@@ -308,7 +308,7 @@ The agent SHALL obtain a separate approval for each state setup, restore, manual
 - **GIVEN** established remote state and an approval that is absent, used or for another operation
 - **WHEN** an operation would overwrite, delete or unlock that state
 - **THEN** the agent stops before changing it, even if an earlier operation failed or the state looks damaged
-- **AND** the owner tooling itself refuses every request that would write or delete the content of established state, apart from Terraform during an approved apply
+- **AND** the owner tooling itself refuses every request that would write or delete the content of established state, apart from Terraform during an approved apply or after the loss accepted for native planning
 
 ### Requirement: Lost or damaged state is restored by a one-off approved operation
 Bootstrap or dev state SHALL be restored only from a retained version or verified backup, by a separately reviewed operation under its own one-attempt owner approval. A restore SHALL be signed off only after independent readback and a clean drift check. Versioning and retention of the state storage SHALL stay unchanged.
@@ -931,3 +931,54 @@ Measured from a GitHub-hosted runner, the dev backend SHALL return a healthy `GE
 - **WHEN** the nightly probe calls `GET /api/health`
 - **THEN** the response time is reported in the job summary
 - **AND** a non-200 response or no response within 60 seconds marks the probe failed
+
+### Requirement: Native remote bootstrap plans are discarded when state changes
+Changes to established bootstrap state SHALL be planned only by an independently cleared native procedure with exclusive access, from a revision on `main`. The plan SHALL be discarded unless the state's version and ETag are the same before and after planning and policy review. Planning SHALL take no lease, need no owner approval and authorize no apply. If state is lost during planning, Terraform may write an empty one; this accepted risk SHALL lead to a restore, never to a usable plan.
+
+#### Scenario: A plan with changes is ready for review
+- **GIVEN** the procedure is cleared, access is exclusive and the established state is verified
+- **WHEN** the agent plans a revision on `main` that changes the bootstrap, and the plan passes policy
+- **THEN** the exact private plan is recorded as natively made from that state version and ETag, ready for the owner's review
+- **AND** the state is unchanged, no lease was taken and no owner approval was asked for
+
+#### Scenario: Nothing to change
+- **GIVEN** the live bootstrap matches the planned revision and state
+- **WHEN** the agent runs the native procedure
+- **THEN** it reports no changes, leaves the state unchanged and leaves no plan that could be applied
+
+#### Scenario: State is unusable before planning
+- **GIVEN** the established state is missing, zero-byte, malformed, inaccessible or leased, holds an unrecognised resource or output, or does not identify the established foundation
+- **WHEN** the agent starts native planning
+- **THEN** it stops before Terraform opens the state and creates no replacement state or plan
+
+#### Scenario: State is lost or changed during planning
+- **GIVEN** the first check passed
+- **WHEN** the state disappears, becomes zero-byte or gets another version or ETag before planning and policy review are complete, whether or not Terraform itself reports success
+- **THEN** the procedure reports that the state changed, removes the plan and records nothing that could be applied
+- **AND** an empty state written by Terraform is never accepted as established state: the agent stops, diagnoses the loss and needs a separately approved restore
+
+#### Scenario: Planning preconditions are not met
+- **GIVEN** clearance is missing or covers another procedure or tooling revision, exclusive access is not confirmed, the revision is not on `main`, or the checkout has modified files, extra configuration, another backend or another workspace
+- **WHEN** the agent starts native planning
+- **THEN** it stops before Terraform opens the state
+
+#### Scenario: Planning or policy fails
+- **GIVEN** the state stayed unchanged
+- **WHEN** initialization, planning or policy evaluation fails or policy refuses the plan
+- **THEN** the procedure names the failing stage without raw errors or state content and leaves no plan that could be applied
+
+#### Scenario: Planning again after an unfinished apply
+- **GIVEN** a guarded remote apply failed or has an uncertain outcome, so recognised resources or outputs may be missing from state
+- **WHEN** the agent plans again with a completed diagnosis of exactly that attempt
+- **THEN** the missing resources appear in the new plan instead of blocking it
+- **BUT** without that diagnosis, or for an attempt on another state, it stops before Terraform opens the state
+
+#### Scenario: A native plan is not an approval
+- **GIVEN** a natively made plan that passed policy
+- **WHEN** an apply is requested without the owner's approval of that exact plan and state version
+- **THEN** the apply is refused before anything changes
+
+#### Scenario: Apply leaves state incomplete
+- **GIVEN** an approved apply of a native plan reported success
+- **WHEN** the state read back lacks any recognised resource or output
+- **THEN** the outcome is uncertain and further applies stay blocked until it is diagnosed
