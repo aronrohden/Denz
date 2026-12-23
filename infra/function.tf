@@ -63,6 +63,9 @@ resource "azapi_resource" "backend" {
   }
 
   response_export_values = ["properties.defaultHostName"]
+
+  # Azure returns serverFarmId as .../serverfarms/..., which would otherwise update the site on every plan.
+  ignore_casing = true
 }
 
 # ARM creates these children with the site. Refresh the readable fields separately from appSettings.
