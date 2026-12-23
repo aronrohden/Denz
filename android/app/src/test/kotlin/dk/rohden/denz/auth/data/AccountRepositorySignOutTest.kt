@@ -4,9 +4,11 @@ import assertk.assertThat
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFailure
+import assertk.assertions.isFalse
 import assertk.assertions.isInstanceOf
 import assertk.assertions.isNotEqualTo
 import assertk.assertions.isNull
+import assertk.assertions.isTrue
 import dk.rohden.denz.data.device.DevicePreferences
 import dk.rohden.denz.data.device.ThemePreference
 import dk.rohden.denz.data.user.LocalDataWiper
@@ -264,34 +266,224 @@ class AccountRepositorySignOutTest {
         }
 
     @Test
-    fun aRefusedRemovalSignsOutWithAMessageAndEveryLaunchTriesAgain() =
+    fun aRefusedRemovalSignsOutAtOnceAndCompletesOnceTheStorageWorksAgain() =
         runTest {
             val before = signedInWithData()
-            fixture.database.openHelper.writableDatabase.execSQL(
-                "CREATE TRIGGER refuse BEFORE DELETE ON user_profile BEGIN SELECT RAISE(ABORT, 'refused'); END",
-            )
+            fixture.refuseRemoval()
 
             repository.signOut(removeData = true)
 
-            assertThat(fixture.awaitMessage()).isEqualTo(AccountState.MessageKind.RemovalIncomplete)
-            assertThat(repository.state.value).isEqualTo(AccountState.SignedOut)
+            // Signed out after the first failed attempt, with the message to show.
+            fixture.awaitState(AccountState.SignedOut)
+            assertThat(fixture.wiper.removalDelayed.value).isTrue()
+            assertThat(repository.message.value).isNull()
             awaitTokensRemoved()
-            assertThat(fixture.stored()[LocalDataWiper.REMOVAL_PENDING_KEY]).isEqualTo(true)
-
-            // The retry at the next launch fails too, and says so.
-            fixture.restart()
-            assertThat(fixture.awaitMessage()).isEqualTo(AccountState.MessageKind.RemovalIncomplete)
             assertThat(fixture.stored()[LocalDataWiper.REMOVAL_PENDING_KEY]).isEqualTo(true)
             assertThat(fixture.userData()).isEqualTo(before)
 
-            fixture.database.openHelper.writableDatabase
-                .execSQL("DROP TRIGGER refuse")
+            // No restart and no action by the user.
+            fixture.allowRemoval()
+            awaitRemoved()
+
+            assertFreshAndSignedOut(before.first!!.id)
+            assertThat(fixture.wiper.removalDelayed.value).isFalse()
+        }
+
+    @Test
+    fun aRemovalThatStillFailsAfterARestartKeepsBeingRepeated() =
+        runTest {
+            val before = signedInWithData()
+            fixture.refuseRemoval()
+            repository.signOut(removeData = true)
+            awaitTokensRemoved()
+
+            fixture.restart()
+
+            fixture.awaitState(AccountState.SignedOut)
+            assertThat(fixture.wiper.removalDelayed.value).isTrue()
+            assertThat(fixture.stored()[LocalDataWiper.REMOVAL_PENDING_KEY]).isEqualTo(true)
+            assertThat(fixture.userData()).isEqualTo(before)
+
+            fixture.allowRemoval()
+            awaitRemoved()
+
+            assertFreshAndSignedOut(before.first!!.id)
+        }
+
+    @Test
+    fun changesMadeWhileTheRemovalIsDelayedAreShownAtOnceAndStoredForTheNewUser() =
+        runTest {
+            val before = signedInWithData()
+            fixture.refuseRemoval()
+            repository.signOut(removeData = true)
+            fixture.awaitState(AccountState.SignedOut)
+
+            fixture.edits.name.save("Eva")
+            fixture.edits.units.selectWeight(WeightUnit.KG)
+            fixture.edits.units.selectDistance(DistanceUnit.MI)
+
+            assertThat(
+                fixture.edits.name.state.value.value,
+            ).isEqualTo("Eva")
+            assertThat(
+                fixture.edits.units.state.value.value.distance,
+            ).isEqualTo(DistanceUnit.MI)
+            assertThat(fixture.userData()).isEqualTo(before)
+
+            fixture.allowRemoval()
+            fixture.drain()
+
+            val (user, units) = fixture.userData()
+            assertThat(checkNotNull(user).id).isNotEqualTo(before.first!!.id)
+            assertThat(user.displayName).isEqualTo("Eva")
+            assertThat(units).isEqualTo(UserPreferences(WeightUnit.KG, DistanceUnit.MI))
+
+            // A later launch erases none of it.
+            fixture.restart()
+            assertThat(fixture.userData()).isEqualTo(user to units)
+        }
+
+    @Test
+    fun changesHeldWhenTheAppIsClosedAreLostAndTheOldDataIsRemovedAtTheNextLaunch() =
+        runTest {
+            val before = signedInWithData()
+            fixture.refuseRemoval()
+            repository.signOut(removeData = true)
+            awaitTokensRemoved()
+            fixture.edits.name.save("Eva")
+
+            fixture.kill()
+            fixture.allowRemoval()
             fixture.restart()
 
             assertFreshAndSignedOut(before.first!!.id)
-            fixture.awaitState(AccountState.SignedOut)
-            assertThat(repository.message.value).isNull()
         }
+
+    @Test
+    fun aSecondRemovalIsWithdrawnAfterTheLimitWhileKeepingTheDataWorksAtOnce() =
+        runTest {
+            askToUseTheCloudData()
+            fixture.refuseRemoval()
+            repository.useCloudData()
+            fixture.awaitState(AccountState.SignedIn(EMAIL))
+            val before = fixture.userData()
+
+            repository.signOut(removeData = true)
+
+            assertThat(repository.state.value).isEqualTo(AccountState.SigningOut)
+            assertThat(fixture.awaitMessage()).isEqualTo(AccountState.MessageKind.SignOutFailed)
+            assertThat(repository.state.value).isEqualTo(AccountState.SignedIn(EMAIL))
+            assertThat(fixture.stored()[AccountLinkStore.ACCOUNT_ID_KEY]).isEqualTo(ACCOUNT_ID)
+            assertThat(fixture.userData()).isEqualTo(before)
+
+            repository.signOut(removeData = false)
+
+            fixture.awaitState(AccountState.SignedOut)
+            assertThat(fixture.stored()[LocalDataWiper.REMOVAL_PENDING_KEY]).isEqualTo(true)
+
+            fixture.allowRemoval()
+            fixture.drain()
+
+            // Had the withdrawn removal run now, it would have forgotten the account that kept the data.
+            assertThat(fixture.stored()[AccountLinkStore.PREVIOUS_ACCOUNT_ID_KEY]).isEqualTo(ACCOUNT_ID)
+            assertThat(fixture.stored()[LocalDataWiper.REMOVAL_PENDING_KEY]).isNull()
+        }
+
+    @Test
+    fun aWithdrawnRemovalDoesNotSignOutLater() =
+        runTest {
+            askToUseTheCloudData()
+            fixture.refuseRemoval()
+            repository.useCloudData()
+            fixture.awaitState(AccountState.SignedIn(EMAIL))
+
+            repository.signOut(removeData = true)
+            assertThat(fixture.awaitMessage()).isEqualTo(AccountState.MessageKind.SignOutFailed)
+
+            fixture.allowRemoval()
+            fixture.drain()
+
+            assertThat(repository.state.value).isEqualTo(AccountState.SignedIn(EMAIL))
+            assertThat(fixture.stored()[AccountLinkStore.ACCOUNT_ID_KEY]).isEqualTo(ACCOUNT_ID)
+            assertThat(fixture.auth.signOuts.value).isEqualTo(0)
+        }
+
+    @Test
+    fun signInWhileTheRemovalIsDelayedGivesUpAfterTheLimitAndNeedsNoNewPasscode() =
+        runTest {
+            val before = signedOutWithADelayedRemoval()
+
+            repository.signIn(fixture.activity)
+
+            assertThat(fixture.awaitMessage()).isEqualTo(AccountState.MessageKind.RemovalPending)
+            assertThat(repository.state.value).isEqualTo(AccountState.SignedOut)
+            assertThat(fixture.stored()[AccountLinkStore.ACCOUNT_ID_KEY]).isNull()
+            assertThat(fixture.userData()).isEqualTo(before)
+            val passcodeSteps = fixture.auth.signIns.size
+
+            fixture.allowRemoval()
+            fixture.drain()
+            retryUntilAccepted()
+
+            fixture.awaitState(AccountState.SignedIn(EMAIL))
+            assertThat(fixture.auth.signIns.size).isEqualTo(passcodeSteps)
+        }
+
+    @Test
+    fun aRemovalThatSucceedsDuringSignInDoesNotCountTheOldData() =
+        runTest {
+            val before = signedOutWithADelayedRemoval()
+            fixture.me.answer = { MeResponse(ACCOUNT_ID, hasCloudData = true) }
+
+            repository.signIn(fixture.activity)
+            fixture.awaitState(AccountState.SigningIn)
+            fixture.allowRemoval()
+
+            // Old data that counted would bring up the conflict prompt instead.
+            fixture.awaitState(AccountState.SignedIn(EMAIL))
+            assertThat(fixture.userData().first?.id).isNotEqualTo(before.first!!.id)
+            assertThat(fixture.userData().first?.displayName).isNull()
+        }
+
+    @Test
+    fun changesMadeWhileTheRemovalIsDelayedCountAsLocalData() =
+        runTest {
+            signedOutWithADelayedRemoval()
+            fixture.me.answer = { MeResponse(ACCOUNT_ID, hasCloudData = true) }
+            fixture.edits.name.save("Eva")
+
+            repository.signIn(fixture.activity)
+            fixture.awaitState(AccountState.SigningIn)
+            fixture.allowRemoval()
+
+            fixture.awaitState(AccountState.Deciding(AccountState.Prompt.CloudOrStay))
+            assertThat(fixture.userData().first?.displayName).isEqualTo("Eva")
+        }
+
+    private suspend fun signedOutWithADelayedRemoval(): Pair<LocalUser?, UserPreferences?> {
+        val before = signedInWithData()
+        fixture.refuseRemoval()
+        repository.signOut(removeData = true)
+        awaitTokensRemoved()
+        return before
+    }
+
+    private suspend fun askToUseTheCloudData() {
+        fixture.storeUserData()
+        fixture.awaitState(AccountState.SignedOut)
+        fixture.me.answer = { MeResponse(ACCOUNT_ID, hasCloudData = true) }
+        repository.signIn(fixture.activity)
+        fixture.awaitState(AccountState.Deciding(AccountState.Prompt.CloudOrStay))
+    }
+
+    // A tap is ignored while the previous attempt is still finishing.
+    private fun retryUntilAccepted() {
+        while (repository.state.value == AccountState.SignedOut) repository.retry(fixture.activity)
+    }
+
+    private suspend fun awaitRemoved() {
+        fixture.awaitStored { it[LocalDataWiper.REMOVAL_PENDING_KEY] == null }
+    }
 
     private suspend fun signedInWithData(): Pair<LocalUser?, UserPreferences?> {
         fixture.storeUserData()

@@ -38,7 +38,7 @@ sealed interface AccountState {
         Offline,
         CloudUnavailable,
         Failed,
-        RemovalIncomplete,
+        RemovalPending,
         SignOutFailed,
         DifferentAccount,
     }

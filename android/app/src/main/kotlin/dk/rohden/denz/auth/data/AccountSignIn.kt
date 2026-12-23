@@ -128,7 +128,6 @@ internal class AccountSignIn(
             is FirstSignIn.Result.Linked -> {
                 unlinked = null
                 status.state.value = AccountState.SignedIn(result.account.username)
-                if (result.removalIncomplete) status.post(AccountState.MessageKind.RemovalIncomplete)
             }
 
             is FirstSignIn.Result.Ask -> {
@@ -138,6 +137,11 @@ internal class AccountSignIn(
             FirstSignIn.Result.CloudUnavailable -> {
                 status.state.value = AccountState.SignedOut
                 status.post(AccountState.MessageKind.CloudUnavailable)
+            }
+
+            FirstSignIn.Result.RemovalPending -> {
+                status.state.value = AccountState.SignedOut
+                status.post(AccountState.MessageKind.RemovalPending)
             }
 
             FirstSignIn.Result.AccountMismatch -> {

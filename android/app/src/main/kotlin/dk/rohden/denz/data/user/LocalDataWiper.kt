@@ -1,5 +1,6 @@
 package dk.rohden.denz.data.user
 
+import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
@@ -9,13 +10,18 @@ import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.di.IoDispatcher
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.completeWith
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -25,11 +31,19 @@ enum class WipeResult {
     /** Nothing was changed. */
     CONDITION_NOT_MET,
 
-    /** The removal is recorded but not finished; the next launch tries again. */
+    /** The removal is recorded but not finished; it is repeated until it succeeds. */
     INCOMPLETE,
 }
 
-/** Erases every record without tombstones and continues with a new local user. */
+private val retryDelaysMillis = listOf(1_000L, 2_000L, 5_000L, 10_000L)
+
+internal fun removalRetryDelayMillis(failedAttempts: Int): Long =
+    retryDelaysMillis[minOf(failedAttempts, retryDelaysMillis.lastIndex)]
+
+/**
+ * Erases every record without tombstones and continues with a new local user. A removal stays at the head of the write
+ * queue until it has succeeded, so nothing is stored that it could still erase.
+ */
 @Singleton
 class LocalDataWiper
     @Inject
@@ -40,40 +54,84 @@ class LocalDataWiper
         private val localUserRepository: LocalUserRepository,
         @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     ) {
-        private val mutableRecoveryFailed = MutableStateFlow(false)
+        private val mutableRemovalDelayed = MutableStateFlow(false)
+        private val delayReported = AtomicBoolean()
 
-        /** True once a removal left by an earlier launch could not be finished either. */
-        val recoveryFailed: StateFlow<Boolean> = mutableRecoveryFailed.asStateFlow()
+        /** True from the first failed attempt until [removalDelayShown] or success, at most once per process. */
+        val removalDelayed: StateFlow<Boolean> = mutableRemovalDelayed.asStateFlow()
+
+        fun removalDelayShown() {
+            mutableRemovalDelayed.value = false
+        }
 
         /**
          * [alsoStore] is written together with the record of the removal, which is the point of no return.
-         * Throws, with nothing removed, when [condition] cannot be checked or that record cannot be written.
+         * Returns [WipeResult.INCOMPLETE] after the first failed attempt, while the removal carries on.
+         * Throws, with nothing removed, when [condition] cannot be checked, that record cannot be written, or an
+         * earlier removal still holds the queue after [REMOVAL_WAIT_MILLIS].
          */
         suspend fun wipe(
             condition: suspend () -> Boolean = { true },
             alsoStore: (MutablePreferences) -> Unit,
-        ): WipeResult =
-            queue.submit {
-                if (!condition()) return@submit WipeResult.CONDITION_NOT_MET
-                dataStore.edit { preferences ->
-                    preferences[REMOVAL_PENDING_KEY] = true
-                    alsoStore(preferences)
-                }
-                eraseAndStartOver()
+        ): WipeResult {
+            // Claimed by whoever is first: the queue starting the removal, or the caller withdrawing it.
+            val claimed = AtomicBoolean()
+            val turn = CompletableDeferred<Unit>()
+            val result = CompletableDeferred<WipeResult>()
+            queue.enqueue {
+                if (!claimed.compareAndSet(false, true)) return@enqueue
+                turn.complete(Unit)
+                val outcome =
+                    runCatching {
+                        if (!condition()) return@runCatching WipeResult.CONDITION_NOT_MET
+                        dataStore.edit { preferences ->
+                            preferences[REMOVAL_PENDING_KEY] = true
+                            alsoStore(preferences)
+                        }
+                        removeUntilDone(onDelayed = { result.complete(WipeResult.INCOMPLETE) })
+                        WipeResult.REMOVED
+                    }
+                result.completeWith(outcome)
+                outcome.onFailure { if (it is CancellationException) throw it }
             }
+            val turnTaken = withTimeoutOrNull(REMOVAL_WAIT_MILLIS) { turn.await() } != null
+            if (!turnTaken && claimed.compareAndSet(false, true)) throw IOException("An earlier removal is not done")
+            return result.await()
+        }
 
         /** Must run as an item of the write queue. */
         internal suspend fun finishPendingRemoval() {
-            val pending =
-                try {
-                    dataStore.data.first()[REMOVAL_PENDING_KEY] == true
-                } catch (_: IOException) {
-                    false
-                }
-            if (pending && eraseAndStartOver() == WipeResult.INCOMPLETE) mutableRecoveryFailed.value = true
+            if (removalPending()) removeUntilDone()
         }
 
-        private suspend fun eraseAndStartOver(): WipeResult =
+        // Unreadable is not "no removal": an edit stored now could be erased at the next launch.
+        private suspend fun removalPending(): Boolean {
+            var failedReads = 0
+            while (true) {
+                try {
+                    return dataStore.data.first()[REMOVAL_PENDING_KEY] == true
+                } catch (_: CorruptionException) {
+                    // No later launch can find a marker in a damaged file.
+                    return false
+                } catch (_: IOException) {
+                    delay(removalRetryDelayMillis(failedReads++))
+                }
+            }
+        }
+
+        private suspend fun removeUntilDone(onDelayed: () -> Unit = {}) {
+            var failedAttempts = 0
+            while (!eraseAndStartOver()) {
+                if (failedAttempts == 0) {
+                    if (delayReported.compareAndSet(false, true)) mutableRemovalDelayed.value = true
+                    onDelayed()
+                }
+                delay(removalRetryDelayMillis(failedAttempts++))
+            }
+            mutableRemovalDelayed.value = false
+        }
+
+        private suspend fun eraseAndStartOver(): Boolean =
             try {
                 withContext(ioDispatcher) { database.clearAllTables() }
                 localUserRepository.ensureLocalUser()
@@ -81,14 +139,17 @@ class LocalDataWiper
                     preferences.remove(DevicePreferencesRepository.WELCOME_CARD_HANDLED_KEY)
                     preferences.remove(REMOVAL_PENDING_KEY)
                 }
-                WipeResult.REMOVED
+                true
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {
-                WipeResult.INCOMPLETE
+                false
             }
 
         internal companion object {
             val REMOVAL_PENDING_KEY = booleanPreferencesKey("local_data_removal_pending")
+
+            /** How long sign-in, or another removal, waits for a delayed removal. */
+            const val REMOVAL_WAIT_MILLIS = 15_000L
         }
     }

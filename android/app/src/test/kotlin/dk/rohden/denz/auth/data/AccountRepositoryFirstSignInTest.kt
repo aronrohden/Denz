@@ -4,8 +4,10 @@ import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNotEqualTo
 import assertk.assertions.isNull
+import assertk.assertions.isTrue
 import dk.rohden.denz.data.device.DevicePreferences
 import dk.rohden.denz.data.device.ThemePreference
+import dk.rohden.denz.data.user.LocalDataWiper
 import dk.rohden.denz.data.user.LocalUser
 import dk.rohden.denz.data.user.UserPreferences
 import dk.rohden.denz.domain.units.DistanceUnit
@@ -148,17 +150,27 @@ class AccountRepositoryFirstSignInTest {
         }
 
     @Test
-    fun aDatabaseThatRefusesTheRemovalSignsInAndSaysSo() =
+    fun aDatabaseThatRefusesTheRemovalSignsInSaysSoAndRemovesLater() =
         runTest {
-            askAboutTheConflict()
-            fixture.database.openHelper.writableDatabase.execSQL(
-                "CREATE TRIGGER refuse BEFORE DELETE ON user_profile BEGIN SELECT RAISE(ABORT, 'refused'); END",
-            )
+            val oldId = askAboutTheConflict()
+            fixture.refuseRemoval()
 
             repository.useCloudData()
 
-            assertThat(fixture.awaitMessage()).isEqualTo(AccountState.MessageKind.RemovalIncomplete)
-            assertThat(repository.state.value).isEqualTo(AccountState.SignedIn(EMAIL))
+            fixture.awaitState(AccountState.SignedIn(EMAIL))
+            assertThat(fixture.wiper.removalDelayed.value).isTrue()
+            assertThat(repository.message.value).isNull()
+            assertThat(fixture.stored()[LocalDataWiper.REMOVAL_PENDING_KEY]).isEqualTo(true)
+            assertThat(fixture.userData().first?.id).isEqualTo(oldId)
+
+            fixture.allowRemoval()
+            fixture.drain()
+
+            val (user, units) = fixture.userData()
+            assertThat(checkNotNull(user).id).isNotEqualTo(oldId)
+            assertThat(user.displayName).isNull()
+            assertThat(units).isEqualTo(UserPreferences(WeightUnit.KG, DistanceUnit.KM))
+            assertThat(fixture.stored()[LocalDataWiper.REMOVAL_PENDING_KEY]).isNull()
         }
 
     @Test

@@ -3,7 +3,6 @@ package dk.rohden.denz.auth.data
 import android.app.Activity
 import dk.rohden.denz.data.network.NetworkMonitor
 import dk.rohden.denz.data.user.LocalDataWiper
-import dk.rohden.denz.data.user.WipeResult
 import dk.rohden.denz.di.ApplicationScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -46,10 +45,6 @@ class AccountRepository
                 val link = linkStore.link()
                 status.state.value = link?.let { AccountState.SignedIn(it.username) } ?: AccountState.SignedOut
             }
-            scope.launch {
-                localDataWiper.recoveryFailed.first { it }
-                status.post(AccountState.MessageKind.RemovalIncomplete)
-            }
         }
 
         /** Opens the sign-in page. Ignored unless the device is signed out or the session has ended. */
@@ -76,15 +71,13 @@ class AccountRepository
             if (removeData) status.state.value = AccountState.SigningOut
             scope.launch {
                 try {
-                    val incomplete =
-                        if (removeData) {
-                            localDataWiper.wipe { linkStore.writeSignOut(it) } == WipeResult.INCOMPLETE
-                        } else {
-                            linkStore.signOutKeepingData()
-                            false
-                        }
+                    if (removeData) {
+                        // A removal that is still being repeated does not hold the sign-out back.
+                        localDataWiper.wipe { linkStore.writeSignOut(it) }
+                    } else {
+                        linkStore.signOutKeepingData()
+                    }
                     status.state.value = AccountState.SignedOut
-                    if (incomplete) status.post(AccountState.MessageKind.RemovalIncomplete)
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (_: Exception) {

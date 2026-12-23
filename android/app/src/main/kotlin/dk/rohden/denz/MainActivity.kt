@@ -7,12 +7,20 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import dk.rohden.denz.data.device.ThemeApplier
+import dk.rohden.denz.data.user.LocalDataWiper
+import dk.rohden.denz.designsystem.AppMessage
+import dk.rohden.denz.designsystem.LocalAppMessage
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.navigation.DenzApp
@@ -22,6 +30,9 @@ import javax.inject.Inject
 class MainActivity : ComponentActivity() {
     @Inject
     lateinit var themeApplier: ThemeApplier
+
+    @Inject
+    lateinit var localDataWiper: LocalDataWiper
 
     private var drawnNightMode: Int? = null
 
@@ -41,10 +52,20 @@ class MainActivity : ComponentActivity() {
                             },
                         propagateMinConstraints = true,
                     ) {
-                        DenzApp(homeViewModelProvider = { hiltViewModel() })
+                        CompositionLocalProvider(LocalAppMessage provides delayedRemovalMessage()) {
+                            DenzApp(homeViewModelProvider = { hiltViewModel() })
+                        }
                     }
                 }
             }
+        }
+    }
+
+    @Composable
+    private fun delayedRemovalMessage(): AppMessage? {
+        val delayed by localDataWiper.removalDelayed.collectAsStateWithLifecycle()
+        return remember(delayed) {
+            AppMessage(R.string.removal_delayed_message, localDataWiper::removalDelayShown).takeIf { delayed }
         }
     }
 

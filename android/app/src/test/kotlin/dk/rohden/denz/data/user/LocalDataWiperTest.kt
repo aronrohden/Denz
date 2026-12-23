@@ -2,6 +2,7 @@ package dk.rohden.denz.data.user
 
 import android.content.Context
 import android.os.LocaleList
+import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
@@ -10,6 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import assertk.assertThat
+import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isNotEqualTo
@@ -29,7 +31,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -256,29 +262,156 @@ class LocalDataWiperTest {
         }
 
     @Test
-    fun aDatabaseThatRefusesKeepsTheRemovalPendingUntilALaunchSucceeds() =
+    fun aDatabaseThatRefusesIsTriedAgainUntilItRecovers() =
         test {
             val oldId = storeUserData()
-            database.openHelper.writableDatabase.execSQL(
-                "CREATE TRIGGER refuse BEFORE DELETE ON user_profile BEGIN SELECT RAISE(ABORT, 'refused'); END",
-            )
+            refuseRemoval()
 
             val result = wiper.wipe { it[ACCOUNT_KEY] = "stored" }
 
             assertThat(result).isEqualTo(WipeResult.INCOMPLETE)
+            assertThat(wiper.removalDelayed.value).isTrue()
             assertThat(removalPending()).isTrue()
             assertThat(stored()[ACCOUNT_KEY]).isEqualTo("stored")
             assertThat(localUser.observe().first()).isEqualTo(LocalUser(oldId, "Aron"))
 
-            restart()
-            assertThat(removalPending()).isTrue()
-            assertThat(localUser.observe().first()).isEqualTo(LocalUser(oldId, "Aron"))
-
-            database.openHelper.writableDatabase.execSQL("DROP TRIGGER refuse")
-            restart()
+            allowRemoval()
+            drain()
 
             assertFreshUser(oldId)
             assertThat(removalPending()).isFalse()
+            assertThat(wiper.removalDelayed.value).isFalse()
+        }
+
+    @Test
+    fun anEditMadeWhileTheRemovalIsDelayedIsStoredAfterIt() =
+        test {
+            val oldId = storeUserData()
+            refuseRemoval()
+            wiper.wipe { }
+
+            edits.name.save("Eva")
+
+            assertThat(
+                edits.name.state.value.value,
+            ).isEqualTo("Eva")
+            assertThat(localUser.observe().first()).isEqualTo(LocalUser(oldId, "Aron"))
+
+            allowRemoval()
+            drain()
+
+            val user = checkNotNull(localUser.observe().first())
+            assertThat(user.id).isNotEqualTo(oldId)
+            assertThat(user.displayName).isEqualTo("Eva")
+        }
+
+    @Test
+    fun theDelayIsReportedOncePerProcess() =
+        test {
+            storeUserData()
+            refuseRemoval()
+            wiper.wipe { }
+            wiper.removalDelayShown()
+            allowRemoval()
+            drain()
+            refuseRemoval()
+
+            assertThat(wiper.wipe { }).isEqualTo(WipeResult.INCOMPLETE)
+
+            assertThat(wiper.removalDelayed.value).isFalse()
+            allowRemoval()
+            drain()
+        }
+
+    @Test
+    fun aPendingRemovalThatStillFailsAtTheNextLaunchKeepsBeingTried() =
+        test {
+            val oldId = storeUserData()
+            refuseRemoval()
+            wiper.wipe { }
+
+            launchAgain()
+            wiper.removalDelayed.first { it }
+
+            assertThat(removalPending()).isTrue()
+            assertThat(localUser.observe().first()).isEqualTo(LocalUser(oldId, "Aron"))
+
+            allowRemoval()
+            drain()
+
+            assertFreshUser(oldId)
+            assertThat(removalPending()).isFalse()
+        }
+
+    @Test
+    fun anotherRemovalIsWithdrawnWhenItsTurnDoesNotComeInTime() =
+        test {
+            val oldId = storeUserData()
+            refuseRemoval()
+            wiper.wipe { }
+
+            val failure = runCatching { wiper.wipe { it[ACCOUNT_KEY] = "second" } }.exceptionOrNull()
+
+            assertThat(failure is IOException).isTrue()
+            assertThat(stored()[ACCOUNT_KEY]).isNull()
+
+            allowRemoval()
+            drain()
+
+            assertFreshUser(oldId)
+            assertThat(stored()[ACCOUNT_KEY]).isNull()
+            assertThat(removalPending()).isFalse()
+        }
+
+    @Test
+    fun theRemovalIsTriedAgainAfterOneTwoAndFiveSecondsAndThenEveryTen() {
+        assertThat((0..5).map(::removalRetryDelayMillis))
+            .containsExactly(1_000L, 2_000L, 5_000L, 10_000L, 10_000L, 10_000L)
+    }
+
+    @Test
+    fun aMarkerThatCannotBeReadHoldsEditsUntilThePendingRemovalIsFinished() =
+        test {
+            val oldId = storeUserData()
+            killPoint = KillPoint.AFTER_MARKER
+            killed()
+            shutDown()
+            open()
+            dataStore.failReads = true
+
+            LocalUserInitializer(queue, wiper, localUser).initialize()
+            edits.name.save("Eva")
+            // Past the first repeated read.
+            delay(removalRetryDelayMillis(0) + 500)
+
+            assertThat(
+                edits.name.state.value.value,
+            ).isEqualTo("Eva")
+            assertThat(localUser.observe().first()).isEqualTo(LocalUser(oldId, "Aron"))
+
+            dataStore.failReads = false
+            drain()
+
+            val user = checkNotNull(localUser.observe().first())
+            assertThat(user.id).isNotEqualTo(oldId)
+            assertThat(user.displayName).isEqualTo("Eva")
+            assertThat(removalPending()).isFalse()
+        }
+
+    @Test
+    fun aDamagedMarkerFileHoldsNothingBack() =
+        test {
+            val oldId = storeUserData()
+            shutDown()
+            File(temporaryFolder.root, "device.preferences_pb").writeBytes(ByteArray(16) { -1 })
+            open()
+
+            LocalUserInitializer(queue, wiper, localUser).initialize()
+            edits.name.save("Eva")
+            drain()
+
+            assertThat(runCatching { stored() }.exceptionOrNull() is CorruptionException).isTrue()
+            assertThat(localUser.observe().first()).isEqualTo(LocalUser(oldId, "Eva"))
         }
 
     @Test
@@ -322,10 +455,24 @@ class LocalDataWiperTest {
     }
 
     private suspend fun restart() {
+        launchAgain()
+        drain()
+    }
+
+    private fun launchAgain() {
         shutDown()
         open()
         LocalUserInitializer(queue, wiper, localUser).initialize()
-        drain()
+    }
+
+    private fun refuseRemoval() {
+        database.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER refuse BEFORE DELETE ON user_profile BEGIN SELECT RAISE(ABORT, 'refused'); END",
+        )
+    }
+
+    private fun allowRemoval() {
+        database.openHelper.writableDatabase.execSQL("DROP TRIGGER refuse")
     }
 
     private fun shutDown() {
@@ -378,6 +525,13 @@ class LocalDataWiperTest {
         private val delegate: DataStore<Preferences>,
     ) : DataStore<Preferences> by delegate {
         var failWrites = false
+        var failReads = false
+
+        override val data: Flow<Preferences> =
+            flow {
+                if (failReads) throw IOException("unreadable")
+                emitAll(delegate.data)
+            }
 
         override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
             if (failWrites) throw IOException("refused")
@@ -390,7 +544,7 @@ class LocalDataWiperTest {
     }
 
     private companion object {
-        const val WAIT_MILLIS = 10_000L
+        const val WAIT_MILLIS = 30_000L
         val ACCOUNT_KEY = stringPreferencesKey("test_account")
     }
 }

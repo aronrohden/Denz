@@ -76,7 +76,7 @@ Branch protection lists only the checks that exist. Current list on `main`:
 - `backend-test`
 - `backend-contract`
 
-In `.github/workflows/android.yml`, `android-quick` runs `quickCheck`, `android-assemble` builds debug and release, and `android-device` runs the instrumented tests on an emulator with gesture and 3-button navigation, then the Maestro smoke flow. The security checks are described in `security.md`. Add a check here in the same PR that adds it to branch protection.
+In `.github/workflows/android.yml`, `android-quick` runs `quickCheck` (which includes `verifyNoFakeSignIn`), `android-assemble` builds debug and release, and `android-device` runs the instrumented tests on an emulator with gesture and 3-button navigation, then the Maestro smoke set on the `e2e` build (locally: `.\gradlew.bat installE2e`). The security checks are described in `security.md`. Add a check here in the same PR that adds it to branch protection.
 
 ## When Android CI runs
 

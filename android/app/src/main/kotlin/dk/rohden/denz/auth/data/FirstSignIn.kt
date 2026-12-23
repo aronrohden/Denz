@@ -2,6 +2,7 @@ package dk.rohden.denz.auth.data
 
 import dagger.Lazy
 import dk.rohden.denz.data.user.LocalDataWiper
+import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.data.user.WipeResult
 import dk.rohden.denz.di.IoDispatcher
 import kotlinx.coroutines.CancellationException
@@ -9,6 +10,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 /** What happens to an account that passed the passcode step: which data survives, and whether to ask. */
@@ -19,12 +21,12 @@ class FirstSignIn
         private val linkStore: AccountLinkStore,
         private val localDataDetector: LocalDataDetector,
         private val localDataWiper: LocalDataWiper,
+        private val writeQueue: LocalUserWriteQueue,
         @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     ) {
         sealed interface Result {
             data class Linked(
                 val account: AuthAccount,
-                val removalIncomplete: Boolean = false,
             ) : Result
 
             data class Ask(
@@ -32,6 +34,9 @@ class FirstSignIn
             ) : Result
 
             data object CloudUnavailable : Result
+
+            /** A delayed removal did not finish in time, so the local data cannot be checked yet. */
+            data object RemovalPending : Result
 
             /** The Denz API answered for another account than the one that signed in. */
             data object AccountMismatch : Result
@@ -42,7 +47,13 @@ class FirstSignIn
             val api = withContext(ioDispatcher) { meApi.get() }
             val (me, hasLocalData) =
                 coroutineScope {
-                    val localData = async { localDataDetector.hasLocalData() }
+                    // In the write order, so that earlier changes count and data still to be removed does not.
+                    val localData =
+                        async {
+                            withTimeoutOrNull(LocalDataWiper.REMOVAL_WAIT_MILLIS) {
+                                writeQueue.submit { localDataDetector.hasLocalData() }
+                            }
+                        }
                     val me =
                         try {
                             api.me("Bearer ${signIn.accessToken}")
@@ -56,6 +67,7 @@ class FirstSignIn
             return when {
                 me == null -> Result.CloudUnavailable
                 me.userId != account.objectId -> Result.AccountMismatch
+                hasLocalData == null -> Result.RemovalPending
                 else -> apply(account, me.hasCloudData, hasLocalData)
             }
         }
@@ -75,9 +87,8 @@ class FirstSignIn
                     condition = { !onlyIfNone || !localDataDetector.hasLocalData() },
                 ) { linkStore.writeLink(it, account) }
             return when (result) {
-                WipeResult.REMOVED -> Result.Linked(account)
+                WipeResult.REMOVED, WipeResult.INCOMPLETE -> Result.Linked(account)
                 WipeResult.CONDITION_NOT_MET -> Result.Ask(AccountState.Prompt.CloudOrStay)
-                WipeResult.INCOMPLETE -> Result.Linked(account, removalIncomplete = true)
             }
         }
 

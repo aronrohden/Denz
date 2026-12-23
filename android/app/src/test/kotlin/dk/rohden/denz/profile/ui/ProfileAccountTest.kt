@@ -367,6 +367,7 @@ class ProfileAccountTest {
             AccountState.MessageKind.Offline to "Sign-in needs an internet connection",
             AccountState.MessageKind.CloudUnavailable to "Couldn't reach Denz. Try again.",
             AccountState.MessageKind.Failed to "Something went wrong",
+            AccountState.MessageKind.RemovalPending to "Old data is still being removed. Try again.",
         ).forEachIndexed { index, (kind, text) ->
             account.calls.clear()
             account.message.value = AccountState.Message(index + 1L, kind)
@@ -385,7 +386,6 @@ class ProfileAccountTest {
         show()
 
         listOf(
-            AccountState.MessageKind.RemovalIncomplete to "Something went wrong",
             AccountState.MessageKind.SignOutFailed to "Something went wrong",
             AccountState.MessageKind.DifferentAccount to "Sign out first to use a different account",
         ).forEachIndexed { index, (kind, text) ->

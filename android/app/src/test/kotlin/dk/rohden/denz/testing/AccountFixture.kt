@@ -35,11 +35,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.selects.select
 import java.io.File
 import java.io.IOException
 import java.time.Clock
@@ -111,6 +113,9 @@ internal class AccountFixture(
         private set
     lateinit var repository: AccountRepository
         private set
+    lateinit var wiper: LocalDataWiper
+        private set
+    private lateinit var queue: LocalUserWriteQueue
 
     init {
         LocaleList.setDefault(LocaleList(Locale.forLanguageTag("da-DK")))
@@ -136,12 +141,12 @@ internal class AccountFixture(
         localUser = LocalUserRepository(database, clock, IdGenerator { "$idPrefix-${created.incrementAndGet()}" })
         preferences = UserPreferencesRepository(database, localUser, clock)
         device = DevicePreferencesRepository(dataStore)
-        val queue = LocalUserWriteQueue(scope)
+        queue = LocalUserWriteQueue(scope)
         edits = LocalUserEdits(localUser, preferences, queue)
-        val wiper = LocalDataWiper(queue, database, dataStore, localUser, Dispatchers.IO)
-        // As at app start: an interrupted removal is finished first.
+        wiper = LocalDataWiper(queue, database, dataStore, localUser, Dispatchers.IO)
+        // As at app start: an interrupted removal is finished first, unless the storage refuses it.
         LocalUserInitializer(queue, wiper, localUser).initialize()
-        runBlocking(Dispatchers.IO) { queue.submit { } }
+        awaitStartUp()
         val linkStore = AccountLinkStore(dataStore)
         val authClient =
             Lazy<AuthClient> {
@@ -157,12 +162,52 @@ internal class AccountFixture(
             AccountRepository(
                 session = AccountSession(authClient, linkStore),
                 firstSignIn =
-                    FirstSignIn(meApi, linkStore, LocalDataDetector(database, Dispatchers.IO), wiper, Dispatchers.IO),
+                    FirstSignIn(
+                        meApi,
+                        linkStore,
+                        LocalDataDetector(database, Dispatchers.IO),
+                        wiper,
+                        queue,
+                        Dispatchers.IO,
+                    ),
                 networkMonitor = { online },
                 linkStore = linkStore,
                 localDataWiper = wiper,
                 scope = scope,
             )
+    }
+
+    // Returns once everything queued at start-up is stored, or once a refused removal holds it back.
+    private fun awaitStartUp() {
+        runBlocking(Dispatchers.IO) {
+            val drained = async { drain() }
+            val delayed = async { wiper.removalDelayed.first { it } }
+            select {
+                drained.onAwait {}
+                delayed.onAwait {}
+            }
+            drained.cancel()
+            delayed.cancel()
+        }
+    }
+
+    /** Waits until everything queued so far is stored. */
+    suspend fun drain() = queue.submit { }
+
+    /** The storage refuses to remove local data until [allowRemoval]. */
+    fun refuseRemoval() {
+        database.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER refuse BEFORE DELETE ON user_profile BEGIN SELECT RAISE(ABORT, 'refused'); END",
+        )
+    }
+
+    fun allowRemoval() {
+        database.openHelper.writableDatabase.execSQL("DROP TRIGGER refuse")
+    }
+
+    /** The process is killed; [restart] launches again. */
+    fun kill() {
+        runBlocking { scope.coroutineContext[Job]?.cancelAndJoin() }
     }
 
     /** As after the process was killed: everything in memory is gone, the files stay. */
@@ -177,7 +222,7 @@ internal class AccountFixture(
     }
 
     private fun shutDown() {
-        runBlocking { scope.coroutineContext[Job]?.cancelAndJoin() }
+        kill()
         database.close()
     }
 

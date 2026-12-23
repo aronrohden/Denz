@@ -66,6 +66,7 @@ fun DenzScaffold(
     val snackbarHostState = remember { SnackbarHostState() }
     UndoSnackbarEffect(undoPrompt, snackbarHostState, onUndo, onUndoPromptDismiss)
     MessageSnackbarEffect(messagePrompt, snackbarHostState, onMessageAction, onMessageDismiss)
+    AppMessageSnackbarEffect(LocalAppMessage.current, snackbarHostState)
     Scaffold(
         modifier =
             modifier

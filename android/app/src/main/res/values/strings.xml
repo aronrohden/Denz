@@ -59,6 +59,8 @@
     <string name="account_message_cloud_unavailable">Couldn\'t reach Denz. Try again.</string>
     <string name="account_message_failed">Something went wrong</string>
     <string name="account_message_different_account">Sign out first to use a different account</string>
+    <string name="account_message_removal_pending">Old data is still being removed. Try again.</string>
+    <string name="removal_delayed_message">Old data isn\'t fully removed yet. Keep Denz open to save new changes.</string>
     <string name="account_try_again">Try again</string>
     <string name="profile_data_title">Data</string>
     <string name="profile_data_placeholder">Export and backup options will appear here</string>
