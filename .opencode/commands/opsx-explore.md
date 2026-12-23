@@ -5,4 +5,6 @@ agent: openspec-planner
 
 Load the `openspec-explore` skill with the skill tool and follow its instructions.
 
+Dispatch `explore` for broad code searches.
+
 Input: $ARGUMENTS
