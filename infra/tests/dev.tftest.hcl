@@ -91,6 +91,7 @@ run "dev_resource_plan" {
       azurerm_service_plan.backend.name == "asp-denz-dev-swc" &&
       azurerm_service_plan.backend.resource_group_name == "rg-denz-dev-swc" &&
       azapi_resource.backend.name == "func-denz-dev-swc" &&
+      azapi_resource.backend.ignore_casing == true &&
       azapi_resource.backend.type == "Microsoft.Web/sites@2025-03-01" &&
       azapi_resource.backend.parent_id == data.azurerm_resource_group.environment.id &&
       alltrue([for r in [azurerm_service_plan.backend, azapi_resource.backend] :
