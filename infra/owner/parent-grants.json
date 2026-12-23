@@ -1,0 +1,14 @@
+{
+  "grants": [
+    {
+      "role": "Owner",
+      "principalType": "User",
+      "digest": "5985714abc2fa38488410d69c51934fe46840128df93eb3e4771b5a82ece19a3"
+    },
+    {
+      "role": "Owner",
+      "principalType": "User",
+      "digest": "5a26c6552a856485fe2cf7d83eee7ba2ab7832940b9c69735ec01026394b384f"
+    }
+  ]
+}
