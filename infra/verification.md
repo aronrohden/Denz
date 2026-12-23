@@ -307,7 +307,7 @@ Separate spec and quality, and security reviews ran at `d300512`: **no Critical 
 | Low | F-2: planning accepts any older commit on `main` | **Fixed in the runbook:** the plan review checks for unexpected deletes or replacements. Procedural. |
 | Low | F-3: planning trusts the local `origin/main` | **Fixed in the runbook:** run the drift check from the planning checkout first. Procedural. |
 | Low | F-4: `errored.tfstate` was not named | **Fixed in the runbook:** diagnosis and restore check for it, also before `-DiagnosedAttempt`. Procedural. |
-| Low | F-5 (re-review): restore step 7 requires a clean check, but an unrecorded apply in the restored state reports drift | **Open, non-blocking.** Fails safe. Fix in the runbook before the first live remote apply. |
+| Low | F-5 (re-review): restore step 7 requires a clean check, but an unrecorded apply in the restored state reports drift | **Fixed in the runbook:** restore step 7 names that drift as expected, forbids another restore for it and keeps sign-off until a clean check. Procedural. |
 
 **Spike** (2026-12-23, not an automated test): Terraform 1.14.9 against Azurite 3.38.0 in one container without a network adapter, with a random key and the built-in `terraform_data` resource. Nothing was committed. Repeat it on a Terraform upgrade.
 
