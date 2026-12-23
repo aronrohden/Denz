@@ -162,6 +162,12 @@ When the signed-in account has cloud data and the device has no local data, the 
 - **THEN** Profile shows the signed-in state without any prompt
 - **AND** the device's automatically created local records are no longer used
 
+#### Scenario: Something was changed while sign-in was finishing
+- **GIVEN** the account has cloud data and the device had no local data when sign-in started
+- **WHEN** the user sets a display name before sign-in completes
+- **THEN** the name is not removed
+- **AND** the cloud and local data conflict prompt is shown
+
 ### Requirement: Cloud and local data conflict asks the user
 When the signed-in account has cloud data and the device has local data not last used with this same account, the app SHALL ask the user to choose "Use my cloud data (local data will be lost)" or "Stay signed out", with neither preselected. "Export local data first" SHALL NOT be shown: the prompt SHALL keep an empty place for it, filled later by `full-backup`. Dismissing the prompt SHALL count as "Stay signed out" (assumed).
 
@@ -266,7 +272,12 @@ A completed sign-in SHALL persist across app restarts, device restarts and app u
 #### Scenario: Restart while offline
 - **GIVEN** the user is signed in and the device is in airplane mode
 - **WHEN** the app is launched
-- **THEN** it opens as fast as when signed out and Profile shows the signed-in state
+- **THEN** Home is shown without waiting for sign-in or network, and Profile shows the signed-in state
+
+#### Scenario: Start does no sign-in work
+- **GIVEN** the user is signed in or signed out
+- **WHEN** the app starts and shows Home
+- **THEN** no request is sent and the sign-in component is not started
 
 #### Scenario: Short-lived access expires
 - **GIVEN** the user signed in more than a day ago and the session is still valid
@@ -327,7 +338,7 @@ Tapping Sign out SHALL ask every time whether to keep the data on this device or
 - **THEN** the same keep-or-remove dialog is shown
 
 ### Requirement: Removing data on sign-out leaves a fresh local user
-When the user confirms sign-out with "Remove data from this device", the app SHALL sign out, permanently delete all user-owned data on the device, and continue with a new, empty local user as on a fresh install. Device preferences such as theme SHALL stay (assumed). If the app is interrupted, the removal and sign-out SHALL complete during the next launch.
+When the user confirms sign-out with "Remove data from this device", the app SHALL sign out, permanently delete all user-owned data on the device, and continue with a new, empty local user as on a fresh install. Device preferences such as theme SHALL stay (assumed). If the app is interrupted after the choice was recorded, the removal and sign-out SHALL complete during the next launch, before any new edit is stored. An edit made while the removal runs SHALL belong to the new local user.
 
 #### Scenario: Remove data
 - **GIVEN** the user is signed in with the display name "Aron" and changed units
@@ -342,10 +353,26 @@ When the user confirms sign-out with "Remove data from this device", the app SHA
 - **THEN** the removal and sign-out complete during that launch
 - **AND** the user ends up signed out with only a new, empty local user
 
+#### Scenario: Interrupted before the choice was recorded
+- **GIVEN** the user confirmed sign-out with "Remove data from this device"
+- **WHEN** the app process is killed before anything was stored
+- **THEN** the user is still signed in with all data unchanged
+
+#### Scenario: Edit right after an interrupted removal
+- **GIVEN** a removal was interrupted and the app is launched again
+- **WHEN** the user sets the display name "Eva" as soon as Profile is shown
+- **THEN** the old data is gone and the new local user has the name "Eva"
+
 #### Scenario: Removal does not freeze the screen
 - **GIVEN** the device holds a lot of local data
 - **WHEN** the user removes data on sign-out
-- **THEN** the app stays responsive and shows the signed-out state when the removal is done
+- **THEN** the Account & sync section shows "Signing out…" and the app stays responsive
+- **AND** it shows the signed-out state when the removal is done
+
+#### Scenario: Removal fails
+- **GIVEN** the device storage refuses the removal
+- **WHEN** the user removes data on sign-out
+- **THEN** the user is signed out, a short message is shown and the next launch tries the removal again
 
 ### Requirement: Signed-out and offline use stays fully functional
 Every feature that works without an account SHALL work the same while signed out, offline, during sign-in, or in the "Sign in again" state. The app SHALL contact the network only for sign-in, session renewal and calls to the Denz cloud for the signed-in user.
@@ -401,6 +428,12 @@ Every Denz API endpoint except the health endpoint SHALL require a bearer access
 - **WHEN** a client calls `GET /api/health` without a token
 - **THEN** the health endpoint behaves exactly as before this change
 
+#### Scenario: Sign-in settings missing
+- **GIVEN** the API runs without valid sign-in settings, as on a local machine or before the customer tenant is set up
+- **WHEN** a client calls a protected endpoint with or without a token
+- **THEN** the response is 401 with an empty body
+- **AND** the health endpoint works as usual
+
 ### Requirement: The API tells the signed-in user who they are and whether cloud data exists
 The API SHALL provide an authenticated "who am I" endpoint that returns the caller's account identifier taken from the token and whether any cloud data exists for that account. It SHALL take no input and SHALL NOT be cached. Until cloud data storage exists (a later change), it SHALL report that no cloud data exists (assumed).
 
@@ -439,6 +472,17 @@ The customer tenant SHALL be created once under owner control and recorded in in
 - **WHEN** the infrastructure checks run
 - **THEN** the infrastructure check fails
 
+#### Scenario: Sign-in flow settings are checked
+- **GIVEN** the exported sign-in flow settings of the customer tenant
+- **WHEN** the check evaluates them
+- **THEN** it passes only if there is one flow, email one-time passcode is its only method, sign-up is allowed, no attribute but the email is collected and only the Denz Android app is linked
+- **BUT** missing, malformed or incomplete settings never pass
+
+#### Scenario: Token issuer is confirmed
+- **GIVEN** the customer tenant exists
+- **WHEN** the check reads the tenant's public sign-in metadata
+- **THEN** it passes only if the issuer is exactly the one the API accepts
+
 #### Scenario: Re-applying identity code is a no-op
 - **GIVEN** the identity code was applied and nothing changed
 - **WHEN** the local agent plans it again
@@ -450,38 +494,57 @@ The customer tenant SHALL be created once under owner control and recorded in in
 - **BUT** no user is added to the workforce tenant
 
 ### Requirement: Tenant bootstrap and identity changes require separate plan approvals
-The owner SHALL review and approve each saved tenant bootstrap and identity plan separately. The local agent SHALL run all Terraform operations under the owner's interactive sign-in following the cloud infrastructure controls. First initialization of identity state SHALL require separate approval, and any Terraform import SHALL require explicit approval of the exact import. CI SHALL check both roots offline only. Manual tenant and user-flow steps SHALL remain with the owner.
+The owner SHALL review and approve each saved tenant bootstrap and identity plan separately. The local agent SHALL run all Terraform operations under the owner's interactive sign-in. The tenant SHALL be created through the guarded bootstrap apply. First setup of identity state and any import SHALL each need their own approval. CI SHALL check both roots offline only. Manual tenant and user-flow steps SHALL remain with the owner.
 
 #### Scenario: Tenant and identity checks in CI stay offline
 - **GIVEN** a change affects tenant bootstrap or app registrations
 - **WHEN** CI checks the infrastructure
 - **THEN** it runs offline checks without a live plan or apply for either local root
 
-#### Scenario: Separately approved identity plan
-- **GIVEN** the owner reviewed and explicitly authorized local agent execution of the identity plan for the intended customer tenant
-- **WHEN** the approved plan and the target tenant and state are verified
-- **THEN** only that identity plan is applied under the owner's sign-in
-- **AND** no new credential or CI permission is granted to the executor
-
 #### Scenario: A bootstrap approval cannot be reused for identity changes
-- **GIVEN** only tenant bootstrap was approved, or the approved identity plan targets a different tenant or environment
+- **GIVEN** only tenant bootstrap was approved, or the approved identity plan was replaced or targets a different tenant or environment
 - **WHEN** an agent prepares to apply identity changes
 - **THEN** no identity changes are made and a separate matching approval is required
 
-#### Scenario: First identity state and fallback import
-- **GIVEN** the owner has approved first initialization of the intended identity state or reviewed a plan explicitly importing the verified fallback tenant and approved that import
-- **WHEN** the agent verifies the workforce backend and the operation's tenant and target
-- **THEN** it performs and verifies only the approved operation without owner Terraform input
+#### Scenario: First identity state
+- **GIVEN** the identity state does not exist, has no history and the owner approved its first setup
+- **WHEN** the agent sets it up
+- **THEN** it verifies an empty, versioned state at the intended place
+- **BUT** a missing state that existed before is restored, never set up again
+
+#### Scenario: Fallback import of the tenant
+- **GIVEN** the owner created the tenant by hand after automatic creation was confirmed to have failed
+- **WHEN** the owner approved the plan that imports exactly this tenant
+- **THEN** the agent applies and verifies only that import
 
 #### Scenario: Tenant creation outcome is uncertain
 - **GIVEN** tenant creation stopped or failed and the agent cannot establish whether a tenant was created
 - **WHEN** a fallback or import is proposed
 - **THEN** both are blocked until the outcome is established and the owner reviews the resulting action
 
-#### Scenario: No implicit state initialization or import
-- **GIVEN** the owner only approved a tenant creation plan or manual fallback, or the intended state key or tenant cannot be verified
-- **WHEN** the agent prepares to initialize identity state or import a tenant
-- **THEN** no state is initialized and no tenant is imported
+#### Scenario: No implicit state setup or import
+- **GIVEN** the owner only approved a tenant creation plan or manual fallback, or the intended state or tenant cannot be verified
+- **WHEN** the agent prepares to set up identity state or import a tenant
+- **THEN** no state is set up and no tenant is imported
+
+### Requirement: An identity change applies only the checked and approved plan
+An identity change SHALL apply exactly the saved plan that passed the identity policy and that the owner approved for that tenant, and SHALL be verified by a new plan without changes. The policy SHALL accept only the known kinds of identity resources, and SHALL refuse everything else.
+
+#### Scenario: Separately approved identity plan
+- **GIVEN** the saved identity plan passed the identity policy and the owner approved exactly that plan for the intended customer tenant
+- **WHEN** the agent has verified the plan, the target tenant and the state
+- **THEN** only that plan is applied under the owner's sign-in and a new plan shows no changes
+- **AND** no new credential or CI permission is granted to the executor
+
+#### Scenario: Identity plan contains something unexpected
+- **GIVEN** an identity plan with another resource type, a password or certificate, a wider audience or a redirect to another app or address
+- **WHEN** the identity policy checks it
+- **THEN** the check fails and the plan is not presented for approval
+
+#### Scenario: Approved identity plan is outdated or already applied
+- **GIVEN** the identity state changed after the plan was made, for example because the plan was already applied
+- **WHEN** the plan is applied
+- **THEN** it is refused without a change, and a new plan needs a new approval
 
 ### Requirement: Only the genuine Denz app can complete sign-in
 The Android app registration SHALL accept sign-in results only for the package `dk.rohden.denz` signed with a listed signing certificate. The list SHALL contain the shared debug certificate now, and the release certificate SHALL be added when it exists. An app with another package or certificate SHALL NOT receive sign-in results.
@@ -501,8 +564,12 @@ The Android app registration SHALL accept sign-in results only for the package `
 - **WHEN** the infrastructure checks run
 - **THEN** the infrastructure check fails
 
+#### Scenario: Release build asks for network access only
+- **WHEN** the release build's declared permissions and externally reachable entry points are inspected
+- **THEN** sign-in adds only network permissions and one entry point, which accepts only the Denz sign-in redirect
+
 ### Requirement: Tokens stay private
-Tokens SHALL be stored only in the app's private, encrypted storage and SHALL be sent only to the sign-in service and the Denz API over HTTPS. Tokens, passcodes and email addresses SHALL never be logged by the app or the API, and SHALL never be included in device backups. Sign-out SHALL remove the account's tokens from the device.
+Tokens SHALL be stored only in the app's private, encrypted storage and SHALL be sent only to the sign-in service and the Denz API over HTTPS. Tokens, passcodes and email addresses SHALL never be logged by the app or the API, and SHALL never be included in device backups. Sign-out SHALL remove the account's tokens from the device. If sign-out or sign-in was interrupted, leftover tokens SHALL NOT be used and SHALL be removed at the latest when Profile is next shown.
 
 #### Scenario: Plain HTTP refused
 - **WHEN** the app would contact the Denz API over plain HTTP
@@ -518,6 +585,11 @@ Tokens SHALL be stored only in the app's private, encrypted storage and SHALL be
 - **WHEN** the app needs access to the Denz cloud
 - **THEN** no token is available and the user must sign in again
 
+#### Scenario: Leftover tokens after an interruption
+- **GIVEN** the app was killed after sign-out was recorded but before the tokens were removed
+- **WHEN** the app is launched again and the user opens Profile
+- **THEN** Profile shows the signed-out state and the leftover tokens are removed in the background, also offline
+
 ### Requirement: Test-only fake sign-in never ships
 Automated end-to-end journeys SHALL be able to sign in with a fake account that needs no network, choosing whether the fake account has cloud data. The fake SHALL exist only in test builds and SHALL NOT be present in debug or release builds that users or the owner install.
 
@@ -531,14 +603,21 @@ Automated end-to-end journeys SHALL be able to sign in with a fake account that 
 - **THEN** it contains no fake sign-in
 
 ### Requirement: Performance criteria
-Sign-in SHALL add no work to app start and no main-thread disk or network access. Startup SHALL stay within app-shell's targets. Profile's account state SHALL appear in the first frame of Profile. Inline progress SHALL appear within 100 ms of finishing the passcode step. The local data check SHALL finish within 200 ms (assumed). The "who am I" call SHALL time out after 15 s (assumed). Warm "who am I" SHALL be at most 1,000 ms median from a CI runner.
+Sign-in SHALL add no sign-in, network or main-thread disk work to app start, signed in or signed out. Signed-out startup SHALL stay within app-shell's targets. Profile's account state SHALL appear in the first frame of Profile. Inline progress SHALL appear within 100 ms of finishing the passcode step. The local data check SHALL finish within 200 ms (assumed). The "who am I" call SHALL time out after 15 s (assumed). "Who am I" latency SHALL be reported after each deployment, not gated.
 
 #### Scenario: Startup unchanged
-- **GIVEN** the user is signed in
+- **GIVEN** the user is signed out
 - **WHEN** the startup benchmark runs
 - **THEN** the cold start stays within app-shell's startup targets
 
-#### Scenario: Warm "who am I" latency measured
-- **GIVEN** the dev backend is warm
-- **WHEN** the post-deploy check sends ten unauthenticated calls to the "who am I" endpoint
-- **THEN** each is refused with 401 and the median response time is at most 1,000 ms (assumed: the rejection path is measured, because CI has no user token)
+#### Scenario: Signed-in use keeps the main thread free
+- **GIVEN** the end-to-end test build with violation reporting enabled
+- **WHEN** the journeys sign in, use the app signed in and sign out
+- **THEN** no main-thread disk or network violation is reported
+
+#### Scenario: Deployed "who am I" refuses anonymous calls
+- **GIVEN** the dev backend was just deployed and is healthy
+- **WHEN** the post-deploy check sends ten calls without a token to the "who am I" endpoint
+- **THEN** the check passes only if each is refused with 401 and an empty body
+- **AND** the median response time is reported in the workflow summary
+- **BUT** a slow response alone does not fail the check
