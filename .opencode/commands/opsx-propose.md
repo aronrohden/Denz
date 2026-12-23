@@ -5,6 +5,6 @@ agent: openspec-planner
 
 Load the `openspec-propose` skill with the skill tool and follow its instructions.
 
-Dispatch `openspec-reviewer` wherever the skills say `general-purpose` or `@general`, and `explore` for broad code searches.
+Where the skills say `general-purpose` or `@general` for a review, dispatch one `openspec-reviewer` once for all the artifacts together. Use `explore` for broad code searches.
 
 Input: $ARGUMENTS

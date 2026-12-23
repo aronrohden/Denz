@@ -8,8 +8,7 @@ Load the `openspec-apply-change` skill with the skill tool and follow its instru
 Dispatch these agents wherever the skills say `general-purpose` or `@general`:
 
 - Implementer and fix rounds: `openspec-implementer`
-- Spec-compliance and code-quality reviews: `openspec-reviewer`
-- Whole-change final review and security review: `openspec-final-reviewer`
+- Reviews, only once all code is written (never per slice): one `openspec-final-reviewer` for spec compliance and code quality, and a second one for the security review
 - Plan amendments: `openspec-planner`, with the `openspec-update-change` skill
 - Broad code searches: `explore`
 

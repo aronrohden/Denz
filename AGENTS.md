@@ -20,7 +20,7 @@ Route by actual scope, not by the label in the request.
 | Fix for a bug or mistake in the code, test backfill, lint fix, docs, CI, agent tooling | Direct PR, no OpenSpec change |
 
 ## Apply and verification rules
-- **Questions:** batch them. Planning makes one discovery pass, asks one bundled round of questions, writes every artifact and then asks for one review of the whole plan. Apply collects questions across the change and asks them together, carrying on with unblocked work meanwhile. Details, plus the rules for test grouping, parallel reviews and background CI during apply, are in the Testing, Planning flow and Apply flow rules in `openspec/config.yaml`.
+- **Questions:** batch them. Planning makes one discovery pass, asks one bundled round of questions, writes every artifact and then asks for one review of the whole plan. Apply collects questions across the change and asks them together, carrying on with unblocked work meanwhile. Details, plus the rules for test grouping, the single review at the end and background CI during apply, are in the Testing, Planning flow and Apply flow rules in `openspec/config.yaml`.
 - **Plan conflicts:** if the code needs a different spec or design decision, pause only the affected work, carry on with the rest, and add the conflict, the artifact section and a proposed amendment to the next question bundle. Revise it with `/opsx-update` before resuming the affected work. Never edit a spec or design only to match the code. Exception: a requirement proven infeasible gets the next-best fallback implemented and is flagged for approval at the end of apply (Apply flow rule in `openspec/config.yaml`); planning proposes spike tests up front to avoid this.
 - **Result classes:** classify every check as Passed, Failed, Not run (with reason), Inconclusive or Not applicable. A failure blocks. A check that can't run here (e.g. a real-device check) is disclosed but doesn't block.
 - **Reports:** every apply report and PR body has an **Outstanding verification** section (check, reason, remaining risk) or `None`. Never imply checks passed or ran when they didn't.
@@ -82,8 +82,8 @@ Use Claude through OpenRouter for all work: Opus 5.6 for planning and review, So
 | Task | Agent | Model |
 |---|---|---|
 | OpenSpec explore, propose and update (proposal, specs, design, tasks, plan amendments) | `openspec-planner` | `openrouter/anthropic/claude-opus-5.6#high` |
-| Final whole-change review; security review | `openspec-final-reviewer` | `openrouter/anthropic/claude-opus-5.6#high` |
-| Spec-compliance, code-quality and artifact reviews; re-review of fix diffs | `openspec-reviewer` | `openrouter/anthropic/claude-opus-5.6#medium` |
+| Whole-change review (spec compliance and code quality), once at the end; security review | `openspec-final-reviewer` | `openrouter/anthropic/claude-opus-5.6#high` |
+| One review of all planning artifacts | `openspec-reviewer` | `openrouter/anthropic/claude-opus-5.6#medium` |
 | Escalation after two failed fix rounds | `openspec-implementer` | pass `openrouter/anthropic/claude-opus-5.6#high` |
 | Slice implementation; fix rounds | `openspec-implementer` | `openrouter/anthropic/claude-sonnet-5.6#medium` |
 | OpenSpec apply, sync and archive | `openspec-apply` (main session) | `openrouter/anthropic/claude-sonnet-5.6#medium` |
