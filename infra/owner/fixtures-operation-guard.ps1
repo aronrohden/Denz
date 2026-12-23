@@ -262,7 +262,8 @@ $nativePlanCases = [ordered]@{
     'backend or state' = 'missing state','zero-byte state','malformed state','oversized state','inaccessible state','leased state',
         'state not current','malformed history','unknown resource','unknown output','empty state of another lineage',
         'missing foundation resource','foreign foundation resource'
-    'established state changed' = @($nativeStateLosses) + 'changed version during plan','changed ETag during plan','missing with failed init',
+    'established state changed' = @($nativeStateLosses) + 'changed version during plan','changed ETag during plan','leased during plan',
+        'unreadable during plan','missing with failed init',
         'zero-byte with failed plan','re-created with interrupted plan','missing with policy refusal','plan of another lineage',
         'state identity differs from capture'
     'initialization' = 'wrong Terraform version','failed init','interrupted init','other backend after init'
@@ -298,7 +299,8 @@ foreach ($scenario in @($nativePlanCases.Values | ForEach-Object { $_ })) {
             $exclusive = @{ Status = 'verified exclusive'; Procedure = $procedure; Conversation = 'fixture-current'; Context = $context }
 
             $foundation = Get-BootstrapFixtureState
-            if ($scenario -cin 'missing resource appears in the plan','diagnosed failed attempt','diagnosed interrupted attempt') {
+            $missingResource = $scenario -cin 'missing resource appears in the plan','diagnosed failed attempt','diagnosed interrupted attempt'
+            if ($missingResource) {
                 Remove-FixtureStateAddress $foundation 'azapi_resource.health'
                 $foundation.outputs.Remove('plan_client_id')
             }
@@ -354,12 +356,12 @@ foreach ($scenario in @($nativePlanCases.Values | ForEach-Object { $_ })) {
                 }
                 if ($Url -cne $context.Target) { $watch.BadRequest++; throw 'fixture-private unexpected target' }
                 $calls.Add($(if ($Method -ceq 'HEAD') { 'head' } elseif ($StateBytes) { 'get' } else { 'compare' }))
-                if ($scenario -ceq 'inaccessible state') { return @{ Status = 403; Body = 'fixture-private' } }
+                if ($scenario -ceq 'inaccessible state' -or $blob.Unreadable) { return @{ Status = 403; Body = 'fixture-private' } }
                 if ($null -eq $blob.Body) { return @{ Status = 404; 'x-ms-error-code' = 'BlobNotFound' } }
                 $bytes = [Text.Encoding]::UTF8.GetBytes($blob.Body)
                 $reply = @{ Status = 200; Length = [long]$bytes.Length; ETag = $blob.ETag; 'x-ms-version-id' = $blob.Version
                     'x-ms-lease-status' = 'unlocked'; 'x-ms-lease-state' = 'available' }
-                if ($scenario -ceq 'leased state') { $reply.'x-ms-lease-status' = 'locked'; $reply.'x-ms-lease-state' = 'leased' }
+                if ($scenario -ceq 'leased state' -or $blob.Leased) { $reply.'x-ms-lease-status' = 'locked'; $reply.'x-ms-lease-state' = 'leased' }
                 if ($Method -ceq 'GET') {
                     if ($StateBytes) { $reply.Bytes = $bytes }
                     else {
@@ -411,6 +413,8 @@ foreach ($scenario in @($nativePlanCases.Values | ForEach-Object { $_ })) {
                             switch ($scenario) {
                                 'changed version during plan' { $blob.Version = '2026-12-21T12:00:00.5000000Z' }
                                 'changed ETag during plan' { $blob.ETag = '"other"' }
+                                'leased during plan' { $blob.Leased = $true }
+                                'unreadable during plan' { $blob.Unreadable = $true }
                                 default { Set-FixtureStateLoss $blob $scenario }
                             }
                         }
@@ -423,6 +427,16 @@ foreach ($scenario in @($nativePlanCases.Values | ForEach-Object { $_ })) {
                         }
                         if ($scenario -ceq 'missing with policy refusal') { Set-FixtureStateLoss $blob missing }
                         $export = Get-FixtureBootstrapExport $(if ($scenario -cin 'policy refusal','missing with policy refusal') { 'policy' } else { 'first local' })
+                        if ($missingResource) {
+                            $plan = Read-OwnerJson $export
+                            $table = @{ type = 'Microsoft.Storage/storageAccounts/tableServices/tables@2025-06-01' }
+                            $plan.resource_changes += @{ address = 'azapi_resource.health'; type = 'azapi_resource'; mode = 'managed'
+                                change = @{ actions = @('create'); before = $null; after = $table; after_unknown = @{} } }
+                            $plan.planned_values.root_module.resources += @{ address = 'azapi_resource.health'; type = 'azapi_resource'
+                                mode = 'managed'; values = $table }
+                            $plan.output_changes = @{ plan_client_id = @{ actions = @('create'); before = $null; after = 'new' } }
+                            $export = ConvertTo-Json $plan -Depth 12 -Compress
+                        }
                         if ($noChanges) {
                             $plan = Read-OwnerJson $export
                             $plan.applyable = $false
@@ -579,6 +593,14 @@ foreach ($scenario in @($nativePlanCases.Values | ForEach-Object { $_ })) {
                     !(Test-Path -LiteralPath $exportPath)) { throw 'The private export was not retained.' }
             }
             elseif ($null -ne $exportPath) { throw 'An export was reported without one.' }
+            if ($missingResource) {
+                $reviewExport = Read-OwnerJson ([IO.File]::ReadAllText($exportPath))
+                $created = @($reviewExport.resource_changes | Where-Object { $_.address -ceq 'azapi_resource.health' })
+                if ($created.Count -ne 1 -or ($created[0].change.actions -join ',') -cne 'create' -or
+                    ($reviewExport.output_changes.plan_client_id.actions -join ',') -cne 'create') {
+                    throw 'The missing resource or output is not in the new plan.'
+                }
+            }
 
             if ($scenario -cin 'applies once through the guarded apply','readback after apply lacks a resource') {
                 $approval = $fixture.Approval
@@ -858,9 +880,25 @@ foreach ($scenario in 'local plan with legacy success','local no changes','no-ch
 foreach ($procedure in 'bootstrap provenance reconciliation','bootstrap migration','dev initialization','state recovery','state cleanup',
     'bootstrap snapshot check') {
     Test-Case "removed procedure $procedure is not accepted" {
-        $result = Invoke-OwnerStateInspection -Procedure $procedure -CurrentConversation 'fixture-current' `
-            -Context @{ Checkout = 'fixture'; Root = 'fixture'; Revision = 'a' * 40; Environment = 'shared/dev'; Workspace = 'default'
-                Backend = 'remote'; Owner = $owner; Cloud = 'AzureCloud'; Tenant = $tenant; Subscription = $subscription; Target = 'fixture' }
-        if ($result -cne 'Owner state inspection stopped: inspection authority.') { throw 'A removed procedure was accepted.' }
+        $dir = [IO.Directory]::CreateTempSubdirectory('denz-removed-procedure-')
+        try {
+            $fixture = Initialize-FixtureApplyCheckout $dir.FullName remote
+            $context = Get-FixtureOperationContext $fixture.Approval
+            $journalPath = Join-Path $dir.FullName 'private/bootstrap-attempts'
+            function Get-BootstrapApplyJournalPath { $journalPath }
+            # Everything matches the removed name, so only the procedure itself can be refused.
+            $clearance = @{ Status = 'independently cleared'; Procedure = $procedure; ToolingRevision = Get-OwnerToolingRevision }
+            $exclusive = @{ Status = 'verified exclusive'; Procedure = $procedure; Conversation = 'fixture-current'; Context = $context }
+            $calls = [Collections.Generic.List[string]]::new()
+            function Connect-Owner { $calls.Add('sign-in'); throw 'fixture-private unexpected sign-in' }
+            function Send-OwnerRequest { $calls.Add('state'); throw 'fixture-private unexpected state request' }
+            function Invoke-SnapshotTerraform { $calls.Add('Terraform'); throw 'fixture-private unexpected Terraform' }
+            function terraform { $calls.Add('Terraform'); throw 'fixture-private unexpected Terraform' }
+            $result = @(Invoke-OwnerStateInspection $procedure $context $clearance $exclusive 'fixture-current' *>&1)
+            if ($result.Count -ne 1 -or $result[0] -cne 'Owner state inspection stopped: inspection authority.' -or $calls.Count) {
+                throw "A removed procedure was accepted: $($result -join ' | '); $($calls -join ',')"
+            }
+        }
+        finally { Remove-Item -LiteralPath $dir.FullName -Recurse -Force }
     }
 }
