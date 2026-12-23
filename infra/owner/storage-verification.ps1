@@ -3,8 +3,8 @@ $ownerStateVersionPattern = '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{7}Z\z'
 $ownerStateETagPattern = '^"[a-zA-Z0-9]{1,64}"\z'
 
 function Assert-CurrentStateProperties {
-    param($Reply, [switch]$AllowEmpty)
-    if ($Reply.Status -ne 200 -or $Reply.Length -isnot [long] -or $Reply.Length -lt 0 -or (!$AllowEmpty -and !$Reply.Length) -or $Reply.Length -gt 16MB -or
+    param($Reply)
+    if ($Reply.Status -ne 200 -or $Reply.Length -isnot [long] -or $Reply.Length -le 0 -or $Reply.Length -gt 16MB -or
         $Reply.ETag -isnot [string] -or $Reply.ETag -cnotmatch $ownerStateETagPattern -or
         $Reply.'x-ms-version-id' -isnot [string] -or $Reply.'x-ms-version-id' -cnotmatch $ownerStateVersionPattern -or
         $Reply.'x-ms-lease-status' -cne 'unlocked' -or $Reply.'x-ms-lease-state' -cne 'available') {
@@ -38,30 +38,13 @@ function Assert-CurrentStateSnapshot {
         $current.Length -ne $Snapshot.Bytes.Length) { throw 'Current state snapshot changed.' }
 }
 
-function Read-StateFirstUseHistory {
-    param($Transport, [ValidateSet('bootstrap','dev')][string]$Key)
-    Read-BlobListing $Transport "$stateOrigin/tfstate-$Key" "$Key.tfstate" -MigrationHistory -StrictHistory
-}
-
-function Assert-StateFirstUseTargetAbsent {
-    param($Transport, [ValidateSet('bootstrap','dev')][string]$Key)
-    $Target = "$stateOrigin/tfstate-$Key/$Key.tfstate"
-    $before = Send-OwnerRequest $Transport $Target HEAD
-    $history = @(Read-StateFirstUseHistory $Transport $Key)
-    $after = Send-OwnerRequest $Transport $Target HEAD
-    foreach ($reply in $before,$after) {
-        if ($reply.Status -ne 404 -or $reply.'x-ms-error-code' -cne 'BlobNotFound' -or
-            $reply.ETag -or $reply.'x-ms-version-id' -or $history.Count) { throw 'State target first use is not verified.' }
-    }
-}
-
 function Read-OwnerStateBlob {
-    param($Reply, [switch]$Historical)
+    param($Reply)
     $reply = $Reply
     if ($reply.Status -ne 200 -or $reply.Body -isnot [string] -or !$reply.Body.Length -or $reply.Body.Length -gt 16MB -or
         $reply.ETag -isnot [string] -or $reply.ETag -cnotmatch $ownerStateETagPattern -or
         $reply.'x-ms-version-id' -isnot [string] -or $reply.'x-ms-version-id' -cnotmatch $ownerStateVersionPattern -or
-        (!$Historical -and ($reply.'x-ms-lease-status' -cne 'unlocked' -or $reply.'x-ms-lease-state' -cne 'available'))) {
+        $reply.'x-ms-lease-status' -cne 'unlocked' -or $reply.'x-ms-lease-state' -cne 'available') {
         throw 'Established state or exclusive access unverified.'
     }
     $null = [DateTimeOffset]::ParseExact($reply.'x-ms-version-id',"yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'",
@@ -75,15 +58,14 @@ function Get-OwnerRemoteOperationEvidence {
     $uri = [uri]$Url
     $container = "$stateOrigin/$($uri.Segments[1].TrimEnd('/'))"
     $name = $uri.Segments[2]
-    $historical = [bool]$uri.Query
     $reply = Send-OwnerRequest $Transport $Url
     $missing = $reply.Status -eq 404 -and $reply.'x-ms-error-code' -ceq 'BlobNotFound' -and !$reply.ETag -and !$reply.'x-ms-version-id'
-    if (!$missing) { $blob = Read-OwnerStateBlob $reply -Historical:$historical }
+    if (!$missing) { $blob = Read-OwnerStateBlob $reply }
     if ($blob -and $RequireBootstrapInventory) { Assert-BootstrapStateInventory $blob.State $Transport.Owner }
     $entries = @(Read-BlobListing $Transport $container $name -Versions -StrictHistory | Where-Object Name -CEQ $name)
     $final = Send-OwnerRequest $Transport $Url
     if ($missing) {
-        if ($historical -or $entries.Count -or $final.Status -ne 404 -or $final.'x-ms-error-code' -cne 'BlobNotFound' -or
+        if ($entries.Count -or $final.Status -ne 404 -or $final.'x-ms-error-code' -cne 'BlobNotFound' -or
             $final.ETag -or $final.'x-ms-version-id') {
             throw 'Remote state absence is not verified.'
         }
@@ -92,9 +74,7 @@ function Get-OwnerRemoteOperationEvidence {
     $version = @($entries | Where-Object Version -CEQ $blob.Version)
     $current = @($entries | Where-Object Current -CEQ 'true')
     if ($version.Count -ne 1 -or $version[0].Deleted -ceq 'true' -or $current.Count -ne 1 -or
-        (!$historical -and $current[0].Version -cne $blob.Version) -or
-        ($historical -and [uri]::UnescapeDataString($uri.Query.Substring(11)) -cne $blob.Version) -or
-        !(Test-OwnerJsonEqual $blob (Read-OwnerStateBlob $final -Historical:$historical))) {
+        $current[0].Version -cne $blob.Version -or !(Test-OwnerJsonEqual $blob (Read-OwnerStateBlob $final))) {
         throw 'Remote state evidence changed or is incomplete.'
     }
     $history = @($entries | Sort-Object -Property Version,Current,Deleted | ForEach-Object { "$($_.Version) $($_.Current) $($_.Deleted)" })

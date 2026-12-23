@@ -28,6 +28,21 @@ function Invoke-BootstrapApplyProcess {
     switch ($LASTEXITCODE) { 0 { 'succeeded' } 1 { 'failed' } default { 'uncertain' } }
 }
 
+# The shape of the only success in the real record: a local claim and a result without an applied revision.
+function Get-FixtureLegacySuccess {
+    param([string]$Target)
+    $ticks = [DateTimeOffset]::UtcNow.AddMinutes(-10).Ticks
+    "claim $('C' * 64) 76dfad62-09cc-471b-a9cb-187566d6235b $ticks local:$(Get-OwnerLocalApplyScope $Target $owner)`nresult succeeded $ticks`n"
+}
+
+function Add-FixtureOwnerJournalLines {
+    param([string]$Path, [int]$MinimumAvailable)
+    $lineSize = 77
+    $count = [int][Math]::Floor((1MB - [IO.FileInfo]::new($Path).Length - $MinimumAvailable) / $lineSize)
+    $lines = for ($index = 0; $index -lt $count; $index++) { 'native-plan {0:X64}' -f $index }
+    [IO.File]::AppendAllText($Path,($lines -join "`n") + "`n")
+}
+
 function Get-FixtureApplyClearance {
     @{ Status = 'independently cleared'; Procedure = 'bootstrap apply'; ToolingRevision = Get-OwnerToolingRevision }
 }
@@ -126,7 +141,7 @@ function Write-FixtureSavedPlan {
 }
 
 function Initialize-FixtureApplyCheckout {
-    param([string]$Directory, [string]$Mode, [switch]$MigrationBackend)
+    param([string]$Directory, [string]$Mode)
     $checkout = Join-Path $Directory 'reviewed checkout'
     $root = Join-Path $checkout 'infra/bootstrap'
     $null = [IO.Directory]::CreateDirectory((Join-Path $root '.terraform'))
@@ -134,9 +149,7 @@ function Initialize-FixtureApplyCheckout {
     [IO.File]::WriteAllText((Join-Path $Directory 'private/bootstrap-attempts'), "denz-bootstrap-attempts-v1`n")
     [IO.File]::WriteAllText((Join-Path $checkout '.gitignore'), ".terraform/`n*.tfstate*`n*.tfplan`nbackend_override.tf`ncrash.log`n")
     [IO.File]::WriteAllText((Join-Path $root '.terraform.lock.hcl'), "# synthetic`n")
-    $backendSource = if ($MigrationBackend) { [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../bootstrap/backend.tf')) }
-    else { "terraform {`n  backend `"azurerm`" {}`n}`n" }
-    [IO.File]::WriteAllText((Join-Path $root 'backend.tf'), $backendSource)
+    [IO.File]::WriteAllText((Join-Path $root 'backend.tf'), "terraform {`n  backend `"azurerm`" {}`n}`n")
     & git -C $checkout init --quiet *> $null
     if ($LASTEXITCODE) { throw 'Synthetic checkout initialization failed.' }
     & git -C $checkout add . *> $null
@@ -166,6 +179,7 @@ function Get-FixtureBootstrapExport {
     param([string]$Mode)
     $group = @{ name = 'rg-denz-shared-swc'; location = 'swedencentral'; tags = @{ project = 'denz'; env = 'shared'; 'managed-by' = 'terraform' } }
     if ($Mode -ceq 'policy') { $group.tags.env = 'fixture-private' }
+    if ($Mode -ceq 'credential export') { $group.sas_token = 'fixture-private' }
     $context = @{ object_id = $owner; tenant_id = $tenant; subscription_id = $subscription }
     if ($Mode -ceq 'saved provider target') { $context.subscription_id = $reviewer }
     if ($Mode -ceq 'saved provider tenant') { $context.tenant_id = $reviewer }
@@ -195,6 +209,17 @@ function Get-FixtureBootstrapExport {
     return ConvertTo-Json $plan -Depth 12 -Compress
 }
 
+$removedEntries = [ordered]@{
+    'removed reconciliation entry' = "reconcile $([guid]::NewGuid()) {0} $([guid]::NewGuid()) $('A' * 64) $('B' * 64)"
+    'removed operation entry' = "operation state-recovery $('A' * 64) $([guid]::NewGuid()) {0}"
+    'removed migration result' = "result succeeded {0} migrated:$([guid]::NewGuid()) $('a' * 40) 1 2026-12-21T12:00:00.0000000Z `"tag`" $('A' * 64) $('B' * 64)"
+    'removed initialization result' = "result succeeded {0} initialized:$([guid]::NewGuid()) 2026-12-21T12:00:00.0000000Z `"tag`" $('A' * 64) $('B' * 64) $('C' * 64)"
+    'removed restore readback' = "restore-readback {0} $([guid]::NewGuid()) $('a' * 40) $('A' * 64) $([guid]::NewGuid()) 1 2 2026-12-21T12:00:00.0000000Z `"tag`" $('A' * 64) $('B' * 64) $('C' * 64) absent $('D' * 64)"
+    'removed recovery result' = 'result succeeded {0} recovered'
+    'removed cleanup result' = "result succeeded {0} cleaned:$([guid]::NewGuid()) none none $('A' * 64)"
+    'removed prepared digest' = "result succeeded {0} applied:$('a' * 40) $('A' * 64) $([guid]::NewGuid()) 1 $('B' * 64)"
+}
+
 foreach ($mode in 'first local','established remote','absent','withdrawn','ambiguous','other conversation','repository','agent','CI authority','uncleared',
     'compute approval','deployment approval','native planning approval','local planning authority','wrong environment','wrong revision','dirty checkout','wrong root','wrong approved state target','replaced plan',
     'missing plan','tracked plan','linked plan','nonprivate plan','malformed archive','path alias','native receipt for a different path',
@@ -208,18 +233,34 @@ foreach ($mode in 'first local','established remote','absent','withdrawn','ambig
     'populated without diagnosis','diagnosis for another target','diagnosed local continuation','existing backup','diagnosed existing backup',
     'linked backup','backup appears before claim','Git trace','Git Trace2','Git curl trace','Terraform trace','Azure override','native diagnostics','pending deployment',
     'missing operation clearance','wrong tooling revision','unverified exclusive access','unreviewed remote ETag','unreviewed remote version',
-    'unreviewed local digest','missing reviewed identity','missing local readback','mismatched local readback','missing remote readback','mismatched remote readback','timeout') {
+    'unreviewed local digest','missing reviewed identity','missing local readback','mismatched local readback','missing remote readback','mismatched remote readback','timeout',
+    'foreign local copy readback','legacy record first local','legacy record without provenance','legacy record established remote',
+    'established remote without provenance','applied record without provenance','applied record without journal','uncertain attempt',
+    'oversized approval','unknown approval field','wrong clearance procedure','exclusive context differs','redirected journal','oversized journal',
+    'full journal','oversized local state','backend config Count shadow','plan module Count shadow','credential export',
+    'removed reconciliation entry','removed operation entry','removed migration result','removed initialization result','removed restore readback',
+    'removed recovery result','removed cleanup result','removed prepared digest') {
     Test-Case "local apply $mode" {
         $dir = [IO.Directory]::CreateTempSubdirectory('denz-apply-fixture-')
         try {
             $backendMode = if ($mode -cin 'established remote','wrong current backend key','wrong saved key','stale prior state',
                 'missing established state','empty remote identity','wrong remote identity','state changes after policy','unreviewed remote ETag',
-                'unreviewed remote version','missing remote readback','mismatched remote readback') { 'remote' } else { 'local' }
+                'unreviewed remote version','missing remote readback','mismatched remote readback','legacy record established remote',
+                'established remote without provenance','applied record without provenance','applied record without journal') { 'remote' } else { 'local' }
             $fixture = Initialize-FixtureApplyCheckout $dir.FullName $backendMode
             $approval = $fixture.Approval
             $root = $approval.Root
             $path = $approval.PlanPath
             $journalPath = Join-Path $dir.FullName 'private/bootstrap-attempts'
+            if ($mode -clike 'applied record *') {
+                [IO.Directory]::CreateDirectory((Join-Path $approval.Checkout 'infra/owner')).FullName |
+                    ForEach-Object { [IO.File]::WriteAllText((Join-Path $_ 'bootstrap-applied.json'),
+                        "{`"revision`":`"$($approval.Revision)`",`"lineage`":`"$owner`",`"minimumSerial`":1}") }
+                & git -C $approval.Checkout add --all *> $null
+                & git -C $approval.Checkout -c user.name=Fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false commit --quiet -m 'Synthetic applied record' *> $null
+                if ($LASTEXITCODE) { throw 'Synthetic applied record commit failed.' }
+                $approval.Revision = & git -C $approval.Checkout rev-parse HEAD 2>$null
+            }
             $calls = @{ Terraform = [Collections.Generic.List[string]]::new(); Account = 0; State = 0; GitHub = 0 }
             $deployment = @{ Gate = 'pending'; ComputeApplies = 0 }
             $empty = '{"version":4,"serial":0,"lineage":"","resources":[],"outputs":{}}'
@@ -236,7 +277,8 @@ foreach ($mode in 'first local','established remote','absent','withdrawn','ambig
             $workspace = if ($mode -ceq 'wrong saved workspace') { 'other' } else { 'default' }
             $clock = [DateTimeOffset]::UtcNow
             $stamp = $clock.AddMinutes(-2).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'",[Globalization.CultureInfo]::InvariantCulture)
-            Write-FixtureSavedPlan $approval $encoded $workspace $previous $stamp -OtherSource:($mode -ceq 'wrong source')
+            Write-FixtureSavedPlan $approval $encoded $workspace $previous $stamp -OtherSource:($mode -ceq 'wrong source') `
+                -ModuleCountShadow:($mode -ceq 'plan module Count shadow')
             $conversation = $approval.Conversation
             $override = Join-Path $root 'backend_override.tf'
             $backup = Join-Path $root 'terraform.tfstate.backup'
@@ -306,8 +348,31 @@ foreach ($mode in 'first local','established remote','absent','withdrawn','ambig
                     $fixture.Metadata.backend.config.key = 'dev.tfstate'
                     [IO.File]::WriteAllText((Join-Path $root '.terraform/terraform.tfstate'),(ConvertTo-Json $fixture.Metadata -Depth 6 -Compress))
                 }
-                'missing journal' { [IO.File]::Delete($journalPath) }
+                { $_ -cin 'missing journal','applied record without journal' } { [IO.File]::Delete($journalPath) }
                 'unreadable journal' { [IO.File]::AppendAllText($journalPath,'fixture-private') }
+                'oversized journal' { [IO.File]::AppendAllText($journalPath,('x' * 1MB)) }
+                'oversized approval' { $approval.PlanName = 'fixture-private' * 100 }
+                'unknown approval field' { $approval.Note = 'fixture-private' }
+                'oversized local state' { [IO.File]::WriteAllText($primary,('x' * (16MB + 1))) }
+                'backend config Count shadow' {
+                    $fixture.Metadata.backend.config['Count'] = 2
+                    [IO.File]::WriteAllText((Join-Path $root '.terraform/terraform.tfstate'),(ConvertTo-Json $fixture.Metadata -Depth 6 -Compress))
+                }
+                'redirected journal' {
+                    $redirect = Join-Path $dir.FullName 'redirected'
+                    $null = New-Item -ItemType Junction -Path $redirect -Target (Split-Path $journalPath)
+                    $journalPath = Join-Path $redirect 'bootstrap-attempts'
+                }
+                { $_ -clike 'legacy record *' -or $_ -cin 'applied record without provenance' } {
+                    [IO.File]::AppendAllText($journalPath,(Get-FixtureLegacySuccess $primary))
+                }
+                'uncertain attempt' {
+                    [IO.File]::AppendAllText($journalPath,"claim $('D' * 64) $([guid]::NewGuid()) $($clock.AddMinutes(-5).Ticks) local:$(Get-OwnerLocalApplyScope $primary $owner)`n")
+                }
+                { $removedEntries.Contains([string]$_) } {
+                    $ticks = $clock.AddMinutes(-5).Ticks
+                    [IO.File]::AppendAllText($journalPath,"claim $('D' * 64) $([guid]::NewGuid()) $ticks local:$('E' * 64)`n$($removedEntries[[string]$_].Replace('{0}',"$ticks"))`n")
+                }
             }
             if ($mode -cin 'same identifier new plan','previous failure undiagnosed','diagnosed but stale plan','new reviewed plan after diagnosis',
                 'diagnosis for another target','diagnosed local continuation','diagnosed existing backup') {
@@ -328,12 +393,17 @@ foreach ($mode in 'first local','established remote','absent','withdrawn','ambig
                 'missing operation clearance' { $clearance = $null }
                 'wrong tooling revision' { $clearance.ToolingRevision = 'b' * 64 }
                 'unverified exclusive access' { $exclusivity.Status = 'unverified' }
+                'wrong clearance procedure' { $clearance.Procedure = 'bootstrap local plan' }
+                'exclusive context differs' { $exclusivity.Context.SourceEvidence = 'F' * 64 }
             }
-            if ($mode -cnotin 'missing journal','unreadable journal') {
+            if ($mode -cnotin 'missing journal','unreadable journal','applied record without journal','legacy record without provenance',
+                'legacy record established remote','established remote without provenance','applied record without provenance') {
                 $planningContext = $exclusivity.Context.Clone()
                 if ($mode -ceq 'native receipt for a different path') { $planningContext.Source = Join-Path $root 'another.tfplan' }
                 [IO.File]::AppendAllText($journalPath,"native-plan $(Get-BootstrapNativePlanProof $planningContext)`n")
             }
+            # Leaves room for less than the claim.
+            if ($mode -ceq 'full journal') { Add-FixtureOwnerJournalLines $journalPath 100 }
             $journalBefore = if (Test-Path -LiteralPath $journalPath) { (Get-FileHash -LiteralPath $journalPath).Hash }
             $planBefore = if (Test-Path -LiteralPath $path) { (Get-FileHash -LiteralPath $path).Hash }
             $overrideBefore = if (Test-Path -LiteralPath $override) { [IO.File]::ReadAllText($override) }
@@ -427,7 +497,12 @@ Start-Sleep -Seconds 60
                     [IO.File]::WriteAllText($backup,'fixture-private recovery written by Terraform')
                     if ($fixtureMode -ceq 'mismatched local readback') { [IO.File]::WriteAllText($primary,$stateJson) }
                 }
-                elseif ($backendMode -ceq 'local') { [IO.File]::WriteAllText($primary,$successor) }
+                elseif ($backendMode -ceq 'local') {
+                    [IO.File]::WriteAllText($primary,$successor)
+                    if ($fixtureMode -ceq 'foreign local copy readback') {
+                        [IO.File]::WriteAllText($backup,$foundation.Replace('"lineage":"' + $owner,'"lineage":"' + $reviewer))
+                    }
+                }
                 'fixture-private apply output'
             }
             $overrideVariable = switch ($mode) {
@@ -453,29 +528,33 @@ Start-Sleep -Seconds 60
             }
             else { $result = @(Invoke-BootstrapSavedPlan $approval $conversation $clearance $exclusivity *>&1) }
             $expected = switch ($mode) {
-                { $_ -cin 'first local','established remote','new reviewed plan after diagnosis','diagnosed local continuation','native diagnostics','pending deployment' } { 'Bootstrap saved-plan apply: succeeded.' }
+                { $_ -cin 'first local','established remote','new reviewed plan after diagnosis','diagnosed local continuation','native diagnostics','pending deployment',
+                    'legacy record first local' } { 'Bootstrap saved-plan apply: succeeded.' }
                 'partial failure' { 'Bootstrap saved-plan apply: failed.' }
                 'uncertain outcome' { 'Bootstrap saved-plan apply stopped: apply outcome uncertain.' }
-                { $_ -cin 'missing local readback','mismatched local readback','missing remote readback','mismatched remote readback','timeout' } { 'Bootstrap saved-plan apply: uncertain.' }
+                { $_ -cin 'missing local readback','mismatched local readback','foreign local copy readback','missing remote readback','mismatched remote readback','timeout' } { 'Bootstrap saved-plan apply: uncertain.' }
                 { $_ -cin 'absent','withdrawn','ambiguous','other conversation','repository','agent','CI authority','uncleared','compute approval','deployment approval',
-                    'native planning approval','local planning authority','wrong environment','missing reviewed identity' } { 'Bootstrap saved-plan apply stopped: owner authority.' }
+                    'native planning approval','local planning authority','wrong environment','missing reviewed identity','oversized approval',
+                    'unknown approval field' } { 'Bootstrap saved-plan apply stopped: owner authority.' }
                 { $_ -cin 'wrong revision','dirty checkout','wrong root','wrong approved state target' -or $overrideVariable } { 'Bootstrap saved-plan apply stopped: checkout or shell.' }
-                { $_ -cin 'missing operation clearance','wrong tooling revision' } { 'Bootstrap saved-plan apply stopped: operation clearance.' }
-                'unverified exclusive access' { 'Bootstrap saved-plan apply stopped: exclusive access.' }
-                'native receipt for a different path' { 'Bootstrap saved-plan apply stopped: native plan provenance.' }
+                { $_ -cin 'missing operation clearance','wrong tooling revision','wrong clearance procedure' } { 'Bootstrap saved-plan apply stopped: operation clearance.' }
+                { $_ -cin 'unverified exclusive access','exclusive context differs' } { 'Bootstrap saved-plan apply stopped: exclusive access.' }
+                { $_ -cin 'native receipt for a different path','legacy record without provenance','legacy record established remote',
+                    'established remote without provenance','applied record without provenance' } { 'Bootstrap saved-plan apply stopped: native plan provenance.' }
                 { $_ -cin 'existing backup','diagnosed existing backup','linked backup','backup appears before claim' } { 'Bootstrap saved-plan apply stopped: local backup destination.' }
                 { $_ -cin 'wrong tenant','wrong subscription','wrong cloud','wrong owner','unknown account','stale prior state','missing established state',
                     'empty remote identity','wrong remote identity','populated without diagnosis','diagnosis for another target',
-                    'unreviewed remote ETag','unreviewed remote version','unreviewed local digest' } { 'Bootstrap saved-plan apply stopped: Azure context or state.' }
-                { $_ -clike 'saved provider *' -or $_ -cin 'policy','unreadable plan','compute plan' } { 'Bootstrap saved-plan apply stopped: saved plan policy.' }
-                { $_ -cin 'missing journal','unreadable journal','same identifier new plan','previous failure undiagnosed' } { 'Bootstrap saved-plan apply stopped: private attempt record.' }
+                    'unreviewed remote ETag','unreviewed remote version','unreviewed local digest','oversized local state' } { 'Bootstrap saved-plan apply stopped: Azure context or state.' }
+                { $_ -clike 'saved provider *' -or $_ -cin 'policy','unreadable plan','compute plan','credential export' } { 'Bootstrap saved-plan apply stopped: saved plan policy.' }
+                { $_ -cin 'missing journal','unreadable journal','same identifier new plan','previous failure undiagnosed','applied record without journal',
+                    'uncertain attempt','redirected journal','oversized journal','full journal' -or $removedEntries.Contains([string]$_) } { 'Bootstrap saved-plan apply stopped: private attempt record.' }
                 { $_ -cin 'context changes after policy','state changes after policy' } { 'Bootstrap saved-plan apply stopped: execution context changed.' }
                 default { 'Bootstrap saved-plan apply stopped: saved plan or backend.' }
             }
             $applies = @($calls.Terraform | Where-Object { $_ -like '*|apply|*' })
             $executed = $mode -cin 'first local','established remote','partial failure','uncertain outcome','new reviewed plan after diagnosis',
                 'diagnosed local continuation','native diagnostics','pending deployment','missing local readback','mismatched local readback',
-                'missing remote readback','mismatched remote readback','timeout'
+                'missing remote readback','mismatched remote readback','timeout','foreign local copy readback','legacy record first local'
             if ($result.Count -ne 1 -or [string]$result[0] -cne $expected -or $applies.Count -ne [int]$executed -or
                 @($calls.Terraform | Where-Object { $_ -cnotin "-chdir=$root|workspace|show", "-chdir=$root|show|-json|$path", "-chdir=$root|apply|-input=false|$path" }).Count) {
                 $verdict = @($result | Where-Object { $_ -is [string] -and $_ -clike 'Bootstrap saved-plan apply*' }) -join ', '
@@ -483,7 +562,7 @@ Start-Sleep -Seconds 60
             }
             if (($expected -clike '*stopped: owner authority.' -or $expected -clike '*stopped: private attempt record.' -or
                 $expected -clike '*stopped: operation clearance.' -or $expected -clike '*stopped: exclusive access.' -or
-                $expected -clike '*stopped: native plan provenance.' -or $overrideVariable) -and
+                $expected -clike '*stopped: native plan provenance.' -or $overrideVariable) -and $mode -cne 'full journal' -and
                 ($calls.Terraform.Count -or $calls.Account -or $calls.State)) { throw 'Refused authority or shell reached Terraform or Azure.' }
             if (($populated -and $mode -cne 'diagnosed local continuation' -and (Get-FileHash -LiteralPath $primary).Hash -cne $primaryBefore) -or
                 ($backupPresent -and (Get-FileHash -LiteralPath $backup).Hash -cne $backupBefore) -or
@@ -511,19 +590,6 @@ Start-Sleep -Seconds 60
                     if ($applied.Id -cne $approval.Id -or $applied.Revision -cne $approval.Revision -or
                         $applied.TargetScope -cne (Get-BootstrapAppliedTargetScope $owner) -or $applied.Lineage -cne $owner -or
                         $applied.Serial -ne (Read-OwnerState $successor).serial) { throw 'Apply did not record the verified source and state identity.' }
-                    if ($backendMode -ceq 'local') {
-                        $migration = $exclusivity.Context.Clone()
-                        $migration.Source = $primary
-                        $migration.SourceEvidence = Get-SnapshotFileDigest $primary
-                        $migration.Target = "$stateOrigin/tfstate-bootstrap/bootstrap.tfstate"
-                        $migration.TargetEvidence = 'absent'
-                        $record = Open-OwnerOperationJournal $root
-                        try { $firstRunProof = Read-BootstrapMigrationSourceProof $record $migration }
-                        finally { $record.Dispose() }
-                        if ($applied.PreparedDigest -cnotmatch '\A[A-F0-9]{64}\z' -or !(Test-OwnerJsonEqual $firstRunProof $applied)) {
-                            throw 'First-run apply did not bind unchanged local migration evidence.'
-                        }
-                    }
                 }
                 elseif ($applied) { throw 'Unverified apply issued source provenance.' }
                 $approval.Id = [guid]::NewGuid().ToString()
@@ -539,8 +605,8 @@ Start-Sleep -Seconds 60
                         [IO.File]::ReadAllText($crash) -cne 'fixture-private prior recovery' -or
                         [IO.File]::ReadAllText((Join-Path $root 'terraform.tfstate')) -cne $stateJson) { throw 'Recovery material changed.' }
                 }
-                if ($mode -cin 'missing local readback','mismatched local readback','missing remote readback','mismatched remote readback','timeout') {
-                    if ($backendMode -ceq 'local' -and
+                if ($mode -cin 'missing local readback','mismatched local readback','foreign local copy readback','missing remote readback','mismatched remote readback','timeout') {
+                    if ($backendMode -ceq 'local' -and $mode -cne 'foreign local copy readback' -and
                         ([IO.File]::ReadAllText($backup) -cne 'fixture-private recovery written by Terraform' -or
                         [IO.File]::ReadAllText($crash) -cne 'fixture-private prior recovery')) { throw 'Uncertain apply lost recovery material.' }
                     if ($mode -ceq 'timeout' -and (Get-Process -Id ([int][IO.File]::ReadAllText($workerPid)) -ErrorAction SilentlyContinue)) {
@@ -562,16 +628,20 @@ Start-Sleep -Seconds 60
                         $calls.State -ne $stateCalls -or $calls.Account -ne 2) { throw 'A new ordinary plan bypassed uncertain history.' }
                 }
             }
-            elseif ($mode -ceq 'missing journal') {
+            elseif ($mode -cin 'missing journal','applied record without journal') {
                 if (Test-Path -LiteralPath $journalPath) { throw 'Refusal recreated a missing record.' }
             }
             elseif ((Get-FileHash -LiteralPath $journalPath).Hash -cne $journalBefore) { throw 'Refusal consumed authority or changed the record.' }
-            $journalCount = if ($mode -ceq 'missing journal') { 0 } else { 1 }
+            $journalCount = if ($mode -cin 'missing journal','applied record without journal') { 0 } else { 1 }
             if (($planBefore -and (Get-FileHash -LiteralPath $path).Hash -cne $planBefore) -or
                 ($overrideBefore -and [IO.File]::ReadAllText($override) -cne $overrideBefore) -or
                 @(Get-ChildItem -LiteralPath (Split-Path $journalPath) -Force).Count -ne $journalCount) { throw 'Plan, override or private export cleanup changed unexpectedly.' }
         }
-        finally { Remove-Item -LiteralPath $dir.FullName -Force -Recurse }
+        finally {
+            $junction = Join-Path $dir.FullName 'redirected'
+            if ([IO.Directory]::Exists($junction)) { [IO.Directory]::Delete($junction) }
+            Remove-Item -LiteralPath $dir.FullName -Force -Recurse
+        }
     }
 }
 

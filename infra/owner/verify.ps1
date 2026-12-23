@@ -1,7 +1,7 @@
 #Requires -Version 7.4
 param(
-    [Parameter(Mandatory)][ValidateSet('Bootstrap','Preflight','PrepareLocal','PrepareMigration','VerifyMigration','CleanMigration',
-        'VerifyDevState','InitializeDevState','StateStorage','Recovery','Lock','NoStateRole','Grants','GitHub','Protected','Package')]
+    [Parameter(Mandatory)][ValidateSet('Bootstrap','Preflight','PrepareLocal','StateStorage','Recovery','Lock','NoStateRole','Grants','GitHub',
+        'Protected','Package')]
     [string]$Check,
     [string]$Revision,
     [string]$RunId,
@@ -45,7 +45,7 @@ function Invoke-OwnerCheck {
         Invoke-OwnerProtectedVerification $Options.Revision $Options.RunId $Options.CorrectionRevision $ExitCode
         return
     }
-    if ($Check -in 'PrepareLocal','PrepareMigration','VerifyMigration','CleanMigration','VerifyDevState','InitializeDevState','Lock') {
+    if ($Check -notin 'Preflight','StateStorage','Recovery','NoStateRole','Grants','GitHub','Package') {
         'Incomplete verification: operation-specific procedure required. No approval or sign-off.'
         return
     }

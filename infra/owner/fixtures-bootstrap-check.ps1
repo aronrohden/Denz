@@ -435,6 +435,15 @@ foreach ($mode in $checkModes) {
                 try { $last = Read-BootstrapApplyJournal $journal }
                 finally { $journal.Dispose() }
                 if ($last.Status -cne 'uncertain' -or [IO.File]::ReadAllText($journalPath) -cne $journalBefore) { throw 'The verdict resolved the attempt.' }
+                $approval = (Initialize-FixtureApplyCheckout (Join-Path $dir.FullName 'apply') local).Approval
+                $approval.Digest = 'F' * 64
+                $calls.Clear()
+                $signIns = $watch.SignIns
+                $refused = @(Invoke-BootstrapSavedPlan $approval $approval.Conversation (Get-FixtureApplyClearance) (Get-FixtureApplyExclusivity $approval) *>&1)
+                if ($refused.Count -ne 1 -or $refused[0] -cne 'Bootstrap saved-plan apply stopped: private attempt record.' -or $calls.Count -or
+                    $watch.SignIns -ne $signIns -or [IO.File]::ReadAllText($journalPath) -cne $journalBefore) {
+                    throw 'A clean verdict unblocked the guarded apply.'
+                }
             }
             if ($mode -ceq 'fresh retry after stale') {
                 $stale = $watch.Roots[0]

@@ -102,12 +102,15 @@ $code = -1
 Invoke-OwnerCheck -Check $RetiredCheck -Options @{} -ExitCode ([ref]$code)
 exit $code
 '@)
-        foreach ($procedure in 'PrepareLocal','PrepareMigration','VerifyMigration','CleanMigration','VerifyDevState','InitializeDevState','Lock') {
+        # The last five are removed procedures. The script rejects them as parameters and the dispatcher refuses them.
+        foreach ($procedure in 'PrepareLocal','Lock','PrepareMigration','VerifyMigration','CleanMigration','VerifyDevState','InitializeDevState') {
+            $removed = $procedure -cnotin 'PrepareLocal','Lock'
             foreach ($argument in $procedure,$procedure.ToLowerInvariant(),$procedure.ToUpperInvariant()) {
                 foreach ($fixtureEntry in $entry,$caller) {
                     $result = @(pwsh -NoProfile -NonInteractive -File $fixtureEntry $argument *>&1)
-                    if ($LASTEXITCODE -ne 1 -or $result.Count -ne 1 -or
-                        $result[0] -cne 'Incomplete verification: operation-specific procedure required. No approval or sign-off.' -or
+                    $accepted = if ($removed -and $fixtureEntry -ceq $entry) { "$result" -notlike '*does not belong to the set*' }
+                    else { $result.Count -ne 1 -or $result[0] -cne 'Incomplete verification: operation-specific procedure required. No approval or sign-off.' }
+                    if ($LASTEXITCODE -ne 1 -or $accepted -or
                         [IO.File]::Exists((Join-Path $dir.FullName 'transport-opened')) -or
                         [IO.File]::Exists((Join-Path $dir.FullName 'terraform-started'))) {
                         throw "Unsafe verification via $(Split-Path $fixtureEntry -Leaf) for $argument."
@@ -124,329 +127,6 @@ function Get-FixtureOperationContext {
     @{ Checkout = $Apply.Checkout; Root = $Apply.Root; Revision = $Apply.Revision; Environment = $Apply.Environment
         Workspace = $Apply.Workspace; Backend = $Apply.Backend; Owner = $Apply.Owner; Cloud = $Apply.Cloud
         Tenant = $Apply.Tenant; Subscription = $Apply.Subscription; Target = $Apply.StateTarget }
-}
-
-foreach ($scenario in 'one attempt','missing approval','withdrawn','approval from a file','ambiguous approval','other conversation','wrong procedure','wrong source','wrong target',
-    'changed source','changed destination','wrong operation root','wrong effective backend','wrong effective workspace',
-    'malformed matching state','invalid reviewed time','missing clearance','wrong clearance procedure','wrong tooling','competing writers','wrong owner','legacy ID',
-    'malformed approval','oversized approval','oversized local evidence','malformed journal','oversized journal','linked source','redirected parent','indirect destination','same recovery endpoints',
-    'competing process','interruption','wrong diagnosis target','fresh diagnosed recovery','cross-operation replay','unreconciled history',
-    'remote absent','remote matching','remote appeared','remote changed ETag','remote changed version','remote changed during preflight',
-    'remote history','remote malformed history','remote history text','remote leased','remote source changed during preflight',
-    'dev initialization target','dev wrong target','dev wrong backend config','dev wrong workspace') {
-    Test-Case "operation guard $scenario" {
-        $dir = [IO.Directory]::CreateTempSubdirectory('denz-operation-')
-        $journal = $null
-        try {
-            $remoteExpected = $scenario -cin 'remote matching','remote changed ETag','remote changed version','remote changed during preflight',
-                'remote leased','remote source changed during preflight'
-            $dev = $scenario -clike 'dev *'
-            $remoteBootstrap = $scenario -clike 'remote *'
-            $local = !$remoteBootstrap -and !$dev
-            $fixture = Initialize-FixtureApplyCheckout $dir.FullName $(if ($remoteBootstrap -or $scenario -ceq 'wrong effective backend') { 'remote' } else { 'local' })
-            $context = Get-FixtureOperationContext $fixture.Approval
-            $primary = Join-Path $context.Root 'terraform.tfstate'
-            $source = Join-Path $dir.FullName 'private/source.tfstate'
-            $foundation = ConvertTo-Json (Get-BootstrapFixtureState) -Depth 30 -Compress
-            $sourceBody = $foundation
-            [IO.File]::WriteAllText($source,$sourceBody)
-            $context.Target = if ($local) { $primary } else { "$stateOrigin/tfstate-bootstrap/bootstrap.tfstate" }
-            $context.Backend = if ($remoteBootstrap) { 'remote' } else { 'local' }
-            $context.Source = $source
-            $context.SourceEvidence = Get-OwnerOperationFingerprint $sourceBody
-            $context.TargetEvidence = 'absent'
-            $context.FileInventoryDigest = Get-OwnerOperationFingerprint 'fixture reviewed inventory'
-            $remoteRequests = [Collections.Generic.List[string]]::new()
-            if ($dev) {
-                $context.Root = Join-Path $context.Checkout 'infra'
-                $context.Environment = 'dev'
-                $context.Backend = 'remote'
-                $context.Target = "$stateOrigin/tfstate-dev/dev.tfstate"
-                $context.Remove('Source')
-                $context.Remove('SourceEvidence')
-                $configuration = Join-Path $context.Root 'env/dev.backend.hcl'
-                $null = [IO.Directory]::CreateDirectory((Split-Path $configuration -Parent))
-                $key = if ($scenario -ceq 'dev wrong backend config') { 'other.tfstate' } else { 'dev.tfstate' }
-                [IO.File]::WriteAllText($configuration,"storage_account_name = `"stdenzsharedswc`"`ncontainer_name = `"tfstate-dev`"`nkey = `"$key`"`n")
-                & git -C $context.Checkout add -- infra/env/dev.backend.hcl *> $null
-                & git -C $context.Checkout -c user.name=Fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false commit -qm 'Synthetic dev backend' *> $null
-                if ($LASTEXITCODE) { throw 'Could not commit synthetic dev backend.' }
-                $context.Revision = & git -C $context.Checkout rev-parse HEAD
-                if ($scenario -ceq 'dev wrong target') { $context.Target = "$stateOrigin/tfstate-bootstrap/bootstrap.tfstate" }
-                if ($scenario -ceq 'dev wrong workspace') {
-                    $null = [IO.Directory]::CreateDirectory((Join-Path $context.Root '.terraform'))
-                    [IO.File]::WriteAllText((Join-Path $context.Root '.terraform/environment'),'other')
-                }
-            }
-            if (!$local) {
-                $fixtureVersion = '2026-12-21T12:00:00.0000000Z'
-                $stateKey = if ($dev) { 'dev' } else { 'bootstrap' }
-                if ($remoteExpected) {
-                    $history = @("$fixtureVersion true ")
-                    $context.TargetEvidence = Get-OwnerOperationFingerprint (ConvertTo-Json @('"stable"',$fixtureVersion,$context.SourceEvidence,$history) -Depth 5 -Compress)
-                }
-                $remotePresent = $remoteExpected -or $scenario -ceq 'remote appeared'
-                function Send-OwnerRequest {
-                    param($Transport,$Url,$Method = 'GET')
-                    if ($Transport.Owner -ne $owner -or $Method -cne 'GET') { throw 'Unexpected remote fixture operation.' }
-                    $actualVersion = if ($scenario -ceq 'remote changed version') { '2026-12-21T12:00:01.0000000Z' } else { $fixtureVersion }
-                    if ($Url -ceq "$stateOrigin/tfstate-$stateKey`?restype=container&comp=list&prefix=$stateKey.tfstate&include=versions,deleted") {
-                        $remoteRequests.Add('list')
-                        $entry = if ($remotePresent) { "<Blob><Name>bootstrap.tfstate</Name><VersionId>$actualVersion</VersionId><IsCurrentVersion>true</IsCurrentVersion></Blob>" }
-                        elseif ($scenario -ceq 'remote history') { "<Blob><Name>bootstrap.tfstate</Name><VersionId>$actualVersion</VersionId><Deleted>true</Deleted></Blob>" }
-                        elseif ($scenario -ceq 'remote malformed history') { '<Blob><Name>bootstrap.tfstate</Name></Blob>' }
-                        elseif ($scenario -ceq 'remote history text') { 'fixture-private unexpected history' }
-                        return @{ Status = 200; Body = "<EnumerationResults><Blobs>$entry</Blobs><NextMarker /></EnumerationResults>" }
-                    }
-                    if ($Url -cne $context.Target) { throw 'Unexpected remote fixture target.' }
-                    $remoteRequests.Add('get')
-                    if (!$remotePresent) { return @{ Status = 404; 'x-ms-error-code' = 'BlobNotFound' } }
-                    $reply = @{ Status = 200; Body = $foundation; ETag = '"stable"'; 'x-ms-version-id' = $actualVersion
-                        'x-ms-lease-status' = 'unlocked'; 'x-ms-lease-state' = 'available' }
-                    if ($scenario -ceq 'remote changed ETag') { $reply.ETag = '"changed"' }
-                    if ($scenario -ceq 'remote changed during preflight' -and $remoteRequests.Count -gt 1) { $reply.ETag = '"changed"' }
-                    if ($scenario -ceq 'remote leased') { $reply.'x-ms-lease-status' = 'locked'; $reply.'x-ms-lease-state' = 'leased' }
-                    if ($scenario -ceq 'remote source changed during preflight' -and $remoteRequests.Count -eq 3) {
-                        [IO.File]::AppendAllText($source,' ')
-                    }
-                    return $reply
-                }
-            }
-            $journalPath = Join-Path $dir.FullName 'private/bootstrap-attempts'
-            function Get-BootstrapApplyJournalPath { $journalPath }
-            $procedure = if ($remoteExpected) { 'state cleanup' } elseif ($dev) { 'dev initialization' } else { 'state recovery' }
-            $conversation = 'fixture-current'
-             $approval = @{ Status = 'explicit'; Source = 'owner'; Procedure = $procedure; Conversation = $conversation
-                 Id = [guid]::NewGuid().ToString(); Context = $context.Clone() }
-            $clearance = @{ Status = 'independently cleared'; Procedure = $procedure; ToolingRevision = Get-OwnerToolingRevision }
-            $exclusive = @{ Status = 'verified exclusive'; Procedure = $procedure; Conversation = $conversation; Context = $context }
-            $account = @{ Owner = $owner }
-            $oldId = [guid]::NewGuid().ToString()
-            $ticks = [DateTimeOffset]::UtcNow.AddMinutes(-2).Ticks
-            $legacy = "claim $('A' * 64) $oldId $ticks`nresult succeeded $ticks`n"
-            [IO.File]::AppendAllText($journalPath,$legacy)
-            switch ($scenario) {
-                'missing approval' { $approval = $null }
-                'withdrawn' { $approval.Status = 'withdrawn' }
-                'approval from a file' { $approval.Source = 'file' }
-                'ambiguous approval' { $approval.Status = @('explicit','withdrawn') }
-                'other conversation' { $approval.Conversation = 'fixture-other' }
-                'wrong procedure' { $approval.Procedure = 'dev initialization' }
-                'wrong target' { $approval.Context.Target = 'fixture-private' }
-                'wrong source' { $approval.Context.Source = 'fixture-private' }
-                'changed source' { $sourceBody += ' '; [IO.File]::WriteAllText($source,$sourceBody) }
-                'changed destination' { [IO.File]::WriteAllText($context.Target,$stateJson) }
-                'same recovery endpoints' { $context.Source = $approval.Context.Source = $context.Target }
-                'wrong operation root' { $context.Root = $approval.Context.Root = (Split-Path $context.Root -Parent) }
-                'wrong effective backend' { [IO.File]::WriteAllText((Join-Path $context.Root 'backend_override.tf'),$bootstrapLocalOverride) }
-                'wrong effective workspace' { [IO.File]::WriteAllText((Join-Path $context.Root '.terraform/environment'),'other') }
-                'malformed matching state' {
-                    $sourceBody = '{"private":"fixture-private"}'
-                    [IO.File]::WriteAllText($source,$sourceBody)
-                    $context.SourceEvidence = $approval.Context.SourceEvidence = Get-OwnerOperationFingerprint $sourceBody
-                }
-                'invalid reviewed time' { $approval.ReviewedAt = 'fixture-private injected time' }
-                'wrong owner' { $account.Owner = $reviewer }
-                'missing clearance' { $clearance = $null }
-                'wrong clearance procedure' { $clearance.Procedure = 'state cleanup' }
-                'wrong tooling' { $clearance.ToolingRevision = 'b' * 64 }
-                'competing writers' { $exclusive.Status = 'unverified' }
-                'legacy ID' { $approval.Id = $oldId }
-                'malformed approval' { $approval.Context.Root = @('fixture-private') }
-                'oversized approval' { $approval.Context.Source = 'fixture-private' * 100 }
-                'oversized local evidence' { $sourceBody = 'x' * (16MB + 1); [IO.File]::WriteAllText($source,$sourceBody) }
-                'malformed journal' { [IO.File]::AppendAllText($journalPath,"fixture-private`n") }
-                'oversized journal' { [IO.File]::AppendAllText($journalPath,('x' * 1MB)) }
-                'unreconciled history' {
-                    $scope = Get-OwnerOperationFingerprint $context.Target.ToUpperInvariant()
-                    [IO.File]::AppendAllText($journalPath,"operation bootstrap-migration $scope $([guid]::NewGuid()) $ticks`noperation bootstrap-migration $scope $([guid]::NewGuid()) $ticks`nresult succeeded $ticks`n")
-                }
-                'linked source' {
-                    $context.Source = Join-Path $dir.FullName 'private/linked.tfstate'
-                    $null = New-Item -ItemType HardLink -Path $context.Source -Target $source
-                    $approval.Context.Source = $context.Source
-                }
-                'redirected parent' {
-                    $link = Join-Path $dir.FullName 'redirected'
-                    $null = New-Item -ItemType Junction -Path $link -Target (Split-Path $source -Parent)
-                    $context.Source = Join-Path $link 'source.tfstate'
-                    $approval.Context.Source = $context.Source
-                }
-                'indirect destination' {
-                    $context.Target += '.'
-                    $approval.Context.Target = $context.Target
-                }
-                { $_ -cin 'interruption','wrong diagnosis target','fresh diagnosed recovery' } {
-                    $scope = if ($scenario -ceq 'wrong diagnosis target') { 'F' * 64 } else {
-                        Get-OwnerOperationFingerprint $context.Target.ToUpperInvariant()
-                    }
-                    $prior = [guid]::NewGuid().ToString()
-                    [IO.File]::AppendAllText($journalPath,"operation state-recovery $scope $prior $ticks`n")
-                    if ($scenario -cne 'interruption') {
-                        $approval.DiagnosedAttempt = $prior
-                        $approval.ReviewedAt = [DateTimeOffset]::UtcNow.ToString('o')
-                    }
-                }
-            }
-            $before = [IO.File]::ReadAllText($journalPath)
-            if ($scenario -ceq 'competing process') {
-                $journal = Open-OwnerOperationJournal $context.Root
-                $worker = Join-Path $dir.FullName 'worker.ps1'
-                [IO.File]::WriteAllText($worker,@'
-param($Helper, $Root, $JournalPath)
-$ErrorActionPreference = 'Stop'
-. $Helper
-function Get-BootstrapApplyJournalPath { $JournalPath }
-try { (Open-OwnerOperationJournal $Root).Dispose() }
-catch {
-    $cause = $_.Exception.GetBaseException()
-    if ($cause -isnot [IO.IOException] -or $cause.HResult -ne -2147024864) { exit 2 }
-    'refused'
-    exit 0
-}
-exit 1
-'@)
-                $other = Join-Path $dir.FullName 'second checkout'
-                $null = [IO.Directory]::CreateDirectory($other)
-                $result = @(pwsh -NoProfile -File $worker "$PSScriptRoot/local-apply.ps1" $other $journalPath *>&1)
-                if ($LASTEXITCODE -or $result.Count -ne 1 -or $result[0] -cne 'refused') { throw 'Competing process opened the journal.' }
-                $journal.Dispose()
-                $journal = $null
-            }
-            else {
-                $journal = Open-OwnerOperationJournal $context.Root
-                $accepted = $false
-                $refusal = switch ($scenario) {
-                    { $_ -cin 'missing approval','missing clearance' } { 'Unverified operation evidence.' }
-                    { $_ -cin 'withdrawn','approval from a file','other conversation','wrong procedure' } { 'No matching owner authority.' }
-                    { $_ -cin 'wrong source','wrong target' } { 'Approved operation context differs.' }
-                    { $_ -cin 'changed source','changed destination','remote source changed during preflight' } { 'Local state evidence changed.' }
-                    'wrong operation root' { 'Operation root differs from pinned checkout.' }
-                    'wrong effective backend' { 'Unexpected local backend.' }
-                    'wrong effective workspace' { 'Default Terraform workspace not verified.' }
-                    'malformed matching state' { 'Unverified local state evidence.' }
-                    'invalid reviewed time' { 'Unverified private review.' }
-                     { $_ -clike 'dev *' } { 'A dedicated procedure is required.' }
-                     { $remoteBootstrap -and $procedure -ceq 'state recovery' } { 'A dedicated procedure is required.' }
-                    { $_ -cin 'wrong clearance procedure','wrong tooling' } { 'Operation clearance does not match.' }
-                    'competing writers' { 'Exclusive access has not been verified.' }
-                    'wrong owner' { 'Unverified execution context.' }
-                    'legacy ID' { 'The plan or approval was already claimed.' }
-                    { $_ -cin 'malformed approval','oversized approval','ambiguous approval' } { 'Unverified operation evidence.' }
-                    'oversized local evidence' { 'Private evidence exceeds its bound.' }
-                    'malformed journal' { 'Malformed private journal entry.' }
-                    'oversized journal' { 'Private journal exceeds its bound.' }
-                    { $_ -cin 'linked source','redirected parent' } { 'Linked local path.' }
-                    { $_ -cin 'indirect destination','same recovery endpoints' } { 'Unverified operation target.' }
-                    'interruption' { 'Owner diagnosis has not been attested.' }
-                    'wrong diagnosis target' { 'Diagnosed target differs.' }
-                    'unreconciled history' { 'Unresolved state operation.' }
-                     { $_ -cin 'remote changed ETag','remote changed version' } { 'Remote state evidence differs from review.' }
-                    'remote changed during preflight' { 'Remote state evidence changed or is incomplete.' }
-                    'remote leased' { 'Established state or exclusive access unverified.' }
-                }
-                try {
-                    Start-OwnerOperationAttempt $journal $approval $clearance $exclusive $procedure $context $conversation $account
-                    $accepted = $true
-                    $pending = Read-BootstrapApplyJournal $journal
-                    if (!$pending.Pending -or $pending.Id -cne $approval.Id -or $pending.Operation -cne $procedure) {
-                        throw 'Durable claim is missing before the operation.'
-                    }
-                    Complete-OwnerOperationAttempt $journal $approval.Id succeeded
-                }
-                catch {
-                    if ($accepted -or !$refusal -or $_.Exception.Message -cne $refusal) { throw }
-                }
-                 if ($accepted -eq [bool]$refusal) { throw 'Incorrect authority decision.' }
-                $journal.Dispose()
-                $journal = $null
-                if ($accepted) {
-                    $after = [IO.File]::ReadAllText($journalPath)
-                    $diagnosis = if ($scenario -ceq 'fresh diagnosed recovery') { " diagnosed:$($approval.DiagnosedAttempt)" }
-                    if (!$after.StartsWith($before,[StringComparison]::Ordinal) -or
-                        $after.Substring($before.Length) -cnotmatch "\Aoperation [a-z-]+ [A-F0-9]{64} $($approval.Id) [0-9]{18}$diagnosis`nresult succeeded [0-9]{18}`n\z") {
-                        throw 'Legacy claims were lost or more than one operation was claimed.'
-                    }
-                    $journal = Open-OwnerOperationJournal $context.Root
-                     if ($scenario -ceq 'cross-operation replay') {
-                         $procedure = $approval.Procedure = $clearance.Procedure = $exclusive.Procedure = 'state cleanup'
-                    }
-                    $replay = $true
-                    try { Start-OwnerOperationAttempt $journal $approval $clearance $exclusive $procedure $context $conversation $account }
-                    catch {
-                        if ($_.Exception.Message -cne 'The plan or approval was already claimed.') { throw }
-                        $replay = $false
-                    }
-                    $journal.Dispose()
-                    $journal = $null
-                    if ($replay -or [IO.File]::ReadAllText($journalPath) -cne $after) { throw 'Consumed authority was reused.' }
-                    $before = $after
-                }
-            }
-            if ($scenario -clike 'remote *') {
-                 $expectedReads = if ($procedure -ceq 'state recovery') { '' } elseif ($scenario -ceq 'remote leased') { 'get' } else { 'get,list,get' }
-                if (($remoteRequests -join ',') -cne $expectedReads) { throw 'Remote preflight did not perform the exact authenticated reads.' }
-            }
-            if ($dev) {
-                if ($remoteRequests.Count) { throw 'Generic operation guard accessed a dev initialization endpoint.' }
-            }
-            if ($scenario -ceq 'remote source changed during preflight') { $sourceBody += ' ' }
-            if ([IO.File]::ReadAllText($journalPath) -cne $before -or [IO.File]::ReadAllText($source) -cne $sourceBody -or
-                ([IO.File]::Exists($context.Target) -ne ($scenario -ceq 'changed destination')) -or
-                ($scenario -ceq 'changed destination' -and [IO.File]::ReadAllText($context.Target) -cne $stateJson)) {
-                throw 'Operation evidence or state changed unexpectedly.'
-            }
-        }
-        finally {
-            if ($journal) { $journal.Dispose() }
-            if ($scenario -ceq 'redirected parent') {
-                $junction = Join-Path $dir.FullName 'redirected'
-                if ([IO.Directory]::Exists($junction)) { [IO.Directory]::Delete($junction) }
-            }
-            Remove-Item -LiteralPath $dir.FullName -Recurse -Force
-        }
-    }
-}
-
-function Fill-FixtureOwnerJournal {
-    param([string]$Path, [int]$MinimumAvailable)
-    $lineSize = 77
-    $count = [int][Math]::Floor((1MB - [IO.FileInfo]::new($Path).Length - $MinimumAvailable) / $lineSize)
-    $lines = for ($index = 0; $index -lt $count; $index++) { 'native-plan {0:X64}' -f $index }
-    [IO.File]::AppendAllText($Path,($lines -join "`n") + "`n")
-}
-
-foreach ($mode in 'historical','guarded') {
-    Test-Case "operation guard generic migration completion $mode" {
-        $dir = [IO.Directory]::CreateTempSubdirectory('denz-generic-migration-')
-        try {
-            $apply = (Initialize-FixtureApplyCheckout $dir.FullName local).Approval
-            $journalPath = Join-Path $dir.FullName 'private/bootstrap-attempts'
-            function Get-BootstrapApplyJournalPath { $journalPath }
-            $journal = Open-OwnerOperationJournal $apply.Root
-            try {
-                $localScope = Get-OwnerLocalApplyScope $apply.StateTarget $owner
-                $remoteScope = Get-OwnerOperationFingerprint ("$stateOrigin/tfstate-bootstrap/bootstrap.tfstate".ToUpperInvariant())
-                Write-BootstrapApplyJournal $journal "claim $('A' * 64) $($apply.Id) $([DateTimeOffset]::UtcNow.Ticks) local:$localScope"
-                Complete-OwnerOperationAttempt $journal $apply.Id succeeded @{
-                    Revision = $apply.Revision; TargetScope = Get-BootstrapAppliedTargetScope $owner; Lineage = $owner
-                    Serial = 1L; PreparedDigest = 'B' * 64
-                }
-                $id = [guid]::NewGuid().ToString()
-                $review = if ($mode -ceq 'guarded') { " reviewed:$('C' * 64)" }
-                Write-BootstrapApplyJournal $journal "operation bootstrap-migration $remoteScope $id $([DateTimeOffset]::UtcNow.Ticks)$review"
-                $before = (Read-BootstrapApplyJournal $journal).JournalDigest
-                foreach ($outcome in 'succeeded','failed','uncertain') {
-                    $refusal = try { Complete-OwnerOperationAttempt $journal $id $outcome; '' } catch { $_.Exception.Message }
-                    $stored = Read-BootstrapApplyJournal $journal
-                    if ($refusal -cne 'A dedicated procedure is required.' -or $stored.JournalDigest -cne $before -or
-                        !$stored.Pending -or $stored.Id -cne $id -or $stored.VerifiedMigration) { throw 'Generic completion changed migration evidence.' }
-                }
-            }
-            finally { $journal.Dispose() }
-        }
-        finally { Remove-Item -LiteralPath $dir.FullName -Recurse -Force }
-    }
 }
 
 foreach ($scenario in 'complete empty history','duplicate version field','missing continuation','oversized continuation','oversized history','redirected continuation') {
@@ -496,9 +176,39 @@ foreach ($scenario in 'matching page','wrong continuation marker','wrong endpoin
     } $(if ($scenario -cne 'matching page') { 'Blob listing does not match the request.' } else { '' })
 }
 
+# Each body could otherwise hide or forge a history entry.
+$version = '2026-12-21T12:00:00.0000000Z'
+$entry = "<Blob><Name>dev.tfstate</Name><VersionId>$version</VersionId></Blob>"
+$badListings = [ordered]@{
+    'wrong prefix echo' = "<Prefix>other</Prefix><Blobs/>"
+    'entry outside blobs' = "<Blobs/>$entry"
+    'stray text' = "<Blobs>fixture-private</Blobs>"
+    'unknown blobs child' = "<Blobs><BlobPrefix/></Blobs>"
+    'unexpected name' = "<Blobs><Blob><Name>other.tfstate</Name></Blob></Blobs>"
+    'duplicate current field' = "<Blobs><Blob><Name>dev.tfstate</Name><VersionId>$version</VersionId><IsCurrentVersion>true</IsCurrentVersion><IsCurrentVersion>false</IsCurrentVersion></Blob></Blobs>"
+    'duplicate deleted field' = "<Blobs><Blob><Name>dev.tfstate</Name><VersionId>$version</VersionId><Deleted>true</Deleted><Deleted>false</Deleted></Blob></Blobs>"
+    'nested version field' = "<Blobs><Blob><Name>dev.tfstate</Name><VersionId><Value>$version</Value></VersionId></Blob></Blobs>"
+    'invalid deleted value' = "<Blobs><Blob><Name>dev.tfstate</Name><VersionId>$version</VersionId><Deleted>yes</Deleted></Blob></Blobs>"
+    'undated version' = "<Blobs><Blob><Name>dev.tfstate</Name><VersionId>1</VersionId></Blob></Blobs>"
+    'deleted current version' = "<Blobs><Blob><Name>dev.tfstate</Name><VersionId>$version</VersionId><IsCurrentVersion>true</IsCurrentVersion><Deleted>true</Deleted></Blob></Blobs>"
+    'repeated version' = "<Blobs>$entry$entry</Blobs>"
+}
+foreach ($scenario in @($badListings.Keys)) {
+    Test-Case "operation state history rejects $scenario" {
+        function Send-OwnerRequest { @{ Status = 200; Body = "<EnumerationResults>$($badListings[[string]$scenario])<NextMarker /></EnumerationResults>" } }
+        $null = Read-BlobListing $transport "$stateOrigin/tfstate-dev" 'dev.tfstate' -Versions -StrictHistory
+    } $(switch ($scenario) {
+        'wrong prefix echo' { 'Blob listing does not match the request.' }
+        'unexpected name' { 'Unexpected blob listing.' }
+        { $_ -cin 'nested version field','duplicate deleted field','invalid deleted value','undated version','deleted current version','repeated version' } { 'Invalid blob version history.' }
+        default { 'Invalid blob listing.' }
+    })
+}
+
 foreach ($scenario in 'missing lease approval','lease excluded','inspection consent','migration consent','used approval',
     'mismatched planning clearance','missing prevention clearance','mismatched prevention tooling','matching lease stays disabled',
-    'disappears after preflight','truncated after preflight') {
+    'disappears after preflight','truncated after preflight','missing state','empty state','leased state','changed evidence',
+    'changed during preflight','malformed history') {
     Test-Case "native remote plan $scenario" {
         $dir = [IO.Directory]::CreateTempSubdirectory('denz-native-plan-')
         try {
@@ -520,6 +230,9 @@ foreach ($scenario in 'missing lease approval','lease excluded','inspection cons
             function Get-BootstrapApplyJournalPath { $journalPath }
             $calls = [Collections.Generic.List[string]]::new()
             $state = @{ Exists = $true; Body = $body; Reads = 0; Writes = 0 }
+            if ($scenario -ceq 'missing state') { $state.Exists = $false; $state.Body = $null }
+            if ($scenario -ceq 'empty state') { $state.Body = '' }
+            if ($scenario -ceq 'changed evidence') { $context.TargetEvidence = $approval.Context.TargetEvidence = 'F' * 64 }
             function Connect-Owner { $calls.Add('sign-in'); Get-FixtureOwnerTransport $owner }
             function Send-OwnerRequest {
                 param($Transport, $Url, $Method = 'GET', [switch]$Anonymous)
@@ -527,12 +240,17 @@ foreach ($scenario in 'missing lease approval','lease excluded','inspection cons
                 if ($Anonymous -or $Transport.Owner -cne $owner) { throw 'fixture-private unexpected transport' }
                 if ($Url -ceq "$stateOrigin/tfstate-bootstrap`?restype=container&comp=list&prefix=bootstrap.tfstate&include=versions,deleted") {
                     $calls.Add('list')
-                    return @{ Status = 200; Body = "<EnumerationResults><Blobs><Blob><Name>bootstrap.tfstate</Name><VersionId>$version</VersionId><IsCurrentVersion>true</IsCurrentVersion></Blob></Blobs><NextMarker /></EnumerationResults>" }
+                    $entry = if ($state.Exists) { "<Blob><Name>bootstrap.tfstate</Name><VersionId>$version</VersionId><IsCurrentVersion>true</IsCurrentVersion></Blob>" }
+                    if ($scenario -ceq 'malformed history') { $entry = '<Blob><Name>bootstrap.tfstate</Name></Blob>' }
+                    return @{ Status = 200; Body = "<EnumerationResults><Blobs>$entry</Blobs><NextMarker /></EnumerationResults>" }
                 }
-                if ($Url -cne $context.Target -or !$state.Exists) { throw 'fixture-private unexpected target' }
+                if ($Url -cne $context.Target -or (!$state.Exists -and $scenario -cne 'missing state')) { throw 'fixture-private unexpected target' }
                 $calls.Add('get')
+                if (!$state.Exists) { return @{ Status = 404; 'x-ms-error-code' = 'BlobNotFound' } }
                 $reply = @{ Status = 200; Body = $state.Body; ETag = '"stable"'; 'x-ms-version-id' = $version
                     'x-ms-lease-status' = 'unlocked'; 'x-ms-lease-state' = 'available' }
+                if ($scenario -ceq 'leased state') { $reply.'x-ms-lease-status' = 'locked'; $reply.'x-ms-lease-state' = 'leased' }
+                if ($scenario -ceq 'changed during preflight' -and $state.Reads) { $reply.ETag = '"changed"' }
                 if (++$state.Reads -eq 2) {
                     if ($scenario -ceq 'disappears after preflight') { $state.Exists = $false; $state.Body = $null }
                     if ($scenario -ceq 'truncated after preflight') { $state.Body = '' }
@@ -577,13 +295,20 @@ foreach ($scenario in 'missing lease approval','lease excluded','inspection cons
             $stage,$operations = switch ($scenario) {
                 { $_ -cin 'missing lease approval','lease excluded','inspection consent','migration consent','mismatched planning clearance' } { 'inspection authority','' }
                 'used approval' { 'inspection context','' }
+                { $_ -cin 'empty state','leased state' } { 'backend or state','sign-in,get' }
+                'malformed history' { 'backend or state','sign-in,get,list' }
+                { $_ -cin 'missing state','changed evidence','changed during preflight' } { 'backend or state','sign-in,get,list,get' }
                 { $_ -cin 'missing prevention clearance','mismatched prevention tooling' } { 'initialization prevention clearance','sign-in,get,list,get' }
                 default { 'initialization prevention unavailable','sign-in,get,list,get' }
             }
-            $expectedBody = switch ($scenario) { 'disappears after preflight' { $null } 'truncated after preflight' { '' } default { $body } }
+            $expectedBody = switch ($scenario) {
+                { $_ -cin 'disappears after preflight','missing state' } { $null }
+                { $_ -cin 'truncated after preflight','empty state' } { '' }
+                default { $body }
+            }
             if ($result.Count -ne 1 -or $result[0] -cne "Owner state inspection stopped: $stage." -or
                 ($calls -join ',') -cne $operations -or $state.Writes -or $state.Body -cne $expectedBody -or
-                $state.Exists -ne ($scenario -cne 'disappears after preflight') -or
+                $state.Exists -ne ($scenario -cnotin 'disappears after preflight','missing state') -or
                 [IO.File]::ReadAllText($journalPath) -cne $before -or @(Get-ChildItem -LiteralPath $context.Root -Filter '*.tfplan' -Force).Count) {
                 throw 'Native planning reached an unsafe effect, used authority, or returned the wrong redacted verdict.'
             }
@@ -592,9 +317,10 @@ foreach ($scenario in 'missing lease approval','lease excluded','inspection cons
     }
 }
 
-foreach ($scenario in 'local plan','local no changes','no-change policy denial','policy denial','missing metadata','changed state','existing output','device output',
+foreach ($scenario in 'local plan with legacy success','local no changes','no-change policy denial','policy denial','missing metadata','changed state','existing output','device output',
     'remote verification','remote mismatched supplied evidence','missing remote','empty remote','leased remote','changed remote','oversized remote','remote wrong inventory','remote wrong workspace',
-    'remote recognized copies','remote linked copy','remote unknown copy','remote changed copy','remote mismatched copy') {
+    'remote recognized copies','remote linked copy','remote unknown copy','remote changed copy','remote mismatched copy',
+    'remote other lineage copy','remote newer copy','remote unresolved record','local unresolved record') {
     Test-Case "owner inspection $scenario" {
         $dir = [IO.Directory]::CreateTempSubdirectory('denz-inspection-')
         try {
@@ -605,6 +331,13 @@ foreach ($scenario in 'local plan','local no changes','no-change policy denial',
             $procedure = if ($remote) { 'bootstrap remote verification' } else { 'bootstrap local plan' }
             $metadata = Join-Path $root '.terraform/terraform.tfstate'
             $journalPath = Join-Path $dir.FullName 'private/bootstrap-attempts'
+            if ($scenario -ceq 'local plan with legacy success') {
+                [IO.File]::AppendAllText($journalPath,(Get-FixtureLegacySuccess (Join-Path $root 'terraform.tfstate')))
+            }
+            if ($scenario -clike '* unresolved record') {
+                $scope = Get-OwnerLocalApplyScope (Join-Path $root 'terraform.tfstate') $owner
+                [IO.File]::AppendAllText($journalPath,"claim $('D' * 64) $([guid]::NewGuid()) $([DateTimeOffset]::UtcNow.Ticks) local:$scope`n")
+            }
             $journalBefore = [IO.File]::ReadAllText($journalPath)
             function Get-BootstrapApplyJournalPath { $journalPath }
             function Connect-Owner { Get-FixtureOwnerTransport $owner }
@@ -615,8 +348,14 @@ foreach ($scenario in 'local plan','local no changes','no-change policy denial',
             $primary = Join-Path $root 'terraform.tfstate'
             $backup = Join-Path $root 'terraform.tfstate.backup'
             $copyBody = $null
-            if ($scenario -cin 'remote recognized copies','remote linked copy','remote changed copy','remote mismatched copy') {
-                $copyBody = if ($scenario -ceq 'remote mismatched copy') { $foundation.Replace('/tables/health','/tables/other') } else { $foundation }
+            if ($scenario -cin 'remote recognized copies','remote linked copy','remote changed copy','remote mismatched copy',
+                'remote other lineage copy','remote newer copy','remote unresolved record','local unresolved record') {
+                $copyBody = switch ($scenario) {
+                    'remote mismatched copy' { $foundation.Replace('/tables/health','/tables/other') }
+                    'remote other lineage copy' { $foundation.Replace('"lineage":"' + $owner,'"lineage":"' + $reviewer) }
+                    'remote newer copy' { $foundation.Replace('"serial":1','"serial":2') }
+                    default { $foundation }
+                }
                 [IO.File]::WriteAllText($primary,$copyBody)
                 if ($scenario -ceq 'remote linked copy') { $null = New-Item -ItemType HardLink -Path $backup -Target $primary }
                 else { [IO.File]::WriteAllText($backup,$foundation.Replace('"serial":1','"serial":0')) }
@@ -686,7 +425,7 @@ foreach ($scenario in 'local plan','local no changes','no-change policy denial',
                         Get-FixtureBootstrapExport $(if ($scenario -ceq 'policy denial') { 'policy' } else { 'first local' })
                     }
                     "-chdir=$root|apply|-input=false|$($context.Source)" {
-                        if ($scenario -cne 'local plan') { throw 'Unexpected Terraform apply.' }
+                        if ($scenario -cne 'local plan with legacy success') { throw 'Unexpected Terraform apply.' }
                         [IO.File]::WriteAllText($primary,$foundation)
                     }
                     default { throw 'Unexpected Terraform invocation.' }
@@ -695,11 +434,11 @@ foreach ($scenario in 'local plan','local no changes','no-change policy denial',
             $exportPath = $null
             $result = @(Invoke-OwnerStateInspection $procedure $context $clearance $exclusive 'fixture-current' $name -PrivateExportPath ([ref]$exportPath) *>&1)
             $expected,$operations = switch ($scenario) {
-                'local plan' { 'Bootstrap local plan: changes; private review required.', 'workspace,plan,show,workspace' }
+                'local plan with legacy success' { 'Bootstrap local plan: changes; private review required.', 'workspace,plan,show,workspace' }
                 'local no changes' { 'Bootstrap local plan: no changes; private review required.', 'workspace,plan,show,workspace' }
                 { $_ -cin 'policy denial','no-change policy denial' } { 'Owner state inspection stopped: private plan or policy.', 'workspace,plan,show' }
                 { $_ -cin 'existing output','device output' } { 'Owner state inspection stopped: private plan or policy.', 'workspace' }
-                'missing metadata' { 'Owner state inspection stopped: inspection context.', '' }
+                { $_ -cin 'missing metadata','remote unresolved record','local unresolved record' } { 'Owner state inspection stopped: inspection context.', '' }
                 'remote mismatched supplied evidence' { 'Owner state inspection stopped: inspection authority.', '' }
                 'changed state' { 'Owner state inspection stopped: inspection context changed.', 'workspace,plan,show,workspace' }
                 { $_ -cin 'remote verification','remote recognized copies' } { 'Bootstrap remote state verification: stable.', 'state,state' }
@@ -720,7 +459,7 @@ foreach ($scenario in 'local plan','local no changes','no-change policy denial',
             }
             elseif ($exportPath) { throw 'Inspection reported an export it did not produce.' }
             $expectedJournal = $journalBefore
-            if ($scenario -ceq 'local plan') {
+            if ($scenario -ceq 'local plan with legacy success') {
                 $signed = Get-FixtureApplyExclusivity $fixture.Approval
                 $expectedJournal += "native-plan $(Get-BootstrapNativePlanProof $signed.Context)`n"
             }
@@ -741,7 +480,7 @@ foreach ($scenario in 'local plan','local no changes','no-change policy denial',
                 throw 'Unknown copy was not preserved.'
             }
             if ($noChanges -and [IO.File]::ReadAllText($primary) -cne $stateJson) { throw 'No-change plan altered state.' }
-            if ($scenario -cin 'local plan','local no changes' -and (Get-FileHash -LiteralPath $context.Source).Hash -cne $fixture.Approval.Digest) {
+            if ($scenario -cin 'local plan with legacy success','local no changes' -and (Get-FileHash -LiteralPath $context.Source).Hash -cne $fixture.Approval.Digest) {
                 throw 'Private plan differs from the exact plan checked by policy.'
             }
             if ($scenario -ceq 'existing output' -and [IO.File]::ReadAllText($context.Source) -cne 'fixture-private previous plan') {
@@ -756,7 +495,7 @@ foreach ($scenario in 'local plan','local no changes','no-change policy denial',
                     throw 'A policy-denied inspection plan reached apply despite missing native provenance.'
                 }
             }
-            if ($scenario -ceq 'local plan') {
+            if ($scenario -ceq 'local plan with legacy success') {
                 $approval = $fixture.Approval
                 $regeneratedPlan = [IO.File]::ReadAllBytes($context.Source)
                 [IO.File]::Delete($context.Source)
@@ -777,15 +516,37 @@ foreach ($scenario in 'local plan','local no changes','no-change policy denial',
                 }
                 $withApproval = @(Invoke-BootstrapSavedPlan $approval $approval.Conversation $applyClearance $applyExclusivity *>&1)
                 $appliedJournal = [IO.File]::ReadAllText($journalPath)
-                $preparedDigest = (Get-BootstrapPreparedEvidence (Get-BootstrapApplyCheckout $approval.Checkout $approval.Revision) $owner).Digest
                 if ($withApproval.Count -ne 1 -or $withApproval[0] -cne 'Bootstrap saved-plan apply: succeeded.' -or
                     ($calls -join ',') -cne 'workspace,show,workspace,apply,workspace' -or
                     [IO.File]::ReadAllText($primary) -cne $foundation -or !$appliedJournal.StartsWith($expectedJournal,[StringComparison]::Ordinal) -or
-                     $appliedJournal.Substring($expectedJournal.Length) -cnotmatch "\Aclaim $($approval.Digest) $($approval.Id) [0-9]{18} local:[A-F0-9]{64}`nresult succeeded [0-9]{18} applied:$($approval.Revision) $(Get-BootstrapAppliedTargetScope $owner) $owner 1 $preparedDigest`n\z") {
+                     $appliedJournal.Substring($expectedJournal.Length) -cnotmatch "\Aclaim $($approval.Digest) $($approval.Id) [0-9]{18} local:[A-F0-9]{64}`nresult succeeded [0-9]{18} applied:$($approval.Revision) $(Get-BootstrapAppliedTargetScope $owner) $owner 1`n\z") {
                     throw 'Separate apply approval did not consume the production planning record exactly once.'
                 }
+                $approval.Id = [guid]::NewGuid().ToString()
+                $calls.Clear()
+                $repeat = @(Invoke-BootstrapSavedPlan $approval $approval.Conversation $applyClearance $applyExclusivity *>&1)
+                if ($repeat.Count -ne 1 -or $repeat[0] -cne 'Bootstrap saved-plan apply stopped: private attempt record.' -or $calls.Count -or
+                    [IO.File]::ReadAllText($journalPath) -cne $appliedJournal) { throw 'The first bootstrap could apply twice.' }
             }
         }
         finally { Remove-Item -LiteralPath $dir.FullName -Recurse -Force }
+    }
+}
+
+foreach ($procedure in 'bootstrap provenance reconciliation','bootstrap migration','dev initialization','state recovery','state cleanup',
+    'bootstrap snapshot check') {
+    Test-Case "removed procedure $procedure is not accepted" {
+        $approval = @{ Status = 'explicit'; Source = 'owner'; Procedure = $procedure; Conversation = 'fixture-current'; Lease = $true
+            Id = [guid]::NewGuid().ToString() }
+        $denied = $false
+        try { Assert-OwnerOperationAuthority $approval $null $null $procedure $null 'fixture-current' }
+        catch {
+            if ($_.Exception.Message -cne 'Unknown state operation.') { throw }
+            $denied = $true
+        }
+        $result = Invoke-OwnerStateInspection -Procedure $procedure -CurrentConversation 'fixture-current' -Approval $approval `
+            -Context @{ Checkout = 'fixture'; Root = 'fixture'; Revision = 'a' * 40; Environment = 'shared/dev'; Workspace = 'default'
+                Backend = 'remote'; Owner = $owner; Cloud = 'AzureCloud'; Tenant = $tenant; Subscription = $subscription; Target = 'fixture' }
+        if (!$denied -or $result -cne 'Owner state inspection stopped: inspection authority.') { throw 'A removed procedure was accepted.' }
     }
 }

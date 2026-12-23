@@ -133,12 +133,6 @@ function Read-OwnerState {
     return $state
 }
 
-function Assert-RemoteBackend {
-    param([string]$Root, [ValidateSet('bootstrap','dev')][string]$Target)
-    $metadata = Read-OwnerJson ([IO.File]::ReadAllText((Join-Path $Root '.terraform/terraform.tfstate')))
-    Assert-RemoteBackendConfig $metadata.backend $Target
-}
-
 function Assert-RemoteBackendConfig {
     param($Backend, [ValidateSet('bootstrap','dev')][string]$Target)
     $config = $Backend.config
@@ -328,73 +322,5 @@ function Assert-BootstrapStateGrantInventory {
             $attributes.delegated_managed_identity_resource_id -or !$assignmentIds.Add($attributes.name)) {
             throw 'Bootstrap role assignment not verified.'
         }
-    }
-}
-
-function Assert-MigratedState {
-    param($Transport, [string]$Root, [switch]$Clean)
-    Assert-RemoteBackend $Root bootstrap
-    Assert-DefaultWorkspace $Root
-    $files = @(Get-BootstrapLocalFile $Root)
-    $copies = @($files | Where-Object Name -CIn 'terraform.tfstate','terraform.tfstate.backup')
-    if (!$copies.Count -or @($files | Where-Object { $_.LinkType -or $_.PSIsContainer -or $_.Name -match 'override\.tf(\.json)?$' }).Count) {
-        throw 'Missing recovery copy or unexpected override.'
-    }
-    $snapshots = [ordered]@{}
-    $primaryPath = Join-Path $Root 'terraform.tfstate'
-    if ($primaryPath -cnotin $copies.FullName) { $primaryPath = Join-Path $Root 'terraform.tfstate.backup' }
-    foreach ($copy in $copies) {
-        if ($Clean -or $copy.FullName -ceq $primaryPath) { $snapshots[$copy.FullName] = [IO.File]::ReadAllText($copy.FullName) }
-    }
-    $localState = Read-OwnerState $snapshots[$primaryPath]
-    $remote = Send-OwnerRequest $Transport "$stateOrigin/tfstate-bootstrap/bootstrap.tfstate"
-    if ($remote.Status -ne 200 -or $remote.'x-ms-version-id' -isnot [string] -or !$remote.'x-ms-version-id' -or
-        $remote.ETag -isnot [string] -or $remote.ETag -cnotmatch '^"[a-zA-Z0-9]+"\z') {
-        throw 'Remote bootstrap state or version unavailable.'
-    }
-    $remoteState = Read-OwnerState $remote.Body
-    Assert-BootstrapStateInventory $remoteState $Transport.Owner
-    if ($remoteState.lineage -cne $localState.lineage -or $remoteState.serial -lt $localState.serial -or
-        (!$snapshots.Contains((Join-Path $Root 'terraform.tfstate')) -and $remoteState.serial -ne $localState.serial) -or
-        !(Test-OwnerJsonEqual $remoteState.resources $localState.resources) -or !(Test-OwnerJsonEqual $remoteState.outputs $localState.outputs)) {
-        throw 'Remote bootstrap state differs from recovery copy.'
-    }
-    $current = @(Read-BlobListing $Transport "$stateOrigin/tfstate-bootstrap" 'bootstrap.tfstate' -Versions |
-            Where-Object { $_.Name -ceq 'bootstrap.tfstate' -and $_.Current -ceq 'true' })
-    if ($current.Count -ne 1 -or ![string]::Equals($current[0].Version,$remote.'x-ms-version-id',[StringComparison]::Ordinal)) {
-        throw 'Remote bootstrap version not verified.'
-    }
-    if ($Clean) {
-        $backupPath = Join-Path $Root 'terraform.tfstate.backup'
-        $historicalBackup = $false
-        if ($snapshots.Contains($backupPath) -and $backupPath -cne $primaryPath) {
-            try { $backup = Read-OwnerState $snapshots[$backupPath] }
-            catch { throw 'Unknown recovery copy.' }
-            if ($backup.lineage -cne $localState.lineage -or $backup.serial -gt $localState.serial) { throw 'Unknown recovery copy.' }
-            $historicalBackup = $backup.serial -lt $localState.serial
-            if (!$historicalBackup -and (!(Test-OwnerJsonEqual $backup.resources $localState.resources) -or
-                !(Test-OwnerJsonEqual $backup.outputs $localState.outputs))) { throw 'Unknown recovery copy.' }
-        }
-        $unexpected = @($files | Where-Object { $_.Name -match '\.tfstate(?:\..*)?$' -and !$snapshots.Contains($_.FullName) })
-        if ($unexpected.Count) { throw 'Unexpected local state artifact.' }
-        Assert-DefaultWorkspace $Root
-        $final = Send-OwnerRequest $Transport "$stateOrigin/tfstate-bootstrap/bootstrap.tfstate" HEAD
-        if ($final.Status -ne 200 -or ![string]::Equals($final.ETag,$remote.ETag,[StringComparison]::Ordinal) -or
-            ![string]::Equals($final.'x-ms-version-id',$remote.'x-ms-version-id',[StringComparison]::Ordinal)) {
-            throw 'Remote state changed during migration verification.'
-        }
-        Assert-SameInventory @($files.FullName) @((Get-BootstrapLocalFile $Root).FullName)
-        foreach ($path in $snapshots.Keys) {
-            $file = Get-Item -LiteralPath $path -Force
-            if ($file.LinkType -or ![string]::Equals([IO.File]::ReadAllText($path), $snapshots[$path], [StringComparison]::Ordinal)) {
-                throw 'Local recovery copy changed.'
-            }
-        }
-        # Remove a duplicate backup before the primary so an interrupted cleanup can be retried with the primary.
-        if (!$historicalBackup -and $backupPath -cne $primaryPath -and $snapshots.Contains($backupPath)) {
-            Remove-Item -LiteralPath $backupPath -ErrorAction Stop
-        }
-        Remove-Item -LiteralPath $primaryPath -ErrorAction Stop
-        if ($historicalBackup) { 'Historical bootstrap backup preserved for private owner review.' }
     }
 }
