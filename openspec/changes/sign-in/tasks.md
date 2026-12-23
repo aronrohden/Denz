@@ -53,17 +53,17 @@ Slices 1–9 need nothing from Azure. Slices 10–12 are live steps in the order
 
 ## 6. A signed-in user signs out every time with a clear keep-or-remove choice, offline too, and interrupted sign-outs finish safely (PR 4)
 
-- [ ] 6.1 Deliver the "Sign-out always asks keep or remove" requirement per design D9/D14. Cover it with ViewModel and repository tests and Compose tests, including the "Sign in again" entry point and screenshots
-- [ ] 6.2 Deliver the "Removing data on sign-out leaves a fresh local user" requirement per design D9, with the "Signing out…" state. Cover it with restart simulations at every step for keep and remove, an edit right after an interrupted removal, a failing removal and a large removal that keeps the UI responsive
-- [ ] 6.3 Deliver token removal ("Tokens stay private"): MSAL sign-out on both paths and the cleanup after an interruption when Profile is shown. Cover it with repository tests against the fake `AuthClient` and a Konsist rule that `auth` code never logs tokens, emails or passcodes
-- [ ] 6.4 Run the targeted tests with `.\gradlew.bat testDebugUnitTest --tests` and confirm they pass
+- [x] 6.1 Deliver the "Sign-out always asks keep or remove" requirement per design D9/D14. Cover it with ViewModel and repository tests and Compose tests, including the "Sign in again" entry point and screenshots
+- [x] 6.2 Deliver the "Removing data on sign-out leaves a fresh local user" requirement per design D9, with the "Signing out…" state. Cover it with restart simulations at every step for keep and remove, an edit right after an interrupted removal, a failing removal and a large removal that keeps the UI responsive
+- [x] 6.3 Deliver token removal ("Tokens stay private"): MSAL sign-out on both paths and the cleanup after an interruption when Profile is shown. Cover it with repository tests against the fake `AuthClient` and a Konsist rule that `auth` code never logs tokens, emails or passcodes
+- [x] 6.4 Run the targeted tests with `.\gradlew.bat testDebugUnitTest --tests` and confirm they pass
 
 ## 7. A signed-in user stays signed in across restarts and is asked to sign in again, without blocking, when the session ends (PR 4)
 
-- [ ] 7.1 Deliver the "Sign-in persists and renews in the background" requirement per design D7. Cover it with repository tests for restart, offline restart and silent renewal
-- [ ] 7.2 Prove that app start does no sign-in or network work (scenario "Start does no sign-in work"), signed in and signed out, with the Robolectric test in design D15
-- [ ] 7.3 Deliver the "An expired session asks to sign in again without blocking" requirement. Cover each scenario with repository and Compose tests
-- [ ] 7.4 Run the targeted tests with `.\gradlew.bat testDebugUnitTest --tests` and confirm they pass
+- [x] 7.1 Deliver the "Sign-in persists and renews in the background" requirement per design D7. Cover it with repository tests for restart, offline restart and silent renewal
+- [x] 7.2 Prove that app start does no sign-in or network work (scenario "Start does no sign-in work"), signed in and signed out, with the Robolectric test in design D15
+- [x] 7.3 Deliver the "An expired session asks to sign in again without blocking" requirement. Cover each scenario with repository and Compose tests
+- [x] 7.4 Run the targeted tests with `.\gradlew.bat testDebugUnitTest --tests` and confirm they pass
 
 ## 8. End-to-end journeys sign in, decide and sign out on an emulator with a test-only fake that never ships (PR 4)
 

@@ -10,10 +10,14 @@ import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.di.IoDispatcher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import javax.inject.Inject
+import javax.inject.Singleton
 
 enum class WipeResult {
     REMOVED,
@@ -26,6 +30,7 @@ enum class WipeResult {
 }
 
 /** Erases every record without tombstones and continues with a new local user. */
+@Singleton
 class LocalDataWiper
     @Inject
     constructor(
@@ -35,6 +40,11 @@ class LocalDataWiper
         private val localUserRepository: LocalUserRepository,
         @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     ) {
+        private val mutableRecoveryFailed = MutableStateFlow(false)
+
+        /** True once a removal left by an earlier launch could not be finished either. */
+        val recoveryFailed: StateFlow<Boolean> = mutableRecoveryFailed.asStateFlow()
+
         /**
          * [alsoStore] is written together with the record of the removal, which is the point of no return.
          * Throws, with nothing removed, when [condition] cannot be checked or that record cannot be written.
@@ -60,7 +70,7 @@ class LocalDataWiper
                 } catch (_: IOException) {
                     false
                 }
-            if (pending) eraseAndStartOver()
+            if (pending && eraseAndStartOver() == WipeResult.INCOMPLETE) mutableRecoveryFailed.value = true
         }
 
         private suspend fun eraseAndStartOver(): WipeResult =

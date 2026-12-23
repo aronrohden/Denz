@@ -2,6 +2,7 @@ package dk.rohden.denz.profile.ui
 
 import androidx.compose.runtime.Immutable
 import dk.rohden.denz.auth.data.AccountState
+import dk.rohden.denz.auth.ui.SignOutChoice
 import java.util.Locale
 
 @Immutable
@@ -11,6 +12,7 @@ data class ProfileUiState(
     val nameReady: Boolean = false,
     val account: AccountState = AccountState.Loading,
     val message: AccountState.Message? = null,
+    val signOut: SignOutChoice? = null,
 )
 
 internal fun avatarInitial(

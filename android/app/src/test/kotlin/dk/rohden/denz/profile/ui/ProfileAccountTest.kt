@@ -9,8 +9,11 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -53,6 +56,9 @@ private const val USE_CLOUD = "Use my cloud data (local data will be lost)"
 private const val STAY = "Stay signed out"
 private const val OTHER_TITLE = "Use this data with the new account?"
 private const val USE_WITH_ACCOUNT = "Use it with this account"
+private const val KEEP = "Keep data on this device"
+private const val REMOVE = "Remove data from this device"
+private const val WARNING = "Data that isn't in the cloud is deleted for good."
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp")
@@ -265,6 +271,95 @@ class ProfileAccountTest {
     }
 
     @Test
+    fun signOutAsksEveryTimeWithKeepingTheDataSelected() {
+        account.state.value = AccountState.SignedIn("aron@example.com")
+        show()
+
+        openSignOut()
+        rule.onNodeWithText(KEEP).assertIsSelected()
+        rule.onNodeWithText(REMOVE).assertIsNotSelected()
+        rule.onAllNodesWithText(WARNING).assertCountEquals(0)
+
+        rule.onNodeWithText(REMOVE).performClick()
+        rule.onNodeWithText(REMOVE).assertIsSelected()
+        rule.onNodeWithText(WARNING).assertIsDisplayed()
+        rule.onNodeWithText("Cancel").performClick()
+
+        openSignOut()
+        rule.onNodeWithText(KEEP).assertIsSelected()
+        assertThat(account.calls).isEmpty()
+    }
+
+    @Test
+    fun confirmingSignOutCarriesTheSelectedChoice() {
+        account.state.value = AccountState.SignedIn("aron@example.com")
+        show()
+
+        openSignOut()
+        confirmSignOut()
+        openSignOut()
+        rule.onNodeWithText(REMOVE).performClick()
+        confirmSignOut()
+
+        assertThat(account.calls).containsExactly("signOut removeData=false", "signOut removeData=true")
+        rule.onAllNodesWithText(KEEP).assertCountEquals(0)
+    }
+
+    @Test
+    fun cancelAndBackCloseTheSignOutDialogWithoutSigningOut() {
+        account.state.value = AccountState.SignedIn("aron@example.com")
+        show()
+
+        openSignOut()
+        rule.onNodeWithText("Cancel").performClick()
+        rule.onAllNodesWithText(KEEP).assertCountEquals(0)
+
+        openSignOut()
+        rule.onNodeWithText(KEEP).assertIsDisplayed()
+        rule.runOnUiThread { dialog().onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+
+        rule.onAllNodesWithText(KEEP).assertCountEquals(0)
+        rule.onNodeWithText("Signed in").assertIsDisplayed()
+        assertThat(account.calls).isEmpty()
+    }
+
+    @Test
+    fun signOutFromSignInAgainShowsTheSameDialog() {
+        account.state.value = AccountState.SignInAgain("aron@example.com")
+        show()
+
+        openSignOut()
+
+        rule.onNodeWithText(KEEP).assertIsSelected()
+        rule.onNodeWithText(REMOVE).assertIsNotSelected()
+        confirmSignOut()
+        assertThat(account.calls).containsExactly("signOut removeData=false")
+    }
+
+    @Test
+    fun theSignOutDialogSurvivesRestorationWithItsChoice() {
+        account.state.value = AccountState.SignedIn("aron@example.com")
+        showRestorable()
+        openSignOut()
+        rule.onNodeWithText(REMOVE).performClick()
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        rule.onNodeWithText(REMOVE).assertIsSelected()
+        rule.onNodeWithText(WARNING).assertIsDisplayed()
+    }
+
+    @Test
+    fun showingProfileReportsIt() {
+        show()
+        rule.waitForIdle()
+
+        assertThat(account.shown).isEqualTo(1)
+        assertThat(account.calls).isEmpty()
+    }
+
+    @Test
     fun offlineAndCloudFailuresOfferTryAgain() {
         show()
 
@@ -291,6 +386,7 @@ class ProfileAccountTest {
 
         listOf(
             AccountState.MessageKind.RemovalIncomplete to "Something went wrong",
+            AccountState.MessageKind.SignOutFailed to "Something went wrong",
             AccountState.MessageKind.DifferentAccount to "Sign out first to use a different account",
         ).forEachIndexed { index, (kind, text) ->
             account.message.value = AccountState.Message(index + 1L, kind)
@@ -311,6 +407,15 @@ class ProfileAccountTest {
 
         rule.onNodeWithText("Sign-in needs an internet connection").assertIsDisplayed()
         assertThat(account.calls).isEmpty()
+    }
+
+    // The section's button; the dialog has the same text on its confirm button.
+    private fun openSignOut() {
+        rule.onNode(hasText("Sign out") and hasClickAction() and hasAnyAncestor(isDialog()).not()).performClick()
+    }
+
+    private fun confirmSignOut() {
+        rule.onNode(hasText("Sign out") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
     }
 
     private fun assertNoAccountButtons() {

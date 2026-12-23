@@ -18,7 +18,7 @@ fun AccountState.Message.toPrompt(): MessagePrompt =
             MessagePrompt(id, R.string.account_message_failed, R.string.account_try_again)
         }
 
-        AccountState.MessageKind.RemovalIncomplete -> {
+        AccountState.MessageKind.RemovalIncomplete, AccountState.MessageKind.SignOutFailed -> {
             MessagePrompt(id, R.string.account_message_failed)
         }
 

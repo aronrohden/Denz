@@ -44,6 +44,11 @@
     <string name="account_sign_out">Sign out</string>
     <string name="account_sign_in_again">Sign in again</string>
     <string name="account_session_ended">Your session ended. Sign in again to keep your account connected.</string>
+    <string name="account_keep_data">Keep data on this device</string>
+    <string name="account_remove_data">Remove data from this device</string>
+    <string name="account_remove_data_warning">Data that isn\'t in the cloud is deleted for good.</string>
+    <string name="account_cancel">Cancel</string>
+    <string name="account_sign_out_confirm_description">Sign out now</string>
     <string name="account_conflict_title">This account already has cloud data</string>
     <string name="account_use_cloud_data">Use my cloud data (local data will be lost)</string>
     <string name="account_stay_signed_out">Stay signed out</string>

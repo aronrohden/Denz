@@ -55,6 +55,16 @@ private val loggingCall =
             """\bprintln\s*\(|\bTimber\s*\.\s*\w+\s*\(|\bLogger\s*\.\s*\w+\s*\(""",
     )
 
+private const val MSAL_CLIENT_FILE = "MsalAuthClient"
+
+// The configuration of MSAL's logger and the one forwarder that drops messages with personal data.
+private val msalLogForwarding =
+    Regex(
+        """Logger\.getInstance\(\)\.(setEnableLogcatLog\(false\)|setEnablePII\(false\)|""" +
+            """removeExternalLogger\(\)|setExternalLogger\b)|""" +
+            """if \(forwardsMsalLog\(BuildConfig\.DEBUG, containsPii\)\) Log\.e\(LOG_TAG, message\.orEmpty\(\)\)""",
+    )
+
 private val KoFileDeclaration.packageName: String get() = packagee?.name.orEmpty()
 
 private val KoClassDeclaration.packageName: String get() = packagee?.name.orEmpty()
@@ -158,6 +168,20 @@ fun loggingViolations(scope: KoScope): List<String> =
             loggingCall.containsMatchIn(file.text) ||
                 file.imports.any { it.name == "android.util.Log" || it.name.startsWith("org.slf4j.") }
         }.map { "${it.path}: logging is forbidden for local data and these ui packages" }
+
+/** Auth code handles tokens and email addresses, so it logs nothing but MSAL's own messages without them. */
+fun authLoggingViolations(scope: KoScope): List<String> =
+    scope.files
+        .filter { it.packageName.startsWith("$AUTH_PACKAGE.") }
+        .filter { file ->
+            val forwardsMsal = file.name == MSAL_CLIENT_FILE
+            val code = if (forwardsMsal) msalLogForwarding.replace(file.text, "") else file.text
+            loggingCall.containsMatchIn(code) ||
+                code.contains("printStackTrace") ||
+                file.imports.any {
+                    it.name.startsWith("org.slf4j.") || (!forwardsMsal && it.name == "android.util.Log")
+                }
+        }.map { "${it.path}: auth code must not log, it could put a token, email or passcode in a log" }
 
 fun syncedQueryViolations(scope: KoScope): List<String> {
     val tableNames =

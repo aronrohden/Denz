@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dk.rohden.denz.auth.ui.AccountActions
 
@@ -20,13 +21,21 @@ fun ProfileRoute(
         remember(viewModel, activity) {
             AccountActions(
                 signIn = { activity?.let(viewModel::signIn) },
+                signOut = viewModel::askSignOut,
+                chooseSignOut = viewModel::chooseSignOut,
+                confirmSignOut = viewModel::confirmSignOut,
+                cancelSignOut = { viewModel.chooseSignOut(null) },
                 retry = { activity?.let(viewModel::retry) },
-                messageHandled = viewModel::messageHandled,
-                useCloudData = viewModel::useCloudData,
-                useWithThisAccount = viewModel::useWithThisAccount,
-                staySignedOut = viewModel::staySignedOut,
+                messageHandled = viewModel.account::messageHandled,
+                useCloudData = viewModel.account::useCloudData,
+                useWithThisAccount = viewModel.account::useWithThisAccount,
+                staySignedOut = viewModel.account::staySignedOut,
             )
         }
+    LifecycleStartEffect(viewModel) {
+        viewModel.account.profileShown()
+        onStopOrDispose {}
+    }
     ProfileScreen(
         uiState = uiState,
         onNameChange = viewModel::saveDisplayName,

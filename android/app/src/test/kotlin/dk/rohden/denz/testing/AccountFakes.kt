@@ -31,34 +31,46 @@ internal class FakeAuthClient : AuthClient {
     var silentFailure: Exception? = null
     var signOutFailure: Exception? = null
     var signInGate: CompletableDeferred<Unit>? = null
+    var silentGate: CompletableDeferred<Unit>? = null
+    var signOutGate: CompletableDeferred<Unit>? = null
+
+    /** The account and tokens the sign-in component keeps on the device. */
+    @Volatile
+    var cached: AuthAccount? = null
 
     val signIns = CopyOnWriteArrayList<Activity>()
     val loginHints = CopyOnWriteArrayList<String?>()
     val silentCalls = MutableStateFlow(0)
     val signOuts = MutableStateFlow(0)
 
-    override suspend fun currentAccount(): AuthAccount? = account.takeIf { signIns.isNotEmpty() }
+    override suspend fun currentAccount(): AuthAccount? = cached
 
+    // As MSAL, this removes a cached account before the page opens.
     override suspend fun signIn(
         activity: Activity,
         loginHint: String?,
     ): AuthResult {
+        cached = null
         signIns += activity
         loginHints += loginHint
         signInGate?.await()
         signInFailure?.let { throw it }
+        cached = account
         return AuthResult(account, "token-interactive")
     }
 
     override suspend fun acquireTokenSilent(): AuthResult {
         silentCalls.update { it + 1 }
+        silentGate?.await()
         silentFailure?.let { throw it }
-        if (signIns.isEmpty()) throw AuthException.UiRequired()
+        val account = cached ?: throw AuthException.UiRequired()
         return AuthResult(account, "token-silent")
     }
 
     override suspend fun signOut() {
+        signOutGate?.await()
         signOutFailure?.let { throw it }
+        cached = null
         signOuts.update { it + 1 }
     }
 }
@@ -80,6 +92,16 @@ internal class FakeProfileAccount(
     override val message = MutableStateFlow<AccountState.Message?>(null)
     val calls = mutableListOf<String>()
     val activities = mutableListOf<Activity>()
+    var shown = 0
+
+    override fun signOut(removeData: Boolean) {
+        calls += "signOut removeData=$removeData"
+    }
+
+    // Apart from [calls], because every Profile composition reports it.
+    override fun profileShown() {
+        shown++
+    }
 
     override fun signIn(activity: Activity) {
         activities += activity

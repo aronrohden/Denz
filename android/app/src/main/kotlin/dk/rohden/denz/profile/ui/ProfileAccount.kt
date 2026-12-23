@@ -20,6 +20,10 @@ internal interface ProfileAccount {
     fun useWithThisAccount()
 
     fun staySignedOut()
+
+    fun signOut(removeData: Boolean)
+
+    fun profileShown()
 }
 
 internal class RepositoryProfileAccount(
@@ -39,4 +43,10 @@ internal class RepositoryProfileAccount(
     override fun useWithThisAccount() = repository.useWithThisAccount()
 
     override fun staySignedOut() = repository.staySignedOut()
+
+    override fun signOut(removeData: Boolean) = repository.signOut(removeData)
+
+    override fun profileShown() {
+        repository.profileShown()
+    }
 }

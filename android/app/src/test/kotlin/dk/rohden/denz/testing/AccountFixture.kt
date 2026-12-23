@@ -24,6 +24,7 @@ import dk.rohden.denz.data.device.ThemePreference
 import dk.rohden.denz.data.user.LocalDataWiper
 import dk.rohden.denz.data.user.LocalUser
 import dk.rohden.denz.data.user.LocalUserEdits
+import dk.rohden.denz.data.user.LocalUserInitializer
 import dk.rohden.denz.data.user.LocalUserRepository
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.data.user.UserPreferences
@@ -57,6 +58,14 @@ internal class HookedDataStore(
     @Volatile
     var beforeNextRead: (suspend () -> Unit)? = null
 
+    /** Runs before a write, with what is stored; suspending forever here is a process killed before the write. */
+    @Volatile
+    var beforeWrite: (suspend (Preferences) -> Unit)? = null
+
+    /** As [beforeWrite], but after the write is on disk. */
+    @Volatile
+    var afterWrite: (suspend (Preferences) -> Unit)? = null
+
     override val data: Flow<Preferences> =
         flow {
             beforeNextRead?.also { beforeNextRead = null }?.invoke()
@@ -65,7 +74,8 @@ internal class HookedDataStore(
 
     override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
         if (failWrites) throw IOException("refused")
-        return delegate.updateData(transform)
+        beforeWrite?.invoke(delegate.data.first())
+        return delegate.updateData(transform).also { afterWrite?.invoke(it) }
     }
 }
 
@@ -128,7 +138,10 @@ internal class AccountFixture(
         device = DevicePreferencesRepository(dataStore)
         val queue = LocalUserWriteQueue(scope)
         edits = LocalUserEdits(localUser, preferences, queue)
-        runBlocking(Dispatchers.IO) { localUser.ensureLocalUser() }
+        val wiper = LocalDataWiper(queue, database, dataStore, localUser, Dispatchers.IO)
+        // As at app start: an interrupted removal is finished first.
+        LocalUserInitializer(queue, wiper, localUser).initialize()
+        runBlocking(Dispatchers.IO) { queue.submit { } }
         val linkStore = AccountLinkStore(dataStore)
         val authClient =
             Lazy<AuthClient> {
@@ -140,7 +153,6 @@ internal class AccountFixture(
                 meApiRequests.incrementAndGet()
                 me
             }
-        val wiper = LocalDataWiper(queue, database, dataStore, localUser, Dispatchers.IO)
         repository =
             AccountRepository(
                 session = AccountSession(authClient, linkStore),
@@ -148,6 +160,7 @@ internal class AccountFixture(
                     FirstSignIn(meApi, linkStore, LocalDataDetector(database, Dispatchers.IO), wiper, Dispatchers.IO),
                 networkMonitor = { online },
                 linkStore = linkStore,
+                localDataWiper = wiper,
                 scope = scope,
             )
     }

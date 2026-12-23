@@ -779,6 +779,60 @@ class ArchitectureBoundaryRulesTest : ArchitectureRulesTestSupport() {
     }
 
     @Test
+    fun loggingATokenEmailOrPasscodeInAuthIsCaught() {
+        scopeOf(
+            "auth/data/Tokens.kt",
+            """
+            package dk.rohden.denz.auth.data
+
+            import android.util.Log
+
+            fun report(token: String) = Log.d("auth", token)
+            """.trimIndent(),
+        )
+        scopeOf(
+            "auth/ui/Passcode.kt",
+            """
+            package dk.rohden.denz.auth.ui
+
+            fun report(passcode: String) = println(passcode)
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "auth/data/Failures.kt",
+                """
+                package dk.rohden.denz.auth.data
+
+                fun report(failure: Exception) = failure.printStackTrace()
+                """.trimIndent(),
+            )
+
+        assertThat(authLoggingViolations(scope)).hasSize(3)
+    }
+
+    @Test
+    fun onlyTheForwarderOfMsalMessagesWithoutPersonalDataMayLog() {
+        val forwarder =
+            """
+            package dk.rohden.denz.auth.data
+
+            import android.util.Log
+
+            fun configure() {
+                Logger.getInstance().setEnablePII(false)
+                Logger.getInstance().setExternalLogger { _, _, message, containsPii ->
+                    if (forwardsMsalLog(BuildConfig.DEBUG, containsPii)) Log.e(LOG_TAG, message.orEmpty())
+                }
+            }
+            """.trimIndent()
+
+        assertThat(authLoggingViolations(scopeOf("auth/data/MsalAuthClient.kt", forwarder))).isEmpty()
+        val leaking = "$forwarder\nfun leak(email: String) = Log.d(LOG_TAG, email)\n"
+        assertThat(authLoggingViolations(scopeOf("auth/data/MsalAuthClient.kt", leaking))).hasSize(1)
+    }
+
+    @Test
     fun syncedQueriesMustHideTombstonesOrNameIncludingDeleted() {
         scopeOf(
             "data/user/UserProfileEntity.kt",

@@ -12,12 +12,38 @@ class AccountSession
         private val authClient: Lazy<AuthClient>,
         private val linkStore: AccountLinkStore,
     ) {
-        suspend fun signIn(activity: Activity): AuthResult {
+        suspend fun signIn(
+            activity: Activity,
+            loginHint: String? = null,
+        ): AuthResult {
             linkStore.markTokenCleanupPending()
-            return authClient.get().signIn(activity)
+            return authClient.get().signIn(activity, loginHint)
         }
 
         suspend fun acquireTokenSilent(): AuthResult = authClient.get().acquireTokenSilent()
+
+        /** Whether only an interactive sign-in can continue the session of [link]. Renews access when it can. */
+        suspend fun hasEnded(link: AccountLink): Boolean =
+            try {
+                if (authClient.get().currentAccount()?.objectId != link.accountId) {
+                    true
+                } else {
+                    acquireTokenSilent()
+                    false
+                }
+            } catch (_: AuthException.UiRequired) {
+                true
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                // Offline, or any other failure, does not end the session.
+                false
+            }
+
+        /** Removes an account that a sign-in or sign-out left behind. */
+        suspend fun removeUnlinked() {
+            if (linkStore.link() == null && linkStore.tokenCleanupPending()) remove()
+        }
 
         /** Best effort: after a failure the pending record stays, so the account is removed later. */
         suspend fun remove() {

@@ -36,6 +36,7 @@ import dk.rohden.denz.R
 import dk.rohden.denz.auth.ui.AccountActions
 import dk.rohden.denz.auth.ui.AccountPrompt
 import dk.rohden.denz.auth.ui.AccountSection
+import dk.rohden.denz.auth.ui.SignOutDialog
 import dk.rohden.denz.auth.ui.toPrompt
 import dk.rohden.denz.data.user.DisplayNameResult
 import dk.rohden.denz.designsystem.DenzIcons
@@ -92,6 +93,7 @@ fun ProfileScreen(
             }
         }
         AccountPrompt(uiState.account, accountActions)
+        SignOutDialog(uiState.signOut, accountActions)
         if (editingName && uiState.nameReady) {
             NameEditorSheet(
                 title = stringResource(R.string.profile_edit_name),

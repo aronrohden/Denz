@@ -39,6 +39,7 @@ sealed interface AccountState {
         CloudUnavailable,
         Failed,
         RemovalIncomplete,
+        SignOutFailed,
         DifferentAccount,
     }
 }

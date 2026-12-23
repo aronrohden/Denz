@@ -37,6 +37,8 @@ class AccountLinkStore internal constructor(
     /** The account the local data was last used with, when that account signed out and kept it. */
     suspend fun previousAccountId(): String? = read()[PREVIOUS_ACCOUNT_ID_KEY]
 
+    suspend fun tokenCleanupPending(): Boolean = read()[TOKEN_CLEANUP_PENDING_KEY] == true
+
     /** The sign-in component may hold an account that Denz does not use. */
     suspend fun markTokenCleanupPending() {
         dataStore.edit { it[TOKEN_CLEANUP_PENDING_KEY] = true }
@@ -60,6 +62,24 @@ class AccountLinkStore internal constructor(
         if (username == null) preferences.remove(USERNAME_KEY) else preferences[USERNAME_KEY] = username
         preferences.remove(PREVIOUS_ACCOUNT_ID_KEY)
         preferences.remove(TOKEN_CLEANUP_PENDING_KEY)
+    }
+
+    /** Remembers the account, so that the same one can return to the kept data without a question. */
+    suspend fun signOutKeepingData() {
+        dataStore.edit { preferences ->
+            val accountId = preferences[ACCOUNT_ID_KEY]
+            writeSignOut(preferences)
+            if (accountId != null) preferences[PREVIOUS_ACCOUNT_ID_KEY] = accountId
+        }
+    }
+
+    /** Unlinks without remembering the account, and leaves its tokens to be removed. */
+    fun writeSignOut(preferences: MutablePreferences) {
+        preferences.remove(ACCOUNT_ID_KEY)
+        preferences.remove(TENANT_ID_KEY)
+        preferences.remove(USERNAME_KEY)
+        preferences.remove(PREVIOUS_ACCOUNT_ID_KEY)
+        preferences[TOKEN_CLEANUP_PENDING_KEY] = true
     }
 
     private suspend fun read(): Preferences =

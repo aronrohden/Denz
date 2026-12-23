@@ -7,6 +7,7 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.checkRoboAccessibility
 import dk.rohden.denz.auth.data.AccountState
+import dk.rohden.denz.auth.ui.SignOutChoice
 import dk.rohden.denz.data.user.validateDisplayName
 import dk.rohden.denz.profile.ui.ProfileScreen
 import dk.rohden.denz.profile.ui.ProfileUiState
@@ -50,6 +51,14 @@ class AccountScreenshotTest(
     fun theOtherAccountPromptMatchesItsGoldenAndIsAccessible() =
         assertPrompt("AccountOtherDataPrompt", AccountState.Prompt.UseOtherAccountData)
 
+    @Test
+    fun theSignOutDialogKeepingDataMatchesItsGoldenAndIsAccessible() =
+        assertDialog("AccountSignOutKeep", AccountState.SignedIn("aron@example.com"), SignOutChoice.Keep)
+
+    @Test
+    fun theSignOutDialogRemovingDataMatchesItsGoldenAndIsAccessible() =
+        assertDialog("AccountSignOutRemove", AccountState.SignedIn("aron@example.com"), SignOutChoice.Remove)
+
     private fun assertState(
         subject: String,
         state: AccountState,
@@ -60,23 +69,37 @@ class AccountScreenshotTest(
         rule.captureMatrixScreenshot(subject, case)
     }
 
-    // A dialog is a window of its own, so it is checked and captured as one.
-    @OptIn(ExperimentalRoborazziApi::class)
     private fun assertPrompt(
         subject: String,
         prompt: AccountState.Prompt,
+    ) = assertDialog(subject, AccountState.Deciding(prompt))
+
+    // A dialog is a window of its own, so it is checked and captured as one.
+    @OptIn(ExperimentalRoborazziApi::class)
+    private fun assertDialog(
+        subject: String,
+        state: AccountState,
+        signOut: SignOutChoice? = null,
     ) {
-        show(AccountState.Deciding(prompt))
+        show(state, signOut)
 
         rule.onNode(isDialog()).checkRoboAccessibility(roborazziATFAccessibilityCheckOptions = strictAccessibility())
         rule.onNode(isDialog()).captureRoboImage("src/test/screenshots/${subject}_${case.name}.png")
     }
 
-    private fun show(state: AccountState) {
+    private fun show(
+        state: AccountState,
+        signOut: SignOutChoice? = null,
+    ) {
         rule.setContent {
             MatrixHost {
                 ProfileScreen(
-                    ProfileUiState(displayName = "Aron Rohden", avatarInitial = "A", account = state),
+                    ProfileUiState(
+                        displayName = "Aron Rohden",
+                        avatarInitial = "A",
+                        account = state,
+                        signOut = signOut,
+                    ),
                     onNameChange = ::validateDisplayName,
                     onOpenSettings = {},
                 )

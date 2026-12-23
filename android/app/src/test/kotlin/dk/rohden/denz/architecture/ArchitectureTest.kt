@@ -12,6 +12,7 @@ class ArchitectureTest {
     @Test
     fun productionScopeIncludesTheAppSources() {
         assertThat(production.files.map { it.name }).contains("HomeScreen")
+        assertThat(production.files.map { it.name }).contains("MsalAuthClient")
     }
 
     @Test
@@ -26,6 +27,7 @@ class ArchitectureTest {
                 ::uiStorageViolations,
                 ::directClockOrUuidViolations,
                 ::loggingViolations,
+                ::authLoggingViolations,
                 ::syncedQueryViolations,
                 ::hiltModuleLocationViolations,
                 ::entityColumnInfoViolations,
