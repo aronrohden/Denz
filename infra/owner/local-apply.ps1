@@ -175,22 +175,27 @@ function Read-BootstrapPlanSnapshot {
     finally { $archive.Dispose() }
 }
 
+function Assert-BootstrapFoundationIdentity {
+    param($State)
+    $targets = Get-BootstrapResourceTarget
+    foreach ($target in 'azurerm_resource_group.shared','azapi_resource.state','azapi_resource.state_container["tfstate-bootstrap"]') {
+        $type,$name = ($target -creplace '\[.*\]$','') -csplit '\.',2
+        $resources = @($State.resources | Where-Object { !$_.module -and $_.mode -ceq 'managed' -and $_.type -ceq $type -and $_.name -ceq $name })
+        if ($resources.Count -ne 1 -or $resources[0].instances -isnot [array]) { throw 'Established bootstrap identity unavailable.' }
+        $key = if ($target.EndsWith(']')) { 'tfstate-bootstrap' }
+        $instances = @($resources[0].instances | Where-Object { $_.index_key -ceq $key -and !$_.deposed -and !$_.status })
+        if ($instances.Count -ne 1 -or $instances[0].attributes.id -isnot [string] -or $instances[0].attributes.id -ine $targets[$target]) {
+            throw 'Established bootstrap identity differs.'
+        }
+    }
+}
+
 function Get-BootstrapApplyState {
     param([string]$Root, [string]$Mode, $Transport, $Snapshot, [switch]$LocalContinuation)
     if ($Mode -ceq 'remote') {
         $remote = Read-OwnerStateBlob (Send-OwnerRequest $Transport "$stateOrigin/tfstate-bootstrap/bootstrap.tfstate")
         $current = $remote.State
-        $targets = Get-BootstrapResourceTarget
-        foreach ($target in 'azurerm_resource_group.shared','azapi_resource.state','azapi_resource.state_container["tfstate-bootstrap"]') {
-            $type,$name = ($target -creplace '\[.*\]$','') -csplit '\.',2
-            $resources = @($current.resources | Where-Object { !$_.module -and $_.mode -ceq 'managed' -and $_.type -ceq $type -and $_.name -ceq $name })
-            if ($resources.Count -ne 1 -or $resources[0].instances -isnot [array]) { throw 'Established bootstrap identity unavailable.' }
-            $key = if ($target.EndsWith(']')) { 'tfstate-bootstrap' }
-            $instances = @($resources[0].instances | Where-Object { $_.index_key -ceq $key -and !$_.deposed -and !$_.status })
-            if ($instances.Count -ne 1 -or $instances[0].attributes.id -isnot [string] -or $instances[0].attributes.id -ine $targets[$target]) {
-                throw 'Established bootstrap identity differs.'
-            }
-        }
+        Assert-BootstrapFoundationIdentity $current
     }
     else {
         $path = Join-Path $Root 'terraform.tfstate'
@@ -518,70 +523,91 @@ function Invoke-BootstrapSavedPlan {
     }
 }
 
+function Assert-BootstrapPlanDestination {
+    param([string]$Root, [string]$PlanName, $Source)
+    $path = Join-Path $Root $PlanName
+    if ($Source -cne $path) { throw 'Plan destination differs.' }
+    & git -C $Root check-ignore --quiet -- $PlanName *> $null
+    if ($LASTEXITCODE) { throw 'Plan destination is not ignored.' }
+    if (Get-ChildItem -LiteralPath $Root -Force | Where-Object { $_.Name.TrimEnd(' ','.') -ieq $PlanName }) {
+        throw 'Plan destination is occupied.'
+    }
+    $null = Get-BootstrapApplyItem $path -AllowMissing
+    return $path
+}
+
+function Assert-UnchangedPlanningState {
+    param($Transport, $Current, [ref]$Stage)
+    $previous = $Stage.Value
+    $Stage.Value = 'established state changed'
+    Assert-CurrentStateSnapshot $Transport $Current
+    $Stage.Value = $previous
+}
+
 function Invoke-OwnerStateInspection {
     param([string]$Procedure, $Context, $Clearance, $Exclusivity, [string]$CurrentConversation, [string]$PlanName,
-        $Approval, $InitializationPreventionClearance, [string]$DiagnosedAttempt, [ref]$PrivateExportPath)
+        [string]$DiagnosedAttempt, [ref]$PrivateExportPath, [ref]$PrivateStateIdentity)
     $ErrorActionPreference = 'Stop'
     $PSNativeCommandUseErrorActionPreference = $false
     $ProgressPreference = 'SilentlyContinue'
     $VerbosePreference = 'SilentlyContinue'
     $DebugPreference = 'SilentlyContinue'
-    $transport = $journal = $plan = $null
+    $transport = $journal = $plan = $unrecordedPlan = $null
     $stage = 'inspection authority'
     try {
         if ($null -ne $PrivateExportPath) { $PrivateExportPath.Value = $null }
+        if ($null -ne $PrivateStateIdentity) { $PrivateStateIdentity.Value = $null }
         Assert-BootstrapApplyShell
         Assert-OwnerOperationContext $Context
         $local = $Procedure -ceq 'bootstrap local plan'
         $native = $Procedure -ceq 'bootstrap native remote plan'
-        if ($native) {
-            Assert-OwnerOperationAuthority $Approval $Clearance $Exclusivity $Procedure $Context $CurrentConversation
-        }
-        else {
-            if (!$local -and $Procedure -cne 'bootstrap remote verification') { throw 'Unknown inspection procedure.' }
-            if ($null -ne $Approval -or $null -ne $InitializationPreventionClearance) { throw 'Unexpected change authority.' }
-            if (!$local -and $Context.Contains('TargetEvidence')) { throw 'Remote capture does not accept reviewed target evidence.' }
-            Assert-OwnerOperationClearance $Clearance $Procedure
-            Assert-OwnerOperationExclusivity $Exclusivity $Procedure $Context $CurrentConversation
-        }
+        if (!$local -and !$native -and $Procedure -cne 'bootstrap remote verification') { throw 'Unknown inspection procedure.' }
+        if (!$local -and $Context.Contains('TargetEvidence')) { throw 'Remote capture does not accept reviewed target evidence.' }
+        Assert-OwnerOperationClearance $Clearance $Procedure
+        Assert-OwnerOperationExclusivity $Exclusivity $Procedure $Context $CurrentConversation
         $stage = 'inspection context'
         $checkout = Get-BootstrapApplyCheckout $Context.Checkout $Context.Revision
         $root = $checkout.Root
         $mode = if ($local) { 'local' } else { 'remote' }
         $target = if ($local) { Join-Path $root 'terraform.tfstate' } else { "$stateOrigin/tfstate-bootstrap/bootstrap.tfstate" }
+        $planning = $local -or $native
         if ($Context.Root -cne $root -or $Context.Target -cne $target -or $Context.Backend -cne $mode -or
-            $Context.Environment -cne 'shared/dev' -or ($local -and $PlanName -cnotmatch '^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}\.tfplan\z') -or
-            (!$local -and $PlanName)) { throw 'Inspection context differs.' }
+            $Context.Environment -cne 'shared/dev' -or ($planning -and $PlanName -cnotmatch '^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}\.tfplan\z') -or
+            (!$planning -and $PlanName)) { throw 'Inspection context differs.' }
         Assert-BootstrapApplyPrivatePath $root
-        $journal = Open-OwnerOperationJournal $root
-        $last = Read-BootstrapApplyJournal $journal $(if ($native) { $Approval })
-        if (!$local -and !$native -and $last.Status -cin 'failed','uncertain') {
-            throw 'Unresolved state operation.'
+        if ($native) {
+            & git --no-replace-objects -C $root merge-base --is-ancestor $Context.Revision refs/remotes/origin/main *> $null
+            if ($LASTEXITCODE) { throw 'Revision is not on main.' }
+            $path = Assert-BootstrapPlanDestination $root $PlanName $Context.Source
         }
+        $journal = Open-OwnerOperationJournal $root
+        $last = Read-BootstrapApplyJournal $journal
         $localContinuation = $false
-        if ($last.Status -cin 'failed','uncertain' -and $local) {
-            $scope = Get-OwnerLocalApplyScope $target $Context.Owner
-            if ($last.LocalScope -cne $scope -or $DiagnosedAttempt -cne $last.Id) {
+        if ($last.Status -cin 'failed','uncertain') {
+            if ($local) {
+                $scope = Get-OwnerLocalApplyScope $target $Context.Owner
+                if ($last.LocalScope -cne $scope -or $DiagnosedAttempt -cne $last.Id) { throw 'Private diagnosis required.' }
+                $localContinuation = $true
+            }
+            elseif (!$native) { throw 'Unresolved state operation.' }
+            elseif ($last.Scope -cne (Get-OwnerOperationFingerprint $target.ToUpperInvariant()) -or $DiagnosedAttempt -cne $last.Id) {
                 throw 'Private diagnosis required.'
             }
-            $localContinuation = $true
         }
         $metadata = Join-Path $root '.terraform/terraform.tfstate'
-        $before = Read-OwnerOperationFile $metadata 64KB
+        if ($native) {
+            # Terraform opens the state during init, so the root is checked before that.
+            $null = Get-BootstrapLocalFile $root
+            Assert-BootstrapRootFile $root $checkout.Sources
+            if (Get-BootstrapApplyItem (Join-Path $root '.terraform') -Directory -AllowMissing) {
+                $null = Get-BootstrapApplyBackend $checkout $mode -MetadataOnly
+            }
+        }
+        else { $before = Read-OwnerOperationFile $metadata 64KB }
         $transport = Connect-Owner
         if ($transport.Owner -ine $Context.Owner) { throw 'Signed-in owner differs.' }
         $stage = 'backend or state'
-        if ($native) {
-            $null = Get-BootstrapApplyBackend $checkout $mode -MetadataOnly
-            $evidence = Get-OwnerRemoteOperationEvidence $transport $target -RequireBootstrapInventory
-            if ($evidence -ceq 'absent' -or $evidence -cne $Context.TargetEvidence) { throw 'Established state differs.' }
-            $stage = 'initialization prevention clearance'
-            Assert-OwnerOperationClearance $InitializationPreventionClearance 'bootstrap native remote plan initialization prevention'
-            # Terraform can create empty state after preflight, even with -lock=false. No cleared prevention exists in this procedure.
-            $stage = 'initialization prevention unavailable'
-            throw 'Native remote planning is disabled.'
-        }
-        if (!$local) {
+        if (!$planning) {
             $remote = Read-OwnerStateBlob (Send-OwnerRequest $transport $target)
             Assert-BootstrapStateInventory $remote.State $transport.Owner
             $null = Get-BootstrapApplyBackend $checkout $mode -AllowRecoveryCopies -MetadataOnly
@@ -593,51 +619,85 @@ function Invoke-OwnerStateInspection {
             }
             return 'Bootstrap remote state verification: stable.'
         }
-        $backend = Get-BootstrapApplyBackend $checkout $mode
-        $state = Get-OwnerLocalStateEvidence $root
-        if ($Context.TargetEvidence -cne $state) { throw 'Local state differs from inspection evidence.' }
-        $stage = 'private plan or policy'
-        $path = Join-Path $root $PlanName
-        if ($Context.Source -cne $path) { throw 'Plan destination differs.' }
-        & git -C $root check-ignore --quiet -- $PlanName *> $null
-        if ($LASTEXITCODE) { throw 'Plan destination is not ignored.' }
-        if (Get-ChildItem -LiteralPath $root -Force | Where-Object { $_.Name.TrimEnd(' ','.') -ieq $PlanName }) {
-            throw 'Plan destination is occupied.'
+        if ($native) {
+            $current = Read-CurrentStateSnapshot $transport bootstrap
+            Assert-BootstrapStateInventory $current.State $transport.Owner -AllowMissing
+            Assert-BootstrapFoundationIdentity $current.State
+            $stage = 'initialization'
+            $version = Invoke-SnapshotTerraform $root @('version','-json') -CaptureOutput
+            if ($version.ExitCode -ne 0 -or (Read-OwnerJson $version.Output).terraform_version -cne '1.14.9') { throw 'Terraform version unverified.' }
+            try {
+                $init = Invoke-SnapshotTerraform $root @('init','-input=false','-lockfile=readonly')
+                if ($init.ExitCode -ne 0) { throw 'Private initialization failed.' }
+            }
+            finally { Assert-UnchangedPlanningState $transport $current ([ref]$stage) }
+            $backend = Get-BootstrapApplyBackend $checkout $mode -MetadataOnly
+            $before = Read-OwnerOperationFile $metadata 64KB
+            $stage = 'planning'
         }
-        $null = Get-BootstrapApplyItem $path -AllowMissing
+        else {
+            $backend = Get-BootstrapApplyBackend $checkout $mode
+            $state = Get-OwnerLocalStateEvidence $root
+            if ($Context.TargetEvidence -cne $state) { throw 'Local state differs from inspection evidence.' }
+            $stage = 'private plan or policy'
+            $path = Assert-BootstrapPlanDestination $root $PlanName $Context.Source
+        }
         [IO.File]::Open($path,[IO.FileMode]::CreateNew).Dispose()
+        if ($native) { $unrecordedPlan = $path }
         Assert-BootstrapApplyPrivatePath $path
-        & terraform "-chdir=$root" plan '-input=false' '-lock=false' '-detailed-exitcode' "-out=$path" *> $null
-        $planExit = $LASTEXITCODE
+        if ($native) {
+            $transport.Deadline.CancelAfter([TimeSpan]::FromMinutes(15))
+            try { $planExit = (Invoke-SnapshotTerraform $root @('plan','-input=false','-lock=false','-detailed-exitcode',"-out=$path")).ExitCode }
+            finally { Assert-UnchangedPlanningState $transport $current ([ref]$stage) }
+        }
+        else {
+            & terraform "-chdir=$root" plan '-input=false' '-lock=false' '-detailed-exitcode' "-out=$path" *> $null
+            $planExit = $LASTEXITCODE
+        }
         if ($planExit -notin 0,2) { throw 'Private planning failed.' }
         $file = Get-BootstrapApplyItem $path
         Assert-BootstrapApplyPrivatePath $file.FullName
         $plan = [IO.File]::Open($file.FullName,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
         if ($plan.Length -gt 16MB) { throw 'Private plan exceeds its bound.' }
         $snapshot = Read-BootstrapPlanSnapshot $plan $root $backend
-        $null = Get-BootstrapApplyState $root local $null $snapshot -LocalContinuation:$localContinuation
+        if ($native) {
+            $stage = 'established state changed'
+            $identity = "$($current.ETag) $($current.Version)"
+            if ((Get-BootstrapApplyState $root $mode $transport $snapshot) -cne $identity) { throw 'Plan was not made from the captured state.' }
+            $stage = 'policy'
+        }
+        else { $null = Get-BootstrapApplyState $root $mode $null $snapshot -LocalContinuation:$localContinuation }
         $retainedExport = $null
         if ($null -eq $PrivateExportPath) { $PrivateExportPath = [ref]$retainedExport }
-        Assert-BootstrapApplyPolicy $root $path (Split-Path $journal.Name -Parent) $transport.Owner `
-            -AllowNoChanges:($planExit -eq 0) -PrivateExportPath $PrivateExportPath
+        try {
+            $null = Assert-BootstrapApplyPolicy $root $path (Split-Path $journal.Name -Parent) $transport.Owner `
+                -AllowNoChanges:($planExit -eq 0) -PrivateExportPath $PrivateExportPath -Snapshot:$native
+        }
+        finally { if ($native) { Assert-UnchangedPlanningState $transport $current ([ref]$stage) } }
         $stage = 'inspection context changed'
         $null = Get-BootstrapApplyCheckout $Context.Checkout $Context.Revision
-        $null = Get-BootstrapApplyBackend $checkout $mode
-        if ((Read-OwnerOperationFile $metadata 64KB) -cne $before -or (Get-OwnerLocalStateEvidence $root) -cne $state) {
+        $null = Get-BootstrapApplyBackend $checkout $mode -MetadataOnly:$native
+        if ((Read-OwnerOperationFile $metadata 64KB) -cne $before -or (!$native -and (Get-OwnerLocalStateEvidence $root) -cne $state)) {
             throw 'Verified target changed.'
         }
-        if ($planExit -eq 0) { return 'Bootstrap local plan: no changes; private review required.' }
+        $label = if ($native) { 'native remote' } else { 'local' }
+        if ($planExit -eq 0) { return "Bootstrap $label plan: no changes; private review required." }
         $proof = @{}
         foreach ($key in $Context.psbase.Keys) { $proof[$key] = $Context[$key] }
+        if ($native) { $proof.TargetEvidence = $identity }
         $plan.Position = 0
         $proof.SourceEvidence = (Get-FileHash -InputStream $plan -Algorithm SHA256).Hash
         $receipt = Get-BootstrapNativePlanProof $proof
         if (!$last.NativePlans.Contains($receipt)) { Write-BootstrapApplyJournal $journal "native-plan $receipt" }
-        return 'Bootstrap local plan: changes; private review required.'
+        $unrecordedPlan = $null
+        if ($native -and $null -ne $PrivateStateIdentity) { $PrivateStateIdentity.Value = $identity }
+        return "Bootstrap $label plan: changes; private review required."
     }
     catch { return "Owner state inspection stopped: $stage." }
     finally {
         if ($plan) { $plan.Dispose() }
+        # Without a recorded fingerprint the apply refuses the plan, also if this removal fails.
+        if ($unrecordedPlan) { Remove-Item -LiteralPath $unrecordedPlan -Force -ErrorAction SilentlyContinue }
         if ($journal) { $journal.Dispose() }
         if ($transport) { $transport.Deadline.Dispose(); $transport.Client.Dispose() }
     }

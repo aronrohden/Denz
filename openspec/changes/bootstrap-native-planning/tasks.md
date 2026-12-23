@@ -11,13 +11,13 @@ Slices 1-3 are one pull request and need nothing from Azure. Slice 4 runs after 
 
 ## 2. The agent can plan a bootstrap change against remote state, and a loss of state never yields a usable plan
 
-- [ ] 2.1 Implement native planning per design D1 for the scenarios "A plan with changes is ready for review" and "Nothing to change". Cover them with `native remote plan` cases that check the exact Terraform arguments, GET and HEAD requests only, an unchanged state, the recorded fingerprint, the returned state identity and the removed plan after no changes
-- [ ] 2.2 Deliver "State is unusable before planning" and "Planning preconditions are not met", including the root file check before `init` and the `origin/main` check. Cover each condition with a `native remote plan` case that requires zero `init` and `plan` calls
-- [ ] 2.3 Deliver "State is lost or changed during planning" with the stage `established state changed`. Cover a missing, zero-byte and re-created blob before `init`, between `init` and `plan`, during `plan` and after policy, with Terraform reporting success, plus a loss combined with a Terraform failure
-- [ ] 2.4 Deliver "Planning or policy fails" and "Planning again after an unfinished apply". Cover a failed `init`, `plan` and policy, a wrong Terraform version, and a replan with the right, a missing and a foreign diagnosis
-- [ ] 2.5 Prove the hand-over to the guarded apply (scenarios "A native plan is not an approval" and "Apply leaves state incomplete"). Cover it with a case that plans natively and applies that plan once through `Invoke-BootstrapSavedPlan`, a refusal without approval, and a readback that lacks a resource and ends uncertain
-- [ ] 2.6 Remove the code listed in design D3 and the fixtures that only tested it. Verify that no script, fixture or current document still names the removed functions, parameters or clearance, and that the `state request*` cases still refuse every state write
-- [ ] 2.7 Run `test-owner.ps1` with `-CaseFilter 'native remote*'`, `'owner inspection*'`, `'local apply*'` and `'state request*'`, and confirm they pass
+- [x] 2.1 Implement native planning per design D1 for the scenarios "A plan with changes is ready for review" and "Nothing to change". Cover them with `native remote plan` cases that check the exact Terraform arguments, GET and HEAD requests only, an unchanged state, the recorded fingerprint, the returned state identity and the removed plan after no changes
+- [x] 2.2 Deliver "State is unusable before planning" and "Planning preconditions are not met", including the root file check before `init` and the `origin/main` check. Cover each condition with a `native remote plan` case that requires zero `init` and `plan` calls
+- [x] 2.3 Deliver "State is lost or changed during planning" with the stage `established state changed`. Cover a missing, zero-byte and re-created blob before `init`, between `init` and `plan`, during `plan` and after policy, with Terraform reporting success, plus a loss combined with a Terraform failure
+- [x] 2.4 Deliver "Planning or policy fails" and "Planning again after an unfinished apply". Cover a failed `init`, `plan` and policy, a wrong Terraform version, and a replan with the right, a missing and a foreign diagnosis
+- [x] 2.5 Prove the hand-over to the guarded apply (scenarios "A native plan is not an approval" and "Apply leaves state incomplete"). Cover it with a case that plans natively and applies that plan once through `Invoke-BootstrapSavedPlan`, a refusal without approval, and a readback that lacks a resource and ends uncertain
+- [x] 2.6 Remove the code listed in design D3 and the fixtures that only tested it. Verify that no script, fixture or current document still names the removed functions, parameters or clearance, and that the `state request*` cases still refuse every state write
+- [x] 2.7 Run `test-owner.ps1` with `-CaseFilter 'native remote*'`, `'owner inspection*'`, `'local apply*'` and `'state request*'`, and confirm they pass
 
 ## 3. The runbook describes the new way of working, and the change is reviewed and verified
 

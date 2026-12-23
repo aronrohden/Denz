@@ -246,112 +246,386 @@ foreach ($scenario in @($badListings.Keys)) {
     })
 }
 
-foreach ($scenario in 'missing lease approval','lease excluded','inspection consent','migration consent','used approval',
-    'mismatched planning clearance','missing prevention clearance','mismatched prevention tooling','matching lease stays disabled',
-    'disappears after preflight','truncated after preflight','missing state','empty state','leased state','changed evidence',
-    'changed during preflight','malformed history') {
+$nativeStateLosses = foreach ($loss in 'missing','zero-byte','re-created') {
+    foreach ($point in 'before init','before plan','during plan','after policy') { "$loss $point" }
+}
+$nativePlanCases = [ordered]@{
+    'changes' = 'changes','changes with initialized root','missing resource appears in the plan','diagnosed failed attempt',
+        'diagnosed interrupted attempt','applies once through the guarded apply','readback after apply lacks a resource'
+    'no changes' = @('no changes')
+    'inspection authority' = 'missing clearance','clearance for another procedure','clearance for another revision',
+        'unconfirmed exclusive access','supplied state evidence'
+    'inspection context' = 'unmerged revision','no origin main','modified checkout','untracked file','override file','variables file',
+        'local state file','workspace data','other backend','other workspace','initialized root without metadata','occupied destination',
+        'other plan destination','invalid plan name','other signed-in owner','undiagnosed failed attempt','undiagnosed interrupted attempt',
+        'diagnosis of another attempt','diagnosed local attempt','diagnosed attempt on another state'
+    'backend or state' = 'missing state','zero-byte state','malformed state','oversized state','inaccessible state','leased state',
+        'state not current','malformed history','unknown resource','unknown output','empty state of another lineage',
+        'missing foundation resource','foreign foundation resource'
+    'established state changed' = @($nativeStateLosses) + 'changed version during plan','changed ETag during plan','missing with failed init',
+        'zero-byte with failed plan','re-created with interrupted plan','missing with policy refusal','plan of another lineage',
+        'state identity differs from capture'
+    'initialization' = 'wrong Terraform version','failed init','interrupted init','other backend after init'
+    'planning' = 'failed plan','interrupted plan','unreadable plan'
+    'policy' = 'failed export','policy refusal','exit code disagrees'
+    'inspection context changed' = @('checkout changed during planning')
+}
+foreach ($scenario in @($nativePlanCases.Values | ForEach-Object { $_ })) {
     Test-Case "native remote plan $scenario" {
         $dir = [IO.Directory]::CreateTempSubdirectory('denz-native-plan-')
         try {
+            $outcome = @($nativePlanCases.Keys | Where-Object { $scenario -cin $nativePlanCases[$_] })[0]
             $fixture = Initialize-FixtureApplyCheckout $dir.FullName remote
             $context = Get-FixtureOperationContext $fixture.Approval
-            $procedure = 'bootstrap native remote plan'
-            $conversation = 'fixture-current'
-            $version = '2026-12-21T12:00:00.0000000Z'
-            $body = ConvertTo-Json (Get-BootstrapFixtureState) -Depth 30 -Compress
-            $history = @("$version true ")
-            $context.TargetEvidence = Get-OwnerOperationFingerprint (ConvertTo-Json @('"stable"',$version,(Get-OwnerOperationFingerprint $body),$history) -Depth 5 -Compress)
-            $approval = @{ Status = 'explicit'; Source = 'owner'; Procedure = $procedure; Conversation = $conversation; Lease = $true
-                Id = [guid]::NewGuid().ToString(); Context = $context.Clone() }
-            $clearance = @{ Status = 'independently cleared'; Procedure = $procedure; ToolingRevision = Get-OwnerToolingRevision }
-            $prevention = $clearance.Clone()
-            $prevention.Procedure = 'bootstrap native remote plan initialization prevention'
-            $exclusive = @{ Status = 'verified exclusive'; Procedure = $procedure; Conversation = $conversation; Context = $context }
+            $root = $context.Root
+            $checkoutRoot = $context.Checkout
+            $path = $fixture.Approval.PlanPath
+            $context.Source = $path
+            $planName = $fixture.Approval.PlanName
+            $metadata = Join-Path $root '.terraform/terraform.tfstate'
             $journalPath = Join-Path $dir.FullName 'private/bootstrap-attempts'
             function Get-BootstrapApplyJournalPath { $journalPath }
+            if ($scenario -cne 'no origin main') {
+                & git -C $checkoutRoot update-ref refs/remotes/origin/main HEAD
+                if ($LASTEXITCODE) { throw 'Synthetic main ref failed.' }
+            }
+            # A fresh checkout has no .terraform; init creates it.
+            if ($scenario -cnotin 'changes with initialized root','other backend','other workspace','initialized root without metadata') {
+                Remove-Item -LiteralPath (Join-Path $root '.terraform') -Recurse -Force
+            }
+            $procedure = 'bootstrap native remote plan'
+            $clearance = @{ Status = 'independently cleared'; Procedure = $procedure; ToolingRevision = Get-OwnerToolingRevision }
+            $exclusive = @{ Status = 'verified exclusive'; Procedure = $procedure; Conversation = 'fixture-current'; Context = $context }
+
+            $foundation = Get-BootstrapFixtureState
+            if ($scenario -cin 'missing resource appears in the plan','diagnosed failed attempt','diagnosed interrupted attempt') {
+                Remove-FixtureStateAddress $foundation 'azapi_resource.health'
+                $foundation.outputs.Remove('plan_client_id')
+            }
+            switch ($scenario) {
+                'unknown resource' {
+                    $foundation.resources += @{ mode = 'managed'; type = 'terraform_data'; name = 'unknown'; instances = @(@{ attributes = @{ id = '/synthetic/unknown' } }) }
+                }
+                'unknown output' { $foundation.outputs.other_client_id = $foundation.outputs.plan_client_id }
+                'missing foundation resource' { Remove-FixtureStateAddress $foundation 'azapi_resource.state_container["tfstate-bootstrap"]' }
+            }
+            $body = ConvertTo-Json $foundation -Depth 30 -Compress
+            $emptyState = "{`"version`":4,`"serial`":1,`"lineage`":`"$reviewer`",`"resources`":[],`"outputs`":{}}"
+            $blob = @{ Body = $body; ETag = '"stable"'; Version = '2026-12-21T12:00:00.0000000Z' }
+            switch ($scenario) {
+                'missing state' { $blob.Body = $null }
+                'zero-byte state' { $blob.Body = '' }
+                'malformed state' { $blob.Body = '{fixture-private' }
+                'oversized state' { $blob.Body = 'x' * (16MB + 1) }
+                'empty state of another lineage' { $blob.Body = $emptyState }
+                'foreign foundation resource' { $blob.Body = $body.Replace('/containers/tfstate-bootstrap','/containers/wrong-bootstrap') }
+            }
+
+            function Set-FixtureStateLoss {
+                param($Blob, [string]$Loss)
+                $Blob.Version = '2026-12-21T12:00:00.5000000Z'
+                switch -Wildcard ($Loss) {
+                    'missing*' { $Blob.Body = $null }
+                    'zero-byte*' { $Blob.Body = ''; $Blob.ETag = '"truncated"' }
+                    're-created*' { $Blob.Body = $emptyState; $Blob.ETag = '"recreated"' }
+                }
+            }
+
             $calls = [Collections.Generic.List[string]]::new()
-            $state = @{ Exists = $true; Body = $body; Reads = 0; Writes = 0 }
-            if ($scenario -ceq 'missing state') { $state.Exists = $false; $state.Body = $null }
-            if ($scenario -ceq 'empty state') { $state.Body = '' }
-            if ($scenario -ceq 'changed evidence') { $context.TargetEvidence = $approval.Context.TargetEvidence = 'F' * 64 }
-            function Connect-Owner { $calls.Add('sign-in'); Get-FixtureOwnerTransport $owner }
+            $watch = @{ Heads = 0; BadRequest = 0; Apply = $false }
+            $fixtureMode = 'native hand-over'
+            $noChanges = $scenario -ceq 'no changes'
+            function Connect-Owner {
+                $calls.Add('sign-in')
+                Get-FixtureOwnerTransport $(if ($scenario -ceq 'other signed-in owner') { $reviewer } else { $owner })
+            }
             function Send-OwnerRequest {
-                param($Transport, $Url, $Method = 'GET', [switch]$Anonymous)
-                if ($Method -cne 'GET') { $state.Writes++; throw 'fixture-private unexpected write or lease' }
-                if ($Anonymous -or $Transport.Owner -cne $owner) { throw 'fixture-private unexpected transport' }
+                param($Transport, $Url, $Method = 'GET', [switch]$Anonymous, $Headers, $Body, [switch]$StateBytes)
+                if ($Method -cnotin 'GET','HEAD' -or $Anonymous -or $Headers -or $null -ne $Body -or $Transport.Owner -cne $owner) {
+                    $watch.BadRequest++
+                    throw 'fixture-private unexpected request'
+                }
                 if ($Url -ceq "$stateOrigin/tfstate-bootstrap`?restype=container&comp=list&prefix=bootstrap.tfstate&include=versions,deleted") {
                     $calls.Add('list')
-                    $entry = if ($state.Exists) { "<Blob><Name>bootstrap.tfstate</Name><VersionId>$version</VersionId><IsCurrentVersion>true</IsCurrentVersion></Blob>" }
+                    $current = if ($scenario -ceq 'state not current') { '2026-12-21T12:00:02.0000000Z' } else { $blob.Version }
+                    $entry = "<Blob><Name>bootstrap.tfstate</Name><VersionId>$current</VersionId><IsCurrentVersion>true</IsCurrentVersion></Blob>"
                     if ($scenario -ceq 'malformed history') { $entry = '<Blob><Name>bootstrap.tfstate</Name></Blob>' }
                     return @{ Status = 200; Body = "<EnumerationResults><Blobs>$entry</Blobs><NextMarker /></EnumerationResults>" }
                 }
-                if ($Url -cne $context.Target -or (!$state.Exists -and $scenario -cne 'missing state')) { throw 'fixture-private unexpected target' }
-                $calls.Add('get')
-                if (!$state.Exists) { return @{ Status = 404; 'x-ms-error-code' = 'BlobNotFound' } }
-                $reply = @{ Status = 200; Body = $state.Body; ETag = '"stable"'; 'x-ms-version-id' = $version
+                if ($Url -cne $context.Target) { $watch.BadRequest++; throw 'fixture-private unexpected target' }
+                $calls.Add($(if ($Method -ceq 'HEAD') { 'head' } elseif ($StateBytes) { 'get' } else { 'compare' }))
+                if ($scenario -ceq 'inaccessible state') { return @{ Status = 403; Body = 'fixture-private' } }
+                if ($null -eq $blob.Body) { return @{ Status = 404; 'x-ms-error-code' = 'BlobNotFound' } }
+                $bytes = [Text.Encoding]::UTF8.GetBytes($blob.Body)
+                $reply = @{ Status = 200; Length = [long]$bytes.Length; ETag = $blob.ETag; 'x-ms-version-id' = $blob.Version
                     'x-ms-lease-status' = 'unlocked'; 'x-ms-lease-state' = 'available' }
                 if ($scenario -ceq 'leased state') { $reply.'x-ms-lease-status' = 'locked'; $reply.'x-ms-lease-state' = 'leased' }
-                if ($scenario -ceq 'changed during preflight' -and $state.Reads) { $reply.ETag = '"changed"' }
-                if (++$state.Reads -eq 2) {
-                    if ($scenario -ceq 'disappears after preflight') { $state.Exists = $false; $state.Body = $null }
-                    if ($scenario -ceq 'truncated after preflight') { $state.Body = '' }
+                if ($Method -ceq 'GET') {
+                    if ($StateBytes) { $reply.Bytes = $bytes }
+                    else {
+                        $reply.Body = $blob.Body
+                        if ($scenario -ceq 'state identity differs from capture') { $reply.ETag = '"other"' }
+                    }
                 }
+                elseif (++$watch.Heads -eq 1 -and $scenario -clike '* before plan') { Set-FixtureStateLoss $blob $scenario }
                 return $reply
             }
+            function Invoke-SnapshotTerraform {
+                param($Root, [string[]]$Arguments, [switch]$CaptureOutput)
+                $calls.Add($Arguments -join ' ')
+                if ($Root -cne $context.Root) { throw 'fixture-private unexpected root' }
+                $recreate = {
+                    # Terraform 1.14.9 writes an empty state over a missing or zero-byte blob and reports success.
+                    if (!$blob.Body) { Set-FixtureStateLoss $blob 're-created' }
+                }
+                switch -CaseSensitive ($Arguments[0]) {
+                    'version' {
+                        if ($scenario -clike '* before init') { Set-FixtureStateLoss $blob $scenario }
+                        $number = if ($scenario -ceq 'wrong Terraform version') { '1.14.8' } else { '1.14.9' }
+                        return @{ ExitCode = 0; Output = "{`"terraform_version`":`"$number`"}" }
+                    }
+                    'init' {
+                        & $recreate
+                        if ($scenario -ceq 'missing with failed init') { Set-FixtureStateLoss $blob missing; return @{ ExitCode = 1 } }
+                        if ($scenario -ceq 'failed init') { return @{ ExitCode = 1 } }
+                        if ($scenario -ceq 'interrupted init') { throw 'fixture-private init timeout' }
+                        $saved = Read-OwnerJson (ConvertTo-Json $fixture.Metadata -Depth 6 -Compress)
+                        if ($scenario -ceq 'other backend after init') { $saved.backend.config.key = 'dev.tfstate' }
+                        $null = [IO.Directory]::CreateDirectory((Split-Path $metadata -Parent))
+                        [IO.File]::WriteAllText($metadata,(ConvertTo-Json $saved -Depth 6 -Compress))
+                    }
+                    'plan' {
+                        & $recreate
+                        if ($scenario -ceq 'zero-byte with failed plan') { Set-FixtureStateLoss $blob zero-byte; return @{ ExitCode = 1 } }
+                        if ($scenario -ceq 're-created with interrupted plan') { Set-FixtureStateLoss $blob re-created; throw 'fixture-private plan timeout' }
+                        if ($scenario -ceq 'failed plan') { return @{ ExitCode = 1 } }
+                        if ($scenario -ceq 'interrupted plan') { throw 'fixture-private plan timeout' }
+                        [IO.File]::Delete($path)
+                        if ($scenario -ceq 'unreadable plan') { [IO.File]::WriteAllText($path,'fixture-private') }
+                        else {
+                            $prior = if ($scenario -ceq 'plan of another lineage') { $emptyState } else { $blob.Body }
+                            Write-FixtureSavedPlan @{ Root = $root; PlanPath = $path; Backend = 'remote' } $fixture.Metadata.backend default $prior `
+                                ([DateTimeOffset]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'",[Globalization.CultureInfo]::InvariantCulture))
+                        }
+                        if ($scenario -clike '* during plan') {
+                            switch ($scenario) {
+                                'changed version during plan' { $blob.Version = '2026-12-21T12:00:00.5000000Z' }
+                                'changed ETag during plan' { $blob.ETag = '"other"' }
+                                default { Set-FixtureStateLoss $blob $scenario }
+                            }
+                        }
+                        return @{ ExitCode = $(if ($noChanges -or $scenario -ceq 'exit code disagrees') { 0 } else { 2 }) }
+                    }
+                    'show' {
+                        if ($scenario -ceq 'failed export') { return @{ ExitCode = 1; Output = 'fixture-private' } }
+                        if ($scenario -ceq 'checkout changed during planning') {
+                            [IO.File]::WriteAllText((Join-Path $checkoutRoot 'untracked.txt'),'private')
+                        }
+                        if ($scenario -ceq 'missing with policy refusal') { Set-FixtureStateLoss $blob missing }
+                        $export = Get-FixtureBootstrapExport $(if ($scenario -cin 'policy refusal','missing with policy refusal') { 'policy' } else { 'first local' })
+                        if ($noChanges) {
+                            $plan = Read-OwnerJson $export
+                            $plan.applyable = $false
+                            $plan.resource_changes[0].change.actions = @('no-op')
+                            $plan.resource_changes[0].change.before = $plan.resource_changes[0].change.after
+                            $plan.prior_state.values.root_module.resources += $plan.planned_values.root_module.resources
+                            $export = ConvertTo-Json $plan -Depth 12 -Compress
+                        }
+                        return @{ ExitCode = 0; Output = $export }
+                    }
+                    default { throw 'fixture-private unexpected Terraform command' }
+                }
+                return @{ ExitCode = 0 }
+            }
+            $realPolicy = ${function:Invoke-OwnerPlanPolicy}
+            function Invoke-OwnerPlanPolicy {
+                param([string]$Path, [string]$Environment, [switch]$Export, [string]$Content)
+                if (!$watch.Apply) { $calls.Add('policy') }
+                & $realPolicy $Path $Environment -Export:$Export -Content $Content
+                if ($scenario -clike '* after policy') { Set-FixtureStateLoss $blob $scenario }
+            }
+            $successor = $body.Replace('"serial":1','"serial":2')
+            if ($scenario -ceq 'readback after apply lacks a resource') {
+                $incomplete = Read-OwnerJson $successor
+                Remove-FixtureStateAddress $incomplete 'azapi_resource.health'
+                $successor = ConvertTo-Json $incomplete -Depth 30 -Compress
+            }
+            # Only the guarded apply calls Terraform directly.
             function terraform {
-                $calls.Add('terraform')
-                if (!$state.Exists -or !$state.Body) { $state.Writes++ }
-                throw 'fixture-private unsafe backend access'
+                $global:LASTEXITCODE = 0
+                if (!$watch.Apply) { $calls.Add('unexpected Terraform'); throw 'fixture-private unexpected Terraform' }
+                switch -CaseSensitive ($args -join '|') {
+                    "-chdir=$root|workspace|show" { 'default' }
+                    "-chdir=$root|show|-json|$path" { Get-FixtureBootstrapExport 'first local' }
+                    "-chdir=$root|apply|-input=false|$path" {
+                        $calls.Add('apply')
+                        $blob.Body = $successor; $blob.ETag = '"successor"'; $blob.Version = '2026-12-21T12:00:01.0000000Z'
+                    }
+                    default { throw 'fixture-private unexpected Terraform' }
+                }
             }
+
+            $diagnosed = $null
+            $ticks = [DateTimeOffset]::UtcNow.AddMinutes(-5).Ticks
+            $remoteScope = "remote:$(Get-OwnerOperationFingerprint $context.Target.ToUpperInvariant())"
+            if ($scenario -clike '* attempt*') {
+                $attempt = [guid]::NewGuid().ToString()
+                $scope = switch ($scenario) {
+                    'diagnosed local attempt' { "local:$(Get-OwnerLocalApplyScope (Join-Path $root 'terraform.tfstate') $owner)" }
+                    'diagnosed attempt on another state' { "remote:$('B' * 64)" }
+                    default { $remoteScope }
+                }
+                $entries = "claim $('D' * 64) $attempt $ticks $scope`n"
+                if ($scenario -cnotlike '*interrupted*') { $entries += "result failed $ticks`n" }
+                [IO.File]::AppendAllText($journalPath,$entries)
+                if ($scenario -cnotlike 'undiagnosed*') {
+                    $diagnosed = if ($scenario -ceq 'diagnosis of another attempt') { [guid]::NewGuid().ToString() } else { $attempt }
+                }
+            }
+            $occupied = 'fixture-private previous plan'
             switch ($scenario) {
-                'missing lease approval' { $approval = $null }
-                'lease excluded' { $approval.Lease = $false }
-                'inspection consent' { $approval.Procedure = 'bootstrap remote verification' }
-                'migration consent' { $approval.Procedure = 'bootstrap migration' }
-                'used approval' {
-                    $ticks = [DateTimeOffset]::UtcNow.AddMinutes(-1).Ticks
-                    [IO.File]::AppendAllText($journalPath,"claim $('A' * 64) $($approval.Id) $ticks`nresult succeeded $ticks`n")
+                'missing clearance' { $clearance = $null }
+                'clearance for another procedure' { $clearance.Procedure = 'bootstrap apply' }
+                'clearance for another revision' { $clearance.ToolingRevision = 'b' * 64 }
+                'unconfirmed exclusive access' { $exclusive.Status = 'unverified' }
+                'supplied state evidence' { $context.TargetEvidence = "$($blob.ETag) $($blob.Version)" }
+                'unmerged revision' {
+                    & git -C $checkoutRoot -c user.name=Fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false commit --quiet --allow-empty -m 'Unmerged'
+                    if ($LASTEXITCODE) { throw 'Synthetic commit failed.' }
+                    $context.Revision = & git -C $checkoutRoot rev-parse HEAD
                 }
-                'mismatched planning clearance' { $clearance.Procedure = 'bootstrap remote verification' }
-                'missing prevention clearance' { $prevention = $null }
-                'mismatched prevention tooling' { $prevention.ToolingRevision = 'b' * 64 }
-            }
-            $before = [IO.File]::ReadAllText($journalPath)
-            # Exercise only the authority decision a future independently cleared preservation procedure would consume.
-            if ($scenario -ceq 'matching lease stays disabled') {
-                Assert-OwnerOperationAuthority $approval $clearance $exclusive $procedure $context $conversation
-                if ($calls.Count -or [IO.File]::ReadAllText($journalPath) -cne $before) { throw 'Lease authority check had an execution effect.' }
-            }
-            if ($scenario -ceq 'lease excluded') {
-                $denied = $false
-                try { Assert-OwnerOperationAuthority $approval $clearance $exclusive $procedure $context $conversation }
-                catch {
-                    if ($_.Exception.Message -cne 'No matching lease authority.') { throw }
-                    $denied = $true
+                'modified checkout' { [IO.File]::AppendAllText((Join-Path $root 'backend.tf'),'# private edit') }
+                'untracked file' { [IO.File]::WriteAllText((Join-Path $root 'extra.txt'),'private') }
+                'override file' { [IO.File]::WriteAllText((Join-Path $root 'backend_override.tf'),$bootstrapLocalOverride) }
+                'variables file' {
+                    [IO.File]::AppendAllText((Join-Path $checkoutRoot '.git/info/exclude'),"*.tfvars`n")
+                    [IO.File]::WriteAllText((Join-Path $root 'extra.auto.tfvars'),'location = "private"')
                 }
-                if (!$denied -or $calls.Count -or [IO.File]::ReadAllText($journalPath) -cne $before) { throw 'Lease was not separately authorized.' }
+                'local state file' { [IO.File]::WriteAllText((Join-Path $root 'terraform.tfstate'),$stateJson) }
+                'workspace data' { $null = [IO.Directory]::CreateDirectory((Join-Path $root 'terraform.tfstate.d')) }
+                'other backend' {
+                    $fixture.Metadata.backend.config.key = 'dev.tfstate'
+                    [IO.File]::WriteAllText($metadata,(ConvertTo-Json $fixture.Metadata -Depth 6 -Compress))
+                }
+                'other workspace' { [IO.File]::WriteAllText((Join-Path $root '.terraform/environment'),'other') }
+                'initialized root without metadata' { [IO.File]::Delete($metadata) }
+                'occupied destination' { [IO.File]::WriteAllText($path,$occupied) }
+                'other plan destination' { $context.Source = Join-Path $dir.FullName $planName }
+                'invalid plan name' { $planName = 'NUL.tfplan'; $context.Source = Join-Path $root $planName }
             }
-            $result = @(Invoke-OwnerStateInspection -Procedure $procedure -Context $context -Clearance $clearance -Exclusivity $exclusive `
-                -CurrentConversation $conversation -Approval $approval -InitializationPreventionClearance $prevention *>&1)
-            $stage,$operations = switch ($scenario) {
-                { $_ -cin 'missing lease approval','lease excluded','inspection consent','migration consent','mismatched planning clearance' } { 'inspection authority','' }
-                'used approval' { 'inspection context','' }
-                { $_ -cin 'empty state','leased state' } { 'backend or state','sign-in,get' }
-                'malformed history' { 'backend or state','sign-in,get,list' }
-                { $_ -cin 'missing state','changed evidence','changed during preflight' } { 'backend or state','sign-in,get,list,get' }
-                { $_ -cin 'missing prevention clearance','mismatched prevention tooling' } { 'initialization prevention clearance','sign-in,get,list,get' }
-                default { 'initialization prevention unavailable','sign-in,get,list,get' }
+
+            function Invoke-FixtureNativePlan {
+                Invoke-OwnerStateInspection $procedure $context $clearance $exclusive 'fixture-current' $planName -DiagnosedAttempt $diagnosed `
+                    -PrivateExportPath ([ref]$exportPath) -PrivateStateIdentity ([ref]$identity)
             }
-            $expectedBody = switch ($scenario) {
-                { $_ -cin 'disappears after preflight','missing state' } { $null }
-                { $_ -cin 'truncated after preflight','empty state' } { '' }
-                default { $body }
+            $journalBefore = [IO.File]::ReadAllText($journalPath)
+            $original = $blob.Clone()
+            $exportPath = $identity = 'fixture-unset'
+            $result = @(Invoke-FixtureNativePlan *>&1)
+
+            $expected = switch ($outcome) {
+                'changes' { 'Bootstrap native remote plan: changes; private review required.' }
+                'no changes' { 'Bootstrap native remote plan: no changes; private review required.' }
+                default { "Owner state inspection stopped: $outcome." }
             }
-            if ($result.Count -ne 1 -or $result[0] -cne "Owner state inspection stopped: $stage." -or
-                ($calls -join ',') -cne $operations -or $state.Writes -or $state.Body -cne $expectedBody -or
-                $state.Exists -ne ($scenario -cnotin 'disappears after preflight','missing state') -or
-                [IO.File]::ReadAllText($journalPath) -cne $before -or @(Get-ChildItem -LiteralPath $context.Root -Filter '*.tfplan' -Force).Count) {
-                throw 'Native planning reached an unsafe effect, used authority, or returned the wrong redacted verdict.'
+            $version = 'version -json'
+            $init = 'init -input=false -lockfile=readonly'
+            $planCall = "plan -input=false -lock=false -detailed-exitcode -out=$path"
+            $show = "show -json $path"
+            $captured = 'sign-in','get','list'
+            $initialized = $captured + $version + $init + 'head'
+            $planned = $initialized + $planCall + 'head'
+            $compared = $planned + 'compare'
+            $reviewed = $compared + $show + 'policy' + 'head'
+            $expectedCalls = @(switch ($scenario) {
+                { $outcome -ceq 'inspection authority' -or ($outcome -ceq 'inspection context' -and $_ -cne 'other signed-in owner') } { break }
+                'other signed-in owner' { 'sign-in'; break }
+                { $_ -cin 'missing state','zero-byte state','malformed state','oversized state','inaccessible state','leased state' } { 'sign-in','get'; break }
+                { $outcome -ceq 'backend or state' } { $captured; break }
+                'wrong Terraform version' { $captured + $version; break }
+                { $_ -clike '* before init' -or $_ -cin 'failed init','interrupted init','other backend after init','missing with failed init' } { $initialized; break }
+                { $_ -clike '* before plan' -or $_ -clike '* during plan' -or $_ -cin 'failed plan','interrupted plan','unreadable plan',
+                    'zero-byte with failed plan','re-created with interrupted plan' } { $planned; break }
+                { $_ -cin 'plan of another lineage','state identity differs from capture' } { $compared; break }
+                { $_ -cin 'failed export','exit code disagrees' } { $compared + $show + 'head'; break }
+                default { $reviewed }
+            })
+            if ($result.Count -ne 1 -or $result[0] -cne $expected -or ($calls -join "`n") -cne ($expectedCalls -join "`n") -or $watch.BadRequest) {
+                throw "Wrong verdict or sequencing: $($result -join ' | '); $($calls -join ',')"
+            }
+            if (($outcome -cin 'changes','no changes','policy','inspection context changed') -and
+                (!(Test-OwnerJsonEqual $original $blob))) { throw 'Planning changed the state.' }
+
+            $recorded = $outcome -ceq 'changes'
+            $journal = [IO.File]::ReadAllText($journalPath)
+            $plans = @(Get-ChildItem -LiteralPath $root -Filter '*.tfplan' -Force)
+            if ($recorded) {
+                $proof = $context.Clone()
+                $proof.SourceEvidence = (Get-FileHash -LiteralPath $path).Hash
+                $proof.TargetEvidence = "$($original.ETag) $($original.Version)"
+                if ($journal -cne "$($journalBefore)native-plan $(Get-BootstrapNativePlanProof $proof)`n" -or $identity -cne $proof.TargetEvidence -or
+                    $plans.Count -ne 1) { throw 'The plan was not recorded as made from the captured state.' }
+            }
+            else {
+                if ($journal -cne $journalBefore -or $null -ne $identity) { throw 'A run without a usable plan recorded or returned evidence.' }
+                if ($scenario -ceq 'occupied destination') {
+                    if ([IO.File]::ReadAllText($path) -cne $occupied) { throw 'An existing plan was not preserved.' }
+                }
+                elseif ($plans.Count) { throw 'A plan without a recorded fingerprint was left behind.' }
+            }
+            $exported = $expectedCalls -ccontains $show -and $scenario -cne 'failed export'
+            if ($exported) {
+                if (!$exportPath -or (Split-Path $exportPath -Parent) -cne (Split-Path $journalPath -Parent) -or
+                    !(Test-Path -LiteralPath $exportPath)) { throw 'The private export was not retained.' }
+            }
+            elseif ($null -ne $exportPath) { throw 'An export was reported without one.' }
+
+            if ($scenario -cin 'applies once through the guarded apply','readback after apply lacks a resource') {
+                $approval = $fixture.Approval
+                $approval.Digest = (Get-FileHash -LiteralPath $path).Hash
+                $approval.StateETag,$approval.StateVersion = $identity -split ' '
+                $applyClearance = Get-FixtureApplyClearance
+                $applyExclusivity = Get-FixtureApplyExclusivity $approval
+                $watch.Apply = $true
+                $calls.Clear()
+                $refused = @(Invoke-BootstrapSavedPlan $null 'fixture-current' $applyClearance $applyExclusivity *>&1)
+                $otherState = $approval.Clone()
+                $otherState.StateVersion = '2026-12-21T11:00:00.0000000Z'
+                $mismatched = @(Invoke-BootstrapSavedPlan $otherState 'fixture-current' $applyClearance (Get-FixtureApplyExclusivity $otherState) *>&1)
+                if ($refused.Count -ne 1 -or $refused[0] -cne 'Bootstrap saved-plan apply stopped: owner authority.' -or
+                    $mismatched.Count -ne 1 -or $mismatched[0] -cne 'Bootstrap saved-plan apply stopped: native plan provenance.' -or
+                    $calls.Count -or [IO.File]::ReadAllText($journalPath) -cne $journal) { throw 'A native plan was applied without its approval.' }
+
+                $applied = @(Invoke-BootstrapSavedPlan $approval 'fixture-current' $applyClearance $applyExclusivity *>&1)
+                $after = [IO.File]::ReadAllText($journalPath)
+                $claim = "\Aclaim $($approval.Digest) $($approval.Id) [0-9]{18} $remoteScope`n"
+                $verified = $scenario -ceq 'applies once through the guarded apply'
+                $verdict = if ($verified) { 'succeeded' } else { 'uncertain' }
+                $proofSuffix = if ($verified) { " applied:$($approval.Revision) $(Get-BootstrapAppliedTargetScope $owner) $owner 2" }
+                if ($applied.Count -ne 1 -or $applied[0] -cne "Bootstrap saved-plan apply: $verdict." -or
+                    @($calls -ceq 'apply').Count -ne 1 -or
+                    $after.Substring($journal.Length) -cnotmatch "${claim}result $verdict [0-9]{18}$proofSuffix`n\z") {
+                    throw "The natively made plan did not apply once: $($applied -join ' | ')"
+                }
+                $approval.Id = [guid]::NewGuid().ToString()
+                $calls.Clear()
+                $repeat = @(Invoke-BootstrapSavedPlan $approval 'fixture-current' $applyClearance $applyExclusivity *>&1)
+                if ($repeat.Count -ne 1 -or $repeat[0] -cne 'Bootstrap saved-plan apply stopped: private attempt record.' -or $calls.Count) {
+                    throw 'The same plan could be applied again.'
+                }
+                if (!$verified) {
+                    $watch.Apply = $false
+                    [IO.File]::Delete($path)
+                    $blocked = @(Invoke-FixtureNativePlan *>&1)
+                    if ($blocked.Count -ne 1 -or $blocked[0] -cne 'Owner state inspection stopped: inspection context.' -or $calls.Count) {
+                        throw 'An uncertain apply did not block planning.'
+                    }
+                    $diagnosed = ([regex]::Match($after.Substring($journal.Length),'\Aclaim \S+ (\S+)')).Groups[1].Value
+                    $replanned = @(Invoke-FixtureNativePlan *>&1)
+                    if ($replanned.Count -ne 1 -or $replanned[0] -cne 'Bootstrap native remote plan: changes; private review required.') {
+                        throw "The diagnosed attempt did not allow a new plan: $($replanned -join ' | ')"
+                    }
+                }
             }
         }
         finally { Remove-Item -LiteralPath $dir.FullName -Recurse -Force }
@@ -584,17 +858,9 @@ foreach ($scenario in 'local plan with legacy success','local no changes','no-ch
 foreach ($procedure in 'bootstrap provenance reconciliation','bootstrap migration','dev initialization','state recovery','state cleanup',
     'bootstrap snapshot check') {
     Test-Case "removed procedure $procedure is not accepted" {
-        $approval = @{ Status = 'explicit'; Source = 'owner'; Procedure = $procedure; Conversation = 'fixture-current'; Lease = $true
-            Id = [guid]::NewGuid().ToString() }
-        $denied = $false
-        try { Assert-OwnerOperationAuthority $approval $null $null $procedure $null 'fixture-current' }
-        catch {
-            if ($_.Exception.Message -cne 'Unknown state operation.') { throw }
-            $denied = $true
-        }
-        $result = Invoke-OwnerStateInspection -Procedure $procedure -CurrentConversation 'fixture-current' -Approval $approval `
+        $result = Invoke-OwnerStateInspection -Procedure $procedure -CurrentConversation 'fixture-current' `
             -Context @{ Checkout = 'fixture'; Root = 'fixture'; Revision = 'a' * 40; Environment = 'shared/dev'; Workspace = 'default'
                 Backend = 'remote'; Owner = $owner; Cloud = 'AzureCloud'; Tenant = $tenant; Subscription = $subscription; Target = 'fixture' }
-        if (!$denied -or $result -cne 'Owner state inspection stopped: inspection authority.') { throw 'A removed procedure was accepted.' }
+        if ($result -cne 'Owner state inspection stopped: inspection authority.') { throw 'A removed procedure was accepted.' }
     }
 }

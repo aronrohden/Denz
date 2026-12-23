@@ -121,22 +121,27 @@ function Get-BootstrapApplyBackend {
         Assert-RemoteBackendConfig $backend bootstrap
         if ($backend.config.client_id) { throw 'Unexpected backend client override.' }
     }
-    $actual = @(Get-ChildItem -LiteralPath $root -Force | Where-Object Name -Match '\.tf(\.json)?\z')
-    Assert-SameInventory $files @($actual.Name) -Ordinal
+    $allowed = if ($AllowRecoveryCopies) { @('terraform.tfstate','terraform.tfstate.backup') }
+    elseif ($Mode -ceq 'local') { @('terraform.tfstate') }
+    Assert-BootstrapRootFile $root $files $allowed
+    Assert-BootstrapWorkspaceMetadata $root
+    if (!$MetadataOnly) { Assert-DefaultWorkspace $root *> $null }
+    return @{ Backend = $backend; Files = $files }
+}
+
+function Assert-BootstrapRootFile {
+    param([string]$Root, [string[]]$Files, [string[]]$AllowedState)
+    $actual = @(Get-ChildItem -LiteralPath $Root -Force | Where-Object Name -Match '\.tf(\.json)?\z')
+    Assert-SameInventory $Files @($actual.Name) -Ordinal
     foreach ($item in $actual) { $null = Get-BootstrapApplyItem $item.FullName }
-    foreach ($item in Get-ChildItem -LiteralPath $root -Force) {
+    foreach ($item in Get-ChildItem -LiteralPath $Root -Force) {
         if ($item.Name -match '\.tfvars(\.json)?\z|\.tfstate(\..*)?\z|^\.terraform\.tfstate\.lock\.info\z') {
-            $allowed = if ($AllowRecoveryCopies) { @('terraform.tfstate','terraform.tfstate.backup') }
-            elseif ($Mode -ceq 'local') { @('terraform.tfstate') }
-            if ($item.Name -cnotin $allowed) {
+            if ($item.Name -cnotin $AllowedState) {
                 throw 'Unexpected input or local state artifact.'
             }
             $null = Get-BootstrapApplyItem $item.FullName
         }
     }
-    Assert-BootstrapWorkspaceMetadata $root
-    if (!$MetadataOnly) { Assert-DefaultWorkspace $root *> $null }
-    return @{ Backend = $backend; Files = $files }
 }
 
 function Assert-BootstrapWorkspaceMetadata {
@@ -296,24 +301,6 @@ function Assert-OwnerOperationExclusivity {
         $Exclusivity.Conversation -cne $CurrentConversation -or !(Test-OwnerJsonEqual $Exclusivity.Context $ObservedContext)) {
         throw 'Exclusive access has not been verified.'
     }
-}
-
-function Assert-OwnerOperationAuthority {
-    param($Approval, $Clearance, $Exclusivity, [string]$Procedure, $ObservedContext, [string]$CurrentConversation)
-    # The caller verifies the original instruction and withdrawals and checks exclusion of other writers outside this process.
-    if ($Procedure -cne 'bootstrap native remote plan') { throw 'Unknown state operation.' }
-    Assert-OwnerEvidenceFields $Approval @('Status','Source','Conversation','Procedure','Id','Context','Lease') @('DiagnosedAttempt')
-    foreach ($key in $Approval.psbase.Keys | Where-Object { $_ -cnotin 'Context','Lease' }) { Assert-OwnerEvidenceText $Approval[$key] 128 }
-    Assert-Identifier $Approval.Id
-    if ($Approval.Id -cne $Approval.Id.ToLowerInvariant() -or $Approval.Status -cne 'explicit' -or $Approval.Source -cne 'owner' -or
-        $Approval.Procedure -cne $Procedure -or $Approval.Conversation -cne $CurrentConversation) { throw 'No matching owner authority.' }
-    if ($Approval.Lease -isnot [bool] -or !$Approval.Lease) { throw 'No matching lease authority.' }
-    if ($Approval.Contains('DiagnosedAttempt')) { Assert-Identifier $Approval.DiagnosedAttempt }
-    Assert-OwnerOperationContext $Approval.Context
-    Assert-OwnerOperationContext $ObservedContext
-    if (!(Test-OwnerJsonEqual $Approval.Context $ObservedContext)) { throw 'Approved operation context differs.' }
-    Assert-OwnerOperationClearance $Clearance $Procedure
-    Assert-OwnerOperationExclusivity $Exclusivity $Procedure $ObservedContext $CurrentConversation
 }
 
 function Get-OwnerOperationFingerprint {

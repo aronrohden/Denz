@@ -53,34 +53,6 @@ function Read-OwnerStateBlob {
         State = Read-OwnerState $reply.Body }
 }
 
-function Get-OwnerRemoteOperationEvidence {
-    param($Transport, [string]$Url, [switch]$RequireBootstrapInventory)
-    $uri = [uri]$Url
-    $container = "$stateOrigin/$($uri.Segments[1].TrimEnd('/'))"
-    $name = $uri.Segments[2]
-    $reply = Send-OwnerRequest $Transport $Url
-    $missing = $reply.Status -eq 404 -and $reply.'x-ms-error-code' -ceq 'BlobNotFound' -and !$reply.ETag -and !$reply.'x-ms-version-id'
-    if (!$missing) { $blob = Read-OwnerStateBlob $reply }
-    if ($blob -and $RequireBootstrapInventory) { Assert-BootstrapStateInventory $blob.State $Transport.Owner }
-    $entries = @(Read-BlobListing $Transport $container $name -Versions -StrictHistory | Where-Object Name -CEQ $name)
-    $final = Send-OwnerRequest $Transport $Url
-    if ($missing) {
-        if ($entries.Count -or $final.Status -ne 404 -or $final.'x-ms-error-code' -cne 'BlobNotFound' -or
-            $final.ETag -or $final.'x-ms-version-id') {
-            throw 'Remote state absence is not verified.'
-        }
-        return 'absent'
-    }
-    $version = @($entries | Where-Object Version -CEQ $blob.Version)
-    $current = @($entries | Where-Object Current -CEQ 'true')
-    if ($version.Count -ne 1 -or $version[0].Deleted -ceq 'true' -or $current.Count -ne 1 -or
-        $current[0].Version -cne $blob.Version -or !(Test-OwnerJsonEqual $blob (Read-OwnerStateBlob $final))) {
-        throw 'Remote state evidence changed or is incomplete.'
-    }
-    $history = @($entries | Sort-Object -Property Version,Current,Deleted | ForEach-Object { "$($_.Version) $($_.Current) $($_.Deleted)" })
-    return Get-OwnerOperationFingerprint (ConvertTo-Json @($blob.ETag,$blob.Version,$blob.Digest,$history) -Depth 5 -Compress)
-}
-
 function Assert-AnonymousBlobDenial {
     param($Reply, [switch]$HasErrorBody)
     $code = $Reply.'x-ms-error-code'
