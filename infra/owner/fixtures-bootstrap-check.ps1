@@ -50,6 +50,19 @@ function Get-FixtureSnapshotExport {
             }
             $plan.resource_drift = @(@{ address = $address; mode = 'managed'; type = $type; change = @{ actions = @('update') } })
         }
+        if ($address -ceq 'azurerm_resource_group.shared' -and $Mode -like 'empty list*') {
+            $stored = @{ tags = $null; permissions = @(@{ actions = @('a'); not_actions = $null }) }
+            $live = @{ tags = @(); permissions = @(@{ actions = @('a'); not_actions = @() }) }
+            $kind = 'update'
+            switch ($Mode) {
+                'empty list with changed value' { $live.permissions[0].actions = @('b') }
+                'empty list with added entry' { $live.permissions[0].not_actions = @('b') }
+                'empty list with missing field' { $live.Remove('tags') }
+                'empty list with deletion' { $kind = 'delete' }
+            }
+            $plan.resource_drift = @(@{ address = $address; mode = 'managed'; type = $type
+                change = @{ actions = @($kind); before = $stored; after = $live } })
+        }
         @{ address = $address; mode = 'managed'; type = $type; change = @{ actions = @($action); before = $before; after = $values; after_unknown = @{} } }
     })
     $plan.planned_values.root_module.resources = @($plan.resource_changes | ForEach-Object {
@@ -161,8 +174,9 @@ $checkStages = @{
     'policy' = 'export failure','incomplete plan','no-op policy denial','drift policy denial','exit two without changes','changes with zero exit',
         'malformed output action','contradictory output','credential export'
 }
-$checkDrift = 'drift','retained drift','output drift','newer serial drift'
-$checkClean = 'clean','paginated history','newer serial','unresolved guarded apply'
+$checkDrift = 'drift','retained drift','output drift','newer serial drift','empty list with changed value',
+    'empty list with added entry','empty list with missing field','empty list with deletion'
+$checkClean = 'clean','paginated history','newer serial','unresolved guarded apply','empty list refresh'
 $checkModes = $checkClean + $checkDrift + @($checkStages.Values | ForEach-Object { $_ }) +
     'removal failure after clean','removal failure after drift','removal failure after planning'
 
@@ -412,6 +426,8 @@ foreach ($mode in $checkModes) {
                 'clean' { 'Bootstrap drift check: clean.' }
                 'paginated history' { 'Bootstrap drift check: clean.' }
                 'unresolved guarded apply' { 'Bootstrap drift check: clean.' }
+                'empty list refresh' { 'Bootstrap drift check: clean.' }
+                { $_ -clike 'empty list with *' } { $drift; '- azurerm_resource_group.shared' }
                 'newer serial' { 'Bootstrap drift check: clean.'; $note }
                 'drift' { $drift; '- azurerm_resource_group.shared' }
                 'retained drift' { $drift; '- azurerm_resource_group.shared' }

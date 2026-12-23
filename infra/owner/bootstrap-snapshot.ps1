@@ -79,6 +79,28 @@ function Assert-IsolatedSnapshotBackend {
     }
 }
 
+# Azure refresh returns [] for collections that state holds as null.
+function Test-SameButEmptyList {
+    param($Before, $After)
+    if ($null -eq $Before) { return $null -eq $After -or ($After -is [array] -and !$After.Count) }
+    if ($Before -is [array] -and !$Before.Count -and $null -eq $After) { return $true }
+    if ($Before -is [Collections.IDictionary]) {
+        if ($After -isnot [Collections.IDictionary] -or $Before.psbase.Count -ne $After.psbase.Count) { return $false }
+        foreach ($key in $Before.psbase.Keys) {
+            if (@($After.psbase.Keys) -cnotcontains $key -or !(Test-SameButEmptyList $Before[$key] $After[$key])) { return $false }
+        }
+        return $true
+    }
+    if ($Before -is [array]) {
+        if ($After -isnot [array] -or $Before.Count -ne $After.Count) { return $false }
+        for ($i = 0; $i -lt $Before.Count; $i++) {
+            if (!(Test-SameButEmptyList $Before[$i] $After[$i])) { return $false }
+        }
+        return $true
+    }
+    return Test-OwnerJsonEqual $Before $After
+}
+
 function Get-BootstrapSnapshotChanges {
     param($Plan)
     $changes = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
@@ -94,6 +116,8 @@ function Get-BootstrapSnapshotChanges {
                 $actions -isnot [array] -or $actions.Count -ne 1 -or $actions[0] -cnotin 'update','delete') {
                 throw 'Unverified resource drift evidence.'
             }
+            if ($actions[0] -ceq 'update' -and $item.change.before -is [Collections.IDictionary] -and
+                (Test-SameButEmptyList $item.change.before $item.change.after)) { continue }
             $null = $changes.Add($item.address)
         }
     }
