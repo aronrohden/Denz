@@ -50,5 +50,6 @@ tasks.register("quickCheck") {
         ":app:koverVerifyDebug",
         ":app:composeStabilityCheck",
         ":app:verifyReleaseManifest",
+        ":app:verifyNoFakeSignIn",
     )
 }

@@ -1,0 +1,11 @@
+appId: dk.rohden.denz
+name: Sign in from Profile
+---
+- tapOn: "Sign in"
+# An earlier flow may have only just left airplane mode.
+- repeat:
+    times: 10
+    while:
+      visible: "Sign-in needs an internet connection"
+    commands:
+      - tapOn: "Try again"

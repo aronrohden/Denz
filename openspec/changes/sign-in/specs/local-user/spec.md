@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: A local user is created silently on first launch
-On the first launch after install (or after app data is cleared), the app SHALL create exactly one local user on the device without any prompt, wizard, sign-in or network. Home SHALL be shown and usable without waiting for the local user to be created. The local user SHALL own all user data on the device. When the user chooses to remove or replace all of it, a new local user SHALL silently take its place.
+On the first launch after install (or after app data is cleared), the app SHALL create exactly one local user on the device without any prompt, wizard, sign-in or network. Home SHALL be shown and usable without waiting for the local user to be created. The local user SHALL own all user data on the device. When the user chooses to remove or replace all of it, a new local user SHALL silently take its place, and no new user data SHALL be stored before the old data is gone.
 
 #### Scenario: First launch
 - **GIVEN** the app has just been installed
@@ -47,6 +47,12 @@ On the first launch after install (or after app data is cleared), the app SHALL 
 - **WHEN** the removal is done
 - **THEN** exactly one local user exists, with a new id, no display name and the default units
 - **AND** no prompt or wizard was shown
+
+#### Scenario: New data waits for a delayed removal
+- **GIVEN** the user chose to remove all data and the device refuses the removal for now
+- **WHEN** the user sets a display name and the removal succeeds later while the app is still open
+- **THEN** the name is stored only after the removal, for the new local user
+- **AND** it is not erased by a later launch
 
 ### Requirement: Deleted records become hidden tombstones
 Deleting a user-owned record SHALL mark it deleted with the deletion instant and keep its id (a tombstone) instead of erasing it, so that the deletion can later sync. Clearing the device at sign-in or sign-out SHALL erase tombstones too. A deleted record SHALL never appear in any list, count, choice or summary shown to the user. Undoing a deletion within the undo window SHALL restore the record with its field values, id and per-field change times unchanged, while advancing its updated time.

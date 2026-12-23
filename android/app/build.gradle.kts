@@ -1,7 +1,11 @@
+import com.android.build.api.artifact.ScopedArtifact
 import com.android.build.api.artifact.SingleArtifact
+import com.android.build.api.variant.HasUnitTestBuilder
+import com.android.build.api.variant.ScopedArtifacts
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import java.net.URLEncoder
 import java.util.Properties
+import java.util.zip.ZipFile
 
 abstract class CheckComposeStabilityTask : DefaultTask() {
     @get:InputDirectory
@@ -144,6 +148,75 @@ abstract class GenerateMsalConfigTask : DefaultTask() {
     }
 }
 
+abstract class VerifyNoFakeSignInTask : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val fakeSources: DirectoryProperty
+
+    @get:Classpath
+    abstract val jars: ListProperty<RegularFile>
+
+    @get:Classpath
+    abstract val directories: ListProperty<Directory>
+
+    @TaskAction
+    fun verify() {
+        val fakes = fakeClasses()
+        check(fakes.isNotEmpty()) { "Found no classes in ${fakeSources.get().asFile}" }
+        val classes = compiledClasses()
+        check("dk/rohden/denz/auth/data/MsalAuthClient" in classes) { "The classes of the build are incomplete" }
+        // Generated classes carry the name of their source class up to a $ or _.
+        val found =
+            classes.filter { name ->
+                val outer = name.substringBefore('$').substringBefore('_')
+                outer in fakes ||
+                    (name.startsWith("dk/rohden/denz/") && outer.substringAfterLast('/').startsWith("Fake"))
+            }
+        check(found.isEmpty()) { "Fake sign-in code would ship:\n" + found.sorted().joinToString("\n") { "  $it" } }
+    }
+
+    private fun fakeClasses(): Set<String> =
+        fakeSources
+            .get()
+            .asFile
+            .walk()
+            .filter { it.extension == "kt" }
+            .flatMap { file ->
+                val source = file.readText()
+                val path = checkNotNull(packageName.find(source)) { "$file has no package" }.groupValues[1]
+                val declared = declaration.findAll(source).map { it.groupValues[1] } + "${file.nameWithoutExtension}Kt"
+                declared.map { "${path.replace('.', '/')}/$it" }
+            }.toSet()
+
+    private fun compiledClasses(): List<String> {
+        val inDirectories =
+            directories.get().flatMap { directory ->
+                val root = directory.asFile
+                root
+                    .walk()
+                    .filter { it.isFile }
+                    .map { it.relativeTo(root).invariantSeparatorsPath }
+                    .toList()
+            }
+        val inJars =
+            jars.get().flatMap { jar ->
+                ZipFile(jar.asFile).use { zip ->
+                    zip
+                        .entries()
+                        .asSequence()
+                        .map { it.name }
+                        .toList()
+                }
+            }
+        return (inDirectories + inJars).filter { it.endsWith(".class") }.map { it.removeSuffix(".class") }
+    }
+
+    private companion object {
+        val packageName = Regex("""(?m)^package ([\w.]+)""")
+        val declaration = Regex("""(?m)^(?:\w+ )*(?:class|object|interface) (\w+)""")
+    }
+}
+
 fun ResolvedComponentResult.moduleCoordinates(): Set<String> {
     val visited = mutableSetOf<ResolvedComponentResult>()
     val pending = ArrayDeque(listOf(this))
@@ -231,6 +304,10 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("debug")
         }
+        // The debug build with a fake sign-in instead of MSAL, for the Maestro journeys only.
+        create("e2e") {
+            initWith(getByName("debug"))
+        }
     }
 
     buildFeatures {
@@ -294,6 +371,7 @@ detekt {
         "src/debug/kotlin",
         "src/release/kotlin",
         "src/msal/kotlin",
+        "src/e2e/kotlin",
         "src/test/kotlin",
         "src/testDebug/kotlin",
         "src/androidTest/kotlin",
@@ -404,10 +482,33 @@ dependencies {
 val releaseMergedManifest: RegularFileProperty = objects.fileProperty()
 val releaseBackupRules = objects.fileCollection()
 
+val verifyNoFakeSignIn =
+    tasks.register("verifyNoFakeSignIn") {
+        group = "verification"
+        description = "Fails when the debug or release classes contain the fake sign-in of the e2e build."
+    }
+
 androidComponents {
+    beforeVariants(selector().withBuildType("e2e")) { builder ->
+        (builder as HasUnitTestBuilder).enableUnitTest = false
+    }
     onVariants { variant ->
         // The real sign-in code is in every build type except e2e, which has fakes instead.
         if (variant.buildType != "e2e") variant.sources.kotlin?.addStaticSourceDirectory("src/msal/kotlin")
+        // initWith copies no source sets: e2e reports StrictMode violations as debug does.
+        if (variant.buildType == "e2e") variant.sources.kotlin?.addStaticSourceDirectory("src/debug/kotlin")
+        if (variant.buildType == "debug" || variant.buildType == "release") {
+            val suffix = variant.name.replaceFirstChar(Char::uppercase)
+            val check =
+                tasks.register<VerifyNoFakeSignInTask>("verify${suffix}HasNoFakeSignIn") {
+                    fakeSources.set(layout.projectDirectory.dir("src/e2e/kotlin"))
+                }
+            variant.artifacts
+                .forScope(ScopedArtifacts.Scope.PROJECT)
+                .use(check)
+                .toGet(ScopedArtifact.CLASSES, VerifyNoFakeSignInTask::jars, VerifyNoFakeSignInTask::directories)
+            verifyNoFakeSignIn.configure { dependsOn(check) }
+        }
         val taskName = "generate${variant.name.replaceFirstChar(Char::uppercase)}MsalConfig"
         val msalConfig =
             tasks.register<GenerateMsalConfigTask>(taskName) {

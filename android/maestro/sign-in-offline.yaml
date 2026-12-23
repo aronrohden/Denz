@@ -1,0 +1,18 @@
+appId: dk.rohden.denz
+name: Sign in while offline
+tags:
+  - smoke
+onFlowComplete:
+  - setAirplaneMode: disabled
+---
+- setAirplaneMode: enabled
+- launchApp:
+    clearState: true
+- tapOn: "Profile"
+- assertVisible: "Local only"
+- tapOn: "Sign in"
+- assertVisible: "Sign-in needs an internet connection"
+- assertVisible: "Try again"
+- assertVisible: "Local only"
+- assertVisible: "Sign in"
+- assertNotVisible: "Signed in"

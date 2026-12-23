@@ -183,6 +183,18 @@ fun authLoggingViolations(scope: KoScope): List<String> =
                 }
         }.map { "${it.path}: auth code must not log, it could put a token, email or passcode in a log" }
 
+/** A stand-in for sign-in or the Denz API belongs to src/e2e, which only the e2e build type compiles. */
+fun fakeSignInViolations(scope: KoScope): List<String> =
+    (scope.classes(includeNested = true) + scope.objects(includeNested = true))
+        .filterNot { "/src/e2e/" in it.path.replace('\\', '/') }
+        .filter { declaration ->
+            declaration.name.startsWith("Fake") ||
+                (
+                    declaration.name != MSAL_CLIENT_FILE &&
+                        (declaration.hasParentWithName("AuthClient") || declaration.hasParentWithName("MeApi"))
+                )
+        }.map { "${it.location}: ${it.name} stands in for sign-in, it must live in src/e2e" }
+
 fun syncedQueryViolations(scope: KoScope): List<String> {
     val tableNames =
         scope.files

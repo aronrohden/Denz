@@ -1,0 +1,54 @@
+# The e2e build: the launch argument fakeAccount chooses who signs in.
+appId: dk.rohden.denz
+name: Sign in, keep the local user, sign out keeping and removing data
+tags:
+  - smoke
+---
+- setAirplaneMode: disabled
+- launchApp:
+    clearState: true
+    arguments:
+      fakeAccount: "a"
+- tapOn: "Profile"
+- tapOn: "Add your name"
+- inputText: "Aron"
+- pressKey: Enter
+- assertVisible: "Aron"
+- runFlow: subflows/sign-in.yaml
+- assertVisible: "Signed in"
+- assertVisible: "a@example.com"
+- assertVisible: "Aron"
+- assertNotVisible: "Sign in"
+# Signed-in use, also after a restart.
+- tapOn: "Home"
+- assertVisible: "Placeholder: Home.*"
+- tapOn: "Plan"
+- assertVisible: "Placeholder: Plan.*"
+- launchApp
+- tapOn: "Profile"
+- assertVisible: "Signed in"
+- assertVisible: "a@example.com"
+- tapOn: "Settings"
+- tapOn: "Weight unit, kg"
+- tapOn: "Weight unit, lb"
+- back
+- assertVisible: "Signed in"
+- tapOn: "Sign out"
+- assertVisible:
+    checked: true
+    containsChild: "Keep data on this device"
+- tapOn: "Sign out now"
+- assertVisible: "Local only"
+- assertVisible: "Sign in"
+- assertVisible: "Aron"
+# The same account returns without a prompt.
+- runFlow: subflows/sign-in.yaml
+- assertVisible: "Signed in"
+- assertVisible: "Aron"
+- tapOn: "Sign out"
+- tapOn: "Remove data from this device"
+- assertVisible: "Data that isn't in the cloud is deleted for good."
+- tapOn: "Sign out now"
+- assertVisible: "Local only"
+- assertVisible: "Add your name"
+- assertNotVisible: "Aron"

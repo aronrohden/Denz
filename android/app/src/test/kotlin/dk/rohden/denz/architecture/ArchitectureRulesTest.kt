@@ -2,6 +2,7 @@ package dk.rohden.denz.architecture
 
 import assertk.assertThat
 import assertk.assertions.contains
+import assertk.assertions.doesNotContain
 import assertk.assertions.hasSize
 import assertk.assertions.isEmpty
 import com.lemonappdev.konsist.api.Konsist
@@ -830,6 +831,40 @@ class ArchitectureBoundaryRulesTest : ArchitectureRulesTestSupport() {
         assertThat(authLoggingViolations(scopeOf("auth/data/MsalAuthClient.kt", forwarder))).isEmpty()
         val leaking = "$forwarder\nfun leak(email: String) = Log.d(LOG_TAG, email)\n"
         assertThat(authLoggingViolations(scopeOf("auth/data/MsalAuthClient.kt", leaking))).hasSize(1)
+    }
+
+    @Test
+    fun aStandInForSignInOutsideTheE2eSourcesIsCaught() {
+        scopeOf(
+            "src/e2e/kotlin/FakeAuthClient.kt",
+            """
+            package dk.rohden.denz.auth.data
+
+            class FakeAuthClient : AuthClient
+            """.trimIndent(),
+        )
+        scopeOf(
+            "src/main/kotlin/Offline.kt",
+            """
+            package dk.rohden.denz.auth.data
+
+            object OfflineApi : MeApi
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "src/main/kotlin/FakeSession.kt",
+                """
+                package dk.rohden.denz.auth.data
+
+                class FakeSession
+                """.trimIndent(),
+            )
+
+        val violations = fakeSignInViolations(scope)
+
+        assertThat(violations).hasSize(2)
+        assertThat(violations.joinToString()).doesNotContain("FakeAuthClient")
     }
 
     @Test

@@ -76,7 +76,7 @@ While sign-in is in progress, Profile SHALL show an inline progress state in the
 - **THEN** the progress state is still shown and sign-in continues
 
 ### Requirement: Sign-in failures leave the device unchanged
-When sign-in cannot complete, the app SHALL stay signed out, SHALL keep all local data unchanged, and SHALL show a short non-blocking message with a Try again action. Cases: no network when Sign in is tapped, the Denz cloud not answering within the sign-in time limit, and any other sign-in error. Error details and tokens SHALL NOT be shown.
+When sign-in cannot complete, the app SHALL stay signed out, SHALL keep all local data unchanged, and SHALL show a short non-blocking message with a Try again action. Cases: no network when Sign in is tapped, the Denz cloud not answering within the sign-in time limit, old data still being removed when that limit passes, and any other sign-in error. Error details and tokens SHALL NOT be shown.
 
 #### Scenario: Offline when tapping Sign in
 - **GIVEN** the device is in airplane mode
@@ -369,10 +369,58 @@ When the user confirms sign-out with "Remove data from this device", the app SHA
 - **THEN** the Account & sync section shows "Signing out…" and the app stays responsive
 - **AND** it shows the signed-out state when the removal is done
 
-#### Scenario: Removal fails
+### Requirement: New data waits for a delayed removal
+When the device refuses to remove local data, no new user data SHALL be stored until the removal has succeeded. Changes SHALL be shown at once, held in memory and then stored for the new local user. A short non-blocking message SHALL say that old data is not fully removed and that Denz must stay open to save new changes. Held changes are lost if the app closes first. A removal SHALL never erase data stored after it was chosen.
+
+#### Scenario: Changes made while the removal is delayed
+- **GIVEN** a removal keeps failing
+- **WHEN** the user sets the display name "Eva" and changes the weight unit to lb
+- **THEN** both changes are shown at once but not stored
+- **AND** after the removal has succeeded they are stored for the new local user, and none of the old data is left
+
+#### Scenario: App closed while the removal is delayed
+- **GIVEN** a removal keeps failing and the user set the display name "Eva"
+- **WHEN** the app process is killed, the storage works again and the app is launched
+- **THEN** the old data is removed before anything new is stored
+- **AND** the new local user has no display name
+
+#### Scenario: Pending removal cannot be determined
+- **GIVEN** the app cannot read at launch whether a removal is pending
+- **WHEN** the user changes something
+- **THEN** the change is shown at once but stored only after the app could read it and has finished any pending removal
+- **BUT** if that record is damaged for good, the change is stored as usual
+
+### Requirement: A delayed removal never blocks the app
+While a removal is delayed, the app SHALL keep trying in the background while it is open and again at every launch, and SHALL stay fully usable. Sign-in and sign-out SHALL wait for it only for a limited time. Until it succeeds, screens may still show the old data.
+
+#### Scenario: Removal fails and then succeeds
 - **GIVEN** the device storage refuses the removal
-- **WHEN** the user removes data on sign-out
-- **THEN** the user is signed out, a short message is shown and the next launch tries the removal again
+- **WHEN** the user removes data on sign-out and the storage works again a moment later
+- **THEN** the user is signed out after the first failed attempt and the message is shown
+- **AND** the removal completes without a restart or any action by the user
+
+#### Scenario: Removal still fails after a restart
+- **GIVEN** a removal is pending from an earlier launch and the storage still refuses it
+- **WHEN** the app is launched
+- **THEN** Home is shown without waiting, the message is shown on the visible screen and the app keeps trying
+
+#### Scenario: Sign-in while the removal is delayed
+- **GIVEN** the user is signed out and a removal keeps failing
+- **WHEN** the user signs in and the removal has not succeeded when the sign-in time limit passes
+- **THEN** the app is signed out and a message says that old data is still being removed, with Try again
+- **AND** the app stayed usable meanwhile, and Try again asks for no new passcode
+
+#### Scenario: Removal succeeds during sign-in
+- **GIVEN** a removal is delayed and the user completed the passcode step
+- **WHEN** the removal succeeds within the sign-in time limit
+- **THEN** sign-in completes, and the old data does not count as local data
+- **BUT** changes the user made while the removal was delayed do count
+
+#### Scenario: Signing out with removal while another removal is delayed
+- **GIVEN** the user chose "Use my cloud data" and that removal keeps failing
+- **WHEN** the user signs out with "Remove data from this device" and the removal still fails after 15 seconds
+- **THEN** the user is still signed in, a short message is shown and the sign-out does not happen later by itself
+- **BUT** signing out with "Keep data on this device" works at once
 
 ### Requirement: Signed-out and offline use stays fully functional
 Every feature that works without an account SHALL work the same while signed out, offline, during sign-in, or in the "Sign in again" state. The app SHALL contact the network only for sign-in, session renewal and calls to the Denz cloud for the signed-in user.
@@ -512,10 +560,11 @@ The owner SHALL review and approve each saved tenant bootstrap and identity plan
 - **THEN** it verifies an empty, versioned state at the intended place
 - **BUT** a missing state that existed before is restored, never set up again
 
-#### Scenario: Fallback import of the tenant
+#### Scenario: Import of a tenant created by hand
 - **GIVEN** the owner created the tenant by hand after automatic creation was confirmed to have failed
-- **WHEN** the owner approved the plan that imports exactly this tenant
-- **THEN** the agent applies and verifies only that import
+- **WHEN** an import of the tenant is planned while the guarded bootstrap procedure does not support it
+- **THEN** the procedure refuses it, and neither the tenant nor the state changes
+- **AND** support for exactly this import needs its own reviewed change before the owner can approve an import plan
 
 #### Scenario: Tenant creation outcome is uncertain
 - **GIVEN** tenant creation stopped or failed and the agent cannot establish whether a tenant was created
@@ -545,6 +594,20 @@ An identity change SHALL apply exactly the saved plan that passed the identity p
 - **GIVEN** the identity state changed after the plan was made, for example because the plan was already applied
 - **WHEN** the plan is applied
 - **THEN** it is refused without a change, and a new plan needs a new approval
+
+### Requirement: Identity plans are discarded when state changes
+Identity planning SHALL take no lease and need no owner approval. The plan SHALL be discarded unless the state's version and ETag are the same before and after planning and the policy check. If the state is lost during planning, Terraform may write an empty one; this accepted risk SHALL lead to a restore, never to a usable plan.
+
+#### Scenario: Identity state is lost or changed during planning
+- **GIVEN** the identity state existed and was verified before planning
+- **WHEN** it disappears, becomes empty or gets another version or ETag before planning and the policy check are complete
+- **THEN** the plan is discarded and not presented for approval
+- **AND** an empty state is never accepted as the established one: the agent stops, diagnoses the loss and needs a separately approved restore
+
+#### Scenario: Identity state is unusable before planning
+- **GIVEN** the established identity state is missing, empty or leased
+- **WHEN** the agent prepares an identity plan
+- **THEN** it stops before Terraform opens the state
 
 ### Requirement: Only the genuine Denz app can complete sign-in
 The Android app registration SHALL accept sign-in results only for the package `dk.rohden.denz` signed with a listed signing certificate. The list SHALL contain the shared debug certificate now, and the release certificate SHALL be added when it exists. An app with another package or certificate SHALL NOT receive sign-in results.

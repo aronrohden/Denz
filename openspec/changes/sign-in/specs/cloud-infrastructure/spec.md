@@ -86,6 +86,46 @@ Every pull request SHALL run formatting, validation, lint rules for Azure, a mis
 - **WHEN** the plan check runs
 - **THEN** it fails and names the resource
 
+### Requirement: The agent runs local Terraform under operation-specific owner control
+The agent SHALL run all local Terraform commands, answer only expected prompts and verify results. Each procedure and its tooling, except the repeatable read-only checks, SHALL receive independent security clearance before live use. Before each state change the owner SHALL privately review and explicitly authorize one attempt at that exact operation in the current conversation. The agent SHALL keep plans, state, approval identifiers and diagnostics private.
+
+#### Scenario: One authorized operation
+- **GIVEN** the owner approved one operation for a specific revision, root, environment, workspace, backend, source and destination as applicable
+- **WHEN** the agent verifies the owner, approval, clearance and exact execution context
+- **THEN** it performs only that operation once and reports only a redacted summary and outcome
+
+#### Scenario: Plan and verify without changing state
+- **GIVEN** the agent has a verified target and authority to inspect it
+- **WHEN** the agent prepares a plan or checks drift
+- **THEN** it presents the result for private review without changing infrastructure or persisted state
+- **BUT** without matching approval it stops before an operation that would lock state for writing or change it, or that could initialize state in any case other than the loss accepted for native bootstrap planning and for identity planning
+
+#### Scenario: Approval is missing or specific to another operation
+- **GIVEN** clearance is missing or owner authorization is absent, unclear, withdrawn, from elsewhere, used, or covers a different action, source, destination or execution context
+- **WHEN** the agent prepares a state operation
+- **THEN** it refuses before starting the operation, even when the preceding step succeeded
+
+#### Scenario: Clearance does not cover the proposed execution
+- **GIVEN** a procedure that requires clearance, and independent clearance for a different procedure or tooling revision
+- **WHEN** the agent checks readiness for live use
+- **THEN** execution stops even with matching owner approval
+
+#### Scenario: Untrusted evidence or indirect paths
+- **GIVEN** approval, attempt records or state history are malformed, oversized or incomplete, or a source or destination is linked or redirected
+- **WHEN** the agent validates the operation
+- **THEN** it refuses without following the indirect path, changing state or disclosing the input
+
+#### Scenario: Concurrent attempts or an unverifiable prior attempt
+- **GIVEN** an attempt for the same approval or state target is in progress or its outcome is unknown
+- **WHEN** another attempt starts
+- **THEN** it stops before changing state and cannot reuse the approval after restart
+
+#### Scenario: Unexpected prompt or uncertain outcome
+- **GIVEN** an authorized operation encounters a malformed, oversized, unexpected or repeated prompt, a timeout, an interruption, a failure or incomplete evidence
+- **WHEN** the agent stops the operation
+- **THEN** it gives no further answer, preserves recovery material, reports the uncertainty safely and blocks later changes
+- **AND** any further attempt requires diagnosis, fresh review of the actual state and proposed action, and new approval
+
 ### Requirement: The Android app does not depend on the cloud foundation
 The Android app SHALL keep working fully offline and signed out whether or not the dev backend exists or is reachable. It SHALL send requests to the backend only while the user signs in or is signed in, and a failing or missing backend SHALL never block a feature that works without an account.
 

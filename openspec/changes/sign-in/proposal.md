@@ -17,7 +17,7 @@ Denz works fully on one device without an account, but the owner trains with a p
   - "Local data" means any record the user created or changed. Records the app created automatically, and never changed, do not count (assumed).
   - local data that was last used with a different account on this device is never handed silently to a new account. The user is asked first (assumed).
 - **Signed-in state in Profile.** The Account & sync section shows the signed-in account and a Sign out action. Sign-in stays across restarts. Tokens are refreshed in the background. If the session expires, Profile shows a non-blocking "sign in again" state, and everything else keeps working.
-- **Sign-out always asks.** Each sign-out offers "Keep data on this device" (preselected) or "Remove data from this device". Removing leaves a fresh, empty local user. An interrupted removal finishes on the next launch, and an edit made meanwhile is never lost by accident.
+- **Sign-out always asks.** Each sign-out offers "Keep data on this device" (preselected) or "Remove data from this device". Removing leaves a fresh, empty local user. An interrupted removal finishes on the next launch. If the device refuses the removal, the app keeps trying in the background and stays usable. New changes wait in memory until it is done, and a short message says so. They are lost if the app is closed first (accepted by the owner).
 - **Failures never block.** No network, a cancelled sign-in, an unreachable backend or an expired session each show a short, non-blocking message. The app stays usable and nothing local changes.
 - **Testability.** Automated tests cover the decision rules, the screens, the API's token checks and the infrastructure definitions. A small on-device check proves the app's sign-in configuration is valid without needing the live tenant. End-to-end journeys use a test-only fake sign-in that never ships in release builds.
 - **One shared debug signing key.** All developer, test and interim release builds are signed with one committed debug keystore (approved by the owner on 2026-12-23), because sign-in is bound to the signing certificate. Installs made before this must be uninstalled once, which deletes their local data.
@@ -43,7 +43,7 @@ Denz works fully on one device without an account, but the owner trains with a p
 ### Modified Capabilities
 - `profile`: the Account & sync section offers an enabled Sign in button while signed out, instead of the disabled placeholder.
 - `local-user`: a fresh local user also replaces the old one when the user removes all data from the device, and that removal erases records instead of keeping tombstones.
-- `cloud-infrastructure`: the customer tenant is the one exception to the naming and region rules, the static checks also cover the identity root and must check identity plans, and the Android app may call the backend for a signed-in user.
+- `cloud-infrastructure`: the customer tenant is the one exception to the naming and region rules, the static checks also cover the identity root and must check identity plans, identity planning accepts the same small state-loss risk as bootstrap planning, and the Android app may call the backend for a signed-in user.
 
 ## Impact
 
