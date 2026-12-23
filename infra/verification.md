@@ -296,7 +296,7 @@ Targeted runs, all **Passed**: `native remote*` 77, `owner inspection*` 27, `loc
 
 ### Reviews of this change (2026-12-23)
 
-Separate spec and quality, and security reviews ran at `d300512`: **no Critical or High findings**. The fixes below await a re-review of the fix diff.
+Separate spec and quality, and security reviews ran at `d300512`: **no Critical or High findings**. The same reviewers checked the fix diff at `9cd4339`: the findings below are resolved, F-1, F-3 and F-4 procedurally and F-2 as a manual control. The security reviewer judged `bootstrap native remote plan` and the remote `bootstrap apply` suitable for live use; the operational clearance (task 4.1) is still outstanding.
 
 | Severity | Finding | Disposition and evidence |
 |---|---|---|
@@ -307,6 +307,7 @@ Separate spec and quality, and security reviews ran at `d300512`: **no Critical 
 | Low | F-2: planning accepts any older commit on `main` | **Fixed in the runbook:** the plan review checks for unexpected deletes or replacements. Procedural. |
 | Low | F-3: planning trusts the local `origin/main` | **Fixed in the runbook:** run the drift check from the planning checkout first. Procedural. |
 | Low | F-4: `errored.tfstate` was not named | **Fixed in the runbook:** diagnosis and restore check for it, also before `-DiagnosedAttempt`. Procedural. |
+| Low | F-5 (re-review): restore step 7 requires a clean check, but an unrecorded apply in the restored state reports drift | **Open, non-blocking.** Fails safe. Fix in the runbook before the first live remote apply. |
 
 **Spike** (2026-12-23, not an automated test): Terraform 1.14.9 against Azurite 3.38.0 in one container without a network adapter, with a random key and the built-in `terraform_data` resource. Nothing was committed. Repeat it on a Terraform upgrade.
 
@@ -437,7 +438,7 @@ Scope: [PR #50](https://github.com/aronrohden/Denz/pull/50) at `82e9829`, `main`
 | Deployment workflow lint | **Inconclusive** for `queue: max`: [Actionlint 1.7.12](https://github.com/rhysd/actionlint/releases/tag/v1.7.12) rejects it. The workflow passes with only that diagnostic filtered. The offline fixture asserts the key, [GitHub documents it](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) for workflows with up to 100 pending runs, and hosted `deploy-dev` runs have accepted the file. Queued runs were observed live: run 51321060193 started only after 51321013023 finished and had its own approval, and run 51325392385 stayed pending until the rejected run finished. | Longer queues are unverified. |
 | D4 delegated apply (4.8) | **Passed** 336 offline owner cases, including the native first-run regression, saved provider identity checks and two-process interruption, plus all six mock bootstrap cases and independent security clearance. The guarded live apply of the freshly reviewed plan succeeded. | Authority was scoped to the one bootstrap plan. Subsequent state operations require separate owner action. |
 | Guarded apply authority and legacy journal (4.9, 8.4) | **Passed:** targeted offline cases. **Not run:** a live guarded apply with these changes. | Conversation, checkout and profile exclusivity and live operations need separate verification and approval. |
-| Re-review of the fix diff (bootstrap-native-planning) | **Not run:** pending after the [review fixes](#reviews-of-this-change-2026-12-23). The full suites passed at `d300512`; only targeted cases ran on the fixes. The native planning procedure and the remote apply are not cleared for live use. | Unreviewed defects in the fix diff. |
+| Operational clearance of native planning and the remote apply (bootstrap-native-planning) | **Not run:** needs the merged `main` revision (task 4.1). Neither procedure is cleared for live use yet. | Merged tooling could differ from the reviewed one. |
 | Native plan of the unchanged bootstrap (live proof, design D5) | **Not run:** follows the merge and clearance. | Azure version IDs and ETags may differ from the fixtures and Azurite; planning should then refuse. |
 | First live remote bootstrap apply | **Not run:** expected in `sign-in`. | The remote apply path rests on offline fixtures. |
 | D4 live drift check and D7 protected verification (8.1, 8.2) | **Passed live** (2026-12-23): `Bootstrap` and `Protected` clean. **Not run live:** drift, correction and failure cases, including the job shapes of cancelled and expired runs. | Those cases rest on offline fixtures. |
