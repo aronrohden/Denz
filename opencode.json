@@ -37,12 +37,6 @@
       "mode": "subagent",
       "model": "openrouter/anthropic/claude-sonnet-5.6#medium"
     },
-    "openspec-reviewer": {
-      "description": "Planning-artifact reviews. Does not edit files",
-      "mode": "subagent",
-      "model": "openrouter/anthropic/claude-opus-5.6#medium",
-      "permissions": [{ "action": "edit", "resource": "*", "effect": "deny" }]
-    },
     "openspec-final-reviewer": {
       "description": "Whole-change review (spec compliance and code quality) and security review. Does not edit files",
       "mode": "subagent",
