@@ -13,10 +13,12 @@ function Get-FixtureSnapshotExport {
     param([string]$Mode)
     $plan = Read-OwnerJson (Get-FixtureBootstrapExport 'first local')
     $changed = $Mode -cin 'drift','drift policy denial','retained drift','changes with zero exit','post drift version','post drift ETag'
-    $plan.applyable = ($changed -and $Mode -cne 'retained drift') -or $Mode -cin 'exit two without changes','output drift','malformed output action'
+    $plan.applyable = ($changed -and $Mode -cne 'retained drift') -or
+        $Mode -cin 'exit two without changes','output drift','malformed output action','applied resource missing','unrecorded apply'
     $plan.complete = $Mode -cne 'incomplete plan'
     $plan.resource_changes = @(foreach ($address in (Get-BootstrapResourceTarget).Keys | Sort-Object) {
-        if ($address -clike 'data.*') { continue }
+        # The recorded revision of a merged but unapplied resource does not define it.
+        if ($address -clike 'data.*' -or ($Mode -ceq 'merged resource awaiting apply' -and $address -ceq 'azapi_resource.health')) { continue }
         $type = ($address -split '\.')[0]
         $values = @{}
         $environment = if ($address -cin 'azurerm_resource_group.shared','azapi_resource.state') { 'shared' } else { 'dev' }
@@ -63,14 +65,22 @@ function Get-FixtureSnapshotExport {
             $plan.resource_drift = @(@{ address = $address; mode = 'managed'; type = $type
                 change = @{ actions = @($kind); before = $stored; after = $live } })
         }
-        @{ address = $address; mode = 'managed'; type = $type; change = @{ actions = @($action); before = $before; after = $values; after_unknown = @{} } }
+        $after = $values
+        if ($address -ceq 'azapi_resource.health') {
+            if ($Mode -ceq 'applied resource missing') { $action = 'create'; $before = $null }
+            if ($Mode -ceq 'unrecorded apply') { $action = 'delete'; $after = $null }
+        }
+        @{ address = $address; mode = 'managed'; type = $type; change = @{ actions = @($action); before = $before; after = $after; after_unknown = @{} } }
     })
-    $plan.planned_values.root_module.resources = @($plan.resource_changes | ForEach-Object {
+    $plan.planned_values.root_module.resources = @($plan.resource_changes | Where-Object { $_.change.after } | ForEach-Object {
         @{ address = $_.address; type = $_.type; mode = $_.mode; values = $_.change.after }
     })
-    $plan.prior_state.values.root_module.resources += @($plan.resource_changes | ForEach-Object {
+    $plan.prior_state.values.root_module.resources += @($plan.resource_changes | Where-Object { $_.change.before } | ForEach-Object {
         @{ address = $_.address; type = $_.type; mode = $_.mode; values = $_.change.before }
     })
+    if ($Mode -ceq 'applied resource missing') {
+        $plan.output_changes = @{ plan_client_id = @{ actions = @('create'); before = $null; after = 'new' } }
+    }
     if ($Mode -ceq 'credential export') { $plan.planned_values.root_module.resources[0].values.sas_token = 'fixture-private' }
     if ($Mode -cin 'output drift','malformed output action','contradictory output') {
         $action = switch ($Mode) { 'output drift' { 'update' } 'contradictory output' { 'no-op' } default { 'unknown-action' } }
@@ -163,7 +173,8 @@ $checkStages = @{
     'sign-in' = 'signed out','wrong tenant','wrong subscription','service principal','sign-in exception'
     'state capture' = 'missing','zero bytes','invalid UTF-8','malformed','string state version','malformed outputs','oversized','inaccessible',
         'leased on capture','credential capture','malformed history','no current version','history denied','incomplete history'
-    'state identity' = 'wrong inventory','wrong grant','wrong output','wrong lineage','low serial','another user'
+    'state identity' = 'wrong inventory','wrong grant','wrong output','wrong lineage','low serial','another user',
+        'unknown resource','missing owner context','missing identity','empty state'
     'source export' = 'revision without sources','JSON sources','automatic variables'
     'temporary files' = @('public temporary directory')
     'initialization' = 'wrong terraform version','initialization failure','initialization exception','non-local backend','other workspace'
@@ -175,8 +186,8 @@ $checkStages = @{
         'malformed output action','contradictory output','credential export'
 }
 $checkDrift = 'drift','retained drift','output drift','newer serial drift','empty list with changed value',
-    'empty list with added entry','empty list with missing field','empty list with deletion'
-$checkClean = 'clean','paginated history','newer serial','unresolved guarded apply','empty list refresh'
+    'empty list with added entry','empty list with missing field','empty list with deletion','applied resource missing','unrecorded apply'
+$checkClean = 'clean','paginated history','newer serial','unresolved guarded apply','empty list refresh','merged resource awaiting apply'
 $checkModes = $checkClean + $checkDrift + @($checkStages.Values | ForEach-Object { $_ }) +
     'removal failure after clean','removal failure after drift','removal failure after planning'
 
@@ -227,7 +238,20 @@ foreach ($mode in $checkModes) {
                 $journalBefore = [IO.File]::ReadAllText($journalPath)
             }
 
-            $body = (ConvertTo-Json (Get-BootstrapFixtureState) -Depth 30 -Compress) + " `r`n"
+            $state = Get-BootstrapFixtureState
+            switch ($mode) {
+                { $_ -cin 'applied resource missing','merged resource awaiting apply' } {
+                    Remove-FixtureStateAddress $state 'azapi_resource.health'
+                    $state.outputs.Remove('plan_client_id')
+                }
+                'unknown resource' {
+                    $state.resources += @{ mode = 'managed'; type = 'terraform_data'; name = 'unknown'; instances = @(@{ attributes = @{ id = '/synthetic/unknown' } }) }
+                }
+                'missing owner context' { Remove-FixtureStateAddress $state 'data.azurerm_client_config.owner' }
+                'missing identity' { Remove-FixtureStateAddress $state 'azurerm_user_assigned_identity.backend' }
+                'empty state' { $state = Read-OwnerJson $stateJson }
+            }
+            $body = (ConvertTo-Json $state -Depth 30 -Compress) + " `r`n"
             $bytes = [Text.Encoding]::UTF8.GetBytes($body)
             switch ($mode) {
                 'zero bytes' { $bytes = [byte[]]::new(0) }
@@ -400,7 +424,8 @@ foreach ($mode in $checkModes) {
                         Write-FixtureSavedPlan @{ Root = $Root; PlanPath = $path } $backend default $body `
                             ([DateTimeOffset]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'",[Globalization.CultureInfo]::InvariantCulture)) -Isolated
                         $watch.PlanExit = if ($testMode -cin 'drift','newer serial drift','drift policy denial','exit two without changes','post drift version',
-                            'post drift ETag','output drift','malformed output action','removal failure after drift') { 2 } else { 0 }
+                            'post drift ETag','output drift','malformed output action','removal failure after drift','applied resource missing',
+                            'unrecorded apply') { 2 } else { 0 }
                         return @{ ExitCode = $watch.PlanExit }
                     }
                     'show' {
@@ -427,6 +452,9 @@ foreach ($mode in $checkModes) {
                 'paginated history' { 'Bootstrap drift check: clean.' }
                 'unresolved guarded apply' { 'Bootstrap drift check: clean.' }
                 'empty list refresh' { 'Bootstrap drift check: clean.' }
+                'merged resource awaiting apply' { 'Bootstrap drift check: clean.' }
+                'applied resource missing' { $drift; '- azapi_resource.health'; '- outputs' }
+                'unrecorded apply' { $drift; '- azapi_resource.health' }
                 { $_ -clike 'empty list with *' } { $drift; '- azurerm_resource_group.shared' }
                 'newer serial' { 'Bootstrap drift check: clean.'; $note }
                 'drift' { $drift; '- azurerm_resource_group.shared' }
@@ -620,7 +648,7 @@ Test-Case 'bootstrap drift check committed applied record has the required shape
 }
 
 # Real pinned Terraform with built-in resources, in place of the Azure inventory and provider identity.
-foreach ($mode in 'no-op','drift','incomplete export') {
+foreach ($mode in 'no-op','drift','incomplete export','applied resource missing','merged resource awaiting apply','unrecorded apply') {
     Test-Case "bootstrap drift check pinned Terraform $mode" {
         $dir = [IO.Directory]::CreateTempSubdirectory('denz-drift-pinned-')
         $temporary = $env:TMP
@@ -639,9 +667,19 @@ resource "terraform_data" "foundation" {
   input = data.terraform_remote_state.synthetic_live.outputs.observed
 }
 '@.Replace('UPSTREAM',$upstream.Replace('\','/'))
-            $fixture = New-FixtureCheckClone $dir.FullName $mode @{ 'backend.tf' = "terraform {`n  backend `"azurerm`" {}`n}`n"; 'main.tf' = $main
+            $withAdded = $main + "`nresource `"terraform_data`" `"added`" {`n  input = `"added`"`n}`n"
+            $fixture = New-FixtureCheckClone $dir.FullName $mode @{ 'backend.tf' = "terraform {`n  backend `"azurerm`" {}`n}`n"
+                'main.tf' = $(if ($mode -ceq 'applied resource missing') { $withAdded } else { $main })
                 '.terraform.lock.hcl' = "# This file is maintained automatically by `"terraform init`".`n# Manual edits may be lost in future updates.`n" }
             $ownerToolingRoot = $fixture.Clone
+            # The resource is merged after the recorded revision.
+            if ($mode -cin 'merged resource awaiting apply','unrecorded apply') {
+                [IO.File]::WriteAllText((Join-Path $fixture.Origin 'infra/bootstrap/main.tf'),$withAdded)
+                $null = Invoke-FixtureGit $fixture.Origin add --all
+                $null = Invoke-FixtureGit $fixture.Origin commit --quiet -m 'Synthetic merged resource'
+                $merged = Invoke-FixtureGit $fixture.Origin rev-parse HEAD
+                $null = Invoke-FixtureGit $fixture.Clone pull --quiet
+            }
             $observation = if ($mode -ceq 'drift') { 'fixture-private drift' } else { 'reviewed' }
             $upstreamState = Read-OwnerJson $stateJson
             $upstreamState.outputs.observed = @{ type = 'string'; value = $observation }
@@ -652,6 +690,12 @@ resource "terraform_data" "foundation" {
             $state.resources = @(@{ mode = 'managed'; type = 'terraform_data'; name = 'foundation'; provider = 'provider["terraform.io/builtin/terraform"]'
                 instances = @(@{ schema_version = 0; sensitive_attributes = @(); identity_schema_version = 0; attributes = @{ id = $owner
                     input = @{ type = 'string'; value = 'reviewed' }; output = @{ type = 'string'; value = 'reviewed' }; triggers_replace = $null } }) })
+            if ($mode -ceq 'unrecorded apply') {
+                # Terraform writes state sorted by address, and the check compares in that order.
+                $state.resources = @(@{ mode = 'managed'; type = 'terraform_data'; name = 'added'; provider = 'provider["terraform.io/builtin/terraform"]'
+                    instances = @(@{ schema_version = 0; sensitive_attributes = @(); identity_schema_version = 0; attributes = @{ id = $reviewer
+                        input = @{ type = 'string'; value = 'added' }; output = @{ type = 'string'; value = 'added' }; triggers_replace = $null } }) }) + $state.resources
+            }
             $bytes = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $state -Depth 15 -Compress))
             $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
             $fixtureOwner = $owner
@@ -663,15 +707,16 @@ resource "terraform_data" "foundation" {
                 return $transport
             }
             function Assert-BootstrapStateInventory {
-                param($State, [string]$Owner)
-                if ($Owner -cne $fixtureOwner -or $State.resources.Count -ne 1 -or
-                    $State.resources[0].instances[0].attributes.id -cne $fixtureOwner) { throw 'Wrong native fixture state.' }
+                param($State, [string]$Owner, [switch]$AllowMissing)
+                if (!$AllowMissing -or $Owner -cne $fixtureOwner -or $State.resources.Count -ne $(if ($mode -ceq 'unrecorded apply') { 2 } else { 1 }) -or
+                    $State.resources[-1].instances[0].attributes.id -cne $fixtureOwner) { throw 'Wrong native fixture state.' }
             }
             function Assert-BootstrapPlanScope {
-                param($Plan, [string]$Owner, [switch]$CompleteInventory)
-                $managed = @($Plan.planned_values.root_module.resources | Where-Object mode -CEQ 'managed')
-                if (!$CompleteInventory -or $Owner -cne $fixtureOwner -or $managed.Count -ne 1 -or
-                    $managed[0].address -cne 'terraform_data.foundation') { throw 'Wrong native fixture plan scope.' }
+                param($Plan, [string]$Owner)
+                $managed = @($Plan.planned_values.root_module.resources | Where-Object mode -CEQ 'managed' | ForEach-Object address | Sort-Object)
+                $defined = if ($mode -ceq 'applied resource missing' -or $observed.Recorded) { 'terraform_data.added,terraform_data.foundation' }
+                else { 'terraform_data.foundation' }
+                if ($Owner -cne $fixtureOwner -or ($managed -join ',') -cne $defined) { throw 'Wrong native fixture plan scope.' }
             }
             function Send-OwnerRequest {
                 param($Transport,$Url,$Method = 'GET',[switch]$Anonymous,[switch]$StateBytes)
@@ -699,10 +744,12 @@ resource "terraform_data" "foundation" {
             $env:TMP = (New-Item -ItemType Directory (Join-Path $dir.FullName 'temporary')).FullName
             $code = -1
             $output = @(Invoke-OwnerCheck Bootstrap @{} ([ref]$code) *>&1)
-            $expectedCode = switch ($mode) { 'no-op' { 0 } 'drift' { 2 } default { 1 } }
+            $expectedCode = switch ($mode) { 'incomplete export' { 1 } { $_ -cin 'no-op','merged resource awaiting apply' } { 0 } default { 2 } }
+            $drifted = 'Bootstrap drift check: drift. Block ordinary approval; separate correction authority is required.'
             $expected = switch ($mode) {
-                'no-op' { 'Bootstrap drift check: clean.' }
-                'drift' { 'Bootstrap drift check: drift. Block ordinary approval; separate correction authority is required.'; '- terraform_data.foundation' }
+                { $_ -cin 'no-op','merged resource awaiting apply' } { 'Bootstrap drift check: clean.' }
+                'drift' { $drifted; '- terraform_data.foundation' }
+                { $_ -cin 'applied resource missing','unrecorded apply' } { $drifted; '- terraform_data.added' }
                 default { 'Bootstrap drift check: incomplete (policy). No sign-off.' }
             }
             if ($code -ne $expectedCode -or ($output -join "`n") -cne (@($expected) -join "`n") -or
@@ -715,6 +762,19 @@ resource "terraform_data" "foundation" {
             if (($change.change.actions -join ',') -cne $action -or $refreshed.values.outputs.observed -cne $observation -or
                 $observed.StateDigest -cne $digest -or (Get-SnapshotFileDigest $upstream) -cne $upstreamDigest) {
                 throw 'Pinned Terraform did not prove isolated refresh and byte preservation.'
+            }
+            $added = $observed.Plan.resource_changes | Where-Object address -CEQ 'terraform_data.added'
+            $addedAction = switch ($mode) { 'applied resource missing' { 'create' } 'unrecorded apply' { 'delete' } default { '' } }
+            if (($added.change.actions -join ',') -cne $addedAction) { throw 'Unexpected plan for the added resource.' }
+            if ($mode -ceq 'unrecorded apply') {
+                $fixture.Record.revision = $merged
+                Save-FixtureAppliedRecord $fixture.Origin (ConvertTo-Json $fixture.Record)
+                $null = Invoke-FixtureGit $fixture.Clone pull --quiet
+                $observed.Recorded = $true
+                $recorded = @(Invoke-OwnerCheck Bootstrap @{} ([ref]$code) *>&1)
+                if ($code -ne 0 -or ($recorded -join "`n") -cne 'Bootstrap drift check: clean.') {
+                    throw "The updated applied record did not clear the drift: $($recorded -join ' | ')"
+                }
             }
         }
         finally {

@@ -59,7 +59,7 @@ function Read-BootstrapCheckState {
     if ($snapshot.State.lineage -cne $Record.lineage -or $snapshot.State.serial -lt $Record.minimumSerial) {
         throw 'State differs from the applied record.'
     }
-    Assert-BootstrapStateInventory $snapshot.State $Transport.Owner
+    Assert-BootstrapStateInventory $snapshot.State $Transport.Owner -AllowMissing
     return $snapshot
 }
 

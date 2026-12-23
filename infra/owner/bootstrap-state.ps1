@@ -208,7 +208,7 @@ function Get-BootstrapResourceTarget {
 }
 
 function Assert-BootstrapStateInventory {
-    param($State, [string]$OwnerId)
+    param($State, [string]$OwnerId, [switch]$AllowMissing)
     $targets = Get-BootstrapResourceTarget
     $instances = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
     foreach ($resource in $State.resources) {
@@ -231,9 +231,20 @@ function Assert-BootstrapStateInventory {
             if (!$instances.TryAdd($address,$instance.attributes)) { throw 'Inventory drift.' }
         }
     }
-    Assert-SameInventory @($targets.Keys) @($instances.Keys) -Ordinal
-    Assert-SameInventory @('plan_client_id','deploy_client_id') @($State.outputs.psbase.Keys) -Ordinal
+    $addresses = @($targets.Keys)
+    $outputs = @($State.outputs.psbase.Keys)
+    $outputNames = @('plan_client_id','deploy_client_id')
+    if ($AllowMissing) {
+        # Grants are checked against these, so they are never optional.
+        $required = 'data.azurerm_client_config.owner','azurerm_user_assigned_identity.backend',
+            'azurerm_user_assigned_identity.ci["plan"]','azurerm_user_assigned_identity.ci["deploy"]'
+        $addresses = @($addresses | Where-Object { $_ -cin $required -or $instances.ContainsKey($_) })
+        $outputNames = @($outputNames | Where-Object { $_ -cin $outputs })
+    }
+    Assert-SameInventory $addresses @($instances.Keys) -Ordinal
+    Assert-SameInventory $outputNames $outputs -Ordinal
     foreach ($purpose in 'plan','deploy') {
+        if ("${purpose}_client_id" -cnotin $outputNames) { continue }
         $output = $State.outputs["${purpose}_client_id"]
         Assert-Identifier $output.value
         $identity = $instances["azurerm_user_assigned_identity.ci[`"$purpose`"]"]
@@ -273,6 +284,11 @@ function Assert-BootstrapStateGrantInventory {
     $permissionFields = @{ actions = 'actions'; notActions = 'not_actions'; dataActions = 'data_actions'; notDataActions = 'not_data_actions' }
     foreach ($key in 'read','inventory','compute','attach','state') {
         $attributes = $Instances["azurerm_role_definition.ci[`"$key`"]"]
+        if (!$attributes) {
+            # No grant can match a random ID, so a grant of a missing role is refused.
+            $roleIds[$key] = [guid]::NewGuid().ToString()
+            continue
+        }
         $expected = $expectations[$key]
         $scope = $expected.assignableScopes[0]
         $id = $attributes.role_definition_id
@@ -307,6 +323,7 @@ function Assert-BootstrapStateGrantInventory {
     $assignmentIds = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($key in $grants.Keys) {
         $attributes = $Instances["azurerm_role_assignment.bootstrap[`"$key`"]"]
+        if (!$attributes) { continue }
         $expected = $grants[$key]
         Assert-Identifier $attributes.name
         $roleId = $expected.roleId

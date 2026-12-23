@@ -335,11 +335,28 @@ function Get-BootstrapFixtureState {
     return $state
 }
 
+function Remove-FixtureStateAddress {
+    param($State, [string[]]$Address)
+    $State.resources = @(foreach ($resource in $State.resources) {
+        $base = "$($resource.type).$($resource.name)"
+        if ($resource.mode -ceq 'data') { $base = "data.$base" }
+        $resource.instances = @($resource.instances | Where-Object {
+            $(if ($_.Contains('index_key')) { "$base[`"$($_.index_key)`"]" } else { $base }) -cnotin $Address
+        })
+        if ($resource.instances.Count) { $resource }
+    })
+}
+
 foreach ($mode in 'verify','wrong resources','wrong target','missing output','wrong definition ARM ID','wrong definition scope',
     'broader role permissions','wrong assignment ARM ID','wrong assignment role','wrong assignment principal','wrong assignment scope',
     'verify Terraform and AzureRM state shape','null required data actions','empty required data actions','missing permission field',
     'null actions','malformed permission collection','malformed optional permission','malformed data action entry',
-    'sensitive output','null sensitive flag','malformed sensitive flag','wrong output type','wrong output identity','malformed identity client ID') {
+    'sensitive output','null sensitive flag','malformed sensitive flag','wrong output type','wrong output identity','malformed identity client ID',
+    'missing resource','missing role','missing grant','absent output',
+    'allowed missing resource','allowed missing role','allowed missing grant','allowed missing output','allowed only required',
+    'allowed unknown address','allowed unknown output','allowed wrong target','allowed broader role permissions','allowed grant without its role',
+    'allowed missing owner context','allowed missing plan identity','allowed missing deploy identity','allowed missing backend identity',
+    'allowed empty state') {
     Test-Case "bootstrap state inventory $mode" {
         $state = Get-BootstrapFixtureState
         $role = ($state.resources | Where-Object type -CEQ 'azurerm_role_definition').instances | Where-Object index_key -CEQ 'state'
@@ -381,16 +398,45 @@ foreach ($mode in 'verify','wrong resources','wrong target','missing output','wr
             'wrong assignment role' { $assignment.attributes.role_definition_id = $assignment.attributes.role_definition_id.Replace('2a2b9908-6ea1-4ae2-8e65-a410df84e7d1','ba92f5b4-2d11-453d-a403-e96b0029c9fe') }
             'wrong assignment principal' { $assignment.attributes.principal_id = $reviewer }
             'wrong assignment scope' { $assignment.attributes.scope = $storageId }
+            { $_ -clike '*missing resource' } { Remove-FixtureStateAddress $state 'azapi_resource.health' }
+            { $_ -clike '*missing role' } {
+                Remove-FixtureStateAddress $state 'azurerm_role_definition.ci["attach"]','azurerm_role_assignment.bootstrap["deploy_attach"]'
+            }
+            { $_ -clike '*missing grant' } { Remove-FixtureStateAddress $state 'azurerm_role_assignment.bootstrap["owner_package"]' }
+            { $_ -cin 'absent output','allowed missing output' } { $state.outputs.Remove('plan_client_id') }
+            'allowed only required' {
+                $kept = 'data.azurerm_client_config','azurerm_user_assigned_identity'
+                $state.resources = @($state.resources | Where-Object { "$(if ($_.mode -ceq 'data') { 'data.' })$($_.type)" -cin $kept })
+                $state.outputs = @{}
+            }
+            'allowed unknown address' {
+                $state.resources += @{ mode = 'managed'; type = 'terraform_data'; name = 'unknown'; instances = @(@{ attributes = @{ id = '/synthetic/unknown' } }) }
+            }
+            'allowed unknown output' { $state.outputs.other_client_id = $state.outputs.plan_client_id }
+            'allowed broader role permissions' { $role.attributes.permissions[0].data_actions += 'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/delete' }
+            'allowed grant without its role' { Remove-FixtureStateAddress $state 'azurerm_role_definition.ci["attach"]' }
+            'allowed missing owner context' { Remove-FixtureStateAddress $state 'data.azurerm_client_config.owner' }
+            'allowed missing plan identity' { Remove-FixtureStateAddress $state 'azurerm_user_assigned_identity.ci["plan"]' }
+            'allowed missing deploy identity' { Remove-FixtureStateAddress $state 'azurerm_user_assigned_identity.ci["deploy"]' }
+            'allowed missing backend identity' { Remove-FixtureStateAddress $state 'azurerm_user_assigned_identity.backend' }
+            'allowed empty state' { $state = Read-OwnerJson $stateJson }
         }
         $body = ConvertTo-Json $state -Depth 20 -Compress
         switch ($mode) {
             'wrong resources' { $body = $body.Replace('"azurerm_resource_group"','"unexpected_type"') }
-            'wrong target' { $body = $body.Replace('/tables/health','/tables/other') }
+            { $_ -clike '*wrong target' } { $body = $body.Replace('/tables/health','/tables/other') }
             'missing output' { $body = $body.Replace('"plan_client_id"','"other_client_id"') }
         }
-        Assert-BootstrapStateInventory (Read-OwnerState $body) $owner
+        Assert-BootstrapStateInventory (Read-OwnerState $body) $owner -AllowMissing:($mode -clike 'allowed *')
     } $(switch ($mode) {
         { $_ -in 'wrong resources','missing output','broader role permissions','empty required data actions' } { 'Inventory drift.' }
+        { $_ -in 'missing resource','missing role','missing grant','absent output' } { 'Inventory drift.' }
+        { $_ -in 'allowed unknown address','allowed unknown output','allowed broader role permissions','allowed empty state' } { 'Inventory drift.' }
+        { $_ -in 'allowed missing owner context','allowed missing plan identity','allowed missing deploy identity','allowed missing backend identity' } {
+            'Inventory drift.'
+        }
+        'allowed grant without its role' { 'Bootstrap role assignment not verified.' }
+        'allowed wrong target' { 'Bootstrap resource target differs.' }
         { $_ -in 'null required data actions','missing permission field','null actions','malformed optional permission','malformed data action entry' } { 'Incomplete role definition.' }
         'malformed permission collection' { 'Unverified role definition.' }
         { $_ -in 'sensitive output','null sensitive flag','malformed sensitive flag','wrong output type','wrong output identity' } { 'Unverified bootstrap output.' }
