@@ -20,7 +20,9 @@ Route by actual scope, not by the label in the request.
 | Fix for a bug or mistake in the code, test backfill, lint fix, docs, CI, agent tooling | Direct PR, no OpenSpec change |
 
 ## Apply and verification rules
-- **Questions:** batch them. Planning makes one discovery pass, asks one bundled round of questions, writes every artifact and then asks for one review of the whole plan. Apply collects questions across the change and asks them together, carrying on with unblocked work meanwhile. Details, plus the rules for test grouping, the single review at the end and background CI during apply, are in the Testing, Planning flow and Apply flow rules in `openspec/config.yaml`.
+- **Questions:** batch them. Planning makes one discovery pass, asks one bundled round of questions, writes every artifact and then asks the owner to review the whole plan; no agent reviews it. Apply collects questions across the change and asks them together, carrying on with unblocked work meanwhile. Details, plus the rules for test grouping, the single agent review at the end of the change and background CI during apply, are in the Testing, Planning flow and Apply flow rules in `openspec/config.yaml`.
+- **Reviews:** agent reviews (plan, code, security) run once, when the change is finished, like the full test run. Never dispatch a reviewer for a plan, an amendment, a slice or an intermediate PR. The same applies to direct PRs: no reviews while the work is still being written.
+- **Order at the end of work** (every OpenSpec change and direct PR): (1) write all the code, running only targeted tests; (2) run the quick static checks (compile, format, lint) and fix what they find; (3) start the full local tests and, where the work gets agent reviews, the reviews at the same time, and change no code while they run; (4) fix review findings and test failures in one round; (5) re-check only what changed: the reviewers see the fix diff and only the affected suites run again (everything only if the fixes were broad); (6) push and open the PR, where the GitHub checks are the final gate before merge. Never wait for GitHub checks to start reviews or local tests. If screens changed, run the `android-screenshots-record` workflow before step 3, because the local screenshot tests need its goldens.
 - **Plan conflicts:** if the code needs a different spec or design decision, pause only the affected work, carry on with the rest, and add the conflict, the artifact section and a proposed amendment to the next question bundle. Revise it with `/opsx-update` before resuming the affected work. Never edit a spec or design only to match the code. Exception: a requirement proven infeasible gets the next-best fallback implemented and is flagged for approval at the end of apply (Apply flow rule in `openspec/config.yaml`); planning proposes spike tests up front to avoid this.
 - **Result classes:** classify every check as Passed, Failed, Not run (with reason), Inconclusive or Not applicable. A failure blocks. A check that can't run here (e.g. a real-device check) is disclosed but doesn't block.
 - **Reports:** every apply report and PR body has an **Outstanding verification** section (check, reason, remaining risk) or `None`. Never imply checks passed or ran when they didn't.
@@ -77,13 +79,12 @@ Each change that adds a toolchain adds its commands here (fast local loop first)
 - The nightly (`android-nightly`) is the performance monitor: it alerts on deterioration against the baseline and publishes the numbers in its job summary. Decide from its reports whether a special local run is needed.
 
 ## Models
-Use Claude through OpenRouter for all work: Opus 5.6 for planning and review, Sonnet 5.6 for everything else. The agents in `opencode.json` set the model, so dispatch the agent in the table and pass the `model` parameter only where the row says so.
+Use Claude through OpenRouter for all work: Opus 5.6 for planning and the final review, Sonnet 5.6 for everything else. The agents in `opencode.json` set the model, so dispatch the agent in the table and pass the `model` parameter only where the row says so.
 
 | Task | Agent | Model |
 |---|---|---|
 | OpenSpec explore, propose and update (proposal, specs, design, tasks, plan amendments) | `openspec-planner` | `openrouter/anthropic/claude-opus-5.6#high` |
 | Whole-change review (spec compliance and code quality), once at the end; security review | `openspec-final-reviewer` | `openrouter/anthropic/claude-opus-5.6#high` |
-| One review of all planning artifacts | `openspec-reviewer` | `openrouter/anthropic/claude-opus-5.6#medium` |
 | Escalation after two failed fix rounds | `openspec-implementer` | pass `openrouter/anthropic/claude-opus-5.6#high` |
 | Slice implementation; fix rounds | `openspec-implementer` | `openrouter/anthropic/claude-sonnet-5.6#medium` |
 | OpenSpec apply, sync and archive | `openspec-apply` (main session) | `openrouter/anthropic/claude-sonnet-5.6#medium` |
