@@ -25,6 +25,7 @@ Route by actual scope, not by the label in the request.
 - **Result classes:** classify every check as Passed, Failed, Not run (with reason), Inconclusive or Not applicable. A failure blocks. A check that can't run here (e.g. a real-device check) is disclosed but doesn't block.
 - **Reports:** every apply report and PR body has an **Outstanding verification** section (check, reason, remaining risk) or `None`. Never imply checks passed or ran when they didn't.
 - **Coverage:** every feature and every OpenSpec spec scenario needs passing automated test coverage. Before marking a task done, map each of its scenarios to its test and the assertion that proves it. Test counts alone are not evidence.
+- **Targeted tests while writing:** until all of a change's code is written, run only the tests for what you touched (for example `test-owner.ps1 -CaseFilter`, `dotnet test --filter`, a single Gradle test task). Run the full local suites once, after the whole change is written. State this in every implementer prompt.
 - **No strict TDD:** writing a test before the code is fine, but test ordering never blocks work and is never reviewed. Ignore the strict-TDD parts of the generated OpenSpec Plus skills and prompts, and never load `openspec-plus-tdd` (blocked in `opencode.json`; see Testing in `openspec/config.yaml`).
 - **Test integrity:** never weaken or delete an assertion, or add `@Ignore`, to go green; fix the fixture or the code. Re-read stored state (Room, Table Storage) before asserting "saved" or "unchanged". Tests in a slice reference only code from that slice or earlier.
 - **Static checks:** warnings count, not just errors. Never grow a Lint/Detekt baseline or add a suppression without a stated reason in the PR.
@@ -70,7 +71,7 @@ Each change that adds a toolchain adds its commands here (fast local loop first)
 - Android skills in `.agents/skills/` come from `android skills add <id> --agent=opencode --project=.`; refresh with `android skills update`. Only stack-relevant skills are installed (no Wear/TV/XR/Auto/ML/billing).
 
 ## Emulator and performance runs (keep them rare)
-- Inside a slice use the fast JVM loop only (`quickCheck`, targeted tests). No emulator.
+- Inside a slice use targeted JVM tests only. No emulator. Run `quickCheck` once, after the whole change is written.
 - `connectedCheck` and the Maestro smoke flow: run once at the end of a slice, and only if it touched window, insets, navigation, StrictMode or the manifest. CI's `android-device` runs them on every PR that changes app code, so do not re-run locally to re-confirm an unchanged result.
 - Local benchmarks and profile generation: run once at the end of a slice that touches a performance-sensitive path (startup, `Application`/`MainActivity`, navigation, shared scaffolding, scrolling lists, the baseline-profile journey). Skip them for feature screens, copy, theme tokens and tests, and report "benchmarks not run: no performance-sensitive change".
 - The nightly (`android-nightly`) is the performance monitor: it alerts on deterioration against the baseline and publishes the numbers in its job summary. Decide from its reports whether a special local run is needed.

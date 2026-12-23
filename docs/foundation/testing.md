@@ -19,7 +19,7 @@ Principle: most checks run on the JVM in seconds with no emulator. Emulator and 
 | API contract | OpenAPI spec committed; Spectral lint; oasdiff breaking-change gate; generated Kotlin client | Runner | Required |
 | IaC static | `terraform fmt -check`, `validate`, tflint (azurerm), Trivy config scan | Runner | Required |
 | IaC tests / plan | `terraform test` with `mock_provider`; redacted dev compute plan via GitHub OIDC posted to PR | Runner + Azure | Required; CI checks bootstrap offline only. Protected dev deployment runs from `main` after the owner approves the `dev` environment in the GitHub UI. |
-| Owner bootstrap verification | `pwsh -NoProfile -File infra/owner/test-owner.ps1` and `terraform -chdir=infra/bootstrap test` after backend-free locked init | Local, isolated fixtures and mock providers | Slice gate; independent security clearance of each procedure and exact tooling revision before live use |
+| Owner bootstrap verification | `pwsh -NoProfile -File infra/owner/test-owner.ps1` and `terraform -chdir=infra/bootstrap test` after backend-free locked init | Local, isolated fixtures and mock providers | Targeted cases (`-CaseFilter`) while writing, the full suite once after the whole change; independent security clearance of each procedure and exact tooling revision before live use |
 | Security scan | Trivy (vulnerabilities, secrets, IaC misconfig), GitHub dependency review, CodeQL; detail in `security.md` | Runner | Required (`security-scan`, `dependency-review`, `codeql`) |
 | Cloud smoke | Ephemeral/dev Table Storage via managed identity; real Entra test user | Azure | Nightly |
 
