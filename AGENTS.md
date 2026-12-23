@@ -75,7 +75,7 @@ Each change that adds a toolchain adds its commands here (fast local loop first)
 ## Emulator and performance runs (keep them rare)
 - Inside a slice use targeted JVM tests only. No emulator. Run `quickCheck` once, after the whole change is written.
 - `connectedCheck` and the Maestro smoke flow: run once at the end of a slice, and only if it touched window, insets, navigation, StrictMode or the manifest. CI's `android-device` runs them on every PR that changes app code, so do not re-run locally to re-confirm an unchanged result.
-- Local benchmarks and profile generation: run once at the end of a slice that touches a performance-sensitive path (startup, `Application`/`MainActivity`, navigation, shared scaffolding, scrolling lists, the baseline-profile journey). Skip them for feature screens, copy, theme tokens and tests, and report "benchmarks not run: no performance-sensitive change".
+- Local benchmarks and profile generation: never inside a slice. Run them once per change or direct PR, after all its code is written, and only if it touches a performance-sensitive path (startup, `Application`/`MainActivity`, navigation, shared scaffolding, scrolling lists, the baseline-profile journey). Skip them for feature screens, copy, theme tokens and tests, and report "benchmarks not run: no performance-sensitive change".
 - The nightly (`android-nightly`) is the performance monitor: it alerts on deterioration against the baseline and publishes the numbers in its job summary. Decide from its reports whether a special local run is needed.
 
 ## Models
