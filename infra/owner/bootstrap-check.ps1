@@ -1,5 +1,5 @@
 #Requires -Version 7.4
-# The repeatable bootstrap drift check (design D4). Needs local-apply.ps1 loaded. Keeps no journal, approval or copy.
+# The repeatable bootstrap drift check (design D4), also used by protected verification. Needs local-apply.ps1 loaded. Keeps no journal, approval or copy.
 
 function Assert-MergedRevision {
     param([string]$Revision)
@@ -33,20 +33,59 @@ function Read-BootstrapAppliedRecord {
     return $record
 }
 
-function Initialize-BootstrapCheckRoot {
-    param([string]$Revision, $Snapshot, [string]$Root, [ref]$Stage)
+# The request function then allows only GET and HEAD on this root's state blob and its listing.
+function Get-StateReadTransport {
+    param($Transport, [ValidateSet('bootstrap','dev')][string]$Key)
+    $null = Get-OwnerToken $Transport 'https://storage.azure.com'
+    $read = $Transport.Clone()
+    $read.ReadOnly = $true
+    $read.InspectionKey = $Key
+    return $read
+}
+
+function Read-BootstrapCheckState {
+    param($Transport, $Record, [ref]$Stage)
+    $Stage.Value = 'state capture'
+    $snapshot = Read-CurrentStateSnapshot $Transport bootstrap
+    $Stage.Value = 'state identity'
+    if ($snapshot.State.lineage -cne $Record.lineage -or $snapshot.State.serial -lt $Record.minimumSerial) {
+        throw 'State differs from the applied record.'
+    }
+    Assert-BootstrapStateInventory $snapshot.State $Transport.Owner
+    return $snapshot
+}
+
+function New-CheckDirectory {
+    param([string]$Prefix, [ref]$Path)
+    $Path.Value = [IO.Directory]::CreateTempSubdirectory($Prefix).FullName
+    Assert-BootstrapApplyPrivatePath $Path.Value
+    if ($Path.Value.StartsWith("$ownerToolingRoot\",[StringComparison]::OrdinalIgnoreCase)) { throw 'Directory is inside the clone.' }
+}
+
+function Remove-CheckDirectory {
+    param([string]$Path)
+    Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction SilentlyContinue
+    return !(Test-Path -LiteralPath $Path)
+}
+
+function Initialize-CheckRoot {
+    param([string]$Revision, $Snapshot, [string]$Root, [ref]$Stage, [switch]$Dev)
     $Stage.Value = 'source export'
-    $names = @(& git --no-replace-objects -C $ownerToolingRoot ls-tree --name-only "${Revision}:infra/bootstrap" 2>$null)
-    if ($LASTEXITCODE) { throw 'Bootstrap sources unavailable.' }
+    $tree = if ($Dev) { 'infra' } else { 'infra/bootstrap' }
+    $names = @(& git --no-replace-objects -C $ownerToolingRoot ls-tree --name-only "${Revision}:$tree" 2>$null)
+    if ($LASTEXITCODE) { throw 'Sources unavailable.' }
     $sources = @($names | Where-Object { $_ -cmatch '\A[a-z][a-z0-9_.-]*\.tf\z' })
-    if ('backend.tf' -cnotin $sources -or '.terraform.lock.hcl' -cnotin $names) { throw 'Bootstrap sources unavailable.' }
+    if ('backend.tf' -cnotin $sources -or '.terraform.lock.hcl' -cnotin $names) { throw 'Sources unavailable.' }
+    $files = [ordered]@{}
+    foreach ($name in $sources + '.terraform.lock.hcl') { $files[$name] = $name }
+    if ($Dev) { $files['dev.tfvars'] = 'env/dev.tfvars' }
     $digests = @{}
-    foreach ($name in $sources + '.terraform.lock.hcl') {
+    foreach ($name in $files.Keys) {
         $to = Join-Path $Root $name
         if ($name -ceq 'backend.tf') { [IO.File]::WriteAllText($to,$bootstrapLocalOverride) }
         else {
-            & git --no-replace-objects -C $ownerToolingRoot cat-file blob "${Revision}:infra/bootstrap/$name" > $to
-            if ($LASTEXITCODE) { throw 'Bootstrap source export failed.' }
+            & git --no-replace-objects -C $ownerToolingRoot cat-file blob "${Revision}:$tree/$($files[$name])" > $to
+            if ($LASTEXITCODE) { throw 'Source export failed.' }
         }
         $digests[$name] = Get-SnapshotFileDigest $to
     }
@@ -72,8 +111,8 @@ function Initialize-BootstrapCheckRoot {
     return @{ Backend = $backend; Files = $sources; Digests = $digests; MetadataDigest = $metadataDigest; Root = $Root }
 }
 
-function Invoke-BootstrapCheckPlan {
-    param($Working, $Snapshot, $Transport, [ref]$Stage)
+function Invoke-CheckPlan {
+    param($Working, $Snapshot, $Transport, [ref]$Stage, [switch]$Dev)
     $Stage.Value = 'planning'
     $root = $Working.Root
     $path = Join-Path $root 'inspection.tfplan'
@@ -85,8 +124,10 @@ function Invoke-BootstrapCheckPlan {
         $Stage.Value = 'freshness'
         Assert-CurrentStateSnapshot $Transport $Snapshot
         $Stage.Value = 'planning'
+        $arguments = @('plan','-input=false','-lock=false','-refresh=true','-detailed-exitcode',"-out=$path")
+        if ($Dev) { $arguments += '-var-file=dev.tfvars' }
         try {
-            $plan = Invoke-SnapshotTerraform $root @('plan','-input=false','-lock=false','-refresh=true','-detailed-exitcode',"-out=$path")
+            $plan = Invoke-SnapshotTerraform $root $arguments
         }
         finally {
             $planStage = $Stage.Value
@@ -104,19 +145,27 @@ function Invoke-BootstrapCheckPlan {
                 !(Test-OwnerJsonEqual $embedded.Previous.resources $Snapshot.State.resources) -or
                 !(Test-OwnerJsonEqual $embedded.Previous.outputs $Snapshot.State.outputs)) { throw 'Plan was not made from the captured state.' }
             $Stage.Value = 'policy'
-            $json = Assert-BootstrapApplyPolicy $root $path $root $Transport.Owner -Snapshot -AllowNoChanges:($plan.ExitCode -eq 0)
+            $json = if ($Dev) { Read-IsolatedDevPlan $root $path $plan.ExitCode }
+            else { Assert-BootstrapApplyPolicy $root $path $root $Transport.Owner -Snapshot -AllowNoChanges:($plan.ExitCode -eq 0) }
         }
         finally { $archive.Dispose() }
         if ($json.applyable -ne ($plan.ExitCode -eq 2) -or (@(Get-PlanChangedResource $json).Count -gt 0) -ne ($plan.ExitCode -eq 2)) {
             throw 'Plan disagrees with the detailed exit code.'
         }
-        $changes = @(Get-BootstrapSnapshotChanges $json)
         Assert-IsolatedSnapshotBackend $Working
         $Stage.Value = 'freshness'
         Assert-CurrentStateSnapshot $Transport $Snapshot
-        return $changes
+        return $json
     }
     finally { $stateStream.Dispose() }
+}
+
+function Get-BootstrapCheckChanges {
+    param([string]$Revision, $Snapshot, [string]$Root, $Transport, [ref]$Stage)
+    $working = Initialize-CheckRoot $Revision $Snapshot $Root $Stage
+    $plan = Invoke-CheckPlan $working $Snapshot $Transport $Stage
+    $Stage.Value = 'policy'
+    Get-BootstrapSnapshotChanges $plan
 }
 
 function Invoke-BootstrapDriftCheck {
@@ -135,27 +184,15 @@ function Invoke-BootstrapDriftCheck {
         Assert-MergedRevision $record.revision
         $stage = 'sign-in'
         $transport = Connect-Owner
-        $null = Get-OwnerToken $transport 'https://storage.azure.com'
-        # From here the request function allows only GET and HEAD on the bootstrap state blob and its listing.
-        $transport.ReadOnly = $true
-        $transport.InspectionKey = 'bootstrap'
-        $stage = 'state capture'
-        $snapshot = Read-CurrentStateSnapshot $transport bootstrap
-        $stage = 'state identity'
-        if ($snapshot.State.lineage -cne $record.lineage -or $snapshot.State.serial -lt $record.minimumSerial) {
-            throw 'State differs from the applied record.'
-        }
-        Assert-BootstrapStateInventory $snapshot.State $transport.Owner
+        $read = Get-StateReadTransport $transport bootstrap
+        $snapshot = Read-BootstrapCheckState $read $record ([ref]$stage)
         $stage = 'temporary files'
-        $directory = [IO.Directory]::CreateTempSubdirectory('denz-bootstrap-check-').FullName
-        Assert-BootstrapApplyPrivatePath $directory
-        if ($directory.StartsWith("$ownerToolingRoot\",[StringComparison]::OrdinalIgnoreCase)) { throw 'Directory is inside the clone.' }
-        $working = Initialize-BootstrapCheckRoot $record.revision $snapshot $directory ([ref]$stage)
-        $changes = @(Invoke-BootstrapCheckPlan $working $snapshot $transport ([ref]$stage))
+        New-CheckDirectory 'denz-bootstrap-check-' ([ref]$directory)
+        $changes = @(Get-BootstrapCheckChanges $record.revision $snapshot $directory $read ([ref]$stage))
         $result = if ($changes.Count) {
             $code = 2
             'Bootstrap drift check: drift. Block ordinary approval; separate correction authority is required.'
-            foreach ($change in $changes | Sort-Object -CaseSensitive) { if ($change -ceq 'output') { '- outputs' } else { "- $change" } }
+            Format-CheckChange $changes
         }
         else {
             $code = 0
@@ -174,12 +211,9 @@ function Invoke-BootstrapDriftCheck {
         $result = "Bootstrap drift check: incomplete ($stage). $detail"
     }
     finally {
-        if ($directory) {
-            Remove-Item -LiteralPath $directory -Recurse -Force -ErrorAction SilentlyContinue
-            if (Test-Path -LiteralPath $directory) {
-                $code = 1
-                $result = "Bootstrap drift check: incomplete (temporary files). Remove this directory: $directory"
-            }
+        if ($directory -and !(Remove-CheckDirectory $directory)) {
+            $code = 1
+            $result = "Bootstrap drift check: incomplete (temporary files). Remove this directory: $directory"
         }
         if ($transport) { $transport.Deadline.Dispose(); $transport.Client.Dispose() }
     }

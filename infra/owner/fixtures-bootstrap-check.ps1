@@ -504,7 +504,7 @@ Test-Case 'bootstrap drift check accepts a lowered minimum after a restore' {
                 'x-ms-lease-status' = 'unlocked'; 'x-ms-lease-state' = 'available' }
         }
         # Stops after state identity, which is all this case is about.
-        function Initialize-BootstrapCheckRoot { param($Revision,$Snapshot,$Root,[ref]$Stage) $Stage.Value = 'source export'; throw 'Stop.' }
+        function Initialize-CheckRoot { param($Revision,$Snapshot,$Root,[ref]$Stage) $Stage.Value = 'source export'; throw 'Stop.' }
         $code = -1
         $before = Invoke-OwnerCheck Bootstrap @{} ([ref]$code)
         if ($before -cne 'Bootstrap drift check: incomplete (state identity). No sign-off.') { throw "Low serial accepted: $before" }

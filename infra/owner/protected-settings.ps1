@@ -166,12 +166,17 @@ function Assert-CorrectivePlan {
     }
 }
 
+function Format-CheckChange {
+    param([string[]]$Changes)
+    foreach ($change in $Changes | Sort-Object -CaseSensitive) { if ($change -ceq 'output') { '- outputs' } else { "- $change" } }
+}
+
 function Get-OwnerDisposition {
     param($BootstrapChanges, $DevChanges, $ProtectedDrift)
     if (!$BootstrapChanges.Count -and !$DevChanges.Count -and !$ProtectedDrift.Count) { return 'Clean: fresh plans and protected comparison passed.' }
     'Confirmed drift: block ordinary approval; only an owner-reviewed correction limited to the confirmed drift can proceed.'
-    if ($BootstrapChanges.Count) { 'Bootstrap plan changes.' }
-    if ($DevChanges.Count) { 'Dev plan changes.' }
+    if ($BootstrapChanges.Count) { 'Bootstrap plan changes.'; Format-CheckChange $BootstrapChanges }
+    if ($DevChanges.Count) { 'Dev plan changes.'; Format-CheckChange $DevChanges }
     foreach ($category in $ProtectedDrift) { "Protected configuration: $category." }
 }
 
@@ -191,129 +196,136 @@ function Read-IsolatedDevPlan {
     return $plan
 }
 
-function Get-ProtectedDevCheckout {
-    param([string]$Checkout, [string]$Revision)
-    Assert-OwnerPinnedCheckout $Checkout $Revision
-    $root = (Get-BootstrapApplyItem (Join-Path $Checkout 'infra') -Directory).FullName
-    Assert-BootstrapApplyPrivatePath $root
-    $tracked = @(& git -C $root ls-files -v -- . 2>$null)
-    if ($LASTEXITCODE -or @($tracked | Where-Object { $_ -cnotlike 'H *' }).Count) { throw 'Unverified dev sources.' }
-    $sources = @($tracked | Where-Object { $_ -cmatch '^H [a-z][a-z0-9_.-]*\.tf\z' } | ForEach-Object { $_.Substring(2) })
-    if ('H .terraform.lock.hcl' -cnotin $tracked -or 'H env/dev.tfvars' -cnotin $tracked -or 'backend.tf' -cnotin $sources) {
-        throw 'Missing dev sources or inputs.'
-    }
-    $actual = @(Get-ChildItem -LiteralPath $root -Force | Where-Object Name -Match '\.tf(\.json)?\z')
-    Assert-SameInventory $sources @($actual.Name) -Ordinal
-    if (@(Get-BootstrapLocalFile $root).Count -or @(Get-ChildItem -LiteralPath $root -Force | Where-Object Name -Match '\.tfvars(\.json)?\z').Count) {
-        throw 'Unexpected dev inputs or state artifacts.'
-    }
-    Assert-BootstrapWorkspaceMetadata $root
-    $metadata = Join-Path $root '.terraform/terraform.tfstate'
-    $digest = Get-SnapshotFileDigest $metadata 64KB
-    $saved = Read-OwnerJson (Read-OwnerOperationFile $metadata 64KB)
-    Assert-RemoteBackendConfig $saved.backend dev
-    if ($saved.version -ne 3 -or $saved.terraform_version -cne '1.14.9' -or $saved.backend.config.client_id) {
-        throw 'Unverified dev backend metadata.'
-    }
-    return @{ Root = $root; Sources = $sources; MetadataDigest = $digest }
-}
-
-function Get-ProtectedCorrectiveCheckout {
-    param([string]$Checkout, [string]$Candidate, [string]$Applied)
+# The candidate waits at the dev approval, so it may differ from the applied revision only in what that approval deploys.
+function Assert-CorrectionRevision {
+    param([string]$Candidate, [string]$Applied)
     if ($Candidate -cnotmatch '\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z' -or $Candidate -ceq $Applied) {
         throw 'A fresh corrective revision is required.'
     }
-    $dev = Get-ProtectedDevCheckout $Checkout $Candidate
-    & git --no-replace-objects -C $Checkout merge-base --is-ancestor $Applied $Candidate *> $null
+    Assert-MergedRevision $Candidate
+    & git --no-replace-objects -C $ownerToolingRoot merge-base --is-ancestor $Applied $Candidate *> $null
     if ($LASTEXITCODE) { throw 'Corrective revision is not based on the applied revision.' }
-    $paths = @(& git --no-replace-objects -C $Checkout diff --no-renames --name-only $Applied $Candidate -- 2>$null)
-    if ($LASTEXITCODE -or !$paths.Count -or @($paths | Where-Object { $_ -cnotmatch '\Ainfra/[^/]+\.tf\z' }).Count) {
+    # The pathspecs are the paths deploy-dev acts on.
+    $paths = @(& git --no-replace-objects -C $ownerToolingRoot diff --no-renames --name-only $Applied $Candidate -- `
+        infra backend .github/workflows/deploy-dev.yml 2>$null)
+    if ($LASTEXITCODE) { throw 'Correction changes unavailable.' }
+    $paths = @($paths | Where-Object { $_ -cnotmatch '\Ainfra/owner/|\.md\z' })
+    if (!$paths.Count -or @($paths | Where-Object { $_ -cnotmatch '\Ainfra/[^/]+\.tf\z' }).Count) {
         throw 'Correction includes unrelated source changes.'
     }
-    return $dev
 }
 
+# Protected verification (design D7). Needs local-apply.ps1 and bootstrap-check.ps1 loaded.
 function Invoke-OwnerProtectedVerification {
-    param([string]$DevCheckout, [string]$Revision, [string]$RunId, $Clearance, $BootstrapContext, $SnapshotClearance,
-        $Exclusivity, [string]$CurrentConversation, $ExpectedState, $RecoveryCopies, [string]$CorrectionCheckout,
-        [string]$CorrectionRevision, [ref]$ExitCode)
+    param([string]$Revision, [string]$RunId, [string]$CorrectionRevision, [ref]$ExitCode)
     $ErrorActionPreference = 'Stop'
     $PSNativeCommandUseErrorActionPreference = $false
     $ProgressPreference = $VerbosePreference = $DebugPreference = 'SilentlyContinue'
-    $journal = $transport = $null
+    $ExitCode.Value = 1
+    $part = ''
+    $stage = 'checkout'
+    $transport = $directory = $null
+    $code = 1
     try {
-        if ($null -ne $ExitCode) { $ExitCode.Value = 1 }
-        Assert-BootstrapApplyShell
-        Assert-OwnerOperationClearance $Clearance 'protected verification'
-        Assert-OwnerOperationClearance $SnapshotClearance 'bootstrap snapshot check'
-        Assert-OwnerOperationContext $BootstrapContext
-        Assert-OwnerOperationExclusivity $Exclusivity 'bootstrap snapshot check' $BootstrapContext $CurrentConversation
-        $null = Get-BootstrapApplyItem $BootstrapContext.Root -Directory
-        $journal = Open-OwnerOperationJournal $BootstrapContext.Root
-        $null = Read-BootstrapSnapshotSourceProof $journal $BootstrapContext
+        $commit = Get-BootstrapCheckCommit
+        $stage = 'applied record'
+        $record = Read-BootstrapAppliedRecord $commit
+        Assert-MergedRevision $record.revision
+        $stage = 'deployment'
         $job = Assert-DeploymentRevision $Revision $RunId
-        $dev = Get-ProtectedDevCheckout $DevCheckout $Revision
-        $bootstrap = Get-BootstrapApplyCheckout $BootstrapContext.Checkout $BootstrapContext.Revision
-        $null = Get-BootstrapApplyBackend $bootstrap remote -AllowRecoveryCopies -MetadataOnly
+        Assert-MergedRevision $Revision
+        if ($CorrectionRevision) {
+            $stage = 'correction'
+            Assert-CorrectionRevision $CorrectionRevision $Revision
+        }
+        $stage = 'sign-in'
         $transport = Connect-Owner
-        if ($transport.Owner -ine $BootstrapContext.Owner) { throw 'Signed-in owner differs.' }
+        $bootstrapRead = Get-StateReadTransport $transport bootstrap
+        $devRead = Get-StateReadTransport $transport dev
+        $stage = 'health'
         $initialHealth = Read-RunningRevision $transport $Revision -AllowStale
-        $snapshot = Get-VerifiedBootstrapSnapshot $BootstrapContext $SnapshotClearance $Exclusivity $CurrentConversation `
-            $ExpectedState $RecoveryCopies $null $transport $journal @($DevCheckout,$CorrectionCheckout)
-        $devSnapshot = Read-CurrentStateSnapshot $transport dev
-        $checkouts = @($ownerToolingRoot,$BootstrapContext.Checkout,$DevCheckout,$CorrectionCheckout)
-        $working = Initialize-IsolatedStatePlan $dev.Root $dev.Sources (New-SnapshotWorkDirectory $journal $checkouts) $devSnapshot $journal -Dev
-        $devPlan = Invoke-IsolatedStatePlan $working $devSnapshot $transport -Dev
+
+        $part = 'bootstrap '
+        $snapshot = Read-BootstrapCheckState $bootstrapRead $record ([ref]$stage)
+        $stage = 'temporary files'
+        New-CheckDirectory 'denz-protected-check-' ([ref]$directory)
+        $root = (New-Item -ItemType Directory -Path (Join-Path $directory 'bootstrap')).FullName
+        $bootstrapChanges = @(Get-BootstrapCheckChanges $record.revision $snapshot $root $bootstrapRead ([ref]$stage))
+
+        $part = 'dev '
+        $stage = 'state capture'
+        $devSnapshot = Read-CurrentStateSnapshot $devRead dev
+        $stage = 'temporary files'
+        $root = (New-Item -ItemType Directory -Path (Join-Path $directory 'dev')).FullName
+        $working = Initialize-CheckRoot $Revision $devSnapshot $root ([ref]$stage) -Dev
+        $devPlan = Invoke-CheckPlan $working $devSnapshot $devRead ([ref]$stage) -Dev
+        $stage = 'policy'
         $devChanges = @(Get-PlanChangedResource $devPlan)
+
+        $part = ''
+        $stage = 'settings'
         $principals = Get-DenzPrincipal $transport
         $expected = Get-ProtectedExpectation $devPlan $principals
         $drift = @(Compare-ProtectedSetting $transport $expected)
+        $stage = 'health'
         $finalHealth = Read-RunningRevision $transport $Revision -AllowStale
-        $currentJob = Assert-DeploymentRevision $Revision $RunId
-        if (!(Test-OwnerJsonEqual $job $currentJob)) { throw 'Applied job evidence changed.' }
-        $noDrift = !$snapshot.Changes.Count -and !$devChanges.Count -and !$drift.Count
-        $correcting = $CorrectionCheckout -or $CorrectionRevision
-        $reviewingCorrection = $correcting -and !$snapshot.Changes.Count
+        $stage = 'deployment'
+        if (!(Test-OwnerJsonEqual $job (Assert-DeploymentRevision $Revision $RunId))) { throw 'Applied job evidence changed.' }
+
+        $noDrift = !$bootstrapChanges.Count -and !$devChanges.Count -and !$drift.Count
+        $reviewingCorrection = $CorrectionRevision -and !$bootstrapChanges.Count
         if ($reviewingCorrection) {
+            $part = 'correction '
+            $stage = 'drift'
             if ($noDrift) { throw 'No eligible drift correction.' }
-            $candidate = Get-ProtectedCorrectiveCheckout $CorrectionCheckout $CorrectionRevision $Revision
-            $candidateWork = Initialize-IsolatedStatePlan $candidate.Root $candidate.Sources `
-                (New-SnapshotWorkDirectory $journal $checkouts) $devSnapshot $journal -Dev
-            $candidatePlan = Invoke-IsolatedStatePlan $candidateWork $devSnapshot $transport -Dev
+            $stage = 'temporary files'
+            $root = (New-Item -ItemType Directory -Path (Join-Path $directory 'correction')).FullName
+            $working = Initialize-CheckRoot $CorrectionRevision $devSnapshot $root ([ref]$stage) -Dev
+            $candidatePlan = Invoke-CheckPlan $working $devSnapshot $devRead ([ref]$stage) -Dev
+            $stage = 'scope'
             Assert-CorrectivePlan $devPlan $candidatePlan $drift $principals -Dev
+            $stage = 'settings'
             Assert-SameInventory $drift @(Compare-ProtectedSetting $transport $expected) -Ordinal
+            $stage = 'health'
             $null = Read-RunningRevision $transport $Revision -AllowStale
-            $currentJob = Assert-DeploymentRevision $Revision $RunId
-            if (!(Test-OwnerJsonEqual $job $currentJob) -or !(Test-OwnerJsonEqual $candidate `
-                (Get-ProtectedCorrectiveCheckout $CorrectionCheckout $CorrectionRevision $Revision))) { throw 'Correction context changed.' }
-            Assert-IsolatedSnapshotBackend $candidateWork
+            $stage = 'deployment'
+            if (!(Test-OwnerJsonEqual $job (Assert-DeploymentRevision $Revision $RunId))) { throw 'Applied job evidence changed.' }
+            $part = ''
         }
-        Assert-OwnerOperationClearance $Clearance 'protected verification'
-        Assert-BootstrapSnapshotInputs $snapshot $BootstrapContext $SnapshotClearance $Exclusivity $CurrentConversation $journal
-        if (!(Test-OwnerJsonEqual $dev (Get-ProtectedDevCheckout $DevCheckout $Revision))) { throw 'Applied dev checkout changed.' }
-        Assert-IsolatedSnapshotBackend $snapshot.Working
-        Assert-IsolatedSnapshotBackend $working
-        Assert-CurrentStateSnapshot $transport $devSnapshot
-        Assert-CurrentStateSnapshot $transport $snapshot.Remote
-        if ($reviewingCorrection) {
-            if ($null -ne $ExitCode) { $ExitCode.Value = 2 }
-            return 'Correction plan limited to confirmed drift; owner review and fresh post-apply verification still required.'
-        }
+        $stage = 'freshness'
+        Assert-CurrentStateSnapshot $devRead $devSnapshot
+        Assert-CurrentStateSnapshot $bootstrapRead $snapshot
+        $stage = 'health'
         if ($noDrift -and (!$initialHealth.Healthy -or !$initialHealth.Current -or !$finalHealth.Healthy -or !$finalHealth.Current)) {
             throw 'Readiness of the applied revision not verified.'
         }
-        if ($null -ne $ExitCode) { $ExitCode.Value = if ($noDrift) { 0 } else { 2 } }
-        Get-OwnerDisposition $snapshot.Changes $devChanges $drift
-        if ($snapshot.Changes.Count) { 'Bootstrap correction remains blocked while native remote planning is disabled.' }
+        $code = if ($noDrift) { 0 } else { 2 }
+        $result = @(if ($reviewingCorrection) {
+            'Correction plan limited to confirmed drift; owner review and fresh post-apply verification still required.'
+        }
+        else {
+            Get-OwnerDisposition $bootstrapChanges $devChanges $drift
+            if ($bootstrapChanges.Count) { 'Bootstrap correction remains blocked while native remote planning is disabled.' }
+        })
+        if ($snapshot.State.serial -gt $record.minimumSerial) {
+            $result += 'Note: the state serial is above the recorded minimum; the applied record may be out of date.'
+        }
     }
     catch {
-        if ($_.Exception.Message -cin 'Unexpected credential field.','Unexpected credential material.') {
-            return 'Incomplete verification: Protected. Unexpected credential evidence; notify the owner privately.'
+        $code = 1
+        $detail = if ($_.Exception.Message -cin 'Unexpected credential field.','Unexpected credential material.') {
+            'Unexpected credential evidence; notify the owner privately.'
         }
-        return 'Incomplete verification: Protected. No approval or sign-off.'
+        else { 'No sign-off.' }
+        $result = "Protected verification: incomplete ($part$stage). $detail"
     }
     finally {
-        if ($journal) { $journal.Dispose() }
+        if ($directory -and !(Remove-CheckDirectory $directory)) {
+            $code = 1
+            $result = "Protected verification: incomplete (temporary files). Remove this directory: $directory"
+        }
         if ($transport) { $transport.Deadline.Dispose(); $transport.Client.Dispose() }
     }
+    $ExitCode.Value = $code
+    $result
 }

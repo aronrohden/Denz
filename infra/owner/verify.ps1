@@ -9,7 +9,6 @@ param(
     [string]$BypassEvidence,
     [string]$DisposableBlob,
     [string]$RolelessConfig,
-    [string]$CorrectionCheckout,
     [string]$CorrectionRevision,
     [switch]$BeforeIdentifiers,
     [switch]$BeforeDeployment,
@@ -42,7 +41,11 @@ function Invoke-OwnerCheck {
         Invoke-BootstrapDriftCheck $ExitCode
         return
     }
-    if ($Check -in 'PrepareLocal','PrepareMigration','VerifyMigration','CleanMigration','VerifyDevState','InitializeDevState','Lock','Protected') {
+    if ($Check -eq 'Protected') {
+        Invoke-OwnerProtectedVerification $Options.Revision $Options.RunId $Options.CorrectionRevision $ExitCode
+        return
+    }
+    if ($Check -in 'PrepareLocal','PrepareMigration','VerifyMigration','CleanMigration','VerifyDevState','InitializeDevState','Lock') {
         'Incomplete verification: operation-specific procedure required. No approval or sign-off.'
         return
     }
@@ -122,13 +125,14 @@ if ($MyInvocation.InvocationName -ne '.') {
     $code = 1
     # Loading local-apply.ps1 dot-sources this script again, which overwrites its parameters.
     $selected, $options = $Check, $PSBoundParameters
-    if ($selected -eq 'Bootstrap') {
+    if ($selected -in 'Bootstrap','Protected') {
         try {
             . "$PSScriptRoot/local-apply.ps1"
             . "$PSScriptRoot/bootstrap-check.ps1"
         }
         catch {
-            'Bootstrap drift check: incomplete (checkout). No sign-off.'
+            $name = if ($selected -eq 'Bootstrap') { 'Bootstrap drift check' } else { 'Protected verification' }
+            "${name}: incomplete (checkout). No sign-off."
             exit 1
         }
     }

@@ -514,6 +514,7 @@ foreach ($code in 'AuthorizationPermissionMismatch','AuthorizationFailure','Auth
 . "$PSScriptRoot/fixtures-local-apply.ps1"
 . "$PSScriptRoot/fixtures-operation-guard.ps1"
 . "$PSScriptRoot/fixtures-bootstrap-check.ps1"
+. "$PSScriptRoot/fixtures-protected-check.ps1"
 . "$PSScriptRoot/fixtures-bootstrap-snapshot.ps1"
 . "$PSScriptRoot/fixtures-bootstrap-migration.ps1"
 . "$PSScriptRoot/fixtures-bootstrap-reconciliation.ps1"
@@ -521,4 +522,3 @@ foreach ($code in 'AuthorizationPermissionMismatch','AuthorizationFailure','Auth
 . "$PSScriptRoot/fixtures-dev-initialization.ps1"
 . "$PSScriptRoot/fixtures-bootstrap-recovery.ps1"
 . "$PSScriptRoot/fixtures-bootstrap-cleanup.ps1"
-Test-ProtectedSnapshotOrchestration

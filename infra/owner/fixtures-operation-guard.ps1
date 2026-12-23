@@ -102,7 +102,7 @@ $code = -1
 Invoke-OwnerCheck -Check $RetiredCheck -Options @{} -ExitCode ([ref]$code)
 exit $code
 '@)
-        foreach ($procedure in 'PrepareLocal','PrepareMigration','VerifyMigration','CleanMigration','VerifyDevState','InitializeDevState','Lock','Protected') {
+        foreach ($procedure in 'PrepareLocal','PrepareMigration','VerifyMigration','CleanMigration','VerifyDevState','InitializeDevState','Lock') {
             foreach ($argument in $procedure,$procedure.ToLowerInvariant(),$procedure.ToUpperInvariant()) {
                 foreach ($fixtureEntry in $entry,$caller) {
                     $result = @(pwsh -NoProfile -NonInteractive -File $fixtureEntry $argument *>&1)
