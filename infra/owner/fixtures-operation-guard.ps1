@@ -1,6 +1,6 @@
 #Requires -Version 7.4
 
-foreach ($toolingCase in 'clean','mismatched','dirty','stale entry revision','stale dependency revision','replaced loaded dependency') {
+foreach ($toolingCase in 'clean','mismatched','dirty','stale entry revision','stale dependency revision','replaced loaded dependency','hidden edit') {
     Test-Case "operation tooling checkout $toolingCase" {
         $dir = [IO.Directory]::CreateTempSubdirectory('denz-tooling-')
         try {
@@ -17,12 +17,23 @@ foreach ($toolingCase in 'clean','mismatched','dirty','stale entry revision','st
             if ($LASTEXITCODE) { throw 'Synthetic tooling commit failed.' }
             $worker = Join-Path $dir.FullName 'tooling-worker.ps1'
             [IO.File]::WriteAllText($worker,@'
-param($Checkout, $Mode, $OldRevision)
+param($Checkout, $Mode, $OldRevision, $JournalPath)
 $ErrorActionPreference = 'Stop'
 $entry = Join-Path $Checkout 'infra/owner/local-apply.ps1'
 . $entry
 $head = git -C $Checkout rev-parse --verify HEAD
-if ((Get-OwnerToolingRevision) -cne $head) { throw 'Production loader did not bind the clean checkout.' }
+if ($Mode -ceq 'hidden edit') {
+    # Loaded after the edit, so digests and Git status match and only the index flag can reveal it.
+    $refused = $false
+    try { $null = Get-OwnerToolingRevision }
+    catch {
+        if ($_.Exception.Message -cne 'Unverified tooling revision.') { throw }
+        $refused = $true
+    }
+    if (!$refused) { throw 'A hidden tooling edit was trusted.' }
+    function Get-BootstrapApplyJournalPath { $JournalPath }
+}
+elseif ((Get-OwnerToolingRevision) -cne $head) { throw 'Production loader did not bind the clean checkout.' }
 $approval = @{ Status = 'explicit'; Source = 'owner'; SecurityCleared = $true; Id = [guid]::NewGuid().ToString()
     Intent = 'bootstrap apply'; Conversation = 'fixture-current'; Environment = 'shared/dev'; Cloud = 'AzureCloud'; Workspace = 'default'
     Backend = 'local'; Tenant = $tenant; Subscription = $subscription; Owner = '11111111-1111-4111-8111-111111111111'; Checkout = $Checkout
@@ -67,7 +78,16 @@ if ($Mode -clike 'stale *') {
 }
 'verified'
 '@)
-            $result = @(pwsh -NoProfile -NonInteractive -File $worker $checkout $toolingCase $fixture.Approval.Revision *>&1)
+            if ($toolingCase -ceq 'hidden edit') {
+                & git -C $checkout update-index --skip-worktree infra/owner/requests.ps1 *> $null
+                if ($LASTEXITCODE) { throw 'Synthetic hidden edit failed.' }
+                [IO.File]::AppendAllText((Join-Path $checkout 'infra/owner/requests.ps1'),"`r`n# synthetic tooling change`r`n")
+                if (& git -C $checkout status --porcelain --untracked-files=no -- infra/owner 2>$null) { throw 'Synthetic edit is not hidden.' }
+            }
+            $journalPath = Join-Path $dir.FullName 'private/bootstrap-attempts'
+            $journalBefore = [IO.File]::ReadAllText($journalPath)
+            $result = @(pwsh -NoProfile -NonInteractive -File $worker $checkout $toolingCase $fixture.Approval.Revision $journalPath *>&1)
+            if ([IO.File]::ReadAllText($journalPath) -cne $journalBefore) { throw 'A refused tooling checkout changed the attempt record.' }
             if ($LASTEXITCODE -or $result.Count -ne 1 -or $result[0] -cne 'verified') { throw "Production tooling fixture failed: $($result -join ' ')" }
         }
         finally { Remove-Item -LiteralPath $dir.FullName -Recurse -Force }

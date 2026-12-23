@@ -239,7 +239,7 @@ foreach ($mode in 'first local','established remote','absent','withdrawn','ambig
     'oversized approval','unknown approval field','wrong clearance procedure','exclusive context differs','redirected journal','oversized journal',
     'full journal','oversized local state','backend config Count shadow','plan module Count shadow','credential export',
     'removed reconciliation entry','removed operation entry','removed migration result','removed initialization result','removed restore readback',
-    'removed recovery result','removed cleanup result','removed prepared digest') {
+    'removed recovery result','removed cleanup result','removed prepared digest','future plan','uppercase approval ID','hidden checkout edit') {
     Test-Case "local apply $mode" {
         $dir = [IO.Directory]::CreateTempSubdirectory('denz-apply-fixture-')
         try {
@@ -276,7 +276,7 @@ foreach ($mode in 'first local','established remote','absent','withdrawn','ambig
             if ($mode -ceq 'local redirect') { $encoded.config.path = 'fixture-private.tfstate' }
             $workspace = if ($mode -ceq 'wrong saved workspace') { 'other' } else { 'default' }
             $clock = [DateTimeOffset]::UtcNow
-            $stamp = $clock.AddMinutes(-2).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'",[Globalization.CultureInfo]::InvariantCulture)
+            $stamp = $clock.AddMinutes($(if ($mode -ceq 'future plan') { 5 } else { -2 })).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'",[Globalization.CultureInfo]::InvariantCulture)
             Write-FixtureSavedPlan $approval $encoded $workspace $previous $stamp -OtherSource:($mode -ceq 'wrong source') `
                 -ModuleCountShadow:($mode -ceq 'plan module Count shadow')
             $conversation = $approval.Conversation
@@ -312,6 +312,13 @@ foreach ($mode in 'first local','established remote','absent','withdrawn','ambig
                 'wrong environment' { $approval.Environment = 'prod' }
                 'wrong revision' { $approval.Revision = 'b' * 64 }
                 'dirty checkout' { [IO.File]::AppendAllText((Join-Path $root 'backend.tf'), '# private edit') }
+                'uppercase approval ID' { $approval.Id = $approval.Id.ToUpperInvariant() }
+                'hidden checkout edit' {
+                    & git -C $approval.Checkout update-index --skip-worktree infra/bootstrap/backend.tf *> $null
+                    if ($LASTEXITCODE) { throw 'Synthetic hidden edit failed.' }
+                    [IO.File]::AppendAllText((Join-Path $root 'backend.tf'), '# private edit')
+                    if (& git -C $approval.Checkout status --porcelain 2>$null) { throw 'Synthetic edit is not hidden.' }
+                }
                 'wrong root' { $approval.Root = (Split-Path $root) }
                 'wrong approved state target' { $approval.StateTarget = 'fixture-private' }
                 'unreviewed remote ETag' { $approval.StateETag = '"other"' }
@@ -535,8 +542,8 @@ Start-Sleep -Seconds 60
                 { $_ -cin 'missing local readback','mismatched local readback','foreign local copy readback','missing remote readback','mismatched remote readback','timeout' } { 'Bootstrap saved-plan apply: uncertain.' }
                 { $_ -cin 'absent','withdrawn','ambiguous','other conversation','repository','agent','CI authority','uncleared','compute approval','deployment approval',
                     'native planning approval','local planning authority','wrong environment','missing reviewed identity','oversized approval',
-                    'unknown approval field' } { 'Bootstrap saved-plan apply stopped: owner authority.' }
-                { $_ -cin 'wrong revision','dirty checkout','wrong root','wrong approved state target' -or $overrideVariable } { 'Bootstrap saved-plan apply stopped: checkout or shell.' }
+                    'unknown approval field','uppercase approval ID' } { 'Bootstrap saved-plan apply stopped: owner authority.' }
+                { $_ -cin 'wrong revision','dirty checkout','hidden checkout edit','wrong root','wrong approved state target' -or $overrideVariable } { 'Bootstrap saved-plan apply stopped: checkout or shell.' }
                 { $_ -cin 'missing operation clearance','wrong tooling revision','wrong clearance procedure' } { 'Bootstrap saved-plan apply stopped: operation clearance.' }
                 { $_ -cin 'unverified exclusive access','exclusive context differs' } { 'Bootstrap saved-plan apply stopped: exclusive access.' }
                 { $_ -cin 'native receipt for a different path','legacy record without provenance','legacy record established remote',
@@ -562,8 +569,11 @@ Start-Sleep -Seconds 60
             }
             if (($expected -clike '*stopped: owner authority.' -or $expected -clike '*stopped: private attempt record.' -or
                 $expected -clike '*stopped: operation clearance.' -or $expected -clike '*stopped: exclusive access.' -or
-                $expected -clike '*stopped: native plan provenance.' -or $overrideVariable) -and $mode -cne 'full journal' -and
+                $expected -clike '*stopped: native plan provenance.' -or $overrideVariable -or $mode -ceq 'hidden checkout edit') -and
+                $mode -cne 'full journal' -and
                 ($calls.Terraform.Count -or $calls.Account -or $calls.State)) { throw 'Refused authority or shell reached Terraform or Azure.' }
+            # The plan time is read after the backend check, which asks Terraform for the workspace.
+            if ($mode -ceq 'future plan' -and ($calls.Account -or $calls.State)) { throw 'A future-dated plan reached Azure.' }
             if (($populated -and $mode -cne 'diagnosed local continuation' -and (Get-FileHash -LiteralPath $primary).Hash -cne $primaryBefore) -or
                 ($backupPresent -and (Get-FileHash -LiteralPath $backup).Hash -cne $backupBefore) -or
                 ($mode -ceq 'linked backup' -and ((Get-Item -LiteralPath $backup).LinkType -cne 'HardLink' -or
