@@ -305,24 +305,49 @@ If the attempt becomes unresolved, stop. Reread the survivors, exact remote stat
 
 ## Effective grants
 
-Use `pwsh -NoProfile -File infra/owner/verify.ps1 Grants -ReviewedInventory $inventoryPath` before approval and after repair. For the first check immediately after bootstrap, before dev compute exists, add `-FoundationOnly`. Prepare a private JSON baseline from the independently reviewed parent-scope grants, role definitions and group memberships. The verifier establishes the five custom role identities and their exact permissions and assignable scopes from the reviewed `infra/bootstrap/rbac.tf` matrix, and pins the four D4 built-in roles to their published IDs and permissions. It independently checks all eleven direct assignments against the known owner and verified ARM identities, including both group subtrees and CI/backend assignments elsewhere in the subscription. It also verifies the exact two federation subjects and confirms that the backend identity has no federation credential.
+Run from a clean clone on `main`, under the same conditions as the [repeatable drift check](#repeatable-bootstrap-drift-check), before approval and after repair:
 
-Baseline fields:
+```powershell
+pwsh -NoProfile -File infra/owner/verify.ps1 Grants
+```
 
-| Field | Contents |
-|---|---|
-| `inherited` | Array of reviewed assignments with `scope` (subscription or management-group ARM ID), `roleDefinitionId`, `principalId` and `principalType` (`User`, `Group` or `ServicePrincipal`), no conditions. Use an empty array only when independently verified. |
-| `definitions` | Object keyed by inherited role GUID only, with `roleName`, `type` (`CustomRole` or `BuiltInRole`), `assignableScopes` and one `permissions` object with exact `actions`, `notActions`, `dataActions` and `notDataActions` arrays. |
-| `groups` | Object keyed by each reviewed group GUID, mapping to the exact transitive member GUID array. Use `{}` only when there are no inherited group grants. |
+For the first check immediately after bootstrap, before dev compute exists, add `-FoundationOnly`. The check reads only and needs no private file. It verifies the five custom role identities and their permissions and assignable scopes against the reviewed `infra/bootstrap/rbac.tf` matrix, the built-in roles against their published IDs and permissions, all eleven direct assignments at both groups and every managed child scope, CI and backend assignments elsewhere in the subscription, and the two federation subjects, with no federation credential on the backend identity.
 
-The owner needs complete role-assignment, role-definition, ancestor and directory visibility. Hidden or foreign membership, pagination failures, and permission-dependent partial results are incomplete verification. Inherited data permissions and inherited grants for managed identities fail. Unexpected grants block ordinary approval even if Terraform has a clean plan. Investigate the source instead of automatically importing or revoking it.
+Inherited grants are compared with the committed baseline `infra/owner/parent-grants.json`, read from the checked-out commit:
+
+```json
+{
+  "grants": [
+    { "role": "Owner", "principalType": "User", "digest": "<64 lowercase hex characters>" }
+  ]
+}
+```
+
+`digest` is the SHA-256 of the UTF-8 text `<tenant ID>/<object ID>` in lowercase. The file holds no name, address or object ID. Only a user with `Owner` at subscription scope, without a condition, can be admitted. A missing, extra or changed entry is a discrepancy, and so is any inherited group, service principal or managed identity and any grant from a management group or the tenant root `/`.
+
+| Exit | Output | Meaning |
+|---|---|---|
+| `0` | `Verified: Grants.` | Direct and inherited grants match |
+| `2` | `Confirmed inventory discrepancy; block ordinary approval.` | Unexpected, missing or changed grant or role, even when the bootstrap plan is clean. Investigate the source; never adopt or revoke it automatically |
+| `1` | `Incomplete verification: Grants.` | Unclean clone, commit not on `main`, missing or malformed baseline, wrong sign-in, failed or partial read, or unverified federation. No sign-off |
+
+Every result also prints this limitation; list it under Outstanding verification: "Management group and tenant root scopes were not read directly; inherited grants are those Azure lists at subscription scope".
+
+### Creating or changing the baseline
+
+Do this for the first baseline and for an intended change to the inherited grants, never to clear an unexplained discrepancy.
+
+1. From tooling that passed the security review, on the owner's private terminal, run `pwsh -NoProfile -File infra/owner/verify.ps1 Grants -Preview`. It only reads. It needs no baseline and no clean clone on `main`. It prints each inherited grant with the person's name and the proposed file content. Do not copy the names into the repository, a pull request or a log.
+2. The owner confirms every principal by name and the exact proposed content. A grant marked not admissible is never committed; resolve it instead.
+3. Commit the content unchanged as `infra/owner/parent-grants.json` through a pull request. Agents ask the owner to confirm the exact change in the conversation before merging it.
+4. After the merge, run `Grants` from a clean clone on `main`.
 
 ## Post-deploy and pre-approval verification
 
 After a protected deployment, identify the last successful protected Terraform apply in `deploy-dev` on `main` and its exact applied SHA after deployment and before each later approval. A publish or smoke failure after a successful apply does not make an older green run authoritative. The verifier reads apply start and finish across relevant runs and attempts. Overlapping or ambiguous intervals, malformed evidence, and later applies that succeeded or may have changed dev block verification. The apply step also validates Terraform outputs; a failure in that combined step leaves the applied revision inconclusive and blocks diagnosis and sign-off. Use the last applied revisions and verified default workspaces. For bootstrap refresh use an isolated local snapshot; never initialize or plan against the established native bootstrap backend for drift inspection. For the first deployment, complete the owner bootstrap and initial CI state checks before approval and do the comparison immediately afterward.
 
 ```powershell
-pwsh -NoProfile -File infra/owner/verify.ps1 Package -Revision $appliedSha -RunId $appliedRunId -ReviewedInventory $inventoryPath
+pwsh -NoProfile -File infra/owner/verify.ps1 Package -Revision $appliedSha -RunId $appliedRunId
 ```
 
 Run protected verification from any clone, under the same conditions as the [repeatable drift check](#repeatable-bootstrap-drift-check) and with `gh` signed in. Its only inputs are the deployed revision and its `deploy-dev` run ID:
@@ -347,4 +372,4 @@ To review a correction while it waits at the `dev` approval, add `-CorrectionRev
 
 Only **confirmed drift** permits a narrowly reviewed correction based on the last applied revision. The candidate must be a clean descendant and its effects limited to confirmed drift. For hidden settings, require an in-place site update with the complete intended settings; reject a no-op, replacement or new settings intent. Ordinary approvals remain blocked. Bootstrap correction remains blocked while native remote planning is disabled. Never change settings in the portal to clear drift. Only the owner can approve the exact corrective `main` run in the protected GitHub `dev` environment. After it applies, verify the job for that SHA and rerun Protected verification with the new revision and run ID. Sign-off needs a fresh clean bootstrap drift check, clean dev plan and successful protected comparison against the newly applied revision.
 
-`Package` checks effective grants and the private container, correlates the single current release package's deployment interval and assembly revision with the successful run and health SHA, and uses Entra blob properties to pin the target and ETag. It requests a byte of the exact same URL anonymously without bearer token, SAS, cookies or redirects and requires a specific Azure Storage denial. It rechecks the authenticated properties and running revision. A missing or ambiguous package, unauthenticated content, unrelated denial, or changing target prevents sign-off. The package is inspected in memory without loading its assembly for execution. Report outcome only.
+`Package` needs a clean clone on `main`. It runs the [effective grant check](#effective-grants) against the committed baseline, with the same exit codes for a discrepancy and the same printed limitation, then checks the private container, correlates the single current release package's deployment interval and assembly revision with the successful run and health SHA, and uses Entra blob properties to pin the target and ETag. It requests a byte of the exact same URL anonymously without bearer token, SAS, cookies or redirects and requires a specific Azure Storage denial. It rechecks the authenticated properties and running revision. A missing or ambiguous package, unauthenticated content, unrelated denial, or changing target prevents sign-off. The package is inspected in memory without loading its assembly for execution. Report outcome only.
