@@ -16,6 +16,7 @@ import dk.rohden.denz.testing.ACCOUNT_ID
 import dk.rohden.denz.testing.AccountFixture
 import dk.rohden.denz.testing.EMAIL
 import dk.rohden.denz.testing.OTHER_ACCOUNT_ID
+import dk.rohden.denz.testing.tapUntil
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -282,7 +283,7 @@ class AccountRepositoryFirstSignInTest {
     // A tap is ignored while the previous attempt is still finishing, so tap until the page opens again.
     private fun signInUntilAccepted() {
         val before = fixture.auth.signIns.size
-        while (fixture.auth.signIns.size == before) repository.signIn(fixture.activity)
+        tapUntil({ fixture.auth.signIns.size > before }) { repository.signIn(fixture.activity) }
     }
 
     private suspend fun askAboutTheConflict(): String {

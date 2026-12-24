@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.io.IOException
 import java.time.Clock
@@ -49,6 +50,22 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+
+private val BLOCKING_LIMIT = 30.seconds
+
+/** Repeats [tap] until it has had its effect, or fails: runTest cannot stop a busy loop. */
+internal fun tapUntil(
+    accepted: () -> Boolean,
+    tap: () -> Unit,
+) {
+    val start = TimeSource.Monotonic.markNow()
+    while (!accepted()) {
+        check(start.elapsedNow() < BLOCKING_LIMIT) { "The tap had no effect within $BLOCKING_LIMIT" }
+        tap()
+    }
+}
 
 /** A DataStore that can refuse writes, or run something before the next read. */
 internal class HookedDataStore(
@@ -180,14 +197,16 @@ internal class AccountFixture(
     // Returns once everything queued at start-up is stored, or once a refused removal holds it back.
     private fun awaitStartUp() {
         runBlocking(Dispatchers.IO) {
-            val drained = async { drain() }
-            val delayed = async { wiper.removalDelayed.first { it } }
-            select {
-                drained.onAwait {}
-                delayed.onAwait {}
+            withTimeout(BLOCKING_LIMIT) {
+                val drained = async { drain() }
+                val delayed = async { wiper.removalDelayed.first { it } }
+                select {
+                    drained.onAwait {}
+                    delayed.onAwait {}
+                }
+                drained.cancel()
+                delayed.cancel()
             }
-            drained.cancel()
-            delayed.cancel()
         }
     }
 
@@ -207,7 +226,7 @@ internal class AccountFixture(
 
     /** The process is killed; [restart] launches again. */
     fun kill() {
-        runBlocking { scope.coroutineContext[Job]?.cancelAndJoin() }
+        runBlocking { withTimeout(BLOCKING_LIMIT) { scope.coroutineContext[Job]?.cancelAndJoin() } }
     }
 
     /** As after the process was killed: everything in memory is gone, the files stay. */

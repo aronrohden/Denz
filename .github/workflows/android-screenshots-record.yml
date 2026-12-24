@@ -20,10 +20,6 @@ jobs:
   record-screenshots:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        attempt: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,30 +30,9 @@ jobs:
           java-version: "21"
           cache: gradle
       - run: chmod +x gradlew
-      - name: record (temporary hang diagnostics)
-        run: |
-          cat > /tmp/testlog.init.gradle <<'EOF'
-          allprojects {
-              tasks.withType(Test).configureEach {
-                  beforeTest { d -> println("START ${new Date().format('HH:mm:ss')} ${d.className} ${d.name}") }
-                  afterTest { d, r -> println("END ${new Date().format('HH:mm:ss')} ${d.className} ${d.name} ${r.resultType}") }
-              }
-          }
-          EOF
-          (
-            sleep 660
-            for pid in $(jps -q); do
-              echo "===== DUMP $pid"
-              jps -lm | grep "^$pid " || true
-              jstack -l "$pid" || true
-            done
-            sleep 30
-            for pid in $(jps -q); do echo "===== DUMP2 $pid"; jstack "$pid" || true; done
-            pkill -9 java
-          ) &
-          ./gradlew :app:recordRoborazziDebug --console=plain -I /tmp/testlog.init.gradle
+      - run: ./gradlew :app:recordRoborazziDebug --console=plain
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: roborazzi-goldens-${{ matrix.attempt }}
+          name: roborazzi-goldens
           path: android/app/src/test/screenshots/
           if-no-files-found: error

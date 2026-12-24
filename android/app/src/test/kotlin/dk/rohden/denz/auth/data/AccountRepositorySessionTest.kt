@@ -12,6 +12,7 @@ import dk.rohden.denz.testing.AccountFixture
 import dk.rohden.denz.testing.EMAIL
 import dk.rohden.denz.testing.OTHER_ACCOUNT_ID
 import dk.rohden.denz.testing.account
+import dk.rohden.denz.testing.tapUntil
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -191,7 +192,7 @@ class AccountRepositorySessionTest {
 
             fixture.auth.signInFailure = null
             // A tap is ignored while the failed attempt is still finishing.
-            while (fixture.auth.signIns.size < 3) repository.retry(fixture.activity)
+            tapUntil({ fixture.auth.signIns.size >= 3 }) { repository.retry(fixture.activity) }
             fixture.awaitState(AccountState.SignedIn(EMAIL))
         }
 

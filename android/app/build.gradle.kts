@@ -4,6 +4,7 @@ import com.android.build.api.variant.HasUnitTestBuilder
 import com.android.build.api.variant.ScopedArtifacts
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import java.net.URLEncoder
+import java.time.Duration
 import java.util.Properties
 import java.util.zip.ZipFile
 
@@ -528,6 +529,15 @@ androidComponents {
                 ?.map { it.flatten() },
         )
     }
+}
+
+// A hung test run must fail by itself and say where it was. Robolectric downloads its Android jar from inside the
+// test JVM with no timeout of its own, so a stalled connection would otherwise block for ever.
+tasks.withType<Test>().configureEach {
+    timeout.set(Duration.ofMinutes(15))
+    systemProperty("sun.net.client.defaultConnectTimeout", "60000")
+    systemProperty("sun.net.client.defaultReadTimeout", "60000")
+    if (providers.environmentVariable("CI").isPresent) testLogging.events("started")
 }
 
 // The merged release manifest is checked by MergedReleaseManifestTest, which shares its rules with ReleaseManifestPolicyTest.

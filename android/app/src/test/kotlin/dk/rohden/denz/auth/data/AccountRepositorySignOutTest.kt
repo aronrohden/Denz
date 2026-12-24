@@ -19,6 +19,7 @@ import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.testing.ACCOUNT_ID
 import dk.rohden.denz.testing.AccountFixture
 import dk.rohden.denz.testing.EMAIL
+import dk.rohden.denz.testing.tapUntil
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -478,7 +479,7 @@ class AccountRepositorySignOutTest {
 
     // A tap is ignored while the previous attempt is still finishing.
     private fun retryUntilAccepted() {
-        while (repository.state.value == AccountState.SignedOut) repository.retry(fixture.activity)
+        tapUntil({ repository.state.value != AccountState.SignedOut }) { repository.retry(fixture.activity) }
     }
 
     private suspend fun awaitRemoved() {
