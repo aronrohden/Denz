@@ -65,6 +65,9 @@ private val msalLogForwarding =
             """if \(forwardsMsalLog\(BuildConfig\.DEBUG, containsPii\)\) Log\.e\(LOG_TAG, message\.orEmpty\(\)\)""",
     )
 
+// At the start of its line, so that a commented-out call does not count.
+private val signInPrompt = Regex("""(?m)^\s*\.withPrompt\(Prompt\.LOGIN\)""")
+
 private val KoFileDeclaration.packageName: String get() = packagee?.name.orEmpty()
 
 private val KoClassDeclaration.packageName: String get() = packagee?.name.orEmpty()
@@ -182,6 +185,12 @@ fun authLoggingViolations(scope: KoScope): List<String> =
                     it.name.startsWith("org.slf4j.") || (!forwardsMsal && it.name == "android.util.Log")
                 }
         }.map { "${it.path}: auth code must not log, it could put a token, email or passcode in a log" }
+
+/** Without the prompt the browser session of another person could be signed in without asking. */
+fun signInPromptViolations(scope: KoScope): List<String> =
+    scope.files
+        .filter { it.name == MSAL_CLIENT_FILE && !signInPrompt.containsMatchIn(it.text) }
+        .map { "${it.path}: interactive sign-in must use .withPrompt(Prompt.LOGIN)" }
 
 /** A stand-in for sign-in or the Denz API belongs to src/e2e, which only the e2e build type compiles. */
 fun fakeSignInViolations(scope: KoScope): List<String> =

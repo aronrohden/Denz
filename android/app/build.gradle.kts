@@ -531,8 +531,8 @@ androidComponents {
     }
 }
 
-// A hung test run must fail by itself and say where it was. Robolectric downloads its Android jar from inside the
-// test JVM with no timeout of its own, so a stalled connection would otherwise block for ever.
+// A hung test run must fail by itself; on CI the logged `started` events also show where it was. Robolectric downloads
+// its Android jar from inside the test JVM with no timeout of its own, so a stalled connection would block for ever.
 tasks.withType<Test>().configureEach {
     timeout.set(Duration.ofMinutes(15))
     systemProperty("sun.net.client.defaultConnectTimeout", "60000")
@@ -575,10 +575,10 @@ tasks.withType<Test>().configureEach {
         CommandLineArgumentProvider { listOf("-Ddenz.releaseRuntimeDependencies=${dependencies.get().asFile}") }
 }
 
-// SigningTest checks that the shipped build types sign with the committed keystore.
+// SigningTest checks that the debug, release and e2e build types sign with the committed keystore.
 tasks.withType<Test>().configureEach {
     val signingStores =
-        listOf("debug", "release").map { buildType ->
+        listOf("debug", "release", "e2e").map { buildType ->
             val store =
                 android.buildTypes
                     .getByName(buildType)

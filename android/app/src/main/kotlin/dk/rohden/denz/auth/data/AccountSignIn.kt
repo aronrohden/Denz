@@ -79,13 +79,15 @@ internal class AccountSignIn(
     private fun signInAgain(activity: Activity) {
         val ended = status.state.value as? AccountState.SignInAgain ?: return
         attempt(resetTo = null) {
-            val link = linkStore.link() ?: return@attempt
+            val link = linkStore.linkOrThrow() ?: return@attempt
             val account = session.signIn(activity, link.username).account
             // Signed out while the page was open.
             if (status.state.value != ended) return@attempt
             if (account.objectId == link.accountId) {
-                linkStore.save(account)
-                status.state.value = AccountState.SignedIn(account.username)
+                // A sign-out can still land here; then nothing is stored and its state stays.
+                if (linkStore.saveIfLinked(account)) {
+                    status.state.compareAndSet(ended, AccountState.SignedIn(account.username))
+                }
             } else {
                 session.remove()
                 status.post(AccountState.MessageKind.DifferentAccount)

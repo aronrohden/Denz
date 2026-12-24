@@ -255,7 +255,7 @@ class ProfileAccountTest {
         listOf(USE_CLOUD, STAY).forEach { option ->
             val node = rule.onNodeWithText(option).assertIsDisplayed().fetchSemanticsNode()
             val layouts = mutableListOf<TextLayoutResult>()
-            node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+            assertThat(node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)).isEqualTo(true)
 
             // With end alignment the paragraph stays as wide as its constraints, so readability is judged by the lines.
             val layout = layouts.single()

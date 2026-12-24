@@ -229,7 +229,9 @@ class AccountRepositorySignInTest {
             repository.state.test {
                 skipItems(1)
                 signInUntilAccepted()
-                while (awaitItem() != AccountState.SignedIn(EMAIL)) Unit
+                do {
+                    val state = awaitItem()
+                } while (state != AccountState.SignedIn(EMAIL))
             }
 
             assertThat(fixture.auth.signIns.size).isEqualTo(2)

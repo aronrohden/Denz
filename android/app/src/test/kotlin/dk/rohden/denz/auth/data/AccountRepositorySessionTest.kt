@@ -23,6 +23,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.IOException
 
 /** A stored sign-in across restarts: silent renewal, and signing in again when the session has ended. */
 @RunWith(RobolectricTestRunner::class)
@@ -139,6 +140,46 @@ class AccountRepositorySessionTest {
             assertThat(fixture.stored()[AccountLinkStore.USERNAME_KEY]).isEqualTo(EMAIL)
             assertThat(fixture.auth.cached).isNull()
             assertThat(fixture.stored()[AccountLinkStore.TOKEN_CLEANUP_PENDING_KEY]).isNull()
+        }
+
+    @Test
+    fun aSignOutLandingJustBeforeTheLinkIsSavedIsNotUndone() =
+        runTest {
+            sessionEnded()
+            val page = CompletableDeferred<Unit>()
+            fixture.auth.signInGate = page
+            repository.signIn(fixture.activity)
+            // The page is open once this is stored; the sign-in writes it before opening the page.
+            fixture.awaitStored { it[AccountLinkStore.TOKEN_CLEANUP_PENDING_KEY] == true }
+            // Signs out after the sign-in checked the state, right before it writes the link.
+            fixture.dataStore.beforeWrite = {
+                fixture.dataStore.beforeWrite = null
+                repository.signOut(removeData = false)
+                repository.state.first { it == AccountState.SignedOut }
+            }
+
+            page.complete(Unit)
+
+            fixture.auth.signOuts.first { it == 1 }
+            fixture.awaitStored { it[AccountLinkStore.TOKEN_CLEANUP_PENDING_KEY] == null }
+            assertThat(repository.state.value).isEqualTo(AccountState.SignedOut)
+            assertThat(fixture.stored()[AccountLinkStore.ACCOUNT_ID_KEY]).isNull()
+            assertThat(fixture.stored()[AccountLinkStore.PREVIOUS_ACCOUNT_ID_KEY]).isEqualTo(ACCOUNT_ID)
+            assertThat(fixture.auth.cached).isNull()
+        }
+
+    @Test
+    fun anUnreadableLinkFailsSigningInAgainWithoutOpeningThePage() =
+        runTest {
+            sessionEnded()
+            fixture.dataStore.beforeNextRead = { throw IOException("unreadable") }
+
+            repository.signIn(fixture.activity)
+
+            assertThat(fixture.awaitMessage()).isEqualTo(AccountState.MessageKind.Failed)
+            assertThat(repository.state.value).isEqualTo(AccountState.SignInAgain(EMAIL))
+            assertThat(fixture.auth.signIns.size).isEqualTo(1)
+            assertThat(fixture.stored()[AccountLinkStore.ACCOUNT_ID_KEY]).isEqualTo(ACCOUNT_ID)
         }
 
     @Test

@@ -29,6 +29,7 @@ class ArchitectureTest {
                 ::directClockOrUuidViolations,
                 ::loggingViolations,
                 ::authLoggingViolations,
+                ::signInPromptViolations,
                 ::fakeSignInViolations,
                 ::syncedQueryViolations,
                 ::hiltModuleLocationViolations,

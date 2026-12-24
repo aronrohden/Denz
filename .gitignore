@@ -7,6 +7,7 @@ Thumbs.db
 
 # Android / Gradle
 .gradle/
+android/.kotlin/
 **/build/
 local.properties
 captures/

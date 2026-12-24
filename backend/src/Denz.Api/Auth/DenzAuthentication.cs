@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Identity.Web;
 using Microsoft.IdentityModel.Tokens;
 
@@ -39,6 +40,15 @@ public static partial class DenzAuthentication
                 actual == issuer ? actual : throw new SecurityTokenInvalidIssuerException("Unexpected issuer.");
         });
         return services;
+    }
+
+    public static void WarnIfSignInIsUnconfigured(this IServiceProvider services)
+    {
+        if (services.GetService<AzureAdSettings>() is null)
+        {
+            services.GetRequiredService<ILogger<AuthenticationMiddleware>>()
+                .LogWarning("Sign-in is unconfigured; protected endpoints refuse every call");
+        }
     }
 
     [GeneratedRegex(@"\Ahttps://[a-z0-9-]+\.ciamlogin\.com/?\z")]

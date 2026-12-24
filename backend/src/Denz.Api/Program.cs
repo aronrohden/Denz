@@ -13,7 +13,6 @@ using Microsoft.Azure.WebJobs.Extensions.OpenApi.Core.Configurations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using Microsoft.OpenApi.Models;
 
 var builder = FunctionsApplication.CreateBuilder(args);
@@ -45,11 +44,7 @@ builder.Services.AddDenzAuthentication(builder.Configuration);
 builder.Services.AddSingleton<ICloudDataProbe, NoCloudDataProbe>();
 
 var app = builder.Build();
-if (app.Services.GetService<AzureAdSettings>() is null)
-{
-    app.Services.GetRequiredService<ILogger<AuthenticationMiddleware>>()
-        .LogWarning("Sign-in is unconfigured; protected endpoints refuse every call");
-}
+app.Services.WarnIfSignInIsUnconfigured();
 app.Run();
 
 sealed class DenzOpenApiOptions : DefaultOpenApiConfigurationOptions, IDocumentFilter

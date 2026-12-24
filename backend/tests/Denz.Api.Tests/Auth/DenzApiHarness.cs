@@ -34,6 +34,7 @@ internal sealed class DenzApiHarness : IDisposable
 
     public FakeCloudDataProbe Probe { get; } = new();
     public LogRecorder Logs { get; } = new();
+    public IServiceProvider Services => services;
 
     public DenzApiHarness(
         IReadOnlyDictionary<string, string?>? settings = null,

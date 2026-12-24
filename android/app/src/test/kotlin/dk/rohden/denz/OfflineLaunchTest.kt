@@ -12,15 +12,19 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.room.Room
 import assertk.assertThat
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
+import assertk.assertions.isTrue
+import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.device.ThemePreference
 import dk.rohden.denz.data.network.denzHttpClient
 import dk.rohden.denz.profile.ui.PROFILE_HEADER_TAG
 import dk.rohden.denz.testing.RecordedRequests
 import dk.rohden.denz.testing.screenTitle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okhttp3.Request
 import org.junit.Rule
@@ -28,6 +32,7 @@ import org.junit.Test
 import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 
 @RunWith(RobolectricTestRunner::class)
@@ -82,6 +87,10 @@ class OfflineLaunchTest {
         rule.onNodeWithContentDescription("Weight unit, kg").performClick()
         rule.onNodeWithContentDescription("Weight unit, lb").performClick()
         rule.onNodeWithContentDescription("Theme, Dark").performClick()
+        // The theme is stored once the platform reports it, which Robolectric only does when told to.
+        val app = rule.activity.application as DenzApplication
+        rule.waitUntil { app.themeApplier.appliedTheme.value == ThemePreference.DARK }
+        RuntimeEnvironment.setQualifiers("+night")
         rule.waitForIdle()
 
         rule.waitUntil { rule.onAllNodesWithContentDescription("Weight unit, lb").fetchSemanticsNodes().isNotEmpty() }
@@ -89,16 +98,42 @@ class OfflineLaunchTest {
         rule.onNodeWithText("Aron").assertExists()
         rule.onNodeWithText("Local only").assertExists()
         assertThat(requests.uris).isEmpty()
+        assertEditsAreStored()
         // The theme is kept by a DataStore that lives as long as the test process.
         val application = rule.activity.application as DenzApplication
         runBlocking(Dispatchers.IO) { application.devicePreferencesRepository.setTheme(ThemePreference.SYSTEM) }
+    }
+
+    // The screens show an edit before it is stored, so this reads the files until the writes have landed.
+    private fun assertEditsAreStored() {
+        val database =
+            Room.databaseBuilder(rule.activity, DenzDatabase::class.java, DenzDatabase.FILE_NAME).build()
+        val device = (rule.activity.application as DenzApplication).devicePreferencesRepository
+        val expected = Triple("Aron", "lb", ThemePreference.DARK)
+
+        fun stored() =
+            runBlocking(Dispatchers.IO) {
+                Triple(
+                    database.userProfileDao().findLive()?.displayName,
+                    database.userPreferencesDao().findLive()?.weightUnit,
+                    device.observe().first().theme,
+                )
+            }
+        try {
+            rule.waitUntil(STORE_WAIT_MILLIS) { stored() == expected }
+            assertThat(stored()).isEqualTo(expected)
+        } finally {
+            database.close()
+        }
     }
 
     @Test
     fun theRecorderSeesARequestOfTheAppsClient() {
         val request = Request.Builder().url("https://denz.invalid/").build()
 
-        runCatching { denzHttpClient().newCall(request).execute().close() }
+        val call = runCatching { denzHttpClient().newCall(request).execute().close() }
+
+        assertThat(call.isFailure).isTrue()
 
         assertThat(requests.uris.map { it.host }.distinct()).isEqualTo(listOf("denz.invalid"))
     }
@@ -107,5 +142,9 @@ class OfflineLaunchTest {
         Settings.Global.putInt(rule.activity.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 1)
         shadowOf(rule.activity.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager)
             .setActiveNetworkInfo(null)
+    }
+
+    private companion object {
+        const val STORE_WAIT_MILLIS = 10_000L
     }
 }

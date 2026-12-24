@@ -26,6 +26,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -88,6 +89,10 @@ class HiltGraphTest {
 
     @After
     fun closeDatabase() {
+        // LocalUserEdits collects from Room on this scope, so it must have stopped before the database closes.
+        if (::applicationScope.isInitialized) {
+            runBlocking { applicationScope.coroutineContext[Job]?.cancelAndJoin() }
+        }
         if (::database.isInitialized) database.close()
     }
 

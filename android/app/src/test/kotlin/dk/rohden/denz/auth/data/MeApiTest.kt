@@ -1,6 +1,7 @@
 package dk.rohden.denz.auth.data
 
 import assertk.assertThat
+import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
 import assertk.assertions.isInstanceOf
 import dk.rohden.denz.data.network.denzHttpClient
@@ -11,6 +12,7 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.ConnectionSpec
 import okhttp3.OkHttpClient
+import okhttp3.TlsVersion
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -92,6 +94,14 @@ class MeApiTest {
 
         assertThat(client.callTimeoutMillis).isEqualTo(15_000)
         assertThat(client.connectTimeoutMillis).isEqualTo(10_000)
+    }
+
+    @Test
+    fun theAppsClientSpeaksOnlyTls12AndNewer() {
+        val specs = denzHttpClient().connectionSpecs
+
+        assertThat(specs).containsExactly(ConnectionSpec.MODERN_TLS)
+        assertThat(specs.single().tlsVersions.orEmpty()).containsExactly(TlsVersion.TLS_1_3, TlsVersion.TLS_1_2)
     }
 
     @Test

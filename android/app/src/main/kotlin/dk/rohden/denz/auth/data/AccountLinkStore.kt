@@ -27,17 +27,18 @@ class AccountLinkStore internal constructor(
     constructor(dataStore: DataStore<Preferences>) : this(dataStore, BuildConfig.TENANT_ID)
 
     /** Null when signed out, also when the stored link belongs to another tenant. */
-    suspend fun link(): AccountLink? {
-        val preferences = read()
-        val accountId = preferences[ACCOUNT_ID_KEY]
-        if (accountId == null || preferences[TENANT_ID_KEY] != tenantId) return null
-        return AccountLink(accountId, preferences[USERNAME_KEY])
-    }
+    suspend fun link(): AccountLink? = dataStore.readOrEmpty().linkOf(tenantId)
 
-    /** The account the local data was last used with, when that account signed out and kept it. */
-    suspend fun previousAccountId(): String? = read()[PREVIOUS_ACCOUNT_ID_KEY]
+    /** As [link], but throws when the store cannot be read, instead of looking signed out. */
+    suspend fun linkOrThrow(): AccountLink? = dataStore.data.first().linkOf(tenantId)
 
-    suspend fun tokenCleanupPending(): Boolean = read()[TOKEN_CLEANUP_PENDING_KEY] == true
+    /**
+     * The account the local data was last used with, when that account signed out and kept it. Throws when the store
+     * cannot be read: without the answer another account would get the data without a question.
+     */
+    suspend fun previousAccountId(): String? = dataStore.data.first()[PREVIOUS_ACCOUNT_ID_KEY]
+
+    suspend fun tokenCleanupPending(): Boolean = dataStore.readOrEmpty()[TOKEN_CLEANUP_PENDING_KEY] == true
 
     /** The sign-in component may hold an account that Denz does not use. */
     suspend fun markTokenCleanupPending() {
@@ -50,6 +51,16 @@ class AccountLinkStore internal constructor(
 
     suspend fun save(account: AuthAccount) {
         dataStore.edit { writeLink(it, account) }
+    }
+
+    /** Stores [account] again only if it is still linked, in one step, so that a sign-out is never undone. */
+    suspend fun saveIfLinked(account: AuthAccount): Boolean {
+        var linked = false
+        dataStore.edit { preferences ->
+            linked = preferences.linkOf(tenantId)?.accountId == account.objectId
+            if (linked) writeLink(preferences, account)
+        }
+        return linked
     }
 
     fun writeLink(
@@ -82,12 +93,6 @@ class AccountLinkStore internal constructor(
         preferences[TOKEN_CLEANUP_PENDING_KEY] = true
     }
 
-    private suspend fun read(): Preferences =
-        dataStore.data
-            .catch { exception ->
-                if (exception is IOException) emit(emptyPreferences()) else throw exception
-            }.first()
-
     internal companion object {
         val ACCOUNT_ID_KEY = stringPreferencesKey("account_id")
         val TENANT_ID_KEY = stringPreferencesKey("account_tenant_id")
@@ -96,3 +101,15 @@ class AccountLinkStore internal constructor(
         val TOKEN_CLEANUP_PENDING_KEY = booleanPreferencesKey("token_cleanup_pending")
     }
 }
+
+private fun Preferences.linkOf(tenantId: String): AccountLink? {
+    val accountId = this[AccountLinkStore.ACCOUNT_ID_KEY]
+    if (accountId == null || this[AccountLinkStore.TENANT_ID_KEY] != tenantId) return null
+    return AccountLink(accountId, this[AccountLinkStore.USERNAME_KEY])
+}
+
+private suspend fun DataStore<Preferences>.readOrEmpty(): Preferences =
+    data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }.first()

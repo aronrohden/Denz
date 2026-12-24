@@ -834,6 +834,23 @@ class ArchitectureBoundaryRulesTest : ArchitectureRulesTestSupport() {
     }
 
     @Test
+    fun anInteractiveSignInWithoutTheLoginPromptIsCaught() {
+        val source =
+            """
+            package dk.rohden.denz.auth.data
+
+            fun parameters() =
+                builder
+                    .withPrompt(Prompt.LOGIN)
+                    .build()
+            """.trimIndent()
+
+        assertThat(signInPromptViolations(scopeOf("auth/data/MsalAuthClient.kt", source))).isEmpty()
+        val commentedOut = source.replace(".withPrompt", "// .withPrompt")
+        assertThat(signInPromptViolations(scopeOf("auth/data/MsalAuthClient.kt", commentedOut))).hasSize(1)
+    }
+
+    @Test
     fun aStandInForSignInOutsideTheE2eSourcesIsCaught() {
         scopeOf(
             "src/e2e/kotlin/FakeAuthClient.kt",

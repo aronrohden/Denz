@@ -15,6 +15,28 @@ public sealed class AuthenticationMiddlewareTests
     private const string OtherTenant = "99999999-9999-4999-8999-999999999999";
 
     [Fact]
+    public void StartupWarnsOnceWhenSignInIsUnconfigured()
+    {
+        using var api = new DenzApiHarness(new Dictionary<string, string?>());
+
+        api.Services.WarnIfSignInIsUnconfigured();
+
+        var (level, text) = Assert.Single(api.Logs.Entries);
+        Assert.Equal(LogLevel.Warning, level);
+        Assert.Contains("unconfigured", text);
+    }
+
+    [Fact]
+    public void StartupDoesNotWarnWhenSignInIsConfigured()
+    {
+        using var api = new DenzApiHarness();
+
+        api.Services.WarnIfSignInIsUnconfigured();
+
+        Assert.Empty(api.Logs.Entries);
+    }
+
+    [Fact]
     public async Task ValidTokenIsProcessed()
     {
         using var api = new DenzApiHarness();

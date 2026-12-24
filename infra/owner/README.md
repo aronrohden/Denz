@@ -281,7 +281,10 @@ az login --tenant <external-tenant-id> --allow-no-subscriptions
 az account set --subscription 6a803e98-cebf-4e80-abac-1dc32db85b80
 ```
 
-1. Verify the signed-in owner, the external tenant id in `env/dev.tfvars`, the workforce backend and the revision.
+1. Verify the signed-in owner, the external tenant id in `env/dev.tfvars`, the workforce backend and the revision. Use a fresh PowerShell 7 shell for this procedure and check that nothing overrides it:
+   - no environment variable starting with `TF_`, `ARM_`, `AZURE_` or `AZAPI_`, and no `TERRAFORM_CONFIG`: `Get-ChildItem Env: | Where-Object Name -Match '^(TF_|ARM_|AZURE_|AZAPI_|TERRAFORM_CONFIG$)'` returns nothing;
+   - no Terraform CLI configuration: neither `$HOME/.terraformrc` nor `$env:APPDATA/terraform.rc` exists, and `$env:APPDATA/terraform.d` holds no `*.tfrc` or `*.tfrc.json` file;
+   - no `*.auto.tfvars` or `*.auto.tfvars.json` file in `infra/identity`.
 2. Check the state blob before Terraform opens it, and note its version and ETag:
 
    ```powershell
@@ -304,7 +307,13 @@ az account set --subscription 6a803e98-cebf-4e80-abac-1dc32db85b80
    If the policy check fails, do not present the plan for approval. After the policy check, the version and ETag must be the ones from step 2. Otherwise discard the plan, never present it, and diagnose.
 
    **Accepted risk** (owner decision, 2026-12-23), as for native bootstrap planning: if the state is lost while Terraform runs, Terraform may write an empty one. Never accept an empty state as established. Stop, diagnose the blob and its versions, and use the [one-off restore](#one-off-state-restore) under its separate approval, never a new setup. For this root, its final check is an identity plan without changes.
-4. The owner privately reviews the plan and approves it in the conversation by its SHA-256, target tenant and revision. The same approval names the plan and its export for deletion in step 6. A replaced plan, or another tenant, environment or revision, needs a new approval; until then change nothing.
+4. The owner privately reviews the plan and confirms that:
+   - the Android app's API grant is only `Data.ReadWrite`;
+   - its Microsoft Graph grant is only `openid` and `offline_access`;
+   - the only pre-authorised client of the API is Denz Android;
+   - public client fallback is off.
+
+   The owner then approves it in the conversation by its SHA-256, target tenant and revision. The same approval names the plan and its export for deletion in step 6. A replaced plan, or another tenant, environment or revision, needs a new approval; until then change nothing.
 5. Verify the plan's digest, the target tenant and the state, then run `terraform -chdir=infra/identity apply -input=false $plan`, exactly that file, under the owner's sign-in. Create no credential and grant CI nothing for it. The state lock stops a parallel apply. Terraform refuses a plan whose state changed since it was made, including one already applied, without changing anything; a new plan then needs a new approval. A failed or interrupted apply stops the rollout until its result is known.
 6. `terraform -chdir=infra/identity plan -input=false -lock=false -detailed-exitcode -var-file=env/dev.tfvars`, with the same checks of the state blob before and after, must report no changes (exit `0`). Then delete the plan and its export.
 

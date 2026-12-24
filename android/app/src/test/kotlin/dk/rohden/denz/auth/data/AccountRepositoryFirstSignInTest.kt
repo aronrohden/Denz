@@ -26,6 +26,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.IOException
 
 /** The first-sign-in outcomes on file-backed Room and DataStore. */
 @RunWith(RobolectricTestRunner::class)
@@ -100,6 +101,28 @@ class AccountRepositoryFirstSignInTest {
                 fixture.userData().first?.displayName,
             ).isEqualTo("Eva")
             assertThat(fixture.stored()[AccountLinkStore.ACCOUNT_ID_KEY]).isNull()
+        }
+
+    @Test
+    fun anUnreadablePreviousAccountFailsTheSignInAndLinksNothing() =
+        runTest {
+            fixture.storeUserData()
+            fixture.store { it[AccountLinkStore.PREVIOUS_ACCOUNT_ID_KEY] = OTHER_ACCOUNT_ID }
+            val before = fixture.userData()
+            fixture.awaitState(AccountState.SignedOut)
+            fixture.me.answer = {
+                // The next read of the device preferences is the one of the previous account.
+                fixture.dataStore.beforeNextRead = { throw IOException("unreadable") }
+                MeResponse(ACCOUNT_ID, hasCloudData = false)
+            }
+
+            repository.signIn(fixture.activity)
+
+            assertThat(fixture.awaitMessage()).isEqualTo(AccountState.MessageKind.Failed)
+            assertThat(repository.state.value).isEqualTo(AccountState.SignedOut)
+            assertThat(fixture.stored()[AccountLinkStore.ACCOUNT_ID_KEY]).isNull()
+            assertThat(fixture.stored()[AccountLinkStore.PREVIOUS_ACCOUNT_ID_KEY]).isEqualTo(OTHER_ACCOUNT_ID)
+            assertThat(fixture.userData()).isEqualTo(before)
         }
 
     @Test

@@ -12,13 +12,13 @@ private val ConnectTimeout = Duration.ofSeconds(10)
 private val CallTimeout = Duration.ofSeconds(15)
 private val ApiJson = Json { ignoreUnknownKeys = true }
 
-/** The app's one HTTP client. It has no cache and no logging, and it refuses plain HTTP. */
+/** The app's one HTTP client. It has no cache and no logging, and it refuses plain HTTP and TLS below 1.2. */
 fun denzHttpClient(): OkHttpClient =
     OkHttpClient
         .Builder()
         .connectTimeout(ConnectTimeout)
         .callTimeout(CallTimeout)
-        .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS, ConnectionSpec.COMPATIBLE_TLS))
+        .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
         .followSslRedirects(false)
         .build()
 
