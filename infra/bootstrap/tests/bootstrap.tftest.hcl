@@ -129,7 +129,7 @@ run "customer_tenant" {
 
   assert {
     condition = azapi_resource.external_tenant.body == {
-      sku = { name = "Standard", tier = "A0" }
+      sku = { name = "Base", tier = "A0" }
       properties = {
         createTenantProperties = {
           countryCode = "DK"
@@ -137,7 +137,7 @@ run "customer_tenant" {
         }
       }
     }
-    error_message = "Create the tenant in Denmark as Denz (dev) with the Standard A0 SKU and nothing else."
+    error_message = "Create the tenant in Denmark as Denz (dev) with the Base A0 SKU and nothing else."
   }
 
   assert {
