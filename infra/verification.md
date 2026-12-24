@@ -454,6 +454,7 @@ Scope: [PR #50](https://github.com/aronrohden/Denz/pull/50) at `82e9829`, `main`
 | PR 3 deployment (run `51571526702`) and protected verification | **Passed.** Ten anonymous `/api/me` calls answered 401. |
 | Security review of the changes since the whole-change review (task 12.3) | **Passed:** no Critical, High or Medium findings. Low, open: administrator MFA not evidenced (security defaults unreadable); external tenant user settings at their defaults. |
 | Owner sign-in check (task 12.2), 2026-12-24 | **Passed** as reported by the owner, except the second email address (**Not run**: the owner confirmed on review that it was skipped), with a build of PR 63 on a Galaxy S25 Ultra (SM-S938B) rather than the S26 Ultra named in the design: email and passcode only with both browsers, still signed in after restart and in airplane mode, and sign-out keep and remove. The other-account prompt is covered by automated tests only. |
+| External tenant administrator MFA | **Enforced by security defaults**, which are on: Graph refused to enable a Conditional Access policy because of them. This settles the earlier *MFA not evidenced* finding. The owner registered Microsoft Authenticator. A temporary report-only policy was created and deleted; no policy remains. App users sign in with the emailed code only. |
 
 ## Outstanding verification
 
