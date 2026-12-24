@@ -22,3 +22,34 @@ variable "location" {
     error_message = "Resources must be located in swedencentral."
   }
 }
+
+variable "external_tenant_id" {
+  description = "Customer tenant that issues the tokens the API accepts."
+  type        = string
+
+  validation {
+    condition = (
+      can(regex("^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$", var.external_tenant_id)) &&
+      var.external_tenant_id != "00000000-0000-0000-0000-000000000000"
+    )
+    error_message = "external_tenant_id must be the tenant's GUID."
+  }
+}
+
+variable "external_tenant_subdomain" {
+  description = "Customer tenant's ciamlogin.com subdomain."
+  type        = string
+}
+
+variable "api_client_id" {
+  description = "Client ID of the API app registration in the customer tenant."
+  type        = string
+
+  validation {
+    condition = (
+      can(regex("^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$", var.api_client_id)) &&
+      var.api_client_id != "00000000-0000-0000-0000-000000000000"
+    )
+    error_message = "api_client_id must be the API app registration's GUID."
+  }
+}

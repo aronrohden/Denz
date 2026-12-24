@@ -8,6 +8,9 @@ locals {
     DenzStorage__clientId            = data.azurerm_user_assigned_identity.backend.client_id
     OpenApi__HideSwaggerUI           = "true"
     OpenApi__HideDocument            = "true"
+    AzureAd__Instance                = "https://${var.external_tenant_subdomain}.ciamlogin.com/"
+    AzureAd__TenantId                = var.external_tenant_id
+    AzureAd__ClientId                = var.api_client_id
   }
 }
 
