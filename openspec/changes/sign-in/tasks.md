@@ -74,9 +74,9 @@ Slices 1–9 need nothing from Azure. Slices 10–12 are live steps in the order
 
 ## 9. The whole change is verified and reviewed before anything goes live
 
-- [ ] 9.1 Run the full local suites once: `.\gradlew.bat quickCheck`, `.\gradlew.bat connectedCheck` and the smoke set, `dotnet test backend`, the backend contract and workflow scripts, the Terraform, TFLint, Trivy and policy checks for all three roots, and `infra/owner/test-owner.ps1` in a disposable copy. Confirm all pass
+- [x] 9.1 Run the full local suites once: `.\gradlew.bat quickCheck`, `.\gradlew.bat connectedCheck` and the smoke set, `dotnet test backend`, the backend contract and workflow scripts, the Terraform, TFLint, Trivy and policy checks for all three roots, and `infra/owner/test-owner.ps1` in a disposable copy. Confirm all pass
 - [ ] 9.2 Run the signed-out startup and frame-timing benchmarks once, because `DenzApplication` changed, and confirm app-shell's targets hold (scenario "Startup unchanged"). Regenerate the baseline profile only if the journey needs it
-- [ ] 9.3 Deliver the security review per `docs/foundation/security.md`, run by a reviewer separate from the implementer: map each threat in design.md's Security section to its mitigation and test, check inputs, secrets and personal data, permissions, exported components, RBAC, dependencies and the new Maven feed. It also clears the identity procedure (design D5) and the tooling edits (design D3) for live use. Record the findings table for the PR bodies; an open HIGH or CRITICAL finding blocks PR 1
+- [x] 9.3 Deliver the security review per `docs/foundation/security.md`, run by a reviewer separate from the implementer: map each threat in design.md's Security section to its mitigation and test, check inputs, secrets and personal data, permissions, exported components, RBAC, dependencies and the new Maven feed. It also clears the identity procedure (design D5) and the tooling edits (design D3) for live use. Record the findings table for the PR bodies; an open HIGH or CRITICAL finding blocks PR 1
 - [x] 9.4 Update `docs/foundation/testing.md` and `tech-stack.md` for the identity root, the `e2e` build and the shared keystore
 
 ## 10. The dev customer tenant and its app registrations exist and match the code (PRs 1 and 2)
