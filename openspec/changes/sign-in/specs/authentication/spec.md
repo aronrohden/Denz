@@ -542,7 +542,7 @@ The customer tenant SHALL be created once under owner control and recorded in in
 - **BUT** no user is added to the workforce tenant
 
 ### Requirement: Tenant bootstrap and identity changes require separate plan approvals
-The owner SHALL review and approve each saved tenant bootstrap and identity plan separately. The local agent SHALL run all Terraform operations under the owner's interactive sign-in. The tenant SHALL be created through the guarded bootstrap apply. First setup of identity state and any import SHALL each need their own approval. CI SHALL check both roots offline only. Manual tenant and user-flow steps SHALL remain with the owner.
+The owner SHALL review and approve each saved tenant bootstrap and identity plan separately. The local agent SHALL run all Terraform operations under the owner's interactive sign-in. The tenant SHALL be created through the guarded bootstrap apply. First setup of identity state and any import SHALL each need their own approval. CI SHALL check both roots offline only. Manual tenant steps SHALL remain with the owner; the agent SHALL do the user-flow step only if the owner asks, under that sign-in.
 
 #### Scenario: Tenant and identity checks in CI stay offline
 - **GIVEN** a change affects tenant bootstrap or app registrations

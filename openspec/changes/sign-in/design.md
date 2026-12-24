@@ -72,7 +72,7 @@ Each dependency change regenerates and commits its lock files: `app/gradle.lockf
 
 Deliberately not added:
 - excluding `display-mask` instead of adding the feed: MSAL's browser activity refers to its classes, so the exclusion would be an unsupported configuration.
-- the `msgraph` Terraform provider, which could manage the user flow. Considered again on 2026-12-23 and not used (D4). The user flow is a checked owner step instead.
+- the `msgraph` Terraform provider, which could manage the user flow. Considered again on 2026-12-23 and not used (D4). The user flow is an owner-authorised, checked step instead.
 - a JWT library on Android: the app never validates tokens.
 - certificate pinning libraries.
 - Ktor: Retrofit is approved and reused by `sync`.
