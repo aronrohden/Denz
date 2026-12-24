@@ -1068,3 +1068,191 @@ class ArchitectureBoundaryRulesTest : ArchitectureRulesTestSupport() {
         assertThat(violations.single()).contains("Helpers.kt")
     }
 }
+
+class ArchitectureSyncRulesTest : ArchitectureRulesTestSupport() {
+    @Test
+    fun usingTheSyncApiOutsideSyncDataAndDiIsCaught() {
+        scopeOf(
+            "sync/data/SyncTransfer.kt",
+            """
+            package dk.rohden.denz.sync.data
+
+            import dk.rohden.denz.data.api.SyncApi
+            """.trimIndent(),
+        )
+        scopeOf(
+            "di/AuthModule.kt",
+            """
+            package dk.rohden.denz.di
+
+            import dk.rohden.denz.data.api.SyncApi
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "profile/data/ProfileSync.kt",
+                """
+                package dk.rohden.denz.profile.data
+
+                import dk.rohden.denz.data.api.SyncApi
+                """.trimIndent(),
+            )
+
+        val violations = syncApiViolations(scope)
+
+        assertThat(violations).hasSize(1)
+        assertThat(violations.single()).contains("ProfileSync.kt")
+    }
+
+    @Test
+    fun usingWorkManagerOutsideSyncDataIsCaught() {
+        scopeOf(
+            "sync/data/SyncScheduler.kt",
+            """
+            package dk.rohden.denz.sync.data
+
+            import androidx.work.WorkManager
+            """.trimIndent(),
+        )
+        scopeOf(
+            "DenzApplication.kt",
+            """
+            package dk.rohden.denz
+
+            import androidx.hilt.work.HiltWorkerFactory
+            import androidx.work.Configuration
+            """.trimIndent(),
+        )
+        scopeOf(
+            "di/WorkModule.kt",
+            """
+            package dk.rohden.denz.di
+
+            import androidx.work.Configuration
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "profile/ui/ProfileViewModel.kt",
+                """
+                package dk.rohden.denz.profile.ui
+
+                val manager = androidx.work.WorkManager.getInstance(context)
+                """.trimIndent(),
+            )
+
+        val violations = workManagerViolations(scope)
+
+        assertThat(violations).hasSize(2)
+        assertThat(violations.joinToString()).contains("WorkModule.kt")
+        assertThat(violations.joinToString()).contains("ProfileViewModel.kt")
+    }
+
+    @Test
+    fun theApplicationUsingWorkManagerItselfIsCaught() {
+        val scope =
+            scopeOf(
+                "DenzApplication.kt",
+                """
+                package dk.rohden.denz
+
+                import androidx.work.Configuration
+                import androidx.work.WorkManager
+                """.trimIndent(),
+            )
+
+        assertThat(workManagerViolations(scope)).hasSize(1)
+    }
+
+    @Test
+    fun rawSqlOnASyncedTableOutsideTheRowStoreIsCaught() {
+        scopeOf(
+            "data/sync/SyncRowStore.kt",
+            """
+            package dk.rohden.denz.data.sync
+
+            fun reset(type: SyncEntityType) = "UPDATE `${'$'}{type.table}` SET synced_revision = 0"
+            """.trimIndent(),
+        )
+        scopeOf(
+            "data/user/UserProfileDao.kt",
+            """
+            package dk.rohden.denz.data.user
+
+            @Query("SELECT COUNT(*) FROM user_profile WHERE deleted_at IS NULL")
+            fun count(): Int
+            """.trimIndent(),
+        )
+        scopeOf(
+            "sync/data/Named.kt",
+            """
+            package dk.rohden.denz.sync.data
+
+            fun reset() = database.execSQL("UPDATE user_preferences SET synced_revision = 0")
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "sync/data/ByType.kt",
+                """
+                package dk.rohden.denz.sync.data
+
+                fun all(type: SyncEntityType) = database.query("SELECT * FROM `${'$'}{type.table}`")
+                """.trimIndent(),
+            )
+
+        val violations = rawSqlViolations(scope)
+
+        assertThat(violations).hasSize(2)
+        assertThat(violations.joinToString()).contains("Named.kt")
+        assertThat(violations.joinToString()).contains("ByType.kt")
+    }
+
+    @Test
+    fun syncPackagesImportingUiOrComposeIsCaught() {
+        scopeOf(
+            "data/sync/SyncRow.kt",
+            """
+            package dk.rohden.denz.data.sync
+
+            import androidx.compose.runtime.Immutable
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "sync/data/SyncStatusRepository.kt",
+                """
+                package dk.rohden.denz.sync.data
+
+                import dk.rohden.denz.sync.ui.SyncStatusLine
+                """.trimIndent(),
+            )
+
+        assertThat(dataPurityViolations(scope)).hasSize(2)
+    }
+
+    @Test
+    fun loggingInSyncIsCaught() {
+        scopeOf(
+            "sync/data/SyncEngine.kt",
+            """
+            package dk.rohden.denz.sync.data
+
+            import android.util.Log
+
+            fun report(token: String) = Log.d("sync", token)
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "sync/ui/SyncErrorDetails.kt",
+                """
+                package dk.rohden.denz.sync.ui
+
+                fun report(row: SyncRow) = println(row)
+                """.trimIndent(),
+            )
+
+        assertThat(syncLoggingViolations(scope)).hasSize(2)
+    }
+}

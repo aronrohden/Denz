@@ -4,6 +4,7 @@ import android.app.Activity
 import dk.rohden.denz.data.network.NetworkMonitor
 import dk.rohden.denz.data.user.LocalDataWiper
 import dk.rohden.denz.di.ApplicationScope
+import dk.rohden.denz.sync.data.SyncScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -29,6 +30,7 @@ class AccountRepository
         networkMonitor: NetworkMonitor,
         private val linkStore: AccountLinkStore,
         private val localDataWiper: LocalDataWiper,
+        private val syncScheduler: SyncScheduler,
         @ApplicationScope private val scope: CoroutineScope,
     ) {
         sealed interface SyncAccount {
@@ -110,6 +112,7 @@ class AccountRepository
             if (removeData) status.state.value = AccountState.SigningOut
             scope.launch {
                 try {
+                    syncScheduler.cancelAll()
                     if (removeData) {
                         // A removal that is still being repeated does not hold the sign-out back.
                         localDataWiper.wipe { linkStore.writeSignOut(it) }
@@ -121,6 +124,7 @@ class AccountRepository
                     throw cancellation
                 } catch (_: Exception) {
                     // Nothing was stored, so the user is still signed in.
+                    syncScheduler.onSignedIn()
                     status.state.value = current
                     status.post(AccountState.MessageKind.SignOutFailed)
                 } finally {

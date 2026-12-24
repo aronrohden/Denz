@@ -10,12 +10,15 @@ import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.di.IoDispatcher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import retrofit2.HttpException
 import java.io.IOException
 import java.time.Clock
 import javax.inject.Inject
+import javax.inject.Singleton
 
 enum class SyncOutcome {
     /** Done, or nothing to do. */
@@ -40,6 +43,7 @@ private const val NEEDS_SIGN_IN = "needs_sign_in"
 private const val NETWORK = "network"
 
 /** One sync run for the linked account: binds the local data to it, sends the changes and fetches the account's. */
+@Singleton
 class SyncEngine
     @Inject
     constructor(
@@ -53,16 +57,21 @@ class SyncEngine
         private val idGenerator: IdGenerator,
         @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     ) {
+        // The one-time and the periodic work are separate to WorkManager, which could run both at once.
+        private val running = Mutex()
+
         suspend fun run(): SyncOutcome =
-            withContext(ioDispatcher) {
-                when (val gate = account.syncAccount()) {
-                    AccountRepository.SyncAccount.SignedOut -> SyncOutcome.SUCCESS
+            running.withLock {
+                withContext(ioDispatcher) {
+                    when (val gate = account.syncAccount()) {
+                        AccountRepository.SyncAccount.SignedOut -> SyncOutcome.SUCCESS
 
-                    AccountRepository.SyncAccount.RemovalPending,
-                    AccountRepository.SyncAccount.Unreadable,
-                    -> SyncOutcome.RETRY
+                        AccountRepository.SyncAccount.RemovalPending,
+                        AccountRepository.SyncAccount.Unreadable,
+                        -> SyncOutcome.RETRY
 
-                    is AccountRepository.SyncAccount.Linked -> run(gate.accountId)
+                        is AccountRepository.SyncAccount.Linked -> run(gate.accountId)
+                    }
                 }
             }
 

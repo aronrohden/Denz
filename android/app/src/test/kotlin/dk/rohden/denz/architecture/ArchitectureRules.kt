@@ -4,6 +4,7 @@ import com.lemonappdev.konsist.api.container.KoScope
 import com.lemonappdev.konsist.api.declaration.KoClassDeclaration
 import com.lemonappdev.konsist.api.declaration.KoFileDeclaration
 import com.lemonappdev.konsist.api.declaration.KoPropertyDeclaration
+import dk.rohden.denz.data.sync.SyncRegistry
 import dk.rohden.denz.data.sync.nonSyncedTables
 
 private const val ROOT_PACKAGE = "dk.rohden.denz"
@@ -30,6 +31,25 @@ private val sharedDataPackage = Regex("""^$DATA_PACKAGE(\.|$)""")
 private const val AUTH_PACKAGE = "$ROOT_PACKAGE.auth"
 private const val PROFILE_UI_PACKAGE = "$ROOT_PACKAGE.profile.ui"
 private const val SYNC_DATA_PACKAGE = "$ROOT_PACKAGE.sync.data"
+private const val GENERATED_API_PACKAGE = "$DATA_PACKAGE.api"
+
+private val syncApiName = Regex("""\bSyncApi\b""")
+private val workManagerName = Regex("""\bandroidx\.(?:hilt\.)?work\.[\w.*]+""")
+
+// What Android and WorkManager read from the application class.
+private val workNamesOfTheApplication = setOf("androidx.work.Configuration", "androidx.hilt.work.HiltWorkerFactory")
+
+private const val ROW_STORE_FILE = "SyncRowStore"
+private val roomQuery = Regex("""@Query\s*\(\s*(?:"{3}[\s\S]*?"{3}|"(?:\\.|[^"\\])*")\s*\)""")
+
+// SQL that names a registered table, as a word or through the table name of a registry entry.
+private val sqlOnARegisteredTable =
+    SyncRegistry().types.joinToString("|") { it.table }.let { tables ->
+        Regex(
+            """\b(?:FROM|INTO|UPDATE|JOIN|TABLE)\s+[`"]?(?:(?:$tables)\b|\$\{[\w.]*\btable\})""",
+            RegexOption.IGNORE_CASE,
+        )
+    }
 
 // Sync asks for the account it works for and its tokens.
 private val accountImportsOfSync = listOf("$AUTH_PACKAGE.data.AccountRepository", "$AUTH_PACKAGE.data.AccountState")
@@ -350,3 +370,41 @@ fun hardCodedTextViolations(scope: KoScope): List<String> =
         .filter { userFacingLiteral.containsMatchIn(it.text) }
         .map { "${it.location}: user-facing text literal in ${it.name}, use a string resource" }
         .distinct()
+
+/** One sync path: only sync data calls the sync endpoints; Hilt binds them. */
+fun syncApiViolations(scope: KoScope): List<String> =
+    scope.files
+        .filterNot { it.packageName in setOf(SYNC_DATA_PACKAGE, "$ROOT_PACKAGE.di", GENERATED_API_PACKAGE) }
+        .filter { syncApiName.containsMatchIn(it.text) }
+        .map { "${it.path}: only sync.data may use SyncApi" }
+
+/** One scheduler: WorkManager is used in sync data, and configured by the application class. */
+fun workManagerViolations(scope: KoScope): List<String> =
+    scope.files
+        .filterNot { it.packageName == SYNC_DATA_PACKAGE }
+        .filter { file ->
+            val allowed =
+                if (file.packageName == ROOT_PACKAGE && file.name == "DenzApplication") {
+                    workNamesOfTheApplication
+                } else {
+                    emptySet()
+                }
+            workManagerName.findAll(file.text).any { it.value !in allowed }
+        }.map { "${it.path}: only sync.data may use WorkManager" }
+
+/** Tombstone-aware access to synced tables stays in one place; DAO queries have their own rule. */
+fun rawSqlViolations(scope: KoScope): List<String> =
+    scope.files
+        .filterNot { it.name == ROW_STORE_FILE && it.packageName == "$DATA_PACKAGE.sync" }
+        .filter { sqlOnARegisteredTable.containsMatchIn(roomQuery.replace(it.text, "")) }
+        .map { "${it.path}: raw SQL on a synced table belongs in data.sync.SyncRowStore" }
+
+/** Sync handles the user's values and tokens, so it logs nothing. */
+fun syncLoggingViolations(scope: KoScope): List<String> =
+    scope.files
+        .filter { it.packageName.startsWith("$ROOT_PACKAGE.sync.") }
+        .filter { file ->
+            loggingCall.containsMatchIn(file.text) ||
+                file.text.contains("printStackTrace") ||
+                file.imports.any { it.name == "android.util.Log" || it.name.startsWith("org.slf4j.") }
+        }.map { "${it.path}: sync must not log, it could put a value or token in a log" }

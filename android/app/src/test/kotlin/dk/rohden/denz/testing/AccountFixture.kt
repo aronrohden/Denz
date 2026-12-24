@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.testing.WorkManagerTestInitHelper
 import dagger.Lazy
 import dk.rohden.denz.auth.data.AccountApiFactory
 import dk.rohden.denz.auth.data.AccountLinkStore
@@ -31,6 +32,7 @@ import dk.rohden.denz.data.user.UserPreferences
 import dk.rohden.denz.data.user.UserPreferencesRepository
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.units.WeightUnit
+import dk.rohden.denz.sync.data.SyncScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -133,7 +135,8 @@ internal class AccountFixture(
         private set
     lateinit var wiper: LocalDataWiper
         private set
-    private lateinit var queue: LocalUserWriteQueue
+    lateinit var queue: LocalUserWriteQueue
+        private set
 
     init {
         LocaleList.setDefault(LocaleList(Locale.forLanguageTag("da-DK")))
@@ -141,11 +144,14 @@ internal class AccountFixture(
     }
 
     private fun open() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        // Sign-out cancels sync work; a test that runs it initialises WorkManager again with its own worker factory.
+        WorkManagerTestInitHelper.initializeTestWorkManager(context)
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         database =
             Room
                 .databaseBuilder(
-                    ApplicationProvider.getApplicationContext<Context>(),
+                    context,
                     DenzDatabase::class.java,
                     File(folder, "denz.db").path,
                 ).build()
@@ -190,6 +196,7 @@ internal class AccountFixture(
                 networkMonitor = { online },
                 linkStore = linkStore,
                 localDataWiper = wiper,
+                syncScheduler = SyncScheduler(context),
                 scope = scope,
             )
     }

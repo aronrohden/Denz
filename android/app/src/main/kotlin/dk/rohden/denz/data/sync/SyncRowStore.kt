@@ -2,13 +2,23 @@ package dk.rohden.denz.data.sync
 
 import android.database.Cursor
 import dk.rohden.denz.data.db.DenzDatabase
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 
 private const val DIRTY = "local_revision > synced_revision"
 
+/** A row that is not synced, at its latest local write. */
+data class DirtyRow(
+    val type: String,
+    val id: String,
+    val revision: Long,
+)
+
 /**
  * Reads and writes the rows of any registered table by its declared columns, tombstones included. Table and column
- * names come from [SyncRegistry] only. Every call belongs inside a transaction of the caller.
+ * names come from [SyncRegistry] only. Apart from [dirtyRows], every call belongs inside a transaction of the caller.
  */
 class SyncRowStore
     @Inject
@@ -23,6 +33,20 @@ class SyncRowStore
         ): LocalRow? = first(type, "id = ?", arrayOf(id))
 
         fun findLive(type: SyncEntityType): LocalRow? = first(type, "deleted_at IS NULL", emptyArray())
+
+        /** The rows that are not synced, again after every change to a table of [types]. */
+        fun dirtyRows(types: List<SyncEntityType>): Flow<Set<DirtyRow>> =
+            database.invalidationTracker
+                .createFlow(*types.map { it.table }.toTypedArray())
+                .conflate()
+                .map { types.flatMapTo(mutableSetOf(), ::dirtyRowsOf) }
+
+        private fun dirtyRowsOf(type: SyncEntityType): List<DirtyRow> =
+            sql.query("SELECT id, local_revision FROM `${type.table}` WHERE $DIRTY").use { cursor ->
+                buildList {
+                    while (cursor.moveToNext()) add(DirtyRow(type.code, cursor.getString(0), cursor.getLong(1)))
+                }
+            }
 
         /** Passes the rows that are not synced to [accept] until it returns false. */
         fun forEachDirty(

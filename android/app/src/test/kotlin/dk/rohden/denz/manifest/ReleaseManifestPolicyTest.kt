@@ -303,6 +303,59 @@ class ReleaseManifestPolicyTest {
     }
 
     @Test
+    fun whatWorkManagerNeedsIsAllowed() {
+        val permissions = listOf(OWN_PERMISSION, INTERNET, NETWORK_STATE, WAKE_LOCK, BOOT_COMPLETED)
+
+        val violations =
+            releaseManifestViolations(
+                manifest(permissions = permissions, components = "$LAUNCHER$PROFILE_INSTALLER$REDIRECT$JOB_SERVICE"),
+            )
+
+        assertThat(violations).isEmpty()
+    }
+
+    @Test
+    fun theJobServiceWithoutItsGuardIsReported() {
+        val weakened =
+            listOf(
+                JOB_SERVICE.replace("""android:permission="android.permission.BIND_JOB_SERVICE"""", ""),
+                JOB_SERVICE.replace("BIND_JOB_SERVICE", "VIBRATE"),
+            )
+
+        for (service in weakened) {
+            val violations =
+                releaseManifestViolations(manifest(components = "$LAUNCHER$PROFILE_INSTALLER$REDIRECT$service"))
+
+            assertThat(violations, name = service).containsExactly(
+                "does not guard androidx.work.impl.background.systemjob.SystemJobService " +
+                    "with android.permission.BIND_JOB_SERVICE",
+            )
+        }
+    }
+
+    @Test
+    fun theForegroundServiceAndDiagnosticsOfWorkManagerAreReported() {
+        val permissions = listOf(OWN_PERMISSION, INTERNET, NETWORK_STATE, "android.permission.FOREGROUND_SERVICE")
+        val diagnostics =
+            """
+            <receiver
+                android:name="androidx.work.impl.diagnostics.DiagnosticsReceiver"
+                android:exported="true"
+                android:permission="android.permission.DUMP" />
+            """.trimIndent()
+
+        val violations =
+            releaseManifestViolations(
+                manifest(permissions = permissions, components = "$LAUNCHER$PROFILE_INSTALLER$REDIRECT$diagnostics"),
+            )
+
+        assertThat(violations).containsExactly(
+            "declares the unexpected permission android.permission.FOREGROUND_SERVICE",
+            "exports androidx.work.impl.diagnostics.DiagnosticsReceiver",
+        )
+    }
+
+    @Test
     fun manifestWithOnlyTheExpectedEntriesHasNoViolations() {
         assertThat(releaseManifestViolations(manifest())).isEmpty()
     }
@@ -339,6 +392,13 @@ class ReleaseManifestPolicyTest {
                 </intent-filter>
             </activity>"""
         const val OWN_PERMISSION = "dk.rohden.denz.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+        const val WAKE_LOCK = "android.permission.WAKE_LOCK"
+        const val BOOT_COMPLETED = "android.permission.RECEIVE_BOOT_COMPLETED"
+        const val JOB_SERVICE = """
+            <service
+                android:name="androidx.work.impl.background.systemjob.SystemJobService"
+                android:exported="true"
+                android:permission="android.permission.BIND_JOB_SERVICE" />"""
         const val LAUNCHER = """
             <activity android:name="dk.rohden.denz.MainActivity" android:exported="true">
                 <intent-filter>

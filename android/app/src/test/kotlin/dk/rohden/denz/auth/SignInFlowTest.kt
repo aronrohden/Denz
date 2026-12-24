@@ -17,6 +17,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.testing.WorkManagerTestInitHelper
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
@@ -39,9 +40,12 @@ import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.user.LocalUserRepository
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.di.AuthModule
+import dk.rohden.denz.sync.data.SyncApiFactory
 import dk.rohden.denz.testing.ACCOUNT_ID
 import dk.rohden.denz.testing.FakeAuthClient
 import dk.rohden.denz.testing.FakeMeApi
+import dk.rohden.denz.testing.FakeSyncServer
+import dk.rohden.denz.testing.MutableClock
 import dk.rohden.denz.testing.OTHER_ACCOUNT_ID
 import dk.rohden.denz.testing.account
 import dk.rohden.denz.testing.meResponse
@@ -99,6 +103,10 @@ class SignInFlowTest {
 
     @Before
     fun goOnline() {
+        // Off the main thread, where StrictMode, which an earlier test may have installed, allows disk work.
+        runBlocking(Dispatchers.IO) {
+            WorkManagerTestInitHelper.initializeTestWorkManager(ApplicationProvider.getApplicationContext())
+        }
         hiltRule.inject()
         val capabilities = ShadowNetworkCapabilities.newInstance()
         shadowOf(capabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
@@ -321,4 +329,8 @@ object FakeAuthModule {
     @Provides
     @Singleton
     fun provideMeApi(): AccountApiFactory = FakeMeApi().also { meApis.incrementAndGet() }
+
+    @Provides
+    @Singleton
+    fun provideSyncApiFactory(): SyncApiFactory = SyncApiFactory { FakeSyncServer(MutableClock()).api(it) }
 }

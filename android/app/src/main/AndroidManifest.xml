@@ -8,6 +8,10 @@
     <uses-permission
         android:name="android.permission.NFC"
         tools:node="remove" />
+    <!-- WorkManager adds this for foreground work, which Denz does not do. -->
+    <uses-permission
+        android:name="android.permission.FOREGROUND_SERVICE"
+        tools:node="remove" />
 
     <!-- targetApi 33: enableOnBackInvokedCallback is API 33; the attribute is ignored on API 31-32 and needed for the back-to-home preview. -->
     <application
@@ -47,6 +51,23 @@
                     android:scheme="msauth" />
             </intent-filter>
         </activity>
+
+        <!-- WorkManager is initialised on demand, by DenzApplication's configuration. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
+
+        <!-- Exported by WorkManager, unused by Denz. -->
+        <receiver
+            android:name="androidx.work.impl.diagnostics.DiagnosticsReceiver"
+            tools:node="remove" />
 
         <!-- Exported by MSAL and its dependencies, unused by Denz. -->
         <activity
