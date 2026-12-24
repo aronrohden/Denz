@@ -6,3 +6,4 @@
 *.jpg binary
 *.webp binary
 *.jar binary
+*.keystore binary
