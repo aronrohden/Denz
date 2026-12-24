@@ -331,11 +331,7 @@ resource "terraform_data" "current" {
   {"address":"azapi_resource.external_tenant","mode":"managed","type":"azapi_resource","values":{
     "type":"Microsoft.AzureActiveDirectory/ciamDirectories@2023-05-17-preview","name":"ciamdenzdeveu","location":"Europe",
     "tags":{"project":"denz","env":"dev","managed-by":"terraform"},
-<<<<<<< HEAD
-    "body":{"sku":{"name":"Standard","tier":"A0"}}
-=======
     "body":{"sku":{"name":"Base","tier":"A0"}}
->>>>>>> origin/main
   }}
 ]}}}
 '@
