@@ -448,6 +448,11 @@ Scope: [PR #50](https://github.com/aronrohden/Denz/pull/50) at `82e9829`, `main`
 | Refresh-only state write | **One-off exception** to the ban on manual `plan` against this backend: a no-change plan never writes state, so the drift check kept listing the tenant. Independently cleared, then approved by the owner by plan SHA-256 `DB5E8B52…` and state version. **Passed:** serial 35 to 36, only the tenant's SKU name changed. Previous version `2026-12-24T09:52:45.4128665Z`. |
 | `Bootstrap` and `StateStorage` afterwards | **Passed.** `StateStorage` needs the pinned MSYS2 `curl`. |
 | Identity state setup | Independently cleared and owner-approved. `init` succeeded once. The script's readback **failed** on its own comparison bug (a version timestamp parsed as a date); a separate read **passed**: empty state, serial 1, unleased, lineage `256f6983-219a-7e24-239b-b68aa9439f78`, version `2026-12-24T10:23:50.8613759Z`. `init` was not rerun. |
+| First identity apply | Owner-approved by plan SHA-256. **Partly failed:** the API app, its identifier URI and service principal were created; Entra refused the Android app (`InvalidAccessTokenVersion`). Fixed in PR 61. |
+| Second identity apply (from `3ae1f4b`) | Owner-approved by plan SHA-256. **Passed:** 5 created; the re-plan showed no changes; no credential on either app. |
+| User flow | Created by the agent through Graph at the owner's request (design D4), before that wording was committed. `check-user-flow.ps1` with the issuer check **passed**. |
+| PR 3 deployment (run `51571526702`) and protected verification | **Passed.** Ten anonymous `/api/me` calls answered 401. |
+| Security review of the changes since the whole-change review (task 12.3) | **Passed:** no Critical, High or Medium findings. Low, open: administrator MFA not evidenced (security defaults unreadable); external tenant user settings at their defaults. |
 
 ## Outstanding verification
 
