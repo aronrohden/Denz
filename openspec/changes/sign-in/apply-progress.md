@@ -1,23 +1,22 @@
 # Apply progress (handoff)
 
-Temporary note to resume `/opsx-apply sign-in`. Delete it before PR 1 is opened.
+Temporary note to resume `/opsx-apply sign-in`. Keep it out of PR 3 and delete it before PR 4 merges.
 
-Last updated: 2026-12-24, branch `sign-in` (pushed). Tasks done up to 10.2.
+Last updated: 2026-12-24, branch `sign-in` (pushed). Tasks 1-9, 10.1-10.5 and 12.1 are done.
 
 ## State
-- Tasks 1-9 done (tests, reviews, benchmarks). Slices 3-8 and the review fixes are on `sign-in`.
-- PR 1 is https://github.com/aronrohden/Denz/pull/57, branch `sign-in-foundation`, worktree `C:\Repos\Denz-pr1`.
-
-## Task 10.2 (2026-12-24)
-- PR 1 merged (8894a84) and deployed; protected verification clean.
-- First tenant apply (attempt 0f363dc8-d676-4872-a95f-6a8a0e0c3393) failed, most likely because the owner lacked the right to create tenants (not proven). The owner granted `aron@rohden.dk` Global Administrator; the owner removes it on their own (asked not to be reminded).
-- Second apply (attempt aa6d8dfb-1b9f-49bb-9c1b-fa55bf4689cd) succeeded. Tenant id f541e620-a16f-45ac-a1eb-a391a6bcd962; issuer matches.
-- Azure returns SKU name `Base`. Code corrected (PR #58); native plan from `f20f382` showed no changes. PR 2 (#59, applied record) merged. `StateStorage` clean (needs the pinned MSYS2 `curl`). Drift check still shows the tenant: persisted state says `Standard`; a one-off refresh-only state write is being cleared.
-- Approve no deployment until PR 2 is merged and the drift check and `StateStorage` are clean.
+- PR 1 (#57) and PR 2 (#59) are merged, with the corrections and records in #58, #60 and #61.
+- Tenant `ciamdenzdeveu`, id f541e620-a16f-45ac-a1eb-a391a6bcd962. The identity plan is applied.
+- User flow "Denz sign-up and sign-in" (30d26452-296f-485e-94bb-3ad06b2ca6dc) created by the agent at the owner's request; `check-user-flow.ps1` with the issuer check passed. The tenant-wide email passcode policy could not be read (403); 12.2 confirms it.
+- The real values are in `dev.properties` (12.1).
+- The owner removes their Global Administrator role on their own (asked not to be reminded).
 
 ## Next
-1. Finish 10.3 (clean drift check), then 10.4-12.4. Owner (2026-12-24): all steps and needed fixes approved; ask only for anything with a cost. Keep this file out of PR 2-4 and delete it before PR 4 merges.
-2. Before `init` of `infra/identity`: no `override.tf` / `*_override.tf` files there (security finding 8).
+1. PR 3 (11.1-11.2) on branch `sign-in-api-settings`.
+2. Then 12.2-12.4 with PR 4.
+3. Owner (2026-12-24): all steps and needed fixes approved; ask only for anything with a cost. Only the owner approves deployments in GitHub.
+4. Before `init` of `infra/identity`: no `override.tf` / `*_override.tf` files there (security finding 8).
+
 ## Follow-ups (for PR 4 or later)
 - `AccountRepository` start uses `link()`: a failed read could let another account get the kept data without a prompt. Fix before `sync` (use `linkOrThrow()` in `FirstSignIn.apply`, `profileShown`, `removeUnlinked`).
 - Identity-mode permission checks in `plan-check.ps1`; override files in the runbook; `opentelemetry-api` advisory.
