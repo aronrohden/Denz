@@ -38,7 +38,7 @@ function Invoke-FixtureProcess {
     # Only the fixture's settings can select storage or expose OpenAPI. Local developer
     # settings and cloud credentials are not needed by either of these processes.
     foreach ($key in @($start.Environment.Keys)) {
-        if ($key -match '^(AzureWebJobs|AzureFunctionsJobHost|AZURE_|ARM_|APPLICATIONINSIGHTS_|APPINSIGHTS_|FUNCTIONS_|DenzStorage|OpenApi|AZURITE_)') {
+        if ($key -match '^(AzureWebJobs|AzureFunctionsJobHost|AZURE_|ARM_|APPLICATIONINSIGHTS_|APPINSIGHTS_|FUNCTIONS_|DenzStorage|OpenApi|AZURITE_|AzureAd)') {
             [void] $start.Environment.Remove($key)
         }
     }
@@ -160,10 +160,25 @@ function Invoke-LocalGet {
     Invoke-WebRequest -Uri $Url -NoProxy -MaximumRedirection 0 -TimeoutSec 5 -SkipHttpErrorCheck
 }
 
+function Assert-LocalMeRefusal {
+    param([uri] $HostOrigin)
+
+    $url = [uri]::new($HostOrigin, '/api/me').AbsoluteUri
+    foreach ($headers in @{}, @{ Authorization = 'Bearer denz-untrusted' }) {
+        $response = Invoke-WebRequest -Uri $url -Headers $headers -NoProxy -MaximumRedirection 0 -TimeoutSec 5 -SkipHttpErrorCheck
+        if ($response.StatusCode -ne 401 -or $response.RawContentLength -ne 0 -or
+            "$($response.Headers['WWW-Authenticate'])" -cne 'Bearer') {
+            throw "GET /api/me without a valid token must return an empty 401; received HTTP $($response.StatusCode)."
+        }
+    }
+    Write-Information 'GET /api/me refuses calls without a valid token with an empty 401.'
+}
+
 function Assert-LocalRequestHandling {
     param([uri] $HostOrigin, [string] $Expected)
 
     . "$PSScriptRoot/smoke-health.ps1" -BaseUrl $HostOrigin -Local -Expect $Expected
+    Assert-LocalMeRefusal $HostOrigin
     $handler = [Net.Http.HttpClientHandler]::new()
     $handler.AllowAutoRedirect = $false
     $handler.UseProxy = $false
@@ -331,6 +346,35 @@ function Assert-HealthContract {
     Write-Information 'OpenAPI describes anonymous GET /api/health with 200 and 503 JSON bodies.'
 }
 
+function Assert-AccountContract {
+    param($Document)
+
+    $me = $Document.paths.'/api/me'.get
+    if (!$me) { throw 'The generated OpenAPI 3.0 description must contain GET /api/me.' }
+    $security = @($me.security)
+    $scheme = $Document.components.securitySchemes.bearer
+    if ($Document.Contains('security') -or $security.Count -ne 1 -or $security[0].psbase.Count -ne 1 -or
+        !$security[0].Contains('bearer') -or $scheme.type -cne 'http' -or $scheme.scheme -cne 'bearer') {
+        throw 'GET /api/me must require an HTTP bearer token on the operation.'
+    }
+    if ($me.parameters -or $me.requestBody) { throw 'GET /api/me must take no input.' }
+    if (((@($me.responses.psbase.Keys) | Sort-Object) -join ',') -cne '200,401,403' -or
+        $me.responses.'401'.content -or $me.responses.'403'.content) {
+        throw 'GET /api/me must describe 200 and bodyless 401 and 403 responses.'
+    }
+    $schema = $me.responses.'200'.content.'application/json'.schema
+    if ($schema.'$ref' -cmatch '\A#/components/schemas/([A-Za-z0-9._-]+)\z') {
+        $schema = $Document.components.schemas.($Matches[1])
+    }
+    if ($schema.nullable -or $schema.type -cne 'object' -or $schema.required -isnot [array] -or
+        $schema.required.Count -ne 2 -or $schema.properties.psbase.Count -ne 2 -or
+        'userId' -cnotin $schema.required -or $schema.properties.userId.type -cne 'string' -or
+        'hasCloudData' -cnotin $schema.required -or $schema.properties.hasCloudData.type -cne 'boolean') {
+        throw 'GET /api/me HTTP 200 must describe userId and hasCloudData as its required JSON fields.'
+    }
+    Write-Information 'OpenAPI describes bearer-protected GET /api/me with 200, 401 and 403.'
+}
+
 if ($MyInvocation.InvocationName -eq '.') { return }
 
 $func = (Get-Command func -CommandType Application).Source
@@ -379,6 +423,7 @@ try {
             if ($path -eq '/api/openapi/v3.json') { $document = [string] $response.Content }
         }
         Assert-HealthContract (ConvertFrom-Json -InputObject $document -AsHashtable)
+        Assert-AccountContract (ConvertFrom-Json -InputObject $document -AsHashtable)
         Write-Information 'OpenAPI and Swagger endpoints are served in local development.'
         return $document
     }
