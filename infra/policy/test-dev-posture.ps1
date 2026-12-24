@@ -42,6 +42,8 @@ function Test-DevPosture {
             $resources += @{ id = "$root/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-denz-$purpose-dev-swc"
                 type = 'Microsoft.ManagedIdentity/userAssignedIdentities' }
         }
+        $resources += @{ id = "$root/providers/Microsoft.AzureActiveDirectory/ciamDirectories/ciamdenzdeveu"
+            type = 'Microsoft.AzureActiveDirectory/ciamDirectories' }
     }
     else {
         $plan = "$base/Microsoft.Web/serverfarms/asp-denz-dev-swc"

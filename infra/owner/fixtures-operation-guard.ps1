@@ -265,7 +265,7 @@ $nativePlanCases = [ordered]@{
     'established state changed' = @($nativeStateLosses) + 'changed version during plan','changed ETag during plan','leased during plan',
         'unreadable during plan','missing with failed init',
         'zero-byte with failed plan','re-created with interrupted plan','missing with policy refusal','plan of another lineage',
-        'state identity differs from capture'
+        'state identity differs from capture','tenant import plan'
     'initialization' = 'wrong Terraform version','failed init','interrupted init','other backend after init'
     'planning' = 'failed plan','interrupted plan','unreadable plan'
     'policy' = 'failed export','policy refusal','exit code disagrees'
@@ -321,6 +321,11 @@ foreach ($scenario in @($nativePlanCases.Values | ForEach-Object { $_ })) {
                 'oversized state' { $blob.Body = 'x' * (16MB + 1) }
                 'empty state of another lineage' { $blob.Body = $emptyState }
                 'foreign foundation resource' { $blob.Body = $body.Replace('/containers/tfstate-bootstrap','/containers/wrong-bootstrap') }
+                'tenant import plan' {
+                    $withoutTenant = Read-OwnerJson $body
+                    Remove-FixtureStateAddress $withoutTenant 'azapi_resource.external_tenant'
+                    $blob.Body = ConvertTo-Json $withoutTenant -Depth 30 -Compress
+                }
             }
 
             function Set-FixtureStateLoss {
@@ -406,6 +411,8 @@ foreach ($scenario in @($nativePlanCases.Values | ForEach-Object { $_ })) {
                         if ($scenario -ceq 'unreadable plan') { [IO.File]::WriteAllText($path,'fixture-private') }
                         else {
                             $prior = if ($scenario -ceq 'plan of another lineage') { $emptyState } else { $blob.Body }
+                            # Terraform 1.14.9 puts an imported resource in the plan's previous state as well as its prior state.
+                            if ($scenario -ceq 'tenant import plan') { $prior = $body }
                             Write-FixtureSavedPlan @{ Root = $root; PlanPath = $path; Backend = 'remote' } $fixture.Metadata.backend default $prior `
                                 ([DateTimeOffset]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'",[Globalization.CultureInfo]::InvariantCulture))
                         }
@@ -560,7 +567,7 @@ foreach ($scenario in @($nativePlanCases.Values | ForEach-Object { $_ })) {
                 { $_ -clike '* before init' -or $_ -cin 'failed init','interrupted init','other backend after init','missing with failed init' } { $initialized; break }
                 { $_ -clike '* before plan' -or $_ -clike '* during plan' -or $_ -cin 'failed plan','interrupted plan','unreadable plan',
                     'zero-byte with failed plan','re-created with interrupted plan' } { $planned; break }
-                { $_ -cin 'plan of another lineage','state identity differs from capture' } { $compared; break }
+                { $_ -cin 'plan of another lineage','state identity differs from capture','tenant import plan' } { $compared; break }
                 { $_ -cin 'failed export','exit code disagrees' } { $compared + $show + 'head'; break }
                 default { $reviewed }
             })
@@ -569,6 +576,7 @@ foreach ($scenario in @($nativePlanCases.Values | ForEach-Object { $_ })) {
             }
             if (($outcome -cin 'changes','no changes','policy','inspection context changed') -and
                 (!(Test-OwnerJsonEqual $original $blob))) { throw 'Planning changed the state.' }
+            if ($scenario -ceq 'tenant import plan' -and !(Test-OwnerJsonEqual $original $blob)) { throw 'The refused import changed the state.' }
 
             $recorded = $outcome -ceq 'changes'
             $journal = [IO.File]::ReadAllText($journalPath)

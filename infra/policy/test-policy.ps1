@@ -326,6 +326,120 @@ resource "terraform_data" "current" {
         Assert-PolicyResult "ARM plan rejects weak TLS ($account)" $checkPlan $bootstrapPlan 1 "azapi_resource.${account}: ARM storage minimum TLS"
     }
 
+    $tenant = @'
+{"format_version":"1.2","complete":true,"errored":false,"planned_values":{"root_module":{"resources":[
+  {"address":"azapi_resource.external_tenant","mode":"managed","type":"azapi_resource","values":{
+    "type":"Microsoft.AzureActiveDirectory/ciamDirectories@2023-05-17-preview","name":"ciamdenzdeveu","location":"Europe",
+    "tags":{"project":"denz","env":"dev","managed-by":"terraform"},
+    "body":{"sku":{"name":"Standard","tier":"A0"}}
+  }}
+]}}}
+'@
+    $create = $tenant.Replace(']}}}', ']}},"resource_changes":[{"address":"azapi_resource.external_tenant","mode":"managed","type":"azapi_resource","change":{"actions":["create"],"after_unknown":{"id":true,"output":true}}}]}')
+    $import = $tenant.Replace(']}}}', ']}},"resource_changes":[{"address":"azapi_resource.external_tenant","mode":"managed","type":"azapi_resource","change":{"actions":["no-op"],"importing":{"id":"/subscriptions/x/resourceGroups/rg-denz-shared-swc/providers/Microsoft.AzureActiveDirectory/ciamDirectories/ciamdenzdeveu"}}}]}')
+    $bootstrapPlan = @{ PlanPath = $tempPlan; Environment = 'bootstrap' }
+    foreach ($case in @(@{ Name = 'creating'; Plan = $create }, @{ Name = 'importing'; Plan = $import })) {
+        Set-Content -LiteralPath $tempPlan -Encoding UTF8 -Value (ConvertTo-ShowFixture $case.Plan)
+        Assert-PolicyResult "Customer tenant exception accepts a plan $($case.Name) the tenant" $checkPlan $bootstrapPlan 0 $planPass
+    }
+    $unlisted = 'top-level Azure resource type is missing from the CAF policy catalog.'
+    $second = $tenant.Replace(']}}}', ',{"address":"azapi_resource.second_tenant","mode":"managed","type":"azapi_resource","values":{"type":"Microsoft.AzureActiveDirectory/ciamDirectories@2023-05-17-preview","name":"ciamdenzdeveu","location":"Europe","tags":{"project":"denz","env":"dev","managed-by":"terraform"}}}]}}}')
+    foreach ($case in @(
+        @{ Name = 'a second tenant'; Plan = $second; Diagnostic = "azapi_resource.second_tenant: $unlisted" }
+        @{ Name = 'another tenant name'; Plan = $tenant.Replace('"name":"ciamdenzdeveu"', '"name":"ciamdenzprodeu"')
+            Diagnostic = 'azapi_resource.external_tenant: the customer tenant must be named ciamdenzdeveu.' }
+        @{ Name = 'another address'; Plan = $tenant.Replace('azapi_resource.external_tenant', 'azapi_resource.tenant')
+            Diagnostic = "azapi_resource.tenant: $unlisted" }
+        @{ Name = 'a module address'; Plan = $tenant.Replace('"resources":[', '"child_modules":[{"address":"module.tenant","resources":[').Replace('azapi_resource.external_tenant', 'module.tenant.azapi_resource.external_tenant').Replace(']}}}', ']}]}}}')
+            Diagnostic = "module.tenant.azapi_resource.external_tenant: $unlisted" }
+        @{ Name = 'another data location'; Plan = $tenant.Replace('"location":"Europe"', '"location":"United States"')
+            Diagnostic = 'azapi_resource.external_tenant: location must be Europe.' }
+        @{ Name = 'the regional location'; Plan = $tenant.Replace('"location":"Europe"', '"location":"swedencentral"')
+            Diagnostic = 'azapi_resource.external_tenant: location must be Europe.' }
+        @{ Name = 'a missing tag'; Plan = $tenant.Replace('"env":"dev",', '')
+            Diagnostic = "azapi_resource.external_tenant: required tag 'env' is missing or incorrect." }
+        @{ Name = 'another environment tag'; Plan = $tenant.Replace('"env":"dev"', '"env":"shared"')
+            Diagnostic = "azapi_resource.external_tenant: required tag 'env' is missing or incorrect." }
+        @{ Name = 'another resource type'; Plan = $tenant.Replace('Microsoft.AzureActiveDirectory/ciamDirectories@2023-05-17-preview', 'Microsoft.AzureActiveDirectory/b2cDirectories@2023-05-17-preview')
+            Diagnostic = "azapi_resource.external_tenant: $unlisted" }
+        @{ Name = 'a storage account at the tenant address'; Plan = $tenant.Replace('Microsoft.AzureActiveDirectory/ciamDirectories@2023-05-17-preview', 'Microsoft.Storage/storageAccounts@2025-06-01')
+            Diagnostic = 'azapi_resource.external_tenant: location must be swedencentral.' }
+    )) {
+        Set-Content -LiteralPath $tempPlan -Encoding UTF8 -Value (ConvertTo-ShowFixture $case.Plan)
+        Assert-PolicyResult "Customer tenant exception refuses $($case.Name)" $checkPlan $bootstrapPlan 1 $case.Diagnostic
+    }
+    Set-Content -LiteralPath $tempPlan -Encoding UTF8 -Value (ConvertTo-ShowFixture $tenant)
+    foreach ($environment in 'dev', 'shared') {
+        Assert-PolicyResult "Customer tenant exception does not apply to $environment plans" $checkPlan @{
+            PlanPath = $tempPlan; Environment = $environment
+        } 1 "azapi_resource.external_tenant: $unlisted"
+    }
+
+    $identity = @'
+{"format_version":"1.2","complete":true,"errored":false,"planned_values":{"root_module":{"resources":[
+  {"address":"azuread_application.api","mode":"managed","type":"azuread_application","values":{"sign_in_audience":"AzureADMyOrg","password":[],"public_client":[],"web":[],"single_page_application":[]}},
+  {"address":"azuread_application.android","mode":"managed","type":"azuread_application","values":{"sign_in_audience":"AzureADMyOrg","password":[],"web":[],"single_page_application":[],
+    "public_client":[{"redirect_uris":["msauth://dk.rohden.denz/fixture%3D"]}]}},
+  {"address":"azuread_application_identifier_uri.api","mode":"managed","type":"azuread_application_identifier_uri","values":{}},
+  {"address":"azuread_application_pre_authorized.android","mode":"managed","type":"azuread_application_pre_authorized","values":{}},
+  {"address":"azuread_service_principal.api","mode":"managed","type":"azuread_service_principal","values":{}},
+  {"address":"azuread_service_principal_delegated_permission_grant.android_api","mode":"managed","type":"azuread_service_principal_delegated_permission_grant","values":{}}
+]}},"resource_changes":[{"address":"azuread_application.android","mode":"managed","type":"azuread_application","change":{"actions":["create"],
+  "after_unknown":{"id":true,"client_id":true,"password":[],"web":[],"public_client":[{"redirect_uris":[false]}]}}}]}
+'@
+    $identityPlan = @{ PlanPath = $tempPlan; Environment = 'identity' }
+    Set-Content -LiteralPath $tempPlan -Encoding UTF8 -Value (ConvertTo-ShowFixture $identity)
+    Assert-PolicyResult 'Identity plan with only the secretless registrations' $checkPlan $identityPlan 0 $planPass
+
+    $redirect = '"msauth://dk.rohden.denz/fixture%3D"'
+    $foreignRedirect = 'azuread_application.android: redirect URIs must be known and start with msauth://dk.rohden.denz/.'
+    $audience = 'azuread_application.api: sign-in audience must be AzureADMyOrg.'
+    $apiAudience = '"azuread_application","values":{"sign_in_audience":"AzureADMyOrg","password":[],"public_client":[]'
+    $disallowed = 'resource type is not allowed in the identity root.'
+    $cases = @(
+        @{ Name = 'another identity resource type'; Plan = $identity.Replace('azuread_service_principal.api', 'azuread_group.api').Replace('"type":"azuread_service_principal","values"', '"type":"azuread_group","values"')
+            Diagnostic = "azuread_group.api: $disallowed" }
+        @{ Name = 'an Azure resource'; Plan = $identity.Replace('azuread_service_principal.api', 'azurerm_resource_group.api').Replace('"type":"azuread_service_principal","values"', '"type":"azurerm_resource_group","values"')
+            Diagnostic = "azurerm_resource_group.api: $disallowed" }
+        @{ Name = 'a password resource'; Plan = $identity.Replace('azuread_application_identifier_uri.api', 'azuread_application_password.api').Replace('"type":"azuread_application_identifier_uri"', '"type":"azuread_application_password"')
+            Diagnostic = "azuread_application_password.api: $disallowed" }
+        @{ Name = 'a certificate resource'; Plan = $identity.Replace('azuread_application_identifier_uri.api', 'azuread_application_certificate.api').Replace('"type":"azuread_application_identifier_uri"', '"type":"azuread_application_certificate"')
+            Diagnostic = "azuread_application_certificate.api: $disallowed" }
+        @{ Name = 'a password block'; Plan = $identity.Replace($apiAudience, $apiAudience.Replace('"password":[]', '"password":[{"display_name":"fixture-private-value"}]'))
+            Diagnostic = 'azuread_application.api: a password credential is not allowed.' }
+        @{ Name = 'a wider audience'; Plan = $identity.Replace($apiAudience, $apiAudience.Replace('AzureADMyOrg', 'AzureADMultipleOrgs'))
+            Diagnostic = $audience }
+        @{ Name = 'a redirect to another app'; Plan = $identity.Replace($redirect, '"msauth://dk.rohden.other/fixture-private-value"')
+            Diagnostic = $foreignRedirect }
+        @{ Name = 'an added web address redirect'; Plan = $identity.Replace($redirect, "$redirect,`"https://fixture-private-value.invalid/`"").Replace('"after_unknown":{"id":true,"client_id":true,"password":[],"web":[],"public_client":[{"redirect_uris":[false]}]}', '"after_unknown":{}')
+            Diagnostic = $foreignRedirect }
+        @{ Name = 'a web platform redirect'; Plan = $identity.Replace('"password":[],"web":[],"single_page_application":[],
+    "public_client"', '"password":[],"web":[{"redirect_uris":["https://fixture-private-value.invalid/"]}],"single_page_application":[],
+    "public_client"')
+            Diagnostic = $foreignRedirect }
+        @{ Name = 'a single-page redirect'; Plan = $identity.Replace('"single_page_application":[],
+    "public_client"', '"single_page_application":[{"redirect_uris":["https://fixture-private-value.invalid/"]}],
+    "public_client"')
+            Diagnostic = $foreignRedirect }
+        @{ Name = 'an unknown redirect'; Plan = $identity.Replace('"redirect_uris":[false]', '"redirect_uris":true')
+            Diagnostic = $foreignRedirect }
+        @{ Name = 'unknown settings'; Plan = $identity.Replace('"after_unknown":{"id":true,"client_id":true,"password":[],"web":[],"public_client":[{"redirect_uris":[false]}]}', '"after_unknown":true')
+            Diagnostic = 'azuread_application.android: identity settings must be known in the plan.' }
+        @{ Name = 'destroying an unexpected resource'; Plan = $identity.Replace('"resource_changes":[', '"resource_changes":[{"address":"azuread_group.old","mode":"managed","type":"azuread_group","change":{"actions":["delete"],"before":{},"after":null,"after_unknown":{}}},')
+            Diagnostic = "azuread_group.old: $disallowed" }
+    )
+    foreach ($case in $cases) {
+        if ($case.Plan -ceq $identity) { throw "Identity fixture unchanged: $($case.Name)" }
+        Set-Content -LiteralPath $tempPlan -Encoding UTF8 -Value (ConvertTo-ShowFixture $case.Plan)
+        Assert-PolicyResult "Identity plan rejects $($case.Name)" $checkPlan $identityPlan 1 $case.Diagnostic
+    }
+    Set-Content -LiteralPath $tempPlan -Encoding UTF8 -Value (ConvertTo-ShowFixture $identity)
+    foreach ($environment in 'dev', 'shared', 'bootstrap') {
+        Assert-PolicyResult "Identity resource outside the identity root ($environment)" $checkPlan @{
+            PlanPath = $tempPlan; Environment = $environment
+        } 1 'azuread_application.api: identity-directory resources belong only to the identity root.'
+    }
+
     Set-Content -LiteralPath (Join-Path $cache 'ignored.tf') -Encoding UTF8 -Value @'
 resource "azurerm_log_analytics_workspace" "cached" {}
 '@
@@ -439,8 +553,52 @@ resource "azurerm_function_app_flex_consumption" "backend" {
     Assert-PolicyResult 'HCL AzureRM app_settings accepts ordinary name and value keys' $scan $arguments 0 `
         'No forbidden monitoring resources or settings found.'
 
+    $clean = 'No forbidden monitoring resources or settings found.'
+    foreach ($type in 'azuread_application_password', 'azuread_service_principal_password', 'azuread_application_certificate',
+        'azuread_service_principal_certificate') {
+        Set-Content -LiteralPath $source -Encoding UTF8 -Value "resource `"$type`" `"added`" {}"
+        Assert-PolicyResult "Source rejects $type" $scan $arguments 1 "Forbidden identity credential in bootstrap/policy-fixture.tf: $type.added"
+    }
+    $application = @'
+resource "azuread_application" "android" {
+  display_name = "password"
+  public_client {
+    redirect_uris = [for hash in var.hashes : "msauth://dk.rohden.denz/${urlencode(replace(hash, "a:", ""))}"]
+  }
+}
+'@
+    Set-Content -LiteralPath $source -Encoding UTF8 -Value $application
+    Assert-PolicyResult 'Source accepts the secretless Android registration' $scan $arguments 0 $clean
+    foreach ($block in 'password { display_name = "fixture-private-value" }',
+        'dynamic "password" {
+    for_each = ["fixture-private-value"]
+    content { display_name = password.value }
+  }') {
+        Set-Content -LiteralPath $source -Encoding UTF8 -Value $application.Replace('public_client {', "$block`n  public_client {")
+        Assert-PolicyResult "Source rejects a password block: $($block.Split(' ')[0])" $scan $arguments 1 `
+            'Forbidden identity credential in bootstrap/policy-fixture.tf: azuread_application.android'
+    }
+    $foreign = 'Foreign redirect URI in bootstrap/policy-fixture.tf: azuread_application.android'
+    foreach ($redirects in '["https://fixture-private-value.invalid/"]', '["msauth://dk.rohden.other/fixture-private-value"]',
+        '["msauth://dk.rohden.denz/a", "urn:ietf:wg:oauth:2.0:oob"]', 'toset(concat(local.uris, ["http://localhost"]))',
+        'var.enabled == true ? [format("https://%s", var.host)] : []') {
+        Set-Content -LiteralPath $source -Encoding UTF8 -Value ($application -replace 'redirect_uris = .*', "redirect_uris = $redirects")
+        Assert-PolicyResult "Source rejects the redirect $redirects" $scan $arguments 1 $foreign
+    }
+    Set-Content -LiteralPath $source -Encoding UTF8 -Value $application.Replace('display_name = "password"',
+        "web {`n    redirect_uris = [`"msauth://dk.rohden.denz/a`"]`n    homepage_url  = `"https://denz.invalid/`"`n  }")
+    Assert-PolicyResult 'Source reads only redirect values as redirects' $scan $arguments 0 $clean
+
     Remove-Item -LiteralPath $source
     $jsonSource = Join-Path $tempInfra 'dev.tf.json'
+    Set-Content -LiteralPath $jsonSource -Encoding UTF8 -Value '{"resource":{"azuread_application":{"android":{"public_client":{"redirect_uris":["msauth://dk.rohden.denz/a"]}}}}}'
+    Assert-PolicyResult 'Terraform JSON accepts the Denz redirect' $scan $arguments 0 $clean
+    Set-Content -LiteralPath $jsonSource -Encoding UTF8 -Value '{"resource":{"azuread_application":{"android":{"public_client":{"redirect_uris":["https://fixture-private-value.invalid/"]}}}}}'
+    Assert-PolicyResult 'Terraform JSON rejects a foreign redirect' $scan $arguments 1 'Foreign redirect URI in dev.tf.json'
+    Set-Content -LiteralPath $jsonSource -Encoding UTF8 -Value '{"resource":{"azuread_application":{"android":{"password":{"display_name":"fixture-private-value"}}}}}'
+    Assert-PolicyResult 'Terraform JSON rejects a password block' $scan $arguments 1 'Forbidden identity credential in dev.tf.json: azuread_application.android'
+    Set-Content -LiteralPath $jsonSource -Encoding UTF8 -Value '{"resource":{"azuread_application_password":{"added":{}}}}'
+    Assert-PolicyResult 'Terraform JSON rejects a password resource' $scan $arguments 1 'Forbidden identity credential in dev.tf.json: azuread_application_password.added'
     $jsonMap = @'
 {"resource":{"azurerm_function_app_flex_consumption":{"backend":{"app_settings":{"name":"APPLICATIONINSIGHTS_CONNECTION_STRING","value":"documentation"}}}}}
 '@

@@ -302,6 +302,10 @@ function Test-Storage {
         $protection = "  lifecycle {`n    prevent_destroy = true`n  }"
         Assert-Rejected storage.tf $protection "  /*`n$protection`n  */" 'Protect the state account' $context 'state protection missing.'
     }
+    $tenantContext = 'resource "azapi_resource" "external_tenant" {'
+    Assert-Rejected tenant.tf 'prevent_destroy = true' 'prevent_destroy = false' 'Protect the customer tenant' $tenantContext 'state protection disabled.'
+    $protection = "  lifecycle {`n    prevent_destroy = true`n  }"
+    Assert-Rejected tenant.tf $protection "  /*`n$protection`n  */" 'Protect the customer tenant' $tenantContext 'state protection missing.'
     Assert-Rejected storage.tf 'each.key == "state"' 'false' 'Retain blobs'
     Assert-Rejected storage.tf 'days = 30' 'days = 1' 'Retain blobs' 'deleteRetentionPolicy'
     Assert-Rejected storage.tf 'days = 30' 'days = 1' 'Retain blobs' 'containerDeleteRetentionPolicy'

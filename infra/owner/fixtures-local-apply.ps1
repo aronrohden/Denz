@@ -28,6 +28,12 @@ function Invoke-BootstrapApplyProcess {
     switch ($LASTEXITCODE) { 0 { 'succeeded' } 1 { 'failed' } default { 'uncertain' } }
 }
 
+Test-Case 'local apply time limit exceeds the tenant create timeout' {
+    $source = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../bootstrap/tenant.tf'))
+    if ($source -cnotmatch 'create = "([0-9]+)m"') { throw 'Tenant create timeout unavailable.' }
+    if ((Get-BootstrapApplyTimeoutMilliseconds) -le [int]$Matches[1] * 60000) { throw 'The apply limit can end a tenant creation.' }
+}
+
 # The shape of the only success in the real record: a local claim and a result without an applied revision.
 function Get-FixtureLegacySuccess {
     param([string]$Target)
@@ -235,7 +241,7 @@ foreach ($mode in 'first local','established remote','absent','withdrawn','ambig
     'linked backup','backup appears before claim','Git trace','Git Trace2','Git curl trace','Terraform trace','Azure override','native diagnostics','pending deployment',
     'missing operation clearance','wrong tooling revision','unverified exclusive access','unreviewed remote ETag','unreviewed remote version',
     'unreviewed local digest','missing reviewed identity','missing local readback','mismatched local readback','missing remote readback','mismatched remote readback','timeout',
-    'foreign local copy readback','legacy record first local','legacy record without provenance','legacy record established remote',
+    'foreign local copy readback','long remote apply','failed sign-in after apply','other user after apply','legacy record first local','legacy record without provenance','legacy record established remote',
     'established remote without provenance','applied record without provenance','applied record without journal','uncertain attempt',
     'oversized approval','unknown approval field','wrong clearance procedure','exclusive context differs','redirected journal','oversized journal',
     'full journal','oversized local state','backend config Count shadow','plan module Count shadow','credential export',
@@ -247,7 +253,8 @@ foreach ($mode in 'first local','established remote','absent','withdrawn','ambig
             $backendMode = if ($mode -cin 'established remote','wrong current backend key','wrong saved key','stale prior state',
                 'missing established state','empty remote identity','wrong remote identity','state changes after policy','unreviewed remote ETag',
                 'unreviewed remote version','missing remote readback','mismatched remote readback','legacy record established remote',
-                'established remote without provenance','applied record without provenance','applied record without journal') { 'remote' } else { 'local' }
+                'established remote without provenance','applied record without provenance','applied record without journal','long remote apply',
+                'failed sign-in after apply','other user after apply') { 'remote' } else { 'local' }
             $fixture = Initialize-FixtureApplyCheckout $dir.FullName $backendMode
             $approval = $fixture.Approval
             $root = $approval.Root
@@ -264,6 +271,7 @@ foreach ($mode in 'first local','established remote','absent','withdrawn','ambig
             }
             $calls = @{ Terraform = [Collections.Generic.List[string]]::new(); Account = 0; State = 0; GitHub = 0 }
             $deployment = @{ Gate = 'pending'; ComputeApplies = 0 }
+            $connections = [Collections.Generic.List[hashtable]]::new()
             $empty = '{"version":4,"serial":0,"lineage":"","resources":[],"outputs":{}}'
             $foundation = ConvertTo-Json (Get-BootstrapFixtureState) -Depth 30 -Compress
             $successor = $foundation.Replace('"serial":1','"serial":2')
@@ -460,10 +468,16 @@ Start-Sleep -Seconds 60
                 if ($fixtureMode -ceq 'wrong cloud') { $account.environmentName = 'fixture-private' }
                 Assert-OwnerContext $account
                 $id = if ($fixtureMode -ceq 'wrong owner' -or ($fixtureMode -ceq 'context changes after policy' -and $calls.Account -gt 1)) { $reviewer } else { $owner }
-                Get-FixtureOwnerTransport $id
+                if ($calls.Account -eq 3) {
+                    if ($fixtureMode -ceq 'failed sign-in after apply') { throw 'fixture-private sign-in after apply' }
+                    if ($fixtureMode -ceq 'other user after apply') { $id = $reviewer }
+                }
+                $connections.Add((Get-FixtureOwnerTransport $id))
+                return $connections[-1]
             }
             function Send-OwnerRequest {
                 param($Transport,$Url,$Method)
+                if ($Transport.Deadline.IsCancellationRequested) { throw 'fixture-private cancelled request' }
                 $calls.State++
                 if ($Method -or $Url -cne "$stateOrigin/tfstate-bootstrap/bootstrap.tfstate" -or $Transport.Owner -ne $owner) { throw 'Unexpected fixture state operation.' }
                 if ($fixtureMode -ceq 'missing established state') { return @{ Status = 404 } }
@@ -504,6 +518,8 @@ Start-Sleep -Seconds 60
                 try { $write = [IO.File]::OpenWrite($path) }
                 catch { $write = $null }
                 if ($write) { $write.Dispose(); throw 'Confirmed plan was writable during execution.' }
+                # A long apply: the connection made before it is past its deadline.
+                if ($fixtureMode -ceq 'long remote apply') { $connections[-1].Deadline.Cancel() }
                 if ($fixtureMode -ceq 'partial failure' -or $fixtureMode -ceq 'uncertain outcome') {
                     [IO.File]::WriteAllText($backup,'fixture-private recovery written by Terraform')
                     [IO.File]::WriteAllText((Join-Path $root 'terraform.tfstate'),$stateJson)
@@ -546,10 +562,11 @@ Start-Sleep -Seconds 60
             else { $result = @(Invoke-BootstrapSavedPlan $approval $conversation $clearance $exclusivity *>&1) }
             $expected = switch ($mode) {
                 { $_ -cin 'first local','established remote','new reviewed plan after diagnosis','diagnosed local continuation','native diagnostics','pending deployment',
-                    'legacy record first local' } { 'Bootstrap saved-plan apply: succeeded.' }
+                    'legacy record first local','long remote apply' } { 'Bootstrap saved-plan apply: succeeded.' }
                 'partial failure' { 'Bootstrap saved-plan apply: failed.' }
                 'uncertain outcome' { 'Bootstrap saved-plan apply stopped: apply outcome uncertain.' }
-                { $_ -cin 'missing local readback','mismatched local readback','foreign local copy readback','missing remote readback','mismatched remote readback','timeout' } { 'Bootstrap saved-plan apply: uncertain.' }
+                { $_ -cin 'missing local readback','mismatched local readback','foreign local copy readback','missing remote readback','mismatched remote readback','timeout',
+                    'failed sign-in after apply','other user after apply' } { 'Bootstrap saved-plan apply: uncertain.' }
                 { $_ -cin 'absent','withdrawn','ambiguous','other conversation','repository','agent','CI authority','uncleared','compute approval','deployment approval',
                     'native planning approval','local planning authority','wrong environment','missing reviewed identity','oversized approval',
                     'unknown approval field','uppercase approval ID' } { 'Bootstrap saved-plan apply stopped: owner authority.' }
@@ -571,7 +588,8 @@ Start-Sleep -Seconds 60
             $applies = @($calls.Terraform | Where-Object { $_ -like '*|apply|*' })
             $executed = $mode -cin 'first local','established remote','partial failure','uncertain outcome','new reviewed plan after diagnosis',
                 'diagnosed local continuation','native diagnostics','pending deployment','missing local readback','mismatched local readback',
-                'missing remote readback','mismatched remote readback','timeout','foreign local copy readback','legacy record first local'
+                'missing remote readback','mismatched remote readback','timeout','foreign local copy readback','legacy record first local',
+                'long remote apply','failed sign-in after apply','other user after apply'
             if ($result.Count -ne 1 -or [string]$result[0] -cne $expected -or $applies.Count -ne [int]$executed -or
                 @($calls.Terraform | Where-Object { $_ -cnotin "-chdir=$root|workspace|show", "-chdir=$root|show|-json|$path", "-chdir=$root|apply|-input=false|$path" }).Count) {
                 $verdict = @($result | Where-Object { $_ -is [string] -and $_ -clike 'Bootstrap saved-plan apply*' }) -join ', '
@@ -595,10 +613,11 @@ Start-Sleep -Seconds 60
             }
             if ($executed) {
                 $expectedCalls = @("-chdir=$root|workspace|show", "-chdir=$root|show|-json|$path", "-chdir=$root|workspace|show", "-chdir=$root|apply|-input=false|$path")
-                $readback = $mode -cnotin 'partial failure','uncertain outcome','timeout'
+                $signIns = 2 + [int]($mode -cnotin 'partial failure','uncertain outcome','timeout')
+                $readback = $mode -cnotin 'partial failure','uncertain outcome','timeout','failed sign-in after apply','other user after apply'
                 $stateCalls = if ($backendMode -ceq 'remote') { 2 + [int]$readback } else { 0 }
                 $terraformCalls = 4 + [int]$readback
-                if (($calls.Terraform[0..3] -join "`n") -cne ($expectedCalls -join "`n") -or $calls.Account -ne 2 -or
+                if (($calls.Terraform[0..3] -join "`n") -cne ($expectedCalls -join "`n") -or $calls.Account -ne $signIns -or
                     $calls.State -ne $stateCalls -or $calls.Terraform.Count -ne $terraformCalls -or
                     ($readback -and $calls.Terraform[4] -cne "-chdir=$root|workspace|show")) { throw 'The verified plan did not run exactly once with independent readback.' }
                 if ($expected -ceq 'Bootstrap saved-plan apply: succeeded.' -and $backendMode -ceq 'local' -and
@@ -614,7 +633,7 @@ Start-Sleep -Seconds 60
                 $claimedJournal = (Get-FileHash -LiteralPath $journalPath).Hash
                 $repeat = Invoke-BootstrapSavedPlan $approval $conversation $clearance $exclusivity
                 if ($repeat -cne 'Bootstrap saved-plan apply stopped: private attempt record.' -or $calls.Terraform.Count -ne $terraformCalls -or
-                    $calls.Account -ne 2 -or $calls.State -ne $stateCalls -or
+                    $calls.Account -ne $signIns -or $calls.State -ne $stateCalls -or
                     (Get-FileHash -LiteralPath $journalPath).Hash -cne $claimedJournal) {
                     throw 'The same plan could be reused under a new attestation.'
                 }
@@ -623,7 +642,8 @@ Start-Sleep -Seconds 60
                         [IO.File]::ReadAllText($crash) -cne 'fixture-private prior recovery' -or
                         [IO.File]::ReadAllText((Join-Path $root 'terraform.tfstate')) -cne $stateJson) { throw 'Recovery material changed.' }
                 }
-                if ($mode -cin 'missing local readback','mismatched local readback','foreign local copy readback','missing remote readback','mismatched remote readback','timeout') {
+                if ($mode -cin 'missing local readback','mismatched local readback','foreign local copy readback','missing remote readback','mismatched remote readback','timeout',
+                    'failed sign-in after apply','other user after apply') {
                     if ($backendMode -ceq 'local' -and $mode -cne 'foreign local copy readback' -and
                         ([IO.File]::ReadAllText($backup) -cne 'fixture-private recovery written by Terraform' -or
                         [IO.File]::ReadAllText($crash) -cne 'fixture-private prior recovery')) { throw 'Uncertain apply lost recovery material.' }
@@ -643,7 +663,7 @@ Start-Sleep -Seconds 60
                     $blocked = Invoke-BootstrapSavedPlan $fresh $conversation $clearance (Get-FixtureApplyExclusivity $fresh)
                     if ($blocked -cne 'Bootstrap saved-plan apply stopped: private attempt record.' -or
                         (Get-FileHash -LiteralPath $journalPath).Hash -cne $claimedJournal -or $calls.Terraform.Count -ne $terraformCalls -or
-                        $calls.State -ne $stateCalls -or $calls.Account -ne 2) { throw 'A new ordinary plan bypassed uncertain history.' }
+                        $calls.State -ne $stateCalls -or $calls.Account -ne $signIns) { throw 'A new ordinary plan bypassed uncertain history.' }
                 }
             }
             elseif ($mode -cin 'missing journal','applied record without journal') {
@@ -903,7 +923,7 @@ function Assert-FixtureWorkflowSeparation {
     $workdirs = @([regex]::Matches($Deploy,'(?m)^\s*working-directory:[^\n]+') | ForEach-Object { $_.Value.Trim() })
     $prStep = [regex]::Match($InfraWorkflow,'(?ms)^  infra-plan-read:\n(?:(?!^  \S).)*?^        id: plan\n(?:(?!^      - |^  \S).)*').Value
     $deployStep = [regex]::Match($Deploy,'(?ms)^  deploy-dev:\n    if: github\.ref == ''refs/heads/main''\n.*?^    environment: dev\n.*?^        id: terraform\n        shell: bash\n        working-directory: infra\n(?:(?!^      - |^  \S).)*').Value
-    if ($static -notmatch '(?s)for root in infra infra/bootstrap; do\s+terraform -chdir="\$root" init -backend=false -input=false -lockfile=readonly\s+terraform -chdir="\$root" validate\s+terraform -chdir="\$root" test' -or
+    if ($static -notmatch '(?s)for root in infra infra/bootstrap infra/identity; do\s+terraform -chdir="\$root" init -backend=false -input=false -lockfile=readonly\s+terraform -chdir="\$root" validate\s+terraform -chdir="\$root" test' -or
         $static -match 'azure/login|id-token:\s*write|terraform[^\n]+\b(?:plan|apply)\b' -or
         $infraWorkflow -match 'terraform[^\n]+\bapply\b|local-apply\.ps1|Invoke-BootstrapSavedPlan' -or
         $InfraWorkflow -match '(?m)^\s*(?:working-directory:|defaults:|cd[ \t])' -or $Deploy -match '(?m)^\s*(?:defaults:|cd[ \t])' -or

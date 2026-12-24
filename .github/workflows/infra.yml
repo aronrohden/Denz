@@ -34,10 +34,12 @@ jobs:
         run: pwsh -NoProfile -File ./infra/policy/forbidden-resources.ps1
       - name: Test infrastructure policy
         run: pwsh -NoProfile -File ./infra/policy/test-policy.ps1
+      - name: Test the user-flow checker
+        run: pwsh -NoProfile -File ./infra/identity/scripts/test-check-user-flow.ps1
       - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
         with:
           version: v0.77.0
-      - name: Scan both Terraform roots for misconfigurations
+      - name: Scan the Terraform roots for misconfigurations
         run: >-
           trivy config --misconfig-scanners terraform --severity HIGH,CRITICAL --exit-code 1
           --skip-dirs '**/.terraform' --tf-vars infra/env/dev.tfvars infra
@@ -50,13 +52,14 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: tflint --chdir=infra --init
-      - name: Lint both Terraform roots
+      - name: Lint the Terraform roots
         run: |
           tflint --chdir=infra --config "$GITHUB_WORKSPACE/infra/.tflint.hcl" --var-file env/dev.tfvars
           tflint --chdir=infra/bootstrap --config "$GITHUB_WORKSPACE/infra/.tflint.hcl"
-      - name: Validate and test both Terraform roots offline
+          tflint --chdir=infra/identity --config "$GITHUB_WORKSPACE/infra/.tflint.hcl" --var-file env/dev.tfvars
+      - name: Validate and test the Terraform roots offline
         run: |
-          for root in infra infra/bootstrap; do
+          for root in infra infra/bootstrap infra/identity; do
             terraform -chdir="$root" init -backend=false -input=false -lockfile=readonly
             terraform -chdir="$root" validate
             terraform -chdir="$root" test

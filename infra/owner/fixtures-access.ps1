@@ -173,7 +173,7 @@ foreach ($mode in @('matches') + $grantDriftModes + @($grantIncompleteModes.Keys
 }
 
 foreach ($mode in 'complete','shared key missing','shared key enabled','anonymous unrelated','anonymous list readable','anonymous list content',
-    'http serves','legacy local error','incomplete inventory') {
+    'http serves','legacy local error','incomplete inventory','missing tenant inventory') {
     Test-Case "shared storage $mode" {
         $checks = [Collections.Generic.List[string]]::new()
         $anonymousChecks = [Collections.Generic.List[string]]::new()
@@ -193,6 +193,10 @@ foreach ($mode in 'complete','shared key missing','shared key enabled','anonymou
                     foreach ($purpose in 'plan','deploy') {
                         $entries += @{ id = "$sharedGroup/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-denz-$purpose-dev-swc"
                             type = 'Microsoft.ManagedIdentity/userAssignedIdentities' }
+                    }
+                    if ($mode -ne 'missing tenant inventory') {
+                        $entries += @{ id = "$sharedGroup/providers/Microsoft.AzureActiveDirectory/ciamDirectories/ciamdenzdeveu"
+                            type = 'Microsoft.AzureActiveDirectory/ciamDirectories' }
                     }
                 }
                 $body = @{ value = $entries }
@@ -239,7 +243,7 @@ foreach ($mode in 'complete','shared key missing','shared key enabled','anonymou
         'anonymous list content' { 'Response is not a storage error.' }
         'http serves' { 'HTTP refusal unverified.' }
         'legacy local error' { 'Legacy TLS client capability unverified.' }
-        'incomplete inventory' { 'Missing resources in inventory.' }
+        { $_ -in 'incomplete inventory','missing tenant inventory' } { 'Missing resources in inventory.' }
     })
 }
 

@@ -51,7 +51,7 @@ function Assert-SourceInventory {
                 }
                 if ($token.Value -eq '}') { $state = $null }
             }
-            if ($state -cnotin 'state', 'state_container') { continue }
+            if ($state -cnotin 'state', 'state_container', 'external_tenant') { continue }
             if ($token.Depth -eq 1) {
                 if ($token.Value -ceq 'lifecycle' -and $next -eq '{') { $lifecycle = $true }
                 if ($token.Value -eq '}') { $lifecycle = $false }
@@ -65,8 +65,8 @@ function Assert-SourceInventory {
     if ($data.Count -ne $ExpectedData.Count -or (Compare-Object $ExpectedData $data -CaseSensitive)) {
         throw "${Run}: unexpected data source inventory."
     }
-    if ($Run -eq 'names_tags_and_region' -and ($protected.Count -ne 2 -or
-        (Compare-Object @('state', 'state_container') $protected -CaseSensitive))) {
+    if ($Run -eq 'names_tags_and_region' -and ($protected.Count -ne 3 -or
+        (Compare-Object @('external_tenant', 'state', 'state_container') $protected -CaseSensitive))) {
         throw "${Run}: state protection missing."
     }
 }
@@ -127,6 +127,7 @@ if ($Root -ne 'dev') {
         'azapi_resource.state_container["tfstate-dev"]'
         'azapi_resource.deployment'
         'azapi_resource.health'
+        'azapi_resource.external_tenant'
         'azurerm_user_assigned_identity.backend'
         foreach ($identity in 'plan', 'deploy') {
             'azurerm_user_assigned_identity.ci["{0}"]' -f $identity
