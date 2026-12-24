@@ -308,6 +308,10 @@ done
 sed -n '/^      - name: Verify the deployed health endpoint$/,/^      - name: Verify dev storage and monitoring posture$/p' "$workflow" |
   sed -n '/^        run: |$/,$s/^          //p' > "$fixture/smoke.ps1"
 [[ -s $fixture/smoke.ps1 ]]
+# The failure message is printed as it is: PowerShell's error view wraps it at the console width, which varies.
+cat > "$fixture/run-smoke.ps1" <<'WRAPPER'
+try { & "$PSScriptRoot/smoke.ps1" } catch { [Console]::Out.WriteLine($_.Exception.Message); exit 1 }
+WRAPPER
 cat > "$fixture/publish-root/backend/scripts/smoke-health.ps1" <<'MOCK'
 param($BaseUrl, $Expect, $Version)
 . $env:REAL_SMOKE -BaseUrl $BaseUrl -Expect $Expect -Version $Version
@@ -336,7 +340,7 @@ for scenario in success slow wrong-status body; do
   : > "$GITHUB_STEP_SUMMARY"; : > "$fixture/calls"
   result=0
   (cd "$fixture/publish-root" && SMOKE_SCENARIO=$scenario GITHUB_SHA=$(printf 'a%.0s' {1..40}) \
-    DEV_BASE_URL=https://health.invalid pwsh -NoProfile -File "$fixture/smoke.ps1") > "$fixture/log" 2>&1 || result=$?
+    DEV_BASE_URL=https://health.invalid pwsh -NoProfile -File "$fixture/run-smoke.ps1") > "$fixture/log" 2>&1 || result=$?
   if grep -Fq 'fixture-private' "$fixture/log" "$GITHUB_STEP_SUMMARY"; then exit 1; fi
   if [[ $scenario == success || $scenario == slow ]]; then
     median=20.0; if [[ $scenario == slow ]]; then median=25000.0; fi
