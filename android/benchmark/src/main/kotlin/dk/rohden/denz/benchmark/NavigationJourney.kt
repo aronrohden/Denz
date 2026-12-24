@@ -1,5 +1,6 @@
 package dk.rohden.denz.benchmark
 
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -21,10 +22,38 @@ private const val TITLE_AND_NAVIGATION_LABEL = 2
 private const val GRID_STEPS = 8
 private const val STALE_RETRIES = 3
 
+// The debounce after an edit and the sync run that follows it.
+private const val SYNC_TIMEOUT_MS = 30_000L
+
 fun MacrobenchmarkScope.launchHome() {
     device.wakeUp()
     pressHome()
     startActivityAndWait()
+}
+
+/**
+ * Leaves the app signed in to a fake account whose changes the fake cloud refuses, so a changed name stays unsynced and
+ * every app start runs a sync over it. Does nothing when that is already so.
+ */
+fun MacrobenchmarkScope.signInWithUnsyncedChanges() {
+    pressHome()
+    // FakeAuthClient reads the argument from the intent of the activity it signs in from.
+    startActivityAndWait(
+        Intent()
+            .setClassName(TARGET_PACKAGE, "$TARGET_PACKAGE.MainActivity")
+            .putExtra("fakeRefuseChanges", true),
+    )
+    openTopLevel("Profile")
+    if (device.hasObject(By.text("Sign in"))) {
+        retryWhenStale { requireObject(By.text("Sign in")).click() }
+        requireObject(By.text("Signed in"))
+        retryWhenStale { requireObject(By.text("Add your name")).click() }
+        device.waitForIdle()
+        device.executeShellCommand("input text Aron")
+        device.pressEnter()
+    }
+    checkNotNull(device.wait(Until.findObject(By.text("Sync error")), SYNC_TIMEOUT_MS)) { "No unsynced change" }
+    openTopLevel("Home")
 }
 
 fun MacrobenchmarkScope.navigationAndScrollJourney() {

@@ -15,7 +15,7 @@ import dk.rohden.denz.sync.data.SyncApiFactory
 import java.time.Clock
 import javax.inject.Singleton
 
-/** The sign-in and Denz API of the e2e build type, in place of AuthModule. */
+/** The sign-in and Denz API of the e2e and benchmark build types, in place of AuthModule. */
 @Module
 @InstallIn(SingletonComponent::class)
 object FakeAuthModule {

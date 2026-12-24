@@ -120,16 +120,17 @@ class AccountRepository
                     } else {
                         linkStore.signOutKeepingData()
                     }
+                    signingOut.set(false)
                     status.state.value = AccountState.SignedOut
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (_: Exception) {
                     // Nothing was stored, so the user is still signed in.
                     syncScheduler.onSignedIn()
+                    // Released before the failure shows, so that trying again is not ignored.
+                    signingOut.set(false)
                     status.state.value = current
                     status.post(AccountState.MessageKind.SignOutFailed)
-                } finally {
-                    signingOut.set(false)
                 }
                 status.authMutex.withLock { session.removeUnlinked() }
             }

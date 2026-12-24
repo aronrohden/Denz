@@ -11,9 +11,13 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
-/** Launch arguments of a Maestro journey: which account signs in, and whether it has cloud data. */
+/**
+ * Launch arguments of a journey: which account signs in, whether it has cloud data, and whether the cloud refuses its
+ * changes.
+ */
 private const val ACCOUNT_ARGUMENT = "fakeAccount"
 private const val CLOUD_DATA_ARGUMENT = "fakeCloudData"
+private const val REFUSE_CHANGES_ARGUMENT = "fakeRefuseChanges"
 private const val DEFAULT_ACCOUNT = "a"
 private const val NAME_KEY = "name"
 
@@ -34,10 +38,12 @@ class FakeAuthClient
         ): AuthResult {
             val name = activity.intent.getStringExtra(ACCOUNT_ARGUMENT) ?: DEFAULT_ACCOUNT
             val hasCloudData = activity.intent.getBooleanExtra(CLOUD_DATA_ARGUMENT, false)
+            val refusesChanges = activity.intent.getBooleanExtra(REFUSE_CHANGES_ARGUMENT, false)
             return stored { preferences ->
                 preferences.edit(commit = true) {
                     putString(NAME_KEY, name)
                     putBoolean(CLOUD_DATA_ARGUMENT, hasCloudData)
+                    putBoolean(REFUSE_CHANGES_ARGUMENT, refusesChanges)
                 }
                 preferences.result()
             }
@@ -57,9 +63,11 @@ class FakeAuthClient
         private fun SharedPreferences.account(): AuthAccount? =
             getString(NAME_KEY, null)?.let { AuthAccount("e2e-$it", BuildConfig.TENANT_ID, "$it@example.com") }
 
-        // The token tells FakeMeApi what the Denz API would know about the account.
+        // The token tells the fake Denz APIs how to answer for the account.
         private fun SharedPreferences.result(): AuthResult {
             val account = account() ?: throw AuthException.UiRequired()
-            return AuthResult(account, "${account.objectId}:${getBoolean(CLOUD_DATA_ARGUMENT, false)}")
+            val cloudData = getBoolean(CLOUD_DATA_ARGUMENT, false)
+            val refusesChanges = getBoolean(REFUSE_CHANGES_ARGUMENT, false)
+            return AuthResult(account, "${account.objectId}:$cloudData:$refusesChanges")
         }
     }

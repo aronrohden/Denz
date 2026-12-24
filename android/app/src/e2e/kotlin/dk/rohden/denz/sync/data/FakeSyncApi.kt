@@ -17,9 +17,14 @@ private const val CLOUD_NAME = "Eva"
 private const val CLOUD_TIME = 1L
 private const val CLOUD_CURSOR = "cloud"
 
+// The parts of FakeAuthClient's token after the account id.
+private const val HAS_CLOUD_DATA = 1
+private const val REFUSES_CHANGES = 2
+
 /**
- * The sync API of the e2e build, in process: it accepts everything, cannot be reached while the device is offline, and
- * holds a display name for an account that signed in with cloud data.
+ * The sync API of the e2e build, in process. It accepts everything, unless the account's changes are to be refused.
+ * It cannot be reached while the device is offline, and it holds a display name for an account that signed in with
+ * cloud data.
  */
 class FakeSyncApi(
     private val account: AccountRepository,
@@ -29,25 +34,30 @@ class FakeSyncApi(
 ) : SyncApi {
     override suspend fun pushSyncRows(syncPushRequest: SyncPushRequest): SyncPushResponse {
         requireNetwork()
+        val refused = token().getOrNull(REFUSES_CHANGES).toBoolean()
         return SyncPushResponse(
             registryVersion = "e2e",
-            results =
-                syncPushRequest.rows.map {
-                    SyncPushResult(id = it.id, status = SyncPushResult.Status.accepted, type = it.type, row = it)
-                },
+            results = syncPushRequest.rows.map { if (refused) it.refused() else it.accepted() },
             serverTime = clock.millis(),
         )
     }
+
+    private fun SyncRow.accepted() =
+        SyncPushResult(id = id, status = SyncPushResult.Status.accepted, type = type, row = this)
+
+    private fun SyncRow.refused() =
+        SyncPushResult(id = id, status = SyncPushResult.Status.rejected, type = type, code = "invalid_value")
 
     override suspend fun pullSyncRows(
         cursor: String?,
         limit: Int?,
     ): SyncPullResponse {
         requireNetwork()
+        val fromCloud = cursor == null && token().getOrNull(HAS_CLOUD_DATA).toBoolean()
         return SyncPullResponse(
             hasMore = false,
             nextCursor = CLOUD_CURSOR,
-            rows = if (cursor == null && hasCloudData()) listOf(cloudProfile()) else emptyList(),
+            rows = if (fromCloud) listOf(cloudProfile()) else emptyList(),
             serverTime = clock.millis(),
         )
     }
@@ -56,10 +66,8 @@ class FakeSyncApi(
         if (!networkMonitor.isOnline()) throw IOException("Offline")
     }
 
-    // FakeAuthClient puts it at the end of its token.
-    private suspend fun hasCloudData(): Boolean =
-        (account.silentToken(accountId) as? AccountRepository.SilentToken.Granted)?.accessToken?.endsWith(":true") ==
-            true
+    private suspend fun token(): List<String> =
+        (account.silentToken(accountId) as? AccountRepository.SilentToken.Granted)?.accessToken?.split(':').orEmpty()
 
     private fun cloudProfile() =
         SyncRow(

@@ -229,7 +229,7 @@ fun signInPromptViolations(scope: KoScope): List<String> =
 private val replaceableByFakes = listOf("AuthClient", "AccountApi", "AccountApiFactory", "SyncApi", "SyncApiFactory")
 private val realImplementations = setOf(MSAL_CLIENT_FILE, "HttpAccountApiFactory", "HttpSyncApiFactory")
 
-/** A stand-in for sign-in or the Denz API belongs to src/e2e, which only the e2e build type compiles. */
+/** A stand-in for sign-in or the Denz API belongs to src/e2e, which no shipped build type compiles. */
 fun fakeSignInViolations(scope: KoScope): List<String> =
     (scope.classes(includeNested = true) + scope.objects(includeNested = true))
         .filterNot { "/src/e2e/" in it.path.replace('\\', '/') }

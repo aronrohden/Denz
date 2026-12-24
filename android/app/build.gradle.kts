@@ -557,14 +557,22 @@ val verifyNoFakeSignIn =
         description = "Fails when the debug or release classes contain the fake sign-in of the e2e build."
     }
 
+// The build types with the fake sign-in: the journeys' e2e build, and the benchmark and profile builds, which need a
+// signed-in account without a tenant. None of them is installed by users or the owner.
+val fakeSignInBuildTypes = setOf("e2e", "benchmarkRelease", "nonMinifiedRelease")
+
 androidComponents {
     beforeVariants(selector().withBuildType("e2e")) { builder ->
         (builder as HasUnitTestBuilder).enableUnitTest = false
     }
     onVariants { variant ->
         variant.sources.kotlin?.addGeneratedSourceDirectory(collectApiClient, CollectSourcesTask::output)
-        // The real sign-in code is in every build type except e2e, which has fakes instead.
-        if (variant.buildType != "e2e") variant.sources.kotlin?.addStaticSourceDirectory("src/msal/kotlin")
+        // The real sign-in code is in every build type without the fakes.
+        if (variant.buildType !in fakeSignInBuildTypes) {
+            variant.sources.kotlin?.addStaticSourceDirectory("src/msal/kotlin")
+        } else if (variant.buildType != "e2e") {
+            variant.sources.kotlin?.addStaticSourceDirectory("src/e2e/kotlin")
+        }
         // initWith copies no source sets: e2e reports StrictMode violations as debug does.
         if (variant.buildType == "e2e") variant.sources.kotlin?.addStaticSourceDirectory("src/debug/kotlin")
         if (variant.buildType == "debug" || variant.buildType == "release") {

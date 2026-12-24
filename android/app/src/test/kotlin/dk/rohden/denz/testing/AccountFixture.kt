@@ -198,6 +198,10 @@ internal class AccountFixture(
                 syncScheduler = SyncScheduler(context),
                 scope = scope,
             )
+        // Sign-in and sign-out are ignored until the stored link is read.
+        runBlocking(Dispatchers.IO) {
+            withTimeout(BLOCKING_LIMIT) { repository.state.first { it != AccountState.Loading } }
+        }
     }
 
     /**

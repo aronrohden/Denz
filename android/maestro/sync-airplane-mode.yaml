@@ -1,0 +1,45 @@
+appId: dk.rohden.denz
+name: Sync through airplane mode and explain a refused change
+tags:
+  - smoke
+onFlowComplete:
+  - setAirplaneMode: disabled
+---
+- setAirplaneMode: disabled
+- launchApp:
+    clearState: true
+- tapOn: "Profile"
+- runFlow: subflows/sign-in.yaml
+- assertVisible: "Signed in"
+# The line counts from the last success: once that is a minute old, only a new sync brings back "just now".
+- extendedWaitUntil:
+    visible: "Synced [0-9]+ min ago"
+    timeout: 180000
+- setAirplaneMode: enabled
+- tapOn: "Add your name"
+- inputText: "Aron"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Offline, 1 change waiting"
+    timeout: 30000
+- setAirplaneMode: disabled
+- extendedWaitUntil:
+    visible: "Synced just now"
+    timeout: 60000
+# The fake cloud refuses every change of this sign-in.
+- launchApp:
+    clearState: true
+    arguments:
+      fakeRefuseChanges: true
+- tapOn: "Profile"
+- runFlow: subflows/sign-in.yaml
+- assertVisible: "Signed in"
+- tapOn: "Add your name"
+- inputText: "Aron"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Sync error"
+    timeout: 60000
+- tapOn: "Sync error"
+- assertVisible: "1 change could not be saved to the cloud."
+- assertVisible: "Try again"

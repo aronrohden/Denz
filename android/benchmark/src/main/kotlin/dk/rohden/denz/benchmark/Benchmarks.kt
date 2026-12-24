@@ -23,8 +23,12 @@ class StartupBenchmark {
             compilationMode = CompilationMode.Partial(),
             startupMode = StartupMode.COLD,
             iterations = STARTUP_ITERATIONS,
+            setupBlock = {
+                if (iteration == 0) signInWithUnsyncedChanges()
+                pressHome()
+            },
         ) {
-            launchHome()
+            startActivityAndWait()
         }
 }
 
