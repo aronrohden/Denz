@@ -10,6 +10,7 @@ import dk.rohden.denz.di.ApplicationScope
 import dk.rohden.denz.di.IoDispatcher
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
@@ -36,6 +37,7 @@ class SyncTriggers internal constructor(
     private val registry: SyncRegistry,
     private val scheduler: SyncScheduler,
     private val queue: LocalUserWriteQueue,
+    private val firstFrame: FirstFrame,
     private val scope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher,
     private val debounce: Duration,
@@ -47,21 +49,26 @@ class SyncTriggers internal constructor(
         registry: SyncRegistry,
         scheduler: SyncScheduler,
         queue: LocalUserWriteQueue,
+        firstFrame: FirstFrame,
         @ApplicationScope scope: CoroutineScope,
         @IoDispatcher ioDispatcher: CoroutineDispatcher,
-    ) : this(account, store, registry, scheduler, queue, scope, ioDispatcher, ChangeDebounce)
+    ) : this(account, store, registry, scheduler, queue, firstFrame, scope, ioDispatcher, ChangeDebounce)
 
-    /** Call once at app start, after `LocalUserInitializer.initialize()`. */
+    /** Call once at app start, after `LocalUserInitializer.initialize()`. Nothing happens before the first frame. */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun start() {
-        // In the write order, so that an interrupted removal of local data is finished first.
-        queue.enqueue {
-            val gate = account.syncAccount()
-            if (gate is AccountRepository.SyncAccount.Linked || gate == AccountRepository.SyncAccount.RemovalPending) {
-                scheduler.onSignedIn()
+        // Undispatched: with the frame already drawn, the start is queued before this returns.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            firstFrame.await()
+            // In the write order, so that an interrupted removal of local data is finished first.
+            queue.enqueue {
+                val gate = account.syncAccount()
+                if (gate is AccountRepository.SyncAccount.Linked ||
+                    gate == AccountRepository.SyncAccount.RemovalPending
+                ) {
+                    scheduler.onSignedIn()
+                }
             }
-        }
-        scope.launch {
             account.state
                 .map { it is AccountState.SignedIn }
                 .distinctUntilChanged()

@@ -37,7 +37,7 @@ private class Stored(
     val rejections: Int = 0,
 )
 
-/** The sync status of the signed-in account, updated while collected. */
+/** The sync status of the signed-in account, updated while collected, from the first frame on. */
 @Singleton
 class SyncStatusRepository internal constructor(
     private val account: AccountRepository,
@@ -47,6 +47,7 @@ class SyncStatusRepository internal constructor(
     private val network: NetworkMonitor,
     private val scheduler: SyncScheduler,
     private val clock: Clock,
+    private val firstFrame: FirstFrame,
     scope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher,
     private val tick: Duration,
@@ -60,9 +61,10 @@ class SyncStatusRepository internal constructor(
         network: NetworkMonitor,
         scheduler: SyncScheduler,
         clock: Clock,
+        firstFrame: FirstFrame,
         @ApplicationScope scope: CoroutineScope,
         @IoDispatcher ioDispatcher: CoroutineDispatcher,
-    ) : this(account, database, store, registry, network, scheduler, clock, scope, ioDispatcher, 1.minutes)
+    ) : this(account, database, store, registry, network, scheduler, clock, firstFrame, scope, ioDispatcher, 1.minutes)
 
     val status: StateFlow<SyncStatus> =
         inputs(scheduler.running())
@@ -86,8 +88,14 @@ class SyncStatusRepository internal constructor(
         }
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     private fun inputs(running: Flow<Boolean>): Flow<SyncStatusInput> =
+        flow {
+            firstFrame.await()
+            emitAll(accountInputs(running))
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun accountInputs(running: Flow<Boolean>): Flow<SyncStatusInput> =
         account.state.flatMapLatest { state ->
             if (state !is AccountState.SignedIn && state !is AccountState.SignInAgain) {
                 flowOf(SyncStatusInput(signedIn = false))

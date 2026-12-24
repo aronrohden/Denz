@@ -3,6 +3,7 @@ package dk.rohden.denz
 import android.content.Context
 import android.net.ConnectivityManager
 import android.provider.Settings
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -71,15 +72,15 @@ class OfflineLaunchTest {
         rule.onNodeWithText("Profile").performClick()
         rule.waitUntil { rule.onAllNodesWithText("Sign in").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag(PROFILE_HEADER_TAG).performClick()
+        // The editor opens once the stored name has been read, on a background thread.
+        rule.waitUntil { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
         rule
             .onNode(
-                androidx.compose.ui.test
-                    .hasSetTextAction(),
+                hasSetTextAction(),
             ).performTextInput("Aron")
         rule
             .onNode(
-                androidx.compose.ui.test
-                    .hasSetTextAction(),
+                hasSetTextAction(),
             ).performImeAction()
         rule.waitUntil { rule.onAllNodesWithText("Aron").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithContentDescription("Settings").performClick()

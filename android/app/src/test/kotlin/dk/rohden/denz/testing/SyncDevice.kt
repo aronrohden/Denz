@@ -12,6 +12,7 @@ import dk.rohden.denz.data.sync.SyncField
 import dk.rohden.denz.data.sync.SyncRegistry
 import dk.rohden.denz.data.sync.SyncRowStore
 import dk.rohden.denz.di.IdGenerator
+import dk.rohden.denz.sync.data.FirstFrame
 import dk.rohden.denz.sync.data.SyncApiFactory
 import dk.rohden.denz.sync.data.SyncEngine
 import dk.rohden.denz.sync.data.SyncOutcome
@@ -28,6 +29,9 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
+
+/** As once the app has drawn. */
+internal fun drawnFirstFrame() = FirstFrame().apply { report() }
 
 internal val START: Instant = Instant.parse("2026-12-24T10:00:00Z")
 
@@ -97,19 +101,22 @@ internal class SyncDevice(
     suspend fun sync(): SyncOutcome = engine().run()
 
     /** The real status over this device, with a clock tick short enough for a test to wait for. */
-    fun statuses(tick: kotlin.time.Duration = 20.milliseconds) =
-        SyncStatusRepository(
-            account = fixture.repository,
-            database = fixture.database,
-            store = store,
-            registry = registry,
-            network = fixture.network,
-            scheduler = SyncScheduler(context),
-            clock = clock,
-            scope = fixture.scope,
-            ioDispatcher = Dispatchers.IO,
-            tick = tick,
-        )
+    fun statuses(
+        tick: kotlin.time.Duration = 20.milliseconds,
+        firstFrame: FirstFrame = drawnFirstFrame(),
+    ) = SyncStatusRepository(
+        account = fixture.repository,
+        database = fixture.database,
+        store = store,
+        registry = registry,
+        network = fixture.network,
+        scheduler = SyncScheduler(context),
+        clock = clock,
+        firstFrame = firstFrame,
+        scope = fixture.scope,
+        ioDispatcher = Dispatchers.IO,
+        tick = tick,
+    )
 
     /** Through the real sign-in; the account has no cloud data as far as "who am I" says. */
     suspend fun signIn(accountId: String = ACCOUNT_ID) {

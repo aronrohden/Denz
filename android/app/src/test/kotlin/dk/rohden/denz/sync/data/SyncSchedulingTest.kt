@@ -2,6 +2,7 @@ package dk.rohden.denz.sync.data
 
 import android.app.Activity
 import android.content.Context
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
 import androidx.work.NetworkType
@@ -9,6 +10,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
+import androidx.work.await
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.TestDriver
 import androidx.work.testing.TestListenableWorkerBuilder
@@ -18,6 +20,7 @@ import assertk.assertions.containsExactly
 import assertk.assertions.hasSize
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
+import assertk.assertions.isFalse
 import assertk.assertions.isInstanceOf
 import assertk.assertions.isNotEqualTo
 import assertk.assertions.isNotNull
@@ -29,9 +32,11 @@ import dk.rohden.denz.data.sync.SyncRegistry
 import dk.rohden.denz.data.user.LocalDataWiper
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
+import dk.rohden.denz.testing.ACCOUNT_ID
 import dk.rohden.denz.testing.FakeSyncServer
 import dk.rohden.denz.testing.MutableClock
 import dk.rohden.denz.testing.SyncDevice
+import dk.rohden.denz.testing.drawnFirstFrame
 import dk.rohden.denz.testing.meResponse
 import dk.rohden.denz.testing.noteId
 import dk.rohden.denz.testing.noteType
@@ -55,7 +60,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import java.io.IOException
 import java.time.Duration
 import java.util.UUID
@@ -115,17 +122,20 @@ class SyncSchedulingTest {
         driver = checkNotNull(WorkManagerTestInitHelper.getTestDriver(context))
     }
 
-    private fun triggers(debounce: kotlin.time.Duration = SHORT_DEBOUNCE) =
-        SyncTriggers(
-            account = phone.fixture.repository,
-            store = phone.store,
-            registry = SyncRegistry(),
-            scheduler = scheduler,
-            queue = phone.fixture.queue,
-            scope = phone.fixture.scope,
-            ioDispatcher = Dispatchers.IO,
-            debounce = debounce,
-        )
+    private fun triggers(
+        debounce: kotlin.time.Duration = SHORT_DEBOUNCE,
+        firstFrame: FirstFrame = drawnFirstFrame(),
+    ) = SyncTriggers(
+        account = phone.fixture.repository,
+        store = phone.store,
+        registry = SyncRegistry(),
+        scheduler = scheduler,
+        queue = phone.fixture.queue,
+        firstFrame = firstFrame,
+        scope = phone.fixture.scope,
+        ioDispatcher = Dispatchers.IO,
+        debounce = debounce,
+    )
 
     private fun test(block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) =
         runBlocking { withTimeout(TIMEOUT) { block() } }
@@ -162,6 +172,44 @@ class SyncSchedulingTest {
     }
 
     private suspend fun dirtyRows(): Set<DirtyRow> = phone.store.dirtyRows(SyncRegistry().types).first()
+
+    @Test
+    fun nothingOfSyncStartsBeforeTheFirstFrame() =
+        test {
+            phone.signIn()
+            phone.fixture.localUser.setDisplayName("Aron")
+            // Cancels the work of the sign-in, as a new process has none queued by itself.
+            scheduler.cancelAll()
+            workManager.pruneWork().await()
+            // An error, so that both the status and the dot have something to show.
+            phone.fixture.repository.sessionRefused(ACCOUNT_ID)
+            val frame = FirstFrame()
+            val statuses = phone.statuses(firstFrame = frame)
+            val watching =
+                listOf(
+                    phone.fixture.scope.launch { statuses.status.collect {} },
+                    phone.fixture.scope.launch { statuses.attention.collect {} },
+                )
+            val window = Robolectric.buildActivity(Activity::class.java).create()
+            frame.reportAfterFirstDrawOf(window.get().window.decorView)
+
+            triggers(firstFrame = frame).start()
+            phone.fixture.drain()
+            delay(SHORT_DEBOUNCE * 2)
+
+            assertThat(allSyncWork()).isEmpty()
+            assertThat(statuses.status.value).isEqualTo(SyncStatus.Hidden)
+            assertThat(statuses.attention.value).isFalse()
+
+            window.start().resume().visible()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            workManager.getWorkInfosForUniqueWorkFlow(SYNC_WORK).first { it.isNotEmpty() }
+            assertThat(works(PERIODIC_SYNC_WORK)).hasSize(1)
+            statuses.status.first { it == SyncStatus.Error(SyncError.SessionEnded) }
+            statuses.attention.first { it }
+            watching.forEach { it.cancel() }
+        }
 
     @Test
     fun aBurstOfEditsRunsOneSyncAfterTheLastChange() =

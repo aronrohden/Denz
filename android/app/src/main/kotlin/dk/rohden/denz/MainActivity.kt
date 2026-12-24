@@ -24,6 +24,7 @@ import dk.rohden.denz.designsystem.LocalAppMessage
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.navigation.DenzApp
+import dk.rohden.denz.sync.data.FirstFrame
 import dk.rohden.denz.sync.data.SyncStatusRepository
 import javax.inject.Inject
 
@@ -38,12 +39,16 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var syncStatus: SyncStatusRepository
 
+    @Inject
+    lateinit var firstFrame: FirstFrame
+
     private var drawnNightMode: Int? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         splashScreen.setOnExitAnimationListener(::removeSplashWhenThemeIsReady)
         enableEdgeToEdge()
+        firstFrame.reportAfterFirstDrawOf(window.decorView)
         setContent {
             DenzTheme {
                 ProvideRegionalSettings {
