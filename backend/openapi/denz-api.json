@@ -22,6 +22,29 @@
           "version"
         ],
         "type": "object"
+      },
+      "meResponse": {
+        "properties": {
+          "hasCloudData": {
+            "type": "boolean"
+          },
+          "userId": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "hasCloudData"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "bearerFormat": "JWT",
+        "scheme": "bearer",
+        "type": "http"
       }
     }
   },
@@ -67,12 +90,49 @@
           "Health"
         ]
       }
+    },
+    "/api/me": {
+      "get": {
+        "description": "Reports the signed-in account and whether it has cloud data.",
+        "operationId": "getMe",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/meResponse"
+                }
+              }
+            },
+            "description": "The signed-in account."
+          },
+          "401": {
+            "description": "The token is missing or invalid."
+          },
+          "403": {
+            "description": "The token lacks the Denz data permission."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Who am I",
+        "tags": [
+          "Account"
+        ]
+      }
     }
   },
   "tags": [
     {
       "description": "Backend availability.",
       "name": "Health"
+    },
+    {
+      "description": "The signed-in account.",
+      "name": "Account"
     }
   ]
 }

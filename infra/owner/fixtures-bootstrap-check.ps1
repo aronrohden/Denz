@@ -14,11 +14,12 @@ function Get-FixtureSnapshotExport {
     $plan = Read-OwnerJson (Get-FixtureBootstrapExport 'first local')
     $changed = $Mode -cin 'drift','drift policy denial','retained drift','changes with zero exit','post drift version','post drift ETag'
     $plan.applyable = ($changed -and $Mode -cne 'retained drift') -or
-        $Mode -cin 'exit two without changes','output drift','malformed output action','applied resource missing','unrecorded apply'
+        $Mode -cin 'exit two without changes','output drift','malformed output action','applied resource missing','unrecorded apply','applied tenant missing'
     $plan.complete = $Mode -cne 'incomplete plan'
     $plan.resource_changes = @(foreach ($address in (Get-BootstrapResourceTarget).Keys | Sort-Object) {
         # The recorded revision of a merged but unapplied resource does not define it.
-        if ($address -clike 'data.*' -or ($Mode -ceq 'merged resource awaiting apply' -and $address -ceq 'azapi_resource.health')) { continue }
+        if ($address -clike 'data.*' -or ($Mode -ceq 'merged resource awaiting apply' -and $address -ceq 'azapi_resource.health') -or
+            ($Mode -ceq 'tenant awaiting first apply' -and $address -ceq 'azapi_resource.external_tenant')) { continue }
         $type = ($address -split '\.')[0]
         $values = @{}
         $environment = if ($address -cin 'azurerm_resource_group.shared','azapi_resource.state') { 'shared' } else { 'dev' }
@@ -39,6 +40,10 @@ function Get-FixtureSnapshotExport {
             'azapi_resource.*' { $values.type = 'Microsoft.Storage/storageAccounts/blobServices/containers@2025-06-01' }
         }
         if ($values.name) { $values.location = 'swedencentral'; $values.tags = @{ project = 'denz'; env = $environment; 'managed-by' = 'terraform' } }
+        if ($address -ceq 'azapi_resource.external_tenant') {
+            $values = @{ name = 'ciamdenzdeveu'; type = 'Microsoft.AzureActiveDirectory/ciamDirectories@2023-05-17-preview'; location = 'Europe'
+                tags = @{ project = 'denz'; env = 'dev'; 'managed-by' = 'terraform' } }
+        }
         if ($address -ceq 'azurerm_resource_group.shared' -and $Mode -cin 'no-op policy denial','drift policy denial') {
             $values.tags.env = 'fixture-private'
         }
@@ -70,6 +75,7 @@ function Get-FixtureSnapshotExport {
             if ($Mode -ceq 'applied resource missing') { $action = 'create'; $before = $null }
             if ($Mode -ceq 'unrecorded apply') { $action = 'delete'; $after = $null }
         }
+        if ($address -ceq 'azapi_resource.external_tenant' -and $Mode -ceq 'applied tenant missing') { $action = 'create'; $before = $null }
         @{ address = $address; mode = 'managed'; type = $type; change = @{ actions = @($action); before = $before; after = $after; after_unknown = @{} } }
     })
     $plan.planned_values.root_module.resources = @($plan.resource_changes | Where-Object { $_.change.after } | ForEach-Object {
@@ -174,7 +180,7 @@ $checkStages = @{
     'state capture' = 'missing','zero bytes','invalid UTF-8','malformed','string state version','malformed outputs','oversized','inaccessible',
         'leased on capture','credential capture','malformed history','no current version','history denied','incomplete history'
     'state identity' = 'wrong inventory','wrong grant','wrong output','wrong lineage','low serial','another user',
-        'unknown resource','missing owner context','missing identity','empty state'
+        'unknown resource','missing owner context','missing identity','empty state','tainted tenant'
     'source export' = 'revision without sources','JSON sources','automatic variables'
     'temporary files' = @('public temporary directory')
     'initialization' = 'wrong terraform version','initialization failure','initialization exception','non-local backend','other workspace'
@@ -186,8 +192,10 @@ $checkStages = @{
         'malformed output action','contradictory output','credential export'
 }
 $checkDrift = 'drift','retained drift','output drift','newer serial drift','empty list with changed value',
-    'empty list with added entry','empty list with missing field','empty list with deletion','applied resource missing','unrecorded apply'
-$checkClean = 'clean','paginated history','newer serial','unresolved guarded apply','empty list refresh','merged resource awaiting apply'
+    'empty list with added entry','empty list with missing field','empty list with deletion','applied resource missing','unrecorded apply',
+    'applied tenant missing'
+$checkClean = 'clean','paginated history','newer serial','unresolved guarded apply','empty list refresh','merged resource awaiting apply',
+    'tenant awaiting first apply'
 $checkModes = $checkClean + $checkDrift + @($checkStages.Values | ForEach-Object { $_ }) +
     'removal failure after clean','removal failure after drift','removal failure after planning'
 
@@ -247,6 +255,10 @@ foreach ($mode in $checkModes) {
                 'unknown resource' {
                     $state.resources += @{ mode = 'managed'; type = 'terraform_data'; name = 'unknown'; instances = @(@{ attributes = @{ id = '/synthetic/unknown' } }) }
                 }
+                { $_ -cin 'tenant awaiting first apply','applied tenant missing' } {
+                    Remove-FixtureStateAddress $state 'azapi_resource.external_tenant'
+                }
+                'tainted tenant' { ($state.resources | Where-Object name -CEQ 'external_tenant').instances[0].status = 'tainted' }
                 'missing owner context' { Remove-FixtureStateAddress $state 'data.azurerm_client_config.owner' }
                 'missing identity' { Remove-FixtureStateAddress $state 'azurerm_user_assigned_identity.backend' }
                 'empty state' { $state = Read-OwnerJson $stateJson }
@@ -425,7 +437,7 @@ foreach ($mode in $checkModes) {
                             ([DateTimeOffset]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'",[Globalization.CultureInfo]::InvariantCulture)) -Isolated
                         $watch.PlanExit = if ($testMode -cin 'drift','newer serial drift','drift policy denial','exit two without changes','post drift version',
                             'post drift ETag','output drift','malformed output action','removal failure after drift','applied resource missing',
-                            'unrecorded apply') { 2 } else { 0 }
+                            'unrecorded apply','applied tenant missing') { 2 } else { 0 }
                         return @{ ExitCode = $watch.PlanExit }
                     }
                     'show' {
@@ -453,6 +465,8 @@ foreach ($mode in $checkModes) {
                 'unresolved guarded apply' { 'Bootstrap drift check: clean.' }
                 'empty list refresh' { 'Bootstrap drift check: clean.' }
                 'merged resource awaiting apply' { 'Bootstrap drift check: clean.' }
+                'tenant awaiting first apply' { 'Bootstrap drift check: clean.' }
+                'applied tenant missing' { $drift; '- azapi_resource.external_tenant' }
                 'applied resource missing' { $drift; '- azapi_resource.health'; '- outputs' }
                 'unrecorded apply' { $drift; '- azapi_resource.health' }
                 { $_ -clike 'empty list with *' } { $drift; '- azurerm_resource_group.shared' }

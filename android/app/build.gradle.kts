@@ -145,6 +145,17 @@ android {
         testInstrumentationRunnerArguments["clearPackageData"] = "false"
     }
 
+    signingConfigs {
+        // Committed and shared by every machine and CI because the sign-in redirect is bound to the signing
+        // certificate. These are the Android SDK's public debug credentials.
+        getByName("debug") {
+            storeFile = rootProject.file("keystores/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -361,6 +372,21 @@ tasks.withType<Test>().configureEach {
     inputs.file(dependencies).withPropertyName("releaseRuntimeDependencies")
     jvmArgumentProviders +=
         CommandLineArgumentProvider { listOf("-Ddenz.releaseRuntimeDependencies=${dependencies.get().asFile}") }
+}
+
+// SigningTest checks that the debug and release build types sign with the committed keystore.
+tasks.withType<Test>().configureEach {
+    val signingStores =
+        listOf("debug", "release").map { buildType ->
+            val store =
+                android.buildTypes
+                    .getByName(buildType)
+                    .signingConfig
+                    ?.storeFile
+            "-Ddenz.signingStore.$buildType=$store"
+        }
+    jvmArgumentProviders += CommandLineArgumentProvider { signingStores }
+    inputs.file(rootProject.file("keystores/debug.keystore")).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 tasks.register("verifyReleaseManifest") {

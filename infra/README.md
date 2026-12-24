@@ -1,10 +1,10 @@
 # Infrastructure verification
 
-`infra/` manages dev compute. `infra/bootstrap/` contains owner-managed resource groups, identities, access controls and storage. Run the following from the repository root without Azure credentials. Use the pinned tool versions in `AGENTS.md`.
+`infra/` manages dev compute. `infra/bootstrap/` contains owner-managed resource groups, identities, access controls, storage and the customer tenant. `infra/identity/` contains the app registrations in that tenant, planned and applied only by the [owner runbook](owner/README.md#customer-tenant-and-identity). Run the following from the repository root without Azure credentials. Use the pinned tool versions in `AGENTS.md`.
 
 ```powershell
 terraform -chdir=infra fmt -check -recursive
-foreach ($root in 'infra', 'infra/bootstrap') {
+foreach ($root in 'infra', 'infra/bootstrap', 'infra/identity') {
     terraform "-chdir=$root" init -backend=false -input=false -lockfile=readonly
     terraform "-chdir=$root" validate
     terraform "-chdir=$root" test
@@ -12,6 +12,8 @@ foreach ($root in 'infra', 'infra/bootstrap') {
 tflint --chdir=infra --init
 tflint --chdir=infra --config "$PWD/infra/.tflint.hcl" '--var-file=env/dev.tfvars'
 tflint --chdir=infra/bootstrap --config "$PWD/infra/.tflint.hcl"
+tflint --chdir=infra/identity --config "$PWD/infra/.tflint.hcl" '--var-file=env/dev.tfvars'
+pwsh -NoProfile -File infra/identity/scripts/test-check-user-flow.ps1
 pwsh -NoProfile -File infra/policy/forbidden-resources.ps1
 pwsh -NoProfile -File infra/policy/test-policy.ps1
 pwsh -NoProfile -File infra/policy/test-authority.ps1 -CheckPlanPolicy
@@ -25,6 +27,7 @@ Use `powershell.exe` instead of `pwsh` to repeat the source, plan, authority and
 
 ## Coverage and exceptions
 
+- The identity root's plan policy (`plan-check.ps1 -Environment identity`) allows only the resources of the two secretless registrations. `forbidden-resources.ps1` rejects app passwords, certificates and redirect URIs other than `msauth://dk.rohden.denz/`. `identity.tftest.hcl` covers the settings with a mocked provider, so no check needs access to the customer tenant.
 - TFLint checks typed AzureRM resources, including required tags. Terraform mock tests and the plan gate check tags, naming and location on ARM resources that use AzAPI. The source check recognizes literal monitoring types and keys; plan policy checks evaluated names, rejects indeterminate names, and checks unchanged resources too. The authority suite checks both roots' full mocked resource and data-source inventories.
 - The dedicated `trivy config` scan and the repository `trivy fs --config trivy.yaml .` scan use the dev inputs and exclude infrastructure `.terraform` caches. Synthetic plans use `.json.fixture` so Trivy doesn't mistake them for deployment inputs. `test-scanners.ps1` proves both scanner entry points reject a separate typed storage account with public networking, insecure transport and old TLS. Use Trivy 0.77.0 for both entry points.
 - Trivy does not prove the controls inside the generic AzAPI bodies for `stdenzsharedswc` and `stdenzdevswc`. Bootstrap `storage_posture` asserts the body of **each** account, including disabled shared keys and anonymous blobs, OAuth default, HTTPS-only and TLS 1.2. `test-mutations.ps1` weakens each control on each account and requires the assertion to fail. The authority inventory rejects additional writers. No `AVD-AZU-0012` suppression is present: neither scan reports it for these AzAPI declarations. The conditional exception and its expiry therefore do not apply. The public network endpoint remains reachable; the listed authorization and transport controls limit access.

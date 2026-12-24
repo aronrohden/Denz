@@ -330,7 +330,8 @@ function Get-BootstrapApplyProcessInfo {
     return $info
 }
 
-function Get-BootstrapApplyTimeoutMilliseconds { 900000 }
+# Longer than the customer tenant's 45-minute create timeout.
+function Get-BootstrapApplyTimeoutMilliseconds { 3600000 }
 
 function Invoke-BootstrapApplyProcess {
     param([string]$Root, [string]$Plan)
@@ -506,6 +507,11 @@ function Invoke-BootstrapSavedPlan {
         $applied = $null
         if ($status -ceq 'succeeded') {
             try {
+                # A long apply outlives the connection's deadline and tokens.
+                $transport.Deadline.Dispose()
+                $transport.Client.Dispose()
+                $transport = Connect-Owner
+                if ($transport.Owner -ne $Approval.Owner) { throw 'Signed-in owner changed.' }
                 $readback = Assert-BootstrapAppliedState $checkout $Approval $transport $snapshot
                 $applied = @{ Revision = $Approval.Revision; TargetScope = Get-BootstrapAppliedTargetScope $transport.Owner
                     Lineage = $readback.lineage; Serial = $readback.serial }

@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.WebJobs.Extensions.OpenApi.Core.Attributes;
@@ -9,6 +10,7 @@ namespace Denz.Api.Health;
 public sealed class HealthFunction(IStorageProbe probe, BuildVersion version, ILogger<HealthFunction> logger)
 {
     [Function("Health")]
+    [AllowAnonymous]
     [OpenApiOperation("getHealth", ["Health"], Summary = "Check backend health",
         Description = "Reports storage reachability and the running build version.")]
     [OpenApiResponseWithBody(HttpStatusCode.OK, "application/json", typeof(HealthResponse),

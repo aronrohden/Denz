@@ -8,6 +8,45 @@ $ErrorActionPreference = 'Stop'
 
 . "$PSScriptRoot/hcl-source.ps1"
 $identifierPattern = "\A$terraformIdentifier\z"
+$identityCredentialType = '\Aazuread_(?:application|service_principal)_(?:password|certificate)\z'
+
+# A string that names a URI, other than the sign-in redirect of the Denz Android app.
+function Test-ForeignUri {
+    param([string]$Value)
+
+    ($Value -match '\A[A-Za-z][A-Za-z0-9+.-]*:' -or $Value.Contains('://')) -and
+        !$Value.StartsWith('msauth://dk.rohden.denz/', [StringComparison]::Ordinal)
+}
+
+function Test-HclForeignRedirect {
+    param([string[]]$Tokens, [int]$Start)
+
+    # Every literal in the value, up to the next attribute, block or closing bracket.
+    $depth = 0
+    for ($index = $Start; $index -lt $Tokens.Count; $index++) {
+        $part = $Tokens[$index]
+        if ($depth -eq 0 -and ($part -cin '}', ']', ')' -or ($index -gt $Start -and $part -cmatch $identifierPattern -and
+                    ($Tokens[$index + 1] -ceq '{' -or ($Tokens[$index + 1] -ceq '=' -and $Tokens[$index + 2] -cne '='))))) { break }
+        if ($part.StartsWith('"') -and (Test-ForeignUri $part.Substring(1))) { return $true }
+        if ($part -cin '(', '[', '{') { $depth++ }
+        if ($part -cin ')', ']', '}') { $depth-- }
+    }
+    return $false
+}
+
+function Test-JsonForeignRedirect {
+    param($Value, [switch]$Redirect)
+
+    if ($Value -is [string]) { return $Redirect -and (Test-ForeignUri $Value) }
+    if ($Value -is [array]) {
+        foreach ($item in $Value) { if (Test-JsonForeignRedirect $item -Redirect:$Redirect) { return $true } }
+    } elseif ($Value -is [pscustomobject]) {
+        foreach ($property in $Value.PSObject.Properties) {
+            if (Test-JsonForeignRedirect $property.Value -Redirect:($Redirect -or $property.Name -ceq 'redirect_uris')) { return $true }
+        }
+    }
+    return $false
+}
 
 function Test-HclSettingName {
     param([string[]]$Tokens, [int]$NameIndex, [Collections.Generic.List[int]]$Containers, [string]$ResourceType)
@@ -96,6 +135,10 @@ function Find-JsonMonitoringViolation {
                         $address = "$($type.Name).$($resource.Name)"
                     }
                     $isAzApi = $type.Name -cin 'azapi_resource', 'azapi_update_resource'
+                    if ($type.Name -cmatch $identityCredentialType -or ($type.Name -ceq 'azuread_application' -and
+                            @($resource.Value | Where-Object { $_.PSObject.Properties['password'] -or $_.dynamic.password }).Count)) {
+                        "Forbidden identity credential in ${Path}: $address"
+                    }
                     if ($type.Name -match $forbiddenAzureRmType -or ($isAzApi -and $resource.Value.type -match $forbiddenArmType)) {
                         "Forbidden monitoring resource in ${Path}: $address"
                     }
@@ -142,6 +185,10 @@ foreach ($file in $files) {
                 Write-Output "Forbidden APPLICATIONINSIGHTS_ setting in $relativePath"
                 $failed = $true
             }
+            if (Test-JsonForeignRedirect $json) {
+                Write-Output "Foreign redirect URI in $relativePath"
+                $failed = $true
+            }
             continue
         }
         $tokens = @(Get-HclSourceToken $content | ForEach-Object { $_.Value })
@@ -165,6 +212,23 @@ foreach ($file in $files) {
                 Write-Output "Forbidden monitoring resource in ${relativePath}: $resourceAddress"
                 $failed = $true
             }
+            if ($resourceType -cmatch $identityCredentialType) {
+                Write-Output "Forbidden identity credential in ${relativePath}: $resourceAddress"
+                $failed = $true
+            }
+        }
+
+        if ($resourceType -ceq 'azuread_application' -and (($token -ceq 'password' -and $tokens[$i + 1] -cin '{', '=') -or
+                ($token -ceq 'dynamic' -and $tokens[$i + 1] -ceq '"password"'))) {
+            Write-Output "Forbidden identity credential in ${relativePath}: $resourceAddress"
+            $failed = $true
+        }
+
+        if ($token.Trim('"') -ceq 'redirect_uris' -and $tokens[$i + 1] -cin '=', ':' -and (Test-HclForeignRedirect $tokens ($i + 2))) {
+            $redirectSource = $relativePath
+            if ($resourceAddress) { $redirectSource += ": $resourceAddress" }
+            Write-Output "Foreign redirect URI in $redirectSource"
+            $failed = $true
         }
 
         if ($depth -eq 1 -and $resourceType -cin 'azapi_resource', 'azapi_update_resource' -and $token -ceq 'type' -and

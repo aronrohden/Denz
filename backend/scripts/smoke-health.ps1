@@ -153,6 +153,35 @@ function Assert-HiddenDocumentation {
     Assert-HealthResponse (Invoke-HealthRequest GET $healthUrl)
 }
 
+function Format-Median {
+    param([double[]] $Times)
+
+    $sorted = @($Times | Sort-Object)
+    if ($sorted.Count -eq 0) { return 'n/a' }
+    $middle = ($sorted[[Math]::Floor(($sorted.Count - 1) / 2)] + $sorted[[Math]::Ceiling(($sorted.Count - 1) / 2)]) / 2
+    return $middle.ToString('F1', [Globalization.CultureInfo]::InvariantCulture)
+}
+
+function Write-Summary {
+    param([string] $Summary)
+
+    Write-Information $Summary
+    if ($env:GITHUB_STEP_SUMMARY) {
+        Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $Summary -Encoding utf8
+    }
+}
+
+function Assert-AnonymousMeRefused {
+    $times = foreach ($call in 1..10) {
+        $reply = Invoke-HealthRequest GET "$origin/api/me"
+        if ($reply.Status -ne 401 -or $reply.Body -cne '') {
+            throw "Anonymous GET /api/me call $call must return HTTP 401 with an empty body; received HTTP $($reply.Status)."
+        }
+        $reply.Milliseconds
+    }
+    Write-Summary "Who am I latency after deployment (10 anonymous calls, reported only): median $(Format-Median $times) ms."
+}
+
 function Invoke-HealthSmoke {
     $script:phase = 'health confirmation'
     Wait-ForHealth -Budget $(if ($Local) { 10000 } else { 180000 })
@@ -169,19 +198,14 @@ function Invoke-HealthSmoke {
             }
             catch { $failed++ }
         }
-        $sorted = @($times | Sort-Object)
-        $median = 'n/a'
         $maximum = 'n/a'
-        if ($sorted.Count -gt 0) {
-            $middle = ($sorted[[Math]::Floor(($sorted.Count - 1) / 2)] + $sorted[[Math]::Ceiling(($sorted.Count - 1) / 2)]) / 2
-            $median = $middle.ToString('F1', [Globalization.CultureInfo]::InvariantCulture)
-            $maximum = $sorted[-1].ToString('F1', [Globalization.CultureInfo]::InvariantCulture)
+        if ($times.Count -gt 0) {
+            $maximum = ($times | Measure-Object -Maximum).Maximum.ToString('F1', [Globalization.CultureInfo]::InvariantCulture)
         }
-        $summary = "Health latency after deployment (10 calls, reported only): median $median ms, maximum $maximum ms, timed out or failed $failed."
-        Write-Information $summary
-        if ($env:GITHUB_STEP_SUMMARY) {
-            Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $summary -Encoding utf8
-        }
+        Write-Summary "Health latency after deployment (10 calls, reported only): median $(Format-Median $times) ms, maximum $maximum ms, timed out or failed $failed."
+
+        $script:phase = 'anonymous account calls'
+        Assert-AnonymousMeRefused
 
         $script:phase = 'plain HTTP redirect'
         $httpUrl = [UriBuilder]::new($healthUrl)

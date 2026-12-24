@@ -113,6 +113,56 @@ mock_provider "azapi" {
   }
 }
 
+run "customer_tenant" {
+  command = plan
+
+  assert {
+    condition = (
+      azapi_resource.external_tenant.type == "Microsoft.AzureActiveDirectory/ciamDirectories@2023-05-17-preview" &&
+      azapi_resource.external_tenant.name == "ciamdenzdeveu" &&
+      azapi_resource.external_tenant.parent_id == azurerm_resource_group.shared.id &&
+      azapi_resource.external_tenant.location == "Europe" &&
+      azapi_resource.external_tenant.tags == tomap({ project = "denz", env = "dev", managed-by = "terraform" })
+    )
+    error_message = "The customer tenant keeps its reviewed name, shared group, data location and tags."
+  }
+
+  assert {
+    condition = azapi_resource.external_tenant.body == {
+      sku = { name = "Standard", tier = "A0" }
+      properties = {
+        createTenantProperties = {
+          countryCode = "DK"
+          displayName = "Denz (dev)"
+        }
+      }
+    }
+    error_message = "Create the tenant in Denmark as Denz (dev) with the Standard A0 SKU and nothing else."
+  }
+
+  assert {
+    condition     = azapi_resource.external_tenant.timeouts.create == "45m"
+    error_message = "Tenant creation can take 30 minutes; allow 45."
+  }
+
+  # Terraform omits lifecycle metadata from planned provider attributes.
+  assert {
+    condition = (
+      can(regex("(?m)^  lifecycle \\{\\s*prevent_destroy\\s*=\\s*true\\s*\\n  \\}", replace(file("${path.module}/tenant.tf"), "/(?s)/\\*.*?\\*//", ""))) &&
+      length(regexall("ignore_changes|ignore_body_changes", file("${path.module}/tenant.tf"))) == 0
+    )
+    error_message = "Protect the customer tenant against destruction and keep no drift override."
+  }
+
+  assert {
+    condition = (
+      length(regexall("(?m)^output ", file("${path.module}/tenant.tf"))) == 0 &&
+      toset(flatten(regexall("(?m)^output \"([^\"]+)\"", file("${path.module}/outputs.tf")))) == toset(["plan_client_id", "deploy_client_id"])
+    )
+    error_message = "The tenant adds no bootstrap output."
+  }
+}
+
 run "names_tags_and_region" {
   command = plan
 

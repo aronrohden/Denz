@@ -1,6 +1,8 @@
 using System.Net;
 using Denz.Api;
+using Denz.Api.Auth;
 using Denz.Api.Health;
+using Denz.Api.Me;
 using Denz.Api.Storage;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Builder;
@@ -32,13 +34,18 @@ builder.UseWhen(context => context.FunctionDefinition.Name switch
     var request = await context.GetHttpRequestDataAsync();
     context.GetInvocationResult().Value = request!.CreateResponse(HttpStatusCode.NotFound);
 });
+builder.UseMiddleware<AuthenticationMiddleware>();
 
 var tableService = TableServiceClientFactory.Create(builder.Configuration);
 builder.Services.AddSingleton<IStorageProbe>(new TableStorageProbe(tableService?.GetTableClient(TableStorageProbe.TableName)));
 builder.Services.AddSingleton(new BuildVersion());
 builder.Services.AddSingleton<IOpenApiConfigurationOptions, DenzOpenApiOptions>();
+builder.Services.AddDenzAuthentication(builder.Configuration);
+builder.Services.AddSingleton<ICloudDataProbe, NoCloudDataProbe>();
 
-builder.Build().Run();
+var app = builder.Build();
+app.Services.WarnIfSignInIsUnconfigured();
+app.Run();
 
 sealed class DenzOpenApiOptions : DefaultOpenApiConfigurationOptions, IDocumentFilter
 {
@@ -69,6 +76,10 @@ sealed class DenzOpenApiOptions : DefaultOpenApiConfigurationOptions, IDocumentF
         }
         document.Paths = paths;
         document.Servers = [new OpenApiServer { Url = $"{request.Scheme}://{request.Host}" }];
-        document.Tags = [new OpenApiTag { Name = "Health", Description = "Backend availability." }];
+        document.Tags =
+        [
+            new OpenApiTag { Name = "Health", Description = "Backend availability." },
+            new OpenApiTag { Name = "Account", Description = "The signed-in account." },
+        ];
     }
 }
