@@ -160,25 +160,28 @@ function Invoke-LocalGet {
     Invoke-WebRequest -Uri $Url -NoProxy -MaximumRedirection 0 -TimeoutSec 5 -SkipHttpErrorCheck
 }
 
-function Assert-LocalMeRefusal {
+function Assert-LocalAnonymousRefusal {
     param([uri] $HostOrigin)
 
-    $url = [uri]::new($HostOrigin, '/api/me').AbsoluteUri
-    foreach ($headers in @{}, @{ Authorization = 'Bearer denz-untrusted' }) {
-        $response = Invoke-WebRequest -Uri $url -Headers $headers -NoProxy -MaximumRedirection 0 -TimeoutSec 5 -SkipHttpErrorCheck
-        if ($response.StatusCode -ne 401 -or $response.RawContentLength -ne 0 -or
-            "$($response.Headers['WWW-Authenticate'])" -cne 'Bearer') {
-            throw "GET /api/me without a valid token must return an empty 401; received HTTP $($response.StatusCode)."
+    foreach ($operation in 'GET /api/me', 'POST /api/sync/push', 'GET /api/sync/pull') {
+        $method, $path = $operation.Split(' ')
+        $url = [uri]::new($HostOrigin, $path).AbsoluteUri
+        foreach ($headers in @{}, @{ Authorization = 'Bearer denz-untrusted' }) {
+            $response = Invoke-WebRequest -Method $method -Uri $url -Headers $headers -NoProxy -MaximumRedirection 0 -TimeoutSec 5 -SkipHttpErrorCheck
+            if ($response.StatusCode -ne 401 -or $response.RawContentLength -ne 0 -or
+                "$($response.Headers['WWW-Authenticate'])" -cne 'Bearer') {
+                throw "$operation without a valid token must return an empty 401; received HTTP $($response.StatusCode)."
+            }
         }
+        Write-Information "$operation refuses calls without a valid token with an empty 401."
     }
-    Write-Information 'GET /api/me refuses calls without a valid token with an empty 401.'
 }
 
 function Assert-LocalRequestHandling {
     param([uri] $HostOrigin, [string] $Expected)
 
     . "$PSScriptRoot/smoke-health.ps1" -BaseUrl $HostOrigin -Local -Expect $Expected
-    Assert-LocalMeRefusal $HostOrigin
+    Assert-LocalAnonymousRefusal $HostOrigin
     $handler = [Net.Http.HttpClientHandler]::new()
     $handler.AllowAutoRedirect = $false
     $handler.UseProxy = $false

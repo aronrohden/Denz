@@ -1,0 +1,26 @@
+{
+  "rows": [
+    {
+      "type": "user_preferences",
+      "id": "self",
+      "createdAt": 1799999940000,
+      "deletedAt": 1799999940000,
+      "fields": {}
+    },
+    {
+      "type": "user_profile",
+      "id": "self",
+      "createdAt": 1799999940000,
+      "deletedAt": null,
+      "fields": {
+        "display_name": {
+          "v": "Aron",
+          "t": 1799999940000
+        }
+      }
+    }
+  ],
+  "nextCursor": "fmN8MDAwMDAwMDAwMDAwMDAwMDAwMXx1c2VyX3Byb2ZpbGV8c2VsZg",
+  "hasMore": false,
+  "serverTime": 1800000000000
+}

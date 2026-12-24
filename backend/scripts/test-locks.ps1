@@ -9,7 +9,8 @@ $revision = 'a' * 64
 function Copy-BackendSource {
     param([string] $Root)
 
-    foreach ($file in Get-ChildItem $backend -File -Recurse -Include *.cs,*.csproj,*.slnx,Directory.Build.*,packages.lock.json,host.json) {
+    $sources = Get-ChildItem $backend -File -Recurse -Include *.cs,*.csproj,*.slnx,Directory.Build.*,packages.lock.json,host.json
+    foreach ($file in @($sources) + @(Get-ChildItem "$backend/contracts" -File -Recurse)) {
         $relative = [IO.Path]::GetRelativePath($backend, $file.FullName)
         if ($relative -match '(^|[\\/])(bin|obj)[\\/]') { continue }
         $destination = Join-Path $Root $relative

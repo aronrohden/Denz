@@ -43,12 +43,6 @@ public sealed class MeFunctionTests
         Assert.Equal([DenzApiHarness.UserId], api.Probe.Calls);
     }
 
-    [Theory]
-    [InlineData(DenzApiHarness.UserId)]
-    [InlineData(OtherUser)]
-    public async Task ProbeWithoutCloudStorageReportsNoCloudData(string userId) =>
-        Assert.False(await new NoCloudDataProbe().HasCloudDataAsync(userId, TestContext.Current.CancellationToken));
-
     [Fact]
     public async Task IgnoresAnotherAccountNamedInTheRequest()
     {

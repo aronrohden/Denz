@@ -13,7 +13,7 @@ function Test-HealthSmoke {
         http = 301; location = [uri] "$base/api/health"; body = ''
         hidden = 404; content = ''; post = 405; unknown = 404
         meStatus = 401; meBody = ''; meTimes = @(70.0, 10.0, 60.0, 20.0, 50.0, 30.0, 40.0, 80.0, 90.0, 100.0); badCall = 1; mes = 0
-        gets = 0; tls = 0; posts = 0; docs = [Collections.Generic.List[string]]::new()
+        syncs = [Collections.Generic.List[string]]::new(); syncStatus = 401; gets = 0; tls = 0; posts = 0; docs = [Collections.Generic.List[string]]::new()
     }
     & $Mutate
     function Invoke-HealthRequest {
@@ -22,6 +22,10 @@ function Test-HealthSmoke {
         if ($Method -eq 'POST' -and $Url -ceq "$base/api/health") {
             $fixture.posts++
             return @{ Status = $fixture.post }
+        }
+        if ($Url -ceq "$base/api/sync/push" -or $Url -ceq "$base/api/sync/pull") {
+            $fixture.syncs.Add("$Method $($Url.Substring($base.Length))")
+            return @{ Status = $fixture.syncStatus; Body = ''; Milliseconds = if ($Method -eq 'POST') { 12.0 } else { 8.0 } }
         }
         if ($Method -ne 'GET') { throw 'Unexpected method.' }
         if ($Url -ceq "$base/api/health") {
@@ -87,9 +91,13 @@ function Test-HealthSmoke {
         $expectedSummary = if ($fixture.summary) { $fixture.summary } else { 'Health latency after deployment (10 calls, reported only): median 1000.0 ms, maximum 5000.0 ms, timed out or failed 0.' }
         $expectedSummary = if ($fixture.summary) { $fixture.summary } else { 'Health latency after deployment (10 calls, reported only): median 1000.0 ms, maximum 5000.0 ms, timed out or failed 0.' }
         $meSummary = if ($fixture.meSummary) { $fixture.meSummary } else { 'Who am I latency after deployment (10 anonymous calls, reported only): median 55.0 ms.' }
+        $syncCalls = @('POST /api/sync/push') * 10 + @('GET /api/sync/pull') * 10
+        $syncSummary = "Sync push latency after deployment (10 anonymous calls, reported only): median 12.0 ms.`n" +
+            'Sync pull latency after deployment (10 anonymous calls, reported only): median 8.0 ms.'
         if ($fixture.gets -ne 13 -or $fixture.mes -ne 10 -or $fixture.posts -ne 1 -or $fixture.tls -ne 1 -or
             (Compare-Object $routes $fixture.docs -CaseSensitive) -or
-            ($summary.Trim() -split '\r?\n' -join "`n") -cne "$expectedSummary`n$meSummary") {
+            ($fixture.syncs -join ',') -cne ($syncCalls -join ',') -or
+            ($summary.Trim() -split '\r?\n' -join "`n") -cne "$expectedSummary`n$meSummary`n$syncSummary") {
             throw 'Incorrect calls, hidden routes or warm median.'
         }
     }
@@ -140,6 +148,9 @@ Test-HealthSmoke 'only the tenth anonymous account call is served' 'call 10 must
     $fixture.badCall = 10
 }
 Test-HealthSmoke 'anonymous account call times out' 'fixture timeout' { $fixture.meTimes = @(-1.0) * 10 }
+foreach ($status in 200, 404) {
+    Test-HealthSmoke "anonymous sync call answered $status" "Anonymous POST /api/sync/push call 1 must return HTTP 401 with an empty body; received HTTP $status." { $fixture.syncStatus = $status }
+}
 Test-HealthSmoke 'HTTP health served' 'Plain HTTP' { $fixture.http = 200 }
 Test-HealthSmoke 'HTTP health body' 'Plain HTTP' { $fixture.body = '{"storage":"ok"}' }
 Test-HealthSmoke 'other redirect' 'Plain HTTP' { $fixture.location = [uri] 'https://other.invalid/api/health' }

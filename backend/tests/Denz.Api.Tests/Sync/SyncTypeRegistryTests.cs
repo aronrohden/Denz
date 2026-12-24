@@ -1,0 +1,70 @@
+using System.Text.Json;
+using Denz.Api.Sync;
+
+namespace Denz.Api.Tests.Sync;
+
+public sealed class SyncTypeRegistryTests
+{
+    [Fact]
+    public void RegistersTheProfileAndPreferenceSingletons()
+    {
+        var types = SyncTypeRegistry.Load().Types.OrderBy(type => type.Code, StringComparer.Ordinal).ToArray();
+
+        Assert.Equal(["user_preferences", "user_profile"], types.Select(type => type.Code));
+        Assert.All(types, type => Assert.True(type.Singleton));
+        Assert.Equal(
+            [new FieldSpec("weight_unit", FieldKind.Code, false), new FieldSpec("distance_unit", FieldKind.Code, false)],
+            types[0].Fields);
+        Assert.Equal([new FieldSpec("display_name", FieldKind.Text, true, MaxLength: 40)], types[1].Fields);
+    }
+
+    [Fact]
+    public void VersionIgnoresLayoutAndOrderButNotContent()
+    {
+        const string one = """{"types":[{"code":"a","singleton":true,"fields":[{"name":"x","kind":"code","nullable":false},{"name":"y","kind":"code","nullable":false}]},{"code":"b","singleton":false,"fields":[]}]}""";
+        const string reordered = """
+            { "types": [
+              { "fields": [], "singleton": false, "code": "b" },
+              { "singleton": true, "code": "a", "fields": [
+                { "nullable": false, "kind": "code", "name": "y" }, { "kind": "code", "name": "x", "nullable": false } ] } ] }
+            """;
+
+        var version = SyncTypeRegistry.Parse(one).Version;
+
+        Assert.Matches("^[0-9a-f]{64}$", version);
+        Assert.Equal(version, SyncTypeRegistry.Parse(reordered).Version);
+        Assert.NotEqual(version, SyncTypeRegistry.Parse(one.Replace("\"singleton\":true", "\"singleton\":false")).Version);
+    }
+
+    [Theory]
+    [InlineData("""{"code":"Bad","singleton":false,"fields":[]}""")]
+    [InlineData("""{"code":"a","singleton":false,"fields":[{"name":"x","kind":"text","nullable":false}]}""")]
+    [InlineData("""{"code":"a","singleton":false,"fields":[{"name":"x","kind":"text","nullable":false,"maxLength":2001}]}""")]
+    [InlineData("""{"code":"a","singleton":false,"fields":[{"name":"seq","kind":"code","nullable":false}]}""")]
+    [InlineData("""{"code":"a","singleton":false,"fields":[{"name":"x_changed_at","kind":"code","nullable":false}]}""")]
+    [InlineData("""{"code":"a","singleton":false,"fields":[{"name":"x","kind":"code","nullable":false},{"name":"x","kind":"code","nullable":false}]}""")]
+    public void RefusesAnUnusableDeclaration(string type) =>
+        Assert.Throws<InvalidDataException>(() => SyncTypeRegistry.Parse($$"""{"types":[{{type}}]}"""));
+
+    [Fact]
+    public void RefusesUnknownDeclarationMembers() =>
+        Assert.Throws<JsonException>(() =>
+            SyncTypeRegistry.Parse("""{"types":[{"code":"a","singleton":false,"fields":[],"extra":1}]}"""));
+
+    // Design D4: below 252 table properties, and no valid row can exceed the row limit.
+    [Fact]
+    public void EveryRegisteredTypeFitsTheStorageAndRowLimits()
+    {
+        Assert.All(SyncTypeRegistry.Load().Types, type =>
+        {
+            Assert.InRange(type.Fields.Count, 1, SyncTypeRegistry.MaxFields);
+            // A code point takes at most 12 bytes, as two escaped surrogates.
+            var worstCase = 256 + type.Fields.Sum(field => field.Name.Length + 64 + field.Kind switch
+            {
+                FieldKind.Text => 12 * field.MaxLength!.Value,
+                _ => 64,
+            });
+            Assert.InRange(worstCase, 1, SyncValidator.MaxRowBytes);
+        });
+    }
+}

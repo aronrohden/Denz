@@ -4,6 +4,7 @@ using Denz.Api.Auth;
 using Denz.Api.Health;
 using Denz.Api.Me;
 using Denz.Api.Storage;
+using Denz.Api.Sync;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Builder;
 using Microsoft.Azure.Functions.Worker.Extensions.OpenApi;
@@ -41,7 +42,11 @@ builder.Services.AddSingleton<IStorageProbe>(new TableStorageProbe(tableService?
 builder.Services.AddSingleton(new BuildVersion());
 builder.Services.AddSingleton<IOpenApiConfigurationOptions, DenzOpenApiOptions>();
 builder.Services.AddDenzAuthentication(builder.Configuration);
-builder.Services.AddSingleton<ICloudDataProbe, NoCloudDataProbe>();
+var userData = tableService?.GetTableClient(UserPartitionStore.TableName);
+builder.Services.AddSingleton<ICloudDataProbe>(new TableCloudDataProbe(userData));
+builder.Services.AddSingleton(new UserPartitionStore(userData));
+builder.Services.AddSingleton(SyncTypeRegistry.Load());
+builder.Services.AddSingleton(TimeProvider.System);
 
 var app = builder.Build();
 app.Services.WarnIfSignInIsUnconfigured();
@@ -75,11 +80,13 @@ sealed class DenzOpenApiOptions : DefaultOpenApiConfigurationOptions, IDocumentF
             paths.Add($"/api{path}", operation);
         }
         document.Paths = paths;
+        SyncOpenApi.Apply(document);
         document.Servers = [new OpenApiServer { Url = $"{request.Scheme}://{request.Host}" }];
         document.Tags =
         [
             new OpenApiTag { Name = "Health", Description = "Backend availability." },
             new OpenApiTag { Name = "Account", Description = "The signed-in account." },
+            new OpenApiTag { Name = "Sync", Description = "The signed-in account's synced data." },
         ];
     }
 }
