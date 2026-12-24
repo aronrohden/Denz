@@ -2,6 +2,10 @@ variables {
   subscription_id = "6a803e98-cebf-4e80-abac-1dc32db85b80"
   env             = "dev"
   location        = "swedencentral"
+
+  external_tenant_id        = "f541e620-a16f-45ac-a1eb-a391a6bcd962"
+  external_tenant_subdomain = "ciamdenzdeveu"
+  api_client_id             = "ef132a1b-b0a2-478f-93f8-0a6ab0965c49"
 }
 
 mock_provider "azurerm" {
@@ -65,7 +69,9 @@ run "dev_resource_plan" {
   assert {
     condition = (
       { for pair in regexall("(?m)^([a-z_]+)\\s*=\\s*\"([^\"]+)\"\\s*$", file("${path.module}/env/dev.tfvars")) : pair[0] => pair[1] } == {
-        subscription_id = var.subscription_id, env = var.env, location = var.location
+        subscription_id    = var.subscription_id, env = var.env, location = var.location
+        external_tenant_id = var.external_tenant_id, external_tenant_subdomain = var.external_tenant_subdomain
+        api_client_id      = var.api_client_id
       } &&
       replace(file("${path.module}/env/dev.backend.hcl"), "/\\s+/", "") == "storage_account_name=\"stdenzsharedswc\"container_name=\"tfstate-dev\"key=\"dev.tfstate\"" &&
       replace(file("${path.module}/backend.tf"), "/\\s+/", "") == "terraform{backend\"azurerm\"{use_azuread_auth=true}}"
@@ -181,6 +187,9 @@ run "dev_resource_plan" {
         DenzStorage__clientId            = data.azurerm_user_assigned_identity.backend.client_id
         OpenApi__HideSwaggerUI           = "true"
         OpenApi__HideDocument            = "true"
+        AzureAd__Instance                = "https://ciamdenzdeveu.ciamlogin.com/"
+        AzureAd__TenantId                = "f541e620-a16f-45ac-a1eb-a391a6bcd962"
+        AzureAd__ClientId                = "ef132a1b-b0a2-478f-93f8-0a6ab0965c49"
       }
     )
     error_message = "Require the exact identity-only settings once each, hidden OpenAPI and no extra site fields."
@@ -236,4 +245,44 @@ run "reject_non_dev_environment" {
   }
 
   expect_failures = [var.env]
+}
+
+run "reject_malformed_external_tenant_id" {
+  command = plan
+
+  variables {
+    external_tenant_id = "not-a-guid"
+  }
+
+  expect_failures = [var.external_tenant_id]
+}
+
+run "reject_all_zero_external_tenant_id" {
+  command = plan
+
+  variables {
+    external_tenant_id = "00000000-0000-0000-0000-000000000000"
+  }
+
+  expect_failures = [var.external_tenant_id]
+}
+
+run "reject_malformed_api_client_id" {
+  command = plan
+
+  variables {
+    api_client_id = "not-a-guid"
+  }
+
+  expect_failures = [var.api_client_id]
+}
+
+run "reject_all_zero_api_client_id" {
+  command = plan
+
+  variables {
+    api_client_id = "00000000-0000-0000-0000-000000000000"
+  }
+
+  expect_failures = [var.api_client_id]
 }

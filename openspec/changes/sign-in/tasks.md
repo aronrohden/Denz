@@ -89,7 +89,7 @@ Slices 1–9 need nothing from Azure. Slices 10–12 are live steps in the order
 
 ## 11. The deployed dev API accepts Denz tokens and still refuses everyone else (PR 3)
 
-- [ ] 11.1 Add the three variables with their verified values and the `AzureAd__*` settings per design D13. Cover them with the extended exact assertions in `dev.tftest.hcl` and validation failures for a malformed and an all-zero id. Run `fmt -check`, `validate` and `test` for `infra`
+- [x] 11.1 Add the three variables with their verified values and the `AzureAd__*` settings per design D13. Cover them with the extended exact assertions in `dev.tftest.hcl` and validation failures for a malformed and an all-zero id. Run `fmt -check`, `validate` and `test` for `infra`
 - [ ] 11.2 Merge PR 3 when `infra-plan` shows only the settings change. After the owner's approval in GitHub, confirm that `deploy-dev` passes with ten 401 answers and a reported median, and that protected verification is clean
 
 ## 12. The owner signs in for real on the reference device (PR 4)
