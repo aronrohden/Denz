@@ -50,6 +50,11 @@ resource "azuread_application" "android" {
   sign_in_audience               = "AzureADMyOrg"
   fallback_public_client_enabled = false
 
+  # The tenant rejects a registration whose token version is 1 or unset.
+  api {
+    requested_access_token_version = 2
+  }
+
   public_client {
     redirect_uris = [for hash in var.android_signature_hashes : "msauth://dk.rohden.denz/${urlencode(hash)}"]
   }
