@@ -288,9 +288,13 @@ run "storage_posture" {
       azapi_resource.health.type == "Microsoft.Storage/storageAccounts/tableServices/tables@2025-06-01" &&
       azapi_resource.health.name == "health" &&
       azapi_resource.health.parent_id == "${azapi_resource.backend.id}/tableServices/default" &&
-      azapi_resource.health.body == { properties = { signedIdentifiers = [] } }
+      azapi_resource.health.body == { properties = { signedIdentifiers = [] } } &&
+      azapi_resource.userdata.type == "Microsoft.Storage/storageAccounts/tableServices/tables@2025-06-01" &&
+      azapi_resource.userdata.name == "userdata" &&
+      azapi_resource.userdata.parent_id == "${azapi_resource.backend.id}/tableServices/default" &&
+      azapi_resource.userdata.body == { properties = { signedIdentifiers = [] } }
     )
-    error_message = "The private package container and health table belong to the backend account."
+    error_message = "The private package container, health table and userdata table belong to the backend account."
   }
 
   # Terraform omits lifecycle metadata from planned provider attributes.

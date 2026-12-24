@@ -127,6 +127,7 @@ if ($Root -ne 'dev') {
         'azapi_resource.state_container["tfstate-dev"]'
         'azapi_resource.deployment'
         'azapi_resource.health'
+        'azapi_resource.userdata'
         'azapi_resource.external_tenant'
         'azurerm_user_assigned_identity.backend'
         foreach ($identity in 'plan', 'deploy') {

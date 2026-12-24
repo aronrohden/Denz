@@ -79,3 +79,10 @@ resource "azapi_resource" "health" {
   parent_id = "${azapi_resource.backend.id}/tableServices/default"
   body      = { properties = { signedIdentifiers = [] } }
 }
+
+resource "azapi_resource" "userdata" {
+  type      = "Microsoft.Storage/storageAccounts/tableServices/tables@2025-06-01"
+  name      = "userdata"
+  parent_id = "${azapi_resource.backend.id}/tableServices/default"
+  body      = { properties = { signedIdentifiers = [] } }
+}

@@ -36,8 +36,10 @@ function Get-FixtureSnapshotExport {
                     defaultToOAuthAuthentication = $true; supportsHttpsTrafficOnly = $true; minimumTlsVersion = 'TLS1_2' } }
             }
             'azapi_update_resource.blobs*' { $values.type = 'Microsoft.Storage/storageAccounts/blobServices@2025-06-01' }
-            'azapi_resource.health' { $values.type = 'Microsoft.Storage/storageAccounts/tableServices/tables@2025-06-01' }
             'azapi_resource.*' { $values.type = 'Microsoft.Storage/storageAccounts/blobServices/containers@2025-06-01' }
+            { $_ -cin 'azapi_resource.health','azapi_resource.userdata' } {
+                $values.type = 'Microsoft.Storage/storageAccounts/tableServices/tables@2025-06-01'
+            }
         }
         if ($values.name) { $values.location = 'swedencentral'; $values.tags = @{ project = 'denz'; env = $environment; 'managed-by' = 'terraform' } }
         if ($address -ceq 'azapi_resource.external_tenant') {
