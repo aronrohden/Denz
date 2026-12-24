@@ -437,6 +437,18 @@ Scope: [PR #50](https://github.com/aronrohden/Denz/pull/50) at `82e9829`, `main`
 
 **Verdict:** 6.12 **Passed**; 7.5 **Passed** (after these corrections).
 
+## Customer tenant and identity state (2026-12-24, sign-in tasks 10.2-10.4)
+
+| Operation | Result |
+|---|---|
+| First guarded apply (attempt `0f363dc8`) | **Failed**; nothing was created. Likely cause, not proven: the owner lacked the right to create tenants. |
+| Second guarded apply (attempt `aa6d8dfb`, from `8894a84`) | **Passed**; tenant `f541e620-a16f-45ac-a1eb-a391a6bcd962`, issuer matches the public metadata. |
+| Native plan showing the tenant SKU as `Base` | Nothing applied; code corrected in PR 58 (design D3). |
+| Native plan from `f20f382` | **Passed:** no changes. **Deviation:** run without a fresh clearance of that revision; reviewed after the fact, not cleared beforehand. The diff changes only the SKU literal and its tests. |
+| Refresh-only state write | **One-off exception** to the ban on manual `plan` against this backend: a no-change plan never writes state, so the drift check kept listing the tenant. Independently cleared, then approved by the owner by plan SHA-256 `DB5E8B52…` and state version. **Passed:** serial 35 to 36, only the tenant's SKU name changed. Previous version `2026-12-24T09:52:45.4128665Z`. |
+| `Bootstrap` and `StateStorage` afterwards | **Passed.** `StateStorage` needs the pinned MSYS2 `curl`. |
+| Identity state setup | Independently cleared and owner-approved. `init` succeeded once. The script's readback **failed** on its own comparison bug (a version timestamp parsed as a date); a separate read **passed**: empty state, serial 1, unleased, lineage `256f6983-219a-7e24-239b-b68aa9439f78`, version `2026-12-24T10:23:50.8613759Z`. `init` was not rerun. |
+
 ## Outstanding verification
 
 | Check | Result and reason | Remaining risk |
@@ -444,7 +456,7 @@ Scope: [PR #50](https://github.com/aronrohden/Denz/pull/50) at `82e9829`, `main`
 | Deployment workflow lint | **Inconclusive** for `queue: max`: [Actionlint 1.7.12](https://github.com/rhysd/actionlint/releases/tag/v1.7.12) rejects it. The workflow passes with only that diagnostic filtered. The offline fixture asserts the key, [GitHub documents it](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) for workflows with up to 100 pending runs, and hosted `deploy-dev` runs have accepted the file. Queued runs were observed live: run 51321060193 started only after 51321013023 finished and had its own approval, and run 51325392385 stayed pending until the rejected run finished. | Longer queues are unverified. |
 | D4 delegated apply (4.8) | **Passed** 336 offline owner cases, including the native first-run regression, saved provider identity checks and two-process interruption, plus all six mock bootstrap cases and independent security clearance. The guarded live apply of the freshly reviewed plan succeeded. | Authority was scoped to the one bootstrap plan. Subsequent state operations require separate owner action. |
 | Guarded apply authority and legacy journal (4.9, 8.4) | **Passed:** targeted offline cases. **Not run:** a live guarded apply with these changes. | Conversation, checkout and profile exclusivity and live operations need separate verification and approval. |
-| First live remote bootstrap apply | **Not run:** expected in `sign-in`. | The remote apply path rests on offline fixtures. |
+| First live remote bootstrap apply | **Passed:** the customer tenant apply in `sign-in` ([record](#customer-tenant-and-identity-state-2026-12-24-sign-in-tasks-102-104)). | None known. |
 | D4 live drift check and D7 protected verification (8.1, 8.2) | **Passed live** (2026-12-23): `Bootstrap` and `Protected` clean. **Not run live:** drift, correction and failure cases, including the job shapes of cancelled and expired runs. | Those cases rest on offline fixtures. |
 | Protected dev deployment (4.12, 6.14) | **Passed:** offline workflow cases and the live approved deployment. **Observed live:** a failed smoke check on approved runs 51116766378, 51122216934, 51131057172, 51134676001, 51136943696, 51139773828 and 51141630630, which all failed at the health step (some because of TLS probe defects, not the backend), and queued runs. **Not run live:** partial apply. | Accepted residual risk (D12): Terraform can initialize lost or zero-byte state during a run. Dev state is versioned (30-day retention), locked and owner-approved; a restore from versions needs separate approval. |
 | Live owner verification and hosted enforcement (6.9-7.4) | **Passed:** see [Live verification](#live-verification-2026-12-23). **Done without retained evidence:** state migration and dev initialization. **Not run:** roleless identity denial (`NoStateRole`), live negative permission attempts, direct key/SAS requests (outside D13), Terraform native locking, a restore of bootstrap or dev state, role denial of version deletion. **Inconclusive:** idle zero instances. Security reviews 6.12 and 7.5 are [recorded above](#independent-security-review-of-live-evidence-tasks-612-and-75-2026-12-23); the final run 7.6 is in the [live verification](#live-verification-2026-12-23) table. | Management group and tenant root scopes were not read directly. Permission boundaries rest on grant inspection; idle scale to zero is not proven. Four synthetic proof-blob versions remain permanently ([rehearsal](#disposable-state-rehearsal-task-610)). |
