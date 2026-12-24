@@ -201,7 +201,7 @@ When the user signs in and the device's local data is kept for the account, all 
 - **AND** a second device that then signs in with the account gets them
 
 ### Requirement: Choosing cloud data downloads it
-When sign-in uses the account's cloud data (the device had no local data, or the user chose "Use my cloud data"), the account's synced data SHALL be downloaded in the background. Until it arrives, the app SHALL stay usable with default values. Untouched automatic defaults on the device SHALL never override downloaded values.
+When sign-in uses the account's cloud data (the device had no local data, or the user chose "Use my cloud data"), the account's synced data SHALL be downloaded in the background. Until it arrives, the app SHALL stay usable with default values. Untouched automatic defaults on the device SHALL never override downloaded values. While the removal of local data is unfinished, sync SHALL send and fetch nothing.
 
 #### Scenario: New device gets the account's data
 - **GIVEN** the account's cloud data has the name "Aron" and the unit lb
@@ -214,6 +214,13 @@ When sign-in uses the account's cloud data (the device had no local data, or the
 - **GIVEN** the device had local data and the user chose "Use my cloud data (local data will be lost)"
 - **WHEN** sign-in completes
 - **THEN** the device shows the account's cloud data after the download
+- **BUT** none of the removed local data reaches the account
+
+#### Scenario: Removal of local data is delayed
+- **GIVEN** the user chose "Use my cloud data (local data will be lost)" and the device has not finished removing the local data
+- **WHEN** a sync is due, also after the app was closed and started again
+- **THEN** nothing is sent to or fetched from the account
+- **AND** after the removal has finished, the account's cloud data is downloaded without user action
 - **BUT** none of the removed local data reaches the account
 
 ### Requirement: The cloud reports whether the account has data
@@ -332,7 +339,7 @@ The "Sync error" status SHALL be shown when sync needs the user or cannot recove
 - **THEN** the explanation says that 2 changes could not be saved to the cloud and offers Try again
 
 #### Scenario: Try again succeeds
-- **GIVEN** the error sheet offers Try again after repeated failures
+- **GIVEN** the error explanation offers Try again after repeated failures
 - **WHEN** the user taps Try again and the cloud is reachable
 - **THEN** sync runs at once and the status changes to "Synced just now"
 
