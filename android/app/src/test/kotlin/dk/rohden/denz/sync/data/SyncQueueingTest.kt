@@ -1,11 +1,18 @@
 package dk.rohden.denz.sync.data
 
+import android.annotation.SuppressLint
+import androidx.test.core.app.ApplicationProvider
 import androidx.work.WorkInfo
 import androidx.work.await
+import androidx.work.impl.WorkManagerImpl
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.hasSize
+import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
+import assertk.assertions.isInstanceOf
+import assertk.assertions.isNull
+import dk.rohden.denz.auth.data.AccountState
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.testing.registryWithNotes
@@ -148,4 +155,41 @@ class SyncQueueingTest : SyncSchedulingHarness() {
                 infos.any { !it.state.isFinished && it.id != atStart }
             }
         }
+
+    @Test
+    fun aSignOutThatFailsWhileNothingCanBeQueuedLeavesTheUserSignedIn() =
+        test {
+            phone.signIn()
+            scheduler.onSignedIn()
+            phone.fixture.dataStore.failWrites = true
+            refuseNewWork()
+
+            phone.fixture.repository.signOut(removeData = false)
+
+            assertThat(phone.fixture.awaitMessage()).isEqualTo(AccountState.MessageKind.SignOutFailed)
+            assertThat(phone.fixture.repository.state.value).isInstanceOf<AccountState.SignedIn>()
+            // Nothing was queued again, so the writes were refused.
+            assertThat(allSyncWork().filterNot { it.state.isFinished }).isEmpty()
+        }
+
+    @Test
+    fun aSignInWhileNothingCanBeQueuedIsStillASignIn() =
+        test {
+            refuseNewWork()
+
+            phone.signIn()
+
+            assertThat(phone.fixture.repository.state.value).isInstanceOf<AccountState.SignedIn>()
+            assertThat(phone.fixture.repository.message.value).isNull()
+            assertThat(allSyncWork()).isEmpty()
+        }
+
+    // As with full storage: WorkManager cannot store a new request.
+    @SuppressLint("RestrictedApi")
+    private fun refuseNewWork() {
+        WorkManagerImpl
+            .getInstance(ApplicationProvider.getApplicationContext())
+            .workDatabase.openHelper.writableDatabase
+            .execSQL("CREATE TRIGGER refuse BEFORE INSERT ON WorkSpec BEGIN SELECT RAISE(ABORT, 'full'); END")
+    }
 }

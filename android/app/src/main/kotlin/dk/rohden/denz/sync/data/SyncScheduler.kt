@@ -12,6 +12,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.await
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
@@ -34,7 +35,10 @@ private val InitialBackoff = Duration.ofSeconds(30)
 private val PeriodicInterval = Duration.ofHours(6)
 private val PeriodicFlex = Duration.ofHours(1)
 
-/** Puts sync work into WorkManager, which is only initialised by the first call. */
+/**
+ * Puts sync work into WorkManager, which is only initialised by the first call. Asking for a sync never fails the
+ * caller: what WorkManager cannot store, as with full storage, is asked for again by a later change or app start.
+ */
 @Singleton
 class SyncScheduler
     @Inject
@@ -48,7 +52,6 @@ class SyncScheduler
 
         /** A sync at once, and one in the background from time to time. Only while an account is linked. */
         suspend fun onSignedIn() {
-            syncNow()
             val periodic =
                 PeriodicWorkRequestBuilder<SyncWorker>(PeriodicInterval, PeriodicFlex)
                     .setConstraints(
@@ -60,7 +63,16 @@ class SyncScheduler
                     ).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, InitialBackoff)
                     .addTag(SYNC_TAG)
                     .build()
-            workManager.enqueueUniquePeriodicWork(PERIODIC_SYNC_WORK, ExistingPeriodicWorkPolicy.KEEP, periodic)
+            // Under one lock, so a cancellation cannot fall between the two. The periodic one first: whoever sees the
+            // sync queued finds this one too.
+            queueing.withLock {
+                bestEffort {
+                    workManager
+                        .enqueueUniquePeriodicWork(PERIODIC_SYNC_WORK, ExistingPeriodicWorkPolicy.KEEP, periodic)
+                        .await()
+                }
+                bestEffort { queueSync() }
+            }
         }
 
         /**
@@ -68,19 +80,31 @@ class SyncScheduler
          * that only waits, for its backoff or for the network, is replaced: behind it this one would have to wait too.
          */
         suspend fun syncNow() {
-            queueing.withLock {
-                val unfinished =
-                    workManager.getWorkInfosForUniqueWorkFlow(SYNC_WORK).first().filterNot { it.state.isFinished }
-                when {
-                    unfinished.none { it.state == WorkInfo.State.RUNNING } -> enqueue(ExistingWorkPolicy.REPLACE)
-                    unfinished.size == 1 -> enqueue(ExistingWorkPolicy.APPEND_OR_REPLACE)
-                }
-            }
+            queueing.withLock { bestEffort { queueSync() } }
         }
 
         /** Runs at once, also instead of a run that is queued or running. */
         suspend fun retryNow() {
-            queueing.withLock { enqueue(ExistingWorkPolicy.REPLACE) }
+            queueing.withLock { bestEffort { enqueue(ExistingWorkPolicy.REPLACE) } }
+        }
+
+        private suspend fun queueSync() {
+            val unfinished =
+                workManager.getWorkInfosForUniqueWorkFlow(SYNC_WORK).first().filterNot { it.state.isFinished }
+            when {
+                unfinished.none { it.state == WorkInfo.State.RUNNING } -> enqueue(ExistingWorkPolicy.REPLACE)
+                unfinished.size == 1 -> enqueue(ExistingWorkPolicy.APPEND_OR_REPLACE)
+            }
+        }
+
+        private suspend fun bestEffort(queue: suspend () -> Unit) {
+            try {
+                queue()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                // Not logged: sync packages log nothing.
+            }
         }
 
         // Waits until it is stored, so that the next request sees it.
