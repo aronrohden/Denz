@@ -104,12 +104,13 @@ internal class HookedDataStore(
 internal class AccountFixture(
     private val folder: File,
     private val clock: Clock = Clock.fixed(Instant.parse("2026-12-15T08:00:00Z"), ZoneOffset.UTC),
+    region: String = "da-DK",
 ) {
     val auth = FakeAuthClient()
     val me = FakeMeApi()
 
-    @Volatile
-    var online = true
+    val network = FakeNetworkMonitor()
+    var online by network::online
     val activity = Activity()
     val authClientRequests = AtomicInteger()
     val meApiRequests = AtomicInteger()
@@ -139,11 +140,11 @@ internal class AccountFixture(
         private set
 
     init {
-        LocaleList.setDefault(LocaleList(Locale.forLanguageTag("da-DK")))
+        LocaleList.setDefault(LocaleList(Locale.forLanguageTag(region)))
         open()
     }
 
-    private fun open() {
+    private fun open(finishStartUp: Boolean = true) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         // Sign-out cancels sync work; a test that runs it initialises WorkManager again with its own worker factory.
         WorkManagerTestInitHelper.initializeTestWorkManager(context)
@@ -167,9 +168,7 @@ internal class AccountFixture(
         queue = LocalUserWriteQueue(scope)
         edits = LocalUserEdits(localUser, preferences, queue)
         wiper = LocalDataWiper(queue, database, dataStore, localUser, Dispatchers.IO)
-        // As at app start: an interrupted removal is finished first, unless the storage refuses it.
-        LocalUserInitializer(queue, wiper, localUser).initialize()
-        awaitStartUp()
+        if (finishStartUp) finishStartUp()
         val linkStore = AccountLinkStore(dataStore)
         val authClient =
             Lazy<AuthClient> {
@@ -193,7 +192,7 @@ internal class AccountFixture(
                         queue,
                         Dispatchers.IO,
                     ),
-                networkMonitor = { online },
+                networkMonitor = network,
                 linkStore = linkStore,
                 localDataWiper = wiper,
                 syncScheduler = SyncScheduler(context),
@@ -201,8 +200,12 @@ internal class AccountFixture(
             )
     }
 
-    // Returns once everything queued at start-up is stored, or once a refused removal holds it back.
-    private fun awaitStartUp() {
+    /**
+     * As at app start: an interrupted removal is finished first, unless the storage refuses it. Returns once everything
+     * queued is stored, or once a refused removal holds it back.
+     */
+    fun finishStartUp() {
+        LocalUserInitializer(queue, wiper, localUser).initialize()
         runBlocking(Dispatchers.IO) {
             withTimeout(BLOCKING_LIMIT) {
                 val drained = async { drain() }
@@ -236,10 +239,13 @@ internal class AccountFixture(
         runBlocking { withTimeout(BLOCKING_LIMIT) { scope.coroutineContext[Job]?.cancelAndJoin() } }
     }
 
-    /** As after the process was killed: everything in memory is gone, the files stay. */
-    fun restart() {
+    /**
+     * As after the process was killed: everything in memory is gone, the files stay. Without [finishStartUp] the
+     * process has started but the app has done nothing yet, as when WorkManager starts it for a sync.
+     */
+    fun restart(finishStartUp: Boolean = true) {
         shutDown()
-        open()
+        open(finishStartUp)
     }
 
     fun close() {

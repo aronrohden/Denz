@@ -63,9 +63,10 @@ internal class SyncDevice(
     folder: File,
     private val server: FakeSyncServer,
     var registry: SyncRegistry = SyncRegistry(),
+    region: String = "da-DK",
 ) : AutoCloseable {
     val clock = MutableClock()
-    val fixture = AccountFixture(folder.apply { mkdirs() }, clock)
+    val fixture = AccountFixture(folder.apply { mkdirs() }, clock, region)
     val store get() = SyncRowStore(fixture.database)
 
     var apis = SyncApiFactory { server.api(it) }
@@ -102,6 +103,15 @@ internal class SyncDevice(
         fixture.repository.state.first { it == AccountState.SignedOut }
     }
 
+    /** Through the real sign-in to an account with cloud data, choosing "Use my cloud data". */
+    suspend fun signInUsingCloudData() {
+        fixture.me.answer = { meResponse(hasCloudData = true) }
+        fixture.repository.signIn(Activity())
+        fixture.repository.state.first { it is AccountState.Deciding }
+        fixture.repository.useCloudData()
+        fixture.repository.state.first { it is AccountState.SignedIn }
+    }
+
     suspend fun name(): String? = fixture.userData().first?.displayName
 
     fun createNoteTable() {
@@ -127,6 +137,21 @@ internal class SyncDevice(
                 localRevision = 1,
                 syncedRevision = 0,
                 fields = mapOf("title" to SyncField(title, now), "pinned" to SyncField(false, now)),
+            ),
+        )
+    }
+
+    /** As seeded content: every device has it under the same id, with change time 0. */
+    fun addDefaultNote(number: Int) {
+        store.insert(
+            noteType,
+            LocalRow(
+                id = noteId(number),
+                createdAt = clock.millis(),
+                deletedAt = null,
+                localRevision = 1,
+                syncedRevision = 0,
+                fields = mapOf("title" to SyncField("Default $number", 0), "pinned" to SyncField(false, 0)),
             ),
         )
     }

@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 private const val CHANGED_OR_DELETED = "local_revision > 1 OR deleted_at IS NOT NULL"
+private const val NEVER = "0"
 
 /**
  * Whether the device holds anything the user created, changed or deleted.
@@ -53,6 +54,9 @@ class LocalDataDetector
                 mapOf(
                     "user_profile" to CHANGED_OR_DELETED,
                     "user_preferences" to CHANGED_OR_DELETED,
+                    // Sync's own bookkeeping, not something the user made.
+                    "sync_state" to NEVER,
+                    "sync_rejection" to NEVER,
                 )
         }
     }

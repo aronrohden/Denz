@@ -5,11 +5,14 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dk.rohden.denz.auth.data.AccountApiFactory
+import dk.rohden.denz.auth.data.AccountRepository
 import dk.rohden.denz.auth.data.AuthClient
 import dk.rohden.denz.auth.data.FakeAccountApiFactory
 import dk.rohden.denz.auth.data.FakeAuthClient
-import dk.rohden.denz.sync.data.FakeSyncApiFactory
+import dk.rohden.denz.data.network.NetworkMonitor
+import dk.rohden.denz.sync.data.FakeSyncApi
 import dk.rohden.denz.sync.data.SyncApiFactory
+import java.time.Clock
 import javax.inject.Singleton
 
 /** The sign-in and Denz API of the e2e build type, in place of AuthModule. */
@@ -26,5 +29,9 @@ object FakeAuthModule {
 
     @Provides
     @Singleton
-    fun provideSyncApiFactory(): SyncApiFactory = FakeSyncApiFactory()
+    fun provideSyncApiFactory(
+        account: AccountRepository,
+        networkMonitor: NetworkMonitor,
+        clock: Clock,
+    ): SyncApiFactory = SyncApiFactory { FakeSyncApi(account, it, networkMonitor, clock) }
 }

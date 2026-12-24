@@ -292,6 +292,25 @@ class AccountRepositorySignOutTest {
         }
 
     @Test
+    fun aDelayedRemovalIsNoLongerReportedOnceItIsStoredAsDone() =
+        runTest {
+            signedInWithData()
+            fixture.refuseRemoval()
+            repository.signOut(removeData = true)
+            fixture.awaitState(AccountState.SignedOut)
+            val delayedOnceDone = CompletableDeferred<Boolean>()
+            fixture.dataStore.afterWrite = { stored ->
+                if (stored[LocalDataWiper.REMOVAL_PENDING_KEY] == null) {
+                    delayedOnceDone.complete(fixture.wiper.removalDelayed.value)
+                }
+            }
+
+            fixture.allowRemoval()
+
+            assertThat(delayedOnceDone.await()).isFalse()
+        }
+
+    @Test
     fun aRemovalThatStillFailsAfterARestartKeepsBeingRepeated() =
         runTest {
             val before = signedInWithData()

@@ -61,7 +61,8 @@ class AccountRepository
 
         private val status = AccountStatus()
         private val sync = AccountSync(status, session, linkStore)
-        private val signIns = AccountSignIn(status, session, firstSignIn, networkMonitor, linkStore, scope)
+        private val signIns =
+            AccountSignIn(status, session, firstSignIn, networkMonitor, linkStore, syncScheduler, scope)
 
         val state: StateFlow<AccountState> = status.state.asStateFlow()
         val message: StateFlow<AccountState.Message?> = status.message.asStateFlow()

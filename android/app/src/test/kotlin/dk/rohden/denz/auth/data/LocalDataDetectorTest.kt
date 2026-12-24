@@ -15,6 +15,8 @@ import dk.rohden.denz.data.user.LocalUserRepository
 import dk.rohden.denz.data.user.UserPreferencesRepository
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.units.WeightUnit
+import dk.rohden.denz.sync.data.SyncRejectionEntity
+import dk.rohden.denz.sync.data.SyncStateEntity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -105,6 +107,16 @@ class LocalDataDetectorTest {
             } finally {
                 scope.cancel()
             }
+        }
+
+    @Test
+    fun syncBookkeepingIsNotLocalData() =
+        runBlocking(Dispatchers.IO) {
+            val sync = database.syncStateDao()
+            sync.save(SyncStateEntity(accountId = "account", boundAt = 1, cursor = "page", registryHash = "hash"))
+            sync.reject(SyncRejectionEntity("user_profile", "id", 2, "invalid_value", "version", 1))
+
+            assertThat(detector.hasLocalData()).isFalse()
         }
 
     @Test
