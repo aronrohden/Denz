@@ -10,7 +10,7 @@ Last updated: 2026-12-23/24, branch `sign-in` (pushed). 47 of 61 tasks done. Not
 
 ## Task 10.2 (2026-12-24)
 - PR 1 merged (8894a84) and deployed; protected verification clean.
-- First tenant apply (attempt 0f363dc8-d676-4872-a95f-6a8a0e0c3393) failed, most likely because the owner lacked the right to create tenants (not proven). The owner granted `aron@rohden.dk` Global Administrator; remind the owner to remove it.
+- First tenant apply (attempt 0f363dc8-d676-4872-a95f-6a8a0e0c3393) failed, most likely because the owner lacked the right to create tenants (not proven). The owner granted `aron@rohden.dk` Global Administrator; the owner removes it on their own (asked not to be reminded).
 - Second apply (attempt aa6d8dfb-1b9f-49bb-9c1b-fa55bf4689cd) succeeded. Tenant id f541e620-a16f-45ac-a1eb-a391a6bcd962; issuer matches.
 - Re-plan is not clean: Azure returns SKU name `Base`, the code says `Standard`. Apply nothing to clear it (design D3). Correct the code by PR, plan natively from that commit (no changes), then PR 2.
 - Approve no deployment until PR 2 is merged and the drift check and `StateStorage` are clean.
