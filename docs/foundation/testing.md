@@ -17,11 +17,11 @@ Principle: most checks run on the JVM in seconds with no emulator. Emulator and 
 | Performance | Baseline Profile generation; Compose stability report diff; Macrobenchmark (startup, frame timing) | GMD; real device / Firebase Test Lab | Stability + profile freshness on PR; benchmarks nightly on the CI emulator, monitoring deterioration against a baseline (10% alert, no absolute targets there); absolute targets on the reference device; local benchmarks once per change or direct PR, at the end, and only if it touches a performance-sensitive path |
 | Backend unit / integration | xUnit + Azurite (service container) | Linux runner | Required |
 | API contract | OpenAPI spec committed; Spectral lint; oasdiff breaking-change gate; generated Kotlin client | Runner | Required |
-| IaC static | `terraform fmt -check`, `validate`, tflint (azurerm), Trivy config scan | Runner | Required |
-| IaC tests / plan | `terraform test` with `mock_provider`; redacted dev compute plan via GitHub OIDC posted to PR | Runner + Azure | Required; CI checks bootstrap offline only. Protected dev deployment runs from `main` after the owner approves the `dev` environment in the GitHub UI. |
+| IaC static | `terraform fmt -check`, `validate`, tflint (azurerm), Trivy config scan; plan policy, forbidden-resource and user-flow checker fixtures | Runner | Required |
+| IaC tests / plan | `terraform test` with `mock_provider`; redacted dev compute plan via GitHub OIDC posted to PR | Runner + Azure | Required; CI checks the bootstrap and identity roots offline only. Protected dev deployment runs from `main` after the owner approves the `dev` environment in the GitHub UI. |
 | Owner bootstrap verification | `pwsh -NoProfile -File infra/owner/test-owner.ps1` and `terraform -chdir=infra/bootstrap test` after backend-free locked init | Local, isolated fixtures and mock providers | Targeted cases (`-CaseFilter`) while writing, the full suite once after the whole change; independent security clearance of the exact procedure and tooling revision before a state-changing operation; the read-only live checks need none |
 | Security scan | Trivy (vulnerabilities, secrets, IaC misconfig), GitHub dependency review, CodeQL; detail in `security.md` | Runner | Required (`security-scan`, `dependency-review`, `codeql`) |
-| Cloud smoke | Ephemeral/dev Table Storage via managed identity; real Entra test user | Azure | Nightly |
+| Cloud smoke | Health probe (`backend-nightly`); `deploy-dev` smoke of health and anonymous `/api/me` (401). No Entra test user (it would need a stored password) | Azure | Nightly; after each deployment |
 
 ## Offline-first and sync scenarios (required test matrix)
 
