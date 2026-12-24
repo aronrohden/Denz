@@ -24,8 +24,12 @@ Android app -> Azure Functions -> Tables  upload/download the signed-in user's r
 | Networking | Retrofit+OkHttp with kotlinx.serialization; hand-written until the sync change generates the client from OpenAPI | Contract-first with backend |
 | Auth | MSAL Android (public client, system browser, no broker) -> Entra External ID | No client secret on device |
 | Build | Gradle Kotlin DSL, version catalog (`gradle/libs.versions.toml`), JDK 21 toolchain | Single place for versions |
+<<<<<<< HEAD
 | Build types | `debug`, `release`, and `e2e`: the debug build with a fake sign-in (`src/e2e`) for Maestro journeys. MSAL code (`src/msal`) is in every other build type | Journeys need no live tenant; `verifyNoFakeSignIn` keeps the fake out of debug and release |
 | Signing | Committed `android/keystores/debug.keystore` (public Android debug credentials) signs `debug`, `e2e` and the interim `release`, which use the dev values in `app/auth/dev.properties` | The sign-in redirect is bound to the signing certificate; approved exception |
+=======
+| Signing | Committed `android/keystores/debug.keystore` (public Android debug credentials) signs `debug` and the interim `release` | The sign-in redirect is bound to the signing certificate; approved exception |
+>>>>>>> origin/main
 | Performance | Baseline Profiles, R8 full mode, Compose compiler stability reports, StrictMode in debug | UI must stay fast/seamless |
 
 Lean architecture rules:

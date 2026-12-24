@@ -298,6 +298,17 @@ android {
         }
     }
 
+    signingConfigs {
+        // Committed and shared by every machine and CI because the sign-in redirect is bound to the signing
+        // certificate. These are the Android SDK's public debug credentials.
+        getByName("debug") {
+            storeFile = rootProject.file("keystores/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -575,10 +586,17 @@ tasks.withType<Test>().configureEach {
         CommandLineArgumentProvider { listOf("-Ddenz.releaseRuntimeDependencies=${dependencies.get().asFile}") }
 }
 
+<<<<<<< HEAD
 // SigningTest checks that the debug, release and e2e build types sign with the committed keystore.
 tasks.withType<Test>().configureEach {
     val signingStores =
         listOf("debug", "release", "e2e").map { buildType ->
+=======
+// SigningTest checks that the debug and release build types sign with the committed keystore.
+tasks.withType<Test>().configureEach {
+    val signingStores =
+        listOf("debug", "release").map { buildType ->
+>>>>>>> origin/main
             val store =
                 android.buildTypes
                     .getByName(buildType)
@@ -590,6 +608,7 @@ tasks.withType<Test>().configureEach {
     inputs.file(rootProject.file("keystores/debug.keystore")).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
+<<<<<<< HEAD
 // MeApiContractTest reads the committed API description, so a change to it re-runs the tests.
 tasks.withType<Test>().configureEach {
     val openApi = rootProject.file("../backend/openapi/denz-api.json")
@@ -597,6 +616,8 @@ tasks.withType<Test>().configureEach {
     jvmArgumentProviders += CommandLineArgumentProvider { listOf("-Ddenz.openApi=$openApi") }
 }
 
+=======
+>>>>>>> origin/main
 tasks.register("verifyReleaseManifest") {
     group = "verification"
     description =

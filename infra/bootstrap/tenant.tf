@@ -9,7 +9,12 @@ resource "azapi_resource" "external_tenant" {
 
   # createTenantProperties applies at creation only.
   body = {
+<<<<<<< HEAD
     sku = { name = "Standard", tier = "A0" }
+=======
+    # Azure returns `Base` for the basic MAU SKU although its API definition lists `Standard`.
+    sku = { name = "Base", tier = "A0" }
+>>>>>>> origin/main
     properties = {
       createTenantProperties = {
         countryCode = "DK"
