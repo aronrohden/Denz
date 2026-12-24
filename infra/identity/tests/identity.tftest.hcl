@@ -80,6 +80,8 @@ run "registrations" {
       azuread_application.android.display_name == "Denz Android (dev)" &&
       azuread_application.android.sign_in_audience == "AzureADMyOrg" &&
       azuread_application.android.fallback_public_client_enabled == false &&
+      azuread_application.android.api[0].requested_access_token_version == 2 &&
+      length(azuread_application.android.api[0].oauth2_permission_scope) == 0 &&
       azuread_application.android.public_client[0].redirect_uris == toset([
         "msauth://dk.rohden.denz/AAAAAAAAAAAAAAAAAAAAAAAAAAA%3D",
         "msauth://dk.rohden.denz/ab%2B%2Fcdefghijklmnopqrstuvwxy%3D",
