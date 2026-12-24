@@ -21,7 +21,7 @@ Android app -> Azure Functions -> Tables  upload/download the signed-in user's r
 | Background sync | WorkManager (unique, constrained, backoff) | Survives process death; never blocks UI |
 | DI | Hilt | First-party, compile-time checked, test replacement support |
 | Async | Kotlin coroutines + Flow; Dispatchers injected | Main thread never does I/O |
-| Networking | Retrofit+OkHttp with kotlinx.serialization; hand-written until the sync change generates the client from OpenAPI | Contract-first with backend |
+| Networking | Retrofit+OkHttp with kotlinx.serialization; the client is generated from the backend's OpenAPI file at build time | Contract-first with backend |
 | Auth | MSAL Android (public client, system browser, no broker) -> Entra External ID | No client secret on device |
 | Build | Gradle Kotlin DSL, version catalog (`gradle/libs.versions.toml`), JDK 21 toolchain | Single place for versions |
 | Build types | `debug`, `release`, and `e2e`: the debug build with a fake sign-in (`src/e2e`) for Maestro journeys. The benchmark and profile builds (`benchmarkRelease`, `nonMinifiedRelease`) use the same fake. MSAL code (`src/msal`) is in every other build type | Journeys and benchmarks need no live tenant; `verifyNoFakeSignIn` keeps the fake out of debug and release |

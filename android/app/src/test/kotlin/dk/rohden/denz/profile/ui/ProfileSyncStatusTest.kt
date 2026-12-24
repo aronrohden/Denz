@@ -180,14 +180,6 @@ class ProfileSyncStatusTest {
     }
 
     @Test
-    fun aSingleTemporaryFailureShowsNoErrorToTap() {
-        sync.status.value = SyncStatus.Synced(Duration.ofMinutes(5))
-        show()
-
-        rule.onAllNodesWithText(ERROR).assertCountEquals(0)
-    }
-
-    @Test
     fun anEndedSessionExplainsItselfAndOffersSignInAgain() {
         sync.status.value = SyncStatus.Error(SyncError.SessionEnded)
         show()

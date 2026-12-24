@@ -35,6 +35,9 @@ internal class FakeAuthClient : AuthClient {
     var silentGate: CompletableDeferred<Unit>? = null
     var signOutGate: CompletableDeferred<Unit>? = null
 
+    /** Runs when the session is about to be renewed. */
+    var onForcedRefresh: () -> Unit = {}
+
     /** The account and tokens the sign-in component keeps on the device. */
     @Volatile
     var cached: AuthAccount? = null
@@ -63,7 +66,10 @@ internal class FakeAuthClient : AuthClient {
 
     override suspend fun acquireTokenSilent(forceRefresh: Boolean): AuthResult {
         silentCalls.update { it + 1 }
-        if (forceRefresh) forcedRefreshes.update { it + 1 }
+        if (forceRefresh) {
+            forcedRefreshes.update { it + 1 }
+            onForcedRefresh()
+        }
         silentGate?.await()
         silentFailure?.let { throw it }
         val account = cached ?: throw AuthException.UiRequired()

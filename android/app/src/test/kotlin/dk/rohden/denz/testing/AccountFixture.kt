@@ -11,6 +11,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import dagger.Lazy
+import dk.rohden.denz.BuildConfig
 import dk.rohden.denz.auth.data.AccountApiFactory
 import dk.rohden.denz.auth.data.AccountLinkStore
 import dk.rohden.denz.auth.data.AccountRepository
@@ -40,8 +41,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeout
@@ -87,10 +90,16 @@ internal class HookedDataStore(
     @Volatile
     var afterWrite: (suspend (Preferences) -> Unit)? = null
 
+    /** How many values readers have been given. */
+    val reads = MutableStateFlow(0)
+
     override val data: Flow<Preferences> =
         flow {
             beforeNextRead?.also { beforeNextRead = null }?.invoke()
-            delegate.data.collect { emit(it) }
+            delegate.data.collect {
+                reads.update { count -> count + 1 }
+                emit(it)
+            }
         }
 
     override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
@@ -105,6 +114,8 @@ internal class AccountFixture(
     private val folder: File,
     private val clock: Clock = Clock.fixed(Instant.parse("2026-12-15T08:00:00Z"), ZoneOffset.UTC),
     region: String = "da-DK",
+    /** Called for every statement, on the thread that runs it. */
+    private val onQuery: ((String) -> Unit)? = null,
 ) {
     val auth = FakeAuthClient()
     val me = FakeMeApi()
@@ -155,7 +166,8 @@ internal class AccountFixture(
                     context,
                     DenzDatabase::class.java,
                     File(folder, "denz.db").path,
-                ).build()
+                ).apply { onQuery?.let { setQueryCallback({ sql, _ -> it(sql) }, Runnable::run) } }
+                .build()
         dataStore =
             HookedDataStore(
                 PreferenceDataStoreFactory.create(scope = scope) { File(folder, "device.preferences_pb") },
@@ -169,7 +181,7 @@ internal class AccountFixture(
         edits = LocalUserEdits(localUser, preferences, queue)
         wiper = LocalDataWiper(queue, database, dataStore, localUser, Dispatchers.IO)
         if (finishStartUp) finishStartUp()
-        val linkStore = AccountLinkStore(dataStore)
+        val linkStore = AccountLinkStore(dataStore, BuildConfig.TENANT_ID, clock)
         val authClient =
             Lazy<AuthClient> {
                 authClientRequests.incrementAndGet()

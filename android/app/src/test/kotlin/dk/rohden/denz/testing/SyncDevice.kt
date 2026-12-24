@@ -74,9 +74,10 @@ internal class SyncDevice(
     private val server: FakeSyncServer,
     var registry: SyncRegistry = SyncRegistry(),
     region: String = "da-DK",
+    onQuery: ((String) -> Unit)? = null,
 ) : AutoCloseable {
     val clock = MutableClock()
-    val fixture = AccountFixture(folder.apply { mkdirs() }, clock, region)
+    val fixture = AccountFixture(folder.apply { mkdirs() }, clock, region, onQuery)
     val store get() = SyncRowStore(fixture.database)
 
     var apis = SyncApiFactory { server.api(it) }

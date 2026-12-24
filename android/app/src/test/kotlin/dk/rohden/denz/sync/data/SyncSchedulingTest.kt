@@ -1,20 +1,11 @@
 package dk.rohden.denz.sync.data
 
 import android.app.Activity
-import android.content.Context
 import android.os.Looper
-import androidx.test.core.app.ApplicationProvider
-import androidx.work.ListenableWorker
 import androidx.work.NetworkType
 import androidx.work.WorkInfo
-import androidx.work.WorkManager
-import androidx.work.WorkerFactory
-import androidx.work.WorkerParameters
 import androidx.work.await
-import androidx.work.testing.SynchronousExecutor
-import androidx.work.testing.TestDriver
 import androidx.work.testing.TestListenableWorkerBuilder
-import androidx.work.testing.WorkManagerTestInitHelper
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.hasSize
@@ -23,156 +14,38 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isInstanceOf
 import assertk.assertions.isNotEqualTo
+import assertk.assertions.isNotIn
 import assertk.assertions.isNotNull
 import assertk.assertions.isNull
 import dk.rohden.denz.DenzApplication
 import dk.rohden.denz.auth.data.AccountState
 import dk.rohden.denz.data.sync.DirtyRow
-import dk.rohden.denz.data.sync.SyncRegistry
 import dk.rohden.denz.data.user.LocalDataWiper
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.testing.ACCOUNT_ID
-import dk.rohden.denz.testing.FakeSyncServer
-import dk.rohden.denz.testing.MutableClock
-import dk.rohden.denz.testing.SyncDevice
-import dk.rohden.denz.testing.drawnFirstFrame
 import dk.rohden.denz.testing.meResponse
 import dk.rohden.denz.testing.noteId
 import dk.rohden.denz.testing.noteType
 import dk.rohden.denz.testing.registryWithNotes
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withTimeout
-import org.junit.After
-import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
-import org.junit.runner.RunWith
 import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import java.io.IOException
 import java.time.Duration
-import java.util.UUID
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 
-private val TIMEOUT = 20.seconds
-private val SHORT_DEBOUNCE = 500.milliseconds
-private const val WORK_CLOCK = 1_000_000_000_000L
-
-/** The real engine, repository, storage, scheduler and worker in WorkManager's test driver. */
-@RunWith(RobolectricTestRunner::class)
-class SyncSchedulingTest {
-    @get:Rule
-    val folder = TemporaryFolder()
-
-    private val context: Context = ApplicationProvider.getApplicationContext()
-    private val server = FakeSyncServer(MutableClock())
-    private val scheduler = SyncScheduler(context)
-    private lateinit var phone: SyncDevice
-    private lateinit var tablet: SyncDevice
-    private lateinit var workManager: WorkManager
-    private lateinit var driver: TestDriver
-
-    @Before
-    fun open() {
-        phone = SyncDevice(folder.root.resolve("phone"), server)
-        tablet = SyncDevice(folder.root.resolve("tablet"), server)
-        initializeWorkManager()
-    }
-
-    @After
-    fun close() {
-        tablet.close()
-        phone.close()
-    }
-
-    private fun initializeWorkManager() {
-        val factory =
-            object : WorkerFactory() {
-                override fun createWorker(
-                    appContext: Context,
-                    workerClassName: String,
-                    workerParameters: WorkerParameters,
-                ): ListenableWorker = SyncWorker(appContext, workerParameters, phone.engine(), scheduler)
-            }
-        val configuration =
-            androidx.work.Configuration
-                .Builder()
-                .setExecutor(SynchronousExecutor())
-                .setTaskExecutor(SynchronousExecutor())
-                .setClock { WORK_CLOCK }
-                .setWorkerFactory(factory)
-                .build()
-        WorkManagerTestInitHelper.initializeTestWorkManager(context, configuration)
-        workManager = WorkManager.getInstance(context)
-        driver = checkNotNull(WorkManagerTestInitHelper.getTestDriver(context))
-    }
-
-    private fun triggers(
-        debounce: kotlin.time.Duration = SHORT_DEBOUNCE,
-        firstFrame: FirstFrame = drawnFirstFrame(),
-    ) = SyncTriggers(
-        account = phone.fixture.repository,
-        store = phone.store,
-        registry = SyncRegistry(),
-        scheduler = scheduler,
-        queue = phone.fixture.queue,
-        firstFrame = firstFrame,
-        scope = phone.fixture.scope,
-        ioDispatcher = Dispatchers.IO,
-        debounce = debounce,
-    )
-
-    private fun test(block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) =
-        runBlocking { withTimeout(TIMEOUT) { block() } }
-
-    private suspend fun works(name: String = SYNC_WORK): List<WorkInfo> =
-        workManager.getWorkInfosForUniqueWorkFlow(name).first()
-
-    private suspend fun allSyncWork(): List<WorkInfo> = workManager.getWorkInfosByTagFlow(SYNC_TAG).first()
-
-    private suspend fun queued(name: String = SYNC_WORK): WorkInfo =
-        works(name).single { it.state == WorkInfo.State.ENQUEUED }
-
-    private suspend fun awaitWork(
-        id: UUID,
-        condition: (WorkInfo) -> Boolean,
-    ): WorkInfo = checkNotNull(workManager.getWorkInfoByIdFlow(id).first { it != null && condition(it) })
-
-    /** The network is there: runs the queued one-time sync to its end. */
-    private suspend fun runQueuedSync(): WorkInfo {
-        val id = queued().id
-        driver.setAllConstraintsMet(id)
-        return awaitWork(id) { it.state.isFinished }
-    }
-
-    private suspend fun signedInAndSynced() {
-        phone.signIn()
-        assertThat(phone.sync()).isEqualTo(SyncOutcome.SUCCESS)
-        server.requests.clear()
-    }
-
-    private fun later() {
-        phone.clock.advance(Duration.ofMinutes(1))
-        tablet.clock.advance(Duration.ofMinutes(1))
-    }
-
-    private suspend fun dirtyRows(): Set<DirtyRow> = phone.store.dirtyRows(SyncRegistry().types).first()
-
+/** When sync is scheduled, run and cancelled. */
+class SyncSchedulingTest : SyncSchedulingHarness() {
     @Test
     fun nothingOfSyncStartsBeforeTheFirstFrame() =
         test {
@@ -218,7 +91,8 @@ class SyncSchedulingTest {
             triggers().start()
             phone.fixture.drain()
             runQueuedSync()
-            val before = works().size
+            delay(SHORT_DEBOUNCE)
+            val before = workIds()
             server.requests.clear()
 
             later()
@@ -226,9 +100,14 @@ class SyncSchedulingTest {
             phone.fixture.preferences.setWeightUnit(WeightUnit.LB)
             phone.fixture.preferences.setDistanceUnit(DistanceUnit.MI)
 
-            workManager.getWorkInfosForUniqueWorkFlow(SYNC_WORK).first { it.size > before }
+            workManager.getWorkInfosForUniqueWorkFlow(SYNC_WORK).first { infos ->
+                infos.any { !it.state.isFinished }
+            }
+            val request = queued().id
             delay(SHORT_DEBOUNCE * 2)
-            assertThat(works()).hasSize(before + 1)
+            // One run: a second request would have replaced it.
+            assertThat(queued().id).isEqualTo(request)
+            assertThat(request).isNotIn(*before.toTypedArray())
             runQueuedSync()
             assertThat(server.pushes.single().map { it.type }).containsExactly("user_profile", "user_preferences")
             assertThat(
@@ -255,6 +134,8 @@ class SyncSchedulingTest {
             val due = mutableListOf<Long>()
             backgroundScope.launch { rows.afterBurstsOfChanges().collect { due += testScheduler.currentTime } }
             runCurrent()
+            // What is dirty when the watching starts is no change.
+            rows.emit(emptySet())
             val name = DirtyRow("user_profile", "a", 2)
 
             rows.emit(setOf(name))
@@ -544,16 +425,6 @@ class SyncSchedulingTest {
             server.after = {}
             assertThat(runQueuedSync().state).isEqualTo(WorkInfo.State.SUCCEEDED)
             assertThat(server.rows()).hasSize(31)
-        }
-
-    @Test
-    fun aSecondRequestForSyncWaitsForTheFirst() =
-        test {
-            scheduler.syncNow()
-            scheduler.syncNow()
-
-            assertThat(works().map { it.state }.sorted())
-                .containsExactly(WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED)
         }
 
     @Test

@@ -89,10 +89,11 @@ class SyncPropertyTest {
         forEachHistory { random ->
             var state: SyncRow? = null
             var serverTime = START_TIME
-            repeat(random.nextInt(1, 8)) {
+            repeat(random.nextInt(1, 8)) { merged ->
                 serverTime += random.nextLong(1_000)
                 val next = SyncMerge.merge(state, random.row(), serverTime)
-                next.fields.values.forEach { assertTrue(it.t in 0..serverTime + TOLERANCE) }
+                // A guarded change goes 1 ms after a stored time that is still ahead.
+                next.fields.values.forEach { assertTrue(it.t in 0..serverTime + TOLERANCE + merged) }
                 if (next.deletedAt == null) {
                     state?.fields?.forEach { (name, field) -> assertTrue(next.fields.getValue(name).t >= field.t) }
                 }
@@ -111,20 +112,18 @@ class SyncPropertyTest {
             state.fields.forEach { (name, field) -> assertEquals(field, result.fields.getValue(name)) }
         }
 
-    // A clock further ahead than the tolerance is excluded: its times are clamped to the server's now, which can be
-    // before the time of the change it saw.
     @Test
-    fun anEditMadeAfterSeeingAChangeWinsAlsoFromASlowClock() =
+    fun anEditMadeAfterSeeingAChangeWinsWhateverTheClocks() =
         forEachHistory { random ->
-            val world = World(random, type(singleton = random.nextBoolean()), devices = 2, fastClocks = false)
+            val world = World(random, type(singleton = random.nextBoolean()), devices = 2)
             repeat(random.nextInt(0, 30)) { world.step(deletes = false) }
             world.settle()
             val (first, second) = world.devices
-            first.edit("first")
+            val changed = first.edit("first")
             first.push(partial = false)
             second.pull()
 
-            val field = second.edit("second")
+            val field = second.edit("second", of = changed)
             world.tick()
             second.push(partial = false)
 
@@ -143,9 +142,10 @@ class SyncPropertyTest {
 
     // Times collide, include defaults and reach far into the future.
     private fun Random.randomTime(): Long =
-        when (nextInt(8)) {
+        when (nextInt(9)) {
             0 -> 0
             1 -> START_TIME + nextInt(2) * TOLERANCE * 10
+            2 -> START_TIME + TOLERANCE
             else -> nextLong(1, 20)
         }
 
@@ -165,7 +165,6 @@ private class World(
     private val random: Random,
     private val type: SyncEntityType,
     devices: Int = random.nextInt(2, 4),
-    private val fastClocks: Boolean = true,
 ) {
     private val server = mutableMapOf<String, Pair<SyncRow, Int>>()
     private val sentBefore = mutableListOf<SyncRow>()
@@ -235,9 +234,9 @@ private class World(
         private val number: Long,
     ) {
         private val skew =
-            when (random.nextInt(if (fastClocks) 4 else 3)) {
+            when (random.nextInt(4)) {
                 0 -> 0L
-                1 -> random.nextLong(-600_000, if (fastClocks) 600_000 else 0)
+                1 -> random.nextLong(-600_000, 600_000)
                 2 -> random.nextLong(-TOLERANCE, TOLERANCE / 2)
                 else -> YEAR
             }
@@ -262,9 +261,11 @@ private class World(
         private val clock get() = now + skew
 
         /** Returns the edited row and field. */
-        fun edit(value: String): Pair<String, String> {
-            val id = ids.random(random)
-            val field = fieldNames.random(random)
+        fun edit(
+            value: String,
+            of: Pair<String, String> = ids.random(random) to fieldNames.random(random),
+        ): Pair<String, String> {
+            val (id, field) = of
             val row = rows.getValue(id)
             if (row.deletedAt == null) {
                 val changedAt = maxOf(clock, row.fields.getValue(field).t + 1)

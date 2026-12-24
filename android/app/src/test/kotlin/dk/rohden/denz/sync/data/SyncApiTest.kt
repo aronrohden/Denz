@@ -25,7 +25,9 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import okhttp3.Call
 import okhttp3.ConnectionSpec
+import okhttp3.EventListener
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Before
@@ -39,6 +41,7 @@ import java.io.IOException
 import java.io.InterruptedIOException
 import java.time.Duration
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 // A null value and a null deletion time have to be sent, or the server refuses the request.
 private const val NULL_ROW =
@@ -161,6 +164,40 @@ class SyncApiTest {
             assertThat(web.takeRequest().headers["Authorization"]).isEqualTo("Bearer token-silent")
             assertThat(web.takeRequest().headers["Authorization"]).isEqualTo("Bearer token-renewed")
             assertThat(device.fixture.auth.forcedRefreshes.value).isEqualTo(1)
+        }
+
+    @Test
+    fun theRefusedAnswerIsClosedBeforeTheTokenIsRenewed() =
+        runTest {
+            web.enqueue(
+                MockResponse
+                    .Builder()
+                    .code(401)
+                    .body("refused")
+                    .build(),
+            )
+            answer(200, contract("fixtures/sync/pull-response.json").readText())
+            val closed = AtomicInteger()
+            val closedAtRenewal = mutableListOf<Int>()
+            val watched =
+                client()
+                    .newBuilder()
+                    .eventListener(
+                        object : EventListener() {
+                            override fun responseBodyEnd(
+                                call: Call,
+                                byteCount: Long,
+                            ) {
+                                closed.incrementAndGet()
+                            }
+                        },
+                    ).build()
+            val api = api(client = watched)
+            device.fixture.auth.onForcedRefresh = { closedAtRenewal += closed.get() }
+
+            api.pullSyncRows()
+
+            assertThat(closedAtRenewal).containsExactly(1)
         }
 
     @Test

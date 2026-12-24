@@ -1,3 +1,4 @@
+using Azure;
 using Denz.Api.Me;
 using Denz.Api.Tests.Health;
 using Denz.Api.Tests.Sync;
@@ -60,7 +61,11 @@ public sealed class TableCloudDataProbeTests(AzuriteFixture azurite)
     }
 
     [Fact]
-    public async Task UnconfiguredStorageIsNotReportedAsNoData() =>
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+    public async Task UnconfiguredStorageIsNotReportedAsNoData()
+    {
+        var failure = await Assert.ThrowsAsync<RequestFailedException>(() =>
             new TableCloudDataProbe(null).HasCloudDataAsync(SyncTestData.NewId(), TestContext.Current.CancellationToken));
+
+        Assert.Equal(503, failure.Status);
+    }
 }

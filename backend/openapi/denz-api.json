@@ -260,6 +260,9 @@
           },
           "403": {
             "description": "The token lacks the Denz data permission."
+          },
+          "503": {
+            "description": "Storage is busy or unavailable; retry later."
           }
         },
         "security": [

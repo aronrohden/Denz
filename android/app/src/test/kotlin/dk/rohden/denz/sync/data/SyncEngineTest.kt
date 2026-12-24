@@ -19,6 +19,8 @@ import dk.rohden.denz.testing.OTHER_ACCOUNT_ID
 import dk.rohden.denz.testing.SyncDevice
 import dk.rohden.denz.testing.account
 import dk.rohden.denz.testing.registryWithNotes
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -166,6 +168,29 @@ class SyncEngineTest {
 
             assertThat(token).isEqualTo(AccountRepository.SilentToken.AccountChanged)
             assertThat(device.fixture.repository.state.value).isEqualTo(AccountState.SignedIn(EMAIL))
+        }
+
+    @Test
+    fun aLinkThatChangedWhileWaitingForTheSignInComponentGetsNoToken() =
+        runTest {
+            signInWithAName()
+            val fixture = device.fixture
+            val release = CompletableDeferred<Unit>()
+            fixture.auth.silentGate = release
+            val silentCalls = fixture.auth.silentCalls.value
+            // Holds the sign-in component until it is released.
+            val first = async { fixture.repository.silentToken(ACCOUNT_ID) }
+            fixture.auth.silentCalls.first { it > silentCalls }
+            val reads = fixture.dataStore.reads.value
+            val waiting = async { fixture.repository.silentToken(ACCOUNT_ID) }
+            fixture.dataStore.reads.first { it > reads }
+
+            fixture.store { it[LINKED_ACCOUNT] = OTHER_ACCOUNT_ID }
+            release.complete(Unit)
+
+            first.await()
+            assertThat(waiting.await()).isEqualTo(AccountRepository.SilentToken.AccountChanged)
+            assertThat(fixture.auth.silentCalls.value).isEqualTo(silentCalls + 1)
         }
 
     @Test

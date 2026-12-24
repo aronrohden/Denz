@@ -94,6 +94,21 @@ class SyncRowStore
             sql.execSQL("UPDATE `${type.table}` SET synced_revision = ? WHERE id = ?", arrayOf<Any>(revision, id))
         }
 
+        /**
+         * Moves a deletion time that is ahead of [now] back to it. Stored, so that a later run counts the same undo
+         * window. It is not a change to send.
+         */
+        fun limitDeletionTime(
+            type: SyncEntityType,
+            id: String,
+            now: Long,
+        ) {
+            sql.execSQL(
+                "UPDATE `${type.table}` SET deleted_at = MIN(deleted_at, ?) WHERE id = ?",
+                arrayOf<Any>(now, id),
+            )
+        }
+
         /** Makes every row of the table count as not synced. */
         fun resetSynced(type: SyncEntityType) {
             sql.execSQL("UPDATE `${type.table}` SET synced_revision = 0")

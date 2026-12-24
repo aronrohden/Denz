@@ -33,6 +33,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.Clock
 import javax.inject.Inject
 
 /** What `DenzApplication` starts, then Home: neither the sign-in component nor the API client is built. */
@@ -76,7 +77,7 @@ class AppStartSignInTest {
 
     @Test
     fun startingSignedInBuildsNoSignInOrApiClientAndSendsNoRequest() {
-        runBlocking(Dispatchers.IO) { AccountLinkStore(devicePreferences).save(account()) }
+        runBlocking(Dispatchers.IO) { AccountLinkStore(devicePreferences, Clock.systemUTC()).save(account()) }
 
         assertStartDoesNoSignInWork(AccountState.SignedIn(EMAIL))
     }

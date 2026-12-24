@@ -105,10 +105,11 @@ jobs:
         run: ./gradlew :app:testDebugUnitTest --tests '*SyncPropertyTest' --console=plain
 
   # The only job with write access: it opens or updates GitHub issues with the automatic token. It also runs when the
-  # benchmark job failed, because a crashed run must raise the alert too; a cancelled run is not an alert.
+  # benchmark job failed, because a crashed run must raise the alert too; a cancelled benchmark run is not an alert.
+  # Failed sync property tests raise theirs whatever became of the benchmarks.
   report-benchmark-alert:
     needs: [android-benchmarks, sync-properties]
-    if: ${{ always() && needs.android-benchmarks.result != 'cancelled' && needs.android-benchmarks.result != 'skipped' }}
+    if: ${{ always() && (needs.sync-properties.result == 'failure' || (needs.android-benchmarks.result != 'cancelled' && needs.android-benchmarks.result != 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -124,6 +125,7 @@ jobs:
           name: android-benchmark-results
           path: android/benchmark-results
       - name: Open or update the benchmark alert issue
+        if: ${{ needs.android-benchmarks.result != 'cancelled' && needs.android-benchmarks.result != 'skipped' }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

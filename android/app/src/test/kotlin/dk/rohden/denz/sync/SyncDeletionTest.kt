@@ -134,6 +134,27 @@ class SyncDeletionTest {
         }
 
     @Test
+    fun aDeletionStampedAheadOfACorrectedClockIsHeldForOneWindowOnly() =
+        runTest {
+            noteOnBoth()
+            phone.clock.advance(Duration.ofDays(1))
+            phone.deleteNote(1)
+            phone.clock.advance(Duration.ofDays(-1))
+
+            sync(phone)
+            assertNoDeletionSent()
+            // A later run does not start the window again.
+            pass(Duration.ofSeconds(6))
+            sync(phone)
+            assertNoDeletionSent()
+            pass(Duration.ofSeconds(5))
+            sync(phone, tablet)
+
+            assertDeleted(phone)
+            assertDeleted(tablet)
+        }
+
+    @Test
     fun anUnsyncedEditOnAnOldDeviceDoesNotBringAnUploadedDeletionBack() =
         runTest {
             noteOnBoth()

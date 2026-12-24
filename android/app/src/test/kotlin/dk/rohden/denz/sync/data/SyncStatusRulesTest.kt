@@ -15,7 +15,8 @@ private fun ago(duration: Duration): Instant = NOW - duration
 private val FiveMinutes = Duration.ofMinutes(5)
 
 class SyncStatusRulesTest {
-    private val synced = SyncStatusInput(signedIn = true, lastSuccessAt = ago(FiveMinutes), boundAt = ago(FiveMinutes))
+    private val synced =
+        SyncStatusInput(signedIn = true, lastSuccessAt = ago(FiveMinutes), signedInAt = ago(FiveMinutes))
 
     private fun status(input: SyncStatusInput) = SyncStatusRules.status(input, NOW)
 
@@ -125,12 +126,14 @@ class SyncStatusRulesTest {
 
     @Test
     fun beforeTheFirstSuccessTheDayIsCountedFromTheSignIn() {
-        val input = SyncStatusInput(signedIn = true)
+        // No run has happened: the time of the sign-in is all there is.
+        val input = SyncStatusInput(signedIn = true, signedInAt = NOW)
 
         assertThat(attention(input)).isFalse()
-        assertThat(attention(input.copy(boundAt = ago(Duration.ofHours(23))))).isFalse()
-        assertThat(attention(input.copy(boundAt = ago(Duration.ofHours(25))))).isTrue()
+        assertThat(attention(input.copy(signedInAt = ago(Duration.ofHours(23))))).isFalse()
+        assertThat(attention(input.copy(signedInAt = ago(Duration.ofHours(25))))).isTrue()
+        assertThat(attention(input.copy(signedInAt = ago(Duration.ofHours(25)), online = false))).isTrue()
         // A later success counts, however long ago the sign-in was.
-        assertThat(attention(synced.copy(boundAt = ago(Duration.ofDays(9))))).isFalse()
+        assertThat(attention(synced.copy(signedInAt = ago(Duration.ofDays(9))))).isFalse()
     }
 }

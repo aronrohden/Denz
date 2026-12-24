@@ -81,7 +81,7 @@ Test-InvalidAccountContract 'optional security' { param($operation) $operation.s
 Test-InvalidAccountContract 'document-wide security' { $doc.security = @(@{ bearer = @() }) } $bearer
 Test-InvalidAccountContract 'non-bearer scheme' { $doc.components.securitySchemes.bearer.scheme = 'basic' } $bearer
 Test-InvalidAccountContract 'with input' { param($operation) $operation.parameters = @(@{ name = 'userId'; in = 'query' }) } 'GET /api/me must take no input.'
-foreach ($code in '200', '401', '403') {
+foreach ($code in '200', '401', '403', '503') {
     Test-InvalidAccountContract "missing $code" { param($operation) $operation.responses.Remove($code) } 'GET /api/me must describe'
 }
 Test-InvalidAccountContract 'optional field' { $doc.components.schemas.meResponse.required = @('userId') } 'GET /api/me HTTP 200'

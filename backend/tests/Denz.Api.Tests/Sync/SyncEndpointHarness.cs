@@ -82,7 +82,8 @@ internal sealed class SyncEndpointHarness(TableClient? table, SyncTypeRegistry? 
     public async Task<bool> HasCloudDataAsync()
     {
         var response = await Api.SendAsync("Me", Bearer(UserId), null, (request, context) =>
-            new MeFunction(new TableCloudDataProbe(table)).Run(request, context, TestContext.Current.CancellationToken));
+            new MeFunction(new TableCloudDataProbe(table), Logger<MeFunction>())
+                .Run(request, context, TestContext.Current.CancellationToken));
         Assert.Equal(200, response.Status);
         return JsonDocument.Parse(response.Body).RootElement.GetProperty("hasCloudData").GetBoolean();
     }

@@ -8,6 +8,7 @@ import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import java.io.IOException
 import java.time.Duration
 
@@ -55,13 +56,18 @@ private class AccountTokenInterceptor(
     ): Response {
         val token = token(forceRefresh = false) ?: throw IOException("No token")
         val response = chain.proceed(request.authorized(token))
-        val renewed = if (response.code == UNAUTHORIZED) token(forceRefresh = true) else null
-        return if (renewed == null) {
-            response
-        } else {
-            response.close()
-            chain.proceed(request.authorized(renewed))
-        }
+        return if (response.code == UNAUTHORIZED) renew(chain, request, response) else response
+    }
+
+    // The refused answer is closed before the renewal, which can take long or throw, and passed on without its body.
+    private fun renew(
+        chain: Interceptor.Chain,
+        request: Request,
+        response: Response,
+    ): Response {
+        val refused = response.newBuilder().body("".toResponseBody()).build()
+        response.close()
+        return token(forceRefresh = true)?.let { chain.proceed(request.authorized(it)) } ?: refused
     }
 
     /** Null when only a new sign-in helps. Throws when the run has to try again. */

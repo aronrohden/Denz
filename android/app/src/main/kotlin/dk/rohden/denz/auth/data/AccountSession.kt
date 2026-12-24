@@ -16,7 +16,7 @@ class AccountSession
             activity: Activity,
             loginHint: String? = null,
         ): AuthResult {
-            linkStore.markTokenCleanupPending()
+            linkStore.setTokenCleanupPending(true)
             return authClient.get().signIn(activity, loginHint)
         }
 
@@ -52,7 +52,7 @@ class AccountSession
         suspend fun remove() {
             try {
                 authClient.get().signOut()
-                linkStore.clearTokenCleanupPending()
+                linkStore.setTokenCleanupPending(false)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {

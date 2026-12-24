@@ -12,7 +12,7 @@ import dk.rohden.denz.data.sync.SyncMerge
 import dk.rohden.denz.data.sync.SyncRegistry
 import dk.rohden.denz.data.sync.SyncRow
 import dk.rohden.denz.data.sync.SyncRowStore
-import dk.rohden.denz.data.sync.isPristine
+import dk.rohden.denz.data.sync.isNeverSent
 import dk.rohden.denz.data.sync.toWire
 import dk.rohden.denz.data.user.LocalUserRepository
 import dk.rohden.denz.di.IdGenerator
@@ -46,7 +46,7 @@ internal class SyncTransfer(
 ) {
     private val deadline = clock.instant().plus(RunBudget)
 
-    /** When the last of the deletions held back for their undo may be sent, in epoch milliseconds. */
+    /** When the first of the deletions held back for their undo may be sent, in epoch milliseconds. */
     var heldUntil: Long? = null
         private set
 
@@ -104,20 +104,24 @@ internal class SyncTransfer(
         for (type in registry.types) {
             if (batch.size == PUSH_BATCH) break
             val kept = mutableListOf<LocalRow>()
+            val deletedAhead = mutableListOf<String>()
             store.forEachDirty(type) { row ->
                 val key = type.code to row.id
-                val holdEnd = row.deletedAt?.let { it + undoWindow.toMillis() }
+                // A deletion time ahead of the clock, as after a correction, would hold for longer than one window.
+                val holdEnd = row.deletedAt?.let { minOf(it, now) + undoWindow.toMillis() }
                 // The account's singletons are never deleted, so a deleted local one is not sent.
-                if (row.isPristine(type) || (type.singleton && row.deletedAt != null)) {
+                if (row.isNeverSent(type)) {
                     kept += row
                 } else if (holdEnd != null && now < holdEnd) {
-                    heldUntil = maxOf(holdEnd, heldUntil ?: holdEnd)
+                    if (checkNotNull(row.deletedAt) > now) deletedAhead += row.id
+                    heldUntil = minOf(holdEnd, heldUntil ?: holdEnd)
                 } else if (key !in exclude && key !in rejected) {
                     batch += Outgoing(type, row.id, row.localRevision, row.toWire(type))
                 }
                 batch.size < PUSH_BATCH
             }
             kept.forEach { store.markSynced(type, it.id, it.localRevision) }
+            deletedAhead.forEach { store.limitDeletionTime(type, it, now) }
         }
         return batch
     }

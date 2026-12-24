@@ -42,19 +42,39 @@ object SyncMerge {
     ): Map<String, SyncField> {
         val fields = stored.toMutableMap()
         for ((name, field) in incoming) {
-            val current = fields[name]
-            val time = clamp(field.t, serverTime)
-            // A clamped time moves with the server's clock, so a resent value must not count as a newer change.
-            val resent = time != field.t && field.v == current?.v
-            if (current == null || (time > current.t && !resent)) fields[name] = field.copy(t = time)
+            val time = timeToStore(fields[name], field, serverTime) ?: continue
+            fields[name] = field.copy(t = time)
         }
         return fields
     }
 
+    // The time the incoming value is stored with, or null when nothing is written.
+    private fun timeToStore(
+        current: SyncField?,
+        incoming: SyncField,
+        serverTime: Long,
+    ): Long? =
+        when {
+            !isAhead(incoming.t, serverTime) -> incoming.t.takeIf { current == null || it > current.t }
+
+            current == null -> serverTime
+
+            // A guarded time moves with the server's clock, so a resent value must not count as a newer change.
+            incoming.v == current.v -> null
+
+            // After the stored time too, which can be ahead of the server itself: an edit made after seeing it wins.
+            else -> maxOf(serverTime, current.t + 1)
+        }
+
+    private fun isAhead(
+        time: Long,
+        serverTime: Long,
+    ): Boolean = time > serverTime + CLOCK_TOLERANCE_MILLIS
+
     private fun clamp(
         time: Long,
         serverTime: Long,
-    ): Long = if (time > serverTime + CLOCK_TOLERANCE_MILLIS) serverTime else time
+    ): Long = if (isAhead(time, serverTime)) serverTime else time
 
     /** A row this device does not have yet. It is stored clean. */
     fun received(

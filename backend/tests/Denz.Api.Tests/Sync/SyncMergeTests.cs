@@ -74,10 +74,12 @@ public sealed class SyncMergeTests
     public void TimesNeverGoBackOrBeyondTheTolerance() => ForEachHistory((random, rows) =>
     {
         SyncRow? state = null;
-        foreach (var row in rows)
+        foreach (var (merged, row) in rows.Index())
         {
             var next = SyncMerge.Merge(state, row, Now);
-            Assert.All(next.Fields.Values, field => Assert.InRange(field.T, 0, Now + SyncMerge.ClockToleranceMs));
+            // A guarded change goes 1 ms after a stored time that is still ahead.
+            Assert.All(next.Fields.Values,
+                field => Assert.InRange(field.T, 0, Now + SyncMerge.ClockToleranceMs + merged));
             if (state is not null && next.DeletedAt is null)
             {
                 Assert.All(state.Fields, field => Assert.True(next.Fields[field.Key].T >= field.Value.T));
@@ -97,16 +99,52 @@ public sealed class SyncMergeTests
         Assert.All(state.Fields, field => Assert.Equal(field.Value, merged.Fields[field.Key]));
     });
 
+    // Devices with their own clocks, also far ahead of the server's: each adopts the row it pulls, edits it with a time
+    // past the one it saw, and sends it.
+    [Fact]
+    public void AnEditMadeAfterSeeingAChangeWinsAndDevicesConvergeWhateverTheClocks() => ForEachHistory((random, _) =>
+    {
+        long[] skews = [.. Enumerable.Range(0, 3).Select(_ => random.Next(3) switch
+        {
+            0 => 0L,
+            1 => random.Next(-600_000, 600_000),
+            _ => 31_536_000_000L,
+        })];
+        var seen = new SyncRow?[skews.Length];
+        SyncRow? state = null;
+        var serverTime = Now;
+        for (var step = random.Next(1, 20); step > 0; step--)
+        {
+            serverTime += random.Next(3);
+            var device = random.Next(skews.Length);
+            seen[device] = state;
+            var name = Fields[random.Next(Fields.Length)];
+            var before = seen[device]?.Fields.GetValueOrDefault(name)?.T ?? 0;
+            var edit = Row("note", "self", (name, $"{step}", Math.Max(serverTime + skews[device], before + 1)));
+
+            state = SyncMerge.Merge(state, edit, serverTime);
+
+            Assert.Equal($"{step}", state.Fields[name].V);
+            // The answer is what the device now holds; sending that again changes nothing.
+            seen[device] = state;
+            Assert.Same(state, SyncMerge.Merge(state, seen[device]!, serverTime));
+        }
+
+        // Once every device has pulled the row, sending it changes nothing, also when the server's clock is earlier.
+        Assert.Same(state, SyncMerge.Merge(state, state!, serverTime - 5_000));
+    });
+
     private static void ForEachHistory(Action<Random, List<SyncRow>> property)
     {
         for (var seed = 0; seed < Histories; seed++)
         {
             var random = new Random(seed);
             // Times collide, include defaults and reach far into the future.
-            long Time() => random.Next(8) switch
+            long Time() => random.Next(9) switch
             {
                 0 => 0,
                 1 => Now + random.Next(2) * SyncMerge.ClockToleranceMs * 10,
+                2 => Now + SyncMerge.ClockToleranceMs,
                 _ => random.Next(1, 20),
             };
             List<SyncRow> rows = [.. Enumerable.Range(0, random.Next(1, 8)).Select(_ =>

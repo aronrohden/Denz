@@ -31,6 +31,7 @@ import retrofit2.HttpException
 import retrofit2.Response
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.time.Clock
 
 @RunWith(RobolectricTestRunner::class)
 class AccountRepositorySignInTest {
@@ -61,7 +62,7 @@ class AccountRepositorySignInTest {
     fun aStoredLinkShowsSignedInWithoutSignInOrNetworkWork() =
         runTest {
             fixture.awaitState(AccountState.SignedOut)
-            AccountLinkStore(fixture.dataStore).save(account())
+            AccountLinkStore(fixture.dataStore, Clock.systemUTC()).save(account())
             fixture.online = false
             fixture.restart()
 
@@ -75,7 +76,7 @@ class AccountRepositorySignInTest {
     fun aLinkOfAnotherTenantIsIgnored() =
         runTest {
             fixture.awaitState(AccountState.SignedOut)
-            AccountLinkStore(fixture.dataStore).save(account(tenantId = "another-tenant"))
+            AccountLinkStore(fixture.dataStore, Clock.systemUTC()).save(account(tenantId = "another-tenant"))
             fixture.restart()
 
             fixture.awaitState(AccountState.SignedOut)

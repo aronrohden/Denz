@@ -3,8 +3,11 @@ package dk.rohden.denz.sync.data
 import app.cash.turbine.ReceiveTurbine
 import app.cash.turbine.test
 import assertk.assertThat
+import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
+import assertk.assertions.isNotEmpty
+import assertk.assertions.isNull
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.testing.ACCOUNT_ID
 import dk.rohden.denz.testing.FakeSyncServer
@@ -20,6 +23,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.IOException
 import java.time.Duration
+import java.util.concurrent.CopyOnWriteArrayList
+
+// How the rows that are not synced are selected.
+private const val WAITING = "local_revision > synced_revision"
 
 /** The status and the dot as derived from the real account, storage and engine. */
 @RunWith(RobolectricTestRunner::class)
@@ -28,12 +35,13 @@ class SyncStatusRepositoryTest {
     val folder = TemporaryFolder()
 
     private val server = FakeSyncServer(MutableClock())
+    private val queries = CopyOnWriteArrayList<String>()
     private lateinit var device: SyncDevice
     private lateinit var statuses: SyncStatusRepository
 
     @Before
     fun open() {
-        device = SyncDevice(folder.root, server)
+        device = SyncDevice(folder.root, server, onQuery = { queries += it })
         statuses = device.statuses()
     }
 
@@ -149,6 +157,61 @@ class SyncStatusRepositoryTest {
                 device.clock.advance(Duration.ofHours(25))
                 assertThat(awaitItem()).isEqualTo(true)
             }
+        }
+
+    @Test
+    fun offlineRightAfterSigningInTheDotAppearsAfterADayWithoutAnySyncRun() =
+        runTest {
+            device.signIn()
+            device.fixture.online = false
+
+            statuses.attention.test {
+                assertThat(awaitItem()).isFalse()
+                device.clock.advance(Duration.ofHours(23))
+                expectNoEvents()
+                device.clock.advance(Duration.ofHours(2))
+                assertThat(awaitItem()).isEqualTo(true)
+            }
+            assertThat(
+                device.fixture.database
+                    .syncStateDao()
+                    .find(),
+            ).isNull()
+        }
+
+    @Test
+    fun untouchedDefaultRowsAreNotChangesThatWait() =
+        runTest {
+            device.signIn()
+            device.fixture.online = false
+
+            statuses.status.test {
+                // Both rows are stored and not synced, but neither will ever be sent.
+                await(SyncStatus.NotSyncedYet)
+                expectNoEvents()
+                device.fixture.preferences.setWeightUnit(WeightUnit.LB)
+                await(SyncStatus.Offline(1, null))
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun theDotNeverLooksForRowsThatWait() =
+        runTest {
+            device.signIn()
+            device.sync()
+            queries.clear()
+
+            statuses.attention.test {
+                assertThat(awaitItem()).isFalse()
+                device.clock.advance(Duration.ofHours(25))
+                assertThat(awaitItem()).isEqualTo(true)
+            }
+            assertThat(queries.filter { WAITING in it }).isEmpty()
+
+            // The status does, so the query above would have been seen.
+            statuses.status.test { await(SyncStatus.Synced(Duration.ofHours(25))) }
+            assertThat(queries.filter { WAITING in it }).isNotEmpty()
         }
 
     @Test

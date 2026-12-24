@@ -1,3 +1,4 @@
+using Azure;
 using Azure.Data.Tables;
 
 namespace Denz.Api.Me;
@@ -9,7 +10,7 @@ public sealed class TableCloudDataProbe(TableClient? table) : ICloudDataProbe
         // Answering "no data" without storage would let a device treat an existing account as empty.
         if (table is null)
         {
-            throw new InvalidOperationException("Table storage is not configured.");
+            throw new RequestFailedException(503, "Table storage is not configured.");
         }
 
         // Data row keys sort below "~"; change entries and the counter do not.

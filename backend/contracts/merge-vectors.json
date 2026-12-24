@@ -1,5 +1,5 @@
 {
-  "description": "The server merge: merge(stored, incoming) at serverTime (epoch ms) gives merged; changed says whether anything is written. Rows use the wire format. Times more than 60000 ms after serverTime are clamped to it.",
+  "description": "The server merge: merge(stored, incoming) at serverTime (epoch ms) gives merged; changed says whether anything is written. Rows use the wire format. A createdAt or deletedAt more than 60000 ms after serverTime becomes serverTime. So does such a field time when the field is absent; when the stored value is the same nothing is written, and a different value gets the later of serverTime and the stored time plus 1.",
   "serverTime": 1000000,
   "vectors": [
     {
@@ -129,10 +129,31 @@
       "changed": true
     },
     {
-      "name": "a clamped time is compared, not the sent one",
+      "name": "a changed value from a clock far ahead counts as now",
+      "stored": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "kg", "t": 900000 } } },
+      "incoming": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "lb", "t": 9000000 } } },
+      "merged": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "lb", "t": 1000000 } } },
+      "changed": true
+    },
+    {
+      "name": "a changed value from a clock far ahead goes after a stored time ahead of the server",
       "stored": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "kg", "t": 1030000 } } },
       "incoming": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "lb", "t": 9000000 } } },
-      "merged": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "kg", "t": 1030000 } } },
+      "merged": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "lb", "t": 1030001 } } },
+      "changed": true
+    },
+    {
+      "name": "a changed value from a clock far ahead goes after a stored time of exactly now",
+      "stored": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "kg", "t": 1000000 } } },
+      "incoming": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "lb", "t": 9000000 } } },
+      "merged": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "lb", "t": 1000001 } } },
+      "changed": true
+    },
+    {
+      "name": "a same value from a clock far ahead keeps a stored time ahead of the server",
+      "stored": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "lb", "t": 1030000 } } },
+      "incoming": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "lb", "t": 9000000 } } },
+      "merged": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "lb", "t": 1030000 } } },
       "changed": false
     },
     {

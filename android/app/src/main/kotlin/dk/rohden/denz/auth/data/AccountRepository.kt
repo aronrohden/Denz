@@ -36,6 +36,7 @@ class AccountRepository
         sealed interface SyncAccount {
             data class Linked(
                 val accountId: String,
+                val signedInAt: Long?,
             ) : SyncAccount
 
             data object SignedOut : SyncAccount

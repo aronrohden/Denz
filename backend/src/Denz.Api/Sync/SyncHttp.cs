@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Denz.Api.Sync;
 
+// The endpoints that use the user's data answer storage failures alike.
 internal static class SyncHttp
 {
     // Failures log only statuses and error codes: exception messages can carry stored values.
@@ -21,11 +22,11 @@ internal static class SyncHttp
         }
         catch (RequestFailedException exception)
         {
-            logger.LogWarning("Sync storage request failed ({Status} {ErrorCode})", exception.Status, exception.ErrorCode);
+            logger.LogWarning("Storage request failed ({Status} {ErrorCode})", exception.Status, exception.ErrorCode);
         }
         catch (AuthenticationFailedException)
         {
-            logger.LogWarning("Sync storage sign-in failed");
+            logger.LogWarning("Storage sign-in failed");
         }
         request.HttpContext.Response.Headers.RetryAfter = "5";
         return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);

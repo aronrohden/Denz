@@ -130,7 +130,7 @@ internal class AccountSignIn(
         scope.launch { reportingFailure(AccountState.SignedOut) { show(apply(account)) } }
     }
 
-    private fun show(result: FirstSignIn.Result) {
+    private suspend fun show(result: FirstSignIn.Result) {
         when (result) {
             is FirstSignIn.Result.Linked -> {
                 unlinked = null

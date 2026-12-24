@@ -14,8 +14,11 @@ import androidx.work.await
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.Duration
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -40,8 +43,11 @@ class SyncScheduler
     ) {
         private val workManager get() = WorkManager.getInstance(context)
 
+        // A request is decided by what is queued, which nothing else may change in between.
+        private val queueing = Mutex()
+
         /** A sync at once, and one in the background from time to time. Only while an account is linked. */
-        fun onSignedIn() {
+        suspend fun onSignedIn() {
             syncNow()
             val periodic =
                 PeriodicWorkRequestBuilder<SyncWorker>(PeriodicInterval, PeriodicFlex)
@@ -57,14 +63,29 @@ class SyncScheduler
             workManager.enqueueUniquePeriodicWork(PERIODIC_SYNC_WORK, ExistingPeriodicWorkPolicy.KEEP, periodic)
         }
 
-        /** Runs as soon as there is a network, after a sync that is already queued or running. */
-        fun syncNow() {
-            workManager.enqueueUniqueWork(SYNC_WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, oneTimeSync().build())
+        /**
+         * Runs as soon as there is a network. A running sync gets one more run behind it, unless one is queued. A sync
+         * that only waits, for its backoff or for the network, is replaced: behind it this one would have to wait too.
+         */
+        suspend fun syncNow() {
+            queueing.withLock {
+                val unfinished =
+                    workManager.getWorkInfosForUniqueWorkFlow(SYNC_WORK).first().filterNot { it.state.isFinished }
+                when {
+                    unfinished.none { it.state == WorkInfo.State.RUNNING } -> enqueue(ExistingWorkPolicy.REPLACE)
+                    unfinished.size == 1 -> enqueue(ExistingWorkPolicy.APPEND_OR_REPLACE)
+                }
+            }
         }
 
-        /** Runs at once: behind a run that is waiting out its backoff, a new one would have to wait too. */
-        fun retryNow() {
-            workManager.enqueueUniqueWork(SYNC_WORK, ExistingWorkPolicy.REPLACE, oneTimeSync().build())
+        /** Runs at once, also instead of a run that is queued or running. */
+        suspend fun retryNow() {
+            queueing.withLock { enqueue(ExistingWorkPolicy.REPLACE) }
+        }
+
+        // Waits until it is stored, so that the next request sees it.
+        private suspend fun enqueue(policy: ExistingWorkPolicy) {
+            workManager.enqueueUniqueWork(SYNC_WORK, policy, oneTimeSync().build()).await()
         }
 
         /** Whether a sync is running now. */
@@ -94,6 +115,6 @@ class SyncScheduler
 
         /** Also stops a sync that is running. */
         suspend fun cancelAll() {
-            workManager.cancelAllWorkByTag(SYNC_TAG).await()
+            queueing.withLock { workManager.cancelAllWorkByTag(SYNC_TAG).await() }
         }
     }

@@ -16,7 +16,7 @@ data class SyncStatusInput(
     val needsSignIn: Boolean = false,
     val consecutiveFailures: Int = 0,
     val lastSuccessAt: Instant? = null,
-    val boundAt: Instant? = null,
+    val signedInAt: Instant? = null,
 )
 
 /** Why sync needs the user or cannot recover by itself. */
@@ -78,7 +78,7 @@ object SyncStatusRules {
         now: Instant,
     ): Boolean {
         if (!input.signedIn) return false
-        val since = input.lastSuccessAt ?: input.boundAt
+        val since = input.lastSuccessAt ?: input.signedInAt
         return error(input) != null || (since != null && Duration.between(since, now) > AttentionAfter)
     }
 

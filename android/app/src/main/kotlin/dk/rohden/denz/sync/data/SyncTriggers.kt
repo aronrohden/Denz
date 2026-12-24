@@ -85,14 +85,15 @@ class SyncTriggers internal constructor(
 
 /**
  * Emits once, [quiet] after the last of a burst of local writes: a row became dirty, or a dirty row was written again.
- * Rows that got synced do not count.
+ * Rows that got synced do not count, nor do the rows already dirty in the first set: the sync of the app start or of
+ * the sign-in covers them.
  */
 @OptIn(FlowPreview::class)
 internal fun Flow<Set<DirtyRow>>.afterBurstsOfChanges(quiet: Duration = ChangeDebounce): Flow<Unit> =
     flow {
-        var known = emptySet<DirtyRow>()
+        var known: Set<DirtyRow>? = null
         collect { rows ->
-            val changed = !known.containsAll(rows)
+            val changed = known?.containsAll(rows) == false
             known = rows
             if (changed) emit(Unit)
         }

@@ -64,6 +64,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowNetworkCapabilities
+import java.time.Clock
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -295,7 +296,7 @@ class SignInFlowTest {
 
     // A linked device whose sign-in component no longer has the account.
     private fun storeLink() {
-        runBlocking(Dispatchers.IO) { AccountLinkStore(devicePreferences).save(account()) }
+        runBlocking(Dispatchers.IO) { AccountLinkStore(devicePreferences, Clock.systemUTC()).save(account()) }
     }
 
     private fun openProfile() = openProfileWith("Sign in")

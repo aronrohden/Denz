@@ -1,6 +1,7 @@
 package dk.rohden.denz.sync
 
 import assertk.assertThat
+import assertk.assertions.contains
 import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
@@ -27,6 +28,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.IOException
 import java.net.SocketTimeoutException
+import java.time.Duration
 
 /** Runs that fail part-way, and rows the server refuses. More than 30 notes take more than one request. */
 @RunWith(RobolectricTestRunner::class)
@@ -60,6 +62,43 @@ class SyncRetryTest {
             assertThat(server.pushes.map { it.size }).containsExactly(10, 10)
             assertThat(server.rows()).isEqualTo(stored)
             assertThat(dirty(10)).isEmpty()
+        }
+
+    // The accepted exception: the cloud cannot tell this resend from a new edit.
+    @Test
+    fun aResendAfterALostAnswerFromAClockFarAheadLeavesEveryDeviceWithTheSameValue() =
+        runTest {
+            val cloud = device.clock.now
+            device.clock.advance(Duration.ofHours(1))
+            SyncDevice(folder.root.resolve("tablet"), server, registryWithNotes).use { tablet ->
+                signInWithNotes(1)
+                tablet.createNoteTable()
+                tablet.signIn()
+                server.after = { throw SocketTimeoutException() }
+                assertThat(device.sync()).isEqualTo(SyncOutcome.RETRY)
+                assertThat(title(server)).isEqualTo("note 0")
+                server.after = {}
+                tablet.clock.now = cloud.plusSeconds(1)
+                assertThat(tablet.sync()).isEqualTo(SyncOutcome.SUCCESS)
+                tablet.editNote(1, "tablet")
+                assertThat(tablet.sync()).isEqualTo(SyncOutcome.SUCCESS)
+
+                assertThat(device.sync()).isEqualTo(SyncOutcome.SUCCESS)
+                assertThat(tablet.sync()).isEqualTo(SyncOutcome.SUCCESS)
+
+                val value = title(server)
+                assertThat(listOf("note 0", "tablet")).contains(value)
+                listOf(device, tablet).forEach {
+                    assertThat(
+                        it
+                            .note(1)
+                            ?.fields
+                            ?.get("title")
+                            ?.v,
+                    ).isEqualTo(value)
+                    assertThat(it.note(1)?.isDirty).isEqualTo(false)
+                }
+            }
         }
 
     @Test
@@ -200,6 +239,13 @@ class SyncRetryTest {
         assertThat(dirty(1)).isEmpty()
         assertThat(rejections()).isEmpty()
     }
+
+    private fun title(cloud: FakeSyncServer) =
+        cloud
+            .row(noteType.code, noteId(1))
+            ?.fields
+            ?.get("title")
+            ?.v
 
     private fun restart() {
         server.after = {}

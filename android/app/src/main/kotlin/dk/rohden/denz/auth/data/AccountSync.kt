@@ -1,6 +1,5 @@
 package dk.rohden.denz.auth.data
 
-import dk.rohden.denz.data.user.LocalDataWiper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -31,7 +30,14 @@ internal class AccountSync(
             if (linkStore.linkOrThrow()?.accountId != accountId) {
                 AccountRepository.SilentToken.AccountChanged
             } else {
-                status.authMutex.withLock { granted(accountId, forceRefresh) }
+                // Read again: the link can have changed while the lock was held elsewhere.
+                status.authMutex.withLock {
+                    if (linkStore.linkOrThrow()?.accountId != accountId) {
+                        AccountRepository.SilentToken.AccountChanged
+                    } else {
+                        granted(accountId, forceRefresh)
+                    }
+                }
             }
         } catch (_: AuthException.UiRequired) {
             ended(accountId)
@@ -65,15 +71,4 @@ internal class AccountSync(
 
     private suspend fun hasEnded(): Boolean =
         status.state.first { it != AccountState.Loading } is AccountState.SignInAgain
-}
-
-// The link and the record of a pending removal from one read. Throws when the store cannot be read.
-private suspend fun AccountLinkStore.syncAccount(): AccountRepository.SyncAccount {
-    val preferences = dataStore.data.first()
-    val link = preferences.linkOf(tenantId)
-    return when {
-        link == null -> AccountRepository.SyncAccount.SignedOut
-        preferences[LocalDataWiper.REMOVAL_PENDING_KEY] == true -> AccountRepository.SyncAccount.RemovalPending
-        else -> AccountRepository.SyncAccount.Linked(link.accountId)
-    }
 }

@@ -91,7 +91,8 @@ internal sealed class DenzApiHarness : IDisposable
 
     public Task<Response> MeAsync(string? authorization, Action<HttpRequest>? change = null) =>
         SendAsync("Me", authorization, change, (request, context) =>
-            new MeFunction(Probe).Run(request, context, TestContext.Current.CancellationToken));
+            new MeFunction(Probe, services.GetRequiredService<ILogger<MeFunction>>())
+                .Run(request, context, TestContext.Current.CancellationToken));
 
     public Task<Response> HealthAsync(string? authorization = null) =>
         SendAsync("Health", authorization, null, (request, _) =>
@@ -130,11 +131,12 @@ internal sealed class DenzApiHarness : IDisposable
     {
         public List<string> Calls { get; } = [];
         public bool HasCloudData { get; set; }
+        public Exception? Failure { get; set; }
 
         public Task<bool> HasCloudDataAsync(string objectId, CancellationToken cancellationToken)
         {
             Calls.Add(objectId);
-            return Task.FromResult(HasCloudData);
+            return Failure is null ? Task.FromResult(HasCloudData) : Task.FromException<bool>(Failure);
         }
     }
 

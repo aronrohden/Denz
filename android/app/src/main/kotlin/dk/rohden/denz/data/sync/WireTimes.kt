@@ -25,6 +25,9 @@ fun LocalRow.toWire(type: SyncEntityType): SyncRow =
             },
     )
 
+/** A row that is not synced but never sent: an untouched one, or a deleted local singleton. */
+fun LocalRow.isNeverSent(type: SyncEntityType): Boolean = isPristine(type) || (type.singleton && deletedAt != null)
+
 /** A row nobody has touched is never uploaded. */
 fun LocalRow.isPristine(type: SyncEntityType): Boolean =
     deletedAt == null && fields.values.all { wireTime(type, this, it) == 0L }
