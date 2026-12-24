@@ -1,6 +1,12 @@
+import com.android.build.api.artifact.ScopedArtifact
 import com.android.build.api.artifact.SingleArtifact
+import com.android.build.api.variant.HasUnitTestBuilder
+import com.android.build.api.variant.ScopedArtifacts
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+import java.net.URLEncoder
+import java.time.Duration
 import java.util.Properties
+import java.util.zip.ZipFile
 
 abstract class CheckComposeStabilityTask : DefaultTask() {
     @get:InputDirectory
@@ -93,6 +99,125 @@ abstract class WriteRuntimeDependenciesTask : DefaultTask() {
     }
 }
 
+abstract class GenerateMsalConfigTask : DefaultTask() {
+    @get:Input
+    abstract val clientId: Property<String>
+
+    @get:Input
+    abstract val tenantId: Property<String>
+
+    @get:Input
+    abstract val tenantSubdomain: Property<String>
+
+    @get:Input
+    abstract val packageName: Property<String>
+
+    @get:Input
+    abstract val signatureHash: Property<String>
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val redirectUri = "msauth://${packageName.get()}/${URLEncoder.encode(signatureHash.get(), Charsets.UTF_8)}"
+        val raw =
+            output
+                .get()
+                .asFile
+                .resolve("raw")
+                .apply { mkdirs() }
+        raw.resolve("msal_config.json").writeText(
+            """
+            {
+              "client_id": "${clientId.get()}",
+              "redirect_uri": "$redirectUri",
+              "account_mode": "SINGLE",
+              "authorization_user_agent": "DEFAULT",
+              "broker_redirect_uri_registered": false,
+              "authorities": [
+                {
+                  "type": "CIAM",
+                  "authority_url": "https://${tenantSubdomain.get()}.ciamlogin.com/${tenantId.get()}",
+                  "default": true
+                }
+              ],
+              "logging": { "pii_enabled": false, "log_level": "ERROR", "logcat_enabled": false }
+            }
+            """.trimIndent() + "\n",
+        )
+    }
+}
+
+abstract class VerifyNoFakeSignInTask : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val fakeSources: DirectoryProperty
+
+    @get:Classpath
+    abstract val jars: ListProperty<RegularFile>
+
+    @get:Classpath
+    abstract val directories: ListProperty<Directory>
+
+    @TaskAction
+    fun verify() {
+        val fakes = fakeClasses()
+        check(fakes.isNotEmpty()) { "Found no classes in ${fakeSources.get().asFile}" }
+        val classes = compiledClasses()
+        check("dk/rohden/denz/auth/data/MsalAuthClient" in classes) { "The classes of the build are incomplete" }
+        // Generated classes carry the name of their source class up to a $ or _.
+        val found =
+            classes.filter { name ->
+                val outer = name.substringBefore('$').substringBefore('_')
+                outer in fakes ||
+                    (name.startsWith("dk/rohden/denz/") && outer.substringAfterLast('/').startsWith("Fake"))
+            }
+        check(found.isEmpty()) { "Fake sign-in code would ship:\n" + found.sorted().joinToString("\n") { "  $it" } }
+    }
+
+    private fun fakeClasses(): Set<String> =
+        fakeSources
+            .get()
+            .asFile
+            .walk()
+            .filter { it.extension == "kt" }
+            .flatMap { file ->
+                val source = file.readText()
+                val path = checkNotNull(packageName.find(source)) { "$file has no package" }.groupValues[1]
+                val declared = declaration.findAll(source).map { it.groupValues[1] } + "${file.nameWithoutExtension}Kt"
+                declared.map { "${path.replace('.', '/')}/$it" }
+            }.toSet()
+
+    private fun compiledClasses(): List<String> {
+        val inDirectories =
+            directories.get().flatMap { directory ->
+                val root = directory.asFile
+                root
+                    .walk()
+                    .filter { it.isFile }
+                    .map { it.relativeTo(root).invariantSeparatorsPath }
+                    .toList()
+            }
+        val inJars =
+            jars.get().flatMap { jar ->
+                ZipFile(jar.asFile).use { zip ->
+                    zip
+                        .entries()
+                        .asSequence()
+                        .map { it.name }
+                        .toList()
+                }
+            }
+        return (inDirectories + inJars).filter { it.endsWith(".class") }.map { it.removeSuffix(".class") }
+    }
+
+    private companion object {
+        val packageName = Regex("""(?m)^package ([\w.]+)""")
+        val declaration = Regex("""(?m)^(?:\w+ )*(?:class|object|interface) (\w+)""")
+    }
+}
+
 fun ResolvedComponentResult.moduleCoordinates(): Set<String> {
     val visited = mutableSetOf<ResolvedComponentResult>()
     val pending = ArrayDeque(listOf(this))
@@ -131,6 +256,19 @@ kotlin {
     jvmToolchain(21)
 }
 
+val authProperties =
+    Properties().apply {
+        providers
+            .fileContents(layout.projectDirectory.file("auth/dev.properties"))
+            .asText
+            .get()
+            .reader()
+            .use(::load)
+    }
+
+fun authProperty(name: String): String =
+    checkNotNull(authProperties.getProperty(name)) { "auth/dev.properties must define $name" }
+
 android {
     namespace = "dk.rohden.denz"
     compileSdk = 37
@@ -143,6 +281,10 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testInstrumentationRunnerArguments["clearPackageData"] = "false"
+        manifestPlaceholders["msalRedirectPath"] = "/${authProperty("signatureHash")}"
+        buildConfigField("String", "TENANT_ID", "\"${authProperty("tenantId")}\"")
+        buildConfigField("String", "API_BASE_URL", "\"${authProperty("apiBaseUrl")}\"")
+        buildConfigField("String", "API_SCOPE", "\"${authProperty("apiScope")}\"")
     }
 
     signingConfigs {
@@ -160,8 +302,12 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("debug")
+        }
+        // The debug build with a fake sign-in instead of MSAL, for the Maestro journeys only.
+        create("e2e") {
+            initWith(getByName("debug"))
         }
     }
 
@@ -225,6 +371,8 @@ detekt {
         "src/main/kotlin",
         "src/debug/kotlin",
         "src/release/kotlin",
+        "src/msal/kotlin",
+        "src/e2e/kotlin",
         "src/test/kotlin",
         "src/testDebug/kotlin",
         "src/androidTest/kotlin",
@@ -239,6 +387,8 @@ kover {
                     "dk.rohden.denz.MainActivity",
                     "*ComposableSingletons*",
                     "*.BuildConfig",
+                    // A thin adapter over MSAL that the JVM cannot run; MsalSmokeTest and the owner's check cover it.
+                    "dk.rohden.denz.auth.data.MsalAuthClient*",
                     "dk.rohden.denz.*.db.*_Impl*",
                     "dk.rohden.denz.*.user.*_Impl*",
                     "dk.rohden.denz.di.*Factory",
@@ -278,6 +428,10 @@ dependencies {
     implementation(libs.hilt.android)
     implementation(libs.kotlinx.serialization.core)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.msal)
+    implementation(libs.okhttp)
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.converter.kotlinx.serialization)
     ksp(libs.androidx.room.compiler)
     ksp(libs.hilt.compiler)
     // Hilt 2.61's processor otherwise cannot read Kotlin 2.5 metadata.
@@ -295,6 +449,7 @@ dependencies {
     testImplementation(libs.assertk)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.konsist)
     testImplementation(libs.robolectric)
     testImplementation(libs.roborazzi)
@@ -328,7 +483,44 @@ dependencies {
 val releaseMergedManifest: RegularFileProperty = objects.fileProperty()
 val releaseBackupRules = objects.fileCollection()
 
+val verifyNoFakeSignIn =
+    tasks.register("verifyNoFakeSignIn") {
+        group = "verification"
+        description = "Fails when the debug or release classes contain the fake sign-in of the e2e build."
+    }
+
 androidComponents {
+    beforeVariants(selector().withBuildType("e2e")) { builder ->
+        (builder as HasUnitTestBuilder).enableUnitTest = false
+    }
+    onVariants { variant ->
+        // The real sign-in code is in every build type except e2e, which has fakes instead.
+        if (variant.buildType != "e2e") variant.sources.kotlin?.addStaticSourceDirectory("src/msal/kotlin")
+        // initWith copies no source sets: e2e reports StrictMode violations as debug does.
+        if (variant.buildType == "e2e") variant.sources.kotlin?.addStaticSourceDirectory("src/debug/kotlin")
+        if (variant.buildType == "debug" || variant.buildType == "release") {
+            val suffix = variant.name.replaceFirstChar(Char::uppercase)
+            val check =
+                tasks.register<VerifyNoFakeSignInTask>("verify${suffix}HasNoFakeSignIn") {
+                    fakeSources.set(layout.projectDirectory.dir("src/e2e/kotlin"))
+                }
+            variant.artifacts
+                .forScope(ScopedArtifacts.Scope.PROJECT)
+                .use(check)
+                .toGet(ScopedArtifact.CLASSES, VerifyNoFakeSignInTask::jars, VerifyNoFakeSignInTask::directories)
+            verifyNoFakeSignIn.configure { dependsOn(check) }
+        }
+        val taskName = "generate${variant.name.replaceFirstChar(Char::uppercase)}MsalConfig"
+        val msalConfig =
+            tasks.register<GenerateMsalConfigTask>(taskName) {
+                clientId.set(authProperty("clientId"))
+                tenantId.set(authProperty("tenantId"))
+                tenantSubdomain.set(authProperty("tenantSubdomain"))
+                packageName.set(variant.applicationId)
+                signatureHash.set(authProperty("signatureHash"))
+            }
+        variant.sources.res?.addGeneratedSourceDirectory(msalConfig, GenerateMsalConfigTask::output)
+    }
     onVariants(selector().withBuildType("release")) { variant ->
         releaseMergedManifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
         releaseBackupRules.from(
@@ -339,12 +531,21 @@ androidComponents {
     }
 }
 
+// A hung test run must fail by itself; on CI the logged `started` events also show where it was. Robolectric downloads
+// its Android jar from inside the test JVM with no timeout of its own, so a stalled connection would block for ever.
+tasks.withType<Test>().configureEach {
+    timeout.set(Duration.ofMinutes(15))
+    systemProperty("sun.net.client.defaultConnectTimeout", "60000")
+    systemProperty("sun.net.client.defaultReadTimeout", "60000")
+    if (providers.environmentVariable("CI").isPresent) testLogging.events("started")
+}
+
 // The merged release manifest is checked by MergedReleaseManifestTest, which shares its rules with ReleaseManifestPolicyTest.
 tasks.withType<Test>().configureEach {
     val manifest = releaseMergedManifest
     val backupRules =
         releaseBackupRules.asFileTree.matching {
-            include("xml*/data_extraction_rules.xml", "xml*/backup_rules.xml")
+            include("xml*/data_extraction_rules.xml", "xml*/backup_rules.xml", "xml*/network_security_config.xml")
         }
     inputs.file(manifest).withPropertyName("releaseMergedManifest")
     inputs.files(backupRules).withPropertyName("releaseBackupRules")
@@ -374,10 +575,10 @@ tasks.withType<Test>().configureEach {
         CommandLineArgumentProvider { listOf("-Ddenz.releaseRuntimeDependencies=${dependencies.get().asFile}") }
 }
 
-// SigningTest checks that the debug and release build types sign with the committed keystore.
+// SigningTest checks that the debug, release and e2e build types sign with the committed keystore.
 tasks.withType<Test>().configureEach {
     val signingStores =
-        listOf("debug", "release").map { buildType ->
+        listOf("debug", "release", "e2e").map { buildType ->
             val store =
                 android.buildTypes
                     .getByName(buildType)
@@ -387,6 +588,13 @@ tasks.withType<Test>().configureEach {
         }
     jvmArgumentProviders += CommandLineArgumentProvider { signingStores }
     inputs.file(rootProject.file("keystores/debug.keystore")).withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+// MeApiContractTest reads the committed API description, so a change to it re-runs the tests.
+tasks.withType<Test>().configureEach {
+    val openApi = rootProject.file("../backend/openapi/denz-api.json")
+    inputs.file(openApi).withPropertyName("openApiDocument").withPathSensitivity(PathSensitivity.NONE)
+    jvmArgumentProviders += CommandLineArgumentProvider { listOf("-Ddenz.openApi=$openApi") }
 }
 
 tasks.register("verifyReleaseManifest") {

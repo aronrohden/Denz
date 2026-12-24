@@ -2,6 +2,7 @@ package dk.rohden.denz.data.user
 
 import android.content.Context
 import android.os.LocaleList
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import assertk.assertThat
@@ -24,7 +25,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.Clock
@@ -35,6 +38,9 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 class LocalUserStorageTest {
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
+
     @Test
     fun userFlowsEmitNullUntilTheLocalUserIsCreated() =
         runBlocking(Dispatchers.IO) {
@@ -267,8 +273,14 @@ class LocalUserStorageTest {
             val database = openInMemoryDatabase()
             val repositories = repositories(database)
             val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val queue = LocalUserWriteQueue(applicationScope)
+            val dataStore =
+                PreferenceDataStoreFactory.create(scope = applicationScope) {
+                    temporaryFolder.newFile("initializer.preferences_pb")
+                }
+            val wiper = LocalDataWiper(queue, database, dataStore, repositories.localUser, Dispatchers.IO)
             try {
-                LocalUserInitializer(applicationScope, repositories.localUser).initialize()
+                LocalUserInitializer(queue, wiper, repositories.localUser).initialize()
 
                 val createdUser =
                     withTimeout(INITIALIZATION_TIMEOUT_MILLIS) {

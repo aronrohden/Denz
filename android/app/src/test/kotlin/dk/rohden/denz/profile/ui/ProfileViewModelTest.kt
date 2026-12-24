@@ -6,8 +6,11 @@ import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNull
+import dk.rohden.denz.auth.data.AccountState
+import dk.rohden.denz.auth.ui.SignOutChoice
 import dk.rohden.denz.data.user.DisplayNameRejection
 import dk.rohden.denz.data.user.DisplayNameResult
+import dk.rohden.denz.testing.FakeProfileAccount
 import dk.rohden.denz.testing.FakeProfileUser
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -247,6 +250,64 @@ class ProfileViewModelTest {
             assertThat(viewModel.uiState.value.displayName).isEqualTo("Aron")
         }
 
-    private fun TestScope.profileViewModel(user: ProfileUser) =
-        ProfileViewModel(user, applicationScope = backgroundScope, observationScope = backgroundScope)
+    @Test
+    fun signOutAsksEveryTimeWithKeepingTheDataSelected() =
+        runTest {
+            val account = FakeProfileAccount(AccountState.SignedIn("aron@example.com"))
+            val viewModel = profileViewModel(FakeProfileUser("Aron"), account)
+            runCurrent()
+
+            viewModel.askSignOut()
+            assertThat(viewModel.uiState.value.signOut).isEqualTo(SignOutChoice.Keep)
+            viewModel.chooseSignOut(SignOutChoice.Remove)
+            assertThat(viewModel.uiState.value.signOut).isEqualTo(SignOutChoice.Remove)
+            viewModel.chooseSignOut(null)
+            assertThat(viewModel.uiState.value.signOut).isNull()
+            viewModel.askSignOut()
+
+            assertThat(viewModel.uiState.value.signOut).isEqualTo(SignOutChoice.Keep)
+            assertThat(account.calls).isEmpty()
+        }
+
+    @Test
+    fun confirmingSignsOutWithTheChoiceAndClosesTheDialog() =
+        runTest {
+            val account = FakeProfileAccount(AccountState.SignInAgain("aron@example.com"))
+            val viewModel = profileViewModel(FakeProfileUser("Aron"), account)
+            runCurrent()
+
+            viewModel.askSignOut()
+            viewModel.confirmSignOut()
+            viewModel.askSignOut()
+            viewModel.chooseSignOut(SignOutChoice.Remove)
+            viewModel.confirmSignOut()
+            viewModel.confirmSignOut()
+
+            assertThat(account.calls).containsExactly("signOut removeData=false", "signOut removeData=true")
+            assertThat(viewModel.uiState.value.signOut).isNull()
+        }
+
+    @Test
+    fun theSignOutDialogClosesWhenTheUserIsNoLongerSignedIn() =
+        runTest {
+            val account = FakeProfileAccount(AccountState.SignedIn("aron@example.com"))
+            val viewModel = profileViewModel(FakeProfileUser("Aron"), account)
+            runCurrent()
+            viewModel.askSignOut()
+
+            account.state.value = AccountState.SignedOut
+            runCurrent()
+
+            assertThat(viewModel.uiState.value.signOut).isNull()
+        }
+
+    private fun TestScope.profileViewModel(
+        user: ProfileUser,
+        account: ProfileAccount = FakeProfileAccount(AccountState.Loading),
+    ) = ProfileViewModel(
+        user,
+        account,
+        applicationScope = backgroundScope,
+        observationScope = backgroundScope,
+    )
 }

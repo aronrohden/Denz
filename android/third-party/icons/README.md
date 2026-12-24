@@ -14,6 +14,9 @@ apart from the removed `android:tint` attribute and the meaning-based file name.
 | `ic_delete.xml` | `delete` |
 | `ic_search.xml` | `search` |
 | `ic_sort.xml` | `sort` |
+| `ic_signed_in.xml` | `cloud_done` |
+| `ic_sign_in_again.xml` | `sync_problem` |
+| `ic_account_busy.xml` | `sync` |
 
 Icons added earlier (navigation, `ic_settings`, `ic_navigate_up`, the status and launcher glyphs) come from the same
 set. Screens never reference a drawable directly: every meaning is mapped to its file once, in `DenzIcons`

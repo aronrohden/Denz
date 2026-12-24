@@ -59,6 +59,10 @@ class LicencesRepositoryTest {
             assertThat(apache).contains("END OF TERMS AND CONDITIONS")
             assertThat(repository.licenceText(Licence.OFL_1_1_INTER)).contains("The Inter Project Authors")
             assertThat(repository.licenceText(Licence.OFL_1_1_FRAUNCES)).contains("The Fraunces Project Authors")
+            assertThat(repository.licenceText(Licence.MIT_MICROSOFT)).contains("Copyright (c) Microsoft Corporation")
+            assertThat(repository.licenceText(Licence.MIT_SLF4J)).contains("QOS.ch")
+            assertThat(repository.licenceText(Licence.ANDROID_SDK))
+                .contains("Android Software Development Kit License Agreement")
         }
 
     @Test

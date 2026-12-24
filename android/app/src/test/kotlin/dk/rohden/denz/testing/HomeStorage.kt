@@ -12,6 +12,7 @@ import dk.rohden.denz.data.device.ThemeApplier
 import dk.rohden.denz.data.device.ThemeWriteQueue
 import dk.rohden.denz.data.user.LocalUserEdits
 import dk.rohden.denz.data.user.LocalUserRepository
+import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.data.user.UserPreferencesEntity
 import dk.rohden.denz.data.user.UserPreferencesRepository
 import dk.rohden.denz.data.user.UserProfileEntity
@@ -83,7 +84,7 @@ internal class HomeStorage(
             observationScope = observationScope,
         )
 
-    fun profileViewModel(): ProfileViewModel = ProfileViewModel(edits)
+    fun profileViewModel(): ProfileViewModel = ProfileViewModel(edits, FakeProfileAccount())
 
     fun settingsViewModel(): SettingsViewModel {
         val themeWrites = ThemeWriteQueue(ioScope)
@@ -167,7 +168,7 @@ internal class HomeStorage(
         val dataStore = PreferenceDataStoreFactory.create(scope = ioScope) { File(folder, "device.preferences_pb") }
         device = DevicePreferencesRepository(dataStore)
         runBlocking(Dispatchers.IO) { localUser.ensureLocalUser() }
-        edits = LocalUserEdits(localUser, preferences, ioScope)
+        edits = LocalUserEdits(localUser, preferences, LocalUserWriteQueue(ioScope))
     }
 
     private fun shutDown() {

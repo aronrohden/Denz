@@ -42,6 +42,9 @@ fun DenzScaffold(
     undoPrompt: UndoPrompt? = null,
     onUndo: (Long) -> Unit = {},
     onUndoPromptDismiss: (Long) -> Unit = {},
+    messagePrompt: MessagePrompt? = null,
+    onMessageAction: (Long) -> Unit = {},
+    onMessageDismiss: (Long) -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val serviceOn by rememberSpokenOrSwitchServiceOn()
@@ -62,6 +65,8 @@ fun DenzScaffold(
     val showBarsIfHidden = remember(coordinator) { coordinator::showBarsIfHidden }
     val snackbarHostState = remember { SnackbarHostState() }
     UndoSnackbarEffect(undoPrompt, snackbarHostState, onUndo, onUndoPromptDismiss)
+    MessageSnackbarEffect(messagePrompt, snackbarHostState, onMessageAction, onMessageDismiss)
+    AppMessageSnackbarEffect(LocalAppMessage.current, snackbarHostState)
     Scaffold(
         modifier =
             modifier

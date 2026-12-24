@@ -1,6 +1,7 @@
 package dk.rohden.denz.screenshot
 
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import dk.rohden.denz.auth.data.AccountState
 import dk.rohden.denz.data.user.validateDisplayName
 import dk.rohden.denz.plan.ui.PlanScreen
 import dk.rohden.denz.profile.ui.ProfileScreen
@@ -108,7 +109,13 @@ class PlaceholderScreensScreenshotTest(
 
     private fun showProfile(uiState: ProfileUiState) {
         rule.setContent {
-            MatrixHost { ProfileScreen(uiState, onNameChange = ::validateDisplayName, onOpenSettings = {}) }
+            MatrixHost {
+                ProfileScreen(
+                    uiState.copy(account = AccountState.SignedOut),
+                    onNameChange = ::validateDisplayName,
+                    onOpenSettings = {},
+                )
+            }
         }
     }
 

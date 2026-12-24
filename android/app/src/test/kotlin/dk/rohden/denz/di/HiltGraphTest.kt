@@ -8,6 +8,7 @@ import androidx.room.Room
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNotEqualTo
+import assertk.assertions.isSameInstanceAs
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -17,12 +18,15 @@ import dagger.hilt.android.testing.HiltTestApplication
 import dagger.hilt.components.SingletonComponent
 import dagger.hilt.testing.TestInstallIn
 import dk.rohden.denz.data.db.DenzDatabase
+import dk.rohden.denz.data.user.LocalUserEdits
+import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.data.user.UserPreferencesDao
 import dk.rohden.denz.data.user.UserProfileDao
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -70,8 +74,25 @@ class HiltGraphTest {
     @IoDispatcher
     lateinit var ioDispatcher: CoroutineDispatcher
 
+    @Inject
+    lateinit var localUserEdits: LocalUserEdits
+
+    @Inject
+    lateinit var localUserWriteQueue: LocalUserWriteQueue
+
+    @Test
+    fun editsShareTheOneLocalUserWriteQueue() {
+        hiltRule.inject()
+
+        assertThat(localUserEdits.queue).isSameInstanceAs(localUserWriteQueue)
+    }
+
     @After
     fun closeDatabase() {
+        // LocalUserEdits collects from Room on this scope, so it must have stopped before the database closes.
+        if (::applicationScope.isInitialized) {
+            runBlocking { applicationScope.coroutineContext[Job]?.cancelAndJoin() }
+        }
         if (::database.isInitialized) database.close()
     }
 

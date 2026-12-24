@@ -1,10 +1,8 @@
 package dk.rohden.denz.data.user
 
-import dk.rohden.denz.di.ApplicationScope
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,9 +18,8 @@ class LocalUserEdits
     constructor(
         user: LocalUserRepository,
         preferences: UserPreferencesRepository,
-        @ApplicationScope applicationScope: CoroutineScope,
+        internal val queue: LocalUserWriteQueue,
     ) {
-        internal val queue = LocalUserWriteQueue(applicationScope)
         internal val name = NameEdits(queue, user.observe(), user::setDisplayName)
         internal val units =
             UnitEdits(queue, preferences.observe(), preferences::setWeightUnit, preferences::setDistanceUnit)
@@ -143,43 +140,4 @@ private class RoomEdits<T>(
     private class Change<T>(
         val apply: (T) -> T,
     )
-}
-
-/** Enqueue on the caller's thread; the application scope drains accepted writes in FIFO order. */
-internal class LocalUserWriteQueue(
-    val scope: CoroutineScope,
-) {
-    private val lock = Any()
-    private val writes = ArrayDeque<suspend () -> Unit>()
-    private var draining = false
-
-    fun enqueue(write: suspend () -> Unit) {
-        val startDrain =
-            synchronized(lock) {
-                writes.addLast(write)
-                if (draining) {
-                    false
-                } else {
-                    draining = true
-                    true
-                }
-            }
-        if (startDrain) scope.launch { drain() }
-    }
-
-    private suspend fun drain() {
-        try {
-            while (true) {
-                val write = synchronized(lock) { writes.removeFirstOrNull() } ?: break
-                write()
-            }
-        } finally {
-            val restart =
-                synchronized(lock) {
-                    draining = writes.isNotEmpty()
-                    draining
-                }
-            if (restart) scope.launch { drain() }
-        }
-    }
 }

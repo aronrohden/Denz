@@ -112,8 +112,8 @@ jobs:
 
   # Instrumented tests on an emulator: all of them with gesture navigation, then the insets tests again with 3-button
   # navigation. Navigation mode and cutout are test assumptions, so a test skipped in both passes fails the job.
-  # Last, the Maestro smoke flow runs against the installed debug build, whose StrictMode crashes on main-thread
-  # disk or network access from app code.
+  # Then the Maestro smoke flows run against the installed e2e build: the debug build with a fake sign-in, whose
+  # StrictMode crashes on main-thread disk or network access from app code. Last, the debug APK replaces itself.
   android-device:
     needs: changes
     if: needs.changes.outputs.skip_android != 'true'
@@ -165,7 +165,7 @@ jobs:
             ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dk.rohden.denz.ContentRespectsSystemBarsTest,dk.rohden.denz.designsystem.PinnedActionsRespectSystemBarsTest --console=plain
             cp -r app/build/outputs/androidTest-results/connected/debug build/device-test-results/three-button
             node ci/assert-every-test-ran.mjs build/device-test-results/gesture build/device-test-results/three-button
-            ./gradlew installDebug --console=plain
+            ./gradlew assembleDebug installE2e --console=plain
             maestro test --include-tags=smoke --test-output-dir=build/maestro-results maestro
             ANDROID_SERIAL=emulator-5554 node ci/verify-install-replace.mjs
       - name: Upload Maestro recordings

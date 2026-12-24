@@ -1,8 +1,12 @@
 package dk.rohden.denz.profile.ui
 
+import android.app.Activity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dk.rohden.denz.auth.data.AccountRepository
+import dk.rohden.denz.auth.data.AccountState
+import dk.rohden.denz.auth.ui.SignOutChoice
 import dk.rohden.denz.data.user.DisplayNameResult
 import dk.rohden.denz.data.user.LocalUser
 import dk.rohden.denz.data.user.LocalUserEdits
@@ -27,45 +31,85 @@ internal interface ProfileUser {
 @HiltViewModel
 class ProfileViewModel private constructor(
     private val name: NameEdits,
+    internal val account: ProfileAccount,
     observationScope: CoroutineScope? = null,
 ) : ViewModel() {
     internal constructor(
         user: ProfileUser,
+        account: ProfileAccount,
         applicationScope: CoroutineScope,
         observationScope: CoroutineScope? = null,
     ) : this(
         NameEdits(LocalUserWriteQueue(applicationScope), user.observe(), user::setDisplayName),
+        account,
         observationScope,
     )
 
-    @Inject
-    constructor(edits: LocalUserEdits) : this(edits.name)
+    internal constructor(edits: LocalUserEdits, account: ProfileAccount) : this(edits.name, account)
 
-    private val mutableUiState = MutableStateFlow(ProfileUiState())
+    @Inject
+    constructor(edits: LocalUserEdits, accountRepository: AccountRepository) :
+        this(edits, RepositoryProfileAccount(accountRepository))
+
+    private val mutableUiState = MutableStateFlow(ProfileUiState(account = account.state.value))
     val uiState: StateFlow<ProfileUiState> = mutableUiState.asStateFlow()
 
     private val lock = Any()
 
+    // The open sign-out dialog; kept here so that it survives rotation.
+    private var signOutChoice: SignOutChoice? = null
+
     init {
-        (observationScope ?: viewModelScope).launch {
-            name.state.collect { publishName() }
-        }
+        val scope = observationScope ?: viewModelScope
+        scope.launch { name.state.collect { publish() } }
+        scope.launch { account.state.collect { publish() } }
+        scope.launch { account.message.collect { publish() } }
     }
 
     fun saveDisplayName(input: String): DisplayNameResult {
         val result = validateDisplayName(input)
         if (result is DisplayNameResult.Accepted) {
             name.save(result.displayName)
-            publishName()
+            publish()
         }
         return result
     }
 
-    private fun publishName() {
+    fun signIn(activity: Activity) = account.signIn(activity)
+
+    fun retry(activity: Activity) = account.retry(activity)
+
+    /** Opens the dialog, with keeping the data selected every time. */
+    fun askSignOut() = chooseSignOut(SignOutChoice.Keep)
+
+    fun confirmSignOut() {
+        val choice = synchronized(lock) { signOutChoice } ?: return
+        chooseSignOut(null)
+        account.signOut(removeData = choice == SignOutChoice.Remove)
+    }
+
+    /** Null closes the dialog. */
+    fun chooseSignOut(choice: SignOutChoice?) {
+        synchronized(lock) {
+            signOutChoice = choice
+            publish()
+        }
+    }
+
+    private fun publish() {
         synchronized(lock) {
             val shown = name.state.value
+            val state = account.state.value
+            if (state !is AccountState.SignedIn && state !is AccountState.SignInAgain) signOutChoice = null
             mutableUiState.value =
-                ProfileUiState(shown.value, avatarInitial(shown.value, Locale.getDefault()), nameReady = shown.ready)
+                ProfileUiState(
+                    shown.value,
+                    avatarInitial(shown.value, Locale.getDefault()),
+                    nameReady = shown.ready,
+                    account = state,
+                    message = account.message.value,
+                    signOut = signOutChoice,
+                )
         }
     }
 }

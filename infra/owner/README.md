@@ -221,7 +221,7 @@ The helper ends after one bootstrap apply attempt. The owner separately decides 
 
 ## Customer tenant and identity
 
-The customer tenant `ciamdenzdeveu` is part of the bootstrap root (`infra/bootstrap/tenant.tf`). Its app registrations are the separate root `infra/identity`. Each has its own saved plan and its own approval: a bootstrap approval never covers an identity change, and an identity approval never covers a bootstrap change. CI checks both roots offline only. The sign-up/sign-in user flow is a manual owner step.
+The customer tenant `ciamdenzdeveu` is part of the bootstrap root (`infra/bootstrap/tenant.tf`). Its app registrations are the separate root `infra/identity`. Each has its own saved plan and its own approval: a bootstrap approval never covers an identity change, and an identity approval never covers a bootstrap change. CI checks both roots offline only. The sign-up/sign-in user flow is a one-time step outside Terraform, done by the owner or by the agent at the owner's request.
 
 ### Creating the tenant
 
@@ -321,13 +321,13 @@ PRs carry only a redacted summary. Copy the outputs into the app and backend set
 
 ### User flow
 
-The owner sets it up once in the Entra admin center of the external tenant:
+The owner sets it up once in the Entra admin center of the external tenant, or asks the agent to do it through Microsoft Graph under the owner's Azure CLI sign-in to that tenant:
 
 1. Enable Email one-time passcode as a local-account method.
 2. Create one user flow "Denz sign-up and sign-in" with Email one-time passcode only: no password, no social providers, and no collected attribute but the email.
 3. Link "Denz Android (dev)" to that flow.
 
-After setup and after every identity change, check it. In Graph Explorer, signed in to the external tenant, consent to `EventListener.Read.All`, run both requests and save each JSON response:
+After setup and after every identity change, check it. Run both requests and save each JSON response, either in Graph Explorer, signed in to the external tenant with consent to `EventListener.Read.All`, or by the agent under the owner's Azure CLI sign-in:
 
 - `GET https://graph.microsoft.com/v1.0/identity/authenticationEventsFlows`
 - `GET https://graph.microsoft.com/v1.0/identity/authenticationEventsFlows/{id}/conditions/applications/includeApplications`

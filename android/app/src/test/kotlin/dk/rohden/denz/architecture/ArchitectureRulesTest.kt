@@ -2,6 +2,7 @@ package dk.rohden.denz.architecture
 
 import assertk.assertThat
 import assertk.assertions.contains
+import assertk.assertions.doesNotContain
 import assertk.assertions.hasSize
 import assertk.assertions.isEmpty
 import com.lemonappdev.konsist.api.Konsist
@@ -292,6 +293,63 @@ class ArchitectureTextAndLayerRulesTest : ArchitectureRulesTestSupport() {
 
         assertThat(violations).hasSize(1)
         assertThat(violations.single()).contains("PlanScreen.kt")
+    }
+
+    @Test
+    fun profileMayHostTheAccountUi() {
+        val scope =
+            scopeOf(
+                "profile/ui/ProfileScreen.kt",
+                """
+                package dk.rohden.denz.profile.ui
+
+                import dk.rohden.denz.auth.data.AccountRepository
+                import dk.rohden.denz.auth.data.AccountState
+                import dk.rohden.denz.auth.ui.AccountSection
+                """.trimIndent(),
+            )
+
+        assertThat(layerDirectionViolations(scope)).isEmpty()
+        assertThat(accountBoundaryViolations(scope)).isEmpty()
+    }
+
+    @Test
+    fun profileUsingOtherAccountDataIsCaught() {
+        val scope =
+            scopeOf(
+                "profile/ui/ProfileViewModel.kt",
+                """
+                package dk.rohden.denz.profile.ui
+
+                import dk.rohden.denz.auth.data.AuthClient
+                """.trimIndent(),
+            )
+
+        assertThat(accountBoundaryViolations(scope)).hasSize(1)
+    }
+
+    @Test
+    fun anotherFeatureOrSharedDataUsingAuthIsCaught() {
+        scopeOf(
+            "home/ui/HomeScreen.kt",
+            """
+            package dk.rohden.denz.home.ui
+
+            import dk.rohden.denz.auth.ui.AccountSection
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "data/user/LocalUserRepository.kt",
+                """
+                package dk.rohden.denz.data.user
+
+                import dk.rohden.denz.auth.data.AccountState
+                """.trimIndent(),
+            )
+
+        assertThat(accountBoundaryViolations(scope)).hasSize(2)
+        assertThat(layerDirectionViolations(scope)).hasSize(1)
     }
 
     @Test
@@ -719,6 +777,111 @@ class ArchitectureBoundaryRulesTest : ArchitectureRulesTestSupport() {
             )
 
         assertThat(loggingViolations(scope)).hasSize(2)
+    }
+
+    @Test
+    fun loggingATokenEmailOrPasscodeInAuthIsCaught() {
+        scopeOf(
+            "auth/data/Tokens.kt",
+            """
+            package dk.rohden.denz.auth.data
+
+            import android.util.Log
+
+            fun report(token: String) = Log.d("auth", token)
+            """.trimIndent(),
+        )
+        scopeOf(
+            "auth/ui/Passcode.kt",
+            """
+            package dk.rohden.denz.auth.ui
+
+            fun report(passcode: String) = println(passcode)
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "auth/data/Failures.kt",
+                """
+                package dk.rohden.denz.auth.data
+
+                fun report(failure: Exception) = failure.printStackTrace()
+                """.trimIndent(),
+            )
+
+        assertThat(authLoggingViolations(scope)).hasSize(3)
+    }
+
+    @Test
+    fun onlyTheForwarderOfMsalMessagesWithoutPersonalDataMayLog() {
+        val forwarder =
+            """
+            package dk.rohden.denz.auth.data
+
+            import android.util.Log
+
+            fun configure() {
+                Logger.getInstance().setEnablePII(false)
+                Logger.getInstance().setExternalLogger { _, _, message, containsPii ->
+                    if (forwardsMsalLog(BuildConfig.DEBUG, containsPii)) Log.e(LOG_TAG, message.orEmpty())
+                }
+            }
+            """.trimIndent()
+
+        assertThat(authLoggingViolations(scopeOf("auth/data/MsalAuthClient.kt", forwarder))).isEmpty()
+        val leaking = "$forwarder\nfun leak(email: String) = Log.d(LOG_TAG, email)\n"
+        assertThat(authLoggingViolations(scopeOf("auth/data/MsalAuthClient.kt", leaking))).hasSize(1)
+    }
+
+    @Test
+    fun anInteractiveSignInWithoutTheLoginPromptIsCaught() {
+        val source =
+            """
+            package dk.rohden.denz.auth.data
+
+            fun parameters() =
+                builder
+                    .withPrompt(Prompt.LOGIN)
+                    .build()
+            """.trimIndent()
+
+        assertThat(signInPromptViolations(scopeOf("auth/data/MsalAuthClient.kt", source))).isEmpty()
+        val commentedOut = source.replace(".withPrompt", "// .withPrompt")
+        assertThat(signInPromptViolations(scopeOf("auth/data/MsalAuthClient.kt", commentedOut))).hasSize(1)
+    }
+
+    @Test
+    fun aStandInForSignInOutsideTheE2eSourcesIsCaught() {
+        scopeOf(
+            "src/e2e/kotlin/FakeAuthClient.kt",
+            """
+            package dk.rohden.denz.auth.data
+
+            class FakeAuthClient : AuthClient
+            """.trimIndent(),
+        )
+        scopeOf(
+            "src/main/kotlin/Offline.kt",
+            """
+            package dk.rohden.denz.auth.data
+
+            object OfflineApi : MeApi
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "src/main/kotlin/FakeSession.kt",
+                """
+                package dk.rohden.denz.auth.data
+
+                class FakeSession
+                """.trimIndent(),
+            )
+
+        val violations = fakeSignInViolations(scope)
+
+        assertThat(violations).hasSize(2)
+        assertThat(violations.joinToString()).doesNotContain("FakeAuthClient")
     }
 
     @Test

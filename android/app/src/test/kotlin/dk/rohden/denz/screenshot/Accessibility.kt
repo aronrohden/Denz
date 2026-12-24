@@ -10,11 +10,13 @@ import com.google.android.apps.common.testing.accessibility.framework.Accessibil
 
 @OptIn(ExperimentalRoborazziApi::class)
 fun ComposeTestRule.checkAccessibility() {
-    onRoot().checkRoboAccessibility(
-        roborazziATFAccessibilityCheckOptions =
-            RoborazziATFAccessibilityCheckOptions(
-                checker = RoborazziATFAccessibilityChecker(preset = AccessibilityCheckPreset.LATEST),
-                failureLevel = RoborazziATFAccessibilityChecker.CheckLevel.Warning,
-            ),
-    )
+    onRoot().checkRoboAccessibility(roborazziATFAccessibilityCheckOptions = strictAccessibility())
 }
+
+/** The latest ATF checks, failing on warnings. */
+@OptIn(ExperimentalRoborazziApi::class)
+fun strictAccessibility(): RoborazziATFAccessibilityCheckOptions =
+    RoborazziATFAccessibilityCheckOptions(
+        checker = RoborazziATFAccessibilityChecker(preset = AccessibilityCheckPreset.LATEST),
+        failureLevel = RoborazziATFAccessibilityChecker.CheckLevel.Warning,
+    )

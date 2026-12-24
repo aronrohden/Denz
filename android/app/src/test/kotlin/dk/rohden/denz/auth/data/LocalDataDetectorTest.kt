@@ -1,0 +1,145 @@
+package dk.rohden.denz.auth.data
+
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import assertk.assertThat
+import assertk.assertions.isEmpty
+import assertk.assertions.isEqualTo
+import assertk.assertions.isFalse
+import assertk.assertions.isTrue
+import dk.rohden.denz.data.db.DenzDatabase
+import dk.rohden.denz.data.device.DevicePreferencesRepository
+import dk.rohden.denz.data.device.ThemePreference
+import dk.rohden.denz.data.user.LocalUserRepository
+import dk.rohden.denz.data.user.UserPreferencesRepository
+import dk.rohden.denz.di.IdGenerator
+import dk.rohden.denz.domain.units.WeightUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.File
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+import java.util.concurrent.atomic.AtomicInteger
+
+@RunWith(RobolectricTestRunner::class)
+class LocalDataDetectorTest {
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
+
+    private val database =
+        Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), DenzDatabase::class.java).build()
+    private val clock = Clock.fixed(Instant.parse("2026-12-15T08:00:00Z"), ZoneOffset.UTC)
+    private val ids = AtomicInteger()
+    private val localUser = LocalUserRepository(database, clock, IdGenerator { "detector-${ids.incrementAndGet()}" })
+    private val preferences = UserPreferencesRepository(database, localUser, clock)
+    private val detector = LocalDataDetector(database, Dispatchers.IO)
+
+    @Before
+    fun createLocalUser() = runBlocking(Dispatchers.IO) { localUser.ensureLocalUser() }
+
+    @After
+    fun closeDatabase() = database.close()
+
+    @Test
+    fun aFreshInstallHasNoLocalData() =
+        runBlocking {
+            assertThat(detector.hasLocalData()).isFalse()
+        }
+
+    @Test
+    fun aSetNameIsLocalData() =
+        runBlocking(Dispatchers.IO) {
+            localUser.setDisplayName("Aron")
+
+            assertThat(detector.hasLocalData()).isTrue()
+        }
+
+    @Test
+    fun aUnitChangedAndChangedBackIsLocalData() =
+        runBlocking(Dispatchers.IO) {
+            val original = checkNotNull(database.userPreferencesDao().findLive()).weightUnit
+            preferences.setWeightUnit(WeightUnit.entries.first { it.code != original })
+            preferences.setWeightUnit(WeightUnit.entries.first { it.code == original })
+
+            assertThat(checkNotNull(database.userPreferencesDao().findLive()).weightUnit).isEqualTo(original)
+            assertThat(detector.hasLocalData()).isTrue()
+        }
+
+    @Test
+    fun aTombstoneIsLocalDataEvenAtItsFirstRevision() =
+        runBlocking(Dispatchers.IO) {
+            val profile = checkNotNull(database.userProfileDao().findLive())
+            database.userProfileDao().update(profile.copy(deletedAt = clock.instant()))
+
+            assertThat(detector.hasLocalData()).isTrue()
+        }
+
+    @Test
+    fun themeAndWelcomeCardAreNotLocalData() =
+        runBlocking(Dispatchers.IO) {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            try {
+                val device =
+                    DevicePreferencesRepository(
+                        PreferenceDataStoreFactory.create(scope = scope) {
+                            File(temporaryFolder.root, "device.preferences_pb")
+                        },
+                    )
+                device.setTheme(ThemePreference.DARK)
+                device.setWelcomeCardHandled(true)
+
+                assertThat(detector.hasLocalData()).isFalse()
+            } finally {
+                scope.cancel()
+            }
+        }
+
+    @Test
+    fun aRecordInATableNobodyRegisteredIsLocalData() =
+        runBlocking(Dispatchers.IO) {
+            val sql = database.openHelper.writableDatabase
+            sql.execSQL("CREATE TABLE later_feature (id TEXT NOT NULL PRIMARY KEY)")
+            assertThat(detector.hasLocalData()).isFalse()
+
+            sql.execSQL("INSERT INTO later_feature (id) VALUES ('record')")
+
+            assertThat(detector.hasLocalData()).isTrue()
+        }
+
+    @Test
+    fun everyOverrideNamesATableOfTheExportedSchema() {
+        val schema =
+            File("schemas/dk.rohden.denz.data.db.DenzDatabase/${database.openHelper.readableDatabase.version}.json")
+
+        assertThat(missingTables(LocalDataDetector.overrides.keys, schema.readText())).isEmpty()
+    }
+
+    @Test
+    fun anOverrideNamingAMissingTableIsReported() {
+        val schema = File("schemas/dk.rohden.denz.data.db.DenzDatabase/1.json").readText()
+
+        assertThat(missingTables(setOf("user_profile", "user_profiles"), schema)).isEqualTo(listOf("user_profiles"))
+    }
+
+    private fun missingTables(
+        overridden: Set<String>,
+        schemaText: String,
+    ): List<String> {
+        val entities = JSONObject(schemaText).getJSONObject("database").getJSONArray("entities")
+        val tables = (0 until entities.length()).map { entities.getJSONObject(it).getString("tableName") }.toSet()
+        return overridden.filterNot { it in tables }
+    }
+}

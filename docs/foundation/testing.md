@@ -13,15 +13,15 @@ Principle: most checks run on the JVM in seconds with no emulator. Emulator and 
 | Room / WorkManager | Robolectric, in-memory Room, `work-testing` (TestDriver) | JVM | Required |
 | Compose UI + screenshots | compose-ui-test on Robolectric + **Roborazzi** (light/dark, phone/tablet; a11y checks) | JVM | Required (`verifyRoborazziDebug`) |
 | Instrumented (Room migrations, MSAL smoke) | Gradle Managed Devices (ATD) / `reactivecircus/android-emulator-runner` | Linux KVM emulator | Required, small suite |
-| E2E user journeys | **Maestro** YAML flows (incl. airplane-mode offline flow); fake auth via Hilt | Emulator | Smoke set required; full suite nightly |
+| E2E user journeys | **Maestro** YAML flows (incl. airplane-mode offline flow) on the `e2e` build; fake auth via Hilt | Emulator | Smoke set required (every journey today); no nightly Maestro run |
 | Performance | Baseline Profile generation; Compose stability report diff; Macrobenchmark (startup, frame timing) | GMD; real device / Firebase Test Lab | Stability + profile freshness on PR; benchmarks nightly on the CI emulator, monitoring deterioration against a baseline (10% alert, no absolute targets there); absolute targets on the reference device; local benchmarks once per change or direct PR, at the end, and only if it touches a performance-sensitive path |
 | Backend unit / integration | xUnit + Azurite (service container) | Linux runner | Required |
-| API contract | OpenAPI spec committed; Spectral lint; oasdiff breaking-change gate; generated Kotlin client | Runner | Required |
+| API contract | OpenAPI spec committed; Spectral lint; oasdiff breaking-change gate; JVM test of the app's `MeApi` against the committed spec (generated Kotlin client from the sync change) | Runner | Required |
 | IaC static | `terraform fmt -check`, `validate`, tflint (azurerm), Trivy config scan; plan policy, forbidden-resource and user-flow checker fixtures | Runner | Required |
 | IaC tests / plan | `terraform test` with `mock_provider`; redacted dev compute plan via GitHub OIDC posted to PR | Runner + Azure | Required; CI checks the bootstrap and identity roots offline only. Protected dev deployment runs from `main` after the owner approves the `dev` environment in the GitHub UI. |
 | Owner bootstrap verification | `pwsh -NoProfile -File infra/owner/test-owner.ps1` and `terraform -chdir=infra/bootstrap test` after backend-free locked init | Local, isolated fixtures and mock providers | Targeted cases (`-CaseFilter`) while writing, the full suite once after the whole change; independent security clearance of the exact procedure and tooling revision before a state-changing operation; the read-only live checks need none |
 | Security scan | Trivy (vulnerabilities, secrets, IaC misconfig), GitHub dependency review, CodeQL; detail in `security.md` | Runner | Required (`security-scan`, `dependency-review`, `codeql`) |
-| Cloud smoke | Health probe (`backend-nightly`); `deploy-dev` smoke of health and anonymous `/api/me` (401). No Entra test user (it would need a stored password) | Azure | Nightly; after each deployment |
+| Cloud smoke | Health probe (`backend-nightly`); `deploy-dev` smoke of health and anonymous `/api/me` (401). No Entra test user (it would need a stored password): the owner checks real sign-in on a device | Azure | Nightly; after each deployment |
 
 ## Offline-first and sync scenarios (required test matrix)
 
@@ -76,10 +76,10 @@ Branch protection lists only the checks that exist. Current list on `main`:
 - `backend-test`
 - `backend-contract`
 
-In `.github/workflows/android.yml`, `android-quick` runs `quickCheck`, `android-assemble` builds debug and release, and `android-device` runs the instrumented tests on an emulator with gesture and 3-button navigation, then the Maestro smoke flow. The security checks are described in `security.md`. Add a check here in the same PR that adds it to branch protection.
+In `.github/workflows/android.yml`, `android-quick` runs `quickCheck` (which includes `verifyNoFakeSignIn`), `android-assemble` builds debug and release, and `android-device` runs the instrumented tests on an emulator with gesture and 3-button navigation, then the Maestro smoke set on the `e2e` build (locally: `.\gradlew.bat installE2e`). The security checks are described in `security.md`. Add a check here in the same PR that adds it to branch protection.
 
 ## When Android CI runs
 
-On pull requests and pushes to `main`, the `changes` job checks the full Git diff. It skips the three Android jobs only when every changed path is allowlisted in `.github/scripts/android-scope.sh`: root Markdown, documentation, agent instructions and configuration, OpenSpec artifacts, `backend/`, `infra/`, or explicitly listed CI-only files. The classifier's own fixtures always run. Any Android file, Android workflow, or unknown path runs the full Android suite, even in a mixed PR. Both sides of a rename must qualify.
+On pull requests and pushes to `main`, the `changes` job checks the full Git diff. It skips the three Android jobs only when every changed path is allowlisted in `.github/scripts/android-scope.sh`: root Markdown, documentation, agent instructions and configuration, OpenSpec artifacts, `backend/` (except `backend/openapi/`, which the app's contract test reads), `infra/`, or explicitly listed CI-only files. The classifier's own fixtures always run. Any Android file, Android workflow, or unknown path runs the full Android suite, even in a mixed PR. Both sides of a rename must qualify.
 
 Changes to OpenSpec or `android.yml` also run `openspec validate --all --strict` using the checksum-pinned CLI in `android.yml`. If the diff is unavailable, both Android and OpenSpec checks run. A failure in `changes` fails the required `android-quick` check. The workflow itself always starts so required checks can report their status. Security checks and nightly benchmarks keep their existing triggers.

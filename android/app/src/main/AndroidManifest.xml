@@ -2,6 +2,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- MSAL's dependencies add this for security keys, which Denz does not use. -->
+    <uses-permission
+        android:name="android.permission.NFC"
+        tools:node="remove" />
+
     <!-- targetApi 33: enableOnBackInvokedCallback is API 33; the attribute is ignored on API 31-32 and needed for the back-to-home preview. -->
     <application
         android:allowBackup="false"
@@ -10,7 +17,9 @@
         android:name=".DenzApplication"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:theme="@style/Theme.Denz"
+        android:usesCleartextTraffic="false"
         tools:targetApi="33">
 
         <activity
@@ -23,6 +32,31 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Receives the sign-in result from the browser: the one redirect of this package and signing certificate. -->
+        <activity
+            android:name="com.microsoft.identity.client.BrowserTabActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="${applicationId}"
+                    android:path="${msalRedirectPath}"
+                    android:scheme="msauth" />
+            </intent-filter>
+        </activity>
+
+        <!-- Exported by MSAL and its dependencies, unused by Denz. -->
+        <activity
+            android:name="com.microsoft.identity.client.CurrentTaskBrowserTabActivity"
+            tools:node="remove" />
+        <!-- tools:ignore: the class is a runtime-only dependency of MSAL, so lint cannot see it on the compile classpath. -->
+        <service
+            android:name="com.google.android.gms.auth.api.signin.RevocationBoundService"
+            tools:ignore="MissingClass"
+            tools:node="remove" />
 
     </application>
 

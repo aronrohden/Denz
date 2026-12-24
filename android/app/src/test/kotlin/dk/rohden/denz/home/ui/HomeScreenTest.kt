@@ -23,9 +23,11 @@ import assertk.assertions.isFalse
 import dk.rohden.denz.R
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.device.DevicePreferencesRepository
+import dk.rohden.denz.data.user.LocalDataWiper
 import dk.rohden.denz.data.user.LocalUser
 import dk.rohden.denz.data.user.LocalUserInitializer
 import dk.rohden.denz.data.user.LocalUserRepository
+import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.data.user.UserPreferencesRepository
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.di.IdGenerator
@@ -276,10 +278,9 @@ class HomeScreenTest {
                 idGenerator = IdGenerator { "local-user-test-${ids.incrementAndGet()}" },
             )
         private val preferences = UserPreferencesRepository(database, localUserRepository, clock)
-        private val device =
-            DevicePreferencesRepository(
-                PreferenceDataStoreFactory.create(scope = applicationScope) { File(folder, "device.preferences_pb") },
-            )
+        private val dataStore =
+            PreferenceDataStoreFactory.create(scope = applicationScope) { File(folder, "device.preferences_pb") }
+        private val device = DevicePreferencesRepository(dataStore)
         val viewModel by lazy {
             newHomeViewModel(RepositoryHomeStores(localUserRepository, preferences, device), applicationScope)
         }
@@ -299,7 +300,9 @@ class HomeScreenTest {
                 }
             }
             createdUser = applicationScope.async { localUserRepository.observe().first { it != null }!! }
-            LocalUserInitializer(applicationScope, localUserRepository).initialize()
+            val queue = LocalUserWriteQueue(applicationScope)
+            val wiper = LocalDataWiper(queue, database, dataStore, localUserRepository, Dispatchers.IO)
+            LocalUserInitializer(queue, wiper, localUserRepository).initialize()
         }
 
         fun finishInitialization() {

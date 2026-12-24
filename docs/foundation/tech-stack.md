@@ -21,10 +21,11 @@ Android app -> Azure Functions -> Tables  upload/download the signed-in user's r
 | Background sync | WorkManager (unique, constrained, backoff) | Survives process death; never blocks UI |
 | DI | Hilt | First-party, compile-time checked, test replacement support |
 | Async | Kotlin coroutines + Flow; Dispatchers injected | Main thread never does I/O |
-| Networking | Ktor client or Retrofit+OkHttp, client generated from OpenAPI | Contract-first with backend (pick in the sync change) |
-| Auth | MSAL Android (public client, broker-aware) -> Entra External ID | No client secret on device |
+| Networking | Retrofit+OkHttp with kotlinx.serialization; hand-written until the sync change generates the client from OpenAPI | Contract-first with backend |
+| Auth | MSAL Android (public client, system browser, no broker) -> Entra External ID | No client secret on device |
 | Build | Gradle Kotlin DSL, version catalog (`gradle/libs.versions.toml`), JDK 21 toolchain | Single place for versions |
-| Signing | Committed `android/keystores/debug.keystore` (public Android debug credentials) signs `debug` and the interim `release` | The sign-in redirect is bound to the signing certificate; approved exception |
+| Build types | `debug`, `release`, and `e2e`: the debug build with a fake sign-in (`src/e2e`) for Maestro journeys. MSAL code (`src/msal`) is in every other build type | Journeys need no live tenant; `verifyNoFakeSignIn` keeps the fake out of debug and release |
+| Signing | Committed `android/keystores/debug.keystore` (public Android debug credentials) signs `debug`, `e2e` and the interim `release`, which use the dev values in `app/auth/dev.properties` | The sign-in redirect is bound to the signing certificate; approved exception |
 | Performance | Baseline Profiles, R8 full mode, Compose compiler stability reports, StrictMode in debug | UI must stay fast/seamless |
 
 Lean architecture rules:
@@ -51,7 +52,7 @@ Lean architecture rules:
   - Inside it, the identity root `infra/identity` (`azuread` provider, run locally with the owner's own sign-in, never by CI) manages two app registrations, neither with a secret:
     - **Denz Android**: public client, MSAL redirect URI bound to package name + signing certificate hash.
     - **Denz API**: exposes scopes; the Function validates issuer, audience and scope.
-  - Sign-in method: **email + one-time passcode**, fully secretless. The user flow is not in Terraform: the owner creates it and `infra/identity/scripts/check-user-flow.ps1` checks it.
+  - Sign-in method: **email + one-time passcode**, fully secretless. The user flow is not in Terraform: the owner (or the agent at the owner's request) creates it and `infra/identity/scripts/check-user-flow.ps1` checks it.
   - Social identity providers (Google/Apple/Facebook) are out of scope. They require a provider client secret or key stored in the tenant, so adding one needs a separate, explicitly approved change.
   - Data is partitioned by the user's object id from the external tenant token.
 - CI/CD -> Azure: GitHub Actions OIDC federated credential on a user-assigned managed identity. No client secrets.
