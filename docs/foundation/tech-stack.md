@@ -52,7 +52,7 @@ Lean architecture rules:
   - Inside it, the identity root `infra/identity` (`azuread` provider, run locally with the owner's own sign-in, never by CI) manages two app registrations, neither with a secret:
     - **Denz Android**: public client, MSAL redirect URI bound to package name + signing certificate hash.
     - **Denz API**: exposes scopes; the Function validates issuer, audience and scope.
-  - Sign-in method: **email + one-time passcode**, fully secretless. The user flow is not in Terraform: the owner creates it and `infra/identity/scripts/check-user-flow.ps1` checks it.
+  - Sign-in method: **email + one-time passcode**, fully secretless. The user flow is not in Terraform: the owner (or the agent at the owner's request) creates it and `infra/identity/scripts/check-user-flow.ps1` checks it.
   - Social identity providers (Google/Apple/Facebook) are out of scope. They require a provider client secret or key stored in the tenant, so adding one needs a separate, explicitly approved change.
   - Data is partitioned by the user's object id from the external tenant token.
 - CI/CD -> Azure: GitHub Actions OIDC federated credential on a user-assigned managed identity. No client secrets.
