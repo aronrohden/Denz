@@ -30,7 +30,6 @@ Last updated: 2026-12-24, branch `sign-in` (pushed). Tasks done up to 10.2.
 - Spoken label "Sign out now" on the dialog's confirm button (accessibility check).
 
 ## To verify later (from implementer reports)
-- `apiBaseUrl` in `android/app/auth/dev.properties` is assumed; check the real hostname (task 12.1).
 - `AllowWebApiToBeAuthorizedByACL` is on so a scopeless token gets 403; reviewers should check it.
 - The `android-device` job gained about 2.5 minutes of flows; watch its 45-minute limit.
 - The design D11 `unconfigured` startup warning has no automated test.

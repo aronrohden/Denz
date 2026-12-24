@@ -8,7 +8,9 @@ import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
+import assertk.assertions.isNotEqualTo
 import assertk.assertions.isTrue
+import assertk.assertions.matches
 import dk.rohden.denz.BuildConfig
 import dk.rohden.denz.R
 import dk.rohden.denz.auth.data.forwardsMsalLog
@@ -45,6 +47,23 @@ class SignInConfigurationTest {
         assertThat(properties.getProperty("signatureHash")).isEqualTo(hash)
         assertThat(config.string("redirect_uri"))
             .isEqualTo("msauth://dk.rohden.denz/${URLEncoder.encode(hash, "UTF-8")}")
+    }
+
+    @Test
+    fun theSettingsHoldRealWellFormedValuesInsteadOfPlaceholders() {
+        val tenantId = properties.getProperty("tenantId")
+        val clientId = properties.getProperty("clientId")
+        val apiClientId = properties.getProperty("apiScope").removePrefix("api://").removeSuffix("/Data.ReadWrite")
+
+        listOf(tenantId, clientId, apiClientId).forEach { id ->
+            assertThat(id).matches(Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))
+            assertThat(id).isNotEqualTo("00000000-0000-0000-0000-000000000000")
+        }
+        assertThat(properties.getProperty("apiScope")).isEqualTo("api://$apiClientId/Data.ReadWrite")
+        assertThat(apiClientId).isNotEqualTo(clientId)
+        assertThat(properties.getProperty("tenantSubdomain")).matches(Regex("[a-z0-9]+"))
+        assertThat(properties.getProperty("apiBaseUrl")).matches(Regex("https://[a-z0-9-]+\\.azurewebsites\\.net/api/"))
+        assertThat(properties.getProperty("signatureHash")).isEqualTo(committedSignatureHash())
     }
 
     @Test
