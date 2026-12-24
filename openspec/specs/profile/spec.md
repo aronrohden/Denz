@@ -62,30 +62,6 @@ Tapping the Profile header or its edit action SHALL open a name editor showing t
 - **WHEN** the device is rotated
 - **THEN** the editor is still open with the same text
 
-### Requirement: Account & sync section shows the signed-out state
-Profile SHALL show an Account & sync section. While the user is signed out, it SHALL show a "Local only" status with an icon and the text "Your data is stored only on this device", and a Sign in button that is visible but disabled, with the supporting text "Sign-in arrives in a later version", until sign-in exists. The status SHALL NOT rely on colour alone.
-
-#### Scenario: Signed-out state
-- **GIVEN** the user is signed out
-- **WHEN** Profile is shown
-- **THEN** the Account & sync section shows the "Local only" icon and text
-- **AND** a disabled Sign in button with its supporting text
-
-#### Scenario: Tapping the disabled Sign in button
-- **GIVEN** the Sign in button is disabled
-- **WHEN** the user taps it
-- **THEN** nothing happens and no network is used
-
-#### Scenario: TalkBack on Sign in
-- **GIVEN** TalkBack is on
-- **WHEN** focus moves to the Sign in button
-- **THEN** TalkBack announces "Sign in" as a disabled button and reads the supporting text
-
-#### Scenario: Offline
-- **GIVEN** the device is in airplane mode
-- **WHEN** Profile is shown
-- **THEN** the Account & sync section shows the same "Local only" state as with network
-
 ### Requirement: Data section placeholder
 Profile SHALL show a Data section below Account & sync with the text "Export and backup options will appear here" and no actions, until later changes add them.
 
@@ -125,3 +101,27 @@ Profile SHALL show, in order, the header, Account & sync and Data, scrolling as 
 - **GIVEN** the user visited Profile and then switched to Home
 - **WHEN** the display name is changed through the welcome sheet on Home and the user selects Profile again
 - **THEN** Profile shows the new name without a reload action
+
+### Requirement: Account & sync section offers sign-in while signed out
+Profile SHALL show an Account & sync section. While the user is signed out, it SHALL show a "Local only" status with an icon and the text "Your data is stored only on this device", and an enabled Sign in button. The other states of this section are defined by the `authentication` capability. The status SHALL NOT rely on colour alone.
+
+#### Scenario: Signed-out state
+- **GIVEN** the user is signed out
+- **WHEN** Profile is shown
+- **THEN** the Account & sync section shows the "Local only" icon and text
+- **AND** an enabled Sign in button without a "later version" text
+
+#### Scenario: Showing Profile uses no network
+- **GIVEN** the user is signed out
+- **WHEN** Profile is shown and the user does not tap Sign in
+- **THEN** no network is used
+
+#### Scenario: TalkBack on Sign in
+- **GIVEN** TalkBack is on and the user is signed out
+- **WHEN** focus moves to the Sign in button
+- **THEN** TalkBack announces "Sign in" as an enabled button
+
+#### Scenario: Offline
+- **GIVEN** the user is signed out and the device is in airplane mode
+- **WHEN** Profile is shown
+- **THEN** the Account & sync section shows the same "Local only" state as with network

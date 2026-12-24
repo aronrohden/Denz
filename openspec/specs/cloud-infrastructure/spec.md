@@ -220,7 +220,7 @@ The agent SHALL run all local Terraform commands, answer only expected prompts a
 - **GIVEN** the agent has a verified target and authority to inspect it
 - **WHEN** the agent prepares a plan or checks drift
 - **THEN** it presents the result for private review without changing infrastructure or persisted state
-- **BUT** without matching approval it stops before an operation that would lock state for writing or change it, or that could initialize state in any case other than the loss accepted for native planning
+- **BUT** without matching approval it stops before an operation that would lock state for writing or change it, or that could initialize state in any case other than the loss accepted for native bootstrap planning and for identity planning
 
 #### Scenario: Approval is missing or specific to another operation
 - **GIVEN** clearance is missing or owner authorization is absent, unclear, withdrawn, from elsewhere, used, or covers a different action, source, destination or execution context
@@ -358,7 +358,7 @@ The agent SHALL remove local state, backup, plan and export files only after the
 - **THEN** it stops, keeps the remaining files and needs a fresh list and new approval to continue
 
 ### Requirement: Resources follow naming, tagging and region conventions
-Every top-level regional resource SHALL use `<abbrev>-denz-<env>-<region>` (CAF abbreviation, purpose after `denz` only for repeated types), or the no-hyphen form where required. Child resources and access-control objects are exempt from regional naming. `<env>` SHALL be `shared` for cross-environment resources. Every taggable resource SHALL carry `project=denz`, `env=<env>` and `managed-by=terraform`. Regional resources SHALL be in `swedencentral` (`swc`).
+Top-level regional resources SHALL use `<abbrev>-denz-<env>-<region>` (CAF abbreviation, purpose after `denz` only for repeated types), or the no-hyphen form where required. Child and access-control resources are exempt from naming. `<env>` SHALL be `shared` for cross-environment resources. Every taggable resource SHALL carry `project=denz`, `env=<env>` and `managed-by=terraform`. Regional resources SHALL be in `swedencentral` (`swc`). Only the customer tenant is exempt from name and region.
 
 #### Scenario: Dev resources are named and tagged
 - **GIVEN** dev resources in either root
@@ -386,6 +386,16 @@ Every top-level regional resource SHALL use `<abbrev>-denz-<env>-<region>` (CAF 
 - **GIVEN** a plan that contains containers, tables, role assignments and federated credentials
 - **WHEN** the naming check runs
 - **THEN** those child resources do not fail the check
+
+#### Scenario: Customer tenant exception
+- **GIVEN** the bootstrap plan contains the customer tenant with its reviewed name `ciamdenzdeveu`, data location `Europe` and the required tags
+- **WHEN** the naming and region checks run
+- **THEN** they accept it
+
+#### Scenario: The tenant exception cannot spread
+- **GIVEN** a plan with a second customer tenant, another tenant name, address or data location, missing tags, or another resource type that uses the exception
+- **WHEN** the naming and region checks run
+- **THEN** the infrastructure check fails and names the resource
 
 ### Requirement: Azure resources exist only through infrastructure code
 All Denz Azure resources and grants SHALL be defined in repository infrastructure code. Each root SHALL converge to an empty plan. PRs SHALL report changes to readable dev compute settings, except Function App values that differ only in letter case. Bootstrap drift and protected settings SHALL be checked against the applied revision after deployment and before later owner approvals, from any clean clone without private local records. Unverified settings SHALL never be reported as matching.
@@ -783,7 +793,7 @@ After a successful dev apply on `main`, the backend built from the same commit S
 - **THEN** it fails without following the redirect or sending credentials or package contents to another destination
 
 ### Requirement: Infrastructure static checks and offline tests gate merges
-Every pull request SHALL run formatting, validation, lint rules for Azure, a misconfiguration security scan and infrastructure tests that run without Azure access, for both the environment root and the bootstrap root. Any failure SHALL block merge.
+Every pull request SHALL run formatting, validation, lint rules for Azure, a misconfiguration security scan and infrastructure tests that run without Azure access, for the environment, bootstrap and identity roots. An identity resource that no policy covers SHALL fail the plan check instead of being skipped. Any failure SHALL block merge.
 
 #### Scenario: Unformatted infrastructure code
 - **GIVEN** a pull request contains unformatted infrastructure code
@@ -815,6 +825,16 @@ Every pull request SHALL run formatting, validation, lint rules for Azure, a mis
 - **GIVEN** a pull request with formatted, valid, lint-clean and scan-clean infrastructure code
 - **WHEN** CI runs
 - **THEN** the infrastructure static check passes
+
+#### Scenario: Identity root is checked like the others
+- **GIVEN** a pull request with an unformatted, invalid or failing identity root
+- **WHEN** CI runs
+- **THEN** the infrastructure static check fails without access to the customer tenant
+
+#### Scenario: Identity resource outside the identity root
+- **GIVEN** an environment or bootstrap plan that contains an app registration or another identity-directory resource
+- **WHEN** the plan check runs
+- **THEN** it fails and names the resource
 
 ### Requirement: Backend tests gate merges
 Every pull request SHALL build the backend and run its unit tests and its storage-emulator integration tests. Any failure SHALL block merge. The same tests SHALL run locally with one command and no Azure access.
@@ -903,13 +923,18 @@ This change SHALL create the dev environment only. No prod resources SHALL be pl
 - **THEN** only `rg-denz-shared-swc` and `rg-denz-dev-swc` exist
 
 ### Requirement: The Android app does not depend on the cloud foundation
-The Android app SHALL keep working fully offline and signed out whether or not the dev backend exists or is reachable, and SHALL send no requests to it in this change.
+The Android app SHALL keep working fully offline and signed out whether or not the dev backend exists or is reachable. It SHALL send requests to the backend only while the user signs in or is signed in, and a failing or missing backend SHALL never block a feature that works without an account.
 
 #### Scenario: Backend down while using the app
 - **GIVEN** the dev backend is stopped or unreachable
 - **WHEN** the user launches and navigates the app offline and signed out
 - **THEN** every screen works as before
 - **AND** the app sends no request to the backend
+
+#### Scenario: Backend down while signed in
+- **GIVEN** the user is signed in and the dev backend is unreachable
+- **WHEN** the user launches and uses the app
+- **THEN** every screen works as with a reachable backend and the user stays signed in
 
 ### Requirement: Performance criteria
 Measured from a GitHub-hosted runner, the dev backend SHALL return a healthy `GET /api/health` with the deployed commit within 180 seconds of deployment, retrying with 30 seconds per request (assumed). After scale-to-zero it SHALL return 200 within 60 seconds (reachability deadline, assumed). Latency SHALL be reported, not gated: the offline-first app never waits on the backend.

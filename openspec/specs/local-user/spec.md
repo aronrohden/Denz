@@ -7,7 +7,7 @@ Gives every installation a local user that owns all user data from the first lau
 ## Requirements
 
 ### Requirement: A local user is created silently on first launch
-On the first launch after install (or after app data is cleared), the app SHALL create exactly one local user on the device without any prompt, wizard, sign-in or network. Home SHALL be shown and usable without waiting for the local user to be created. The local user SHALL own all user data until sign-in exists.
+On the first launch after install (or after app data is cleared), the app SHALL create exactly one local user on the device without any prompt, wizard, sign-in or network. Home SHALL be shown and usable without waiting for the local user to be created. The local user SHALL own all user data on the device. When the user chooses to remove or replace all of it, a new local user SHALL silently take its place, and no new user data SHALL be stored before the old data is gone.
 
 #### Scenario: First launch
 - **GIVEN** the app has just been installed
@@ -45,6 +45,18 @@ On the first launch after install (or after app data is cleared), the app SHALL 
 - **WHEN** the app is updated to a newer version
 - **THEN** the same local user with the display name "Aron" is used after the update
 - **AND** the user's units remain lb and mi
+
+#### Scenario: Fresh local user after removing all data
+- **GIVEN** the user signed out and chose to remove the data from this device
+- **WHEN** the removal is done
+- **THEN** exactly one local user exists, with a new id, no display name and the default units
+- **AND** no prompt or wizard was shown
+
+#### Scenario: New data waits for a delayed removal
+- **GIVEN** the user chose to remove all data and the device refuses the removal for now
+- **WHEN** the user sets a display name and the removal succeeds later while the app is still open
+- **THEN** the name is stored only after the removal, for the new local user
+- **AND** it is not erased by a later launch
 
 ### Requirement: Display name is optional and validated
 The local user SHALL have an optional display name. A name SHALL be stored with surrounding whitespace trimmed, SHALL be at most 40 Unicode code points, and SHALL NOT contain line breaks or other control characters. An empty or whitespace-only name SHALL mean "no name". Invalid input SHALL be refused inline with a message from string resources and SHALL NOT replace the stored name.
@@ -247,7 +259,7 @@ Every user-editable field of a user-owned record SHALL keep the instant it last 
 - **THEN** every field's change time is 08:00
 
 ### Requirement: Deleted records become hidden tombstones
-Deleting a user-owned record SHALL mark it deleted with the deletion instant and keep its id (a tombstone) instead of erasing it, so that the deletion can later sync. A deleted record SHALL never appear in any list, count, choice or summary shown to the user. Undoing a deletion within the undo window SHALL restore the record with its field values, id and per-field change times unchanged, while advancing its updated time.
+Deleting a user-owned record SHALL mark it deleted with the deletion instant and keep its id (a tombstone) instead of erasing it, so that the deletion can later sync. Clearing the device at sign-in or sign-out SHALL erase tombstones too. A deleted record SHALL never appear in any list, count, choice or summary shown to the user. Undoing a deletion within the undo window SHALL restore the record with its field values, id and per-field change times unchanged, while advancing its updated time.
 
 #### Scenario: Deleted record disappears everywhere
 - **GIVEN** two records of the same type exist and one of them is deleted
@@ -271,6 +283,12 @@ Deleting a user-owned record SHALL mark it deleted with the deletion instant and
 - **GIVEN** the device is offline and the user is signed out
 - **WHEN** a record is deleted
 - **THEN** it disappears at once and its tombstone is kept for a later upload
+
+#### Scenario: Removing all data leaves no tombstones
+- **GIVEN** the device holds records and tombstones
+- **WHEN** the user chooses to remove the data from this device at sign-out
+- **THEN** none of those records or tombstones is left on the device
+- **AND** nothing marks them as deleted for a later upload
 
 ### Requirement: Local changes are tracked for later upload
 Every create, effective field change, deletion and restoration of a user-owned record SHALL mark that record as changed since its last upload. Writes that change nothing SHALL NOT mark it. While no sync exists, and while signed out, marked records SHALL stay marked, so that all local data can be uploaded after a later sign-in.
