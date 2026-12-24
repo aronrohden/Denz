@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import dagger.Lazy
+import dk.rohden.denz.auth.data.AccountApiFactory
 import dk.rohden.denz.auth.data.AccountLinkStore
 import dk.rohden.denz.auth.data.AccountRepository
 import dk.rohden.denz.auth.data.AccountSession
@@ -17,7 +18,6 @@ import dk.rohden.denz.auth.data.AccountState
 import dk.rohden.denz.auth.data.AuthClient
 import dk.rohden.denz.auth.data.FirstSignIn
 import dk.rohden.denz.auth.data.LocalDataDetector
-import dk.rohden.denz.auth.data.MeApi
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.device.ThemePreference
@@ -101,6 +101,7 @@ internal class HookedDataStore(
 /** The real repository over file-backed Room and DataStore; only sign-in, the API and the network are fakes. */
 internal class AccountFixture(
     private val folder: File,
+    private val clock: Clock = Clock.fixed(Instant.parse("2026-12-15T08:00:00Z"), ZoneOffset.UTC),
 ) {
     val auth = FakeAuthClient()
     val me = FakeMeApi()
@@ -152,7 +153,6 @@ internal class AccountFixture(
             HookedDataStore(
                 PreferenceDataStoreFactory.create(scope = scope) { File(folder, "device.preferences_pb") },
             )
-        val clock = Clock.fixed(Instant.parse("2026-12-15T08:00:00Z"), ZoneOffset.UTC)
         val idPrefix = "user-${ids.incrementAndGet()}"
         val created = AtomicInteger()
         localUser = LocalUserRepository(database, clock, IdGenerator { "$idPrefix-${created.incrementAndGet()}" })
@@ -171,7 +171,7 @@ internal class AccountFixture(
                 auth
             }
         val meApi =
-            Lazy<MeApi> {
+            Lazy<AccountApiFactory> {
                 meApiRequests.incrementAndGet()
                 me
             }

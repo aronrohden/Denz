@@ -36,7 +36,8 @@ interface AuthClient {
         loginHint: String? = null,
     ): AuthResult
 
-    suspend fun acquireTokenSilent(): AuthResult
+    /** With [forceRefresh], a new token also when the cached one looks valid. */
+    suspend fun acquireTokenSilent(forceRefresh: Boolean = false): AuthResult
 
     /** Removes the account and its tokens from the device; works offline and without an account. */
     suspend fun signOut()

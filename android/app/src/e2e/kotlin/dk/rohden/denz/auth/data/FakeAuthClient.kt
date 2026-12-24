@@ -43,7 +43,7 @@ class FakeAuthClient
             }
         }
 
-        override suspend fun acquireTokenSilent(): AuthResult = stored { it.result() }
+        override suspend fun acquireTokenSilent(forceRefresh: Boolean): AuthResult = stored { it.result() }
 
         override suspend fun signOut() {
             stored { it.edit(commit = true) { clear() } }

@@ -329,6 +329,46 @@ class ArchitectureTextAndLayerRulesTest : ArchitectureRulesTestSupport() {
     }
 
     @Test
+    fun syncDataMayAskForTheAccountAndNothingElseOfAuth() {
+        val allowed =
+            scopeOf(
+                "sync/data/SyncEngine.kt",
+                """
+                package dk.rohden.denz.sync.data
+
+                import dk.rohden.denz.auth.data.AccountRepository
+                import dk.rohden.denz.auth.data.AccountState
+                """.trimIndent(),
+            )
+
+        assertThat(accountBoundaryViolations(allowed)).isEmpty()
+
+        scopeOf(
+            "sync/data/SyncScheduler.kt",
+            """
+            package dk.rohden.denz.sync.data
+
+            import dk.rohden.denz.auth.data.AccountLinkStore
+            """.trimIndent(),
+        )
+        val beyond =
+            scopeOf(
+                "sync/ui/SyncStatusLine.kt",
+                """
+                package dk.rohden.denz.sync.ui
+
+                import dk.rohden.denz.auth.data.AccountRepository
+                """.trimIndent(),
+            )
+
+        val violations = accountBoundaryViolations(beyond)
+
+        assertThat(violations).hasSize(2)
+        assertThat(violations.joinToString()).contains("SyncScheduler.kt")
+        assertThat(violations.joinToString()).contains("SyncStatusLine.kt")
+    }
+
+    @Test
     fun anotherFeatureOrSharedDataUsingAuthIsCaught() {
         scopeOf(
             "home/ui/HomeScreen.kt",
@@ -865,7 +905,15 @@ class ArchitectureBoundaryRulesTest : ArchitectureRulesTestSupport() {
             """
             package dk.rohden.denz.auth.data
 
-            object OfflineApi : MeApi
+            object OfflineApi : AccountApi
+            """.trimIndent(),
+        )
+        scopeOf(
+            "src/main/kotlin/Recorded.kt",
+            """
+            package dk.rohden.denz.sync.data
+
+            class RecordedApi : SyncApi
             """.trimIndent(),
         )
         val scope =
@@ -880,7 +928,8 @@ class ArchitectureBoundaryRulesTest : ArchitectureRulesTestSupport() {
 
         val violations = fakeSignInViolations(scope)
 
-        assertThat(violations).hasSize(2)
+        assertThat(violations).hasSize(3)
+        assertThat(violations.joinToString()).contains("RecordedApi")
         assertThat(violations.joinToString()).doesNotContain("FakeAuthClient")
     }
 
@@ -910,6 +959,43 @@ class ArchitectureBoundaryRulesTest : ArchitectureRulesTestSupport() {
             )
 
         assertThat(syncedQueryViolations(scope)).hasSize(1)
+    }
+
+    @Test
+    fun onlyTablesOnTheNonSyncedListMayBeQueriedWithoutATombstoneFilter() {
+        scopeOf(
+            "sync/data/SyncStateEntity.kt",
+            """
+            package dk.rohden.denz.sync.data
+
+            @Entity(tableName = "sync_state")
+            class SyncStateEntity
+
+            @Entity(tableName = "user_profile")
+            class UserProfileEntity
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "sync/data/SyncStateDao.kt",
+                """
+                package dk.rohden.denz.sync.data
+
+                @Dao
+                interface SyncStateDao {
+                    @Query("SELECT * FROM sync_state")
+                    suspend fun find(): SyncStateEntity?
+
+                    @Query("SELECT * FROM user_profile")
+                    suspend fun profiles(): List<UserProfileEntity>
+                }
+                """.trimIndent(),
+            )
+
+        val violations = syncedQueryViolations(scope)
+
+        assertThat(violations).hasSize(1)
+        assertThat(violations.single()).contains("profiles")
     }
 
     @Test

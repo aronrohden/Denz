@@ -20,12 +20,15 @@ class AccountSession
             return authClient.get().signIn(activity, loginHint)
         }
 
-        suspend fun acquireTokenSilent(): AuthResult = authClient.get().acquireTokenSilent()
+        suspend fun acquireTokenSilent(forceRefresh: Boolean = false): AuthResult =
+            authClient.get().acquireTokenSilent(forceRefresh)
+
+        suspend fun currentAccountId(): String? = authClient.get().currentAccount()?.objectId
 
         /** Whether only an interactive sign-in can continue the session of [link]. Renews access when it can. */
         suspend fun hasEnded(link: AccountLink): Boolean =
             try {
-                if (authClient.get().currentAccount()?.objectId != link.accountId) {
+                if (currentAccountId() != link.accountId) {
                     true
                 } else {
                     acquireTokenSilent()

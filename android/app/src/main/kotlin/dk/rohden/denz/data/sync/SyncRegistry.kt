@@ -1,0 +1,109 @@
+package dk.rohden.denz.data.sync
+
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.math.BigDecimal
+import java.security.MessageDigest
+import javax.inject.Inject
+
+enum class FieldKind {
+    TEXT,
+    CODE,
+    REF,
+    INTEGER,
+    REAL,
+    BOOLEAN,
+    INSTANT,
+}
+
+/** A synced field. Its [name] is both the column and the wire name. */
+data class FieldSpec(
+    val name: String,
+    val kind: FieldKind,
+    val nullable: Boolean = false,
+    val maxLength: Int? = null,
+    val min: BigDecimal? = null,
+    val max: BigDecimal? = null,
+)
+
+/** A synced table. A [singleton] has one row per account, whose wire id is [SINGLETON_ID]. */
+data class SyncEntityType(
+    val code: String,
+    val singleton: Boolean,
+    val fields: List<FieldSpec>,
+) {
+    val table: String get() = code
+}
+
+const val SINGLETON_ID = "self"
+
+/** Tables of device-local bookkeeping. Every other table must be in [SyncRegistry]. */
+val nonSyncedTables = setOf("sync_state", "sync_rejection")
+
+/**
+ * The synced types, in the order they are pushed. A new synced table is added here and, with the same declaration, to
+ * `backend/contracts/sync-types.json`.
+ */
+class SyncRegistry(
+    val types: List<SyncEntityType>,
+) {
+    @Inject
+    constructor() : this(denzTypes)
+
+    /** As the backend computes it: the SHA-256 of the declarations in canonical JSON. */
+    val version: String = sha256(canonicalForm().toString())
+
+    fun find(code: String): SyncEntityType? = types.firstOrNull { it.code == code }
+
+    // Object members in ordinal order, types by code, fields by name, absent members left out.
+    private fun canonicalForm(): JsonElement =
+        buildJsonObject {
+            put(
+                "types",
+                buildJsonArray {
+                    types.sortedBy { it.code }.forEach { type ->
+                        add(
+                            buildJsonObject {
+                                put("code", type.code)
+                                put("fields", buildJsonArray { type.fields.sortedBy { it.name }.forEach { add(it) } })
+                                put("singleton", type.singleton)
+                            },
+                        )
+                    }
+                },
+            )
+        }
+
+    private fun kotlinx.serialization.json.JsonArrayBuilder.add(field: FieldSpec) =
+        add(
+            buildJsonObject {
+                put("kind", field.kind.name.lowercase())
+                field.max?.let { put("max", JsonPrimitive(it)) }
+                field.maxLength?.let { put("maxLength", it) }
+                field.min?.let { put("min", JsonPrimitive(it)) }
+                put("name", field.name)
+                put("nullable", field.nullable)
+            },
+        )
+
+    private fun sha256(text: String): String =
+        MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+}
+
+private val denzTypes =
+    listOf(
+        SyncEntityType(
+            code = "user_profile",
+            singleton = true,
+            fields = listOf(FieldSpec("display_name", FieldKind.TEXT, nullable = true, maxLength = 40)),
+        ),
+        SyncEntityType(
+            code = "user_preferences",
+            singleton = true,
+            fields = listOf(FieldSpec("weight_unit", FieldKind.CODE), FieldSpec("distance_unit", FieldKind.CODE)),
+        ),
+    )

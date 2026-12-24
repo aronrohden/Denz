@@ -17,7 +17,7 @@ import javax.inject.Inject
 class FirstSignIn
     @Inject
     constructor(
-        private val meApi: Lazy<MeApi>,
+        private val accountApi: Lazy<AccountApiFactory>,
         private val linkStore: AccountLinkStore,
         private val localDataDetector: LocalDataDetector,
         private val localDataWiper: LocalDataWiper,
@@ -44,7 +44,7 @@ class FirstSignIn
 
         suspend fun decide(signIn: AuthResult): Result {
             val account = signIn.account
-            val api = withContext(ioDispatcher) { meApi.get() }
+            val api = withContext(ioDispatcher) { accountApi.get().create(signIn.accessToken) }
             val (me, hasLocalData) =
                 coroutineScope {
                     // In the write order, so that earlier changes count and data still to be removed does not.
@@ -56,7 +56,7 @@ class FirstSignIn
                         }
                     val me =
                         try {
-                            api.me("Bearer ${signIn.accessToken}")
+                            api.getMe()
                         } catch (cancellation: CancellationException) {
                             throw cancellation
                         } catch (_: Exception) {

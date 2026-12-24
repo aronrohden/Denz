@@ -20,8 +20,8 @@ class AccountLink(
 
 /** Which account this device is linked to. Per-device state in the device preferences, never synced. */
 class AccountLinkStore internal constructor(
-    private val dataStore: DataStore<Preferences>,
-    private val tenantId: String,
+    internal val dataStore: DataStore<Preferences>,
+    internal val tenantId: String,
 ) {
     @Inject
     constructor(dataStore: DataStore<Preferences>) : this(dataStore, BuildConfig.TENANT_ID)
@@ -102,7 +102,7 @@ class AccountLinkStore internal constructor(
     }
 }
 
-private fun Preferences.linkOf(tenantId: String): AccountLink? {
+internal fun Preferences.linkOf(tenantId: String): AccountLink? {
     val accountId = this[AccountLinkStore.ACCOUNT_ID_KEY]
     if (accountId == null || this[AccountLinkStore.TENANT_ID_KEY] != tenantId) return null
     return AccountLink(accountId, this[AccountLinkStore.USERNAME_KEY])

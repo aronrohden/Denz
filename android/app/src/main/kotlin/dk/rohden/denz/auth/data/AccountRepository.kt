@@ -31,7 +31,34 @@ class AccountRepository
         private val localDataWiper: LocalDataWiper,
         @ApplicationScope private val scope: CoroutineScope,
     ) {
+        sealed interface SyncAccount {
+            data class Linked(
+                val accountId: String,
+            ) : SyncAccount
+
+            data object SignedOut : SyncAccount
+
+            /** Linked or not, sync must touch neither the data nor the network. */
+            data object RemovalPending : SyncAccount
+
+            data object Unreadable : SyncAccount
+        }
+
+        sealed interface SilentToken {
+            class Granted(
+                val accessToken: String,
+            ) : SilentToken
+
+            data object NeedsSignIn : SilentToken
+
+            data object NetworkError : SilentToken
+
+            /** Another account, or none, is linked now. */
+            data object AccountChanged : SilentToken
+        }
+
         private val status = AccountStatus()
+        private val sync = AccountSync(status, session, linkStore)
         private val signIns = AccountSignIn(status, session, firstSignIn, networkMonitor, linkStore, scope)
 
         val state: StateFlow<AccountState> = status.state.asStateFlow()
@@ -46,6 +73,18 @@ class AccountRepository
                 status.state.value = link?.let { AccountState.SignedIn(it.username) } ?: AccountState.SignedOut
             }
         }
+
+        /** The link and a pending removal of local data, read in one step. */
+        suspend fun syncAccount(): SyncAccount = sync.account()
+
+        /** A token of [accountId] without showing anything. Ends the session when only a new sign-in gives one. */
+        suspend fun silentToken(
+            accountId: String,
+            forceRefresh: Boolean = false,
+        ): SilentToken = sync.token(accountId, forceRefresh)
+
+        /** The Denz API refused a renewed token of [accountId]. */
+        suspend fun sessionRefused(accountId: String) = sync.ended(accountId)
 
         /** Opens the sign-in page. Ignored unless the device is signed out or the session has ended. */
         fun signIn(activity: Activity) = signIns.signIn(activity)

@@ -38,6 +38,7 @@ kotlinMetadata = "2.5.0"
 msal = "8.7.1"
 okhttp = "5.5.1"
 retrofit = "3.0.0"
+openapiGenerator = "7.28.0"
 
 [libraries]
 msal = { module = "com.microsoft.identity.client:msal", version.ref = "msal" }
@@ -106,3 +107,4 @@ spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
 androidx-room = { id = "androidx.room", version.ref = "room" }
 hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+openapi-generator = { id = "org.openapi.generator", version.ref = "openapiGenerator" }

@@ -1,10 +1,17 @@
 package dk.rohden.denz.data.db
 
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
 import assertk.assertThat
 import assertk.assertions.contains
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNotEmpty
+import assertk.assertions.isNull
+import dk.rohden.denz.data.sync.nonSyncedTables
+import kotlinx.coroutines.test.runTest
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Test
@@ -16,14 +23,49 @@ import java.io.File
 class DenzDatabaseSchemaTest {
     @Test
     fun committedRoomSchemaFollowsTheSyncReadyConvention() {
-        val schema = File("schemas/dk.rohden.denz.data.db.DenzDatabase/1.json").readText()
+        val schema = File("schemas/dk.rohden.denz.data.db.DenzDatabase/2.json").readText()
         val entities = JSONObject(schema).getJSONObject("database").getJSONArray("entities")
         val tables = (0 until entities.length()).map { entities.getJSONObject(it).getString("tableName") }.toSet()
 
         assertThat(schemaViolations(schema)).isEmpty()
-        assertThat(JSONObject(schema).getJSONObject("database").getInt("version")).isEqualTo(1)
-        assertThat(tables).isEqualTo(setOf("user_profile", "user_preferences"))
+        assertThat(JSONObject(schema).getJSONObject("database").getInt("version")).isEqualTo(2)
+        assertThat(tables).isEqualTo(setOf("user_profile", "user_preferences", "sync_state", "sync_rejection"))
     }
+
+    @Test
+    fun dataOfVersionOneIsKeptAndNotYetSynced() =
+        runTest {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val path = context.getDatabasePath(MIGRATED).also { it.parentFile?.mkdirs() }
+            val schema =
+                JSONObject(File("schemas/dk.rohden.denz.data.db.DenzDatabase/1.json").readText())
+                    .getJSONObject("database")
+            SQLiteDatabase.openOrCreateDatabase(path, null).use { database ->
+                val entities = schema.getJSONArray("entities")
+                (0 until entities.length()).map(entities::getJSONObject).forEach {
+                    database.execSQL(it.getString("createSql").replace("\${TABLE_NAME}", it.getString("tableName")))
+                }
+                val setup = schema.getJSONArray("setupQueries")
+                (0 until setup.length()).forEach { database.execSQL(setup.getString(it)) }
+                database.execSQL(
+                    "INSERT INTO user_profile (id, created_at, updated_at, local_revision, display_name, " +
+                        "display_name_changed_at) VALUES ('profile', 1, 2, 2, 'Aron', 2)",
+                )
+                database.version = 1
+            }
+
+            // Opening runs the migration and checks the result against the entities.
+            val migrated = Room.databaseBuilder(context, DenzDatabase::class.java, MIGRATED).build()
+            try {
+                val profile = checkNotNull(migrated.userProfileDao().findLive())
+                assertThat(profile.displayName).isEqualTo("Aron")
+                assertThat(profile.syncedRevision).isEqualTo(0L)
+                assertThat(migrated.syncStateDao().find()).isNull()
+                assertThat(migrated.syncStateDao().rejections()).isEmpty()
+            } finally {
+                migrated.close()
+            }
+        }
 
     @Test
     fun schemaMissingRequiredMetadataIsRejected() {
@@ -99,6 +141,8 @@ class DenzDatabaseSchemaTest {
     }
 }
 
+private const val MIGRATED = "migrated.db"
+
 private fun schemaViolations(schemaText: String): List<String> {
     val entities = JSONObject(schemaText).getJSONObject("database").getJSONArray("entities")
     if (entities.length() == 0) return listOf("database has no tables")
@@ -107,7 +151,7 @@ private fun schemaViolations(schemaText: String): List<String> {
 
 private fun entityViolations(entity: JSONObject): List<String> {
     val table = entity.getString("tableName")
-    if (table in allowedNonSyncedTables) return emptyList()
+    if (table in nonSyncedTables) return emptyList()
     val fieldsArray = entity.getJSONArray("fields")
     val fields =
         (0 until fieldsArray.length())
@@ -123,8 +167,6 @@ private fun entityViolations(entity: JSONObject): List<String> {
         primaryKeyViolations(table, primaryKeyColumns) +
         fieldStampViolations(table, fields)
 }
-
-private val allowedNonSyncedTables = emptySet<String>()
 
 private fun metadataViolations(
     table: String,

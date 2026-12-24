@@ -7,7 +7,9 @@ namespace Denz.Api.Tests.Sync;
 
 public sealed class SyncMergeTests
 {
-    private const int Histories = 500;
+    // The nightly run tries more histories.
+    private static readonly int Histories =
+        int.TryParse(Environment.GetEnvironmentVariable("DENZ_PROPERTY_HISTORIES"), out var histories) ? histories : 500;
     private const long Now = 1_000_000;
     private static readonly string[] Fields = ["a", "b", "c"];
 

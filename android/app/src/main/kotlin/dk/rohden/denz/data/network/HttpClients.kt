@@ -28,7 +28,8 @@ fun denzRetrofit(
 ): Retrofit =
     Retrofit
         .Builder()
-        .baseUrl(baseUrl)
+        // The generated paths start with api/, as in the API description.
+        .baseUrl(baseUrl.removeSuffix("api/"))
         .client(client)
         .addConverterFactory(ApiJson.asConverterFactory("application/json".toMediaType()))
         .build()

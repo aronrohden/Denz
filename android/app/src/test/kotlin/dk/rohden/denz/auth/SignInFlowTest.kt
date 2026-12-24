@@ -30,11 +30,11 @@ import dagger.hilt.android.testing.HiltTestApplication
 import dagger.hilt.components.SingletonComponent
 import dagger.hilt.testing.TestInstallIn
 import dk.rohden.denz.MainActivity
+import dk.rohden.denz.auth.data.AccountApiFactory
 import dk.rohden.denz.auth.data.AccountLinkStore
 import dk.rohden.denz.auth.data.AuthClient
-import dk.rohden.denz.auth.data.MeApi
-import dk.rohden.denz.auth.data.MeResponse
 import dk.rohden.denz.auth.ui.ACCOUNT_PROGRESS_TAG
+import dk.rohden.denz.data.api.model.MeResponse
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.user.LocalUserRepository
 import dk.rohden.denz.data.user.LocalUserWriteQueue
@@ -44,6 +44,7 @@ import dk.rohden.denz.testing.FakeAuthClient
 import dk.rohden.denz.testing.FakeMeApi
 import dk.rohden.denz.testing.OTHER_ACCOUNT_ID
 import dk.rohden.denz.testing.account
+import dk.rohden.denz.testing.meResponse
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -76,7 +77,7 @@ class SignInFlowTest {
     lateinit var authClient: AuthClient
 
     @Inject
-    lateinit var meApi: MeApi
+    lateinit var meApi: AccountApiFactory
 
     @Inject
     lateinit var localUser: LocalUserRepository
@@ -142,7 +143,7 @@ class SignInFlowTest {
         rule.onNodeWithText("Placeholder: Plan", substring = true).assertExists()
         rule.onNodeWithText("Profile").performClick()
 
-        answer.complete(MeResponse(ACCOUNT_ID, hasCloudData = false))
+        answer.complete(meResponse(ACCOUNT_ID, hasCloudData = false))
         await("Signed in")
         rule.onNodeWithText("aron@example.com").assertExists()
         assertThat(auth.signIns.size).isEqualTo(1)
@@ -152,7 +153,7 @@ class SignInFlowTest {
     @Test
     fun theConflictPromptSurvivesARecreationAndCloudDataReplacesTheName() {
         runBlocking(Dispatchers.IO) { localUser.setDisplayName("Aron") }
-        me.answer = { MeResponse(ACCOUNT_ID, hasCloudData = true) }
+        me.answer = { meResponse(ACCOUNT_ID, hasCloudData = true) }
         openProfile()
 
         rule.onNodeWithText("Sign in").performClick()
@@ -319,5 +320,5 @@ object FakeAuthModule {
 
     @Provides
     @Singleton
-    fun provideMeApi(): MeApi = FakeMeApi().also { meApis.incrementAndGet() }
+    fun provideMeApi(): AccountApiFactory = FakeMeApi().also { meApis.incrementAndGet() }
 }

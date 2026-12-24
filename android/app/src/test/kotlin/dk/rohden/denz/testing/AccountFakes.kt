@@ -2,13 +2,14 @@ package dk.rohden.denz.testing
 
 import android.app.Activity
 import dk.rohden.denz.BuildConfig
+import dk.rohden.denz.auth.data.AccountApiFactory
 import dk.rohden.denz.auth.data.AccountState
 import dk.rohden.denz.auth.data.AuthAccount
 import dk.rohden.denz.auth.data.AuthClient
 import dk.rohden.denz.auth.data.AuthException
 import dk.rohden.denz.auth.data.AuthResult
-import dk.rohden.denz.auth.data.MeApi
-import dk.rohden.denz.auth.data.MeResponse
+import dk.rohden.denz.data.api.AccountApi
+import dk.rohden.denz.data.api.model.MeResponse
 import dk.rohden.denz.profile.ui.ProfileAccount
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +42,7 @@ internal class FakeAuthClient : AuthClient {
     val signIns = CopyOnWriteArrayList<Activity>()
     val loginHints = CopyOnWriteArrayList<String?>()
     val silentCalls = MutableStateFlow(0)
+    val forcedRefreshes = MutableStateFlow(0)
     val signOuts = MutableStateFlow(0)
 
     override suspend fun currentAccount(): AuthAccount? = cached
@@ -59,12 +61,13 @@ internal class FakeAuthClient : AuthClient {
         return AuthResult(account, "token-interactive")
     }
 
-    override suspend fun acquireTokenSilent(): AuthResult {
+    override suspend fun acquireTokenSilent(forceRefresh: Boolean): AuthResult {
         silentCalls.update { it + 1 }
+        if (forceRefresh) forcedRefreshes.update { it + 1 }
         silentGate?.await()
         silentFailure?.let { throw it }
         val account = cached ?: throw AuthException.UiRequired()
-        return AuthResult(account, "token-silent")
+        return AuthResult(account, if (forceRefresh) "token-renewed" else "token-silent")
     }
 
     override suspend fun signOut() {
@@ -75,14 +78,22 @@ internal class FakeAuthClient : AuthClient {
     }
 }
 
-internal class FakeMeApi : MeApi {
-    var answer: suspend () -> MeResponse = { MeResponse(ACCOUNT_ID, hasCloudData = false) }
+internal fun meResponse(
+    userId: String = ACCOUNT_ID,
+    hasCloudData: Boolean = false,
+) = MeResponse(hasCloudData = hasCloudData, userId = userId)
+
+internal class FakeMeApi : AccountApiFactory {
+    var answer: suspend () -> MeResponse = { meResponse() }
     val bearers = CopyOnWriteArrayList<String>()
 
-    override suspend fun me(bearer: String): MeResponse {
-        bearers += bearer
-        return answer()
-    }
+    override fun create(accessToken: String): AccountApi =
+        object : AccountApi {
+            override suspend fun getMe(): MeResponse {
+                bearers += "Bearer $accessToken"
+                return answer()
+            }
+        }
 }
 
 internal class FakeProfileAccount(

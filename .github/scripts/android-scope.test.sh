@@ -82,6 +82,10 @@ done
 
 commit_files backend/openapi/denz-api.json
 check "API description push" push HEAD~1 HEAD false false
+commit_files backend/contracts/sync-types.json
+check "sync contract push" push HEAD~1 HEAD false false
+commit_files backend/contracts/fixtures/sync/pull-response.json
+check "sync fixture PR" pull_request HEAD~1 HEAD false false
 
 git switch -qc docs "$start"
 commit_files docs/guide.md

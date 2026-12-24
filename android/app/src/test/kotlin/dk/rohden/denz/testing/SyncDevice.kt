@@ -1,0 +1,137 @@
+package dk.rohden.denz.testing
+
+import android.app.Activity
+import dk.rohden.denz.auth.data.AccountState
+import dk.rohden.denz.data.sync.FieldKind
+import dk.rohden.denz.data.sync.FieldSpec
+import dk.rohden.denz.data.sync.LocalRow
+import dk.rohden.denz.data.sync.SyncEntityType
+import dk.rohden.denz.data.sync.SyncField
+import dk.rohden.denz.data.sync.SyncRegistry
+import dk.rohden.denz.data.sync.SyncRowStore
+import dk.rohden.denz.di.IdGenerator
+import dk.rohden.denz.sync.data.SyncApiFactory
+import dk.rohden.denz.sync.data.SyncEngine
+import dk.rohden.denz.sync.data.SyncOutcome
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import java.io.File
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.util.UUID
+
+internal val START: Instant = Instant.parse("2026-12-24T10:00:00Z")
+
+internal class MutableClock(
+    @Volatile var now: Instant = START,
+) : Clock() {
+    fun advance(duration: Duration) {
+        now += duration
+    }
+
+    override fun instant(): Instant = now
+
+    override fun getZone(): ZoneId = ZoneOffset.UTC
+
+    override fun withZone(zone: ZoneId): Clock = this
+}
+
+/** A synced type that only tests have, in a table of its own: many rows, ids shared between devices. */
+internal val noteType =
+    SyncEntityType(
+        code = "test_note",
+        singleton = false,
+        fields =
+            listOf(
+                FieldSpec("title", FieldKind.TEXT, maxLength = 100),
+                FieldSpec("pinned", FieldKind.BOOLEAN),
+            ),
+    )
+
+internal val registryWithNotes = SyncRegistry(SyncRegistry().types + noteType)
+
+internal fun noteId(number: Int): String = UUID(0, number.toLong()).toString()
+
+/**
+ * One device of the two-device harness: the real engine, account and storage, with its own clock. Only sign-in, the
+ * network and the server are fakes.
+ */
+internal class SyncDevice(
+    folder: File,
+    private val server: FakeSyncServer,
+    var registry: SyncRegistry = SyncRegistry(),
+) : AutoCloseable {
+    val clock = MutableClock()
+    val fixture = AccountFixture(folder.apply { mkdirs() }, clock)
+    val store get() = SyncRowStore(fixture.database)
+
+    var apis = SyncApiFactory { server.api(it) }
+
+    fun engine() =
+        SyncEngine(
+            account = fixture.repository,
+            apis = apis,
+            database = fixture.database,
+            registry = registry,
+            store = store,
+            localUser = fixture.localUser,
+            clock = clock,
+            idGenerator = IdGenerator { UUID.randomUUID().toString() },
+            ioDispatcher = Dispatchers.IO,
+        )
+
+    suspend fun sync(): SyncOutcome = engine().run()
+
+    /** Through the real sign-in; the account has no cloud data as far as "who am I" says. */
+    suspend fun signIn(accountId: String = ACCOUNT_ID) {
+        fixture.auth.account = account(accountId)
+        fixture.me.answer = { meResponse(accountId) }
+        fixture.repository.signIn(Activity())
+        val state = fixture.repository.state.first { it is AccountState.SignedIn || it is AccountState.Deciding }
+        if (state is AccountState.Deciding) {
+            fixture.repository.useWithThisAccount()
+            fixture.repository.state.first { it is AccountState.SignedIn }
+        }
+    }
+
+    suspend fun signOutKeepingData() {
+        fixture.repository.signOut(removeData = false)
+        fixture.repository.state.first { it == AccountState.SignedOut }
+    }
+
+    suspend fun name(): String? = fixture.userData().first?.displayName
+
+    fun createNoteTable() {
+        fixture.database.openHelper.writableDatabase.execSQL(
+            "CREATE TABLE test_note (id TEXT NOT NULL PRIMARY KEY, created_at INTEGER NOT NULL, " +
+                "updated_at INTEGER NOT NULL, deleted_at INTEGER, local_revision INTEGER NOT NULL, " +
+                "synced_revision INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL, " +
+                "title_changed_at INTEGER NOT NULL, pinned INTEGER NOT NULL, pinned_changed_at INTEGER NOT NULL)",
+        )
+    }
+
+    fun addNote(
+        number: Int,
+        title: String,
+    ) {
+        val now = clock.millis()
+        store.insert(
+            noteType,
+            LocalRow(
+                id = noteId(number),
+                createdAt = now,
+                deletedAt = null,
+                localRevision = 1,
+                syncedRevision = 0,
+                fields = mapOf("title" to SyncField(title, now), "pinned" to SyncField(false, now)),
+            ),
+        )
+    }
+
+    fun note(number: Int): LocalRow? = store.find(noteType, noteId(number))
+
+    override fun close() = fixture.close()
+}

@@ -1,5 +1,6 @@
 package dk.rohden.denz.data.db
 
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
@@ -7,10 +8,19 @@ import dk.rohden.denz.data.user.UserPreferencesDao
 import dk.rohden.denz.data.user.UserPreferencesEntity
 import dk.rohden.denz.data.user.UserProfileDao
 import dk.rohden.denz.data.user.UserProfileEntity
+import dk.rohden.denz.sync.data.SyncRejectionEntity
+import dk.rohden.denz.sync.data.SyncStateDao
+import dk.rohden.denz.sync.data.SyncStateEntity
 
 @Database(
-    entities = [UserProfileEntity::class, UserPreferencesEntity::class],
-    version = 1,
+    entities = [
+        UserProfileEntity::class,
+        UserPreferencesEntity::class,
+        SyncStateEntity::class,
+        SyncRejectionEntity::class,
+    ],
+    version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
     exportSchema = true,
 )
 @TypeConverters(InstantConverter::class)
@@ -18,6 +28,8 @@ abstract class DenzDatabase : RoomDatabase() {
     abstract fun userProfileDao(): UserProfileDao
 
     abstract fun userPreferencesDao(): UserPreferencesDao
+
+    abstract fun syncStateDao(): SyncStateDao
 
     companion object {
         const val FILE_NAME = "denz.db"

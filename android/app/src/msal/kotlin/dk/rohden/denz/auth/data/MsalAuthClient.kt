@@ -91,7 +91,7 @@ class MsalAuthClient
                 }
             }
 
-        override suspend fun acquireTokenSilent(): AuthResult =
+        override suspend fun acquireTokenSilent(forceRefresh: Boolean): AuthResult =
             msal { application ->
                 val account = application.account() ?: throw AuthException.UiRequired()
                 application
@@ -101,6 +101,7 @@ class MsalAuthClient
                             .withScopes(listOf(BuildConfig.API_SCOPE))
                             .forAccount(account)
                             .fromAuthority(account.authority)
+                            .forceRefresh(forceRefresh)
                             .build(),
                     ).toAuthResult()
             }
