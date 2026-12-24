@@ -17,6 +17,7 @@ import kotlinx.serialization.SerializationException
 import retrofit2.HttpException
 import java.io.IOException
 import java.time.Clock
+import java.time.Duration
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -55,6 +56,8 @@ class SyncEngine
         private val localUser: LocalUserRepository,
         private val clock: Clock,
         private val idGenerator: IdGenerator,
+        private val undoWindow: UndoWindow,
+        private val scheduler: SyncScheduler,
         @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     ) {
         // The one-time and the periodic work are separate to WorkManager, which could run both at once.
@@ -118,13 +121,27 @@ class SyncEngine
 
         private suspend fun transfer(run: SyncRun): SyncOutcome =
             try {
-                SyncTransfer(run, apis.create(run.accountId), database, registry, store, localUser, clock, idGenerator)
-                    .transfer()
+                val api = apis.create(run.accountId)
+                val transfer =
+                    SyncTransfer(
+                        run,
+                        api,
+                        database,
+                        registry,
+                        store,
+                        localUser,
+                        clock,
+                        idGenerator,
+                        undoWindow.duration(),
+                    )
+                transfer.transfer()
                 run.guarded { state ->
                     database.syncStateDao().save(
                         state.copy(lastSuccessAt = clock.millis(), consecutiveFailures = 0, lastError = null),
                     )
                 }
+                // Last: this run may itself be the delayed one that this replaces.
+                transfer.heldUntil?.let { scheduler.syncAfter(Duration.ofMillis(it - clock.millis())) }
                 SyncOutcome.SUCCESS
             } catch (stopped: SyncStopped) {
                 throw stopped

@@ -332,8 +332,9 @@ class SyncSchedulingTest {
                         kept.fields + ("title" to kept.fields.getValue("title").copy("edited", phone.clock.millis())),
                 ),
             )
-            val deleted = checkNotNull(phone.note(2))
-            phone.store.update(noteType, deleted.copy(localRevision = 2, deletedAt = phone.clock.millis()))
+            phone.deleteNote(2)
+            // Past the undo window.
+            later()
             scheduler.syncNow()
 
             runQueuedSync()
@@ -408,6 +409,34 @@ class SyncSchedulingTest {
         }
 
     @Test
+    fun aDeletionHeldBackForItsUndoIsSentByADelayedRun() =
+        test {
+            phone.registry = registryWithNotes
+            phone.createNoteTable()
+            signedInAndSynced()
+            phone.addNote(1, "Squat")
+            assertThat(phone.sync()).isEqualTo(SyncOutcome.SUCCESS)
+            later()
+            phone.deleteNote(1)
+            scheduler.syncNow()
+
+            runQueuedSync()
+
+            assertThat(server.row("test_note", noteId(1))?.deletedAt).isNull()
+            val held = queued(HELD_SYNC_WORK)
+            // The undo snackbar and the moment it takes to appear.
+            assertThat(held.initialDelayMillis).isEqualTo(11_000L)
+            assertThat(held.constraints.requiredNetworkType).isEqualTo(NetworkType.CONNECTED)
+
+            later()
+            driver.setInitialDelayMet(held.id)
+            driver.setAllConstraintsMet(held.id)
+            assertThat(awaitWork(held.id) { it.state.isFinished }.state).isEqualTo(WorkInfo.State.SUCCEEDED)
+
+            assertThat(server.row("test_note", noteId(1))?.deletedAt).isNotNull()
+        }
+
+    @Test
     fun aRunThatUsedItsTimeQueuesAContinuation() =
         test {
             phone.registry = registryWithNotes
@@ -465,6 +494,7 @@ class SyncSchedulingTest {
             for (removeData in listOf(false, true)) {
                 phone.signIn()
                 scheduler.onSignedIn()
+                scheduler.syncAfter(Duration.ofSeconds(11))
                 server.requests.clear()
 
                 phone.fixture.repository.signOut(removeData)

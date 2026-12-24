@@ -42,8 +42,13 @@ internal class SyncTransfer(
     private val localUser: LocalUserRepository,
     private val clock: Clock,
     private val idGenerator: IdGenerator,
+    private val undoWindow: Duration,
 ) {
     private val deadline = clock.instant().plus(RunBudget)
+
+    /** When the last of the deletions held back for their undo may be sent, in epoch milliseconds. */
+    var heldUntil: Long? = null
+        private set
 
     suspend fun transfer() {
         var rounds = 0
@@ -56,9 +61,11 @@ internal class SyncTransfer(
 
     private suspend fun push() {
         val sent = mutableSetOf<Pair<String, String>>()
+        var answered = false
         while (true) {
             val batch = run.guarded { select(exclude = sent) }
-            if (batch.isEmpty()) return
+            // Only the answer to a push tells that the server changed, so refused rows alone send an empty one.
+            if (batch.isEmpty() && (answered || run.guarded { database.syncStateDao().rejections().isEmpty() })) return
             checkBudget()
             val response = api.pushSyncRows(SyncPushRequest(batch.map { it.sent.toApi() }))
             check(response.results.size == batch.size) { "Not one result per row" }
@@ -66,7 +73,9 @@ internal class SyncTransfer(
                 batch.zip(response.results).forEach { (item, result) ->
                     acknowledge(item, result, response.registryVersion)
                 }
+                database.syncStateDao().removeRejectionsOfOtherServers(response.registryVersion)
             }
+            answered = true
             sent += batch.map { it.type.code to it.localId }
         }
     }
@@ -89,17 +98,21 @@ internal class SyncTransfer(
 
     // The next rows to send, in registry order. Rows that are never sent count as synced from here on.
     private suspend fun select(exclude: Set<Pair<String, String>>): List<Outgoing> {
-        val rejected = database.syncStateDao().rejections().associate { (it.type to it.id) to it.revision }
+        val rejected = currentRejections()
+        val now = clock.millis()
         val batch = mutableListOf<Outgoing>()
         for (type in registry.types) {
             if (batch.size == PUSH_BATCH) break
             val kept = mutableListOf<LocalRow>()
             store.forEachDirty(type) { row ->
                 val key = type.code to row.id
+                val holdEnd = row.deletedAt?.let { it + undoWindow.toMillis() }
                 // The account's singletons are never deleted, so a deleted local one is not sent.
                 if (row.isPristine(type) || (type.singleton && row.deletedAt != null)) {
                     kept += row
-                } else if (key !in exclude && rejected[key] != row.localRevision) {
+                } else if (holdEnd != null && now < holdEnd) {
+                    heldUntil = maxOf(holdEnd, heldUntil ?: holdEnd)
+                } else if (key !in exclude && key !in rejected) {
                     batch += Outgoing(type, row.id, row.localRevision, row.toWire(type))
                 }
                 batch.size < PUSH_BATCH
@@ -107,6 +120,21 @@ internal class SyncTransfer(
             kept.forEach { store.markSynced(type, it.id, it.localRevision) }
         }
         return batch
+    }
+
+    // A refusal lasts until the row or the app changes; then it is dropped and the row is sent again.
+    private suspend fun currentRejections(): Set<Pair<String, String>> {
+        val dao = database.syncStateDao()
+        val (current, outdated) =
+            dao.rejections().partition { rejection ->
+                val row = registry.find(rejection.type)?.let { store.find(it, rejection.id) }
+                row != null &&
+                    row.isDirty &&
+                    row.localRevision == rejection.revision &&
+                    rejection.appVersionCode == BuildConfig.VERSION_CODE
+            }
+        outdated.forEach { dao.removeRejection(it.type, it.id) }
+        return current.mapTo(mutableSetOf()) { it.type to it.id }
     }
 
     private suspend fun acknowledge(

@@ -1,6 +1,8 @@
 package dk.rohden.denz.testing
 
 import android.app.Activity
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import dk.rohden.denz.auth.data.AccountState
 import dk.rohden.denz.data.sync.FieldKind
 import dk.rohden.denz.data.sync.FieldSpec
@@ -13,6 +15,8 @@ import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.sync.data.SyncApiFactory
 import dk.rohden.denz.sync.data.SyncEngine
 import dk.rohden.denz.sync.data.SyncOutcome
+import dk.rohden.denz.sync.data.SyncScheduler
+import dk.rohden.denz.sync.data.UndoWindow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import java.io.File
@@ -71,6 +75,8 @@ internal class SyncDevice(
 
     var apis = SyncApiFactory { server.api(it) }
 
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
     fun engine() =
         SyncEngine(
             account = fixture.repository,
@@ -81,6 +87,8 @@ internal class SyncDevice(
             localUser = fixture.localUser,
             clock = clock,
             idGenerator = IdGenerator { UUID.randomUUID().toString() },
+            undoWindow = UndoWindow(context),
+            scheduler = SyncScheduler(context),
             ioDispatcher = Dispatchers.IO,
         )
 
@@ -154,6 +162,24 @@ internal class SyncDevice(
                 fields = mapOf("title" to SyncField("Default $number", 0), "pinned" to SyncField(false, 0)),
             ),
         )
+    }
+
+    fun editNote(
+        number: Int,
+        title: String,
+    ) = changeNote(number) { it.copy(fields = it.fields + ("title" to SyncField(title, clock.millis()))) }
+
+    fun deleteNote(number: Int) = changeNote(number) { it.copy(deletedAt = clock.millis()) }
+
+    /** Within the undo window: the deletion marker is cleared and nothing else changes. */
+    fun undoDeleteNote(number: Int) = changeNote(number) { it.copy(deletedAt = null) }
+
+    private fun changeNote(
+        number: Int,
+        change: (LocalRow) -> LocalRow,
+    ) {
+        val note = checkNotNull(note(number))
+        store.update(noteType, change(note).copy(localRevision = note.localRevision + 1))
     }
 
     fun note(number: Int): LocalRow? = store.find(noteType, noteId(number))

@@ -17,6 +17,7 @@ import javax.inject.Singleton
 
 internal const val SYNC_WORK = "sync"
 internal const val PERIODIC_SYNC_WORK = "sync-periodic"
+internal const val HELD_SYNC_WORK = "sync-held"
 
 /** On every piece of sync work. */
 internal const val SYNC_TAG = "sync"
@@ -53,14 +54,23 @@ class SyncScheduler
 
         /** Runs as soon as there is a network, after a sync that is already queued or running. */
         fun syncNow() {
-            val request =
-                OneTimeWorkRequestBuilder<SyncWorker>()
-                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, InitialBackoff)
-                    .addTag(SYNC_TAG)
-                    .build()
-            workManager.enqueueUniqueWork(SYNC_WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+            workManager.enqueueUniqueWork(SYNC_WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, oneTimeSync().build())
         }
+
+        /** A sync [delay] from now, for the deletions that are still held back. Replaces an earlier one. */
+        fun syncAfter(delay: Duration) {
+            workManager.enqueueUniqueWork(
+                HELD_SYNC_WORK,
+                ExistingWorkPolicy.REPLACE,
+                oneTimeSync().setInitialDelay(delay).build(),
+            )
+        }
+
+        private fun oneTimeSync() =
+            OneTimeWorkRequestBuilder<SyncWorker>()
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, InitialBackoff)
+                .addTag(SYNC_TAG)
 
         /** Also stops a sync that is running. */
         suspend fun cancelAll() {

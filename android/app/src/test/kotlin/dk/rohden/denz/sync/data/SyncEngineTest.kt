@@ -302,7 +302,8 @@ class SyncEngineTest {
             assertThat(device.sync()).isEqualTo(SyncOutcome.SUCCESS)
             assertThat(device.sync()).isEqualTo(SyncOutcome.SUCCESS)
 
-            assertThat(server.pushes.size).isEqualTo(1)
+            // The second run sends no row; it only asks whether the server has changed.
+            assertThat(server.pushes.map { it.size }).containsExactly(1, 0)
             val rejections =
                 device.fixture.database
                     .syncStateDao()

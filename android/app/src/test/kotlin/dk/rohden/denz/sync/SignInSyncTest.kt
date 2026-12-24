@@ -344,8 +344,9 @@ class SignInSyncTest {
         runTest {
             withDefaultNote()
             later()
-            val note = checkNotNull(phone.note(1))
-            phone.store.update(noteType, note.copy(localRevision = 2, deletedAt = phone.clock.millis()))
+            phone.deleteNote(1)
+            // Past the undo window.
+            later()
             later()
             sync(phone)
 

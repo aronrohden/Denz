@@ -153,6 +153,19 @@ public sealed class SyncEndpointTests(AzuriteFixture azurite)
         Assert.Equal(stored, await account.SnapshotAsync());
     }
 
+    // How a device with only refused rows learns that the registry has changed.
+    [Fact]
+    public async Task APushWithoutRowsAnswersWithTheRegistryVersionAndStoresNothing()
+    {
+        using var account = Account();
+
+        var response = await account.PushAsync();
+
+        Assert.Empty(response.Results);
+        Assert.Equal(account.Registry.Version, response.RegistryVersion);
+        Assert.Empty(await account.StoredAsync());
+    }
+
     [Fact]
     public async Task TheSameRowTwiceInOneRequestIsMergedOnce()
     {

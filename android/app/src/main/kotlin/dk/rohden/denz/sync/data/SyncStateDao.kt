@@ -68,6 +68,9 @@ interface SyncStateDao {
         id: String,
     )
 
+    @Query("DELETE FROM sync_rejection WHERE registry_version != :registryVersion")
+    suspend fun removeRejectionsOfOtherServers(registryVersion: String)
+
     @Query("DELETE FROM sync_rejection")
     suspend fun clearRejections()
 }
