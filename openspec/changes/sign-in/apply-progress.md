@@ -9,13 +9,10 @@ Last updated: 2026-12-23/24, branch `sign-in` (pushed). 47 of 61 tasks done. Not
 - Plan amendments recorded in the artifacts and approved by the owner in conversation.
 - Quick static checks passed (Spotless, Detekt, Lint, dotnet format, terraform fmt, openspec validate) before the hang fix below.
 
-## In progress
-- The `android-screenshots-record` run 51419822877 was cancelled at its 30-minute limit: `testDebugUnitTest` never finished (normal job time is 3-5 minutes).
-- An implementer was finding the hang; see "Hang investigation" below. Any fix may be uncommitted in the working tree.
+## Since then (2026-12-24)
+- Unit test hang guarded (commit `041f93d`); goldens from record run 51539019149 reviewed and committed.
 
 ## Next, in order
-1. Fix the unit test hang; rerun the unit tests and static checks; commit and push.
-2. `gh workflow run android-screenshots-record --ref sign-in`; download `roborazzi-goldens`, review, commit.
 3. Start at the same time, changing no code while they run: full local suites (task 9.1) and two `openspec-final-reviewer` sessions (spec compliance + code quality; security, task 9.3). The security review must also clear the identity procedure (design D5) and the owner tooling edits (design D3).
 4. One fix round, rerun only affected suites.
 5. Task 9.2: benchmarks once (`DenzApplication`, `MainActivity` and `DenzScaffold` changed).
@@ -34,14 +31,7 @@ Last updated: 2026-12-23/24, branch `sign-in` (pushed). 47 of 61 tasks done. Not
 - The design D11 `unconfigured` startup warning has no automated test.
 - The tenant import fallback is refused by the tooling; fix only if tenant creation fails (design D3).
 
-## Hang investigation
-Cause not found; no files changed by the investigation.
-
-- Unfiltered `testDebugUnitTest` passes on Windows: 956 tests, 0 failures, 3m 13s (slowest: `AccountRepositorySignOutTest` 62 s, `LocalDataWiperTest` 28 s).
-- The CI log shows only that `testDebugUnitTest` started and never ended.
-- Suspects, unconfirmed:
-  1. Screenshot capture (CI runs `recordRoborazziDebug`; the local run captured nothing), for example a never-settling animation in `AccountScreenshotTest`.
-  2. Non-suspending `while` retry loops that `runTest`'s timeout cannot stop: `AccountRepositoryFirstSignInTest.kt:285`, `AccountRepositorySessionTest.kt:194`, `AccountRepositorySignInTest.kt:334` and `:339`, `AccountRepositorySignOutTest.kt:481`.
-  3. Something Linux-specific.
-- Next: run `.\gradlew.bat verifyRoborazziDebug` in the background with a log and a time limit (golden mismatches expected). If it stalls, add temporary test logging (`jcmd` was denied here). Otherwise reproduce on Linux, or push temporary per-test logging and a test timeout and rerun the workflow.
-- Whatever the cause, bound those loops and consider a timeout on the Gradle test task.
+## Unit test hang
+- Not reproduced, root cause unproven. Guess: the Robolectric Android jar download inside the test process has no timeout.
+- Guards added: 60 s network timeouts, a 15-minute Gradle test task limit, per-test logging in CI, bounded retry loops.
+- Open: `HomeFocusOrderTest` failed once with `UncaughtExceptionsBeforeTest` (a `LocalUserEdits` query still running after its database closed). Look at it in the review fix round.
