@@ -314,6 +314,33 @@ class ArchitectureTextAndLayerRulesTest : ArchitectureRulesTestSupport() {
     }
 
     @Test
+    fun profileMayHostTheSyncStatusAndNoOtherFeatureMay() {
+        val allowed =
+            scopeOf(
+                "profile/ui/ProfileScreen.kt",
+                """
+                package dk.rohden.denz.profile.ui
+
+                import dk.rohden.denz.sync.ui.SyncStatusLine
+                """.trimIndent(),
+            )
+
+        assertThat(layerDirectionViolations(allowed)).isEmpty()
+
+        val beyond =
+            scopeOf(
+                "home/ui/HomeScreen.kt",
+                """
+                package dk.rohden.denz.home.ui
+
+                import dk.rohden.denz.sync.ui.SyncStatusLine
+                """.trimIndent(),
+            )
+
+        assertThat(layerDirectionViolations(beyond).filter { "HomeScreen.kt" in it }).hasSize(1)
+    }
+
+    @Test
     fun profileUsingOtherAccountDataIsCaught() {
         val scope =
             scopeOf(

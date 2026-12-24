@@ -6,6 +6,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
 
 /** Device-local bookkeeping of sync, one row. Never synced; removed with the rest of the local data. */
 @Entity(tableName = "sync_state")
@@ -52,6 +53,12 @@ data class SyncRejectionEntity(
 interface SyncStateDao {
     @Query("SELECT * FROM sync_state WHERE id = 0")
     suspend fun find(): SyncStateEntity?
+
+    @Query("SELECT * FROM sync_state WHERE id = 0")
+    fun observe(): Flow<SyncStateEntity?>
+
+    @Query("SELECT COUNT(*) FROM sync_rejection")
+    fun observeRejectionCount(): Flow<Int>
 
     @Upsert
     suspend fun save(state: SyncStateEntity)

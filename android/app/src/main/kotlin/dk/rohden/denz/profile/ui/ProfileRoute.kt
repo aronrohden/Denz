@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dk.rohden.denz.auth.ui.AccountActions
@@ -16,6 +17,7 @@ fun ProfileRoute(
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.RESUMED)
     val activity = LocalActivity.current
     val accountActions =
         remember(viewModel, activity) {
@@ -42,5 +44,7 @@ fun ProfileRoute(
         onOpenSettings = onOpenSettings,
         modifier = modifier,
         accountActions = accountActions,
+        syncStatus = syncStatus,
+        onSyncRetry = viewModel::retrySync,
     )
 }

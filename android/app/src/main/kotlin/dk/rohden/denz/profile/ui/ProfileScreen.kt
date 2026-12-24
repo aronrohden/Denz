@@ -45,6 +45,8 @@ import dk.rohden.denz.designsystem.NameEditorSheet
 import dk.rohden.denz.designsystem.ShowBarsAtContentTop
 import dk.rohden.denz.designsystem.TopBarAction
 import dk.rohden.denz.designsystem.cappedContentWidth
+import dk.rohden.denz.sync.data.SyncStatus
+import dk.rohden.denz.sync.ui.SyncStatusLine
 
 @Composable
 fun ProfileScreen(
@@ -53,6 +55,8 @@ fun ProfileScreen(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     accountActions: AccountActions = AccountActions(),
+    syncStatus: SyncStatus = SyncStatus.Hidden,
+    onSyncRetry: () -> Unit = {},
 ) {
     var editingName by rememberSaveable { mutableStateOf(false) }
     DenzScaffold(
@@ -85,7 +89,11 @@ fun ProfileScreen(
                 state = listState,
                 contentPadding = padding,
             ) {
-                item { ProfileHeader(uiState, onEdit = { editingName = true }) }
+                item {
+                    ProfileHeader(uiState, onEdit = { editingName = true }) {
+                        SyncStatusLine(syncStatus, onSignInAgain = accountActions.signIn, onTryAgain = onSyncRetry)
+                    }
+                }
                 item { SectionTitle(stringResource(R.string.profile_account_sync_title)) }
                 item { AccountSection(uiState.account, accountActions) }
                 item { SectionTitle(stringResource(R.string.profile_data_title)) }
@@ -109,6 +117,7 @@ fun ProfileScreen(
 private fun ProfileHeader(
     uiState: ProfileUiState,
     onEdit: () -> Unit,
+    status: @Composable () -> Unit,
 ) {
     Row(
         modifier =
@@ -124,17 +133,19 @@ private fun ProfileHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Avatar(uiState.avatarInitial)
-        Text(
-            text = uiState.displayName ?: stringResource(R.string.profile_add_name),
-            style = MaterialTheme.typography.titleLarge,
-            color =
-                if (uiState.displayName == null) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-            modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
-        )
+        Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+            Text(
+                text = uiState.displayName ?: stringResource(R.string.profile_add_name),
+                style = MaterialTheme.typography.titleLarge,
+                color =
+                    if (uiState.displayName == null) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+            )
+            status()
+        }
         Icon(painter = painterResource(DenzIcons.Edit.drawable), contentDescription = null)
     }
 }

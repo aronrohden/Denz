@@ -57,6 +57,8 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
@@ -66,6 +68,8 @@ import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 
+private annotation class Linked
+
 /** Profile, the real repository and the real storage, with the sign-in service and the API replaced. */
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -74,7 +78,17 @@ class SignInFlowTest {
     @get:Rule(order = 0)
     val hiltRule = HiltAndroidRule(this)
 
+    // Before the activity is launched: the app reads the link when it is created, so a linked device needs it stored.
     @get:Rule(order = 1)
+    val storedLink =
+        object : TestWatcher() {
+            override fun starting(description: Description) {
+                hiltRule.inject()
+                if (description.getAnnotation(Linked::class.java) != null) storeLink()
+            }
+        }
+
+    @get:Rule(order = 2)
     val rule = createAndroidComposeRule<MainActivity>()
 
     @Inject
@@ -107,7 +121,6 @@ class SignInFlowTest {
         runBlocking(Dispatchers.IO) {
             WorkManagerTestInitHelper.initializeTestWorkManager(ApplicationProvider.getApplicationContext())
         }
-        hiltRule.inject()
         val capabilities = ShadowNetworkCapabilities.newInstance()
         shadowOf(capabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
         shadowOf(connectivity).setNetworkCapabilities(connectivity.activeNetwork, capabilities)
@@ -234,9 +247,9 @@ class SignInFlowTest {
     }
 
     @Test
+    @Linked
     fun anEndedSessionAsksToSignInAgainWhileTheRestWorksAndTheSameAccountReturns() {
         runBlocking(Dispatchers.IO) { localUser.setDisplayName("Aron") }
-        storeLink()
 
         openProfileWith("Sign in again")
         rule.onNodeWithText("Home").performClick()
@@ -255,8 +268,8 @@ class SignInFlowTest {
     }
 
     @Test
+    @Linked
     fun signingInAgainWithAnotherAccountSaysToSignOutFirst() {
-        storeLink()
         openProfileWith("Sign in again")
         auth.account = account(OTHER_ACCOUNT_ID, username = "other@example.com")
 
@@ -268,8 +281,8 @@ class SignInFlowTest {
     }
 
     @Test
+    @Linked
     fun signingInAgainWhileOfflineSaysThatItNeedsAConnection() {
-        storeLink()
         openProfileWith("Sign in again")
         goOffline()
 
@@ -280,7 +293,7 @@ class SignInFlowTest {
         assertThat(auth.signIns).isEmpty()
     }
 
-    // A linked device whose sign-in component no longer has the account. Stored before Profile builds the repository.
+    // A linked device whose sign-in component no longer has the account.
     private fun storeLink() {
         runBlocking(Dispatchers.IO) { AccountLinkStore(devicePreferences).save(account()) }
     }

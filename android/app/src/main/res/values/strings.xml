@@ -62,6 +62,39 @@
     <string name="account_message_removal_pending">Old data is still being removed. Try again.</string>
     <string name="removal_delayed_message">Old data isn\'t fully removed yet. Keep Denz open to save new changes.</string>
     <string name="account_try_again">Try again</string>
+    <string name="profile_sync_attention">Profile, sync needs attention</string>
+    <string name="sync_status_synced">Synced %1$s</string>
+    <string name="sync_status_offline_synced">Offline, synced %1$s</string>
+    <plurals name="sync_status_offline_waiting">
+        <item quantity="one">Offline, %1$d change waiting</item>
+        <item quantity="other">Offline, %1$d changes waiting</item>
+    </plurals>
+    <plurals name="sync_status_syncing">
+        <item quantity="one">Syncing, %1$d change left</item>
+        <item quantity="other">Syncing, %1$d changes left</item>
+    </plurals>
+    <string name="sync_status_not_synced">Not synced yet</string>
+    <string name="sync_status_error">Sync error</string>
+    <string name="sync_ago_now">just now</string>
+    <plurals name="sync_ago_minutes">
+        <item quantity="one">%1$d min ago</item>
+        <item quantity="other">%1$d min ago</item>
+    </plurals>
+    <plurals name="sync_ago_hours">
+        <item quantity="one">%1$d h ago</item>
+        <item quantity="other">%1$d h ago</item>
+    </plurals>
+    <plurals name="sync_ago_days">
+        <item quantity="one">%1$d day ago</item>
+        <item quantity="other">%1$d days ago</item>
+    </plurals>
+    <string name="sync_error_show_details">Show details</string>
+    <string name="sync_error_session_ended">Your session ended. Sign in again to keep syncing.</string>
+    <plurals name="sync_error_refused">
+        <item quantity="one">%1$d change could not be saved to the cloud.</item>
+        <item quantity="other">%1$d changes could not be saved to the cloud.</item>
+    </plurals>
+    <string name="sync_error_repeated_failures">Sync has failed several times. Your changes are safe on this device.</string>
     <string name="profile_data_title">Data</string>
     <string name="profile_data_placeholder">Export and backup options will appear here</string>
     <string name="name_editor_label">Name</string>

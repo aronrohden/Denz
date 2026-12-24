@@ -8,9 +8,14 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.await
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import java.time.Duration
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -56,6 +61,21 @@ class SyncScheduler
         fun syncNow() {
             workManager.enqueueUniqueWork(SYNC_WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, oneTimeSync().build())
         }
+
+        /** Runs at once: behind a run that is waiting out its backoff, a new one would have to wait too. */
+        fun retryNow() {
+            workManager.enqueueUniqueWork(SYNC_WORK, ExistingWorkPolicy.REPLACE, oneTimeSync().build())
+        }
+
+        /** Whether a sync is running now. */
+        fun running(): Flow<Boolean> =
+            flow {
+                emitAll(
+                    workManager
+                        .getWorkInfosByTagFlow(SYNC_TAG)
+                        .map { work -> work.any { it.state == WorkInfo.State.RUNNING } },
+                )
+            }
 
         /** A sync [delay] from now, for the deletions that are still held back. Replaces an earlier one. */
         fun syncAfter(delay: Duration) {

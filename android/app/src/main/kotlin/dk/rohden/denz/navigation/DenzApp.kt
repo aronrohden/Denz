@@ -3,6 +3,7 @@ package dk.rohden.denz.navigation
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination
@@ -16,6 +17,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.theme.DenzMotion
 import dk.rohden.denz.home.ui.HomeViewModel
 import dk.rohden.denz.plan.ui.PlanScreen
@@ -32,6 +34,7 @@ import dk.rohden.denz.settings.ui.SettingsRoute as SettingsScreenRoute
 @Composable
 fun DenzApp(
     navController: NavHostController = rememberNavController(),
+    syncNeedsAttention: Boolean = false,
     homeViewModelProvider: @Composable () -> HomeViewModel = { hiltViewModel() },
     profileViewModelProvider: @Composable () -> ProfileViewModel = { hiltViewModel() },
     settingsViewModelProvider: @Composable () -> SettingsViewModel = { hiltViewModel() },
@@ -42,7 +45,11 @@ fun DenzApp(
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val selected = backStackEntry?.destination?.topLevelDestination()
-    DenzNavigationScaffold(selected = selected, onSelect = { navController.open(it, selected) }) {
+    DenzNavigationScaffold(
+        selected = selected,
+        onSelect = { navController.open(it, selected) },
+        badges = syncBadges(syncNeedsAttention),
+    ) {
         NavHost(
             navController = navController,
             startDestination = HomeGraph,
@@ -90,6 +97,14 @@ fun DenzApp(
         }
     }
 }
+
+@Composable
+private fun syncBadges(needsAttention: Boolean): Map<TopLevelDestination, String> =
+    if (needsAttention) {
+        mapOf(TopLevelDestination.Profile to stringResource(R.string.profile_sync_attention))
+    } else {
+        emptyMap()
+    }
 
 private fun NavDestination.topLevelDestination(): TopLevelDestination? =
     TopLevelDestination.entries.firstOrNull { destination ->

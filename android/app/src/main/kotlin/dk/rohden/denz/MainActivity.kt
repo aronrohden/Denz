@@ -24,6 +24,7 @@ import dk.rohden.denz.designsystem.LocalAppMessage
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.navigation.DenzApp
+import dk.rohden.denz.sync.data.SyncStatusRepository
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -33,6 +34,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var localDataWiper: LocalDataWiper
+
+    @Inject
+    lateinit var syncStatus: SyncStatusRepository
 
     private var drawnNightMode: Int? = null
 
@@ -53,7 +57,11 @@ class MainActivity : ComponentActivity() {
                         propagateMinConstraints = true,
                     ) {
                         CompositionLocalProvider(LocalAppMessage provides delayedRemovalMessage()) {
-                            DenzApp(homeViewModelProvider = { hiltViewModel() })
+                            val syncNeedsAttention by syncStatus.attention.collectAsStateWithLifecycle()
+                            DenzApp(
+                                syncNeedsAttention = syncNeedsAttention,
+                                homeViewModelProvider = { hiltViewModel() },
+                            )
                         }
                     }
                 }

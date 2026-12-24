@@ -54,6 +54,9 @@ private val sqlOnARegisteredTable =
 // Sync asks for the account it works for and its tokens.
 private val accountImportsOfSync = listOf("$AUTH_PACKAGE.data.AccountRepository", "$AUTH_PACKAGE.data.AccountState")
 
+// Profile hosts the account section and the sync status.
+private val featuresHostedByProfile = listOf("auth", "sync")
+
 // Profile hosts the account section.
 private val accountImportsOfProfile = listOf("$AUTH_PACKAGE.ui.") + accountImportsOfSync
 
@@ -131,7 +134,8 @@ fun layerDirectionViolations(scope: KoScope): List<String> =
             if (dataPackage.containsMatchIn(file.packageName) && importedUiFeatures.isNotEmpty()) {
                 add("a feature data package must not import a ui package")
             }
-            val allowedUi = setOfNotNull(ownFeature, "auth".takeIf { file.packageName == PROFILE_UI_PACKAGE })
+            val hosted = if (file.packageName == PROFILE_UI_PACKAGE) featuresHostedByProfile else emptyList()
+            val allowedUi = setOfNotNull(ownFeature) + hosted
             if (ownFeature != null && importedUiFeatures.any { it !in allowedUi }) {
                 add("a feature must not import another feature's ui")
             }

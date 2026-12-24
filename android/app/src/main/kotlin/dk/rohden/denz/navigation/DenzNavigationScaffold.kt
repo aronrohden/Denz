@@ -1,12 +1,14 @@
 package dk.rohden.denz.navigation
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldState
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldValue
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.material3.adaptive.navigationsuite.rememberNavigationSuiteScaffoldState
@@ -20,16 +22,20 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.window.core.layout.WindowSizeClass
 import dk.rohden.denz.designsystem.BottomBarControl
 import dk.rohden.denz.designsystem.LocalBottomBarControl
 import kotlinx.coroutines.launch
 
+/** [badges] puts a dot on a destination and names what its item is called while it has one. */
 @Composable
 fun DenzNavigationScaffold(
     selected: TopLevelDestination?,
     onSelect: (TopLevelDestination) -> Unit,
     modifier: Modifier = Modifier,
+    badges: Map<TopLevelDestination, String> = emptyMap(),
     content: @Composable () -> Unit,
 ) {
     val windowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
@@ -40,23 +46,8 @@ fun DenzNavigationScaffold(
             NavigationSuiteType.NavigationBar
         }
     val scaffoldState = rememberNavigationSuiteScaffoldState()
-    val scope = rememberCoroutineScope()
     val movableContent = remember(content) { movableContentOf(content) }
-    val isBottomBar by rememberUpdatedState(layoutType == NavigationSuiteType.NavigationBar)
-    val bottomBar =
-        remember(scaffoldState, scope) {
-            object : BottomBarControl {
-                override val hidden: Boolean get() = scaffoldState.targetValue == NavigationSuiteScaffoldValue.Hidden
-
-                override fun hide() {
-                    if (isBottomBar) scope.launch { scaffoldState.hide() }
-                }
-
-                override fun show() {
-                    scope.launch { scaffoldState.snapTo(NavigationSuiteScaffoldValue.Visible) }
-                }
-            }
-        }
+    val bottomBar = rememberBottomBarControl(scaffoldState, layoutType == NavigationSuiteType.NavigationBar)
     CompositionLocalProvider(LocalBottomBarControl provides bottomBar) {
         if (layoutType == NavigationSuiteType.NavigationBar) {
             NavigationSuiteScaffold(
@@ -68,6 +59,8 @@ fun DenzNavigationScaffold(
                             onClick = { onSelect(destination) },
                             icon = { TopLevelNavigationIcon(destination, isSelected) },
                             label = { TopLevelNavigationLabel(destination) },
+                            modifier = Modifier.describedAs(badges[destination]),
+                            badge = dotIf(destination in badges),
                         )
                     }
                 },
@@ -87,6 +80,8 @@ fun DenzNavigationScaffold(
                             icon = { TopLevelNavigationIcon(destination, isSelected) },
                             label = { TopLevelNavigationLabel(destination) },
                             navigationSuiteType = layoutType,
+                            modifier = Modifier.describedAs(badges[destination]),
+                            badge = dotIf(destination in badges),
                         )
                     }
                 },
@@ -99,6 +94,34 @@ fun DenzNavigationScaffold(
         }
     }
 }
+
+@Composable
+private fun rememberBottomBarControl(
+    scaffoldState: NavigationSuiteScaffoldState,
+    shownAsBottomBar: Boolean,
+): BottomBarControl {
+    val scope = rememberCoroutineScope()
+    val isBottomBar by rememberUpdatedState(shownAsBottomBar)
+    return remember(scaffoldState, scope) {
+        object : BottomBarControl {
+            override val hidden: Boolean get() = scaffoldState.targetValue == NavigationSuiteScaffoldValue.Hidden
+
+            override fun hide() {
+                if (isBottomBar) scope.launch { scaffoldState.hide() }
+            }
+
+            override fun show() {
+                scope.launch { scaffoldState.snapTo(NavigationSuiteScaffoldValue.Visible) }
+            }
+        }
+    }
+}
+
+// On the item itself: Material drops the semantics of the icon and its badge while there is a label.
+private fun Modifier.describedAs(description: String?): Modifier =
+    if (description == null) this else semantics { contentDescription = description }
+
+private fun dotIf(shown: Boolean): (@Composable () -> Unit)? = if (shown) ({ Badge() }) else null
 
 @Composable
 private fun TopLevelNavigationIcon(

@@ -19,6 +19,7 @@ import assertk.assertions.hasSize
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isInstanceOf
+import assertk.assertions.isNotEqualTo
 import assertk.assertions.isNotNull
 import assertk.assertions.isNull
 import dk.rohden.denz.DenzApplication
@@ -257,6 +258,48 @@ class SyncSchedulingTest {
             assertThat(queued().constraints.requiredNetworkType).isEqualTo(NetworkType.CONNECTED)
             assertThat(runQueuedSync().state).isEqualTo(WorkInfo.State.SUCCEEDED)
             assertThat(server.requests).hasSize(1)
+        }
+
+    @Test
+    fun tryAgainRunsAtOnceInsteadOfWaitingOutTheBackoffAndTheStatusBecomesSyncedJustNow() =
+        test {
+            signedInAndSynced()
+            val statuses = phone.statuses()
+            server.before = { throw IOException("down") }
+            phone.sync()
+            phone.sync()
+            scheduler.syncNow()
+            val failed = queued().id
+            driver.setAllConstraintsMet(failed)
+            awaitWork(failed) { it.state == WorkInfo.State.ENQUEUED && it.runAttemptCount == 1 }
+            statuses.status.first { it == SyncStatus.Error(SyncError.RepeatedFailures) }
+            server.before = {}
+            later()
+
+            statuses.tryAgain()
+
+            assertThat(queued().id).isNotEqualTo(failed)
+            assertThat(runQueuedSync().state).isEqualTo(WorkInfo.State.SUCCEEDED)
+            statuses.status.first { it == SyncStatus.Synced(Duration.ZERO) }
+        }
+
+    @Test
+    fun aRunWithChangesToSendShowsHowManyAreLeft() =
+        test {
+            signedInAndSynced()
+            val statuses = phone.statuses()
+            phone.fixture.storeUserData()
+            val answer = CompletableDeferred<Unit>()
+            server.before = { answer.await() }
+            scheduler.syncNow()
+            val id = queued().id
+            driver.setAllConstraintsMet(id)
+
+            statuses.status.first { it == SyncStatus.Syncing(2) }
+            answer.complete(Unit)
+
+            awaitWork(id) { it.state.isFinished }
+            statuses.status.first { it is SyncStatus.Synced }
         }
 
     @Test
