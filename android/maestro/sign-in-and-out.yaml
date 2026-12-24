@@ -20,7 +20,8 @@ tags:
 - assertVisible: "Aron"
 - assertNotVisible: "Sign in"
 # Signed-in use, also after a restart.
-- tapOn: "Home"
+# Not tapOn "Home": with 3-button navigation Maestro taps the system Home button.
+- back
 - assertVisible: "Placeholder: Home.*"
 - tapOn: "Plan"
 - assertVisible: "Placeholder: Plan.*"
