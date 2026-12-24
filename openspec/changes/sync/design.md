@@ -93,8 +93,8 @@ dk.rohden.denz.sync.data     SyncEngine, SyncWorker, SyncScheduler, SyncTriggers
                              SyncStatusRules (pure), SyncStatusRepository,
                              SyncApiFactory (generated client + auth interceptor)
 dk.rohden.denz.sync.ui       SyncStatusLine, SyncErrorDetails, relative-time formatting
-dk.rohden.denz.data.api      generated client (build/generated, D16; package name assumed)
-dk.rohden.denz.di            bindings for SyncApi (next to MeApi in AuthModule and FakeAuthModule)
+dk.rohden.denz.data.api      generated client (build/openapi-client, D16)
+dk.rohden.denz.di            bindings for SyncApi and AccountApi (AuthModule and FakeAuthModule)
 backend/src/Denz.Api/Sync    PushFunction, PullFunction, SyncTypeRegistry, SyncValidator,
                              SyncMerge (pure), UserPartitionStore
 backend/src/Denz.Api/Me      TableCloudDataProbe
@@ -192,12 +192,12 @@ Alternatives considered:
 
 ### D7. Push and server-side merge
 
-`POST /api/sync/push`, body `{ "rows": [ … at most 30 … ] }`, at most 1 MiB. Response `{ "results": [ { type, id, status: "accepted" | "rejected", code?, row? } ], "serverTime", "registryVersion" }`.
+`POST /api/sync/push`, body `{ "rows": [ … 0 to 30 … ] }`, at most 1 MiB. Response `{ "results": [ { type, id, status: "accepted" | "rejected", code?, row? } ], "serverTime", "registryVersion" }`.
 
 Server steps, per request:
 1. Authenticate (sign-in middleware). Partition = `DenzUser.ObjectId`.
 2. Validate each row against `SyncTypeRegistry` (D4/D5): known type, id format, known fields, kind and limits, serialised size ≤ 32 KiB. Invalid rows get `rejected` with a code (`unknown_type`, `unknown_field`, `invalid_id`, `invalid_value`, `too_large`) and are excluded. Too many rows, an oversized body or a malformed body refuse the whole request (413/400) before any storage access.
-3. Clamp times: any `t`, `createdAt` or `deletedAt` later than server time + 60 s (assumed tolerance) is set to server time.
+3. Check times against server time + 60 s (assumed tolerance). A later `createdAt` or `deletedAt` is set to server time. A later field time `t` is replaced in the merge (step 5), because the new time depends on the stored one.
 4. Read the `~meta` counter (with its ETag) and point-read each row's current data entity (with its ETag), in parallel.
 5. Merge each row with the pure `SyncMerge`:
 
@@ -209,15 +209,25 @@ Server steps, per request:
 | live | deleted | tombstone with the incoming `deletedAt`, field values removed |
 | live | live | per field: incoming wins only if its `t` is **strictly greater** than the stored `t`, or the stored field is absent. Fields the server has but the request lacks stay unchanged. `created_at` stays as stored |
 
+   A field time beyond the tolerance follows its own rule, the same in the C# and the Kotlin merge:
+
+| Stored field | Incoming value | Result |
+|---|---|---|
+| absent | any | incoming value with server time |
+| present | same as stored | nothing is written. The stored time stays |
+| present | different | incoming value with `max(server time, stored t + 1 ms)` |
+
 6. Rows whose merge changed nothing are `accepted` with the stored row and write nothing.
 7. If any row changed: one EGT in the user's partition with the counter `Update` (If-Match counter ETag) to `seq + 1`, each changed data row `Update` (If-Match its ETag) or `Add` (new), each new change entry `Add`, and each previous change entry `Delete`. At most 30 × 3 + 1 = 91 operations and about 2 MiB, inside the 100-operation and 4 MiB EGT limits.
 8. On 412/409 (another device committed first), go back to step 4. Up to 5 attempts with 10–100 ms jitter, then 503 with `Retry-After: 5`.
 9. Respond with every row's merged state (`row`), so the device converges without waiting for a pull.
 
+An empty push is valid. It touches no storage and returns `registryVersion`, which only a push reports. A run whose only dirty rows were refused earlier uses it to learn whether the server has changed (D12).
+
 Properties this gives:
 - **ETag optimistic concurrency**: the counter's If-Match serialises all commits of one user, and each entity's If-Match guards its own read-merge-write. No lock is held.
 - **Commit-ordered sequence numbers**: a transaction can only commit with `seq + 1` after the previous one committed, so sequence numbers appear in commit order with no gaps a reader can overtake.
-- **Idempotent retries**: re-sending a row with the same times changes nothing (incoming `t` is not strictly greater), so a lost response or a duplicate send is harmless. Client-generated ids make "create" an upsert. No request-id store is needed.
+- **Idempotent retries**: re-sending a row with the same times changes nothing (incoming `t` is not strictly greater), so a lost response or a duplicate send is harmless. A resent time beyond the tolerance also changes nothing while the stored value is still the same. D9 has the one accepted exception. Client-generated ids make "create" an upsert. No request-id store is needed.
 - **Partial batch failure**: invalid rows are refused individually and the rest commit atomically. A transport failure leaves either the whole EGT committed (the retry is then a no-op) or nothing.
 - **Ties**: equal times keep the stored value, so the first to reach the server wins. All devices adopt the server's value (D8), so they converge.
 
@@ -246,7 +256,7 @@ Client apply (`SyncMerge`, the same rules as the server, applied locally), one R
 - Rows arriving before rows they reference are stored as is. The convention has no foreign keys and leaves references to repositories (local-user-settings D3), so every later change with references makes its readers hide dangling ones (rule for later changes; `exercise-master-data` is the first).
 - The cursor advances in the same transaction as the page, so a crash re-pulls at most one page, which is idempotent.
 
-Push acknowledgement uses the same apply with one addition: for each field whose local value and time still equal what was sent, the local time is replaced by the server's time. This absorbs server clamping (D9) without a push loop. The row becomes clean when nothing changed locally after it was sent (`local_revision` equals the sent revision). Otherwise it stays dirty.
+Push acknowledgement uses the same apply with one addition: for each field whose local value and time still equal what was sent, the local time is replaced by the server's time. This absorbs times the server replaced (D9) without a push loop. The row becomes clean when nothing changed locally after it was sent (`local_revision` equals the sent revision). Otherwise it stays dirty.
 
 ### D9. Change times and clock skew: per-field hybrid logical stamps
 
@@ -255,8 +265,13 @@ Push acknowledgement uses the same apply with one addition: for each field whose
   - An edit made after receiving another device's change to the field gets a time at least that change's time + 1 ms, so it wins even if this device's clock is behind (causality).
   - Concurrent edits that saw neither change are ordered by wall-clock time. Device clocks are NTP-synced to within seconds, which is accepted for this owner-chosen model.
 - Delete times come from `stamp(updated_at, now)`, so a delete is later than every field change the device knew of.
-- **Future-clock guard**: the server clamps times more than 60 s ahead of server time to server time (D7 step 3). A device with a clock far ahead therefore wins at most until another device edits the same field after the server's time has passed. Clamped times come back in the acknowledgement and replace the local times (D8).
-- Server clamping uses the server's clock only (Functions host time). Times below 0 are refused.
+- **Future-clock guard**: a field time more than 60 s ahead of server time is not stored. If the value differs from the stored one, it gets `max(server time, stored t + 1 ms)` (D7).
+  - Server time alone is not enough. The stored time may itself be up to 60 s ahead of the server, and then an edit made after seeing that change would lose. With `stored t + 1 ms`, an edit made after seeing another change always wins.
+  - **Bound**: a stored time is at most 60 s ahead of the server when it is written, plus 1 ms for each guarded edit made while the stored time is still ahead. It never takes over the device's own future time, so a device with a clock far ahead wins only until another device edits the field again.
+  - If the value is unchanged, nothing is written. The guarded time moves with the server's clock, so a resent value would otherwise count as a new change each time.
+  - The stored time comes back in the acknowledgement and replaces the local time (D8).
+- **Accepted exception** (owner, 2026-12-25): a device whose clock is more than 60 s ahead sends a change, the server stores it, and the response is lost. Another device then changes the same field. When the first device resends, the server cannot tell the resend from a new edit, so the old value may override the other device's change. All devices still converge on one value. It needs a badly wrong clock, a lost response and a change to the same field in between. Preventing it would need a request log or a second time per field on the server.
+- The guard uses the server's clock only (Functions host time). Times below 0 are refused.
 
 Why not a full hybrid logical clock (48-bit wall time + 16-bit counter + node id): it would change the meaning of every `<field>_changed_at` column and need a migration of every synced table. Under per-field LWW, causality only matters per field, and the per-field stamp already provides it. Also rejected: server-assigned times (a device's offline edits would all get the time of upload, so an offline edit could overwrite a newer online edit made on another device in the meantime) and vector clocks (per-field version vectors are too heavy for Table properties).
 
@@ -280,7 +295,10 @@ Alternatives considered:
 
 ### D11. Deletions: undo hold, finality and purge policy
 
-- **Undo hold.** Push skips tombstones whose `deleted_at` is younger than the undo window. The window is app-shell's long undo snackbar duration (about 10 s) extended the same way the snackbar is, by `AccessibilityManager.getRecommendedTimeoutMillis` (app-shell D12), so the hold never ends before a user with a longer accessibility timeout can still tap Undo. The run then schedules a delayed one-time run (`sync-held`) for when the hold ends. Undo within the window clears `deleted_at` locally before anything is sent, so no other device sees the delete.
+- **Undo hold.** Push skips tombstones whose `deleted_at` is younger than the undo window. The window is app-shell's long undo snackbar duration (about 10 s), extended the same way the snackbar is, by `AccessibilityManager.getRecommendedTimeoutMillis` (app-shell D12), plus 1 s because the snackbar appears a moment after the deletion is stored. The hold therefore never ends while the user can still tap Undo.
+  - The hold is never longer than one window from now, also when `deleted_at` lies ahead of the device's clock (a clock that was set back, or a stamp after another device's later time). Later runs must not renew this limit, or such a deletion would be held for as long as without it.
+  - The run schedules a delayed one-time run (`sync-held`) for the earliest end of a hold. That run schedules the next one if other deletions are still held.
+  - Undo within the window clears `deleted_at` locally before anything is sent, so no other device sees the delete.
 - **Finality.** The server never clears a tombstone (D7 table). After the hold, the undo snackbar is gone, so the app never offers an undo for an uploaded delete. A device that still holds an unsynced edit of a deleted item loses that edit (delete wins).
 - **Content removal.** Server tombstones keep no field values (D6). Device tombstones keep their values (the convention needs them for undo), and they are removed with the rest of the local data on wipe.
 - **Children.** The convention tombstones children with their parent in one local transaction, and each tombstone syncs as its own row. The server does not cascade. A child created on another device under a parent deleted elsewhere stays stored and is hidden by readers (assumed rule for later changes).
@@ -297,7 +315,7 @@ Alternatives considered:
 2. **Account binding**, one transaction: if `sync_state.account_id` differs from the linked account (first sign-in, another account, or state wiped), reset `synced_revision = 0` on every registered table, clear the cursor and rejections, and store the new account id and `bound_at`. All local data is then uploaded to the new account and the account's data downloaded (spec "Data used with a new account is uploaded in full").
 3. **Registry version**: if `sync_state.registry_hash` differs from the app's registry hash (app update with new types or fields), clear the cursor for a full re-pull (idempotent) and clear rejections, so data skipped by the older version arrives.
 4. Get a token for the run's account silently from `AccountRepository` (D14). "Needs sign-in" → record the error and return failure (no retries until sign-in). Network error → retry.
-5. **Push loop**: select dirty rows across registered tables in registry order, at most 30 per request, skipping held tombstones (D11), pristine rows (marked clean, D10) and rows with a matching rejection. Send, then apply results per request in one transaction (D8). A `rejected` result writes `sync_rejection(type, id, revision, code, registry_version)`.
+5. **Push loop**: select dirty rows across registered tables in registry order, at most 30 per request, skipping held tombstones (D11), pristine rows (marked clean, D10) and rows with a matching rejection. Send, then apply results per request in one transaction (D8). A `rejected` result writes `sync_rejection(type, id, revision, code, registry_version)`. If there is nothing to send but refused rows remain, the run sends one empty push (D7). When its `registryVersion` differs from the recorded one, those rejections are dropped and the rows are sent in the same run.
 6. **Pull loop**: pull from the cursor until `hasMore` is false, one transaction per page (D8).
 7. If rows became dirty during the run, repeat from 5, at most 3 rounds (assumed). A run stops starting new requests after 8 minutes (under WorkManager's 10-minute limit) and enqueues a continuation.
 8. Record `last_success_at` and reset `consecutive_failures`. On a transient failure, increment `consecutive_failures` and return retry.
@@ -323,11 +341,23 @@ Room was chosen over DataStore for this state because the cursor must commit ato
 
 | Work | Type | Policy | Constraints | Enqueued by |
 |---|---|---|---|---|
-| `sync` | one-time `SyncWorker` | `APPEND_OR_REPLACE` | network connected | debounced change trigger, app start, sign-in, Try again in the error details, run continuation |
+| `sync` | one-time `SyncWorker` | by the state of the queue (below) | network connected | debounced change trigger, app start, sign-in, run continuation |
+| `sync` | the same work | `REPLACE` | network connected | Try again in the error details |
 | `sync-held` | one-time, delayed until the undo hold ends | `REPLACE` | network connected | the engine (D11) |
 | `sync-periodic` | periodic, 6 h with 1 h flex (assumed) | `KEEP` (`UPDATE` when the interval changes) | network connected, battery not low | sign-in completion and app start while signed in |
 
 - Backoff: exponential, 30 s initial (assumed), capped by WorkManager.
+- **A new request never queues behind a run that only waits out its backoff**, because it would have to wait too. `SyncScheduler` looks at the unique work `sync` first:
+
+| State of `sync` | New request |
+|---|---|
+| a run is `RUNNING`, nothing queued behind it | append one run. It picks up what the running one has already passed |
+| a run is `RUNNING`, one already queued behind it | nothing. The queued run covers it |
+| the head is only `ENQUEUED` (waiting for its backoff or for the network) | replace it. The new run starts as soon as there is a network |
+| nothing unfinished | enqueue |
+
+  If the head starts between the look and the replacement, that run is cancelled and the new one repeats its work. Retries are harmless (D7).
+- Try again always replaces, so it runs at once.
 - `SyncTriggers` (application scope, background dispatcher) observes the dirty-row count Flow (Room invalidation on registered tables, conflated) and, while signed in, enqueues `sync` 5 s after the last increase (`debounce`). Pull writes never make rows dirty, so they do not retrigger.
 - Network return needs no listener: queued work waits on the connected constraint.
 - App start: `DenzApplication` starts `SyncTriggers` after `LocalUserInitializer.initialize()`. It adds an item to the same `LocalUserWriteQueue`, so it runs after `finishPendingRemoval()` and `ensureLocalUser()`. When a link exists, the item enqueues `sync` and ensures `sync-periodic`. Nothing runs before the first frame.
@@ -335,7 +365,7 @@ Room was chosen over DataStore for this state because the cursor must commit ato
 - Sign-out: `AccountRepository.signOut` calls `SyncScheduler.cancelAll()` first (all work tagged `sync`), then continues as today: `AccountLinkStore.signOutKeepingData()` for keep, or `LocalDataWiper.wipe` with `writeSignOut` for remove, which records `local_data_removal_pending`. If the sign-out cannot be stored, the user is still signed in, so it calls `SyncScheduler.onSignedIn()` again. The batch guard (D12) covers a batch that is already running.
 - WorkManager uses on-demand initialisation: `DenzApplication` implements `Configuration.Provider` with `HiltWorkerFactory`. Only WorkManager's own entry is removed from the `androidx.startup` provider (other initializers stay), so app start does no WorkManager work.
 - `SyncScheduler` gets WorkManager lazily and depends on neither `AccountRepository` nor `SyncEngine`. `AccountRepository` is created in `Application.onCreate` and holds the scheduler, so anything else would initialise WorkManager at startup or create a Hilt cycle.
-- Unique work guarantees one run at a time.
+- One run at a time: unique work covers each name, and a mutex in `SyncEngine` covers `sync`, `sync-held` and `sync-periodic` together, which WorkManager could run in parallel.
 
 ### D14. Sign-in integration
 
@@ -345,7 +375,8 @@ Room was chosen over DataStore for this state because the cursor must commit ato
   - `LinkReplaceLocal` / "Use my cloud data": `LocalDataWiper` clears all tables, `sync_state` included. If that is delayed (`WipeResult.INCOMPLETE`), the account is already linked and the gate (D12) holds sync back until the removal is done. `ensureLocalUser()` creates pristine singletons, and the full pull overwrites them (default-valued fields lose, D10). The wiped data never reaches the account because it no longer exists.
   - "Use it with this account" (other account's data): binding resets `synced_revision`, so all data is uploaded to the new account.
 - **`LocalDataDetector`** gains overrides: `sync_state` and `sync_rejection` never count as local data. The existing override-existence schema test covers them.
-- **`LocalDataWiper`** needs no change: `clearAllTables()` also clears the sync tables.
+- **`LocalDataWiper`**: `clearAllTables()` also clears the sync tables, so the removal itself is unchanged. One thing changes: `removalDelayed` is set to false inside the edit that removes `local_data_removal_pending`, before the marker is gone from disk, and is set back if that edit fails. Sync starts when the marker is gone, and whoever sees it gone then sees no delay either.
+- **Sign-in time**: the time of the sign-in is stored with the link, in the same edit of the device preferences. `AccountRepository` passes it to `sync.data` for the 24-hour rule (D15).
 - **`NetworkMonitor`** gains `observe(): Flow<Boolean>` (a `ConnectivityManager` network callback, registered only while collected) for the status line. The on-demand `isOnline()` stays. `NetworkMonitor` is a `fun interface` today, so it becomes a normal interface and the test fakes written as lambdas become small classes.
 - **Token for sync**: a sync-only OkHttp client built from `sign-in`'s client (shared pool, call timeout 30 s, assumed) with an interceptor that adds the bearer token of the run's account from `AccountRepository.silentToken()`, only for the configured API base URL. A 401 response is repeated once with a token from a forced refresh. It maps to "needs sign-in" only if that refresh or the repeated request is refused too.
 - **Adds to `sign-in`** (hooks this change puts into sign-in's code; sign-in defines none of them yet):
@@ -358,26 +389,26 @@ Room was chosen over DataStore for this state because the cursor must commit ato
   - `AccountRepository` calls `SyncScheduler.onSignedIn()` after every outcome that writes a link (`LinkKeepLocal`, `LinkReplaceLocal`, "Use my cloud data", "Use it with this account") and after a successful re-authentication from `SignInAgain`.
   - `AccountRepository.signOut` calls `SyncScheduler.cancelAll()` before it stores anything, for both keep and remove, and restores the schedule if storing fails (D13).
   - `NetworkMonitor.observe()` and the `LocalDataDetector` overrides (above).
-  - `MeApi` is replaced by the generated client (D16).
+  - `MeApi` is replaced by the generated `AccountApi` (D16).
 
 ### D15. Sync status model and UI
 
-`SyncStatusRules.status(input, now)` is a pure function. Its inputs are: signed in, online (`NetworkMonitor.observe`), worker running (WorkManager `WorkInfo` Flow), dirty count, rejection count, needs-sign-in, `consecutive_failures`, `last_success_at`, `bound_at`. It evaluates in this order:
+`SyncStatusRules.status(input, now)` is a pure function. Its inputs are: signed in, online (`NetworkMonitor.observe`), worker running (WorkManager `WorkInfo` Flow), dirty count, rejection count, needs-sign-in, `consecutive_failures`, `last_success_at` and the sign-in time (D14). It evaluates in this order:
 
 | # | Condition | Status | Header text (assumed) |
 |---|---|---|---|
 | 1 | signed out | Hidden | (none) |
 | 2 | needs sign-in, or rejections > 0, or `consecutive_failures` ≥ 3 while online | Error(reason) | "Sync error" |
-| 3 | offline | Offline(n, last) | "Offline, N changes waiting" / "Offline, synced N min ago" |
+| 3 | offline, with changes waiting or an earlier success | Offline(n, last) | "Offline, N changes waiting" / "Offline, synced N min ago" |
 | 4 | running and dirty > 0 | Syncing(n) | "Syncing, N changes left" |
 | 5 | no success yet | NotSyncedYet | "Not synced yet" |
 | 6 | otherwise | Synced(last) | "Synced just now" / "Synced N min ago" / "N h ago" / "N days ago" |
 
-- The Profile navigation dot is shown when signed in and either the status is Error or `now − (last_success_at ?: bound_at) > 24 h`.
+- The Profile navigation dot is shown when signed in and either the status is Error or `now − (last_success_at ?: sign-in time) > 24 h`. The sign-in time is used instead of `bound_at`, because `bound_at` is written only by the first run. A device where sync never gets to run would otherwise never show the dot.
 - A run with nothing dirty keeps showing Synced. The text does not flicker during routine runs.
 - **UI**:
   - `SyncStatusLine` is its own component in `sync.ui`: a `DenzIcons` icon and text (never colour alone) under the name in Profile's header item, announced as one element. It uses the theme's `onSurfaceVariant`, and `error` in the Error state. `StatusIcon` does not fit: it shows an icon only and needs a `FitnessMeaning`. The line ticks once a minute while Profile is resumed.
-  - In the Error state it is tappable and opens `SyncErrorDetails` through `DetailPopup` (level 2). It shows one reason with at most one action: Sign in again (a callback from Profile to `sign-in`'s re-auth, so `sync.ui` needs no auth import), Try again (enqueues `sync` and clears rejections), or none. `DetailPopup` picks the form: with at most two actions and a reason of at most 120 characters it is a rich tooltip, otherwise a bottom sheet. The texts here are short, so it is normally the tooltip. Tests check the reason, the action and dismissal, not the form.
+  - In the Error state it is tappable and opens `SyncErrorDetails` through `DetailPopup` (level 2). It shows one reason with at most one action: Sign in again (a callback from Profile to `sign-in`'s re-auth, so `sync.ui` needs no auth import), Try again (clears rejections and runs `sync` at once, replacing a waiting run, D13), or none. `DetailPopup` picks the form: with at most two actions and a reason of at most 120 characters it is a rich tooltip, otherwise a bottom sheet. The texts here are short, so it is normally the tooltip. Tests check the reason, the action and dismissal, not the form.
   - The navigation dot is an M3 `Badge` on the Profile item, with the semantics label "Profile, sync needs attention". **Adds to `app-shell`**: `DenzNavigationScaffold` (app-shell D6) gains an optional per-destination badge slot, a parameter that is empty by default. This change fills only Profile's.
   - Relative times use plurals resources. All texts are string resources.
 - `ProfileViewModel` combines `SyncStatusRepository.status`. `MainActivity` injects `SyncStatusRepository`, collects `attention` and passes it through `DenzApp`, as it does for `LocalDataWiper.removalDelayed`, so `navigation` needs no import from `sync`. `attention` does not use `WorkInfo`, so showing the dot never initialises WorkManager. Both are `StateFlow`s computed on a background dispatcher, so the first frame uses the initial value (Hidden / no dot) and never waits.
@@ -385,15 +416,18 @@ Room was chosen over DataStore for this state because the cursor must commit ato
 ### D16. API contract and generated client
 
 - The backend describes `POST /api/sync/push` and `GET /api/sync/pull` with OpenAPI attributes (azure-foundation D9): bearer security, request and response schemas, and 200/400/401/403/413/503 responses. The regenerated `denz-api.json` is committed. The change is additive, so oasdiff reports no breaking change.
-- A field value (`v`) is schema-typed as a nullable JSON scalar. In Kotlin it maps to `JsonPrimitive` through a generator type mapping (assumed).
-- **Early trial**: the backend's OpenAPI extension 1.6.0 may not express a nullable scalar without custom work, and the generator may not map it. As early as possible, and before any work on the Android client, one operation goes through the whole chain (attributes → `denz-api.json` → generated Kotlin → parsed JSON for text, number, boolean and null). If the attributes are not enough, the schema of `v` is set in the existing document filter (`DenzOpenApiOptions`). The extension version stays pinned, because its approval covers exactly 1.6.0. The result is recorded here.
-- **Generated client**: the OpenAPI Generator Gradle plugin (`kotlin` generator, `jvm-retrofit2`, `kotlinx_serialization`) generates `SyncApi`, `MeApi` and the models into `build/generated` on every build from the committed file. Nothing generated is committed. `sign-in`'s hand-written `MeApi` and its contract test are replaced by the generated client (sign-in D10 anticipated this).
-  - The generator names interfaces after the operation's tag. `/api/me` has the tag `Account`, so its generated name may be `AccountApi`. `MeApi` in this design means that interface, whatever its final name.
-  - Generated methods have no `Authorization` parameter. Sync attaches the token with its interceptor (D14). "Who am I" runs before an account is linked, so `FirstSignIn` gets the client from a small factory that takes the token of that sign-in.
+- A field value (`v`) is schema-typed as a nullable JSON scalar. In Kotlin it maps to `JsonPrimitive?` through a generator type mapping.
+- **Trial result for `v`**: it works from the attributes to the parsed JSON, for text, numbers, booleans and null.
+  - Backend: the attributes of OpenAPI extension 1.6.0 cannot express it. The document filter (`SyncOpenApi`, called from `DenzOpenApiOptions`) sets the schema of `v` to `nullable: true` without a `type`, which is how OpenAPI 3.0 describes any scalar or null. The extension stays pinned, because its approval covers exactly 1.6.0.
+  - Generator: OpenAPI Generator 7.28.0 with `typeMappings` `AnyType` = `JsonPrimitive` and the matching `importMappings` entry generates `val v: JsonPrimitive?`.
+  - JSON: `explicitNulls` is true (the kotlinx.serialization default), so a null value is sent as `"v": null` and not left out, which the strict server parser needs.
+- **Generated client**: the OpenAPI Generator Gradle plugin (`kotlin` generator, `jvm-retrofit2`, `kotlinx_serialization`) generates `SyncApi`, `AccountApi` and the models into `android/app/build/openapi-client` on every build from the committed file. Nothing generated is committed. `sign-in`'s hand-written `MeApi` and its contract test are replaced by the generated client (sign-in D10 anticipated this).
+  - The generator names interfaces after the operation's tag. `/api/me` has the tag `Account`, so `MeApi` becomes `AccountApi`.
+  - Generated methods have no `Authorization` parameter. Sync attaches the token with its interceptor (D14). "Who am I" runs before an account is linked, so `FirstSignIn` gets the client from `AccountApiFactory`, which takes the token of that sign-in.
 - **Contract fixtures**: backend tests write canonical request and response examples to `backend/contracts/fixtures/sync/*.json` and fail if they differ from the committed files. Android tests deserialise the same fixtures with the generated models, so drift on either side fails a required check.
-- **CI and test inputs**: Android tests read `backend/contracts/`, so a change there must run them. `.github/scripts/android-scope.sh` skips the Android jobs for `backend/*` except `backend/openapi/`. `backend/contracts/` joins that exception, with a case in `android-scope.test.sh`. `android/app/build.gradle.kts` declares the directory as a test input next to the OpenAPI file, so Gradle does not reuse an old result.
+- **CI and test inputs**: Android tests read `backend/contracts/`, so a change there must run them. `.github/scripts/android-scope.sh` skips the Android jobs for `backend/*` except `backend/openapi/`. `backend/contracts/` joins that exception, with a case in `android-scope.test.sh`. `android/app/build.gradle.kts` declares the directory as a test input (the OpenAPI file is an input of the generator), so Gradle does not reuse an old result.
 - **Generator approval**: approved by the owner on 2026-12-24, build-time only.
-- **Fallback if the generator cannot handle the nullable scalar `v`**: hand-written Retrofit interfaces and models plus a JVM test that compares them with the committed OpenAPI file (sign-in D10's pattern), with the same fixtures. The specs are unchanged.
+- **Fallback, not needed after the trial**: hand-written Retrofit interfaces and models plus a JVM test that compares them with the committed OpenAPI file (sign-in D10's pattern), with the same fixtures. The specs are unchanged.
 
 ### D17. Konsist and build checks added
 
@@ -423,8 +457,8 @@ Plus the D4 registry checks and the D16 fixture checks.
 
 | Area (spec requirement) | Test type | Runs in |
 |---|---|---|
-| `SyncMerge` rules (Kotlin and C#): field LWW, strict-greater ties, delete wins, tombstone finality, default-valued fields, clamping, ack time adoption | Pure unit tests plus **shared golden vectors** (`backend/contracts/merge-vectors.json`, input + expected output) run by both suites | `quickCheck`, `backend-test` |
-| Merge properties: convergence of 2–3 simulated devices under random edits, deletes, skewed clocks, random push/pull interleavings, duplicate sends, dropped responses and partial batches; idempotence; order independence for distinct times; delete wins; causality; server times monotonic; default-valued fields never override | **Property-based tests with hand-written seeded generators** (`kotlin.random.Random`, `System.Random`), 500 histories per property per run, seed printed on failure, a nightly run with more histories. No new library | `quickCheck`, `backend-test` |
+| `SyncMerge` rules (Kotlin and C#): field LWW, strict-greater ties, delete wins, tombstone finality, default-valued fields, times beyond the tolerance (server time, one above the stored time, unchanged value), ack time adoption | Pure unit tests plus **shared golden vectors** (`backend/contracts/merge-vectors.json`, input + expected output) run by both suites | `quickCheck`, `backend-test` |
+| Merge properties: convergence of 2–3 simulated devices under random edits, deletes, skewed clocks, random push/pull interleavings, duplicate sends, dropped responses and partial batches; idempotence; order independence for distinct times; delete wins; causality; server times monotonic; default-valued fields never override. The accepted resend exception (D9) is left out of the retry property, but not out of convergence | **Property-based tests with hand-written seeded generators** (`kotlin.random.Random`, `System.Random`), 500 histories per property per run, seed printed on failure, a nightly run with more histories. No new library | `quickCheck`, `backend-test` |
 | Registry checks (schema ↔ registry ↔ contract, limits, hash) | JVM tests reading the exported schema and `sync-types.json` | `quickCheck` |
 | `SyncRowStore` and apply on every registered type (dirty selection, pristine, held tombstones, singleton mapping, page transactions, cursor atomicity, account-binding reset, batch guard, registry re-pull, rejections) | Robolectric + in-memory Room, file-backed Room for the crash and restart cases | `quickCheck` |
 | **Two-device harness**: two Room databases running the real `SyncEngine` against `FakeSyncServer` (in-memory partition, sequence counter and `SyncMerge`, with injectable failures: timeout after commit, 503, rejection, concurrent commit). Fake `Clock` per device, fake `NetworkMonitor`. Covers the spec's two-device scenarios and is the harness later changes reuse | Robolectric | `quickCheck` |
@@ -432,7 +466,7 @@ Plus the D4 registry checks and the D16 fixture checks.
 | Token: MSAL account differs from the link, link changed during a run, forced refresh after 401, `SignInAgain` answered at once | JVM with the fake `AuthClient` | `quickCheck` |
 | Merged release manifest: only the allowed WorkManager permissions and components (Security) | `ReleaseManifestPolicyTest` samples and `MergedReleaseManifestTest` | `quickCheck` |
 | Architecture rules and their exceptions (D17) | Konsist with sample violations | `quickCheck` |
-| Scheduling: unique work, `APPEND_OR_REPLACE`, debounce of a burst, constraints, backoff, periodic, held tombstones, cancel on sign-out, schedule restored when the sign-out cannot be stored, retry while a removal is pending, no work while signed out | `work-testing` `TestDriver` + coroutines-test virtual time | `quickCheck` |
+| Scheduling: unique work, a new request for each state of the queue (running, running with one queued, waiting for backoff), Try again during backoff, debounce of a burst, constraints, backoff, periodic, held tombstones, cancel on sign-out, schedule restored when the sign-out cannot be stored, retry while a removal is pending, no work while signed out | `work-testing` `TestDriver` + coroutines-test virtual time | `quickCheck` |
 | Status rules, relative time, dot | Pure unit tests over the full input table | `quickCheck` |
 | Status line, error details, nav dot (all states, TalkBack, 200%, phone/tablet, light/dark) | Compose on Robolectric + Roborazzi with ATF | `quickCheck` |
 | Generated client against fixtures and MockWebServer (200, 400, 401 + refresh, 413, 503 + Retry-After, timeout, malformed) | JVM | `quickCheck` |
@@ -442,11 +476,13 @@ Plus the D4 registry checks and the D16 fixture checks.
 | Host smoke: push and pull without a token → 401 | real host + Azurite | `backend-contract` |
 | Terraform and owner tooling: `userdata` belongs to bootstrap, the owner checks recognise it, and CI cannot provision it | Bootstrap `mock_provider` assertions, `test-authority.ps1`, `test-owner.ps1` | `infra-static` |
 | Journeys on the `e2e` build: fake sign-in, edit, **airplane mode** on → "Offline, 1 change waiting" → off → "Synced just now"; error details with a fake refusal | **Maestro** with `FakeSyncApi` (in-process, fails while `NetworkMonitor` reports offline), StrictMode on | `android-device` (smoke), nightly full |
-| Startup while signed in with dirty rows | startup macrobenchmark | nightly |
+| Startup while signed in with dirty rows | startup macrobenchmark with the e2e fakes. The fake cloud refuses the change, so it stays unsynced | nightly |
 | Deployed sync endpoints refuse anonymous calls | `smoke-health.ps1` extended | `deploy-dev` |
 | Real two-device sync with a real account | owner checkpoint on the S26 Ultra and the Tab S9 | manual |
 
 `FakeSyncApi` lives in `src/e2e` next to `sign-in`'s fakes and is bound by the e2e Hilt module. The existing release-classes check also covers it.
+
+The benchmark and baseline profile builds (`benchmarkRelease`, `nonMinifiedRelease`) also compile the fakes in `src/e2e` instead of the MSAL code, because they need a signed-in account without a tenant. Neither the owner nor users install them. Debug and release builds keep the real code, and the release-classes check guards those two.
 
 ## Performance
 
@@ -458,7 +494,7 @@ Plus the D4 registry checks and the D16 fixture checks.
 - **Expected latency**:
   - A change reaches the cloud about 5 s (debounce) plus one round trip after the last edit while online. Warm push or pull from a phone: under 1 s (assumed). Cold start of the Function app: within azure-foundation's 10 s budget.
   - First upload of 1,000 rows: 34 push requests, under 60 s (assumed). Full download of 1,000 rows: 10 pull requests.
-  - A sync with nothing to do: one pull request and no push.
+  - A sync with nothing to do: one pull request and no push. While refused rows remain, one empty push is added.
 - **Battery and data**:
   - Network-constrained work only. Periodic work every 6 h with the battery-not-low constraint. Denz takes no wake locks of its own and uses no foreground service and no expedited work.
   - Debounced batching, and responses gzip-compressed by OkHttp's transparent gzip when the host compresses them (assumed).
@@ -493,10 +529,10 @@ Plus the D4 registry checks and the D16 fixture checks.
 | Reading or writing another user's data | partition from token only. Azurite tests prove isolation with bodies that name other accounts |
 | Malicious or buggy payloads (injection into RowKeys or filters, huge values, NaN, control characters) | strict JSON, allowlisted types and fields, per-kind validation, RowKey characters restricted by format, OData filters built only from validated values. Sizes: 30 rows, 1 MiB body, 32 KiB per row, per-field limits |
 | Payloads that exhaust EGT or entity limits | limits chosen below Table limits (D4, D7) and checked by registry tests |
-| Future timestamps used to pin values | server clamping (D9) |
+| Future timestamps used to pin values | future-clock guard with its bound (D9) |
 | Resurrecting deleted data | tombstones are final on the server |
 | Deleted personal data kept in the cloud | tombstones keep no field values |
-| Replay of an old request | idempotent merge. An old request cannot win over newer times |
+| Replay of an old request | idempotent merge. An old request cannot win over newer times. The accepted exception for times beyond the tolerance (D9) stays inside the caller's own account |
 | Abuse and cost | authentication required before any storage access, request limits, Flex `maximum_instance_count`, server retry cap with 503 |
 | Pulled data harming the device | values validated by kind on the server. Readers already treat stored and synced data as untrusted (unknown codes, dangling references, over-long text) |
 | Removed local data reaches the newly linked account | gate and batch guard on `local_data_removal_pending` (D12), with the pending-removal tests in D18 |
@@ -532,14 +568,15 @@ The `userdata` table lives in the existing `stdenzdevswc` account, and the endpo
 - [EGT or entity limits are hit by a later type with large fields] → Registry limit checks fail the build before such a type ships (D4).
 - [Tombstones are never purged, so partitions grow] → Small entities with no values. A later change may add the purge described in D11.
 - [Samsung battery optimisation delays periodic work] → App start and change triggers still sync. The 24-hour dot tells the user. The owner checkpoint observes the S26 Ultra and the Tab S9.
-- [The undo hold delays deletions by 10 s, so a device that goes offline right after a delete uploads it later] → The tombstone stays dirty locally and syncs on the next run. Accepted.
+- [A device with a clock more than 60 s ahead loses a response, and its resend overrides another device's change] → Accepted by the owner (2026-12-25, D9). All devices converge, and the user can change the value again.
+- [The undo hold delays deletions by about 11 s, so a device that goes offline right after a delete uploads it later] → The tombstone stays dirty locally and syncs on the next run. Accepted.
 - [An older backend refuses rows with fields it does not know, for example the app installed before deploy approval] → Rows are kept with a rejection, the error is shown, and they are retried automatically when the server's registry version changes after deploy.
 - [A full re-pull after every registry change costs requests] → About 1 request per 100 rows, on app updates only.
 - [A running batch writes after a sign-out wipe] → Cancellation plus the batch guard (D12).
 - [The removal of local data is delayed after "Use my cloud data", so the cloud data arrives late] → Sync waits and retries with backoff. The user already sees sign-in's message about the delayed removal. Accepted, because the alternative could upload removed data.
 - [The singleton id `self` deviates from the UUID id rule] → Limited to registry-declared singletons and validated server-side.
 - [Exactly equal change times on two devices resolve by server arrival order] → Deterministic, and all devices adopt the server value. Covered by the vectors.
-- [The backend's OpenAPI extension or the generator cannot handle the nullable scalar `v`] → Tried before any work on the Android client. Document filter on the backend, hand-written client as fallback (D16). The type mapping is verified by fixture tests.
+- [An update of the OpenAPI extension or the generator breaks the nullable scalar `v`] → Both are pinned, and the fixture tests verify the mapping (D16).
 - [A new WorkManager version adds permissions or exported components] → `MergedReleaseManifestTest` fails until they are removed or approved.
 - [Clamping by server time trusts the Functions host clock] → Platform-managed time. The tolerance absorbs small differences.
 - Trade-off: no real-account automated test. The owner checkpoint and Azurite tests cover the gap, because a test user would need a stored secret.
@@ -566,10 +603,11 @@ The `userdata` table lives in the existing `stdenzdevswc` account, and the endpo
 
 ## Open Questions
 
-- Resolved on 2026-12-24 by the owner: the OpenAPI Generator Gradle plugin is approved, build-time only (D1, D16). The one open point is whether the nullable scalar `v` works end to end. The early trial answers that, and the hand-written client is the fallback.
+- Resolved on 2026-12-24 by the owner: the OpenAPI Generator Gradle plugin is approved, build-time only (D1, D16). The trial showed that the nullable scalar `v` works end to end with OpenAPI Generator 7.28.0 (settings in D16), so the hand-written client is not needed.
+- Resolved on 2026-12-25 by the owner, after the end-of-change review: the rule for times beyond the tolerance and the accepted resend exception (D7, D9).
 - The assumed parameters can be tuned without changing the approach:
   - 5 s debounce, 6 h periodic interval, 30 s initial backoff
-  - 60 s clamp tolerance, undo hold equal to the undo snackbar window (about 10 s), 3 failures before an error, 8-minute run budget
+  - 60 s clock tolerance, undo hold equal to the undo snackbar window (about 10 s) plus 1 s, 3 failures before an error, 8-minute run budget
   - 30 rows and 1 MiB per push, 100 rows per pull page, 32 KiB per row
   - the table name `userdata`
 - Status and error wordings are assumed.

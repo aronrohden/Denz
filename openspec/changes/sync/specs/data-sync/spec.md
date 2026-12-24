@@ -158,11 +158,20 @@ When a deletion reaches the cloud, the item's content SHALL be removed from the 
 ### Requirement: Retries never duplicate or double-apply changes
 Sending the same change more than once, for example after a timeout, a lost response or the app being killed mid-sync, SHALL have the same result as sending it once. Items SHALL be identified by identities created on the device, so a retried new item is never created twice.
 
+Only a change from a device whose clock is ahead by more than the tolerance MAY, when resent, replace another device's later change (accepted exception).
+
 #### Scenario: Response lost
 - **GIVEN** the cloud stored a batch of changes but the response never reached the device
 - **WHEN** the device sends the same batch again
 - **THEN** the cloud's data is the same as after the first send
 - **AND** the device marks the changes as synced
+
+#### Scenario: Response lost while the device's clock is far ahead
+- **GIVEN** the phone's clock is ahead of the cloud's time by more than the tolerance
+- **AND** the cloud stored the phone's change of a field but the response never reached the phone
+- **AND** the tablet then changed the same field and synced
+- **WHEN** the phone sends its change again and both devices sync
+- **THEN** both devices show the same value, which may be the phone's
 
 #### Scenario: App killed mid-sync
 - **GIVEN** a sync is running
