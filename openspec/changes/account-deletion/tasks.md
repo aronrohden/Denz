@@ -39,14 +39,14 @@
 
 ## 3. The owner can list pending deletions, complete them by removing the sign-in identity for good, handle email requests and prune old records, using only their interactive sign-in
 
-- [ ] 3.1 Deliver `backend/tools/Denz.AccountTool` per design D3, reusing `AccountEraser`:
+- [x] 3.1 Deliver `backend/tools/Denz.AccountTool` per design D3, reusing `AccountEraser`:
   - `pending`: oldest first, non-zero exit after 21 days,
   - `complete`: erase before identity, user delete then permanent purge, Graph 404 counts as done, stop on the first other error,
   - `request --email`: OData-escaped lookup, "no account" result, refusal on several matches, record with source `email`,
   - `prune`: records older than 30 days after identity removal.
   Uses `AzureCliCredential` for both tenants. This covers the "The sign-in identity is removed within 30 days", "Deletion can be requested by email" and "The deletion record is minimal and short-lived" requirements. Driven first by xUnit + Azurite tests with a fake Graph message handler
-- [ ] 3.2 Add the owner's `Storage Table Data Contributor` assignment on `stdenzdevswc` to `infra/bootstrap` per D3 and D14, with its entries in the owner tooling in the same commit. Verify that bootstrap mocks and owner fixtures accept exactly the intended role, scope and principal and reject extra grants. Run `terraform -chdir=infra/bootstrap test` and the affected `infra/owner/test-owner.ps1` cases
-- [ ] 3.3 Document the owner deletion procedure in `AGENTS.md` per design D3: two-tenant `az login`, the weekly `pending`/`complete`/`prune` routine, email request verification and reply, the 30-day promise and mailbox clean-up. Verify the documented commands run against Azurite with the fake Graph configuration
+- [x] 3.2 Add the owner's `Storage Table Data Contributor` assignment on `stdenzdevswc` to `infra/bootstrap` per D3 and D14, with its entries in the owner tooling in the same commit. Verify that bootstrap mocks and owner fixtures accept exactly the intended role, scope and principal and reject extra grants. Run `terraform -chdir=infra/bootstrap test` and the affected `infra/owner/test-owner.ps1` cases
+- [x] 3.3 Document the owner deletion procedure in `AGENTS.md` per design D3: two-tenant `az login`, the weekly `pending`/`complete`/`prune` routine, email request verification and reply, the 30-day promise and mailbox clean-up. Verify the documented commands run against Azurite with the fake Graph configuration
 - [ ] 3.4 Run `dotnet test backend` and `terraform -chdir=infra/bootstrap test`, and confirm both pass
 
 ## 4. A signed-in user opens Delete account in Profile, understands the consequences, chooses keep or remove, acknowledges, signs in again, and the deletion starts with sync stopped

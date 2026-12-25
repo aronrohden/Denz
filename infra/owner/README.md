@@ -328,7 +328,7 @@ Run from a clean clone on `main`, under the same conditions as the [repeatable d
 pwsh -NoProfile -File infra/owner/verify.ps1 Grants
 ```
 
-For the first check immediately after bootstrap, before dev compute exists, add `-FoundationOnly`. The check reads only and needs no private file. It verifies the five custom role identities and their permissions and assignable scopes against the reviewed `infra/bootstrap/rbac.tf` matrix, the built-in roles against their published IDs and permissions, all eleven direct assignments at both groups and every managed child scope, CI and backend assignments elsewhere in the subscription, and the two federation subjects, with no federation credential on the backend identity.
+For the first check immediately after bootstrap, before dev compute exists, add `-FoundationOnly`. The check reads only and needs no private file. It verifies the five custom role identities and their permissions and assignable scopes against the reviewed `infra/bootstrap/rbac.tf` matrix, the built-in roles against their published IDs and permissions, all twelve direct assignments at both groups and every managed child scope, CI and backend assignments elsewhere in the subscription, and the two federation subjects, with no federation credential on the backend identity.
 
 Inherited grants are compared with the committed baseline `infra/owner/parent-grants.json`, read from the checked-out commit:
 

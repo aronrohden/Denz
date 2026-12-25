@@ -250,7 +250,11 @@ second = { role = local.blob_reader }
     Assert-Rejected rbac.tf 'azapi_resource.state.id' 'azapi_resource.backend.id' $matrix 'owner_state = {'
     Assert-Rejected rbac.tf 'azapi_resource.deployment.id' 'azapi_resource.backend.id' $matrix 'owner_package = {'
     Assert-Rejected rbac.tf 'local.blob_reader' 'local.blob_contributor' $matrix 'owner_package = {'
+    Assert-Rejected rbac.tf 'azapi_resource.backend.id' 'azapi_resource.state.id' $matrix 'owner_tables = {'
+    Assert-Rejected rbac.tf 'azapi_resource.backend.id' 'azurerm_resource_group.dev.id' $matrix 'owner_tables = {'
+    Assert-Rejected rbac.tf 'local.table_contributor' 'local.blob_owner' $matrix 'owner_tables = {'
     foreach ($ci in 'plan', 'deploy') {
+        Assert-Rejected rbac.tf 'data.azurerm_client_config.owner.object_id' "azurerm_user_assigned_identity.ci[`"$ci`"].principal_id" $matrix 'owner_tables = {'
         Assert-Rejected rbac.tf 'data.azurerm_client_config.owner.object_id' "azurerm_user_assigned_identity.ci[`"$ci`"].principal_id" $matrix 'owner_package = {'
     }
 

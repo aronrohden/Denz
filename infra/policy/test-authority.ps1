@@ -138,7 +138,7 @@ if ($Root -ne 'dev') {
         foreach ($name in 'read', 'inventory', 'compute', 'attach', 'state') {
             'azurerm_role_definition.ci["{0}"]' -f $name
         }
-        foreach ($name in 'owner_state', 'owner_package', 'plan_dev', 'plan_state', 'deploy_dev',
+        foreach ($name in 'owner_state', 'owner_package', 'owner_tables', 'plan_dev', 'plan_state', 'deploy_dev',
             'deploy_inventory', 'deploy_compute', 'deploy_attach', 'deploy_state', 'backend_blobs', 'backend_tables') {
             'azurerm_role_assignment.bootstrap["{0}"]' -f $name
         }

@@ -118,7 +118,7 @@ function Get-BootstrapResourceTarget {
         $targets["azurerm_federated_identity_credential.ci[`"$purpose`"]"] = "$identity/federatedIdentityCredentials/github-$purpose"
     }
     foreach ($role in 'read','inventory','compute','attach','state') { $targets["azurerm_role_definition.ci[`"$role`"]"] = $null }
-    foreach ($grant in 'owner_state','owner_package','plan_dev','plan_state','deploy_dev','deploy_inventory',
+    foreach ($grant in 'owner_state','owner_package','owner_tables','plan_dev','plan_state','deploy_dev','deploy_inventory',
         'deploy_compute','deploy_attach','deploy_state','backend_blobs','backend_tables') {
         $targets["azurerm_role_assignment.bootstrap[`"$grant`"]"] = $null
     }

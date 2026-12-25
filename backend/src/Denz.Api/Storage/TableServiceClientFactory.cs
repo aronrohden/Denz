@@ -16,6 +16,9 @@ public static class TableServiceClientFactory
     public static TableServiceClient? Create(IConfiguration configuration) =>
         Create(configuration, id => new ManagedIdentityCredential(id), null);
 
+    // For the owner tool, which runs on a PC with the owner's own sign-in.
+    public static TableServiceClient CreateForOwner(TokenCredential credential) => new(new Uri(TableOrigin), credential);
+
     internal static TableServiceClient? Create(IConfiguration configuration,
         Func<ManagedIdentityId, TokenCredential> credential, HttpPipelineTransport? transport)
     {

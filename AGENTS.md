@@ -124,3 +124,28 @@ Use Claude through OpenRouter for all work: Opus 5.6 for planning and the final 
 - Only the owner approves `dev` deployments, in the GitHub UI. The `dev` environment is restricted to the branch `main`, with no tags and administrator bypass disabled. Azure access uses the repository and environment identifiers described in the runbook, with the deployment identity restricted to `dev`.
 - [Protected dev deployment](infra/owner/README.md#protected-dev-deployment) runs only from `main`, after the owner approves the `dev` environment in the GitHub UI. Deployment approval does not authorize a state restore or manual unlock.
 - Offline owner check: `pwsh -NoProfile -File infra/owner/test-owner.ps1` in a disposable source-only copy (Terraform 1.14.9, Git Bash and `jq`), `pwsh -NoProfile -File infra/policy/test-dev-posture.ps1`, `pwsh -NoProfile -File infra/policy/test-tls-posture.ps1` and `terraform -chdir=infra/bootstrap test`. Run `bash backend/scripts/test-deploy-workflow.sh` with Git Bash and `jq` for the protected deployment simulations. The owner-only live checks are separate.
+
+## Account deletion: owner procedure
+
+Deleting in the app removes the cloud data at once; the sign-in identity is removed by this procedure with `backend/tools/Denz.AccountTool`. Denz promises that everything is deleted within **30 days** of the request, so run it weekly. The tool works on dev only and uses the owner's own `az` sign-in in both tenants; nothing is stored. It needs the owner's `Storage Table Data Contributor` grant from `infra/bootstrap`. Agents may run `pending`; they run `complete`, `request` and `prune` only after the owner's yes in the current conversation, and no infrastructure approval covers that.
+
+Sign in once per session, then run from the repo root:
+
+```powershell
+az login --tenant 0b79d738-0b74-4be7-b81d-6f8667f3bce5
+az login --tenant f541e620-a16f-45ac-a1eb-a391a6bcd962 --allow-no-subscriptions
+dotnet run --project backend/tools/Denz.AccountTool -- pending
+dotnet run --project backend/tools/Denz.AccountTool -- complete
+dotnet run --project backend/tools/Denz.AccountTool -- prune
+```
+
+- `pending` lists the accounts whose identity is still there, oldest first. It exits `2` when a request is older than 21 days.
+- `complete`, when `pending` lists anything: deletes remaining cloud data, then the identity and its recycle bin entry. It stops at the first error; correct the cause and run it again. If it says the recycle bin did not list a user, check Deleted users in the Entra admin center of the external tenant.
+- `prune` removes deletion records 30 days after their identity was removed.
+
+A request by email to the privacy contact address:
+
+1. Check that it came from the address it names. Reply to that address asking the sender to confirm the deletion; a spoofed sender never sees the question.
+2. After the confirmation, run `dotnet run --project backend/tools/Denz.AccountTool -- request --email <address>`. It records, blocks and deletes the account. It deletes nothing when no account, or more than one, matches.
+3. Reply within the 30 days that the account is deleted, or that there is no account for the address.
+4. Then delete the mail thread. Record nothing else about the person.

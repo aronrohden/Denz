@@ -28,13 +28,8 @@ public sealed class DeletionRecords(TableClient? table) : IDeletionRecords
     {
         try
         {
-            var entity = (await Table.GetEntityAsync<TableEntity>(objectId, RowKey,
-                cancellationToken: cancellationToken)).Value;
-            return new DeletionRecord(
-                entity.GetDateTimeOffset(nameof(DeletionRecord.RequestedAt))!.Value,
-                entity.GetDateTimeOffset(nameof(DeletionRecord.DataDeletedAt)),
-                entity.GetDateTimeOffset(nameof(DeletionRecord.IdentityDeletedAt)),
-                entity.GetString(nameof(DeletionRecord.Source)));
+            return Read((await Table.GetEntityAsync<TableEntity>(objectId, RowKey,
+                cancellationToken: cancellationToken)).Value);
         }
         // Only a missing entity means "not deleted". A missing table is also a 404 and must fail.
         catch (RequestFailedException exception) when (exception is { Status: 404, ErrorCode: "ResourceNotFound" })
@@ -66,4 +61,30 @@ public sealed class DeletionRecords(TableClient? table) : IDeletionRecords
         Table.UpdateEntityAsync(
             new TableEntity(objectId, RowKey) { [nameof(DeletionRecord.DataDeletedAt)] = deletedAt },
             ETag.All, TableUpdateMode.Merge, cancellationToken);
+
+    // The rest serves the owner tool.
+    public async Task<IReadOnlyList<(string ObjectId, DeletionRecord Record)>> ListAsync(CancellationToken cancellationToken)
+    {
+        var records = new List<(string, DeletionRecord)>();
+        await foreach (var entity in Table.QueryAsync<TableEntity>(
+            TableClient.CreateQueryFilter($"RowKey eq {RowKey}"), cancellationToken: cancellationToken))
+        {
+            records.Add((entity.PartitionKey, Read(entity)));
+        }
+        return records;
+    }
+
+    public Task SetIdentityDeletedAsync(string objectId, DateTimeOffset deletedAt, CancellationToken cancellationToken) =>
+        Table.UpdateEntityAsync(
+            new TableEntity(objectId, RowKey) { [nameof(DeletionRecord.IdentityDeletedAt)] = deletedAt },
+            ETag.All, TableUpdateMode.Merge, cancellationToken);
+
+    public Task DeleteAsync(string objectId, CancellationToken cancellationToken) =>
+        Table.DeleteEntityAsync(objectId, RowKey, ETag.All, cancellationToken);
+
+    private static DeletionRecord Read(TableEntity entity) => new(
+        entity.GetDateTimeOffset(nameof(DeletionRecord.RequestedAt))!.Value,
+        entity.GetDateTimeOffset(nameof(DeletionRecord.DataDeletedAt)),
+        entity.GetDateTimeOffset(nameof(DeletionRecord.IdentityDeletedAt)),
+        entity.GetString(nameof(DeletionRecord.Source)));
 }

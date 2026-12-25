@@ -127,7 +127,8 @@ foreach ($command in 'build', 'test', 'publish') {
 $scan = & trivy fs --scanners vuln --list-all-pkgs --format json --skip-dirs '**/obj' --skip-dirs '**/bin' `
     --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 $backend | ConvertFrom-Json
 if ($LASTEXITCODE) { throw 'Backend Trivy scan failed.' }
-foreach ($path in "$app/packages.lock.json", 'tests/Denz.Api.Tests/packages.lock.json', $worker) {
+foreach ($path in "$app/packages.lock.json", 'tools/Denz.AccountTool/packages.lock.json',
+    'tests/Denz.Api.Tests/packages.lock.json', $worker) {
     $result = @($scan.Results | Where-Object { $_.Target -ceq $path -and $_.Type -eq 'nuget' })
     if ($result.Count -ne 1) { throw "Trivy did not discover $path." }
     $lock = Get-Content "$backend/$path" -Raw | ConvertFrom-Json -AsHashtable

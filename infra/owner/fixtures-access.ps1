@@ -24,6 +24,7 @@ function New-GrantFixture {
     $devState = "$stateId/blobServices/default/containers/tfstate-dev"
     $entries = @(foreach ($assignment in @(
         @($stateId,$owner,'ba92f5b4-2d11-453d-a403-e96b0029c9fe'), @($packageScope,$owner,$reader),
+        @($storageId,$owner,'0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3'),
         @($devGroup,$plan,$fixtureRoleIds.read), @($devState,$plan,$reader),
         @($devGroup,$deploy,$fixtureRoleIds.read), @($devGroup,$deploy,$fixtureRoleIds.inventory), @($devGroup,$deploy,$fixtureRoleIds.compute),
         @($identityId,$deploy,$fixtureRoleIds.attach), @($devState,$deploy,$fixtureRoleIds.state),
@@ -66,6 +67,15 @@ function New-GrantFixture {
         'package another container' { $packageGrant[0].properties.scope = "$storageId/blobServices/default/containers/other" }
         'owner extra table data authority' { $entries += & $add "$storageId/tableServices/default/tables/health" $owner '0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3' }
         'owner extra deletion table authority' { $entries += & $add "$storageId/tableServices/default/tables/accountdeletion" $owner '0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3' }
+        { $_ -like 'owner table role*' } {
+            $tableGrant = @($entries | Where-Object { $_.properties.principalId -eq $owner -and $_.properties.scope -eq $storageId })[0]
+            switch ($Mode) {
+                'owner table role missing' { $entries = @($entries | Where-Object { $_ -ne $tableGrant }) }
+                'owner table role broadened' { $tableGrant.properties.scope = $devGroup }
+                'owner table role on state' { $tableGrant.properties.scope = $stateId }
+            }
+        }
+        'CI table data authority' { $entries += & $add $storageId $deploy '0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3' ServicePrincipal }
         'owner state narrowed' { ($entries | Where-Object { $_.properties.principalId -eq $owner -and $_.properties.scope -eq $stateId }).properties.scope = "$stateId/blobServices/default/containers/tfstate-dev" }
         'state bootstrap CI' { $entries += & $add "$stateId/blobServices/default/containers/tfstate-bootstrap" $deploy $reader ServicePrincipal }
         'state plan write' { ($entries | Where-Object { $_.properties.principalId -eq $plan -and $_.properties.roleDefinitionId -eq $reader }).properties.roleDefinitionId = $fixtureRoleIds.state }
@@ -156,7 +166,7 @@ $grantDriftModes = 'missing user','extra user','swapped user','inherited role ch
     'inherited service principal','inherited managed identity','user typed as group','management group grant','tenant root grant',
     'grant moved above subscription','inherited broadened','inherited data','unrelated principal','unlisted child grant','changed role','package broad',
     'package write','package plan','package deploy','package another container','owner extra table data authority','owner extra deletion table authority',
-    'owner state narrowed',
+    'owner state narrowed','owner table role missing','owner table role broadened','owner table role on state','CI table data authority',
     'state bootstrap CI','state plan write','state deploy delete','wrong custom role scope'
 
 foreach ($mode in @('matches') + $grantDriftModes + @($grantIncompleteModes.Keys) + 'wrong built-in type') {
