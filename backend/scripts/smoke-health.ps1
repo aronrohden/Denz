@@ -189,6 +189,10 @@ function Invoke-HealthSmoke {
     Wait-ForHealth -Budget $(if ($Local) { 10000 } else { 180000 })
 
     if (!$Local) {
+        # Instances of the previous version can still answer for a while after a publish, and Azure gives no
+        # signal when they are gone. A route the previous version did not have returns 404 there.
+        Wait-HealthBackoff -Milliseconds 60000
+
         $script:phase = 'latency sample'
         $times = [Collections.Generic.List[double]]::new()
         $failed = 0

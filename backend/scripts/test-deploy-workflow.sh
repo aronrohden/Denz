@@ -316,6 +316,7 @@ cat > "$fixture/publish-root/backend/scripts/smoke-health.ps1" <<'MOCK'
 param($BaseUrl, $Expect, $Version)
 . $env:REAL_SMOKE -BaseUrl $BaseUrl -Expect $Expect -Version $Version
 function Assert-TransportPosture {}
+function Wait-HealthBackoff {}
 function Invoke-HealthRequest {
     param($Method, $Url)
     $path = ([uri] $Url).AbsolutePath
