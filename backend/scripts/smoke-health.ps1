@@ -7,6 +7,8 @@ param(
     [string] $Expect = 'ok',
     [ValidatePattern('\A(?:dev|[0-9a-f]{40}|[0-9a-f]{64})\z', Options = 'None')]
     [string] $Version,
+    # The address both public pages must show; required when the smoke runs.
+    [string] $ContactEmail,
     [switch] $Local
 )
 
@@ -32,10 +34,19 @@ Add-Type -AssemblyName System.Net.Http
 if (!$Local) { . "$PSScriptRoot/../../infra/policy/tls-posture.ps1" }
 $docsPaths = @('/api/openapi/v3.json', '/api/openapi/v2.json', '/api/openapi/v3.yaml',
     '/api/swagger.json', '/api/swagger.yaml', '/api/swagger/ui', '/api/oauth2-redirect.html')
+$pagePaths = @('/api/account-deletion', '/api/privacy')
 $origin = $BaseUrl.GetLeftPart([UriPartial]::Authority)
 $healthUrl = "$origin/api/health"
 $expectedStatus = if ($Expect -eq 'ok') { 200 } else { 503 }
 $expectedStorage = if ($Expect -eq 'ok') { 'ok' } else { 'unavailable' }
+
+function Get-ReplyHeader {
+    param([Net.Http.HttpResponseMessage] $Reply, [string] $Name)
+
+    $values = $null
+    if ($Reply.Headers.TryGetValues($Name, [ref] $values)) { return $values -join ', ' }
+    return ''
+}
 
 function Invoke-HealthRequest {
     param([string] $Method, [string] $Url, [int] $TimeoutMilliseconds = 30000)
@@ -53,6 +64,11 @@ function Invoke-HealthRequest {
                 Body = $body
                 MediaType = $reply.Content.Headers.ContentType.MediaType
                 NoStore = $reply.Headers.CacheControl.NoStore
+                CacheControl = "$($reply.Headers.CacheControl)"
+                SecurityPolicy = Get-ReplyHeader $reply 'Content-Security-Policy'
+                ContentTypeOptions = Get-ReplyHeader $reply 'X-Content-Type-Options'
+                ReferrerPolicy = Get-ReplyHeader $reply 'Referrer-Policy'
+                Cookie = Get-ReplyHeader $reply 'Set-Cookie'
                 Location = $reply.Headers.Location
                 Milliseconds = $elapsed.Elapsed.TotalMilliseconds
             }
@@ -184,6 +200,40 @@ function Assert-AnonymousRefused {
     Write-Summary "$Name latency after deployment (10 anonymous calls, reported only): median $(Format-Median $times) ms."
 }
 
+function Assert-PageResponse {
+    param($Reply, [string] $Call)
+
+    if ($Reply.Status -ne 200) {
+        throw "$Call must return HTTP 200; received HTTP $($Reply.Status)."
+    }
+    if ($Reply.MediaType -cne 'text/html' -or $Reply.CacheControl -cne 'public, max-age=3600' -or
+        $Reply.SecurityPolicy -cne "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" -or
+        $Reply.ContentTypeOptions -cne 'nosniff' -or $Reply.ReferrerPolicy -cne 'no-referrer' -or $Reply.Cookie) {
+        throw "$Call returned unexpected page headers."
+    }
+}
+
+function Assert-PublicPages {
+    if (!$ContactEmail) { throw 'ContactEmail is required to check the public pages.' }
+    $link = ">$([Net.WebUtility]::HtmlEncode($ContactEmail))</a>"
+    foreach ($path in $pagePaths) {
+        $times = foreach ($call in 1..10) {
+            $reply = Invoke-HealthRequest GET "$origin$path"
+            Assert-PageResponse $reply "GET $path"
+            if (!$reply.Body.Contains($link) -or $reply.Body -match '<(form|script)') {
+                throw "GET $path must show the configured contact address and no form or script."
+            }
+            $reply.Milliseconds
+        }
+        Write-Summary "Page $path latency (10 calls, reported only): median $(Format-Median $times) ms."
+        Assert-PageResponse (Invoke-HealthRequest HEAD "$origin$path") "HEAD $path"
+        $post = Invoke-HealthRequest POST "$origin$path"
+        if ($post.Status -notin @(404, 405)) {
+            throw "POST $path must return HTTP 404 or 405; received HTTP $($post.Status)."
+        }
+    }
+}
+
 function Invoke-HealthSmoke {
     $script:phase = 'health confirmation'
     Wait-ForHealth -Budget $(if ($Local) { 10000 } else { 180000 })
@@ -217,6 +267,9 @@ function Invoke-HealthSmoke {
         Assert-AnonymousRefused POST /api/sync/push 'Sync push'
         Assert-AnonymousRefused GET /api/sync/pull 'Sync pull'
 
+        $script:phase = 'anonymous deletion calls'
+        Assert-AnonymousRefused POST /api/account/deletion 'Account deletion'
+
         $script:phase = 'plain HTTP redirect'
         $httpUrl = [UriBuilder]::new($healthUrl)
         $httpUrl.Scheme = 'http'
@@ -228,12 +281,25 @@ function Invoke-HealthSmoke {
             throw 'Plain HTTP must redirect to the HTTPS health URL without serving the health payload.'
         }
         Write-Information 'Plain HTTP redirects to HTTPS without a health body.'
+        foreach ($path in $pagePaths) {
+            $httpUrl.Path = $path
+            $redirect = Invoke-HealthRequest GET $httpUrl.Uri.AbsoluteUri
+            if ($redirect.Status -notin @(301, 302, 303, 307, 308) -or
+                !$redirect.Location.IsAbsoluteUri -or $redirect.Location.AbsoluteUri -cne "$origin$path" -or
+                $redirect.Body -match '<h1') {
+                throw "Plain HTTP must redirect to the HTTPS URL of $path without serving the page."
+            }
+        }
 
         $script:phase = 'TLS posture'
         Assert-TransportPosture $healthUrl
         $script:phase = 'hidden documentation routes'
         Assert-HiddenDocumentation
     }
+
+    $script:phase = 'public pages'
+    Assert-PublicPages
+    Write-Information 'Both public pages show the contact address with their headers and refuse POST.'
 
     $script:phase = 'POST and unknown route'
     $post = Invoke-HealthRequest POST $healthUrl

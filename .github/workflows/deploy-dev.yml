@@ -136,7 +136,9 @@ jobs:
           DEV_BASE_URL: ${{ steps.terraform.outputs.base_url }}
         run: |
           try {
-            ./backend/scripts/smoke-health.ps1 -BaseUrl $env:DEV_BASE_URL -Expect ok -Version $env:GITHUB_SHA *> $null
+            $contactEmail = [regex]::Match((Get-Content -Raw ./infra/env/dev.tfvars),
+              '(?m)^privacy_contact_email\s*=\s*"([^"]+)"').Groups[1].Value
+            ./backend/scripts/smoke-health.ps1 -BaseUrl $env:DEV_BASE_URL -Expect ok -Version $env:GITHUB_SHA -ContactEmail $contactEmail *> $null
           } catch {
             $detail = [string] $_.Exception.Message
             if ($detail -cmatch '\A\[[A-Za-z ]{1,40}\] [A-Za-z0-9 .,:;/()_%''-]{1,240}\z') {

@@ -6,6 +6,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $InformationPreference = 'Continue'
+$contactEmail = 'privacy@example.com'
 $project = Join-Path $PSScriptRoot '../src/Denz.Api/Denz.Api.csproj'
 $destination = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputPath)
 
@@ -38,7 +39,7 @@ function Invoke-FixtureProcess {
     # Only the fixture's settings can select storage or expose OpenAPI. Local developer
     # settings and cloud credentials are not needed by either of these processes.
     foreach ($key in @($start.Environment.Keys)) {
-        if ($key -match '^(AzureWebJobs|AzureFunctionsJobHost|AZURE_|ARM_|APPLICATIONINSIGHTS_|APPINSIGHTS_|FUNCTIONS_|DenzStorage|OpenApi|AZURITE_|AzureAd)') {
+        if ($key -match '^(AzureWebJobs|AzureFunctionsJobHost|AZURE_|ARM_|APPLICATIONINSIGHTS_|APPINSIGHTS_|FUNCTIONS_|DenzStorage|OpenApi|AZURITE_|AzureAd|Privacy)') {
             [void] $start.Environment.Remove($key)
         }
     }
@@ -163,7 +164,7 @@ function Invoke-LocalGet {
 function Assert-LocalAnonymousRefusal {
     param([uri] $HostOrigin)
 
-    foreach ($operation in 'GET /api/me', 'POST /api/sync/push', 'GET /api/sync/pull') {
+    foreach ($operation in 'GET /api/me', 'POST /api/sync/push', 'GET /api/sync/pull', 'POST /api/account/deletion') {
         $method, $path = $operation.Split(' ')
         $url = [uri]::new($HostOrigin, $path).AbsoluteUri
         foreach ($headers in @{}, @{ Authorization = 'Bearer denz-untrusted' }) {
@@ -257,6 +258,7 @@ function Invoke-WithLocalHost {
         AzureWebJobsStorage = $storageConnection
         AzureWebJobsSecretStorageType = 'files'
         DenzStorage = $DenzStorage
+        Privacy__ContactEmail = $contactEmail
         FUNCTIONS_CORE_TOOLS_TELEMETRY_OPTOUT = '1'
     }
     if ($null -ne $HideDocs) {
@@ -378,6 +380,22 @@ function Assert-AccountContract {
     Write-Information 'OpenAPI describes bearer-protected GET /api/me with 200, 401, 403, 410 and 503.'
 }
 
+function Assert-PageContract {
+    param($Document)
+
+    foreach ($path in '/api/account-deletion', '/api/privacy') {
+        $item = $Document.paths.$path
+        $page = $item.get
+        if (!$page -or $item.psbase.Count -ne 1) { throw "The description must contain GET $path and no other operation there." }
+        if ($Document.Contains('security') -or $page.Contains('security')) { throw "GET $path must not require a security scheme." }
+        if (((@($page.responses.psbase.Keys) | Sort-Object) -join ',') -cne '200,503' -or
+            !$page.responses.'200'.content.Contains('text/html') -or !$page.responses.'503'.content.Contains('text/html')) {
+            throw "GET $path must describe text/html 200 and 503 responses."
+        }
+    }
+    Write-Information 'OpenAPI describes both anonymous pages with text/html 200 and 503.'
+}
+
 if ($MyInvocation.InvocationName -eq '.') { return }
 
 $func = (Get-Command func -CommandType Application).Source
@@ -415,7 +433,7 @@ try {
 
     $rawOpenApi = Invoke-WithLocalHost -DenzStorage $storageConnection -HideDocs $false -Verify {
         param($Origin)
-        & "$PSScriptRoot/smoke-health.ps1" -BaseUrl $Origin -Local -Expect ok
+        & "$PSScriptRoot/smoke-health.ps1" -BaseUrl $Origin -Local -Expect ok -ContactEmail $contactEmail
         Assert-LocalRequestHandling $Origin ok
         $document = $null
         foreach ($path in $docsPaths) {
@@ -427,6 +445,7 @@ try {
         }
         Assert-HealthContract (ConvertFrom-Json -InputObject $document -AsHashtable)
         Assert-AccountContract (ConvertFrom-Json -InputObject $document -AsHashtable)
+        Assert-PageContract (ConvertFrom-Json -InputObject $document -AsHashtable)
         Write-Information 'OpenAPI and Swagger endpoints are served in local development.'
         return $document
     }
@@ -434,7 +453,7 @@ try {
     $checkHidden = {
         param($Origin)
         $expected = if ($Environment -ceq 'Development' -and $DenzStorage -eq $storageConnection) { 'ok' } else { 'degraded' }
-        & "$PSScriptRoot/smoke-health.ps1" -BaseUrl $Origin -Local -Expect $expected
+        & "$PSScriptRoot/smoke-health.ps1" -BaseUrl $Origin -Local -Expect $expected -ContactEmail $contactEmail
         Assert-LocalRequestHandling $Origin $expected
         foreach ($path in $docsPaths) {
             $response = Invoke-LocalGet "$Origin$path"
@@ -442,7 +461,7 @@ try {
                 throw "GET $path must return a content-free 404; received HTTP $($response.StatusCode)."
             }
         }
-        & "$PSScriptRoot/smoke-health.ps1" -BaseUrl $Origin -Local -Expect $expected
+        & "$PSScriptRoot/smoke-health.ps1" -BaseUrl $Origin -Local -Expect $expected -ContactEmail $contactEmail
         $flags = if ($null -eq $HideDocs) { 'unset' } else { $HideDocs }
         Write-Information "All seven documentation routes are hidden in $Environment (hide flags: $flags)."
     }

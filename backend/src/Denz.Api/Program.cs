@@ -4,6 +4,7 @@ using Denz.Api.Account;
 using Denz.Api.Auth;
 using Denz.Api.Health;
 using Denz.Api.Me;
+using Denz.Api.Pages;
 using Denz.Api.Storage;
 using Denz.Api.Sync;
 using Microsoft.Azure.Functions.Worker;
@@ -52,6 +53,7 @@ builder.Services.AddSingleton<IDeletionRecords>(new DeletionRecords(tableService
 builder.Services.AddSingleton<IAccountEraser>(new AccountEraser(
     tableService is null ? null : [.. UserDataTables.Names.Select(tableService.GetTableClient)], TimeProvider.System));
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(new PublicPages(builder.Configuration["Privacy:ContactEmail"]));
 
 var app = builder.Build();
 app.Services.WarnIfSignInIsUnconfigured();
@@ -86,6 +88,8 @@ sealed class DenzOpenApiOptions : DefaultOpenApiConfigurationOptions, IDocumentF
         }
         document.Paths = paths;
         SyncOpenApi.Apply(document);
+        // HEAD answers like GET without a body and would repeat its operation id.
+        foreach (var item in paths.Values) item.Operations.Remove(OperationType.Head);
         document.Servers = [new OpenApiServer { Url = $"{request.Scheme}://{request.Host}" }];
         document.Tags =
         [
@@ -93,6 +97,7 @@ sealed class DenzOpenApiOptions : DefaultOpenApiConfigurationOptions, IDocumentF
             new OpenApiTag { Name = "Account", Description = "The signed-in account." },
             new OpenApiTag { Name = "AccountDeletion", Description = "Deleting the signed-in account." },
             new OpenApiTag { Name = "Sync", Description = "The signed-in account's synced data." },
+            new OpenApiTag { Name = "Pages", Description = "Public web pages." },
         ];
     }
 }

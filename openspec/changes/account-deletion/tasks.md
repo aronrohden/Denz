@@ -21,21 +21,21 @@
 ## 2. Anyone can open the public account deletion and privacy policy pages, which show the configured contact email, and an environment without the email cannot be deployed
 
 - [ ] 2.1 Record the privacy contact email address the owner provided, `GDPR@rohden.dk`, in `infra/env/dev.tfvars` and the PR description. `infra-plan` stays red until then by design
-- [ ] 2.2 Deliver the "The contact email address must be configured" requirement in infrastructure per design D8 and D14: `privacy_contact_email` variable with no default and email validation, and the `Privacy__ContactEmail` app setting. Driven first by `mock_provider` tests with `expect_failures` for empty and malformed values, and by an assertion that the setting comes from the variable. Verify `terraform -chdir=infra test` passes
-- [ ] 2.3 Deliver the "Public account deletion page" and "Public privacy policy page" requirements, and the public pages scenario of the `authentication` delta, per design D8:
+- [x] 2.2 Deliver the "The contact email address must be configured" requirement in infrastructure per design D8 and D14: `privacy_contact_email` variable with no default and email validation, and the `Privacy__ContactEmail` app setting. Driven first by `mock_provider` tests with `expect_failures` for empty and malformed values, and by an assertion that the setting comes from the variable. Verify `terraform -chdir=infra test` passes
+- [x] 2.3 Deliver the "Public account deletion page" and "Public privacy policy page" requirements, and the public pages scenario of the `authentication` delta, per design D8:
   - anonymous GET/HEAD routes `/api/account-deletion` and `/api/privacy`,
   - embedded English HTML following the two content outlines (privacy sections marked as draft),
   - HTML- and URL-encoded contact email, links between the pages,
   - CSP and other headers, no forms, scripts or cookies,
   - 503 when the address is missing or invalid.
   Driven first by xUnit tests for content sections, a malicious email value, headers, methods and the 503 case
-- [ ] 2.4 Extend the host smoke in `backend-contract` and `backend/scripts/smoke-health.ps1` per design D15:
+- [x] 2.4 Extend the host smoke in `backend-contract` and `backend/scripts/smoke-health.ps1` per design D15:
   - both pages 200 with the configured address and headers,
   - POST to a page refused,
   - anonymous `POST /api/account/deletion` gives 401,
   - page warm median recorded.
   Verify the local host smoke passes against Azurite
-- [ ] 2.5 Regenerate the OpenAPI description for the page operations. Run `dotnet test backend`, `terraform -chdir=infra validate` and `terraform -chdir=infra test`, and confirm all pass
+- [x] 2.5 Regenerate the OpenAPI description for the page operations. Run `dotnet test backend`, `terraform -chdir=infra validate` and `terraform -chdir=infra test`, and confirm all pass
 
 ## 3. The owner can list pending deletions, complete them by removing the sign-in identity for good, handle email requests and prune old records, using only their interactive sign-in
 

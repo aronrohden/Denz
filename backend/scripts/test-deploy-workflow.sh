@@ -313,14 +313,25 @@ cat > "$fixture/run-smoke.ps1" <<'WRAPPER'
 try { & "$PSScriptRoot/smoke.ps1" } catch { [Console]::Out.WriteLine($_.Exception.Message); exit 1 }
 WRAPPER
 cat > "$fixture/publish-root/backend/scripts/smoke-health.ps1" <<'MOCK'
-param($BaseUrl, $Expect, $Version)
-. $env:REAL_SMOKE -BaseUrl $BaseUrl -Expect $Expect -Version $Version
+param($BaseUrl, $Expect, $Version, $ContactEmail)
+. $env:REAL_SMOKE -BaseUrl $BaseUrl -Expect $Expect -Version $Version -ContactEmail $ContactEmail
 function Assert-TransportPosture {}
 function Wait-HealthBackoff {}
 function Invoke-HealthRequest {
     param($Method, $Url)
     $path = ([uri] $Url).AbsolutePath
-    if (([uri] $Url).Scheme -eq 'http') { return @{ Status = 301; Location = [uri] $healthUrl } }
+    if (([uri] $Url).Scheme -eq 'http') { return @{ Status = 301; Location = [uri] "$origin$path"; Body = '' } }
+    if ($path -eq '/api/account/deletion') { return @{ Status = 401; Body = ''; Milliseconds = 20.0 } }
+    if ($path -in '/api/account-deletion', '/api/privacy') {
+        if ($Method -eq 'POST') { return @{ Status = 405 } }
+        $address = if ($env:SMOKE_SCENARIO -eq 'wrong-email') { 'fixture-private@example.com' } else { 'GDPR@rohden.dk' }
+        return @{
+            Status = if ($env:SMOKE_SCENARIO -eq 'missing-page') { 404 } else { 200 }
+            Body = ">$address</a>"; Milliseconds = 20.0; MediaType = 'text/html'; Cookie = ''
+            CacheControl = 'public, max-age=3600'; ContentTypeOptions = 'nosniff'; ReferrerPolicy = 'no-referrer'
+            SecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+        }
+    }
     if ($path -eq '/api/me') {
         [IO.File]::AppendAllText((Join-Path $env:WORKFLOW_FIXTURE 'calls'), "me`n")
         return @{
@@ -338,7 +349,9 @@ $source = [IO.File]::ReadAllText($env:REAL_SMOKE)
 Invoke-Expression ($source -split [regex]::Escape("if (`$MyInvocation.InvocationName -eq '.') { return }"), 2)[1]
 MOCK
 export REAL_SMOKE="$PWD/backend/scripts/smoke-health.ps1"
-for scenario in success slow wrong-status body; do
+mkdir -p "$fixture/publish-root/infra/env"
+cp infra/env/dev.tfvars "$fixture/publish-root/infra/env/"
+for scenario in success slow wrong-status body wrong-email missing-page; do
   : > "$GITHUB_STEP_SUMMARY"; : > "$fixture/calls"
   result=0
   (cd "$fixture/publish-root" && SMOKE_SCENARIO=$scenario GITHUB_SHA=$(printf 'a%.0s' {1..40}) \
@@ -348,6 +361,9 @@ for scenario in success slow wrong-status body; do
     median=20.0; if [[ $scenario == slow ]]; then median=25000.0; fi
     [[ $result == 0 && $(grep -cx me "$fixture/calls") == 10 ]]
     grep -Fq "Who am I latency after deployment (10 anonymous calls, reported only): median $median ms." "$GITHUB_STEP_SUMMARY"
+  elif [[ $scenario == wrong-email || $scenario == missing-page ]]; then
+    [[ $result != 0 ]]
+    grep -Fq '[public pages] GET /api/account-deletion must' "$fixture/log"
   else
     [[ $result != 0 && $(grep -cx me "$fixture/calls") == 1 ]]
     grep -Fq '[anonymous account calls] Anonymous GET /api/me call 1' "$fixture/log"

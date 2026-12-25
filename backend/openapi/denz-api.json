@@ -235,6 +235,38 @@
   },
   "openapi": "3.0.1",
   "paths": {
+    "/api/account-deletion": {
+      "get": {
+        "description": "A public web page that explains how to delete a Denz account. HEAD answers like GET.",
+        "operationId": "getAccountDeletionPage",
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The page."
+          },
+          "503": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "No valid contact address is configured."
+          }
+        },
+        "summary": "Show the account deletion page",
+        "tags": [
+          "Pages"
+        ]
+      }
+    },
     "/api/account/deletion": {
       "post": {
         "description": "Deletes all cloud data of the signed-in account and refuses the account from then on. Repeat the call while the answer says that it is in progress.",
@@ -363,6 +395,38 @@
         "summary": "Who am I",
         "tags": [
           "Account"
+        ]
+      }
+    },
+    "/api/privacy": {
+      "get": {
+        "description": "The public privacy policy of Denz. HEAD answers like GET.",
+        "operationId": "getPrivacyPage",
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The page."
+          },
+          "503": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "No valid contact address is configured."
+          }
+        },
+        "summary": "Show the privacy policy page",
+        "tags": [
+          "Pages"
         ]
       }
     },
@@ -500,6 +564,10 @@
     {
       "description": "The signed-in account\u0027s synced data.",
       "name": "Sync"
+    },
+    {
+      "description": "Public web pages.",
+      "name": "Pages"
     }
   ]
 }

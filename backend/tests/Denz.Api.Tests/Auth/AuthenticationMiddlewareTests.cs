@@ -186,20 +186,25 @@ public sealed class AuthenticationMiddlewareTests
     public Task NoSettingsAtAllRefuseEveryProtectedCall() => AssertUnconfiguredAsync([]);
 
     [Fact]
-    public void OnlyHealthAndTheOpenApiFunctionsPassThrough() =>
+    public void OnlyHealthThePublicPagesAndTheOpenApiFunctionsPassThrough() =>
         Assert.Equal(
-            ["Health", "RenderOAuth2Redirect", "RenderOpenApiDocument", "RenderSwaggerDocument", "RenderSwaggerUI"],
+            [
+                "AccountDeletionPage", "Health", "PrivacyPage",
+                "RenderOAuth2Redirect", "RenderOpenApiDocument", "RenderSwaggerDocument", "RenderSwaggerUI",
+            ],
             AuthenticationMiddleware.PassThrough.Order(StringComparer.Ordinal));
 
     [Fact]
-    public void OnlyTheHealthFunctionAllowsAnonymousCalls()
+    public void OnlyHealthAndThePublicPagesAllowAnonymousCalls()
     {
         var anonymous = typeof(AuthenticationMiddleware).Assembly.GetTypes()
             .SelectMany(type => type.GetMethods().Cast<MemberInfo>().Prepend(type))
             .Where(member => member.IsDefined(typeof(AllowAnonymousAttribute)))
             .Select(member => $"{member.DeclaringType?.Name}.{member.Name}");
 
-        Assert.Equal(["HealthFunction.Run"], anonymous.Distinct());
+        Assert.Equal(
+            ["AccountDeletionPageFunction.Run", "HealthFunction.Run", "PrivacyPageFunction.Run"],
+            anonymous.Distinct().Order(StringComparer.Ordinal));
     }
 
     private static async Task AssertUnconfiguredAsync(Dictionary<string, string?> settings)
