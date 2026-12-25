@@ -302,7 +302,7 @@ class HomeScreenTest {
             createdUser = applicationScope.async { localUserRepository.observe().first { it != null }!! }
             val queue = LocalUserWriteQueue(applicationScope)
             val wiper = LocalDataWiper(queue, database, dataStore, localUserRepository, Dispatchers.IO)
-            LocalUserInitializer(queue, wiper, localUserRepository).initialize()
+            LocalUserInitializer(queue, wiper, localUserRepository) {}.initialize()
         }
 
         fun finishInitialization() {

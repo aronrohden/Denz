@@ -1,6 +1,7 @@
 package dk.rohden.denz.profile.ui
 
 import android.app.Activity
+import dk.rohden.denz.account.data.AccountDeletionRepository
 import dk.rohden.denz.auth.data.AccountRepository
 import dk.rohden.denz.auth.data.AccountState
 import kotlinx.coroutines.flow.StateFlow
@@ -24,10 +25,15 @@ internal interface ProfileAccount {
     fun signOut(removeData: Boolean)
 
     fun profileShown()
+
+    fun signInToContinueDeletion(activity: Activity)
+
+    fun retryDeletion()
 }
 
 internal class RepositoryProfileAccount(
     private val repository: AccountRepository,
+    private val deletion: AccountDeletionRepository,
 ) : ProfileAccount {
     override val state = repository.state
     override val message = repository.message
@@ -49,4 +55,8 @@ internal class RepositoryProfileAccount(
     override fun profileShown() {
         repository.profileShown()
     }
+
+    override fun signInToContinueDeletion(activity: Activity) = deletion.signInToContinue(activity)
+
+    override fun retryDeletion() = deletion.tryAgain()
 }

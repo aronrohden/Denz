@@ -11,6 +11,7 @@ locals {
     AzureAd__Instance                = "https://${var.external_tenant_subdomain}.ciamlogin.com/"
     AzureAd__TenantId                = var.external_tenant_id
     AzureAd__ClientId                = var.api_client_id
+    Privacy__ContactEmail            = var.privacy_contact_email
   }
 }
 

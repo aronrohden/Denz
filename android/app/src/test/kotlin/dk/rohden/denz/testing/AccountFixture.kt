@@ -9,9 +9,12 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.Configuration
+import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import dagger.Lazy
 import dk.rohden.denz.BuildConfig
+import dk.rohden.denz.account.data.AccountDeletionRecovery
 import dk.rohden.denz.auth.data.AccountApiFactory
 import dk.rohden.denz.auth.data.AccountLinkStore
 import dk.rohden.denz.auth.data.AccountRepository
@@ -40,6 +43,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -47,6 +51,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.io.IOException
@@ -54,11 +59,18 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.Locale
+import java.util.concurrent.Executor
+import java.util.concurrent.ForkJoinPool
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 private val BLOCKING_LIMIT = 30.seconds
+private const val RENAME_ATTEMPTS = 50
+private const val RENAME_RETRY_MILLIS = 10L
+
+// Not synchronous: two threads that follow queued work would then lock WorkManager and Room in opposite orders.
+internal val workTaskExecutor: Executor = ForkJoinPool.commonPool()
 
 /** Repeats [tap] until it has had its effect, or fails: runTest cannot stop a busy loop. */
 internal fun tapUntil(
@@ -105,7 +117,21 @@ internal class HookedDataStore(
     override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
         if (failWrites) throw IOException("refused")
         beforeWrite?.invoke(delegate.data.first())
-        return delegate.updateData(transform).also { afterWrite?.invoke(it) }
+        return replacingTheFile { delegate.updateData(transform) }.also { afterWrite?.invoke(it) }
+    }
+
+    // Windows, unlike Android, refuses to replace the file while a reader has it open.
+    private suspend fun replacingTheFile(write: suspend () -> Preferences): Preferences {
+        repeat(RENAME_ATTEMPTS - 1) {
+            try {
+                return write()
+            } catch (refused: IOException) {
+                if (refused.message?.startsWith("Unable to rename") != true) throw refused
+                // On a real dispatcher, so that a test with a virtual clock does not have to advance it.
+                withContext(Dispatchers.IO) { delay(RENAME_RETRY_MILLIS) }
+            }
+        }
+        return write()
     }
 }
 
@@ -155,10 +181,21 @@ internal class AccountFixture(
         open()
     }
 
+    private fun initializeWorkManager(context: Context) {
+        WorkManagerTestInitHelper.initializeTestWorkManager(
+            context,
+            Configuration
+                .Builder()
+                .setExecutor(SynchronousExecutor())
+                .setTaskExecutor(workTaskExecutor)
+                .build(),
+        )
+    }
+
     private fun open(finishStartUp: Boolean = true) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         // Sign-out cancels sync work; a test that runs it initialises WorkManager again with its own worker factory.
-        WorkManagerTestInitHelper.initializeTestWorkManager(context)
+        initializeWorkManager(context)
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         database =
             Room
@@ -180,7 +217,6 @@ internal class AccountFixture(
         queue = LocalUserWriteQueue(scope)
         edits = LocalUserEdits(localUser, preferences, queue)
         wiper = LocalDataWiper(queue, database, dataStore, localUser, Dispatchers.IO)
-        if (finishStartUp) finishStartUp()
         val linkStore = AccountLinkStore(dataStore, BuildConfig.TENANT_ID, clock)
         val authClient =
             Lazy<AuthClient> {
@@ -210,6 +246,7 @@ internal class AccountFixture(
                 syncScheduler = SyncScheduler(context),
                 scope = scope,
             )
+        if (finishStartUp) finishStartUp()
         // Sign-in and sign-out are ignored until the stored link is read.
         runBlocking(Dispatchers.IO) {
             withTimeout(BLOCKING_LIMIT) { repository.state.first { it != AccountState.Loading } }
@@ -221,7 +258,7 @@ internal class AccountFixture(
      * queued is stored, or once a refused removal holds it back.
      */
     fun finishStartUp() {
-        LocalUserInitializer(queue, wiper, localUser).initialize()
+        LocalUserInitializer(queue, wiper, localUser, AccountDeletionRecovery(finisher(), deletion())).initialize()
         runBlocking(Dispatchers.IO) {
             withTimeout(BLOCKING_LIMIT) {
                 val drained = async { drain() }

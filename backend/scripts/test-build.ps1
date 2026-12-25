@@ -5,7 +5,7 @@ function Copy-IsolatedBackend {
     param([string] $Destination)
 
     $backend = (Resolve-Path "$PSScriptRoot/..").Path
-    $sources = Get-ChildItem $backend -Recurse -File -Include *.cs,*.csproj,*.slnx,Directory.Build.*,packages.lock.json,host.json,local.settings.sample.json
+    $sources = Get-ChildItem $backend -Recurse -File -Include *.cs,*.csproj,*.slnx,Directory.Build.*,packages.lock.json,host.json,local.settings.sample.json,*.html
     foreach ($file in @($sources) + @(Get-ChildItem "$backend/contracts" -Recurse -File)) {
         $relative = [IO.Path]::GetRelativePath($backend, $file.FullName)
         if ($relative -match '(^|[\\/])(bin|obj)[\\/]') { continue }
@@ -24,12 +24,13 @@ try {
     $app = "$root/src/Denz.Api"
     $tests = "$root/tests/Denz.Api.Tests/bin/Debug/net10.0"
     $sample = Get-Content "$app/local.settings.sample.json" -Raw | ConvertFrom-Json -AsHashtable
-    if ($sample.IsEncrypted -ne $false -or $sample.Count -ne 2 -or $sample.Values.Count -ne 4 -or
+    if ($sample.IsEncrypted -ne $false -or $sample.Count -ne 2 -or $sample.Values.Count -ne 5 -or
+        $sample.Values.Privacy__ContactEmail -cne 'privacy@example.com' -or
         $sample.Values.AzureWebJobsStorage -cne 'UseDevelopmentStorage=true' -or
         $sample.Values.DenzStorage -cne 'UseDevelopmentStorage=true' -or
         $sample.Values.AZURE_FUNCTIONS_ENVIRONMENT -cne 'Development' -or
         $sample.Values.FUNCTIONS_WORKER_RUNTIME -cne 'dotnet-isolated') {
-        throw 'Expected only isolated worker and local emulator settings.'
+        throw 'Expected only isolated worker, local emulator and placeholder page settings.'
     }
     Copy-Item "$app/local.settings.sample.json" "$app/local.settings.json"
     & dotnet build $root --warnaserror -p:RestoreLockedMode=true

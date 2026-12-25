@@ -11,7 +11,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import retrofit2.HttpException
 import javax.inject.Inject
+
+private const val GONE = 410
 
 /** What happens to an account that passed the passcode step: which data survives, and whether to ask. */
 class FirstSignIn
@@ -40,11 +43,15 @@ class FirstSignIn
 
             /** The Denz API answered for another account than the one that signed in. */
             data object AccountMismatch : Result
+
+            /** The account is being deleted. */
+            data object AccountGone : Result
         }
 
         suspend fun decide(signIn: AuthResult): Result {
             val account = signIn.account
             val api = withContext(ioDispatcher) { accountApi.get().create(signIn.accessToken) }
+            var gone = false
             val (me, hasLocalData) =
                 coroutineScope {
                     // In the write order, so that earlier changes count and data still to be removed does not.
@@ -59,12 +66,16 @@ class FirstSignIn
                             api.getMe()
                         } catch (cancellation: CancellationException) {
                             throw cancellation
+                        } catch (refusal: HttpException) {
+                            gone = refusal.code() == GONE
+                            null
                         } catch (_: Exception) {
                             null
                         }
                     me to localData.await()
                 }
             return when {
+                gone -> Result.AccountGone
                 me == null -> Result.CloudUnavailable
                 me.userId != account.objectId -> Result.AccountMismatch
                 hasLocalData == null -> Result.RemovalPending

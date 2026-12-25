@@ -15,8 +15,17 @@ function Test-HealthSmoke {
         meStatus = 401; meBody = ''; meTimes = @(70.0, 10.0, 60.0, 20.0, 50.0, 30.0, 40.0, 80.0, 90.0, 100.0); badCall = 1; mes = 0
         syncs = [Collections.Generic.List[string]]::new(); syncStatus = 401; gets = 0; tls = 0; posts = 0; docs = [Collections.Generic.List[string]]::new()
         waits = [Collections.Generic.List[string]]::new()
+        contact = 'contact@health.invalid'; shown = 'contact@health.invalid'; deletionStatus = 401
+        pageStatus = 200; privacyStatus = 200; headStatus = 200; pagePost = 405; pageHttp = 301; pageExtra = ''
+        pageHeaders = @{
+            MediaType = 'text/html'; CacheControl = 'public, max-age=3600'; ContentTypeOptions = 'nosniff'
+            ReferrerPolicy = 'no-referrer'; Cookie = ''
+            SecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+        }
+        pages = [Collections.Generic.List[string]]::new()
     }
     & $Mutate
+    $ContactEmail = $fixture.contact
     function Invoke-HealthRequest {
         param($Method, $Url, $TimeoutMilliseconds)
         if ($TimeoutMilliseconds -gt 30000) { throw 'Excessive timeout.' }
@@ -27,6 +36,25 @@ function Test-HealthSmoke {
         if ($Url -ceq "$base/api/sync/push" -or $Url -ceq "$base/api/sync/pull") {
             $fixture.syncs.Add("$Method $($Url.Substring($base.Length))")
             return @{ Status = $fixture.syncStatus; Body = ''; Milliseconds = if ($Method -eq 'POST') { 12.0 } else { 8.0 } }
+        }
+        if ($Url -ceq "$base/api/account/deletion") {
+            $fixture.syncs.Add("$Method /api/account/deletion")
+            return @{ Status = $fixture.deletionStatus; Body = ''; Milliseconds = 16.0 }
+        }
+        $path = ([uri] $Url).AbsolutePath
+        if ($path -cin '/api/account-deletion', '/api/privacy') {
+            if ($Url -ceq "http://health.invalid$path") {
+                return @{ Status = $fixture.pageHttp; Location = [uri] "$base$path"; Body = '' }
+            }
+            if ($Url -cne "$base$path") { throw 'Unexpected destination.' }
+            $fixture.pages.Add("$Method $path")
+            if ($Method -eq 'POST') { return @{ Status = $fixture.pagePost } }
+            $reply = $fixture.pageHeaders.Clone()
+            $reply.Status = if ($Method -eq 'HEAD') { $fixture.headStatus }
+            elseif ($path -ceq '/api/privacy') { $fixture.privacyStatus } else { $fixture.pageStatus }
+            $reply.Body = if ($Method -eq 'HEAD') { '' } else { "<a href=`"mailto:x`">$($fixture.shown)</a>$($fixture.pageExtra)" }
+            $reply.Milliseconds = if ($path -ceq '/api/privacy') { 6.0 } else { 4.0 }
+            return $reply
         }
         if ($Method -ne 'GET') { throw 'Unexpected method.' }
         if ($Url -ceq "$base/api/health") {
@@ -96,14 +124,21 @@ function Test-HealthSmoke {
         $expectedSummary = if ($fixture.summary) { $fixture.summary } else { 'Health latency after deployment (10 calls, reported only): median 1000.0 ms, maximum 5000.0 ms, timed out or failed 0.' }
         $expectedSummary = if ($fixture.summary) { $fixture.summary } else { 'Health latency after deployment (10 calls, reported only): median 1000.0 ms, maximum 5000.0 ms, timed out or failed 0.' }
         $meSummary = if ($fixture.meSummary) { $fixture.meSummary } else { 'Who am I latency after deployment (10 anonymous calls, reported only): median 55.0 ms.' }
-        $syncCalls = @('POST /api/sync/push') * 10 + @('GET /api/sync/pull') * 10
+        $syncCalls = @('POST /api/sync/push') * 10 + @('GET /api/sync/pull') * 10 + @('POST /api/account/deletion') * 10
+        $pageCalls = foreach ($path in '/api/account-deletion', '/api/privacy') {
+            @("GET $path") * 10 + @("HEAD $path", "POST $path")
+        }
+        $pageSummary = "Account deletion latency after deployment (10 anonymous calls, reported only): median 16.0 ms.`n" +
+            "Page /api/account-deletion latency (10 calls, reported only): median 4.0 ms.`n" +
+            'Page /api/privacy latency (10 calls, reported only): median 6.0 ms.'
         $syncSummary = "Sync push latency after deployment (10 anonymous calls, reported only): median 12.0 ms.`n" +
             'Sync pull latency after deployment (10 anonymous calls, reported only): median 8.0 ms.'
         if ($fixture.gets -ne 13 -or $fixture.mes -ne 10 -or $fixture.posts -ne 1 -or $fixture.tls -ne 1 -or
             (Compare-Object $routes $fixture.docs -CaseSensitive) -or
             ($fixture.waits -join ',') -cne '60000 after 1 health, 0 protected' -or
             ($fixture.syncs -join ',') -cne ($syncCalls -join ',') -or
-            ($summary.Trim() -split '\r?\n' -join "`n") -cne "$expectedSummary`n$meSummary`n$syncSummary") {
+            ($fixture.pages -join ',') -cne ($pageCalls -join ',') -or
+            ($summary.Trim() -split '\r?\n' -join "`n") -cne "$expectedSummary`n$meSummary`n$syncSummary`n$pageSummary") {
             throw 'Incorrect calls, hidden routes or warm median.'
         }
     }
@@ -157,6 +192,23 @@ Test-HealthSmoke 'anonymous account call times out' 'fixture timeout' { $fixture
 foreach ($status in 200, 404) {
     Test-HealthSmoke "anonymous sync call answered $status" "Anonymous POST /api/sync/push call 1 must return HTTP 401 with an empty body; received HTTP $status." { $fixture.syncStatus = $status }
 }
+foreach ($status in 200, 400, 404) {
+    Test-HealthSmoke "anonymous deletion call answered $status" "Anonymous POST /api/account/deletion call 1 must return HTTP 401 with an empty body; received HTTP $status." { $fixture.deletionStatus = $status }
+}
+Test-HealthSmoke 'missing account deletion page' 'GET /api/account-deletion must return HTTP 200; received HTTP 404.' { $fixture.pageStatus = 404 }
+Test-HealthSmoke 'missing privacy page' 'GET /api/privacy must return HTTP 200; received HTTP 404.' { $fixture.privacyStatus = 404 }
+Test-HealthSmoke 'unconfigured page' 'GET /api/account-deletion must return HTTP 200; received HTTP 503.' { $fixture.pageStatus = 503 }
+Test-HealthSmoke 'another contact address on a page' 'must show the configured contact address' { $fixture.shown = 'other@health.invalid' }
+Test-HealthSmoke 'contact address in another casing' 'must show the configured contact address' { $fixture.shown = 'Contact@health.invalid' }
+Test-HealthSmoke 'no configured address given' 'ContactEmail is required' { $fixture.contact = '' }
+Test-HealthSmoke 'form on a page' 'no form or script' { $fixture.pageExtra = '<form></form>' }
+Test-HealthSmoke 'script on a page' 'no form or script' { $fixture.pageExtra = '<script></script>' }
+foreach ($header in 'MediaType', 'CacheControl', 'SecurityPolicy', 'ContentTypeOptions', 'ReferrerPolicy', 'Cookie') {
+    Test-HealthSmoke "unexpected page $header" 'returned unexpected page headers' { $fixture.pageHeaders[$header] = 'fixture-private' }
+}
+Test-HealthSmoke 'HEAD refused' 'HEAD /api/account-deletion must return HTTP 200' { $fixture.headStatus = 404 }
+Test-HealthSmoke 'page POST accepted' 'POST /api/account-deletion must return HTTP 404 or 405' { $fixture.pagePost = 200 }
+Test-HealthSmoke 'page served over HTTP' 'HTTPS URL of /api/account-deletion' { $fixture.pageHttp = 200 }
 Test-HealthSmoke 'HTTP health served' 'Plain HTTP' { $fixture.http = 200 }
 Test-HealthSmoke 'HTTP health body' 'Plain HTTP' { $fixture.body = '{"storage":"ok"}' }
 Test-HealthSmoke 'other redirect' 'Plain HTTP' { $fixture.location = [uri] 'https://other.invalid/api/health' }

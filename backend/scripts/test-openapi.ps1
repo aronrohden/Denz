@@ -81,8 +81,16 @@ Test-InvalidAccountContract 'optional security' { param($operation) $operation.s
 Test-InvalidAccountContract 'document-wide security' { $doc.security = @(@{ bearer = @() }) } $bearer
 Test-InvalidAccountContract 'non-bearer scheme' { $doc.components.securitySchemes.bearer.scheme = 'basic' } $bearer
 Test-InvalidAccountContract 'with input' { param($operation) $operation.parameters = @(@{ name = 'userId'; in = 'query' }) } 'GET /api/me must take no input.'
-foreach ($code in '200', '401', '403', '503') {
+foreach ($code in '200', '401', '403', '410', '503') {
     Test-InvalidAccountContract "missing $code" { param($operation) $operation.responses.Remove($code) } 'GET /api/me must describe'
 }
 Test-InvalidAccountContract 'optional field' { $doc.components.schemas.meResponse.required = @('userId') } 'GET /api/me HTTP 200'
 Test-InvalidAccountContract 'string flag' { $doc.components.schemas.meResponse.properties.hasCloudData.type = 'string' } 'GET /api/me HTTP 200'
+
+Assert-PageContract (ConvertFrom-Json $json -AsHashtable)
+Write-Output 'Passed: committed anonymous page operations.'
+foreach ($path in '/api/account-deletion', '/api/privacy') {
+    Test-InvalidContract "$path missing GET" { $doc.paths[$path].Remove('get') } 'The description must contain' -Path $path -Assert 'Assert-PageContract'
+    Test-InvalidContract "$path with security" { param($operation) $operation.security = @(@{ bearer = @() }) } "GET $path must not require" -Path $path -Assert 'Assert-PageContract'
+    Test-InvalidContract "$path JSON page" { param($operation) $operation.responses.'200'.content = @{ 'application/json' = @{} } } "GET $path must describe" -Path $path -Assert 'Assert-PageContract'
+}

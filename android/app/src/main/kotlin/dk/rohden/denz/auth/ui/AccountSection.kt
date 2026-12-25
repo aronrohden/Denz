@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -51,10 +52,15 @@ fun AccountSection(
                 Busy(R.string.account_signing_out)
             }
 
+            is AccountState.Deleting -> {
+                Deleting(state.waitingFor, actions)
+            }
+
             is AccountState.SignedIn -> {
                 Status(DenzIcons.SignedIn, stringResource(R.string.account_signed_in), state.username)
                 Actions {
                     OutlinedButton(onClick = actions.signOut) { Text(stringResource(R.string.account_sign_out)) }
+                    DeleteAccount(actions.deleteAccount)
                 }
             }
 
@@ -67,10 +73,56 @@ fun AccountSection(
                 Actions {
                     Button(onClick = actions.signIn) { Text(stringResource(R.string.account_sign_in_again)) }
                     TextButton(onClick = actions.signOut) { Text(stringResource(R.string.account_sign_out)) }
+                    DeleteAccount(actions.deleteAccount)
                 }
             }
         }
     }
+}
+
+@Composable
+private fun Deleting(
+    waitingFor: AccountState.WaitingFor,
+    actions: AccountActions,
+) {
+    when (waitingFor) {
+        AccountState.WaitingFor.None -> {
+            Busy(R.string.account_deleting)
+        }
+
+        AccountState.WaitingFor.Connection -> {
+            DeletingStatus(R.string.account_deletion_waiting)
+        }
+
+        AccountState.WaitingFor.SignIn -> {
+            DeletingStatus(null)
+            Actions {
+                Button(onClick = actions.continueDeletion) { Text(stringResource(R.string.account_deletion_sign_in)) }
+            }
+        }
+
+        AccountState.WaitingFor.Error -> {
+            DeletingStatus(R.string.account_deletion_error)
+            Actions {
+                Button(onClick = actions.retryDeletion) { Text(stringResource(R.string.account_try_again)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeletingStatus(
+    @StringRes text: Int?,
+) {
+    Status(DenzIcons.AccountBusy, stringResource(R.string.account_deleting), text?.let { stringResource(it) })
+}
+
+@Composable
+private fun DeleteAccount(onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+    ) { Text(stringResource(R.string.account_delete)) }
 }
 
 @Composable

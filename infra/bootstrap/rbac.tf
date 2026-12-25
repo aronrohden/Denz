@@ -78,6 +78,11 @@ locals {
       role      = local.blob_reader
       scope     = azapi_resource.deployment.id
     }
+    owner_tables = {
+      principal = data.azurerm_client_config.owner.object_id
+      role      = local.table_contributor
+      scope     = azapi_resource.backend.id
+    }
     plan_dev = {
       principal = azurerm_user_assigned_identity.ci["plan"].principal_id
       role      = azurerm_role_definition.ci["read"].role_definition_resource_id

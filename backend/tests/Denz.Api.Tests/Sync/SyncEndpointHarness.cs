@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Azure.Data.Tables;
+using Denz.Api.Account;
 using Denz.Api.Me;
 using Denz.Api.Sync;
 using Denz.Api.Tests.Auth;
@@ -19,9 +20,10 @@ public sealed class SyncStorage : ICollectionFixture<AzuriteFixture>
 }
 
 // Push, pull and "who am I" through the real middleware and functions, for one fresh account.
-internal sealed class SyncEndpointHarness(TableClient? table, SyncTypeRegistry? registry = null) : IDisposable
+internal sealed class SyncEndpointHarness(
+    TableClient? table, SyncTypeRegistry? registry = null, IDeletionRecords? deletions = null) : IDisposable
 {
-    public DenzApiHarness Api { get; } = new();
+    public DenzApiHarness Api { get; } = new(deletions: deletions);
     public FixedTime Time { get; } = new(1_800_000_000_000);
     public SyncTypeRegistry Registry { get; } = registry ?? SyncTypeRegistry.Load();
     public string UserId { get; } = NewId();

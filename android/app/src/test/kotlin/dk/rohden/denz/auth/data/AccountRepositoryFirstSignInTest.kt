@@ -16,6 +16,7 @@ import dk.rohden.denz.testing.ACCOUNT_ID
 import dk.rohden.denz.testing.AccountFixture
 import dk.rohden.denz.testing.EMAIL
 import dk.rohden.denz.testing.OTHER_ACCOUNT_ID
+import dk.rohden.denz.testing.httpError
 import dk.rohden.denz.testing.meResponse
 import dk.rohden.denz.testing.tapUntil
 import kotlinx.coroutines.flow.first
@@ -45,6 +46,23 @@ class AccountRepositoryFirstSignInTest {
 
     @After
     fun close() = fixture.close()
+
+    @Test
+    fun signingInToAnAccountBeingDeletedStaysSignedOutWithTheDataUnchanged() =
+        runTest {
+            fixture.storeUserData()
+            val before = fixture.userData()
+            fixture.me.answer = { throw httpError(410) }
+
+            signIn()
+
+            assertThat(fixture.awaitMessage()).isEqualTo(AccountState.MessageKind.SignInToDeletedAccount)
+            assertThat(repository.state.value).isEqualTo(AccountState.SignedOut)
+            assertThat(fixture.userData()).isEqualTo(before)
+            assertThat(fixture.stored()[AccountLinkStore.ACCOUNT_ID_KEY]).isNull()
+            assertThat(fixture.auth.cached).isNull()
+            assertThat(fixture.auth.signOuts.value).isEqualTo(1)
+        }
 
     @Test
     fun aNewAccountKeepsTheLocalUserAndAllItsData() =

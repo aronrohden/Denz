@@ -158,7 +158,9 @@ for scenario in passing assertion empty; do
   # Copy only build inputs. Never copy local settings, build output or Git metadata.
   find backend -type d \( -name bin -o -name obj \) -prune -o -type f \
     \( -name '*.cs' -o -name '*.csproj' -o -name '*.slnx' -o -name 'Directory.Build.*' \
-       -o -name packages.lock.json -o -name host.json -o -path 'backend/contracts/*' \) -exec cp --parents -t "$root" {} +
+       -o -name packages.lock.json -o -name host.json -o -name '*.html' -o -path 'backend/contracts/*' \) -exec cp --parents -t "$root" {} +
+  # The user data table test reads the Terraform table definitions.
+  cp --parents -t "$root" infra/bootstrap/*.tf
   (
     cd "$root"
     if [[ $scenario == assertion ]]; then

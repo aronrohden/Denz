@@ -5,6 +5,8 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dk.rohden.denz.BuildConfig
+import dk.rohden.denz.account.data.AccountDeletionApiFactory
+import dk.rohden.denz.account.data.HttpAccountDeletionApiFactory
 import dk.rohden.denz.auth.data.AccountApiFactory
 import dk.rohden.denz.auth.data.AccountRepository
 import dk.rohden.denz.auth.data.AuthClient
@@ -34,4 +36,11 @@ object AuthModule {
         client: OkHttpClient,
         account: AccountRepository,
     ): SyncApiFactory = HttpSyncApiFactory(client, account, BuildConfig.API_BASE_URL)
+
+    @Provides
+    @Singleton
+    fun provideAccountDeletionApiFactory(
+        client: OkHttpClient,
+        account: AccountRepository,
+    ): AccountDeletionApiFactory = HttpAccountDeletionApiFactory(client, account, BuildConfig.API_BASE_URL)
 }

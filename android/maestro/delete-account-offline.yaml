@@ -1,0 +1,24 @@
+appId: dk.rohden.denz
+name: Refuse to delete the account while offline
+onFlowComplete:
+  - setAirplaneMode: disabled
+---
+- setAirplaneMode: disabled
+- launchApp:
+    clearState: true
+- tapOn: "Profile"
+- runFlow: subflows/sign-in.yaml
+- assertVisible: "Signed in"
+- setAirplaneMode: enabled
+- tapOn: "Delete account"
+- assertVisible: "Account: a@example.com"
+- tapOn: "I understand that my account and cloud data will be deleted permanently"
+- tapOn: "Delete account now"
+- assertVisible: "Deleting your account needs an internet connection"
+# Nothing has started: the screen stays, and the account stays linked.
+- assertVisible: "Delete account now"
+- back
+- assertVisible: "Signed in"
+- assertVisible: "a@example.com"
+- assertVisible: "Delete account"
+- assertNotVisible: "Deleting account"

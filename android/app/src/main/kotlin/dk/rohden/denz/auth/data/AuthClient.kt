@@ -36,6 +36,16 @@ interface AuthClient {
         loginHint: String? = null,
     ): AuthResult
 
+    /**
+     * As [signIn], but a cached account is kept, so leaving the page keeps its session. An account other than
+     * [accountId] that signs in is removed again before this returns; the result still names it.
+     */
+    suspend fun reauthenticate(
+        activity: Activity,
+        accountId: String,
+        loginHint: String? = null,
+    ): AuthResult
+
     /** With [forceRefresh], a new token also when the cached one looks valid. */
     suspend fun acquireTokenSilent(forceRefresh: Boolean = false): AuthResult
 

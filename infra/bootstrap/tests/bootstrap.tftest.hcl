@@ -292,9 +292,13 @@ run "storage_posture" {
       azapi_resource.userdata.type == "Microsoft.Storage/storageAccounts/tableServices/tables@2025-06-01" &&
       azapi_resource.userdata.name == "userdata" &&
       azapi_resource.userdata.parent_id == "${azapi_resource.backend.id}/tableServices/default" &&
-      azapi_resource.userdata.body == { properties = { signedIdentifiers = [] } }
+      azapi_resource.userdata.body == { properties = { signedIdentifiers = [] } } &&
+      azapi_resource.accountdeletion.type == "Microsoft.Storage/storageAccounts/tableServices/tables@2025-06-01" &&
+      azapi_resource.accountdeletion.name == "accountdeletion" &&
+      azapi_resource.accountdeletion.parent_id == "${azapi_resource.backend.id}/tableServices/default" &&
+      azapi_resource.accountdeletion.body == { properties = { signedIdentifiers = [] } }
     )
-    error_message = "The private package container, health table and userdata table belong to the backend account."
+    error_message = "The private package container and the health, userdata and accountdeletion tables belong to the backend account."
   }
 
   # Terraform omits lifecycle metadata from planned provider attributes.
@@ -409,6 +413,7 @@ run "least_privilege_roles" {
       ] } == {
       owner_state      = [data.azurerm_client_config.owner.object_id, azapi_resource.state.id, "/subscriptions/00000000-0000-4000-8000-000000000000/providers/Microsoft.Authorization/roleDefinitions/ba92f5b4-2d11-453d-a403-e96b0029c9fe"]
       owner_package    = [data.azurerm_client_config.owner.object_id, azapi_resource.deployment.id, "/subscriptions/00000000-0000-4000-8000-000000000000/providers/Microsoft.Authorization/roleDefinitions/2a2b9908-6ea1-4ae2-8e65-a410df84e7d1"]
+      owner_tables     = [data.azurerm_client_config.owner.object_id, azapi_resource.backend.id, "/subscriptions/00000000-0000-4000-8000-000000000000/providers/Microsoft.Authorization/roleDefinitions/0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3"]
       plan_dev         = [azurerm_user_assigned_identity.ci["plan"].principal_id, azurerm_resource_group.dev.id, azurerm_role_definition.ci["read"].role_definition_resource_id]
       plan_state       = [azurerm_user_assigned_identity.ci["plan"].principal_id, azapi_resource.state_container["tfstate-dev"].id, "/subscriptions/00000000-0000-4000-8000-000000000000/providers/Microsoft.Authorization/roleDefinitions/2a2b9908-6ea1-4ae2-8e65-a410df84e7d1"]
       deploy_dev       = [azurerm_user_assigned_identity.ci["deploy"].principal_id, azurerm_resource_group.dev.id, azurerm_role_definition.ci["read"].role_definition_resource_id]

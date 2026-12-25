@@ -17,6 +17,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
+private val deletionMessages =
+    setOf(AccountState.MessageKind.AccountDeleted, AccountState.MessageKind.DeletedElsewhere)
+
 /**
  * The one account state of the device. It comes from [AccountLinkStore] alone, so creating this starts no sign-in or
  * network work: the sign-in component and the API client are only built when they are needed.
@@ -44,6 +47,9 @@ class AccountRepository
             /** Linked or not, sync must touch neither the data nor the network. */
             data object RemovalPending : SyncAccount
 
+            /** As [RemovalPending], because the account is being deleted. */
+            data object DeletionPending : SyncAccount
+
             data object Unreadable : SyncAccount
         }
 
@@ -68,13 +74,24 @@ class AccountRepository
         val state: StateFlow<AccountState> = status.state.asStateFlow()
         val message: StateFlow<AccountState.Message?> = status.message.asStateFlow()
 
+        /** What deleting the account needs of it. */
+        val deletion = AccountDeletionAccess(status, session, linkStore)
+
         private val signingOut = AtomicBoolean()
         private val sessionChecked = AtomicBoolean()
 
         init {
             scope.launch {
                 val link = linkStore.link()
-                status.state.value = link?.let { AccountState.SignedIn(it.username) } ?: AccountState.SignedOut
+                val deleting = linkStore.deletionPending.first()
+                val deletedMessage = linkStore.pendingDeletedMessage()
+                status.state.value =
+                    if (deleting) {
+                        AccountState.Deleting()
+                    } else {
+                        link?.let { AccountState.SignedIn(it.username) } ?: AccountState.SignedOut
+                    }
+                deletedMessage?.let(status::post)
             }
         }
 
@@ -96,7 +113,20 @@ class AccountRepository
         /** As [signIn], but without a new passcode when the last attempt got past it. */
         fun retry(activity: Activity) = signIns.retry(activity)
 
-        fun messageHandled(id: Long) = status.messageHandled(id)
+        fun messageHandled(id: Long) {
+            val handled = status.message.value?.takeIf { it.id == id }
+            status.messageHandled(id)
+            if (handled?.kind !in deletionMessages) return
+            scope.launch {
+                try {
+                    linkStore.deletedMessageShown()
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    // Then it is shown once more at the next app start.
+                }
+            }
+        }
 
         fun useCloudData() = signIns.useCloudData()
 

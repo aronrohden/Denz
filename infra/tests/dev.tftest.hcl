@@ -6,6 +6,7 @@ variables {
   external_tenant_id        = "f541e620-a16f-45ac-a1eb-a391a6bcd962"
   external_tenant_subdomain = "ciamdenzdeveu"
   api_client_id             = "ef132a1b-b0a2-478f-93f8-0a6ab0965c49"
+  privacy_contact_email     = "GDPR@rohden.dk"
 }
 
 mock_provider "azurerm" {
@@ -71,7 +72,7 @@ run "dev_resource_plan" {
       { for pair in regexall("(?m)^([a-z_]+)\\s*=\\s*\"([^\"]+)\"\\s*$", file("${path.module}/env/dev.tfvars")) : pair[0] => pair[1] } == {
         subscription_id    = var.subscription_id, env = var.env, location = var.location
         external_tenant_id = var.external_tenant_id, external_tenant_subdomain = var.external_tenant_subdomain
-        api_client_id      = var.api_client_id
+        api_client_id      = var.api_client_id, privacy_contact_email = var.privacy_contact_email
       } &&
       replace(file("${path.module}/env/dev.backend.hcl"), "/\\s+/", "") == "storage_account_name=\"stdenzsharedswc\"container_name=\"tfstate-dev\"key=\"dev.tfstate\"" &&
       replace(file("${path.module}/backend.tf"), "/\\s+/", "") == "terraform{backend\"azurerm\"{use_azuread_auth=true}}"
@@ -190,6 +191,7 @@ run "dev_resource_plan" {
         AzureAd__Instance                = "https://ciamdenzdeveu.ciamlogin.com/"
         AzureAd__TenantId                = "f541e620-a16f-45ac-a1eb-a391a6bcd962"
         AzureAd__ClientId                = "ef132a1b-b0a2-478f-93f8-0a6ab0965c49"
+        Privacy__ContactEmail            = "GDPR@rohden.dk"
       }
     )
     error_message = "Require the exact identity-only settings once each, hidden OpenAPI and no extra site fields."
@@ -285,4 +287,58 @@ run "reject_all_zero_api_client_id" {
   }
 
   expect_failures = [var.api_client_id]
+}
+
+# The deployed setting follows the variable, not a literal.
+run "contact_email_setting_comes_from_the_variable" {
+  command = plan
+
+  variables {
+    privacy_contact_email = "other@example.org"
+  }
+
+  assert {
+    # The exact-settings assertion above proves that the setting exists.
+    condition = alltrue([
+      for item in azapi_resource.backend.body.properties.siteConfig.appSettings :
+      item.value == "other@example.org" if item.name == "Privacy__ContactEmail"
+    ])
+    error_message = "Privacy__ContactEmail must come from privacy_contact_email."
+  }
+
+  # Without a default, a plan without the address fails and names the variable.
+  assert {
+    condition     = !strcontains(regex("(?s)variable \"privacy_contact_email\" \\{.*?\n\\}", file("${path.module}/variables.tf")), "default")
+    error_message = "privacy_contact_email must have no default."
+  }
+}
+
+run "reject_empty_privacy_contact_email" {
+  command = plan
+
+  variables {
+    privacy_contact_email = ""
+  }
+
+  expect_failures = [var.privacy_contact_email]
+}
+
+run "reject_malformed_privacy_contact_email" {
+  command = plan
+
+  variables {
+    privacy_contact_email = "gdpr.rohden.dk"
+  }
+
+  expect_failures = [var.privacy_contact_email]
+}
+
+run "reject_privacy_contact_email_with_display_name" {
+  command = plan
+
+  variables {
+    privacy_contact_email = "Denz <GDPR@rohden.dk>"
+  }
+
+  expect_failures = [var.privacy_contact_email]
 }

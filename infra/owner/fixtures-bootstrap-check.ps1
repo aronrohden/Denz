@@ -153,7 +153,7 @@ function Get-FixtureSnapshotExport {
             }
             'azapi_update_resource.blobs*' { $values.type = 'Microsoft.Storage/storageAccounts/blobServices@2025-06-01' }
             'azapi_resource.*' { $values.type = 'Microsoft.Storage/storageAccounts/blobServices/containers@2025-06-01' }
-            { $_ -cin 'azapi_resource.health','azapi_resource.userdata' } {
+            { $_ -cin 'azapi_resource.health','azapi_resource.userdata','azapi_resource.accountdeletion' } {
                 $values.type = 'Microsoft.Storage/storageAccounts/tableServices/tables@2025-06-01'
             }
         }

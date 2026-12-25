@@ -251,7 +251,7 @@ class LocalDataWiperTest {
             shutDown()
             open()
 
-            LocalUserInitializer(queue, wiper, localUser).initialize()
+            LocalUserInitializer(queue, wiper, localUser) {}.initialize()
             edits.name.save("Eva")
             drain()
 
@@ -379,7 +379,7 @@ class LocalDataWiperTest {
             open()
             dataStore.failReads = true
 
-            LocalUserInitializer(queue, wiper, localUser).initialize()
+            LocalUserInitializer(queue, wiper, localUser) {}.initialize()
             edits.name.save("Eva")
             // Past the first repeated read.
             delay(removalRetryDelayMillis(0) + 500)
@@ -406,7 +406,7 @@ class LocalDataWiperTest {
             File(temporaryFolder.root, "device.preferences_pb").writeBytes(ByteArray(16) { -1 })
             open()
 
-            LocalUserInitializer(queue, wiper, localUser).initialize()
+            LocalUserInitializer(queue, wiper, localUser) {}.initialize()
             edits.name.save("Eva")
             drain()
 
@@ -462,7 +462,7 @@ class LocalDataWiperTest {
     private fun launchAgain() {
         shutDown()
         open()
-        LocalUserInitializer(queue, wiper, localUser).initialize()
+        LocalUserInitializer(queue, wiper, localUser) {}.initialize()
     }
 
     private fun refuseRemoval() {

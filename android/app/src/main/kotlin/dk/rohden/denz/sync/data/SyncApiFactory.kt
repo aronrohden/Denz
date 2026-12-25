@@ -25,16 +25,20 @@ class HttpSyncApiFactory(
     private val account: AccountRepository,
     private val baseUrl: String,
 ) : SyncApiFactory {
-    override fun create(accountId: String): SyncApi {
-        val syncClient =
-            client
-                .newBuilder()
-                .callTimeout(SyncCallTimeout)
-                .addInterceptor(AccountTokenInterceptor(account, accountId, baseUrl))
-                .build()
-        return denzRetrofit(baseUrl, syncClient).create(SyncApi::class.java)
-    }
+    override fun create(accountId: String): SyncApi =
+        denzRetrofit(baseUrl, client.forAccount(account, accountId, baseUrl)).create(SyncApi::class.java)
 }
+
+/** The client for calls that work for [accountId] without the user watching. */
+fun OkHttpClient.forAccount(
+    account: AccountRepository,
+    accountId: String,
+    baseUrl: String,
+): OkHttpClient =
+    newBuilder()
+        .callTimeout(SyncCallTimeout)
+        .addInterceptor(AccountTokenInterceptor(account, accountId, baseUrl))
+        .build()
 
 /**
  * Adds the token of [accountId], and no other, to requests to the Denz API. A refused token is renewed once; a 401

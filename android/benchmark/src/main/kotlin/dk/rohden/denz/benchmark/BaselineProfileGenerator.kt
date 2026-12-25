@@ -18,5 +18,6 @@ class BaselineProfileGenerator {
             killProcess()
             launchHome()
             navigationAndScrollJourney()
+            openAccountDeletion()
         }
 }

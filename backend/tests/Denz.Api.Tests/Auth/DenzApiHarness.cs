@@ -1,12 +1,14 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
+using Denz.Api.Account;
 using Denz.Api.Auth;
 using Denz.Api.Health;
 using Denz.Api.Me;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Azure.Functions.Worker;
+using Microsoft.Azure.Functions.Worker.Middleware;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -18,7 +20,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Denz.Api.Tests.Auth;
 
-// Runs requests through the real authentication registration and middleware into the real functions.
+// Runs requests through the real authentication registration and both middlewares into the real functions.
 internal sealed class DenzApiHarness : IDisposable
 {
     public const string TenantId = "11111111-2222-4333-8444-555555555555";
@@ -33,13 +35,18 @@ internal sealed class DenzApiHarness : IDisposable
     private readonly ServiceProvider services;
 
     public FakeCloudDataProbe Probe { get; } = new();
+    public FakeDeletionRecords FakeDeletions { get; } = new();
+    public IDeletionRecords Deletions { get; }
+    public bool Guarded { get; set; } = true;
     public LogRecorder Logs { get; } = new();
     public IServiceProvider Services => services;
 
     public DenzApiHarness(
         IReadOnlyDictionary<string, string?>? settings = null,
-        IConfigurationManager<OpenIdConnectConfiguration>? metadata = null)
+        IConfigurationManager<OpenIdConnectConfiguration>? metadata = null,
+        IDeletionRecords? deletions = null)
     {
+        Deletions = deletions ?? FakeDeletions;
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings ?? Settings()).Build();
         var collection = new ServiceCollection();
         collection.AddSingleton<IConfiguration>(configuration);
@@ -112,12 +119,15 @@ internal sealed class DenzApiHarness : IDisposable
         var middleware = new AuthenticationMiddleware(
             services.GetRequiredService<ILogger<AuthenticationMiddleware>>(), services.GetService<AzureAdSettings>());
 
+        var guard = new DeletedAccountGuard(Deletions, services.GetRequiredService<ILogger<DeletedAccountGuard>>());
+
         var executed = false;
-        await middleware.Invoke(context, async _ =>
+        FunctionExecutionDelegate run = async _ =>
         {
             executed = true;
             await (await function(http.Request, context)).ExecuteAsync(http);
-        });
+        };
+        await middleware.Invoke(context, Guarded ? next => guard.Invoke(next, run) : run);
 
         return new Response(http.Response.StatusCode, Encoding.UTF8.GetString(body.ToArray()), http.Response.Headers,
             executed);
@@ -137,6 +147,35 @@ internal sealed class DenzApiHarness : IDisposable
         {
             Calls.Add(objectId);
             return Failure is null ? Task.FromResult(HasCloudData) : Task.FromException<bool>(Failure);
+        }
+    }
+
+    internal sealed class FakeDeletionRecords : IDeletionRecords
+    {
+        public Dictionary<string, DeletionRecord> Stored { get; } = [];
+        public List<string> Reads { get; } = [];
+        public Exception? Failure { get; set; }
+
+        public Task<DeletionRecord?> FindAsync(string objectId, CancellationToken cancellationToken)
+        {
+            Reads.Add(objectId);
+            return Failure is null
+                ? Task.FromResult(Stored.GetValueOrDefault(objectId))
+                : Task.FromException<DeletionRecord?>(Failure);
+        }
+
+        public Task<DeletionRecord> RequestAsync(
+            string objectId, string source, DateTimeOffset requestedAt, CancellationToken cancellationToken)
+        {
+            if (Failure is not null) return Task.FromException<DeletionRecord>(Failure);
+            Stored.TryAdd(objectId, new DeletionRecord(requestedAt, null, null, source));
+            return Task.FromResult(Stored[objectId]);
+        }
+
+        public Task SetDataDeletedAsync(string objectId, DateTimeOffset deletedAt, CancellationToken cancellationToken)
+        {
+            Stored[objectId] = Stored[objectId] with { DataDeletedAt = deletedAt };
+            return Task.CompletedTask;
         }
     }
 

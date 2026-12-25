@@ -21,4 +21,7 @@ data class AccountActions(
     val useCloudData: () -> Unit = {},
     val useWithThisAccount: () -> Unit = {},
     val staySignedOut: () -> Unit = {},
+    val deleteAccount: () -> Unit = {},
+    val continueDeletion: () -> Unit = {},
+    val retryDeletion: () -> Unit = {},
 )

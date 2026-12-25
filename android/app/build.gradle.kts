@@ -309,6 +309,8 @@ android {
         buildConfigField("String", "TENANT_ID", "\"${authProperty("tenantId")}\"")
         buildConfigField("String", "API_BASE_URL", "\"${authProperty("apiBaseUrl")}\"")
         buildConfigField("String", "API_SCOPE", "\"${authProperty("apiScope")}\"")
+        buildConfigField("String", "PRIVACY_POLICY_URL", "\"${authProperty("apiBaseUrl")}privacy\"")
+        buildConfigField("String", "ACCOUNT_DELETION_URL", "\"${authProperty("apiBaseUrl")}account-deletion\"")
     }
 
     signingConfigs {

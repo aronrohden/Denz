@@ -78,6 +78,16 @@ fun MacrobenchmarkScope.navigationAndScrollJourney() {
     openTopLevel("Home")
 }
 
+// Needs a signed-in account. Opens the screen and leaves without deleting.
+fun MacrobenchmarkScope.openAccountDeletion() {
+    openTopLevel("Profile")
+    retryWhenStale { requireObject(By.text("Delete account")).click() }
+    requireObject(By.textStartsWith("I understand that my account"))
+    device.pressBack()
+    device.waitForIdle()
+    openTopLevel("Home")
+}
+
 // A top-level screen shows its label twice: as the top bar title and as the selected navigation item.
 private fun MacrobenchmarkScope.openTopLevel(label: String) {
     retryWhenStale { requireObject(By.text(label)).click() }

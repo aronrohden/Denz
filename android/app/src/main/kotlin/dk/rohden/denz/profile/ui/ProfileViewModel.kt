@@ -4,6 +4,7 @@ import android.app.Activity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dk.rohden.denz.account.data.AccountDeletionRepository
 import dk.rohden.denz.auth.data.AccountRepository
 import dk.rohden.denz.auth.data.AccountState
 import dk.rohden.denz.auth.ui.SignOutChoice
@@ -53,8 +54,12 @@ class ProfileViewModel private constructor(
     internal constructor(edits: LocalUserEdits, account: ProfileAccount) : this(edits.name, account, NoProfileSync)
 
     @Inject
-    constructor(edits: LocalUserEdits, accountRepository: AccountRepository, syncStatus: SyncStatusRepository) :
-        this(edits.name, RepositoryProfileAccount(accountRepository), RepositoryProfileSync(syncStatus))
+    constructor(
+        edits: LocalUserEdits,
+        accountRepository: AccountRepository,
+        deletion: AccountDeletionRepository,
+        syncStatus: SyncStatusRepository,
+    ) : this(edits.name, RepositoryProfileAccount(accountRepository, deletion), RepositoryProfileSync(syncStatus))
 
     private val mutableUiState = MutableStateFlow(ProfileUiState(account = account.state.value))
     val uiState: StateFlow<ProfileUiState> = mutableUiState.asStateFlow()
@@ -87,6 +92,8 @@ class ProfileViewModel private constructor(
     fun signIn(activity: Activity) = account.signIn(activity)
 
     fun retry(activity: Activity) = account.retry(activity)
+
+    fun signInToContinueDeletion(activity: Activity) = account.signInToContinueDeletion(activity)
 
     fun retrySync() {
         scope.launch { sync.tryAgain() }

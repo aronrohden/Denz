@@ -24,6 +24,7 @@ public sealed class PushFunction(
     [OpenApiResponseWithoutBody(HttpStatusCode.BadRequest, Description = "The body does not follow this contract.")]
     [OpenApiResponseWithoutBody(HttpStatusCode.Unauthorized, Description = "The token is missing or invalid.")]
     [OpenApiResponseWithoutBody(HttpStatusCode.Forbidden, Description = "The token lacks the Denz data permission.")]
+    [OpenApiResponseWithoutBody(HttpStatusCode.Gone, Description = "The account is deleted.")]
     [OpenApiResponseWithoutBody(HttpStatusCode.RequestEntityTooLarge, Description = "The body or the number of rows is too large.")]
     [OpenApiResponseWithoutBody(HttpStatusCode.ServiceUnavailable, Description = "Storage is busy or unavailable; retry later.")]
     public Task<IResult> Run(

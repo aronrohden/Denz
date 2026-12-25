@@ -10,8 +10,10 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dk.rohden.denz.BuildConfig
 import dk.rohden.denz.data.user.LocalDataWiper
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import java.io.IOException
 import java.time.Clock
 import javax.inject.Inject
@@ -25,7 +27,7 @@ class AccountLink(
 
 /** Which account this device is linked to. Per-device state in the device preferences, never synced. */
 class AccountLinkStore internal constructor(
-    private val dataStore: DataStore<Preferences>,
+    internal val dataStore: DataStore<Preferences>,
     private val tenantId: String,
     private val clock: Clock,
 ) {
@@ -43,11 +45,15 @@ class AccountLinkStore internal constructor(
         val preferences = dataStore.data.first()
         val link = preferences.linkOf(tenantId)
         return when {
+            preferences[PENDING_DELETION_KEY] != null -> AccountRepository.SyncAccount.DeletionPending
             link == null -> AccountRepository.SyncAccount.SignedOut
             preferences[LocalDataWiper.REMOVAL_PENDING_KEY] == true -> AccountRepository.SyncAccount.RemovalPending
             else -> AccountRepository.SyncAccount.Linked(link.accountId, link.signedInAt)
         }
     }
+
+    /** Whether a deletion of the account has started. */
+    val deletionPending: Flow<Boolean> = dataStore.dataOrEmpty().map { it[PENDING_DELETION_KEY] != null }
 
     /**
      * The account the local data was last used with, when that account signed out and kept it. Throws when the store
@@ -89,6 +95,8 @@ class AccountLinkStore internal constructor(
         if (username == null) preferences.remove(USERNAME_KEY) else preferences[USERNAME_KEY] = username
         preferences.remove(PREVIOUS_ACCOUNT_ID_KEY)
         preferences.remove(TOKEN_CLEANUP_PENDING_KEY)
+        preferences.remove(DELETED_MESSAGE_PENDING_KEY)
+        preferences.remove(ELSEWHERE_MESSAGE_PENDING_KEY)
     }
 
     /** Remembers the account, so that the same one can return to the kept data without a question. */
@@ -117,6 +125,16 @@ class AccountLinkStore internal constructor(
         val SIGNED_IN_AT_KEY = longPreferencesKey("account_signed_in_at")
         val PREVIOUS_ACCOUNT_ID_KEY = stringPreferencesKey("previous_account_id")
         val TOKEN_CLEANUP_PENDING_KEY = booleanPreferencesKey("token_cleanup_pending")
+
+        /** Set from the start of an account deletion to its end; the value says what happens to the local data. */
+        val PENDING_DELETION_KEY = stringPreferencesKey("pending_account_deletion")
+
+        val DELETED_MESSAGE_PENDING_KEY = booleanPreferencesKey("account_deleted_message_pending")
+
+        /** The value of [PENDING_DELETION_KEY] for a deletion made elsewhere; the local data is kept. */
+        const val DELETED_ELSEWHERE = "elsewhere"
+
+        val ELSEWHERE_MESSAGE_PENDING_KEY = booleanPreferencesKey("account_deleted_elsewhere_message_pending")
     }
 }
 
@@ -126,8 +144,9 @@ internal fun Preferences.linkOf(tenantId: String): AccountLink? {
     return AccountLink(accountId, this[AccountLinkStore.USERNAME_KEY], this[AccountLinkStore.SIGNED_IN_AT_KEY])
 }
 
-private suspend fun DataStore<Preferences>.readOrEmpty(): Preferences =
-    data
-        .catch { exception ->
-            if (exception is IOException) emit(emptyPreferences()) else throw exception
-        }.first()
+internal suspend fun DataStore<Preferences>.readOrEmpty(): Preferences = dataOrEmpty().first()
+
+private fun DataStore<Preferences>.dataOrEmpty(): Flow<Preferences> =
+    data.catch { exception ->
+        if (exception is IOException) emit(emptyPreferences()) else throw exception
+    }

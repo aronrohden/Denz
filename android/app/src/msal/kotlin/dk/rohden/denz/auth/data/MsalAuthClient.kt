@@ -44,102 +44,142 @@ internal fun forwardsMsalLog(
     containsPii: Boolean,
 ): Boolean = debugBuild && !containsPii
 
-/** Thin adapter over MSAL in single-account mode. MSAL starts on the first call, never with the app. */
+/**
+ * Thin adapter over MSAL in single-account mode. MSAL starts on the first call, never with the app.
+ *
+ * Reading MSAL's current account can change which account that is, so the calls run one at a time.
+ */
 @Singleton
-class MsalAuthClient
+class MsalAuthClient internal constructor(
+    private val ioDispatcher: CoroutineDispatcher,
+    private val createApplication: () -> ISingleAccountPublicClientApplication,
+) : AuthClient {
     @Inject
     constructor(
-        @ApplicationContext private val context: Context,
-        @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
-    ) : AuthClient {
-        private val mutex = Mutex()
-        private var application: ISingleAccountPublicClientApplication? = null
+        @ApplicationContext context: Context,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher,
+    ) : this(ioDispatcher, { createMsalApplication(context) })
 
-        override suspend fun currentAccount(): AuthAccount? = msal { it.account()?.toAuthAccount() }
+    private val mutex = Mutex()
+    private var application: ISingleAccountPublicClientApplication? = null
 
-        override suspend fun signIn(
-            activity: Activity,
-            loginHint: String?,
-        ): AuthResult =
-            msal { application ->
-                // Single-account mode refuses to sign in while an account is cached.
-                if (application.account() != null) application.signOut()
-                suspendCancellableCoroutine { continuation ->
-                    application.signIn(
-                        SignInParameters
-                            .builder()
-                            .withActivity(activity)
-                            .withLoginHint(loginHint)
-                            .withScopes(listOf(BuildConfig.API_SCOPE))
-                            .withPrompt(Prompt.LOGIN)
-                            .withCallback(
-                                object : AuthenticationCallback {
-                                    override fun onSuccess(authenticationResult: IAuthenticationResult) {
-                                        continuation.resume(authenticationResult.toAuthResult())
-                                    }
+    override suspend fun currentAccount(): AuthAccount? = msal { it.account()?.toAuthAccount() }
 
-                                    override fun onError(exception: MsalException) {
-                                        continuation.resumeWithException(exception.toAuthException())
-                                    }
-
-                                    override fun onCancel() {
-                                        continuation.resumeWithException(AuthException.Cancelled())
-                                    }
-                                },
-                            ).build(),
-                    )
-                }
-            }
-
-        override suspend fun acquireTokenSilent(forceRefresh: Boolean): AuthResult =
-            msal { application ->
-                val account = application.account() ?: throw AuthException.UiRequired()
-                application
-                    .acquireTokenSilent(
-                        AcquireTokenSilentParameters
-                            .Builder()
-                            .withScopes(listOf(BuildConfig.API_SCOPE))
-                            .forAccount(account)
-                            .fromAuthority(account.authority)
-                            .forceRefresh(forceRefresh)
-                            .build(),
-                    ).toAuthResult()
-            }
-
-        override suspend fun signOut() {
-            msal { application -> if (application.account() != null) application.signOut() }
+    override suspend fun signIn(
+        activity: Activity,
+        loginHint: String?,
+    ): AuthResult =
+        msal { application ->
+            // Single-account mode refuses to sign in while an account is cached.
+            if (application.account() != null) application.signOut()
+            signInPage(activity, loginHint) { application.signIn(it) }
         }
 
-        private suspend fun <T> msal(block: suspend (ISingleAccountPublicClientApplication) -> T): T =
-            withContext(ioDispatcher) {
+    override suspend fun reauthenticate(
+        activity: Activity,
+        accountId: String,
+        loginHint: String?,
+    ): AuthResult =
+        msal { application ->
+            // signInAgain keeps the cached account and takes its login hint from it.
+            val cached = application.account() != null
+            val result =
+                signInPage(activity, loginHint) {
+                    if (cached) application.signInAgain(it) else application.signIn(it)
+                }
+            if (result.account.objectId != accountId) {
+                // MSAL made it the current account and kept the tokens of both; only the current one is removed.
+                application.signOut()
+                // Reading makes the account that is left the current one again.
+                application.account()
+            }
+            result
+        }
+
+    private suspend fun signInPage(
+        activity: Activity,
+        loginHint: String?,
+        open: (SignInParameters) -> Unit,
+    ): AuthResult =
+        suspendCancellableCoroutine { continuation ->
+            open(
+                SignInParameters
+                    .builder()
+                    .withActivity(activity)
+                    .withLoginHint(loginHint)
+                    .withScopes(listOf(BuildConfig.API_SCOPE))
+                    .withPrompt(Prompt.LOGIN)
+                    .withCallback(
+                        object : AuthenticationCallback {
+                            override fun onSuccess(authenticationResult: IAuthenticationResult) {
+                                continuation.resume(authenticationResult.toAuthResult())
+                            }
+
+                            override fun onError(exception: MsalException) {
+                                continuation.resumeWithException(exception.toAuthException())
+                            }
+
+                            override fun onCancel() {
+                                continuation.resumeWithException(AuthException.Cancelled())
+                            }
+                        },
+                    ).build(),
+            )
+        }
+
+    override suspend fun acquireTokenSilent(forceRefresh: Boolean): AuthResult =
+        msal { application ->
+            val account = application.account() ?: throw AuthException.UiRequired()
+            application
+                .acquireTokenSilent(
+                    AcquireTokenSilentParameters
+                        .Builder()
+                        .withScopes(listOf(BuildConfig.API_SCOPE))
+                        .forAccount(account)
+                        .fromAuthority(account.authority)
+                        .forceRefresh(forceRefresh)
+                        .build(),
+                ).toAuthResult()
+        }
+
+    override suspend fun signOut() {
+        msal { application ->
+            // Without reading the current account first, which could switch to another cached one.
+            try {
+                application.signOut()
+            } catch (exception: MsalClientException) {
+                if (exception.errorCode != MsalClientException.NO_CURRENT_ACCOUNT) throw exception
+            }
+        }
+    }
+
+    private suspend fun <T> msal(block: suspend (ISingleAccountPublicClientApplication) -> T): T =
+        withContext(ioDispatcher) {
+            mutex.withLock {
                 try {
-                    block(application())
+                    block(application ?: createApplication().also { application = it })
                 } catch (exception: MsalException) {
                     throw exception.toAuthException()
                 }
             }
-
-        private suspend fun application(): ISingleAccountPublicClientApplication =
-            mutex.withLock {
-                application ?: run {
-                    configureLogging()
-                    PublicClientApplication
-                        .createSingleAccountPublicClientApplication(context, R.raw.msal_config)
-                        .also { application = it }
-                }
-            }
-
-        private fun configureLogging() {
-            Logger.getInstance().setEnableLogcatLog(false)
-            Logger.getInstance().setEnablePII(false)
-            Logger.getInstance().removeExternalLogger()
-            Logger.getInstance().setExternalLogger { _, _, message, containsPii ->
-                if (forwardsMsalLog(BuildConfig.DEBUG, containsPii)) Log.e(LOG_TAG, message.orEmpty())
-            }
         }
 
-        private fun ISingleAccountPublicClientApplication.account(): IAccount? = currentAccount.currentAccount
+    private fun ISingleAccountPublicClientApplication.account(): IAccount? = currentAccount.currentAccount
+}
+
+private fun createMsalApplication(context: Context): ISingleAccountPublicClientApplication {
+    configureLogging()
+    return PublicClientApplication.createSingleAccountPublicClientApplication(context, R.raw.msal_config)
+}
+
+private fun configureLogging() {
+    Logger.getInstance().setEnableLogcatLog(false)
+    Logger.getInstance().setEnablePII(false)
+    Logger.getInstance().removeExternalLogger()
+    Logger.getInstance().setExternalLogger { _, _, message, containsPii ->
+        if (forwardsMsalLog(BuildConfig.DEBUG, containsPii)) Log.e(LOG_TAG, message.orEmpty())
     }
+}
 
 private fun IAccount.toAuthAccount(): AuthAccount =
     // The username of an email account is its address; MSAL fills in a sentence when the token has none.

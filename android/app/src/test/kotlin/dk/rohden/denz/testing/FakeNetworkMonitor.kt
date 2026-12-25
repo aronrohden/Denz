@@ -13,7 +13,16 @@ internal class FakeNetworkMonitor : NetworkMonitor {
             state.value = value
         }
 
-    override fun isOnline() = online
+    @Volatile
+    var failNextCheck = false
+
+    override fun isOnline(): Boolean {
+        if (failNextCheck) {
+            failNextCheck = false
+            error("The network state cannot be read")
+        }
+        return online
+    }
 
     override fun observe(): Flow<Boolean> = state
 }

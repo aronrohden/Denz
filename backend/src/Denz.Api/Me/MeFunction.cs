@@ -20,6 +20,7 @@ public sealed class MeFunction(ICloudDataProbe probe, ILogger<MeFunction> logger
         Description = "The signed-in account.")]
     [OpenApiResponseWithoutBody(HttpStatusCode.Unauthorized, Description = "The token is missing or invalid.")]
     [OpenApiResponseWithoutBody(HttpStatusCode.Forbidden, Description = "The token lacks the Denz data permission.")]
+    [OpenApiResponseWithoutBody(HttpStatusCode.Gone, Description = "The account is deleted.")]
     [OpenApiResponseWithoutBody(HttpStatusCode.ServiceUnavailable, Description = "Storage is busy or unavailable; retry later.")]
     public Task<IResult> Run(
         [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "me")] HttpRequest request,

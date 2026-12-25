@@ -16,7 +16,7 @@ Once `sign-in` and `sync` exist, people can create a Denz account and store thei
 - **Public account deletion page**: served by the existing backend. It names Denz, explains the in-app path, explains how to request deletion by email without the app, and lists what is deleted, what is kept and for how long. It has no forms and no sign-in.
 - **Public privacy policy page**: served by the existing backend from a content outline. The final legal text is provided by the owner.
 - **Privacy policy link in the app**: Settings > About > Privacy policy opens the privacy policy page. This replaces the "Available in a later version" placeholder from `local-user-settings`.
-- **Privacy contact email**: a configured value that both pages show. The value is **not yet provided**. Pages and deployment refuse to go live without it, so it must be set before this change is applied.
+- **Privacy contact email**: a configured value that both pages show. The owner has provided it: `GDPR@rohden.dk`. Pages and deployment refuse to go live without a value.
 - **Requests by email**: the owner procedure also handles deletion requests sent from the account's email address. It deletes the same data and the identity within the stated period.
 
 ### Non-goals
@@ -36,7 +36,8 @@ Once `sign-in` and `sync` exist, people can create a Denz account and store thei
 - `account-deletion`: deleting a Denz account from the app (entry point, consequences screen, local data choice, deliberate confirmation with re-authentication, online-only, non-blocking background progress, local outcome), idempotent server-side deletion of the account's cloud data limited to that account, removal of the sign-in identity within a stated period and blocking the account until then, the behaviour of other signed-in devices, handling of deletion requests by email, the deletion record's retention, the public account deletion and privacy policy pages with the configured contact email, and the in-app privacy policy link.
 
 ### Modified Capabilities
-- None. `authentication` (`sign-in`), `data-sync` (`sync`), `profile` and `app-settings` (`local-user-settings`) are not yet archived. This change does not write deltas against them. It defines the new behaviour, including the privacy policy link that replaces the About placeholder, in `account-deletion` and references the others by name.
+- `authentication`: the public account deletion and privacy policy pages join the health endpoint as the only API endpoints that need no bearer token. A valid token of a deleted account is refused as gone, also by "who am I", and a request is refused as temporarily unavailable when the deletion record cannot be checked.
+- `app-settings`: the Privacy policy entry in About is no longer a placeholder that opens nothing. It opens the privacy policy page in the browser.
 
 ## Impact
 
@@ -53,4 +54,4 @@ Once `sign-in` and `sync` exist, people can create a Denz account and store thei
 - **Performance**: no work on app start. All deletion work runs off the main thread with a non-blocking status. The backend adds one small lookup per authenticated request to block deleted accounts. Targets and how they are measured are in design.md.
 - **Security**: flagged for security review. This is a destructive, irreversible operation on personal and health-adjacent data. Authorisation is limited to the token's own account, never a client-supplied id. Deletion needs re-authentication in the app. The web pages are static, with no forms or cookies. The identity is removed through the owner's interactive, secretless sign-in, and no secret, certificate or new CI privilege is added. The design's Security section covers assets, trust boundaries, abuse, least privilege and the audit record.
 - **Cost**: no new resource with a running cost. A table in the existing storage account, a few executions and transactions inside the approved dev estimate. The paid External ID M2M add-on is deliberately not used.
-- **Owner actions before apply**: provide the privacy contact email. Before Play release, provide the final privacy policy text. Run the deletion procedure on the stated schedule (recorded in `AGENTS.md`).
+- **Owner actions**: the privacy contact email is provided (`GDPR@rohden.dk`) and is committed during implementation. Before Play release, provide the final privacy policy text. Run the deletion procedure on the stated schedule (recorded in `AGENTS.md`).

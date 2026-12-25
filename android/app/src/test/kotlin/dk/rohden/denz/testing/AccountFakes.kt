@@ -43,7 +43,11 @@ internal class FakeAuthClient : AuthClient {
     var cached: AuthAccount? = null
 
     val signIns = CopyOnWriteArrayList<Activity>()
+    val reauthentications = CopyOnWriteArrayList<Activity>()
     val loginHints = CopyOnWriteArrayList<String?>()
+
+    /** Sign-ins whose outcome is decided, so that it can be changed for the next one. */
+    val signInsAnswered = MutableStateFlow(0)
     val silentCalls = MutableStateFlow(0)
     val forcedRefreshes = MutableStateFlow(0)
     val signOuts = MutableStateFlow(0)
@@ -59,8 +63,24 @@ internal class FakeAuthClient : AuthClient {
         signIns += activity
         loginHints += loginHint
         signInGate?.await()
-        signInFailure?.let { throw it }
+        val failure = signInFailure
+        signInsAnswered.update { it + 1 }
+        failure?.let { throw it }
         cached = account
+        return AuthResult(account, "token-interactive")
+    }
+
+    /** As MSAL's adapter: an account other than the expected one is not kept. */
+    override suspend fun reauthenticate(
+        activity: Activity,
+        accountId: String,
+        loginHint: String?,
+    ): AuthResult {
+        reauthentications += activity
+        loginHints += loginHint
+        signInGate?.await()
+        signInFailure?.let { throw it }
+        if (account.objectId == accountId) cached = account
         return AuthResult(account, "token-interactive")
     }
 
@@ -145,5 +165,14 @@ internal class FakeProfileAccount(
 
     override fun staySignedOut() {
         calls += "staySignedOut"
+    }
+
+    override fun signInToContinueDeletion(activity: Activity) {
+        activities += activity
+        calls += "signInToContinueDeletion"
+    }
+
+    override fun retryDeletion() {
+        calls += "retryDeletion"
     }
 }

@@ -53,3 +53,13 @@ variable "api_client_id" {
     error_message = "api_client_id must be the API app registration's GUID."
   }
 }
+
+variable "privacy_contact_email" {
+  description = "Contact address shown on the public account deletion and privacy policy pages."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$", var.privacy_contact_email))
+    error_message = "privacy_contact_email must be an email address."
+  }
+}

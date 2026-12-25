@@ -280,7 +280,7 @@ class LocalUserStorageTest {
                 }
             val wiper = LocalDataWiper(queue, database, dataStore, repositories.localUser, Dispatchers.IO)
             try {
-                LocalUserInitializer(queue, wiper, repositories.localUser).initialize()
+                LocalUserInitializer(queue, wiper, repositories.localUser) {}.initialize()
 
                 val createdUser =
                     withTimeout(INITIALIZATION_TIMEOUT_MILLIS) {

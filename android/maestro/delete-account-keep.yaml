@@ -1,0 +1,48 @@
+appId: dk.rohden.denz
+name: Delete the account and keep the data on the device
+tags:
+  - smoke
+---
+- setAirplaneMode: disabled
+- launchApp:
+    clearState: true
+    arguments:
+      fakeAccount: "a"
+- tapOn: "Profile"
+- tapOn: "Add your name"
+- inputText: "Aron"
+- pressKey: Enter
+- runFlow: subflows/sign-in.yaml
+- assertVisible: "Signed in"
+- tapOn: "Delete account"
+- assertVisible: "Your Denz account and all of its data in the cloud are deleted permanently.*"
+- assertVisible: "Account: a@example.com"
+- assertVisible:
+    checked: true
+    containsChild: "Keep data on this device"
+- assertVisible:
+    containsChild: "Delete account now"
+    enabled: false
+- tapOn: "I understand that my account and cloud data will be deleted permanently"
+# Not "enabled: true": Maestro matches that on the innermost elements only, never on the button around its label.
+- assertNotVisible:
+    containsChild: "Delete account now"
+    enabled: false
+- tapOn: "Delete account now"
+- assertVisible: "Your account was deleted"
+- assertVisible: "Local only"
+- assertVisible: "Aron"
+- assertNotVisible: "Delete account"
+# The kept data is offered to the next account, not uploaded to it unasked.
+- launchApp:
+    arguments:
+      fakeAccount: "b"
+- tapOn: "Profile"
+- assertVisible: "Local only"
+- assertVisible: "Aron"
+- runFlow: subflows/sign-in.yaml
+- assertVisible: "Use this data with the new account\\?"
+- tapOn: "Use it with this account"
+- assertVisible: "Signed in"
+- assertVisible: "b@example.com"
+- assertVisible: "Aron"
