@@ -270,8 +270,17 @@ Documented in `android/play/closed-testing.md` and AGENTS.md (owner steps):
   - a separate Azure CLI profile per environment (`$HOME\.azure-denz-deletion` for dev, `$HOME\.azure-denz-deletion-prod` for prod), cleared after each run. `complete` and `request` for the wrong environment then fail at sign-in instead of running.
   - `prod` weekly from the first prod account on, besides dev.
   - an email request is run in `prod` first. If no account exists there, it is run in `dev` before the person is told that there is none. Verification by code stays as it is.
-  - in prod only the owner runs the tool (Open Question P7, written as recommended). In dev the current agent rules stay. A yes for dev never covers prod.
-- This procedure deletes account data and identities and changes no infrastructure, so the pipeline-only rule does not apply to it.
+  - who runs what in prod (owner decision P7, the same rule as in dev):
+
+    | Command | Who |
+    |---|---|
+    | `prod pending` | agents or the owner, no approval needed |
+    | `prod complete`, `prod prune` | agents only after the owner's yes in the current conversation to that command, naming prod. One yes covers one run. Before asking for `complete`, the agent shows the `prod pending` output |
+    | `request`, in either environment | only the owner, outside agent sessions |
+
+    A yes for dev, to an infrastructure plan or to a deployment never covers these commands.
+  - during `prod complete` an agent session uses the owner's administrator sign-in over real customers. That sign-in is therefore kept short: `pending` and `prune` need only the workforce sign-in, and the owner signs in to the prod tenant himself, in the prod profile, only after his yes to `complete`. The agent runs nothing but the approved command with it and signs out (`az account clear`) right after, also when the run failed.
+- This procedure deletes account data and identities and changes no infrastructure, so the pipeline-only rule does not apply to it. That rule is unchanged: agents still refuse to apply prod infrastructure, access rights or app registrations from a PC, also while this sign-in is active.
 - **Live test in prod** (tasks.md 6.4a): possible only with a Play-installed build (D4), so it follows the internal-track check and blocks the closed-track promotion. It covers both the in-app path and `request`, and leaves no test account behind.
 - **Alternatives rejected**: tenant and storage as arguments or settings (a typo closes records without deleting anyone); reading the values from tfvars at run time (an edited file would redirect deletions); a second tool for prod (duplicate safety checks); `dev` as default (a forgotten argument would look like "nothing pending" while prod requests age).
 
@@ -303,7 +312,8 @@ Documented in `android/play/closed-testing.md` and AGENTS.md (owner steps):
 | Prod state read or altered from a PC or from dev | Own state account without a data role for the owner's normal sign-in or dev identities; grant tests. Accepted: the subscription owner can still give himself access |
 | Deletion run against the wrong tenant closes records while the identities remain | Environment named on every run, tenant, issuer and storage pinned together, no overrides, separate CLI profiles (D14). Tests of selection and pinned values; live test in prod |
 | Deletion tool removes the owner, an administrator or a non-customer in prod | The same refusals as in dev, tested for both environments (D14) |
-| The owner's sign-in can read and change all prod account data | Accepted: needed to finish deletions. Table data only, granted through the pipeline, none on prod state; grant tests. Agents do not use it on prod (P7, procedural) |
+| The owner's sign-in can read and change all prod account data | Accepted: needed to finish deletions. Table data only, granted through the pipeline, none on prod state; grant tests. Agents use it on prod only through the deletion tool (P7, procedural) |
+| An agent session misuses the owner's administrator sign-in over real customers during `prod complete` | Accepted by the owner (P7). Owner's yes per run, separate prod CLI profile, prod tenant sign-in only after that yes and signed out right after, only the approved command (D14, procedural). The tool deletes only recorded requests and refuses non-customers (tested) |
 | Personal data in store screenshots or the repository | Screenshots use a fixed sample-data fixture. Tester lists live only in Play Console |
 | Tester confusion about data use | Tester note and privacy policy state real data, location, deletion |
 
@@ -355,7 +365,7 @@ Dev cost is unchanged.
 ## Migration Plan
 
 1. **Code with no keys or prod**: release bundle checks, prod build config placeholders, health notice, tips, store listing and declarations drafts, prod Terraform with mock tests. Signing and versioning from `workout-logging` stay as they are. All required checks green on unsigned bundles.
-2. **Owner approvals**: upload key handling (and optionally CI signing), the answers to P1–P7 and the prod cost estimate, recorded in this design before the matching slices merge. The `authentication` delta and any spec wording that an answer changes follow through `/opsx-update`.
+2. **Owner approvals**: upload key handling (and optionally CI signing), the answers to P1–P6 and the prod cost estimate, recorded in this design before the matching slices merge. The `authentication` delta and any spec wording that an answer changes follow through `/opsx-update`.
 3. **Owner: confirm keys and Play**: confirm the upload key and Play App Signing set up in `workout-logging` (no new key), and confirm the two SHA-1 fingerprints in `infra/identity/env/dev.tfvars` match Play Console > App integrity.
 4. **Prod infrastructure, through the pipeline only** (after step 2):
    1. Configure and verify the protected `prod` environment, with separate permission, before any federation exists.
@@ -380,7 +390,7 @@ Rollback: revert the PR. Release builds go back to dev configuration with `worko
   - **P4. What does the owner see before approving?** GitHub asks for approval before the job starts, so a plan made inside the job comes too late. That matters now that runs can change access rights. *Recommended:* a read-only plan job on `main` shows the redacted summary first. After approval, the apply job plans again and stops if the changes differ. A plan that would delete or replace state storage, data storage or the tenant is always refused. The plan job needs its own read-only federation.
   - **P5. Instance memory.** This design assumed 512 MB; dev runs 2048 MB. *Recommended:* 2048 MB, the same as dev. Usage becomes about 48,000 GB-s a month, still inside the free grant of 100,000 GB-s, and about $1.26 without the grant, which is above the $1 ceiling in Cost.
   - **P6. How does the owner get access for an emergency restore of prod state?** *Recommended:* a temporary data role on the state storage, approved for one restore and removed afterwards, with a pipeline plan without changes as the final check.
-  - **P7. Who runs the deletion tool in prod?** In dev, agents may run `pending`, and `complete` and `prune` after the owner's yes. *Recommended, and written into D14:* in prod only the owner runs it. He has to sign in by hand anyway, and an agent session would otherwise hold an administrator session over real customers. The cost is about three commands a week. The alternative is dev's rule with a yes that names prod.
+- **P7. Who runs the deletion tool in prod? DECIDED** (owner, 2026-12-25: "agents should be able to run it with my approval"): dev's rule applies, with a yes that names prod; `request` stays owner-only (D14). The recommendation was owner-only, because an agent session then uses an administrator sign-in over real customers. D14 limits how long and for what.
 - Final privacy policy text and developer name: owner-provided before the first prod deployment.
 - Privacy contact email: still not provided (blocks account-deletion's apply and therefore prod).
 - Assumed values the owner may change without spec changes: the root name `infra/prod-foundation`, the state account name `stdenzstateprodswc`, closed-test countries (Denmark), target audience 18+, the first closed testing version (`0.2.0`), the health notice wording, the tip wordings, screenshot sizes and screens, the placeholder icon in the listing. The prod tenant name `ciamdenzprodeu` is also assumed, but the `cloud-infrastructure` delta names it, so a change there needs a spec edit.
