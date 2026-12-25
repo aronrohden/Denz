@@ -20,9 +20,9 @@
 
 ## 2. Anyone can open the public account deletion and privacy policy pages, which show the configured contact email, and an environment without the email cannot be deployed
 
-- [ ] 2.1 (owner) Provide the privacy contact email address. Record it in `infra/env/dev.tfvars` and the PR description. Until then this slice can be built and tested with test values, but `infra-plan` stays red by design
+- [ ] 2.1 Record the privacy contact email address the owner provided, `GDPR@rohden.dk`, in `infra/env/dev.tfvars` and the PR description. `infra-plan` stays red until then by design
 - [ ] 2.2 Deliver the "The contact email address must be configured" requirement in infrastructure per design D8 and D14: `privacy_contact_email` variable with no default and email validation, and the `Privacy__ContactEmail` app setting. Driven first by `mock_provider` tests with `expect_failures` for empty and malformed values, and by an assertion that the setting comes from the variable. Verify `terraform -chdir=infra test` passes
-- [ ] 2.3 Deliver the "Public account deletion page" and "Public privacy policy page" requirements per design D8:
+- [ ] 2.3 Deliver the "Public account deletion page" and "Public privacy policy page" requirements, and the public pages scenario of the `authentication` delta, per design D8:
   - anonymous GET/HEAD routes `/api/account-deletion` and `/api/privacy`,
   - embedded English HTML following the two content outlines (privacy sections marked as draft),
   - HTML- and URL-encoded contact email, links between the pages,
@@ -58,12 +58,12 @@
   - full-row acknowledgement reset on each entry, the choice kept across rotation,
   - pinned Delete account button disabled until acknowledged, no dialog, all strings in resources.
   Driven first by ViewModel tests with Turbine and Compose tests, with Roborazzi coverage for phone, tablet, light, dark, 200% font scale and ATF
-- [ ] 4.3 Deliver the "Deletion needs a network connection" and "Deletion is confirmed by signing in again" requirements per design D9: offline gives the message with no sign-in and no change, interactive re-authentication with login hint, cancel returns to the screen with its choices, and a different account is signed out of MSAL with the message. Driven first by ViewModel tests with fake `NetworkMonitor` and `AuthClient`
+- [ ] 4.3 Deliver the "Deletion needs a network connection" and "Deletion is confirmed by signing in again" requirements per design D9: offline gives the message with no sign-in and no change, interactive re-authentication with login hint through the new `AuthClient.reauthenticate`, which does not sign the current account out first, cancel returns to the screen with its choices, and a different account is signed out of MSAL with the message. Driven first by ViewModel tests with fake `NetworkMonitor` and `AuthClient`
 - [ ] 4.4 Deliver starting the deletion and the "Sync stops when a deletion starts" requirement per design D9 and D11:
   - `AccountDeletionRepository.start` writes the pending keys, calls `SyncScheduler.cancelAll()` and enqueues unique `account-deletion` work,
   - `AccountState.Deleting` drives the non-blocking Profile status, and sync's status line and navigation dot stay hidden while it is set,
   - the sync hooks added to `sync` per design D11: `SyncEngine`, `SyncTriggers`, the app-start enqueue and `onSignedIn()` do nothing while a deletion is pending, and the per-batch binding check aborts a running batch,
-  - sync's Konsist WorkManager rule widened to allow `account.data`.
+  - sync's Konsist WorkManager rule widened to allow `account.data`, and the account-boundary rule widened so that `account.ui` and `account.data` may import `auth`.
   Driven first by Robolectric tests with `work-testing`, a temp DataStore and sync's two-device harness, including a local edit that is never uploaded
 - [ ] 4.5 Run `.\gradlew.bat quickCheck` and confirm it passes
 
@@ -93,12 +93,12 @@
 
 ## 7. Settings > About > Privacy policy opens the privacy policy page in the browser, also offline and without a browser installed
 
-- [ ] 7.1 Deliver the "Privacy policy link in Settings" requirement per design D12: the About placeholder becomes a link row with the TalkBack link role and an opens-in-browser icon, an `ACTION_VIEW` intent to the `BuildConfig` privacy URL derived from the API base URL, and a "No browser available" message on `ActivityNotFoundException`. Driven first by Robolectric intent tests and an updated Roborazzi screenshot of About
+- [x] 7.1 Deliver the "Privacy policy link in Settings" requirement and the `app-settings` delta per design D12: the About placeholder becomes a link row with the TalkBack link role and an opens-in-browser icon, an `ACTION_VIEW` intent to the `BuildConfig` privacy URL derived from the API base URL, and a "No browser available" message on `ActivityNotFoundException`. Driven first by Robolectric intent tests and an updated Roborazzi screenshot of About
 - [ ] 7.2 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 8. The full deletion journey works end to end on emulators and in dev, within the performance targets, and is ready for the owner checkpoint
 
-- [ ] 8.1 Add `FakeAccountApi` and 410 scenarios for `FakeSyncApi` and `FakeMeApi` in `src/e2e` per design D11, and Maestro flows on the `e2e` build per design D15: delete with keep (added to the smoke set), delete with remove, offline refusal, and a second device signed out after a fake 410. Verify the release-classes check still passes and StrictMode reports no main-thread disk or network access during the flows, covering the "Account deletion performance criteria" no-main-thread scenario
+- [ ] 8.1 Add `FakeAccountDeletionApi` and 410 scenarios for `FakeSyncApi` and `FakeAccountApiFactory` in `src/e2e` per design D11, and Maestro flows on the `e2e` build per design D15: delete with keep (added to the smoke set), delete with remove, offline refusal, and a second device signed out after a fake 410. Verify the release-classes check still passes and StrictMode reports no main-thread disk or network access during the flows, covering the "Account deletion performance criteria" no-main-thread scenario
 - [ ] 8.2 Verify the remaining performance criteria per the design's Performance section: the Azurite 1,000-record timing test within 10 s, the guard overhead within 50 ms median, the page warm median under 1 s from the host smoke, and the status appearing within 100 ms in the ViewModel test with a controlled clock. Record the numbers in the PR
 - [ ] 8.3 Verify offline that the foundation configuration adds only the table and owner grant, that the compute plan covers only the application setting for this change and that the deployment smoke rejects missing pages, incorrect email or unexpected access
 - [ ] 8.4 Add owner checkpoint instructions to the PR description per the design's Migration Plan step 5:

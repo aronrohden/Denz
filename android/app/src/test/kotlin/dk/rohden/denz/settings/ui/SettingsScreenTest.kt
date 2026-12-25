@@ -1,16 +1,17 @@
 package dk.rohden.denz.settings.ui
 
+import android.content.Intent
+import android.net.ConnectivityManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
@@ -27,9 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.rememberNavController
 import assertk.assertThat
 import assertk.assertions.containsExactly
-import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
-import assertk.assertions.isNull
+import assertk.assertions.isFalse
 import assertk.assertions.isTrue
 import dk.rohden.denz.BuildConfig
 import dk.rohden.denz.R
@@ -294,50 +294,68 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun aboutShowsThePrivacyPolicyEntryAsNotAvailableWithItsSupportingText() {
+    fun aboutShowsThePrivacyPolicyEntryAsAnEnabledLink() {
         showSettings()
 
         rule
             .onNodeWithText("Privacy policy")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertIsNotEnabled()
-            .assertTextEquals("Privacy policy", "Available in a later version")
+            .assertIsEnabled()
+            .assertHasClickAction()
+            .assertTextEquals("Privacy policy")
+        rule.onNodeWithText("Available in a later version").assertDoesNotExist()
     }
 
     @Test
-    fun talkBackAnnouncesThePrivacyPolicyEntryAsUnavailable() {
+    fun talkBackAnnouncesThePrivacyPolicyEntryAsALinkThatOpensInTheBrowser() {
         showSettings()
 
         val privacy = rule.onNodeWithText("Privacy policy").performScrollTo().fetchSemanticsNode()
 
-        assertThat(privacy.config.contains(SemanticsProperties.Disabled)).isTrue()
-        assertThat(privacy.config[SemanticsProperties.Role]).isEqualTo(Role.Button)
-        assertThat(privacy.config[SemanticsProperties.Text].map { it.text })
-            .containsExactly("Privacy policy", "Available in a later version")
+        assertThat(privacy.config[SemanticsProperties.ContentDescription]).containsExactly("Link, opens in browser")
+        assertThat(privacy.config[SemanticsActions.OnClick].label).isEqualTo("open in browser")
+        assertThat(privacy.config.contains(SemanticsProperties.Role)).isFalse()
     }
 
     @Test
-    fun tappingThePrivacyPolicyEntryOpensNothing() {
-        val opened = mutableListOf<String>()
-        rule.setContent {
-            DenzTheme {
-                SettingsScreen(
-                    uiState = SettingsUiState(),
-                    onNavigateUp = { opened += "up" },
-                    onWeightUnitSelect = {},
-                    onDistanceUnitSelect = {},
-                    onThemeSelect = {},
-                    onOpenLicences = { opened += "licences" },
-                )
-            }
-        }
+    fun tappingThePrivacyPolicyEntryOpensThePageInTheBrowser() {
+        showSettings()
 
         rule.onNodeWithText("Privacy policy").performScrollTo().performClick()
 
+        val intent = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
+        assertThat(intent.action).isEqualTo(Intent.ACTION_VIEW)
+        assertThat(intent.dataString).isEqualTo("${BuildConfig.API_BASE_URL}privacy")
+        rule.onNodeWithText("No browser available").assertDoesNotExist()
+    }
+
+    @Test
+    fun tappingThePrivacyPolicyEntryOfflineStillOpensTheBrowserAndKeepsTheAppResponsive() {
+        val application = RuntimeEnvironment.getApplication()
+        shadowOf(application.getSystemService(ConnectivityManager::class.java)).setDefaultNetworkActive(false)
+        shadowOf(application.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(null)
+        showSettings()
+
+        rule.onNodeWithText("Privacy policy").performScrollTo().performClick()
+
+        assertThat(shadowOf(application).nextStartedActivity.dataString).isEqualTo(BuildConfig.PRIVACY_POLICY_URL)
+        rule
+            .onNodeWithContentDescription("Theme, Dark")
+            .performScrollTo()
+            .performClick()
+            .assertIsSelected()
+    }
+
+    @Test
+    fun tappingThePrivacyPolicyEntryWithoutABrowserSaysNoBrowserIsAvailable() {
+        shadowOf(RuntimeEnvironment.getApplication()).checkActivities(true)
+        showSettings()
+
+        rule.onNodeWithText("Privacy policy").performScrollTo().performClick()
+
+        rule.onNodeWithText("No browser available").assertIsDisplayed()
         rule.onNodeWithText("Privacy policy").assertIsDisplayed()
-        assertThat(opened).isEmpty()
-        assertThat(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity).isNull()
     }
 
     @Test

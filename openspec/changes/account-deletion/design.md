@@ -2,13 +2,13 @@
 
 ## Context
 
-This change builds on five unarchived changes and reuses their decisions without redefining them:
+This change builds on five earlier changes and reuses their decisions without redefining them:
 - `app-shell`: `DenzScaffold`, `PinnedActionBar`, `DenzTopAppBar`, `DenzIcons`, the snackbar host, the Konsist rules, `quickCheck`, StrictMode, the Maestro smoke flow and the CI jobs.
 - `local-user-settings`: `DenzDatabase` and the sync-ready entity convention (D3), the storage split with `device_preferences` in DataStore (D5), `ensureLocalUser()` and `LocalUserInitializer` (D6), and the Profile and Settings screens (D10).
 - `azure-foundation`: `stdenzdevswc`, `func-denz-dev-swc` and its user-assigned identity `id-denz-dev-swc` (D5), `TableServiceClientFactory` (D8), the OpenAPI gate (D9), `mock_provider` tests (D10), the policy scans (D11), the bootstrap root and its grants (D4) and the deploy smoke (D13).
 - `fast-dev-infra-apply`: the dev apply command `infra/apply-dev.ps1` with its two-step form for agents (D1, D2), and the drift check that compares dev with `main` (D5). It replaces the local apply procedure of `azure-foundation` D4.
 - `sign-in`: `AccountRepository` and `AccountState` (D7), `AuthClient`/MSAL with `Prompt.LOGIN` (D8), `LocalDataWiper` and the `pending_sign_out` recovery (D9), `NetworkMonitor` and the OkHttp/Retrofit setup (D10), the default-deny `AuthenticationMiddleware` with `DenzUser` (D11), the owner-controlled `infra/identity` root and the owner's interactive session in the external tenant (D5), and the e2e fakes (D15).
-- `sync`: the single cloud table `userdata` with PartitionKey = `oid` holding data rows, `~c|…` change entries and the `~meta` counter (D6), the device-local Room tables `sync_state` (with `account_id`) and `sync_rejection` and the account-binding reset of `synced_revision` (D12), the WorkManager work `sync`, `sync-held` and `sync-periodic` with `SyncScheduler.cancelAll()` and `SyncTriggers` (D13), `onSignedIn()` and the sync-only OkHttp client with `AccountRepository.silentToken()` (D14), `SyncStatusRules`/`SyncStatusRepository` (D15), the generated client (`SyncApi`, `MeApi`) (D16), the Konsist rules (D17) and `FakeSyncApi` in `src/e2e` (D18). The few hooks this change adds to sync's code are listed in D11 as "adds to `sync`".
+- `sync`: the single cloud table `userdata` with PartitionKey = `oid` holding data rows, `~c|…` change entries and the `~meta` counter (D6), the device-local Room tables `sync_state` (with `account_id`) and `sync_rejection` and the account-binding reset of `synced_revision` (D12), the WorkManager work `sync`, `sync-held` and `sync-periodic` with `SyncScheduler.cancelAll()` and `SyncTriggers` (D13), `onSignedIn()` and the sync-only OkHttp client with `AccountRepository.silentToken()` (D14), `SyncStatusRules`/`SyncStatusRepository` (D15), the generated client (`SyncApi`, and `AccountApi` with the "who am I" call `getMe`) (D16), the Konsist rules (D17) and `FakeSyncApi` in `src/e2e` (D18). The few hooks this change adds to sync's code are listed in D11 as "adds to `sync`".
 
 See proposal.md (Why) for motivation and `specs/account-deletion` for the required behaviour. Constraints that shape this design:
 
@@ -26,7 +26,7 @@ See proposal.md (Why) for motivation and `specs/account-deletion` for the requir
   - a stored secret or certificate, plus the paid M2M add-on, or
   - a cross-tenant federation that External ID does not support.
   Neither is secretless and free, so automated identity removal is not built (assumed, owner decision in Open Questions). The identity is removed by an owner procedure that runs with the owner's own interactive, MFA-protected sign-in, as for `sign-in`'s identity root (D3).
-- **Privacy contact email:** not yet provided by the owner. It must be set before apply (D8).
+- **Privacy contact email:** provided by the owner: `GDPR@rohden.dk`. It is committed in `infra/env/dev.tfvars` during implementation (D8).
 - **No new libraries** are expected (D1). Graph is called with plain REST.
 
 ## Goals / Non-Goals
@@ -71,7 +71,7 @@ Android app
   account.ui     AccountDeletionScreen + ViewModel (Profile graph), Account & sync rows
   account.data   AccountDeletionRepository (start, state), AccountDeletionWorker (WorkManager),
                  AccountGoneHandler (410 from any call), AccountLocalFinisher
-  auth.data      (sign-in) AccountRepository + AccountState.Deleting, AuthClient, LocalDataWiper
+  auth.data      (sign-in) AccountRepository + AccountState.Deleting, AuthClient (+ reauthenticate), LocalDataWiper
       | POST /api/account/deletion  (bearer token, body {"confirm":"delete-my-account"})
       v
 func-denz-dev-swc
@@ -188,7 +188,7 @@ No lock or lease is used. Table Storage has none across partitions, and these th
   10. Changes.
   11. Contact.
 - Contact email:
-  - Terraform variable `privacy_contact_email` with **no default** and a validation that it matches a simple email pattern. `env/dev.tfvars` must set it, so plan and apply fail until the owner provides it.
+  - Terraform variable `privacy_contact_email` with **no default** and a validation that it matches a simple email pattern. `env/dev.tfvars` must set it, so plan and apply fail without it. The dev value is `GDPR@rohden.dk`.
   - App setting `Privacy__ContactEmail`.
   - The backend validates it once at start with `MailAddress` parsing. If it is missing or invalid, both page functions return 503 with a plain "temporarily unavailable" body.
   - The deploy smoke (D15) fails unless both pages return 200 and contain the configured address.
@@ -199,7 +199,9 @@ No lock or lease is used. Table Storage has none across partitions, and these th
 - `AccountState` (sign-in D7) gains `Deleting(waitingFor: None | Connection | SignIn | Error)`. It is derived from the DataStore key `pending_account_deletion` (`keep` | `remove`) plus the worker's state. The initial value is still read from DataStore only, so Profile renders in its first frame.
 - `AccountDeletionViewModel.onDeleteClicked(activity)`:
   1. If `NetworkMonitor.isOnline()` is false: emit the offline message and stop.
-  2. `AuthClient.reauthenticate(activity, loginHint = account_username, prompt = LOGIN)`. This is the interactive MSAL call already used for "Sign in again" (sign-in D8).
+  2. `AuthClient.reauthenticate(activity, loginHint = account_username)`, a new method that opens the sign-in page with `Prompt.LOGIN` and does not sign the current account out first.
+     - The existing `signIn` cannot be used here: `MsalAuthClient.signIn` signs a cached account out before the page opens. A cancel would then leave the linked account without a session and stop sync, but the spec says that nothing is deleted and sync continues.
+     - `MsalAuthClient` implements it with MSAL's single-account `signInAgain`, which keeps the cached account. When no account is cached (possible in the "Sign in again" state), there is nothing to keep and it signs in as `signIn` does.
      - Cancel: back to the screen with its choices.
      - A different `oid`: sign that account out of MSAL, show the "Use the account you want to delete" message, and change nothing.
   3. `AccountDeletionRepository.start(choice)`, on the application scope:
@@ -215,7 +217,7 @@ No lock or lease is used. Table Storage has none across partitions, and these th
 1. `stage == cloud`:
    - get a token with `AccountRepository.silentToken()` (sign-in's MSAL `acquireTokenSilent`), through sync's sync-only OkHttp client (sync D14).
      - "Needs sign-in" (`MsalUiRequiredException`): set `waitingFor = SignIn` and return `failure`. The pending key stays. "Sign in to continue" in Profile runs the step 2 re-auth and re-enqueues.
-   - call `POST /api/account/deletion` with the generated `AccountApi` (D13, 30 s call timeout).
+   - call `POST /api/account/deletion` with the generated `AccountDeletionApi` (D13, 30 s call timeout).
      - 200: write `stage = local`, continue.
      - 202 or 503, or a network error or timeout: return `retry`. WorkManager waits for the connection and backoff. Profile shows `waitingFor = Connection` when the constraint is unmet or the last attempt failed on the network.
      - 401: as `MsalUiRequiredException`.
@@ -239,12 +241,12 @@ No lock or lease is used. Table Storage has none across partitions, and these th
 `sync` is applied first. The following small hooks are **added to `sync`'s code** by this change at apply time:
 - **No sync while a deletion is pending**: `SyncEngine.run()` step 1 treats a set `pending_account_deletion` like "not signed in" and returns success. `SyncTriggers`, the app-start enqueue and `SyncScheduler.onSignedIn()` enqueue nothing while it is set. The per-batch binding check (sync D12) also aborts a running batch when it is set, so a batch cancelled by `SyncScheduler.cancelAll()` writes nothing more.
 - **Status while deleting**: `SyncStatusRules` treats `AccountState.Deleting` like signed out (Hidden, no navigation dot), so the Profile header never shows "Offline, N changes waiting" next to the "Deleting account" status.
-- **410 handling** (`AccountGoneHandler`): `SyncEngine` maps a 410 from push or pull to a typed "account gone" result: it stops the run, returns success (no retry) and calls the handler. The "who am I" call (generated `MeApi`, sync D16) does the same.
-  - During sign-in (`MeApi`, sign-in D8 step 4): MSAL `signOut`, stay `SignedOut`, local data untouched, message "This account was deleted".
+- **410 handling** (`AccountGoneHandler`): `SyncEngine` maps a 410 from push or pull to a typed "account gone" result: it stops the run, returns success (no retry) and calls the handler. The "who am I" call (`AccountApi.getMe`, sync D16) does the same.
+  - During sign-in (`AccountApi.getMe`, sign-in D8 step 4): MSAL `signOut`, stay `SignedOut`, local data untouched, message "This account was deleted".
   - While signed in (sync worker): `SyncScheduler.cancelAll()`, then the `keep` local finish (D10 steps 2.1–2.5, without wiping) and the message "This account was deleted on another device".
 - **Sync-state reset**: `SyncStateDao` gains one transactional `clearAll()` (deletes the `sync_state` row and all `sync_rejection` rows) if sync does not already provide it. It is the only sync state the keep finish touches (D10).
-- **Konsist** (sync D17): the rule "only `sync.data` uses WorkManager APIs" is widened to also allow `account.data` (the deletion worker). The new rule "only `account.data` calls the deletion operation" is added (Security).
-- **e2e fakes**: `FakeAccountApi` lives in `src/e2e` next to `FakeSyncApi` (sync D18). `FakeSyncApi` and `FakeMeApi` gain a scenario that answers 410.
+- **Konsist** (sync D17): the rule "only `sync.data` uses WorkManager APIs" is widened to also allow `account.data` (the deletion worker). The account-boundary rule (`accountBoundaryViolations`), which lets only `profile.ui` and `sync.data` use parts of `auth`, is widened so that the new `account.ui` and `account.data` packages may import `auth`: they need the account state, the re-authentication and the sign-out. The new rule "only `account.data` calls the deletion operation" is added (Security).
+- **e2e fakes**: `FakeAccountDeletionApi` lives in `src/e2e` next to `FakeSyncApi` (sync D18). `FakeSyncApi` and the existing "who am I" fake (`FakeAccountApiFactory`) gain a scenario that answers 410.
 - **`UserDataTables`** (D5) lists `userdata`. Later changes that add a per-user cloud table append to it, and the completeness test keeps it complete.
 
 ### D12. Android UI
@@ -282,14 +284,14 @@ No lock or lease is used. Table Storage has none across partitions, and these th
   - `GET /api/account-deletion` and `GET /api/privacy` with `text/html` 200 and 503 responses and no security.
   - every authenticated operation gains a `410` response.
 - All of this is additive. oasdiff reports added operations and added non-success responses as non-breaking (assumed. If it flags the 410 additions, the PR takes the `api-breaking-change` label with that justification).
-- Android uses sync's generated client (sync D16). The new operation is tagged `Account`, so the generator adds `AccountApi` (assumed name) next to `SyncApi` and `MeApi`. 410 is mapped to a typed "account gone" result where `SyncEngine` and the "who am I" call handle responses (D11). If sync uses its hand-written fallback (sync D16), `AccountApi` is hand-written the same way with its contract test.
+- Android uses sync's generated client (sync D16). The deletion operation gets its own tag, `AccountDeletion`, so the generator adds `AccountDeletionApi` next to `SyncApi` and `AccountApi`. The tag `Account` is not reused: it belongs to the "who am I" operation, whose generated `AccountApi` (`getMe`) would otherwise gain the deletion call. 410 is mapped to a typed "account gone" result where `SyncEngine` and the "who am I" call handle responses (D11). If sync uses its hand-written fallback (sync D16), `AccountDeletionApi` is hand-written the same way with its contract test.
 
 ### D14. Infrastructure
 
 - `infra/bootstrap/storage.tf`: `accountdeletion` table alongside `health` and `userdata`.
 - `infra/function.tf`: app setting `Privacy__ContactEmail = var.privacy_contact_email`.
 - `infra/variables.tf`: `privacy_contact_email` (no default, validation).
-- `infra/env/dev.tfvars`: the value, once the owner provides it.
+- `infra/env/dev.tfvars`: the value, `GDPR@rohden.dk`.
 - `infra/bootstrap`: the owner's `Storage Table Data Contributor` role assignment on `stdenzdevswc` (D3).
 - Owner tooling, in the same commit: the table and the grant in the recognised resources (`infra/owner/bootstrap-state.ps1`), and the table scope and the direct grant in `infra/owner/grants.ps1`. The apply command does not need these entries; the drift and grant checks do.
 - Table and grant are applied with `infra/apply-dev.ps1` (`fast-dev-infra-apply` D1):
@@ -316,9 +318,9 @@ No lock or lease is used. Table Storage has none across partitions, and these th
 | Owner tool: `pending` ordering and the 21-day exit code, `complete` order (erase before identity), Graph 404 idempotency, stop on error, `request --email` with no match, one match and several matches, OData escaping, `prune` | xUnit + Azurite with a fake Graph `HttpMessageHandler` | `backend-test` |
 | Deletion screen: preselected keep, warning on remove, acknowledgement gating and reset, rotation, offline message without sign-in, re-auth cancel and different account, TalkBack, 200%, tablet, light/dark | Compose on Robolectric + Roborazzi with ATF; ViewModel tests with fake `AuthClient`/`NetworkMonitor` | `quickCheck` |
 | Repository and worker: start writes keys, calls `SyncScheduler.cancelAll()` and enqueues; 200/202/503/401/400/network paths; process death at each stage (`pending_account_deletion_stage`); keep finish clears `sync_state` and `sync_rejection`, sets `previous_account_id`, and a later link with another account uploads all kept data (sync binding reset); remove finish wipes; sync never runs, never enqueues and shows no sync status while pending | JUnit + Turbine; Robolectric + `work-testing` TestDriver + in-memory Room + temp DataStore + sync's two-device harness | `quickCheck` |
-| `AccountGoneHandler` from `SyncEngine` and from "who am I" | Robolectric with `FakeSyncServer`/fake `MeApi` answering 410 | `quickCheck` |
+| `AccountGoneHandler` from `SyncEngine` and from "who am I" | Robolectric with `FakeSyncServer`/fake `AccountApi` answering 410 | `quickCheck` |
 | Privacy link: intent fired with the URL, no browser available, TalkBack role | Robolectric | `quickCheck` |
-| Journeys: delete with keep, delete with remove, offline refusal, second device signed out after 410 | Maestro on the `e2e` build with fake auth (sign-in D15), `FakeSyncApi` (sync D18) and `FakeAccountApi` scenarios | `android-device` (delete-keep in the smoke set), nightly full |
+| Journeys: delete with keep, delete with remove, offline refusal, second device signed out after 410 | Maestro on the `e2e` build with fake auth (sign-in D15), `FakeSyncApi` (sync D18) and `FakeAccountDeletionApi` scenarios | `android-device` (delete-keep in the smoke set), nightly full |
 | Infra: table, setting, variable validation, bootstrap role | `terraform test` with `mock_provider` | `infra-static` |
 | Live: both pages 200 with the configured email and the headers, `POST /api/account/deletion` without token gives 401, POST to a page refused, page warm median | `smoke-health.ps1` extended | `deploy-dev` |
 | Real end-to-end deletion with a real test account (create by sign-up, delete in app, owner `complete`, sign-up again gives an empty account) | Owner manual check, recorded in the PR | manual |
@@ -429,7 +431,7 @@ No cost impact: no new resource with a running cost and no paid service. The Ext
 ## Migration Plan
 
 1. **Code with fakes**: backend eraser, endpoint, guard and pages (Azurite), owner tool (fake Graph), Android screen, worker and handlers (e2e fakes), Terraform with mock tests. All offline checks green. No Azure dependency.
-2. **Owner provides the privacy contact email.** It is committed to `infra/env/dev.tfvars`. `infra-plan` stays red until then by design.
+2. **Commit the privacy contact email** the owner provided, `GDPR@rohden.dk`, to `infra/env/dev.tfvars`. `infra-plan` stays red until then by design.
 3. **Foundation**: with the security review done and the required checks green, the agent plans the table and grant from the branch with `infra/apply-dev.ps1 -Root foundation -PlanOnly`, gets the owner's yes and applies that plan with `-Apply <sha256>` (D14). The command's second plan must report that nothing is left. Account deletion remains an owner procedure.
 4. **Merge** soon after the apply, because dev shows as drift until then. From a clean clone on `main`, require a clean `verify.ps1 Bootstrap` and `verify.ps1 Grants` before the owner approves the waiting deployment in the GitHub UI. `deploy-dev` then applies the setting, deploys the backend, and smoke-checks both pages and the 401 for anonymous deletion. Finish with `verify.ps1 Protected` for that run.
 5. **Owner checkpoint**:
@@ -444,7 +446,7 @@ Rollback: revert the PR. The guard disappears. Deletion records remain but are i
 
 ## Open Questions
 
-- **Privacy contact email value**: not yet provided. Blocks apply, not authoring (`privacy_contact_email` has no default).
+- **Privacy contact email value** (resolved): the owner provided `GDPR@rohden.dk`. It is committed in `infra/env/dev.tfvars` during implementation (`privacy_contact_email` has no default).
 - Final privacy policy text and the developer name shown on the pages: owner-provided before Play release (`play-readiness`). Wording changes need no spec change.
 - Automated identity removal: approve a credential exception plus the M2M add-on cost, or wait for a supported secretless cross-tenant option. Specs ("within 30 days") stay the same either way.
 - Reduce the owner's external-tenant role from Global Administrator to User Administrator for routine deletions (a separate admin account in the external tenant, assumed later).

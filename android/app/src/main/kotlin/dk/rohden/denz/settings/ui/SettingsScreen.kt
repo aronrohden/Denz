@@ -1,8 +1,11 @@
 package dk.rohden.denz.settings.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -10,25 +13,34 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dk.rohden.denz.BuildConfig
 import dk.rohden.denz.R
 import dk.rohden.denz.data.device.ThemePreference
 import dk.rohden.denz.designsystem.DenzIconButton
 import dk.rohden.denz.designsystem.DenzIcons
 import dk.rohden.denz.designsystem.DenzScaffold
 import dk.rohden.denz.designsystem.DistanceUnitChoice
+import dk.rohden.denz.designsystem.MessagePrompt
 import dk.rohden.denz.designsystem.PreferenceChoice
 import dk.rohden.denz.designsystem.PreferenceChoiceOption
 import dk.rohden.denz.designsystem.ShowBarsAtContentTop
@@ -66,6 +78,15 @@ fun SettingsScreen(
     onOpenLicences: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    var noBrowser by rememberSaveable { mutableStateOf(false) }
+    val openPrivacyPolicy = {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, BuildConfig.PRIVACY_POLICY_URL.toUri()))
+        } catch (_: ActivityNotFoundException) {
+            noBrowser = true
+        }
+    }
     DenzScaffold(
         title = stringResource(R.string.settings_title),
         modifier = modifier,
@@ -76,6 +97,8 @@ fun SettingsScreen(
                 onClick = onNavigateUp,
             )
         },
+        messagePrompt = MessagePrompt(0, R.string.settings_no_browser).takeIf { noBrowser },
+        onMessageDismiss = { noBrowser = false },
     ) { padding ->
         Box(Modifier.fillMaxSize()) {
             val listState = rememberLazyListState()
@@ -89,7 +112,8 @@ fun SettingsScreen(
                 state = listState,
                 contentPadding = padding,
             ) {
-                settingsRows(uiState, onWeightUnitSelect, onDistanceUnitSelect, onThemeSelect, onOpenLicences)
+                settingsRows(uiState, onWeightUnitSelect, onDistanceUnitSelect, onThemeSelect)
+                aboutSection(uiState.versionName, uiState.versionCode, onOpenLicences, openPrivacyPolicy)
             }
         }
     }
@@ -100,7 +124,6 @@ private fun LazyListScope.settingsRows(
     onWeightUnitSelect: (WeightUnit) -> Unit,
     onDistanceUnitSelect: (DistanceUnit) -> Unit,
     onThemeSelect: (ThemePreference) -> Unit,
-    onOpenLicences: () -> Unit,
 ) {
     item {
         SettingsSectionTitle(
@@ -111,7 +134,6 @@ private fun LazyListScope.settingsRows(
     weightUnitRow(uiState.weightUnit, onWeightUnitSelect)
     distanceUnitRow(uiState.distanceUnit, onDistanceUnitSelect)
     themeRow(uiState.theme, onThemeSelect)
-    aboutSection(uiState.versionName, uiState.versionCode, onOpenLicences)
 }
 
 private fun LazyListScope.weightUnitRow(
@@ -178,6 +200,7 @@ private fun LazyListScope.aboutSection(
     versionName: String,
     versionCode: Int,
     onOpenLicences: () -> Unit,
+    onOpenPrivacyPolicy: () -> Unit,
 ) {
     item {
         SettingsSectionTitle(
@@ -199,11 +222,21 @@ private fun LazyListScope.aboutSection(
         )
     }
     item {
+        // Compose has no link role, so the icon's description and the click label say that this is a link.
         AboutRow(
             title = stringResource(R.string.settings_privacy_policy),
-            supportingText = stringResource(R.string.settings_privacy_policy_unavailable),
-            enabled = false,
-            modifier = Modifier.clickable(enabled = false, role = Role.Button, onClick = {}),
+            modifier =
+                Modifier.clickable(
+                    onClickLabel = stringResource(R.string.settings_link_action),
+                    onClick = onOpenPrivacyPolicy,
+                ),
+            trailingContent = {
+                Icon(
+                    painter = painterResource(DenzIcons.OpenInBrowser.drawable),
+                    contentDescription = stringResource(R.string.settings_link_description),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
         )
     }
 }
@@ -213,26 +246,31 @@ private fun AboutRow(
     title: String,
     modifier: Modifier = Modifier,
     supportingText: String? = null,
-    enabled: Boolean = true,
+    trailingContent: @Composable () -> Unit = {},
 ) {
-    Column(
-        modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .padding(horizontal = 24.dp, vertical = 12.dp),
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 24.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyLarge,
-            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (supportingText != null) {
+        Column(Modifier.weight(1f)) {
             Text(
-                text = supportingText,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
             )
+            if (supportingText != null) {
+                Text(
+                    text = supportingText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
+        trailingContent()
     }
 }
 

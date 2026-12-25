@@ -28,4 +28,5 @@ enum class DenzIcons(
     SignedIn(R.drawable.ic_signed_in),
     SignInAgain(R.drawable.ic_sign_in_again),
     AccountBusy(R.drawable.ic_account_busy),
+    OpenInBrowser(R.drawable.ic_open_in_browser),
 }
