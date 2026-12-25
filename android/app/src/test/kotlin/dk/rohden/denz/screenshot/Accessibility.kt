@@ -9,8 +9,8 @@ import com.github.takahirom.roborazzi.checkRoboAccessibility
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckPreset
 
 @OptIn(ExperimentalRoborazziApi::class)
-fun ComposeTestRule.checkAccessibility() {
-    onRoot().checkRoboAccessibility(roborazziATFAccessibilityCheckOptions = strictAccessibility())
+fun ComposeTestRule.checkAccessibility(options: RoborazziATFAccessibilityCheckOptions = strictAccessibility()) {
+    onRoot().checkRoboAccessibility(roborazziATFAccessibilityCheckOptions = options)
 }
 
 /** The latest ATF checks, failing on warnings. */

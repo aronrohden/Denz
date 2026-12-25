@@ -42,7 +42,10 @@ internal class FakeAuthClient : AuthClient {
     @Volatile
     var cached: AuthAccount? = null
 
+    private var earlier: AuthAccount? = null
+
     val signIns = CopyOnWriteArrayList<Activity>()
+    val reauthentications = CopyOnWriteArrayList<Activity>()
     val loginHints = CopyOnWriteArrayList<String?>()
     val silentCalls = MutableStateFlow(0)
     val forcedRefreshes = MutableStateFlow(0)
@@ -56,10 +59,28 @@ internal class FakeAuthClient : AuthClient {
         loginHint: String?,
     ): AuthResult {
         cached = null
+        earlier = null
         signIns += activity
         loginHints += loginHint
         signInGate?.await()
         signInFailure?.let { throw it }
+        cached = account
+        return AuthResult(account, "token-interactive")
+    }
+
+    /**
+     * As MSAL in single-account mode: the account that signs in becomes the current one, and signing it out again
+     * leaves the earlier account, whose tokens were never removed.
+     */
+    override suspend fun reauthenticate(
+        activity: Activity,
+        loginHint: String?,
+    ): AuthResult {
+        reauthentications += activity
+        loginHints += loginHint
+        signInGate?.await()
+        signInFailure?.let { throw it }
+        earlier = cached?.takeIf { it.objectId != account.objectId }
         cached = account
         return AuthResult(account, "token-interactive")
     }
@@ -79,7 +100,8 @@ internal class FakeAuthClient : AuthClient {
     override suspend fun signOut() {
         signOutGate?.await()
         signOutFailure?.let { throw it }
-        cached = null
+        cached = earlier
+        earlier = null
         signOuts.update { it + 1 }
     }
 }

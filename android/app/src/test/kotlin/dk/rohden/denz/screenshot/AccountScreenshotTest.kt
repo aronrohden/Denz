@@ -44,6 +44,9 @@ class AccountScreenshotTest(
     fun signingOutMatchesItsGoldenAndIsAccessible() = assertState("AccountSigningOut", AccountState.SigningOut)
 
     @Test
+    fun deletingMatchesItsGoldenAndIsAccessible() = assertState("AccountDeleting", AccountState.Deleting)
+
+    @Test
     fun theConflictPromptMatchesItsGoldenAndIsAccessible() =
         assertPrompt("AccountConflictPrompt", AccountState.Prompt.CloudOrStay)
 

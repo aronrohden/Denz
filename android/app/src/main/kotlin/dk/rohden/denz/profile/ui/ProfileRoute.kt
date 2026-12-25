@@ -15,12 +15,13 @@ fun ProfileRoute(
     viewModel: ProfileViewModel,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onDeleteAccount: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.RESUMED)
     val activity = LocalActivity.current
     val accountActions =
-        remember(viewModel, activity) {
+        remember(viewModel, activity, onDeleteAccount) {
             AccountActions(
                 signIn = { activity?.let(viewModel::signIn) },
                 signOut = viewModel::askSignOut,
@@ -32,6 +33,7 @@ fun ProfileRoute(
                 useCloudData = viewModel.account::useCloudData,
                 useWithThisAccount = viewModel.account::useWithThisAccount,
                 staySignedOut = viewModel.account::staySignedOut,
+                deleteAccount = onDeleteAccount,
             )
         }
     LifecycleStartEffect(viewModel) {

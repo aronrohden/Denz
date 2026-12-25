@@ -10,6 +10,7 @@ import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -18,6 +19,7 @@ import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import dk.rohden.denz.R
+import dk.rohden.denz.account.ui.AccountDeletionViewModel
 import dk.rohden.denz.designsystem.theme.DenzMotion
 import dk.rohden.denz.home.ui.HomeViewModel
 import dk.rohden.denz.plan.ui.PlanScreen
@@ -25,6 +27,7 @@ import dk.rohden.denz.profile.ui.ProfileViewModel
 import dk.rohden.denz.settings.ui.LicenceViewModel
 import dk.rohden.denz.settings.ui.LicencesViewModel
 import dk.rohden.denz.settings.ui.SettingsViewModel
+import dk.rohden.denz.account.ui.AccountDeletionRoute as AccountDeletionScreenRoute
 import dk.rohden.denz.home.ui.HomeRoute as HomeScreenRoute
 import dk.rohden.denz.profile.ui.ProfileRoute as ProfileScreenRoute
 import dk.rohden.denz.settings.ui.LicenceRoute as LicenceScreenRoute
@@ -38,6 +41,7 @@ fun DenzApp(
     homeViewModelProvider: @Composable () -> HomeViewModel = { hiltViewModel() },
     profileViewModelProvider: @Composable () -> ProfileViewModel = { hiltViewModel() },
     settingsViewModelProvider: @Composable () -> SettingsViewModel = { hiltViewModel() },
+    accountDeletionViewModelProvider: @Composable () -> AccountDeletionViewModel = { hiltViewModel() },
     licencesViewModelProvider: @Composable () -> LicencesViewModel = { hiltViewModel() },
     licenceViewModelProvider: @Composable (String) -> LicenceViewModel = { identifier ->
         hiltViewModel<LicenceViewModel, LicenceViewModel.Factory> { it.create(identifier) }
@@ -71,8 +75,10 @@ fun DenzApp(
                     ProfileScreenRoute(
                         viewModel = profileViewModelProvider(),
                         onOpenSettings = { navController.navigate(SettingsRoute) { launchSingleTop = true } },
+                        onDeleteAccount = { navController.navigate(AccountDeletionRoute) { launchSingleTop = true } },
                     )
                 }
+                accountDeletion(navController, accountDeletionViewModelProvider)
                 composable<SettingsRoute> {
                     SettingsScreenRoute(
                         viewModel = settingsViewModelProvider(),
@@ -95,6 +101,19 @@ fun DenzApp(
                 }
             }
         }
+    }
+}
+
+private fun NavGraphBuilder.accountDeletion(
+    navController: NavHostController,
+    viewModelProvider: @Composable () -> AccountDeletionViewModel,
+) {
+    composable<AccountDeletionRoute> {
+        AccountDeletionScreenRoute(
+            viewModel = viewModelProvider(),
+            // By route, so that leaving twice never leaves Profile too.
+            onNavigateUp = { navController.popBackStack(AccountDeletionRoute, inclusive = true) },
+        )
     }
 }
 

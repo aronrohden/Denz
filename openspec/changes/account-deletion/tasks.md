@@ -51,15 +51,15 @@
 
 ## 4. A signed-in user opens Delete account in Profile, understands the consequences, chooses keep or remove, acknowledges, signs in again, and the deletion starts with sync stopped
 
-- [ ] 4.1 Deliver the "Delete account is offered in Profile while signed in" requirement: the error-coloured Delete account action in the Account & sync section for `SignedIn` and `SignInAgain`, hidden while signed out, navigating to the new screen inside the Profile graph per design D12. Driven first by Compose tests and Roborazzi screenshots of each state
-- [ ] 4.2 Deliver the "The deletion screen explains the consequences", "The user chooses what happens to data on this device" and "Deletion needs a deliberate acknowledgement" requirements as `AccountDeletionScreen`/`AccountDeletionViewModel` per design D9 and D12:
+- [x] 4.1 Deliver the "Delete account is offered in Profile while signed in" requirement: the error-coloured Delete account action in the Account & sync section for `SignedIn` and `SignInAgain`, hidden while signed out, navigating to the new screen inside the Profile graph per design D12. Driven first by Compose tests and Roborazzi screenshots of each state
+- [x] 4.2 Deliver the "The deletion screen explains the consequences", "The user chooses what happens to data on this device" and "Deletion needs a deliberate acknowledgement" requirements as `AccountDeletionScreen`/`AccountDeletionViewModel` per design D9 and D12:
   - consequences text with the account email,
   - keep preselected, remove warning,
   - full-row acknowledgement reset on each entry, the choice kept across rotation,
   - pinned Delete account button disabled until acknowledged, no dialog, all strings in resources.
   Driven first by ViewModel tests with Turbine and Compose tests, with Roborazzi coverage for phone, tablet, light, dark, 200% font scale and ATF
-- [ ] 4.3 Deliver the "Deletion needs a network connection" and "Deletion is confirmed by signing in again" requirements per design D9: offline gives the message with no sign-in and no change, interactive re-authentication with login hint through the new `AuthClient.reauthenticate`, which does not sign the current account out first, cancel returns to the screen with its choices, and a different account is signed out of MSAL with the message. Driven first by ViewModel tests with fake `NetworkMonitor` and `AuthClient`
-- [ ] 4.4 Deliver starting the deletion and the "Sync stops when a deletion starts" requirement per design D9 and D11:
+- [x] 4.3 Deliver the "Deletion needs a network connection" and "Deletion is confirmed by signing in again" requirements per design D9: offline gives the message with no sign-in and no change, interactive re-authentication with login hint through the new `AuthClient.reauthenticate`, which does not sign the current account out first, cancel returns to the screen with its choices, and a different account is signed out of MSAL with the message. Driven first by ViewModel tests with fake `NetworkMonitor` and `AuthClient`
+- [x] 4.4 Deliver starting the deletion and the "Sync stops when a deletion starts" requirement per design D9 and D11:
   - `AccountDeletionRepository.start` writes the pending keys, calls `SyncScheduler.cancelAll()` and enqueues unique `account-deletion` work,
   - `AccountState.Deleting` drives the non-blocking Profile status, and sync's status line and navigation dot stay hidden while it is set,
   - the sync hooks added to `sync` per design D11: `SyncEngine`, `SyncTriggers`, the app-start enqueue and `onSignedIn()` do nothing while a deletion is pending, and the per-batch binding check aborts a running batch,

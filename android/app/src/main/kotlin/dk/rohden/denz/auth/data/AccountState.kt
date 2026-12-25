@@ -23,6 +23,9 @@ sealed interface AccountState {
     /** Only while local data is being removed. */
     data object SigningOut : AccountState
 
+    /** A deletion of the account has started and cannot be cancelled. */
+    data object Deleting : AccountState
+
     enum class Prompt {
         CloudOrStay,
         UseOtherAccountData,

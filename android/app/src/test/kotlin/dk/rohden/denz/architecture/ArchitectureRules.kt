@@ -31,6 +31,8 @@ private val sharedDataPackage = Regex("""^$DATA_PACKAGE(\.|$)""")
 private const val AUTH_PACKAGE = "$ROOT_PACKAGE.auth"
 private const val PROFILE_UI_PACKAGE = "$ROOT_PACKAGE.profile.ui"
 private const val SYNC_DATA_PACKAGE = "$ROOT_PACKAGE.sync.data"
+private const val ACCOUNT_UI_PACKAGE = "$ROOT_PACKAGE.account.ui"
+private const val ACCOUNT_DATA_PACKAGE = "$ROOT_PACKAGE.account.data"
 private const val GENERATED_API_PACKAGE = "$DATA_PACKAGE.api"
 
 private val syncApiName = Regex("""\bSyncApi\b""")
@@ -142,7 +144,10 @@ fun layerDirectionViolations(scope: KoScope): List<String> =
         }.map { "${file.path}: $it" }
     }
 
-/** Only the auth feature, Hilt and the root wiring know accounts; Profile and sync data see a part of it only. */
+/**
+ * Only the auth feature, Hilt and the root wiring know accounts; account deletion works with them, and Profile and sync
+ * data see a part of it only.
+ */
 fun accountBoundaryViolations(scope: KoScope): List<String> =
     scope.files
         .filterNot { it.knowsAccounts() }
@@ -151,13 +156,14 @@ fun accountBoundaryViolations(scope: KoScope): List<String> =
                 when (file.packageName) {
                     PROFILE_UI_PACKAGE -> accountImportsOfProfile
                     SYNC_DATA_PACKAGE -> accountImportsOfSync
+                    ACCOUNT_UI_PACKAGE, ACCOUNT_DATA_PACKAGE -> listOf("$AUTH_PACKAGE.data.")
                     else -> emptyList()
                 }
             file.imports
                 .map { it.name }
                 .filter { it.startsWith("$AUTH_PACKAGE.") }
                 .any { !it.isOneOf(allowed) }
-        }.map { "${it.path}: only profile.ui and sync.data may use auth, and only the parts allowed to them" }
+        }.map { "${it.path}: only account deletion, profile.ui and sync.data may use auth, each its own parts" }
 
 private fun KoFileDeclaration.knowsAccounts(): Boolean =
     packageName == ROOT_PACKAGE || packageName == "$ROOT_PACKAGE.di" || packageName.startsWith("$AUTH_PACKAGE.")
@@ -382,10 +388,10 @@ fun syncApiViolations(scope: KoScope): List<String> =
         .filter { syncApiName.containsMatchIn(it.text) }
         .map { "${it.path}: only sync.data may use SyncApi" }
 
-/** One scheduler: WorkManager is used in sync data, and configured by the application class. */
+/** WorkManager is used by sync data and by the account deletion, and configured by the application class. */
 fun workManagerViolations(scope: KoScope): List<String> =
     scope.files
-        .filterNot { it.packageName == SYNC_DATA_PACKAGE }
+        .filterNot { it.packageName in setOf(SYNC_DATA_PACKAGE, ACCOUNT_DATA_PACKAGE) }
         .filter { file ->
             val allowed =
                 if (file.packageName == ROOT_PACKAGE && file.name == "DenzApplication") {
@@ -394,7 +400,7 @@ fun workManagerViolations(scope: KoScope): List<String> =
                     emptySet()
                 }
             workManagerName.findAll(file.text).any { it.value !in allowed }
-        }.map { "${it.path}: only sync.data may use WorkManager" }
+        }.map { "${it.path}: only sync.data and account.data may use WorkManager" }
 
 /** Tombstone-aware access to synced tables stays in one place; DAO queries have their own rule. */
 fun rawSqlViolations(scope: KoScope): List<String> =

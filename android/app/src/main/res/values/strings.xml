@@ -62,6 +62,16 @@
     <string name="account_message_removal_pending">Old data is still being removed. Try again.</string>
     <string name="removal_delayed_message">Old data isn\'t fully removed yet. Keep Denz open to save new changes.</string>
     <string name="account_try_again">Try again</string>
+    <string name="account_delete">Delete account</string>
+    <string name="account_deleting">Deleting account</string>
+    <string name="account_delete_confirm_description">Delete account now</string>
+    <string name="account_deletion_consequences">Your Denz account and all of its data in the cloud are deleted permanently and cannot be restored. Other devices signed in to this account stop syncing.</string>
+    <string name="account_deletion_email">Account: %1$s</string>
+    <string name="account_deletion_keep_text">It stays on this device, and Denz works without an account.</string>
+    <string name="account_deletion_remove_warning">The data on this device will be deleted too.</string>
+    <string name="account_deletion_acknowledgement">I understand that my account and cloud data will be deleted permanently</string>
+    <string name="account_deletion_offline">Deleting your account needs an internet connection</string>
+    <string name="account_deletion_different_account">Use the account you want to delete</string>
     <string name="profile_sync_attention">Profile, sync needs attention</string>
     <string name="sync_status_synced">Synced %1$s</string>
     <string name="sync_status_offline_synced">Offline, synced %1$s</string>

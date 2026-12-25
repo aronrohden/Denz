@@ -1132,6 +1132,49 @@ class ArchitectureSyncRulesTest : ArchitectureRulesTestSupport() {
     }
 
     @Test
+    fun theAccountDeletionMayUseAuthAndItsDataMayUseWorkManager() {
+        scopeOf(
+            "account/ui/AccountDeletionViewModel.kt",
+            """
+            package dk.rohden.denz.account.ui
+
+            import dk.rohden.denz.auth.data.AccountRepository
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "account/data/AccountDeletionRepository.kt",
+                """
+                package dk.rohden.denz.account.data
+
+                import androidx.work.WorkManager
+                import dk.rohden.denz.auth.data.AccountLinkStore
+                """.trimIndent(),
+            )
+
+        assertThat(accountBoundaryViolations(scope)).isEmpty()
+        assertThat(workManagerViolations(scope)).isEmpty()
+    }
+
+    @Test
+    fun theAccountDeletionScreenUsingWorkManagerOrAuthUiIsCaught() {
+        val scope =
+            scopeOf(
+                "account/ui/AccountDeletionScreen.kt",
+                """
+                package dk.rohden.denz.account.ui
+
+                import androidx.work.WorkManager
+                import dk.rohden.denz.auth.ui.AccountSection
+                """.trimIndent(),
+            )
+
+        assertThat(workManagerViolations(scope)).hasSize(1)
+        assertThat(accountBoundaryViolations(scope)).hasSize(1)
+        assertThat(layerDirectionViolations(scope)).hasSize(1)
+    }
+
+    @Test
     fun usingWorkManagerOutsideSyncDataIsCaught() {
         scopeOf(
             "sync/data/SyncScheduler.kt",

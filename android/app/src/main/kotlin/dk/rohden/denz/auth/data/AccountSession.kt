@@ -20,6 +20,12 @@ class AccountSession
             return authClient.get().signIn(activity, loginHint)
         }
 
+        /** For a linked device, so no account is left to clean up. */
+        suspend fun reauthenticate(
+            activity: Activity,
+            loginHint: String?,
+        ): AuthResult = authClient.get().reauthenticate(activity, loginHint)
+
         suspend fun acquireTokenSilent(forceRefresh: Boolean = false): AuthResult =
             authClient.get().acquireTokenSilent(forceRefresh)
 

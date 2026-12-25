@@ -30,6 +30,9 @@ data object ProfileRoute : TopLevelRoot
 data object SettingsRoute
 
 @Serializable
+data object AccountDeletionRoute
+
+@Serializable
 data object LicencesRoute
 
 @Serializable

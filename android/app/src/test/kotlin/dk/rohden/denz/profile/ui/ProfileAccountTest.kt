@@ -69,6 +69,7 @@ class ProfileAccountTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val account = FakeProfileAccount()
     private val restoration = StateRestorationTester(rule)
+    private var deletionsOpened = 0
 
     @Before
     fun resetFontScale() {
@@ -172,6 +173,48 @@ class ProfileAccountTest {
             ).performClick()
 
         assertThat(account.calls).containsExactly("signIn")
+    }
+
+    @Test
+    fun signedInOffersDeleteAccountWhichOnlyAsksToOpenIt() {
+        account.state.value = AccountState.SignedIn("aron@example.com")
+        show()
+
+        val delete = rule.onNode(hasText("Delete account") and hasClickAction()).assertIsDisplayed()
+        assertThat(delete.fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text })
+            .containsExactly("Delete account")
+        delete.performClick()
+
+        assertThat(deletionsOpened).isEqualTo(1)
+        assertThat(account.calls).isEmpty()
+    }
+
+    @Test
+    fun anEndedSessionOffersDeleteAccountToo() {
+        account.state.value = AccountState.SignInAgain("aron@example.com")
+        show()
+
+        rule.onNode(hasText("Delete account") and hasClickAction()).assertIsDisplayed().performClick()
+
+        assertThat(deletionsOpened).isEqualTo(1)
+    }
+
+    @Test
+    fun signedOutOffersNoDeleteAccount() {
+        show()
+
+        rule.onNodeWithText("Sign in").assertIsDisplayed()
+        rule.onAllNodesWithText("Delete account").assertCountEquals(0)
+    }
+
+    @Test
+    fun whileDeletingProfileShowsProgressWithoutButtons() {
+        account.state.value = AccountState.Deleting
+        show()
+
+        rule.onNodeWithText("Deleting account").assertIsDisplayed()
+        rule.onNodeWithTag(ACCOUNT_PROGRESS_TAG).assertIsDisplayed()
+        assertNoAccountButtons()
     }
 
     @Test
@@ -419,7 +462,7 @@ class ProfileAccountTest {
     }
 
     private fun assertNoAccountButtons() {
-        listOf("Sign in", "Sign out", "Sign in again").forEach {
+        listOf("Sign in", "Sign out", "Sign in again", "Delete account").forEach {
             rule
                 .onAllNodes(
                     hasClickAction() and
@@ -443,7 +486,11 @@ class ProfileAccountTest {
 
     private fun show() {
         val viewModel = viewModel()
-        rule.setContent { DenzTheme { ProfileRoute(viewModel = viewModel, onOpenSettings = {}) } }
+        rule.setContent {
+            DenzTheme {
+                ProfileRoute(viewModel = viewModel, onOpenSettings = {}, onDeleteAccount = { deletionsOpened++ })
+            }
+        }
     }
 
     private fun showRestorable() {

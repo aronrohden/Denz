@@ -67,7 +67,9 @@ class SyncEngine
             running.withLock {
                 withContext(ioDispatcher) {
                     when (val gate = account.syncAccount()) {
-                        AccountRepository.SyncAccount.SignedOut -> SyncOutcome.SUCCESS
+                        AccountRepository.SyncAccount.SignedOut,
+                        AccountRepository.SyncAccount.DeletionPending,
+                        -> SyncOutcome.SUCCESS
 
                         AccountRepository.SyncAccount.RemovalPending,
                         AccountRepository.SyncAccount.Unreadable,
@@ -176,7 +178,7 @@ class SyncEngine
 
 /**
  * The batch guard: every transaction of a run reads the gate again, before any row, and stops the run unless the same
- * account is linked with no removal pending and the data is still bound as it was when the run started.
+ * account is linked with no removal or deletion pending and the data is still bound as it was when the run started.
  */
 internal class SyncRun(
     private val database: DenzDatabase,
@@ -203,7 +205,9 @@ private suspend fun AccountRepository.checkGate(accountId: String) {
                 SyncOutcome.SUCCESS
             }
 
-            AccountRepository.SyncAccount.SignedOut -> {
+            AccountRepository.SyncAccount.SignedOut,
+            AccountRepository.SyncAccount.DeletionPending,
+            -> {
                 SyncOutcome.SUCCESS
             }
 

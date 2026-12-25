@@ -49,6 +49,11 @@ class FakeAuthClient
             }
         }
 
+        override suspend fun reauthenticate(
+            activity: Activity,
+            loginHint: String?,
+        ): AuthResult = signIn(activity, loginHint)
+
         override suspend fun acquireTokenSilent(forceRefresh: Boolean): AuthResult = stored { it.result() }
 
         override suspend fun signOut() {

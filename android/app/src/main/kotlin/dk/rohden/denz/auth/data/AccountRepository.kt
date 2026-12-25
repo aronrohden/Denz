@@ -44,6 +44,9 @@ class AccountRepository
             /** Linked or not, sync must touch neither the data nor the network. */
             data object RemovalPending : SyncAccount
 
+            /** As [RemovalPending], because the account is being deleted. */
+            data object DeletionPending : SyncAccount
+
             data object Unreadable : SyncAccount
         }
 
@@ -68,13 +71,21 @@ class AccountRepository
         val state: StateFlow<AccountState> = status.state.asStateFlow()
         val message: StateFlow<AccountState.Message?> = status.message.asStateFlow()
 
+        /** What deleting the account needs of it. */
+        val deletion = AccountDeletionAccess(status, session, linkStore)
+
         private val signingOut = AtomicBoolean()
         private val sessionChecked = AtomicBoolean()
 
         init {
             scope.launch {
                 val link = linkStore.link()
-                status.state.value = link?.let { AccountState.SignedIn(it.username) } ?: AccountState.SignedOut
+                status.state.value =
+                    if (linkStore.deletionPending.first()) {
+                        AccountState.Deleting
+                    } else {
+                        link?.let { AccountState.SignedIn(it.username) } ?: AccountState.SignedOut
+                    }
             }
         }
 

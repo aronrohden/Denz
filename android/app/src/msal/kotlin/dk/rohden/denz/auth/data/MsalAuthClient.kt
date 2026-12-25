@@ -64,31 +64,50 @@ class MsalAuthClient
             msal { application ->
                 // Single-account mode refuses to sign in while an account is cached.
                 if (application.account() != null) application.signOut()
-                suspendCancellableCoroutine { continuation ->
-                    application.signIn(
-                        SignInParameters
-                            .builder()
-                            .withActivity(activity)
-                            .withLoginHint(loginHint)
-                            .withScopes(listOf(BuildConfig.API_SCOPE))
-                            .withPrompt(Prompt.LOGIN)
-                            .withCallback(
-                                object : AuthenticationCallback {
-                                    override fun onSuccess(authenticationResult: IAuthenticationResult) {
-                                        continuation.resume(authenticationResult.toAuthResult())
-                                    }
+                signInPage(activity, loginHint) { application.signIn(it) }
+            }
 
-                                    override fun onError(exception: MsalException) {
-                                        continuation.resumeWithException(exception.toAuthException())
-                                    }
-
-                                    override fun onCancel() {
-                                        continuation.resumeWithException(AuthException.Cancelled())
-                                    }
-                                },
-                            ).build(),
-                    )
+        override suspend fun reauthenticate(
+            activity: Activity,
+            loginHint: String?,
+        ): AuthResult =
+            msal { application ->
+                // signInAgain keeps the cached account and takes its login hint from it.
+                val cached = application.account() != null
+                signInPage(activity, loginHint) {
+                    if (cached) application.signInAgain(it) else application.signIn(it)
                 }
+            }
+
+        private suspend fun signInPage(
+            activity: Activity,
+            loginHint: String?,
+            open: (SignInParameters) -> Unit,
+        ): AuthResult =
+            suspendCancellableCoroutine { continuation ->
+                open(
+                    SignInParameters
+                        .builder()
+                        .withActivity(activity)
+                        .withLoginHint(loginHint)
+                        .withScopes(listOf(BuildConfig.API_SCOPE))
+                        .withPrompt(Prompt.LOGIN)
+                        .withCallback(
+                            object : AuthenticationCallback {
+                                override fun onSuccess(authenticationResult: IAuthenticationResult) {
+                                    continuation.resume(authenticationResult.toAuthResult())
+                                }
+
+                                override fun onError(exception: MsalException) {
+                                    continuation.resumeWithException(exception.toAuthException())
+                                }
+
+                                override fun onCancel() {
+                                    continuation.resumeWithException(AuthException.Cancelled())
+                                }
+                            },
+                        ).build(),
+                )
             }
 
         override suspend fun acquireTokenSilent(forceRefresh: Boolean): AuthResult =

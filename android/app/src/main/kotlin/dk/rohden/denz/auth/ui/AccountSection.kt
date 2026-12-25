@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -51,10 +52,15 @@ fun AccountSection(
                 Busy(R.string.account_signing_out)
             }
 
+            AccountState.Deleting -> {
+                Busy(R.string.account_deleting)
+            }
+
             is AccountState.SignedIn -> {
                 Status(DenzIcons.SignedIn, stringResource(R.string.account_signed_in), state.username)
                 Actions {
                     OutlinedButton(onClick = actions.signOut) { Text(stringResource(R.string.account_sign_out)) }
+                    DeleteAccount(actions.deleteAccount)
                 }
             }
 
@@ -67,10 +73,19 @@ fun AccountSection(
                 Actions {
                     Button(onClick = actions.signIn) { Text(stringResource(R.string.account_sign_in_again)) }
                     TextButton(onClick = actions.signOut) { Text(stringResource(R.string.account_sign_out)) }
+                    DeleteAccount(actions.deleteAccount)
                 }
             }
         }
     }
+}
+
+@Composable
+private fun DeleteAccount(onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+    ) { Text(stringResource(R.string.account_delete)) }
 }
 
 @Composable
