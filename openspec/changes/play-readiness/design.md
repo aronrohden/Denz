@@ -5,8 +5,9 @@
 This change is the last in the plan. It builds on unarchived changes and reuses their decisions without redefining them:
 - `app-shell`: the `:app` and `:benchmark` modules (D1), release build with R8 full mode, resource shrinking, baseline and startup profiles, interim signing with the debug keystore (D1), Konsist rules (D18), `quickCheck` (D19), the CI jobs `android-quick`, `android-assemble`, `android-device` and the Linux Roborazzi record workflow (D17, D20), macrobenchmarks and their targets (D23, Performance).
 - `local-user-settings`: the `device_preferences` DataStore (D5), Settings sections with General first and About last, the About version row `versionName (versionCode)` (D10), Hilt modules (D9).
-- `azure-foundation`: one environment root with per-environment `env/<env>.tfvars` and `env/<env>.backend.hcl`, and the prod additions it already names (`tfstate-prod`, `rg-denz-prod-swc`, prod CI identities in the bootstrap root) (D1, D3, D4), the posture tests (D10), policy checks (D11), the workflow conventions and `deploy-dev` (D12), the smoke script (D13).
-- `sign-in`: the external tenant via `azapi` `ciamDirectories` in the bootstrap root (D3), the user-flow owner step and its check script (D4), the owner-controlled `infra/identity` root with `var.android_signature_hashes` (D5), `android/app/auth/dev.properties` generating the MSAL config and `BuildConfig` fields (D6), the committed shared debug keystore (D6), the release-class check that no `auth.fake` code ships (D15), and the open item "release signing hash is added by the change that introduces release signing".
+- `azure-foundation`: one environment root with per-environment `env/<env>.tfvars` and `env/<env>.backend.hcl` (D1, D3), the grant inventory (D4), the posture tests (D10), policy checks (D11), the workflow conventions and `deploy-dev` (D12), the smoke script (D13). Its plan to put `tfstate-prod` in `stdenzsharedswc` and the prod identities in the bootstrap root is superseded (D5).
+- `fast-dev-infra-apply`: production changes only through a pipeline, and its state never goes into `stdenzsharedswc`, where the owner can write to all state (D7). `infra/apply-dev.ps1` has no production target, and the `dev` and `bootstrap` policies refuse production resources, so nothing for prod can be defined in `infra/bootstrap`.
+- `sign-in`: the external tenant via `azapi` `ciamDirectories` (D3), the user-flow owner step and its check script (D4), the `infra/identity` root with `var.android_signature_hashes` (D5), `android/app/auth/dev.properties` generating the MSAL config and `BuildConfig` fields (D6), the committed shared debug keystore (D6), the release-class check that no `auth.fake` code ships (D15), and the open item "release signing hash is added by the change that introduces release signing".
 - `account-deletion`: the privacy and account deletion pages served by the Function app with `privacy_contact_email` (D8), the draft privacy policy marked "Draft. Final text provided by the owner.", the privacy link in Settings > About built from the API base URL (D12), the owner `Denz.AccountTool` and its table role in the bootstrap root (D3).
 - `sync`: `SyncRegistry` in `data.sync` (D4), the ordered list of synced entity types every later change appends to, mirrored by `backend/contracts/sync-types.json`, with its non-synced allowlist.
 - `workout-logging`: D20 adopted this design's D1–D3 early: `android/buildSrc` with the version formula, the monotonic check, the keystore scan and the debug-key guard; `DENZ_UPLOAD_*` release signing (unsigned when absent); Play App Signing enrolled; the owner-held upload key (alias `denz-upload`, approval **PENDING**); `version.properties` at `0.1.0` (version code 1000) with tag `v0.1.0`; both Play certificate SHA-1 fingerprints in `infra/identity/env/dev.tfvars`; internal-track builds on dev configuration.
@@ -14,7 +15,7 @@ This change is the last in the plan. It builds on unarchived changes and reuses 
 - `program-editor`: the `SessionEditor(sessionId)` route and session screen with block summary lines (D12).
 - `body-metrics`: its Play Data safety notes (Health info: bodyweight, body fat, body measurements; optional; app functionality; not shared; encrypted in transit; deletable) and the open item asking this change to confirm the Health apps declaration (its D14 and Open Questions).
 
-See proposal.md (Why) and `specs/release-readiness`, `specs/onboarding-tips` for the required behaviour. Constraints:
+See proposal.md (Why) and `specs/release-readiness`, `specs/onboarding-tips`, `specs/cloud-infrastructure` for the required behaviour. Constraints:
 
 - **Facts checked on Google Play Console Help (2026-12-15):**
   - Target API level: from 31 August 2026 new apps and updates must target API 36 or higher (answer 11926878). The project targets 37.
@@ -29,7 +30,8 @@ See proposal.md (Why) and `specs/release-readiness`, `specs/onboarding-tips` for
 
 **Goals:**
 - Every release property that can be checked by a machine is checked on every PR, inside the existing required jobs, without the upload key: optimisation, profiles, mapping, manifest flags, test code, forbidden SDKs, target API, version, store listing limits, Data safety coverage.
-- Prod is the dev shape applied a second time from the same Terraform code, never a copy-paste. Dev keeps serving debug and test builds.
+- Prod has the dev shape. `infra` and `infra/identity` are the same Terraform code with prod values. The prod foundation is a root of its own that a test holds to dev's shape (D5). Dev keeps serving debug and test builds.
+- Prod infrastructure, access rights, state storage and app registrations change only through the pipeline. No prod apply runs from a PC.
 - No new key material. The upload key from `workout-logging`, owner-held, stays the only key. Google holds the app signing key.
 - First-use guidance (health notice, tips) costs nothing at startup and never blocks.
 
@@ -93,27 +95,48 @@ Built by `workout-logging` D20 and kept unchanged:
 - Benchmark variants share release's code, R8 and profiles, so their measurements represent the release bundle. They keep dev configuration because they are debug-signed and never sign in to prod.
 - **Update of a dev-linked internal-track install** (spec scenario, assumed path, no change to `sign-in` or `sync`): the first prod-configured release replaces the MSAL configuration, so MSAL holds no account for the stored dev link and `AccountRepository` reports `SignInAgain` (sign-in D7). Room data is untouched and no token exists, so nothing syncs to either environment. Re-authenticating returns a different `oid` and sign-in refuses it ("Sign out first to use a different account", sign-in D8), so the user signs out keeping local data (the preselected choice) and signs in to prod. The prod account has no data, so the local user becomes the signed-in user, and sync's account binding (sync D12) uploads all local data. `closed-testing.md` (D12) tells the owner and internal testers to do this once.
 
-### D5. Prod environment
+### D5. Prod environment and its pipeline
 
-Use the same Terraform code as dev with prod values. After cost approval the owner signs in personally. Under `azure-foundation` D4 and `sign-in` D5, the local agent prepares each plan, obtains private review and explicit owner approval, applies it once and verifies the re-plan. Verify shared bootstrap state and intended prod additions, then the separate prod tenant and identity state. Require separate approvals for first initialization of prod compute and identity state and each subsequent state change. Dev approvals cannot be reused. Manual setup and GitHub UI deployment approvals stay with the owner.
+**One way in.** Everything in prod is planned and applied by `deploy-prod.yml`, running from `main` after the owner's approval in the GitHub UI: foundation, access rights, state storage, app registrations, compute and backend. Agents refuse to apply prod from a PC. A yes to a dev plan or a `dev` deployment never covers prod.
 
-| Root | Additions | Applied by |
+```
+ main ── deploy-prod (workflow_dispatch) ── owner approves `prod`
+            │
+            ├─ 1 foundation   infra/prod-foundation ─┐
+            ├─ 2 identity     infra/identity         ├─ state: stdenzstateprodswc
+            ├─ 3 compute      infra                 ─┘
+            └─ 4 backend      publish, smoke, posture
+```
+
+| Root | Contents | State (in `stdenzstateprodswc`) |
 |---|---|---|
-| `infra/bootstrap` | `rg-denz-prod-swc`, `tfstate-prod` in `stdenzsharedswc`, `stdenzprodswc` with private package container and tables (`health`, `userdata`, `accountdeletion`), backend identity `id-denz-prod-swc`, prod CI identities, federation and all grants including the owner's Storage Table Data Contributor for `Denz.AccountTool`; prod external tenant `ciamdenzprodeu` (assumed name, display name "Denz", location `Europe`, `countryCode` `DK`, `prevent_destroy`) | local agent with explicit owner approval |
-| `infra/identity` | `env/prod.tfvars` (prod tenant id, `android_signature_hashes` = the app signing key SHA-1 and upload key SHA-1 already recorded for dev by `workout-logging` D20), backend key `identity-prod.tfstate`; user flow set up by the owner and checked with `check-user-flow.ps1` against the prod tenant | local agent with separate owner approval |
-| `infra` (env root) | `env/prod.tfvars`, `env/prod.backend.hcl`: `asp-denz-prod-swc`, `func-denz-prod-swc`, publishing controls, `privacy_contact_email`, prod identity ids and references to bootstrap resources. `var.env` validation allows `dev` and `prod` | CI (`deploy-prod`) |
+| `infra/prod-foundation` (new, assumed name) | `rg-denz-prod-swc`; state account `stdenzstateprodswc` (assumed name) with its containers; `stdenzprodswc` with private package container and tables (`health`, `userdata`, `accountdeletion`); backend identity `id-denz-prod-swc`; plan and deploy identities, federation and all prod grants, including the owner's Storage Table Data Contributor on `stdenzprodswc` for `Denz.AccountTool`; prod external tenant `ciamdenzprodeu` (assumed name, display name "Denz", location `Europe`, `countryCode` `DK`, `prevent_destroy`) | `tfstate-foundation`, `foundation-prod.tfstate` |
+| `infra/identity` | `env/prod.tfvars` (prod tenant id, `android_signature_hashes` = the app signing key SHA-1 and upload key SHA-1 already recorded for dev by `workout-logging` D20) and `env/prod.backend.hcl`; display names per environment | `tfstate-foundation`, `identity-prod.tfstate` |
+| `infra` (env root) | `env/prod.tfvars`, `env/prod.backend.hcl`: `asp-denz-prod-swc`, `func-denz-prod-swc`, publishing controls, `privacy_contact_email`, prod identity ids and references to foundation resources. `var.env` validation allows `dev` and `prod` | `tfstate-prod`, `prod.tfstate` |
 
-Mirror `azure-foundation` D4's grant inventory at prod scopes. Verify the immutable repository subject prefix before federation. Bind `id-denz-plan-prod-swc` to `pull_request` with restricted metadata reads and state read only. Bind `id-denz-deploy-prod-swc` to `environment:prod` with the same scoped reads, compute and publish rights, assignment of the prod backend identity only and read/write/lease access to prod state. Neither identity receives RBAC administration, broad Contributor, storage management, backend data, bootstrap or dev state access.
+- **Own foundation root** (assumed). Prod cannot be defined in `infra/bootstrap`: the dev command applies that root from a PC, and its policy refuses prod resources. Sharing a module with dev is not possible without moving dev's addresses, which the drift check does not accept in modules and which the dev command refuses for state storage and the tenant. A parity test compares storage posture, tables, role permissions and grants of the two roots, so they cannot drift apart unnoticed.
+- **State storage.** `stdenzstateprodswc` has the posture of `stdenzsharedswc`: Entra only, shared key and anonymous access off, HTTPS and TLS 1.2, versioning, 30-day retention, `prevent_destroy`. The owner's normal sign-in, the dev identities and the prod backend identity get no data role on it. `owner_state` from the dev grants therefore has no prod counterpart. As subscription owner, the owner could still give himself access; this is about the normal way of working (`fast-dev-infra-apply` D7).
+- **Routine identities.** Mirror `azure-foundation` D4's grant inventory at prod scopes. Verify the immutable repository subject prefix before federation. Bind `id-denz-plan-prod-swc` to `pull_request` with restricted metadata reads and read access to compute state only. Bind `id-denz-deploy-prod-swc` to `environment:prod` with the same scoped reads, compute and publish rights, assignment of the prod backend identity only and read/write/lease access to compute state. Neither receives RBAC administration, broad Contributor, storage management, backend data, or access to foundation, identity or dev state.
+- **Foundation and app registrations need more rights** than the routine deploy identity may have: they create storage, grants and the tenant. Which identity holds those rights, how it first comes to exist and how it reaches the prod tenant are **not decided** (Open Questions P1–P3). Nothing live is built for steps 1 and 2 of the pipeline before that.
 
-- Posture is identical to dev (shared key off, Entra only, HTTPS and TLS 1.2, no App Insights or Log Analytics, Flex at 512 MB, lowest maximum instance count, no always-ready). Storage stays Standard_LRS (assumed).
+**The pipeline** `deploy-prod.yml`:
+- `workflow_dispatch` only, from `main`, `environment: prod` (only `aronrohden` reviews in the GitHub UI, `main` branch only, no tags or administrator bypass), serialized without cancellation. The exact `main` check runs before any Azure sign-in, as in `deploy-dev`.
+- OIDC only. For each root in order: check that the established state exists before Terraform opens it, plan, policy check, redacted summary, then apply exactly the saved plan from that run under Terraform's native lock. A missing or damaged state stops the run and is never replaced by a new one. A failure stops the later steps.
+- The backend is published only after compute succeeded, followed by `smoke-health.ps1` with `-RequireFinalPrivacy` (D7) and the posture smoke.
+- A root whose committed values do not exist yet (the tenant id for identity, the client ids for compute) is skipped and named in the summary (assumed). The first rollout therefore takes several runs with a PR in between (Migration Plan step 4).
+- Raw plans, state and diagnostics never reach logs, comments or artifacts, because the repository is public. What the owner sees before approving is Open Question P4.
+- Prod is deployed deliberately, not on every merge, so prod only changes when the owner chooses (assumed).
+
+**Checks on PRs**:
+- `infra-static` runs format, validation, lint, scans and mock tests for `infra/prod-foundation` too, and the tests of `infra` and `infra/identity` with both dev and prod values.
+- `plan-check.ps1` gains a policy for prod compute and one for the prod foundation. Each accepts only prod names, tags and scopes and only the tenant name `ciamdenzprodeu`. The `dev` and `bootstrap` policies keep refusing prod.
+- Extend the existing PR eligibility checks and read-only compute planning to prod using the verified `AZURE_CLIENT_ID_PLAN_PROD`. Keep `infra-plan` as the required check and post only bounded redacted summaries in one two-section comment. Until prod compute state is established, the prod section says so and the check judges dev only (assumed).
+
+**Posture and separation**:
+- Posture is identical to dev (shared key off, Entra only, HTTPS and TLS 1.2, no App Insights or Log Analytics, at most three instances, no always-ready). Instance memory is Open Question P5. Storage stays Standard_LRS (assumed).
 - The prod identity root must never list the shared debug key hash. A `terraform test` run with `env/prod.tfvars` asserts the list excludes the debug hash recorded in `env/dev.tfvars`, and the identity root gains a variable `forbidden_signature_hashes` whose validation rejects overlap (assumed mechanism).
-- **CI**:
-  - `infra-static` runs the mock tests for dev and prod tfvars.
-  - Extend the existing PR eligibility checks and read-only compute planning to prod using the verified `AZURE_CLIENT_ID_PLAN_PROD`. Check both plans with `plan-check.ps1`. Keep `infra-plan` as the required check and post only bounded redacted summaries in one two-section comment. Local plans stay private.
-  - New `deploy-prod.yml`: `workflow_dispatch` only, from `main`, `environment: prod` (only `aronrohden` reviews in the GitHub UI, `main` branch only, no tags or administrator bypass), serialized without cancellation. Mirror `deploy-dev`: OIDC with the prod deploy identity, policy check and redacted summary, compute apply, publish and deploy the backend, `smoke-health.ps1` with `-RequireFinalPrivacy` (D7), posture smoke. Agents never approve deployments.
-  - Prod is deployed deliberately, not on every merge, so prod only changes when the owner chooses (assumed).
+- An emergency restore of prod state keeps its own procedure and approval. How the owner gets access for it is Open Question P6.
 - Dev stays as it is. Debug builds and nightly checks keep using it.
-
 ### D6. Release bundle checks
 
 `android-assemble` (existing required job, which already builds the unsigned `bundleRelease` and runs the version check since `workout-logging` D20) gains `verifyReleaseBundle` (`buildSrc`) after `bundleRelease`. Each check is a pure function over a file or a model, with fixture-based unit tests in `buildSrc`:
@@ -208,7 +231,10 @@ Documented in `android/play/closed-testing.md` and AGENTS.md (owner steps):
 | Notice and a tip in a journey (acknowledge, see the session tip, relaunch, both gone) | Maestro flow on the `e2e` build | `android-device` (nightly full set; smoke unchanged, assumed) |
 | Data safety coverage; store listing limits and privacy URL | JVM tests parsing `android/play/` | `quickCheck` |
 | Store graphics from real screens | Roborazzi `store` tests | `quickCheck` (verify) |
-| Prod tfvars: names, tags `env=prod`, posture, no debug hash; bootstrap prod identities and subjects | `terraform test` with `mock_provider` | `infra-static` |
+| Prod roots: names, tags `env=prod`, posture, no debug hash; foundation identities, subjects and grants; no data role on prod state for the owner, dev or backend; parity with the dev foundation | `terraform test` with `mock_provider` | `infra-static` |
+| Policy: prod plans accept only prod names, scopes and the reviewed tenant; dev and bootstrap plans keep refusing prod | `infra/policy/test-policy.ps1` | `infra-static` |
+| Prod pipeline: `main` only, owner gate before sign-in, order of roots, saved plan only, missing state stops, failure stops later steps, redaction | Offline simulation of the workflow's own commands with stand-ins, as `test-deploy-workflow.sh` does for dev | `infra-static` |
+| No local prod apply | Existing `apply dev has no production target*` cases stay green; the agent rule is procedural | `infra/owner/test-owner.ps1` |
 | Prod live plan | `infra-plan` with `plan-check.ps1` | `infra-plan` |
 | Prod health, pages with contact email, final privacy text, posture | `smoke-health.ps1 -RequireFinalPrivacy` and posture smoke | `deploy-prod` |
 | Startup and frame timing on the release-equivalent build | Macrobenchmark on `benchmarkRelease`, S26 Ultra | owner run, recorded in the PR |
@@ -223,8 +249,8 @@ Documented in `android/play/closed-testing.md` and AGENTS.md (owner steps):
 
 ## Security
 
-- **Secretless**: runtime and CI stay secretless (MSAL public client, managed identities, OIDC). **Exception requested, owner approval PENDING**: the Play upload key (introduced by `workout-logging` D20 under this same pending approval, kept here), a signing key that cannot be avoided for Play uploads. Stored only on the owner's machine with passwords in the owner's password manager (D2). **Second exception, separate owner decision PENDING**: storing the upload key as GitHub `release` environment secrets for CI signing (D2, optional). If not approved, no secret exists in GitHub.
-- **Assets**: the upload key, the Play developer account, testers' and the owner's real personal and health data in prod, the prod external tenant, the integrity of uploaded bundles, tester email addresses.
+- **Secretless**: runtime and CI stay secretless (MSAL public client, managed identities, OIDC), including the prod pipeline. If Open Question P3 shows that app registrations cannot be applied without a stored credential, that needs its own approval and is not assumed here. **Exception requested, owner approval PENDING**: the Play upload key (introduced by `workout-logging` D20 under this same pending approval, kept here), a signing key that cannot be avoided for Play uploads. Stored only on the owner's machine with passwords in the owner's password manager (D2). **Second exception, separate owner decision PENDING**: storing the upload key as GitHub `release` environment secrets for CI signing (D2, optional). If not approved, no secret exists in GitHub.
+- **Assets**: the upload key, the Play developer account, testers' and the owner's real personal and health data in prod, the prod external tenant, prod Terraform state, the prod pipeline's right to grant access, the integrity of uploaded bundles, tester email addresses.
 - **Trust boundaries**: owner machine ↔ Play Console (bundle upload); Google Play ↔ testers' devices (Google-signed APKs); app ↔ prod backend and prod tenant; GitHub Actions ↔ Azure prod (OIDC, environment approval); GitHub Actions ↔ `release` environment secrets (only if approved).
 - **Threats and mitigations**:
 
@@ -237,7 +263,9 @@ Documented in `android/play/closed-testing.md` and AGENTS.md (owner steps):
 | Debug or test code shipped | Release checks (D6): debuggable, test fakes, debug source sets, cleartext, backup |
 | Third-party SDK leaking health data | Denylist on the release classpath, no AD_ID permission, Data safety coverage test |
 | Real data in dev | Release builds only talk to prod. Dev is for debug and test builds. No data copied between environments |
-| Prod changed without review | Separate cost, local plan and GitHub approvals. Offline fixtures reject cross-environment approvals, excessive CI rights and unprotected deployment; verify actual grants and environment protections before rollout |
+| Prod changed without review | One pipeline from `main`, owner approval per run in GitHub, saved plan only, no local prod target. Offline simulations reject other refs, missing approval and a plan from another run; verify actual grants and environment protections before rollout |
+| The pipeline's foundation rights are misused | Rights only as far as Open Question P2 is decided, federation bound to a protected environment, no stored credential. PR runs and the routine deploy identity cannot grant access; the grant tests reject excess rights |
+| Prod state read or altered from a PC or from dev | Own state account without a data role for the owner's normal sign-in or dev identities; grant tests. Accepted: the subscription owner can still give himself access |
 | Personal data in store screenshots or the repository | Screenshots use a fixed sample-data fixture. Tester lists live only in Play Console |
 | Tester confusion about data use | Tester note and privacy policy state real data, location, deletion |
 
@@ -251,21 +279,23 @@ Documented in `android/play/closed-testing.md` and AGENTS.md (owner steps):
 
 | Item | SKU / tier | Usage assumptions (prod, closed test) | Est. monthly cost (prod) | Pricing source |
 |---|---|---|---|---|
-| `func-denz-prod-swc` on `asp-denz-prod-swc` | Flex Consumption FC1, on demand, 512 MB, no always-ready | about 20 testers × 2 devices × 20 sync runs/day ≈ 24,000 executions/month plus pages and smoke, each billed at the 1 s minimum ≈ 12,000 GB-s. The monthly free grant (shared with dev in the subscription) covers this. Without the grant: 12,000 × $0.000026 + 0.024 M × $0.40 ≈ $0.32 | $0.00 (≤ $0.35 without the grant) | https://azure.microsoft.com/pricing/details/functions/ |
+| `func-denz-prod-swc` on `asp-denz-prod-swc` | Flex Consumption FC1, on demand, 512 MB, no always-ready | about 20 testers × 2 devices × 20 sync runs/day ≈ 24,000 executions/month plus pages and smoke, each billed at the 1 s minimum ≈ 12,000 GB-s. **Outdated basis**: dev runs 2048 MB since 2026-12-22 (Open Question P5). The monthly free grant (shared with dev in the subscription) covers this. Without the grant: 12,000 × $0.000026 + 0.024 M × $0.40 ≈ $0.32 | $0.00 (≤ $0.35 without the grant) | https://azure.microsoft.com/pricing/details/functions/ |
 | `stdenzprodswc` | StorageV2 Standard_LRS, hot | < 100 MB of tables, one deployment package < 100 MB, ≈ 200,000 transactions/month | ≈ $0.02–0.05 | https://azure.microsoft.com/pricing/details/storage/tables/ |
-| `tfstate-prod` container in `stdenzsharedswc` | existing account | < 10 MB with versions | ≈ $0.01 | as above |
+| `stdenzstateprodswc` (prod state, own account) | StorageV2 Standard_LRS, hot, versioning | < 10 MB with versions, a few hundred transactions/month | ≈ $0.01 | as above |
 | Prod external tenant `ciamdenzprodeu` | External ID core MAU | ≤ 50 monthly active users, email OTP only | $0.00 (free below 50,000 MAU) | https://learn.microsoft.com/entra/external-id/external-identities-pricing |
 | Identities, federated credentials, role assignments, resource group | n/a | n/a | $0.00 | free |
+| Pipeline sign-in to the prod tenant for app registrations | External ID M2M add-on, **if** it applies | a few sign-ins/month | **unknown** (Open Question P3) | https://aka.ms/ExternalIDPricing |
 | Google Play developer account | one-time | already paid | $0 monthly ($25 one-time, **APPROVED**) | Play Console |
 | Play closed testing, vitals, pre-launch reports | Play Console | included | $0.00 | Play Console |
 | GitHub environments and secrets (`prod`, optional `release`) | public repository | free | $0.00 | GitHub Actions billing docs |
-| **Total prod** | | | **< $0.10 expected, < $0.50 without the free grant, < $1 ceiling** | |
+| **Total prod** | | | **< $0.10 expected, < $0.50 without the free grant, < $1 ceiling**, at 512 MB and without the M2M add-on; P3 and P5 must be answered before approval | |
 
 Dev cost is unchanged.
 
 **Cheaper or alternative options considered**:
 - Testers on dev (no prod): $0, but mixes real tester data with dev experiments, and dev accepts the public debug key's signature. Rejected.
 - One storage account shared by dev and prod: saves cents, breaks isolation. Rejected.
+- Prod state in the existing `stdenzsharedswc`: saves about a cent, but the owner's normal sign-in can write to all state there. Rejected.
 - ZRS or table backups for prod: more cost and resources with no present need. Users can export their data (`full-backup`). Rejected for now (Risks).
 - Cloud KMS for signing: paid resource and extra credential path. Rejected.
 
@@ -287,20 +317,32 @@ Dev cost is unchanged.
 ## Migration Plan
 
 1. **Code with no keys or prod**: release bundle checks, prod build config placeholders, health notice, tips, store listing and declarations drafts, prod Terraform with mock tests. Signing and versioning from `workout-logging` stay as they are. All required checks green on unsigned bundles.
-2. **Owner approvals**: upload key handling (and optionally CI signing) and the prod cost estimate, recorded in this design before the matching slices merge.
+2. **Owner approvals**: upload key handling (and optionally CI signing), the answers to P1–P6 and the prod cost estimate, recorded in this design before the matching slices merge. The `authentication` delta and any spec wording that an answer changes follow through `/opsx-update`.
 3. **Owner: confirm keys and Play**: confirm the upload key and Play App Signing set up in `workout-logging` (no new key), and confirm the two SHA-1 fingerprints in `infra/identity/env/dev.tfvars` match Play Console > App integrity.
-4. **Prod bootstrap and identity**: with separate permission, configure and verify the protected `prod` environment before enabling federation. The agent executes the approved bootstrap plan. After bootstrap, under separate approvals, the agent initializes and verifies empty prod compute and identity state on first use only. Preserve existing state and stop for recovery if established state is missing. The agent then plans and applies the separately approved identity change. Verify grants, tenant and both local re-plans. The owner sets up and checks the prod user flow. Commit only verified public configuration into `infra/env/prod.tfvars` and `android/app/auth/prod.properties`; configure verified GitHub identifiers with separate authorization before live planning.
-5. **Owner: privacy text**; the agent commits it. Then `deploy-prod`, approved by the owner, with the final-privacy smoke.
+4. **Prod infrastructure, through the pipeline only** (after step 2):
+   1. Configure and verify the protected `prod` environment, with separate permission, before any federation exists.
+   2. Create the pipeline's first identity and state storage as decided in P1.
+   3. Run the pipeline for the foundation. Verify grants, tenant and a plan without changes. Commit the tenant id by PR.
+   4. Run it for the app registrations. The owner sets up the prod user flow and checks it with `check-user-flow.ps1`. Commit only verified public configuration into `infra/env/prod.tfvars` and `android/app/auth/prod.properties` by PR, and configure the verified GitHub identifiers with separate authorization.
+   The owner approves every run. Established state is preserved; if it is missing, stop for recovery.
+5. **Owner: privacy text**; the agent commits it. Then `deploy-prod` for compute and backend, approved by the owner, with the final-privacy smoke.
 6. **Owner: release**: bump the version, build and sign locally, tag, upload to internal, verify on devices, submit declarations and listing, promote to closed testing, invite testers.
 
-Rollback: revert the PR. Release builds go back to dev configuration with `workout-logging`'s signing and versioning unchanged, so Play-installed builds sign in to dev again (their fingerprints stay registered there). Prod resources can be destroyed by the owner after users are told; the prod tenant has `prevent_destroy`. Uploaded Play releases can be halted in Play Console.
+Rollback: revert the PR. Release builds go back to dev configuration with `workout-logging`'s signing and versioning unchanged, so Play-installed builds sign in to dev again (their fingerprints stay registered there). Prod resources are removed through the pipeline, after users are told; the prod tenant and state storage have `prevent_destroy`. Uploaded Play releases can be halted in Play Console.
 
 ## Open Questions
 
 - **Owner approval PENDING**: the upload key (owner-local storage as in D2). It is the same approval `workout-logging` needs before its first upload, so it is expected to be recorded by then; this change confirms it.
 - **Owner decision PENDING**: CI signing with GitHub `release` environment secrets (D2, optional; not built without approval).
-- **Owner approval PENDING**: the prod cost estimate (Cost).
+- **Owner approval PENDING**: the prod cost estimate (Cost), after P3 and P5.
+- **Prod pipeline, owner decisions PENDING.** Slice 5's live tasks wait for them; offline work does not, except where noted in tasks.md.
+  - **P1. How do the pipeline's first identity and state storage come to exist?** The pipeline cannot create the identity it signs in with. The approved rule has no exception for this today. *Recommended:* a single, named exception. In one separately approved step under the owner's sign-in, create only `rg-denz-prod-swc`, the pipeline's foundation identity, its federation to the protected environment and its role assignments. The first pipeline run creates its own state storage, moves its state there and adopts these resources with `import` blocks. The owner never gets a data role on that storage.
+  - **P2. Which rights, on which identity?** *Recommended:* a separate foundation identity, bound to its own GitHub environment `prod-foundation` with the same protections as `prod`, so an ordinary backend deployment never carries the right to grant access. Its rights: Contributor and User Access Administrator (needed for custom roles), both only on `rg-denz-prod-swc`, and data access to the foundation state only. Nothing at subscription scope. One identity for everything is simpler but gives every deployment those rights.
+  - **P3. How do the prod tenant and its app registrations fit the pipeline?** Creating a tenant makes the creator its Global Administrator. For the older B2C tenants, a Microsoft Q&A answer says that a managed identity cannot create one; for external tenants this is not confirmed. To manage app registrations, the pipeline needs an identity inside the prod tenant. External tenants support federated credentials on app registrations (Learn), but app-only sign-in there is the M2M add-on, billed per transaction, and it is not confirmed whether calls to Microsoft Graph count. *Recommended:* the owner creates the tenant and one secretless pipeline app registration in it by hand, once; the pipeline adopts the tenant with an `import` block and applies all Denz app registrations. First run a small test in the dev tenant to confirm that this works and what it costs, and ask again if it is not free. This is a second named exception.
+  - **P4. What does the owner see before approving?** GitHub asks for approval before the job starts, so a plan made inside the job comes too late. That matters now that runs can change access rights. *Recommended:* a read-only plan job on `main` shows the redacted summary first. After approval, the apply job plans again and stops if the changes differ. A plan that would delete or replace state storage, data storage or the tenant is always refused. The plan job needs its own read-only federation.
+  - **P5. Instance memory.** This design assumed 512 MB; dev runs 2048 MB. *Recommended:* 2048 MB, the same as dev. Usage becomes about 48,000 GB-s a month, still inside the free grant of 100,000 GB-s, and about $1.26 without the grant, which is above the $1 ceiling in Cost.
+  - **P6. How does the owner get access for an emergency restore of prod state?** *Recommended:* a temporary data role on the state storage, approved for one restore and removed afterwards, with a pipeline plan without changes as the final check.
 - Final privacy policy text and developer name: owner-provided before the first prod deployment.
 - Privacy contact email: still not provided (blocks account-deletion's apply and therefore prod).
-- Assumed values the owner may change without spec changes: prod tenant name `ciamdenzprodeu`, closed-test countries (Denmark), target audience 18+, the first closed testing version (`0.2.0`), the health notice wording, the tip wordings, screenshot sizes and screens, the placeholder icon in the listing.
+- Assumed values the owner may change without spec changes: the root name `infra/prod-foundation`, the state account name `stdenzstateprodswc`, closed-test countries (Denmark), target audience 18+, the first closed testing version (`0.2.0`), the health notice wording, the tip wordings, screenshot sizes and screens, the placeholder icon in the listing. The prod tenant name `ciamdenzprodeu` is also assumed, but the `cloud-infrastructure` delta names it, so a change there needs a spec edit.
 - Whether Android vitals data needs to be declared in Data safety: assumed not; the owner re-checks Play's guidance when submitting.

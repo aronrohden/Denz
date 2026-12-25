@@ -5,7 +5,8 @@
 This change builds on five unarchived changes and reuses their decisions without redefining them:
 - `app-shell`: `DenzScaffold`, `PinnedActionBar`, `DenzTopAppBar`, `DenzIcons`, the snackbar host, the Konsist rules, `quickCheck`, StrictMode, the Maestro smoke flow and the CI jobs.
 - `local-user-settings`: `DenzDatabase` and the sync-ready entity convention (D3), the storage split with `device_preferences` in DataStore (D5), `ensureLocalUser()` and `LocalUserInitializer` (D6), and the Profile and Settings screens (D10).
-- `azure-foundation`: `stdenzdevswc`, `func-denz-dev-swc` and its user-assigned identity `id-denz-dev-swc` (D5), `TableServiceClientFactory` (D8), the OpenAPI gate (D9), `mock_provider` tests (D10), the policy scans (D11), the owner-controlled bootstrap root and local apply procedure (D4) and the deploy smoke (D13).
+- `azure-foundation`: `stdenzdevswc`, `func-denz-dev-swc` and its user-assigned identity `id-denz-dev-swc` (D5), `TableServiceClientFactory` (D8), the OpenAPI gate (D9), `mock_provider` tests (D10), the policy scans (D11), the bootstrap root and its grants (D4) and the deploy smoke (D13).
+- `fast-dev-infra-apply`: the dev apply command `infra/apply-dev.ps1` with its two-step form for agents (D1, D2), and the drift check that compares dev with `main` (D5). It replaces the local apply procedure of `azure-foundation` D4.
 - `sign-in`: `AccountRepository` and `AccountState` (D7), `AuthClient`/MSAL with `Prompt.LOGIN` (D8), `LocalDataWiper` and the `pending_sign_out` recovery (D9), `NetworkMonitor` and the OkHttp/Retrofit setup (D10), the default-deny `AuthenticationMiddleware` with `DenzUser` (D11), the owner-controlled `infra/identity` root and the owner's interactive session in the external tenant (D5), and the e2e fakes (D15).
 - `sync`: the single cloud table `userdata` with PartitionKey = `oid` holding data rows, `~c|…` change entries and the `~meta` counter (D6), the device-local Room tables `sync_state` (with `account_id`) and `sync_rejection` and the account-binding reset of `synced_revision` (D12), the WorkManager work `sync`, `sync-held` and `sync-periodic` with `SyncScheduler.cancelAll()` and `SyncTriggers` (D13), `onSignedIn()` and the sync-only OkHttp client with `AccountRepository.silentToken()` (D14), `SyncStatusRules`/`SyncStatusRepository` (D15), the generated client (`SyncApi`, `MeApi`) (D16), the Konsist rules (D17) and `FakeSyncApi` in `src/e2e` (D18). The few hooks this change adds to sync's code are listed in D11 as "adds to `sync`".
 
@@ -101,7 +102,7 @@ Owner workstation (interactive az login, two tenants)
   - Graph: `AzureCliCredential` with `TenantId` = external tenant. The owner first runs `az login --tenant <external> --allow-no-subscriptions`. The owner, who created the tenant, holds Global Administrator there. User Administrator would be enough (recorded for a later least-privilege clean-up).
   - Tables: `AzureCliCredential` with the workforce tenant, through the existing `TableServiceClientFactory` code path for an explicit credential.
   - No credential is stored. Tokens live only in the Azure CLI cache.
-- Owner table role: the bootstrap root assigns the owner's user object id `Storage Table Data Contributor` scoped to `stdenzdevswc`. Extend the reviewed grant inventory for this change only. The deploy identity has no RBAC administration rights (`azure-foundation` D4). Permission to execute the approved Terraform plan does not authorize an agent to run the deletion procedure.
+- Owner table role: the bootstrap root assigns the owner's user object id `Storage Table Data Contributor` scoped to `stdenzdevswc`. The grant gets its entry in the owner tooling in the same commit (D14). The deploy identity has no RBAC administration rights (`azure-foundation` D4). The owner's yes to the infrastructure plan does not authorize an agent to run the deletion procedure.
 - Procedure (in `AGENTS.md`):
   - run `pending` weekly (assumed) and `complete` when it lists anything. Then run `prune`.
   - email requests: check that the request came from the address it names, reply to that address asking for confirmation, and after confirmation run `request --email`. Answer within 30 days.
@@ -289,7 +290,12 @@ No lock or lease is used. Table Storage has none across partitions, and these th
 - `infra/function.tf`: app setting `Privacy__ContactEmail = var.privacy_contact_email`.
 - `infra/variables.tf`: `privacy_contact_email` (no default, validation).
 - `infra/env/dev.tfvars`: the value, once the owner provides it.
-- `infra/bootstrap`: the owner's `Storage Table Data Contributor` role assignment on `stdenzdevswc` (D3). Use the local apply controls in `azure-foundation` D4 for the table and grant. Verify the approved principal, account and effective permissions before deployment. Share only the redacted action summary and outcome.
+- `infra/bootstrap`: the owner's `Storage Table Data Contributor` role assignment on `stdenzdevswc` (D3).
+- Owner tooling, in the same commit: the table and the grant in the recognised resources (`infra/owner/bootstrap-state.ps1`), and the table scope and the direct grant in `infra/owner/grants.ps1`. The apply command does not need these entries; the drift and grant checks do.
+- Table and grant are applied with `infra/apply-dev.ps1` (`fast-dev-infra-apply` D1):
+  - The agent runs `-Root foundation -PlanOnly`, shows the summary in the conversation and runs `-Apply <sha256>` only after the owner's yes to that plan in the current conversation.
+  - The plan must show exactly two additions. This change deletes nothing, so `-AllowDelete` is not used. Any other change in the plan stops the apply until it is explained.
+  - Share only the redacted action summary and outcome.
 - Tests (`mock_provider`):
   - the table name,
   - the setting present and its value from the variable,
@@ -423,9 +429,9 @@ No cost impact: no new resource with a running cost and no paid service. The Ext
 ## Migration Plan
 
 1. **Code with fakes**: backend eraser, endpoint, guard and pages (Azurite), owner tool (fake Graph), Android screen, worker and handlers (e2e fakes), Terraform with mock tests. All offline checks green. No Azure dependency.
-2. **Owner provides the privacy contact email.** It is committed to `infra/env/dev.tfvars`. `infra-plan` stays red until then by design. Require independent security clearance and green required checks before the live bootstrap apply.
-3. **Bootstrap**: the local agent prepares the table and grant plan, obtains private owner review and explicit approval, applies it once and verifies the grant inventory, table and clean re-plan before rollout. Follow `azure-foundation` D4 for any separate state operation. Account deletion remains an owner procedure.
-4. **Merge**: after the owner approves in the GitHub UI, `deploy-dev` applies the setting, deploys the backend, and smoke-checks both pages and the 401 for anonymous deletion.
+2. **Owner provides the privacy contact email.** It is committed to `infra/env/dev.tfvars`. `infra-plan` stays red until then by design.
+3. **Foundation**: with the security review done and the required checks green, the agent plans the table and grant from the branch with `infra/apply-dev.ps1 -Root foundation -PlanOnly`, gets the owner's yes and applies that plan with `-Apply <sha256>` (D14). The command's second plan must report that nothing is left. Account deletion remains an owner procedure.
+4. **Merge** soon after the apply, because dev shows as drift until then. From a clean clone on `main`, require a clean `verify.ps1 Bootstrap` and `verify.ps1 Grants` before the owner approves the waiting deployment in the GitHub UI. `deploy-dev` then applies the setting, deploys the backend, and smoke-checks both pages and the 401 for anonymous deletion. Finish with `verify.ps1 Protected` for that run.
 5. **Owner checkpoint**:
    - sign up a test account on the S26 Ultra and let it sync.
    - delete it in the app with Keep, confirm the phone stays usable and signed out.
@@ -434,7 +440,7 @@ No cost impact: no new resource with a running cost and no paid service. The Ext
    - sign up again with the same email and see an empty account.
    - repeat with Remove on the Tab S9. Record the results in the PR.
 
-Rollback: revert the PR. The guard disappears. Deletion records remain but are ignored, and the owner can prune them. Accounts deleted so far stay deleted (irreversible by nature). The pages disappear and the About entry goes back to the placeholder.
+Rollback: revert the PR. The guard disappears. Deletion records remain but are ignored, and the owner can prune them. Accounts deleted so far stay deleted (irreversible by nature). The pages disappear and the About entry goes back to the placeholder. After the revert, the next foundation plan deletes the table and the grant, and with them the deletion records. That plan needs the owner's explicit yes to those deletions and is applied with `-Apply <sha256> -AllowDelete`; until then the drift check reports drift.
 
 ## Open Questions
 

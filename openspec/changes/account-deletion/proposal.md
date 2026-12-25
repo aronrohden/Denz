@@ -43,7 +43,7 @@ Once `sign-in` and `sync` exist, people can create a Denz account and store thei
 - **Code**:
   - Android: a new `account` deletion feature in the app (Profile entry, deletion screen, background deletion work). It extends the account state from `sign-in` and the sync scheduling from `sync`, and changes the About privacy entry.
   - Backend: an account deletion endpoint, the deleted-account guard on authenticated endpoints, and the two public pages.
-  - Infrastructure: the local agent provisions the deletion record table and owner data role after owner approval of the exact bootstrap plan. The contact email setting follows the protected backend deployment. Deletion operations stay with the owner.
+  - Infrastructure: the deletion record table and the owner's data role are added to dev with the local dev apply command, after the owner's yes to the plan it shows. The contact email setting follows the protected backend deployment. Deletion operations stay with the owner.
   - Owner procedure: a small command-line tool and its documentation in `AGENTS.md`.
 - **APIs**: one new authenticated operation and two anonymous page routes in the committed OpenAPI description. Existing authenticated operations gain a "gone" response for deleted accounts. All additive.
 - **Dependencies**: no new libraries expected. It reuses MSAL, Retrofit/OkHttp, WorkManager, Microsoft.Identity.Web, `Azure.Data.Tables` and `Azure.Identity`. Any other dependency is flagged for owner approval in design.md.
