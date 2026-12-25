@@ -16,11 +16,11 @@
   Driven first by unit tests with fakes and an Azurite integration test
 - [x] 1.5 Deliver the "A deleted account is blocked" requirement with `DeletedAccountGuard` per design D7: 410 with an empty body for every authenticated function once a record exists (reflection test over all functions), the deletion endpoint exempt, `GET /api/me` returning 410, fail closed with 503 on storage errors, and nothing stored for a blocked account. Include the guard-overhead measurement from the Performance section in the Azurite integration tests
 - [x] 1.6 Regenerate the committed OpenAPI description per design D13 (new operation, 410 on authenticated operations) with `backend/scripts/update-openapi.ps1`. Verify Spectral lint passes and oasdiff reports no breaking change, or record the `api-breaking-change` label justification in the PR
-- [ ] 1.7 Run `dotnet test backend` and the infra commands `terraform -chdir=infra fmt -check`, `terraform -chdir=infra validate` and `terraform -chdir=infra test`, and confirm all pass
+- [x] 1.7 Run `dotnet test backend` and the infra commands `terraform -chdir=infra fmt -check`, `terraform -chdir=infra validate` and `terraform -chdir=infra test`, and confirm all pass
 
 ## 2. Anyone can open the public account deletion and privacy policy pages, which show the configured contact email, and an environment without the email cannot be deployed
 
-- [ ] 2.1 Record the privacy contact email address the owner provided, `GDPR@rohden.dk`, in `infra/env/dev.tfvars` and the PR description. `infra-plan` stays red until then by design
+- [x] 2.1 Record the privacy contact email address the owner provided, `GDPR@rohden.dk`, in `infra/env/dev.tfvars` and the PR description. `infra-plan` stays red until then by design
 - [x] 2.2 Deliver the "The contact email address must be configured" requirement in infrastructure per design D8 and D14: `privacy_contact_email` variable with no default and email validation, and the `Privacy__ContactEmail` app setting. Driven first by `mock_provider` tests with `expect_failures` for empty and malformed values, and by an assertion that the setting comes from the variable. Verify `terraform -chdir=infra test` passes
 - [x] 2.3 Deliver the "Public account deletion page" and "Public privacy policy page" requirements, and the public pages scenario of the `authentication` delta, per design D8:
   - anonymous GET/HEAD routes `/api/account-deletion` and `/api/privacy`,
@@ -48,7 +48,7 @@
   Uses `AzureCliCredential` for both tenants. This covers the "The sign-in identity is removed within 30 days", "Deletion can be requested by email" and "The deletion record is minimal and short-lived" requirements. Driven first by xUnit + Azurite tests with a fake Graph message handler
 - [x] 3.2 Add the owner's `Storage Table Data Contributor` assignment on `stdenzdevswc` to `infra/bootstrap` per D3 and D14, with its entries in the owner tooling in the same commit. Verify that bootstrap mocks and owner fixtures accept exactly the intended role, scope and principal and reject extra grants. Run `terraform -chdir=infra/bootstrap test` and the affected `infra/owner/test-owner.ps1` cases
 - [x] 3.3 Document the owner deletion procedure in `AGENTS.md` per design D3: two-tenant `az login`, the weekly `pending`/`complete`/`prune` routine, email request verification with a fresh random code sent to the hand-typed address, `request` run by the owner only, the 30-day promise and mailbox clean-up. Verify the documented commands run against Azurite with the fake Graph configuration
-- [ ] 3.4 Run `dotnet test backend` and `terraform -chdir=infra/bootstrap test`, and confirm both pass
+- [x] 3.4 Run `dotnet test backend` and `terraform -chdir=infra/bootstrap test`, and confirm both pass
 
 ## 4. A signed-in user opens Delete account in Profile, understands the consequences, chooses keep or remove, acknowledges, signs in again, and the deletion starts with sync stopped
 
@@ -66,7 +66,7 @@
   - the sync hooks added to `sync` per design D11: `SyncEngine`, `SyncTriggers`, the app-start enqueue and `onSignedIn()` do nothing while a deletion is pending, and the per-batch binding check aborts a running batch,
   - sync's Konsist WorkManager rule widened to allow `account.data`, and the account-boundary rule widened so that `account.ui` and `account.data` may import `auth`.
   Driven first by Robolectric tests with `work-testing`, a temp DataStore and sync's two-device harness, including a local edit that is never uploaded
-- [ ] 4.5 Run `.\gradlew.bat quickCheck` and confirm it passes
+- [x] 4.5 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 5. A started deletion finishes in the background through restarts, lost connections and expired sessions, and leaves the device signed out with kept data or a fresh local user
 
@@ -84,26 +84,26 @@
   - then `previous_account_id` set to the deleted account, link and pending keys cleared, MSAL sign-out, and the "Your account was deleted" message.
   Local data is never removed before cloud confirmation. Driven first by Robolectric tests with in-memory Room, including a later sign-in with another account that asks before using the kept data
 - [x] 5.3 Extend `LocalUserInitializer` recovery per design D10: the local stage finishes before `ensureLocalUser()`, and the cloud stage re-enqueues the work. Driven first by simulated-restart tests at every step of both stages, including process death between the server's 200 and the local stage
-- [ ] 5.4 Run `.\gradlew.bat quickCheck` and confirm it passes
+- [x] 5.4 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 6. Another device signed in to a deleted account signs out and keeps its data, and signing in with an account being deleted is refused
 
 - [x] 6.1 Deliver the "Other devices learn that the account was deleted" requirement with `AccountGoneHandler` per design D11: `SyncEngine` maps a 410 from push or pull to "account gone" (stop, no retry), and the handler cancels all sync work, runs the keep finish without wiping, uploads nothing and shows "This account was deleted on another device". An offline device keeps working until it reaches the backend. Driven first by two-device harness tests with `FakeSyncServer` answering 410
 - [x] 6.2 Deliver the "Signing in to an account being deleted is refused" requirement: a 410 from "who am I" during sign-in signs out of MSAL, stays signed out with local data unchanged, and shows "This account was deleted". Driven first by `AccountRepository` tests with fakes
 - [x] 6.3 Add a Konsist rule that only `account.data` may call the deletion operation, and verify it detects a violating sample
-- [ ] 6.4 Run `.\gradlew.bat quickCheck` and confirm it passes
+- [x] 6.4 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 7. Settings > About > Privacy policy opens the privacy policy page in the browser, also offline and without a browser installed
 
 - [x] 7.1 Deliver the "Privacy policy link in Settings" requirement and the `app-settings` delta per design D12: the About placeholder becomes a link row with a "Link, opens in browser" description, an "open in browser" click label and an opens-in-browser icon, an `ACTION_VIEW` intent to the `BuildConfig` privacy URL derived from the API base URL, and a "No browser available" message on `ActivityNotFoundException`. Driven first by Robolectric intent tests and an updated Roborazzi screenshot of About
-- [ ] 7.2 Run `.\gradlew.bat quickCheck` and confirm it passes
+- [x] 7.2 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 8. The full deletion journey works end to end on emulators and in dev, within the performance targets, and is ready for the owner checkpoint
 
 - [x] 8.1 Add `FakeAccountDeletionApi` and 410 scenarios for `FakeSyncApi` and `FakeAccountApiFactory` in `src/e2e` per design D11, and Maestro flows on the `e2e` build per design D15: delete with keep (added to the smoke set), delete with remove, offline refusal, and a second device signed out after a fake 410. Verify the release-classes check still passes and StrictMode reports no main-thread disk or network access during the flows, covering the "Account deletion performance criteria" no-main-thread scenario
 - [x] 8.2 Verify the remaining performance criteria per the design's Performance section: the Azurite 1,000-record timing test within 10 s, the guard overhead within 50 ms median, the page warm median under 1 s from the host smoke, and the status appearing within 100 ms in the ViewModel test with a controlled clock. Record the numbers in the PR
 - [x] 8.3 Verify offline that the foundation configuration adds only the table and owner grant, that the compute plan covers only the application setting for this change and that the deployment smoke rejects missing pages, incorrect email or unexpected access
-- [ ] 8.4 Add owner checkpoint instructions to the PR description per the design's Migration Plan step 5:
+- [x] 8.4 Add owner checkpoint instructions to the PR description per the design's Migration Plan step 5:
   - real sign-up, sync and deletion with Keep on the S26 Ultra,
   - `AccountTool pending` and `complete`,
   - the identity gone from the tenant and the recycle bin,
