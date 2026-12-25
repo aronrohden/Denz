@@ -125,7 +125,7 @@ Release builds SHALL use the prod backend, the prod sign-in tenant and the prod 
 - **THEN** every feature that does not need an account works and nothing contacts prod
 
 ### Requirement: The prod environment mirrors dev and is deployed only with owner approval
-A prod environment SHALL exist with the same shape and security posture as dev: backend, storage, a separate sign-in tenant, app registrations without credentials, and the public privacy and deletion pages. Changes to prod SHALL be applied only after the owner approves each deployment.
+A prod environment SHALL exist with the same shape and security posture as dev: backend, storage, a separate sign-in tenant, app registrations without credentials, and the public privacy and deletion pages. Changes to prod SHALL be applied only by the production pipeline, after the owner approves each run.
 
 #### Scenario: Prod deployment waits for the owner
 - **GIVEN** a change to the backend or infrastructure is merged to `main`
