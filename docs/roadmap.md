@@ -21,26 +21,27 @@ Each change is applied as its own change and PR, and depends only on changes abo
 | # | Change | Depends on | Owner input before or during apply |
 |---|---|---|---|
 | 1 | `app-shell` (done, archived 2026-12-17) | - | Owner checkpoint passed on the S25 Ultra. Tab S9 and the S26 Ultra reference-device benchmark are still to do |
-| 2 | `local-user-settings` | 1 | - |
-| 3 | `azure-foundation` | 1 | Approve the OpenAPI extension; owner runs the bootstrap apply |
-| 4 | `sign-in` | 2, 3 | Approve the shared debug keystore; confirm tenant name `ciamdenzdeveu` |
-| 5 | `sync` | 2, 3, 4 | Approve the OpenAPI Generator Gradle plugin; owner checkpoint (phone + tablet) |
-| 6 | `account-deletion` | 3, 4, 5 | Privacy contact email (blocking); identity-removal approach |
-| 7 | `exercise-master-data` | 2, 5 | Confirm fixed ids for default content; review starter content |
-| 8 | `portable-format` | 7 | - |
-| 9 | `gyms` | 7, 8 | Confirm derived child ids (removal is a field) |
-| 10 | `program-editor` | 7, 8, 9 | Owner checkpoint (build a real program); demo program (non-blocking) |
-| 11 | `recovery-validation` | 7, 10 | - |
-| 12 | `scheduling-calendar` | 10, 11 | Confirm Push / Skip / Pick up the slack split |
-| 13 | `workout-logging` | 9, 11, 12 | Approve the upload key; owner checkpoint (real gym session); Play internal track starts |
-| 14 | `timers-notifications` | 13 | Samsung Now Bar check on S26 Ultra |
-| 15 | `records-summary` | 13 | - |
-| 16 | `home-current` | 12, 13, 14, 15 | Owner checkpoint (daily use for a week) |
-| 17 | `progress-views` | 15, 16 | - |
-| 18 | `goals-achievements` | 15, 17 | - |
-| 19 | `body-metrics` | 14, 15, 16, 17, 18 | - |
-| 20 | `full-backup` | 4, 8, 19 | - |
-| 21 | `play-readiness` | 6, 13, all above | Approve prod cost; final privacy text and developer name |
+| 2 | `local-user-settings` (done, archived 2026-12-21) | 1 | - |
+| 3 | `azure-foundation` (done, archived 2026-12-23) | 1 | Approve the OpenAPI extension; owner runs the bootstrap apply |
+| 4 | `sign-in` (done, archived 2026-12-24) | 2, 3 | Approve the shared debug keystore; confirm tenant name `ciamdenzdeveu` |
+| 5 | `sync` (done, archived 2026-12-25) | 2, 3, 4 | Approve the OpenAPI Generator Gradle plugin; owner checkpoint (phone + tablet) |
+| 6 | `fast-dev-infra-apply` | 5 | Plan approved 2026-12-25; before `account-deletion`, which changes dev infrastructure |
+| 7 | `account-deletion` | 3, 4, 5, 6 | Privacy contact email (blocking); identity-removal approach |
+| 8 | `exercise-master-data` | 2, 5 | Confirm fixed ids for default content; review starter content |
+| 9 | `portable-format` | 8 | - |
+| 10 | `gyms` | 8, 9 | Confirm derived child ids (removal is a field) |
+| 11 | `program-editor` | 8, 9, 10 | Owner checkpoint (build a real program); demo program (non-blocking) |
+| 12 | `recovery-validation` | 8, 11 | - |
+| 13 | `scheduling-calendar` | 11, 12 | Confirm Push / Skip / Pick up the slack split |
+| 14 | `workout-logging` | 10, 12, 13 | Approve the upload key; owner checkpoint (real gym session); Play internal track starts |
+| 15 | `timers-notifications` | 14 | Samsung Now Bar check on S26 Ultra |
+| 16 | `records-summary` | 14 | - |
+| 17 | `home-current` | 13, 14, 15, 16 | Owner checkpoint (daily use for a week) |
+| 18 | `progress-views` | 16, 17 | - |
+| 19 | `goals-achievements` | 16, 18 | - |
+| 20 | `body-metrics` | 15, 16, 17, 18, 19 | - |
+| 21 | `full-backup` | 4, 9, 20 | - |
+| 22 | `play-readiness` | 7, 14, all above | Approve prod cost; final privacy text and developer name. Update its design first: prod changes only through a pipeline |
 
 ## Decisions waiting on the owner
 
@@ -81,13 +82,14 @@ Non-blocking (assumed defaults in place; listed in each design's Open Questions)
 - Sync: server merges per field (last write wins) with ETag concurrency; delete wins
 - Plan versioning: targets are snapshot into the log when a workout starts
 - applicationId `dk.rohden.denz`
+- Dev infrastructure is applied from the owner's PC; production changes only through a pipeline (fast-dev-infra-apply, 2026-12-25)
 
 ## Testing checkpoints
 
 Automated tests run on every PR. The owner tests hands-on after app-shell, sync, program-editor, workout-logging and
 home-current. A Play internal testing track starts with workout-logging; broader user testing starts with play-readiness.
 
-## Future backlog (out of scope for the 21 changes)
+## Future backlog (out of scope for the 22 changes)
 
 AI or automatic program generation, onboarding wizard, drop sets and supersets, RPE/RIR effort ratings, exercise
 instructions and media, home screen widget, Galaxy Watch / Wear OS, Health Connect (body metrics and workouts),
