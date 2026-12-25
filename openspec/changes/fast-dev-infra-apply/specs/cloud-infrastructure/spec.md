@@ -61,7 +61,7 @@ The command SHALL check every plan against the infrastructure policy before show
 - **THEN** it stops, says that the state is in use and changes nothing
 
 ### Requirement: Deletions need their own approval
-A plan that deletes or replaces a resource SHALL be applied only after a separate, explicit yes that covers the deletions shown. State storage and the customer tenant SHALL stay protected from deletion.
+A plan that deletes or replaces a resource SHALL be applied only after a separate, explicit yes that covers the deletions shown. A plan that moves, deletes or replaces state storage or the customer tenant SHALL never be applied, whatever the owner answers.
 
 #### Scenario: A plan contains a deletion
 - **GIVEN** the plan deletes or replaces at least one resource
@@ -75,9 +75,10 @@ A plan that deletes or replaces a resource SHALL be applied only after a separat
 - **THEN** the command refuses and changes nothing
 
 #### Scenario: A protected resource would be deleted
-- **GIVEN** a code change that would delete or replace state storage or the customer tenant
+- **GIVEN** a code change that would move, delete or replace state storage or the customer tenant, including by removing its definition
 - **WHEN** the command plans it
-- **THEN** planning fails and no apply is offered
+- **THEN** no apply is offered, whether planning itself fails or succeeds
+- **AND** a yes for deletions does not change that
 
 ### Requirement: The dev command checks its source and target first
 Before planning, the command SHALL verify the tools, the committed source, the owner's sign-in and the established dev state. It SHALL accept a commit that is not merged yet. On any mismatch it SHALL stop with the reason and change nothing.
@@ -88,12 +89,17 @@ Before planning, the command SHALL verify the tools, the committed source, the o
 - **THEN** it plans that commit and shows the branch and commit with the plan
 
 #### Scenario: Uncommitted or outdated source
-- **GIVEN** infrastructure files have uncommitted changes, or `main` has infrastructure changes that the branch lacks
+- **GIVEN** infrastructure files have uncommitted changes, or `main` has changes to infrastructure, its policy or its pinned provider versions that the branch lacks
 - **WHEN** the command runs
 - **THEN** it stops before planning and says what to commit or bring in
 
+#### Scenario: The clone belongs to another repository
+- **GIVEN** the remote that the command compares with is not the Denz repository
+- **WHEN** the command runs
+- **THEN** it stops before comparing with `main` and before planning
+
 #### Scenario: Wrong sign-in or tools
-- **GIVEN** the caller is signed out, uses another tenant or subscription, is not the owner of the dev foundation, or has an unsupported Terraform version or an authentication override
+- **GIVEN** the caller is signed out, uses another tenant or subscription, is not the owner of the dev foundation, or has an unsupported Terraform version or a setting that overrides authentication, Terraform or the repository location
 - **WHEN** the command runs
 - **THEN** it stops before Terraform opens the state
 
@@ -101,6 +107,11 @@ Before planning, the command SHALL verify the tools, the committed source, the o
 - **GIVEN** the dev state is missing, empty, oversized, malformed, unreadable or from another origin
 - **WHEN** the command runs
 - **THEN** it stops before Terraform opens the state, creates no new state and points to the restore procedure
+
+#### Scenario: Terraform is set up for another state
+- **GIVEN** Terraform is set up with a state location, sign-in method or workspace other than the fixed one for dev
+- **WHEN** the command checks it before planning
+- **THEN** it stops with the reason, plans nothing and changes nothing
 
 ### Requirement: A failed dev apply can be continued
 When an apply fails, the command SHALL show the actual error on the local terminal and keep what was achieved. A new run SHALL plan only what is left. Shared output SHALL contain only a redacted summary.
@@ -176,11 +187,13 @@ Bootstrap drift SHALL be checkable from any clean clone under the owner's sign-i
 - **GIVEN** a foundation change is merged to `main` but was never applied
 - **WHEN** the check completes
 - **THEN** it reports drift and names the affected resources until the change is applied
+- **BUT** if the change alters an existing role definition or grant, it reports incomplete at the state identity stage until the change is applied
 
 #### Scenario: Dev is ahead of main
 - **GIVEN** a change was applied from a branch that is not merged yet
 - **WHEN** the check completes
 - **THEN** it reports drift and names the affected resources, including a resource that `main` does not define, until the change is merged or undone
+- **BUT** if the change altered an existing role definition or grant, it reports incomplete at the state identity stage until the change is merged or undone
 
 #### Scenario: Remote evidence goes stale or cannot be confirmed
 - **GIVEN** a captured state copy of a particular remote version and ETag

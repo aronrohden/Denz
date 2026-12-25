@@ -4,6 +4,8 @@
 function Send-OwnerRequest { throw 'External request in fixture.' }
 $devRepository = $devPrivateDirectory = $null
 $realDevTerraform = ${function:Invoke-DevTerraform}
+$realDevOriginCheck = ${function:Test-DenzOrigin}
+$productionDevRoots = $devRoots
 
 $fixtureMain = @'
 resource "terraform_data" "group" {
@@ -66,6 +68,7 @@ function New-FixtureDevClone {
         'infra/backend.tf' = "terraform {`n  backend `"local`" {}`n}`n"
         'infra/function.tf' = $Compute
         'infra/.terraform.lock.hcl' = "# synthetic`n"
+        'backend/scripts/publish-dev.ps1' = "# synthetic`n"
     }
     foreach ($name in $files.Keys) {
         $file = Join-Path $origin $name
@@ -120,7 +123,7 @@ function Get-FixtureStateResource {
 
 function Get-FixturePlanFile {
     Get-ChildItem -LiteralPath $devPrivateDirectory -Recurse -File -ErrorAction SilentlyContinue |
-        Where-Object Name -In 'plan.tfplan','plan.json','plan.txt','confirm.tfplan','confirm.json'
+        Where-Object Name -In 'plan.tfplan','plan.json','plan.txt','source.txt','confirm.tfplan','confirm.json'
 }
 
 function Invoke-FixtureDevRun {
@@ -142,6 +145,15 @@ function Invoke-FixtureDev {
             Requests = [Collections.Generic.List[string]]::new() }
         $console = @{ Answer = 'yes'; Hook = $null; Prompts = [Collections.Generic.List[string]]::new() }
         $calls = [Collections.Generic.List[string]]::new()
+        # The command's expected backends, pointed at the local state files that stand in for Azure.
+        $devRoots = [ordered]@{}
+        foreach ($name in $productionDevRoots.Keys) { $devRoots[$name] = $productionDevRoots[$name].Clone() }
+        $devRoots.foundation.Backend = @{ type = 'local'; config = @{ path = $dev.State.Replace('\','/') } }
+        $devRoots.compute.Backend = @{ type = 'local'; config = @{ path = $dev.Compute.State.Replace('\','/') } }
+        function Test-DenzOrigin {
+            param([string]$Url)
+            return [IO.Path]::GetFullPath($Url) -iin $dev.Origin,"$($dev.Origin)-absent"
+        }
         function Invoke-DevTerraform {
             param([string]$Directory, [string[]]$Arguments, [string]$DataDirectory, [switch]$Live)
             $calls.Add($Arguments[0])
@@ -315,9 +327,14 @@ function Get-FixtureDevPolicyExport {
 
 # Stands in for Terraform where a case needs Azure resource types, which built-in resources cannot produce.
 function Invoke-FixtureDevTerraform {
-    param([string[]]$Arguments, [string]$Export)
+    param([string]$Directory, [string[]]$Arguments, [string]$DataDirectory, [string]$Export)
     $result = @{ ExitCode = 0; Output = ''; Errors = '' }
     switch ($Arguments[0]) {
+        'init' {
+            $root = $devRoots.Values | Where-Object { (Join-Path $devRepository $_.Directory) -ceq $Directory }
+            $null = [IO.Directory]::CreateDirectory($DataDirectory)
+            [IO.File]::WriteAllText((Join-Path $DataDirectory 'terraform.tfstate'),(ConvertTo-Json @{ backend = $root.Backend } -Depth 5))
+        }
         'version' { $result.Output = '{"terraform_version":"1.14.9"}' }
         'plan' {
             $result.ExitCode = 2
@@ -342,9 +359,9 @@ foreach ($violation in $policyViolations.Keys) {
         Invoke-FixtureDev {
             $export = Get-FixtureDevPolicyExport $violation
             function Invoke-DevTerraform {
-                param([string]$Directory, [string[]]$Arguments)
+                param([string]$Directory, [string[]]$Arguments, [string]$DataDirectory)
                 $calls.Add($Arguments[0])
-                Invoke-FixtureDevTerraform $Arguments $export
+                Invoke-FixtureDevTerraform $Directory $Arguments $DataDirectory $export
             }
             $console.Answer = 'no'
             $run = Invoke-FixtureDevRun
@@ -436,13 +453,13 @@ foreach ($address in 'azapi_resource.state','azapi_resource.state_container["tfs
             $export.planned_values.root_module.resources = @($export.planned_values.root_module.resources | Where-Object address -CNE $address)
             $export = ConvertTo-Json $export -Depth 30 -Compress
             function Invoke-DevTerraform {
-                param([string]$Directory, [string[]]$Arguments)
+                param([string]$Directory, [string[]]$Arguments, [string]$DataDirectory)
                 $calls.Add($Arguments[0])
-                Invoke-FixtureDevTerraform $Arguments $export
+                Invoke-FixtureDevTerraform $Directory $Arguments $DataDirectory $export
             }
             $console.Answer = 'delete'
             $run = Invoke-FixtureDevRun
-            Assert-Fixture ($run.Code -eq 1 -and $run.Output.Contains("would delete or replace protected resources: $address. No apply is offered.")) `
+            Assert-Fixture ($run.Code -eq 1 -and $run.Output.Contains("would move, delete or replace protected resources: $address. No apply is offered.")) `
                 "Not refused: $($run.Output)"
             Assert-Fixture (!$console.Prompts.Count -and 'apply' -cnotin $calls) 'An apply was offered.'
         }
@@ -533,6 +550,10 @@ $sourceCases = @{
     'main changed foundation' = 'main has infrastructure changes that this branch lacks.*git merge origin/main*'
     'main changed environment' = 'main has infrastructure changes that this branch lacks.*git merge origin/main*'
     'origin unreachable' = 'Cannot fetch main from origin.*'
+    'modified publish script' = 'Commit or remove these changes under infra/ first:*backend/scripts/publish-dev.ps1*'
+    'main changed policy' = 'main has infrastructure changes that this branch lacks.*'
+    'main changed compute lock' = 'main has infrastructure changes that this branch lacks.*'
+    'foreign origin' = 'origin is not the Denz repository*'
 }
 foreach ($scenario in $sourceCases.Keys) {
     Test-Case "apply dev source check: $scenario" {
@@ -551,6 +572,13 @@ foreach ($scenario in $sourceCases.Keys) {
                 'main changed foundation' { Add-FixtureDevCommit $dev.Origin 'infra/bootstrap/main.tf' "# main`n" }
                 'main changed environment' { Add-FixtureDevCommit $dev.Origin 'infra/env/dev.tfvars' "# main`n" }
                 'origin unreachable' { $null = Invoke-FixtureGit $dev.Clone remote set-url origin "$($dev.Origin)-absent" }
+                'modified publish script' { [IO.File]::AppendAllText((Join-Path $dev.Clone 'backend/scripts/publish-dev.ps1'),"# local`n") }
+                'main changed policy' { Add-FixtureDevCommit $dev.Origin 'infra/policy/plan-check.ps1' "# main`n" }
+                'main changed compute lock' { Add-FixtureDevCommit $dev.Origin 'infra/.terraform.lock.hcl' "# main`n" }
+                'foreign origin' {
+                    ${function:Test-DenzOrigin} = $realDevOriginCheck
+                    $null = Invoke-FixtureGit $dev.Clone remote set-url origin 'https://github.com/someone/Denz.git'
+                }
             }
             $run = Invoke-FixtureDevRun
             Assert-Fixture ($run.Code -eq 1 -and $run.Output -clike "Stopped: $($sourceCases[$scenario])") "Source accepted: $($run.Output)"
@@ -568,11 +596,13 @@ $identityCases = @{
     'wrong terraform version' = 'Terraform 1.14.9 is required.'
     'authentication override' = 'Unsafe authentication or tooling overrides.'
     'variable override' = 'Unsafe authentication or tooling overrides.'
+    'terraform CLI configuration' = 'Unverified Terraform CLI configuration.'
+    'Git override' = 'Unverified shell overrides.'
 }
 foreach ($scenario in $identityCases.Keys) {
     Test-Case "apply dev tools and sign-in check: $scenario" {
         Invoke-FixtureDev {
-            $previousClient, $previousVariable = $env:ARM_CLIENT_ID, $env:TF_VAR_location
+            $previousClient, $previousVariable, $previousData, $previousGit = $env:ARM_CLIENT_ID, $env:TF_VAR_location, $env:APPDATA, $env:GIT_DIR
             try {
                 if ($scenario -cin 'signed out','wrong tenant','wrong subscription','service principal') {
                     ${function:Connect-Owner} = $realConnectOwner
@@ -592,6 +622,12 @@ foreach ($scenario in $identityCases.Keys) {
                     'another user' { $azure.State.resources[0].instances[0].attributes.object_id = $reviewer }
                     'authentication override' { $env:ARM_CLIENT_ID = 'fixture' }
                     'variable override' { $env:TF_VAR_location = 'fixture' }
+                    'terraform CLI configuration' {
+                        $env:APPDATA = Join-Path (Split-Path $dev.Clone -Parent) 'appdata'
+                        $null = [IO.Directory]::CreateDirectory("$env:APPDATA/terraform.d")
+                        [IO.File]::WriteAllText("$env:APPDATA/terraform.d/extra.tfrc",'')
+                    }
+                    'Git override' { $env:GIT_DIR = Join-Path $dev.Origin '.git' }
                     'wrong terraform version' {
                         function Invoke-DevTerraform {
                             param([string]$Directory, [string[]]$Arguments)
@@ -604,7 +640,11 @@ foreach ($scenario in $identityCases.Keys) {
                 Assert-Fixture ($run.Code -eq 1 -and $run.Output -clike "Stopped: $($identityCases[$scenario])") "Accepted: $($run.Output)"
                 Assert-Fixture ('init' -cnotin $calls -and 'plan' -cnotin $calls -and !$console.Prompts.Count) "Terraform opened state: $calls"
             }
-            finally { $env:ARM_CLIENT_ID, $env:TF_VAR_location = $previousClient, $previousVariable }
+            finally {
+                $env:ARM_CLIENT_ID, $env:TF_VAR_location = $previousClient, $previousVariable
+                $env:APPDATA = $previousData
+                [Environment]::SetEnvironmentVariable('GIT_DIR',($previousGit ?? [NullString]::Value))
+            }
         }
     }
 }
@@ -637,10 +677,13 @@ Test-Case 'apply dev script runs on its own' {
         $dev = New-FixtureDevClone $dir.FullName $fixtureMain
         $worker = Join-Path $dir.FullName 'worker.ps1'
         [IO.File]::WriteAllText($worker,@'
-param($Script, $Clone, $Private, $State)
+param($Script, $Clone, $Private, $State, $FoundationState, $ComputeState)
 . $Script
 $devRepository = $Clone
 $devPrivateDirectory = $Private
+$devRoots.foundation.Backend = @{ type = 'local'; config = @{ path = $FoundationState.Replace('\','/') } }
+$devRoots.compute.Backend = @{ type = 'local'; config = @{ path = $ComputeState.Replace('\','/') } }
+function Test-DenzOrigin { $true }
 $states = @{ bootstrap = [Text.Encoding]::UTF8.GetBytes($State) }
 $states.dev = [Text.Encoding]::UTF8.GetBytes($State.Replace($foundationStateLineage,'61f2964d-e334-507d-aafb-a55e5ac02c45'))
 function Connect-Owner {
@@ -665,7 +708,7 @@ exit $code
 '@)
         $script = Join-Path $PSScriptRoot '../apply-dev.ps1'
         $state = ConvertTo-Json (Get-FixtureDevState) -Depth 10 -Compress
-        $output = @(pwsh -NoProfile -NonInteractive -File $worker $script $dev.Clone (Join-Path $dir.FullName 'private') $state *>&1) -join "`n"
+        $output = @(pwsh -NoProfile -NonInteractive -File $worker $script $dev.Clone (Join-Path $dir.FullName 'private') $state $dev.State $dev.Compute.State *>&1) -join "`n"
         Assert-Fixture ($LASTEXITCODE -eq 0 -and $output -clike '*A second plan confirms that nothing is left to change.*') "Failed: $output"
         Assert-Fixture ((Get-FixtureStateResource $dev) -join ',' -ceq 'terraform_data.group') 'Not applied.'
         Assert-Fixture ($output -clike '*compute: no changes.*') "Compute not planned: $output"
@@ -779,10 +822,14 @@ Test-Case 'apply dev -PlanOnly keeps one plan that -Apply applies once' {
             '-PlanOnly changed something.'
         [IO.File]::Copy($kept,"$($dev.State).plan-copy")
 
+        $planned = Invoke-FixtureGit $dev.Clone rev-parse HEAD
+        Add-FixtureDevCommit $dev.Clone 'infra/README.md' 'committed after planning'
+
         $calls.Clear()
         $run = Invoke-FixtureDevRun -Apply $plan.Digest.ToLowerInvariant()
         Assert-Fixture ($run.Code -eq 0 -and !$console.Prompts.Count) "Not applied: $($run.Output)"
         Assert-Fixture (($calls -join ',') -ceq 'version,show,apply,plan') "A new plan was made: $calls"
+        Assert-Fixture ($run.Output.Contains("Applying the foundation plan from branch feature, commit $planned.")) "Source not shown: $($run.Output)"
         Assert-Fixture ((Get-FixtureStateResource $dev) -join ',' -ceq 'terraform_data.group') 'State lacks the change.'
         Assert-Fixture (!(Get-FixturePlanFile)) 'Plan files remain.'
 
@@ -918,9 +965,9 @@ foreach ($scenario in @('none') + @($productionCases.Keys)) {
             $export = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../policy/fixtures/arm-dev.json.fixture'))
             if ($scenario -cne 'none') { $export = $export.Replace($productionCases[$scenario][0],$productionCases[$scenario][1]) }
             function Invoke-DevTerraform {
-                param([string]$Directory, [string[]]$Arguments)
+                param([string]$Directory, [string[]]$Arguments, [string]$DataDirectory)
                 $calls.Add($Arguments[0])
-                Invoke-FixtureDevTerraform $Arguments $export
+                Invoke-FixtureDevTerraform $Directory $Arguments $DataDirectory $export
             }
             $console.Answer = 'no'
             $run = Invoke-FixtureDevRun -Root compute
@@ -967,5 +1014,209 @@ Test-Case 'apply dev has no production target and applies nothing without a kept
     finally {
         $env:PATH = $path
         Remove-Item -LiteralPath $dir.FullName -Recurse -Force
+    }
+}
+
+$movedCases = @{
+    'moved away' = "moved {`n  from = terraform_data.storage`n  to   = terraform_data.elsewhere`n}`n"
+    'renamed' = $protectedMain.Replace('"storage"','"elsewhere"') + "`nmoved {`n  from = terraform_data.storage`n  to   = terraform_data.elsewhere`n}`n"
+}
+foreach ($scenario in $movedCases.Keys) {
+    Test-Case "apply dev offers nothing when a protected resource is $scenario by a moved block" {
+        Invoke-FixtureDev -Main $protectedMain {
+            $devProtected = 'terraform_data.storage'
+            $null = Invoke-FixtureDevRun
+            Set-FixtureDevMain $dev $movedCases[$scenario]
+            $before = Get-FixtureStateDigest $dev
+            $console.Prompts.Clear()
+            $console.Answer = 'delete'
+            $run = Invoke-FixtureDevRun
+            Assert-Fixture ($run.Code -eq 1 -and $run.Output.Contains(
+                'would move, delete or replace protected resources: terraform_data.storage -> terraform_data.elsewhere. No apply is offered.')) `
+                "Not refused: $($run.Output)"
+            Assert-Fixture (!$console.Prompts.Count -and (Get-FixtureStateDigest $dev) -ceq $before) 'An apply was offered.'
+        }
+    }
+}
+
+Test-Case 'apply dev lists imports and moves with their old address and totals' {
+    Invoke-FixtureDev {
+        $null = Invoke-FixtureDevRun
+        Set-FixtureDevMain $dev @'
+resource "terraform_data" "renamed" {
+  input = "one"
+}
+resource "terraform_data" "imported" {}
+moved {
+  from = terraform_data.group
+  to   = terraform_data.renamed
+}
+import {
+  to = terraform_data.imported
+  id = "fixture"
+}
+'@
+        $console.Answer = 'no'
+        $run = Invoke-FixtureDevRun
+        Assert-Fixture ($run.Output -cmatch 'move\s+terraform_data\.group -> terraform_data\.renamed' -and
+            $run.Output -cmatch 'import\s+terraform_data\.imported' -and
+            $run.Output -clike '*Plan: 0 to add, 0 to change, 0 to replace, 0 to delete, 1 to import, 1 to move.*') "Not listed: $($run.Output)"
+    }
+}
+
+foreach ($root in 'foundation','compute') {
+    Test-Case "apply dev refuses a branch that points the $root backend elsewhere" {
+        Invoke-FixtureDev -Compute $fixtureComputeResource {
+            $elsewhere = (Join-Path (Split-Path $dev.Clone -Parent) 'elsewhere.tfstate').Replace('\','/')
+            if ($root -ceq 'compute') { Add-FixtureDevCommit $dev.Clone 'infra/env/dev.backend.hcl' "path = `"$elsewhere`"`n" }
+            else { Add-FixtureDevCommit $dev.Clone 'infra/bootstrap/backend.tf' "terraform {`n  backend `"local`" {`n    path = `"$elsewhere`"`n  }`n}`n" }
+            $run = Invoke-FixtureDevRun -Root $root
+            Assert-Fixture ($run.Code -eq 1 -and $run.Output -clike "*Stopped: Terraform opened another backend than dev's: path. Nothing was applied.*") `
+                "Accepted: $($run.Output)"
+            Assert-Fixture (($calls -join ',') -ceq 'version,init' -and !$console.Prompts.Count -and !(Test-Path -LiteralPath $elsewhere)) `
+                "Terraform went on: $calls"
+        }
+    }
+}
+
+foreach ($scenario in 'backend','workspace') {
+    Test-Case "apply dev -Apply refuses another $scenario than the one planned with" {
+        Invoke-FixtureDev {
+            $plan = Invoke-FixtureDevPlanOnly
+            $data = Join-Path $devPrivateDirectory 'foundation/data'
+            if ($scenario -ceq 'workspace') { [IO.File]::WriteAllText((Join-Path $data 'environment'),'other') }
+            else {
+                $file = Join-Path $data 'terraform.tfstate'
+                [IO.File]::WriteAllText($file,[IO.File]::ReadAllText($file).Replace('foundation.tfstate','elsewhere.tfstate'))
+            }
+            $calls.Clear()
+            $run = Invoke-FixtureDevRun -Apply $plan.Digest
+            $expected = if ($scenario -ceq 'workspace') { 'workspace' } else { 'path' }
+            Assert-Fixture ($run.Code -eq 1 -and $run.Output -clike "*another backend than dev's: $expected. Nothing was applied.*") "Accepted: $($run.Output)"
+            Assert-Fixture (($calls -join ',') -ceq 'version' -and (Get-FixtureStateDigest $dev) -ceq 'absent') "Something ran: $calls"
+        }
+    }
+}
+
+# The values of the committed backend files, as Terraform 1.14.9 records them: every other setting is null.
+Test-Case 'apply dev expects the backends of the repository and Entra sign-in' {
+    $dir = [IO.Directory]::CreateTempSubdirectory('denz-apply-dev-backend-')
+    try {
+        $files = @{ foundation = 'bootstrap/backend.tf'; compute = 'backend.tf','env/dev.backend.hcl' }
+        foreach ($name in $productionDevRoots.Keys) {
+            $written = @{}
+            foreach ($file in $files[$name]) {
+                foreach ($line in [IO.File]::ReadAllLines((Join-Path $PSScriptRoot "../$file"))) {
+                    if ($line -cmatch '\A\s*(\w+)\s*=\s*(?:"([^"]*)"|(true))\s*\z') { $written[$Matches[1]] = if ($Matches[3]) { $true } else { $Matches[2] } }
+                }
+            }
+            $work = @{ Root = $productionDevRoots[$name]; Data = $dir.FullName }
+            foreach ($change in 'none','storage_account_name','container_name','key','use_azuread_auth','access_key','endpoint','type') {
+                $config = $written.Clone()
+                $config.subscription_id = $config.metadata_host = $null
+                $type = 'azurerm'
+                switch ($change) {
+                    'none' { }
+                    'use_azuread_auth' { $config[$change] = $false }
+                    'type' { $type = 'local' }
+                    default { $config[$change] = 'other' }
+                }
+                [IO.File]::WriteAllText((Join-Path $dir.FullName 'terraform.tfstate'),
+                    (ConvertTo-Json @{ version = 3; backend = @{ type = $type; config = $config } } -Depth 5))
+                $refusal = ''
+                try { Assert-DevBackend $work }
+                catch { $refusal = $_.Exception.Message }
+                $expected = if ($change -cne 'none') { "Terraform opened another backend than dev's: $change. Nothing was applied." } else { '' }
+                Assert-Fixture ($refusal -ceq $expected) "$name with changed $($change): $refusal"
+            }
+        }
+    }
+    finally { $dir.Delete($true) }
+}
+
+Test-Case 'apply dev checks the source again before planning compute' {
+    Invoke-FixtureDev -Compute $fixtureComputeResource {
+        $console.Hook = { Add-FixtureDevCommit $dev.Origin 'infra/function.tf' "# main`n" }
+        $run = Invoke-FixtureDevRun
+        Assert-Fixture ($run.Code -eq 1 -and $run.Output -clike '*Stopped: main has infrastructure changes that this branch lacks.*') `
+            "Not refused: $($run.Output)"
+        Assert-Fixture ((Get-FixtureStateResource $dev) -join ',' -ceq 'terraform_data.group' -and @($calls -ceq 'init').Count -eq 1) `
+            "Compute was planned: $calls"
+    }
+}
+
+foreach ($status in 404,403) {
+    Test-Case "apply dev applies nothing when the state answers $status after the yes" {
+        Invoke-FixtureDev {
+            $console.Hook = { $azure.Status = $status }
+            $run = Invoke-FixtureDevRun
+            Assert-Fixture ($run.Code -eq 1 -and $run.Output -clike '*Stopped: The bootstrap state in Azure is not usable:*') "Accepted: $($run.Output)"
+            Assert-Fixture ('apply' -cnotin $calls -and (Get-FixtureStateDigest $dev) -ceq 'absent') 'Something was applied.'
+        }
+    }
+}
+
+foreach ($mode in 'asked','kept') {
+    Test-Case "apply dev keeps the plan file from being written while Terraform reads it, $mode" {
+        Invoke-FixtureDev {
+            if ($mode -ceq 'kept') { $plan = Invoke-FixtureDevPlanOnly }
+            $blocked = [Collections.Generic.List[string]]::new()
+            function Invoke-DevTerraform {
+                param([string]$Directory, [string[]]$Arguments, [string]$DataDirectory, [switch]$Live)
+                # A kept plan is exported under the same hold as it is applied.
+                if ($Arguments[0] -ceq 'apply' -or ($mode -ceq 'kept' -and $Arguments[0] -ceq 'show')) {
+                    try { [IO.File]::AppendAllText((Join-Path $devPrivateDirectory 'foundation/plan.tfplan'),'x') }
+                    catch [Management.Automation.MethodInvocationException] { $blocked.Add($Arguments[0]) }
+                }
+                & $realDevTerraform $Directory $Arguments $DataDirectory -Live:$Live
+            }
+            $run = if ($mode -ceq 'kept') { Invoke-FixtureDevRun -Apply $plan.Digest } else { Invoke-FixtureDevRun }
+            $expected = if ($mode -ceq 'kept') { 'show,apply' } else { 'apply' }
+            Assert-Fixture (($blocked -join ',') -ceq $expected) "Written during: $($run.Output)"
+            Assert-Fixture ($run.Code -eq 0 -and (Get-FixtureStateResource $dev) -join ',' -ceq 'terraform_data.group') "Not applied: $($run.Output)"
+        }
+    }
+}
+
+Test-Case 'apply dev warns about unsaved state also when the apply is interrupted' {
+    Invoke-FixtureDev {
+        function Invoke-DevTerraform {
+            param([string]$Directory, [string[]]$Arguments, [string]$DataDirectory, [switch]$Live)
+            if ($Arguments[0] -ceq 'apply') {
+                [IO.File]::WriteAllText((Join-Path $Directory 'errored.tfstate'),'unsaved')
+                throw 'Synthetic interruption.'
+            }
+            & $realDevTerraform $Directory $Arguments $DataDirectory -Live:$Live
+        }
+        $run = Invoke-FixtureDevRun
+        Assert-Fixture ($run.Code -eq 1 -and $run.Output.Contains(
+            "WARNING: Terraform could not save the state to Azure. Unsaved state is in $(Join-Path $dev.Root 'errored.tfstate').") -and
+            $run.Output -clike '*Stopped: Synthetic interruption.*') "No warning: $($run.Output)"
+    }
+}
+
+foreach ($scenario in 'readable by others','linked') {
+    Test-Case "apply dev refuses a private folder that is $scenario" {
+        Invoke-FixtureDev {
+            $folder = Join-Path $devPrivateDirectory 'foundation'
+            if ($scenario -ceq 'linked') {
+                $target = Join-Path (Split-Path $dev.Clone -Parent) 'target'
+                $null = [IO.Directory]::CreateDirectory($target)
+                $null = [IO.Directory]::CreateDirectory($devPrivateDirectory)
+                $null = New-Item -ItemType Junction -Path $folder -Target $target
+            }
+            else {
+                $directory = [IO.Directory]::CreateDirectory($folder)
+                $acl = Get-Acl -LiteralPath $folder
+                $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
+                    [Security.Principal.SecurityIdentifier]::new('S-1-1-0'),'Read','Allow'))
+                [IO.FileSystemAclExtensions]::SetAccessControl($directory,$acl)
+            }
+            $run = Invoke-FixtureDevRun
+            $expected = if ($scenario -ceq 'linked') { 'Linked local path.' } else { 'Unverified private access permissions.' }
+            Assert-Fixture ($run.Code -eq 1 -and $run.Output -clike "*Stopped: $expected*") "Accepted: $($run.Output)"
+            Assert-Fixture ('init' -cnotin $calls -and !(Get-FixturePlanFile)) "Terraform went on: $calls"
+            if ($scenario -ceq 'linked') { [IO.Directory]::Delete($folder) }
+        }
     }
 }

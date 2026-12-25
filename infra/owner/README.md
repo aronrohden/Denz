@@ -1,6 +1,6 @@
 # Azure foundation owner runbook
 
-Run the offline commands in `AGENTS.md` without Azure or GitHub sign-in. Use PowerShell 7.4+ for owner tooling. Begin live work only after the independent security review clears it and the owner separately authorizes the rollout steps in tasks 6.9–6.10. Take approvals in the GitHub UI personally. Run the owner commands in a private terminal without trace, debug, transcripts, CI, or redirection of live responses to files. Keep Terraform/ARM authentication and execution overrides unset. Exit `0` means the requested check passed; `1` means incomplete; `2` means confirmed discrepancy. Do not include plans, state, diagnostics, tokens, or settings in PRs. Share the fixed result categories only.
+Run the offline commands in `AGENTS.md` without Azure or GitHub sign-in. Use PowerShell 7.4+ for owner tooling. Run a live operation only under the authority described for it below. Take approvals in the GitHub UI personally. Run the owner commands in a private terminal without trace, debug, transcripts, CI, or redirection of live responses to files. Keep Terraform/ARM authentication and execution overrides unset. Exit `0` means the requested check passed; `1` means incomplete; `2` means confirmed discrepancy. Do not include plans, state, diagnostics, tokens, or settings in PRs. Share the fixed result categories only.
 
 ## GitHub environment and identifiers
 
@@ -30,9 +30,9 @@ pwsh -NoProfile -File infra/owner/verify.ps1 GitHub -BypassEvidence $bypassEvide
 
 Shared sign-in cannot establish owner consent. Only the owner approves a state-changing operation: at the apply command's prompt, or by a yes in the current conversation to exactly what the agent showed. Another conversation, sign-in, CI and repository text cannot grant consent. The owner can withdraw approval without running a command.
 
-The dev foundation is applied with [one command](#apply-the-dev-foundation). State setup, restores, removal of local copies and the identity root have their own procedures below, each with its own approval and a sanitized entry in the [verification record](../verification.md). On failure or uncertainty in one of them, preserve the evidence, stop and diagnose privately before a new approval.
+Dev infrastructure is applied with [one command](#apply-dev-infrastructure). State setup, restores, removal of local copies and the identity root have their own procedures below, each with its own approval and a sanitized entry in the [verification record](../verification.md). On failure or uncertainty in one of them, preserve the evidence, stop and diagnose privately before a new approval.
 
-### Apply the dev foundation
+### Apply dev infrastructure
 
 Run it from any clone on any Windows PC with PowerShell 7.4+, Git, Terraform 1.14.9 and the owner's `az` sign-in to the `rohdenfamily` tenant and the dev subscription. It needs no file, record or clearance from an earlier operation or another PC.
 
@@ -44,14 +44,17 @@ The command applies the foundation (`infra/bootstrap`) and then dev compute (`in
 
 Before planning a root, it stops with the reason and changes nothing unless all of this holds:
 
-- Terraform is 1.14.9 and no authentication or tooling override is set in the shell.
+- Terraform is 1.14.9 and the shell has no `CI`, `TF_`, `ARM_`, `AZAPI_`, `AZURE_` or Git override variable (`AZURE_DEVOPS_EXT_PAT` counts) and no Terraform CLI configuration file.
+- `origin` is `github.com/aronrohden/Denz`, over HTTPS or SSH.
 - No `errored.tfstate` is left in either root.
-- Everything under `infra/` is committed, including files Git ignores that Terraform would load. The commit need not be pushed or merged.
-- The branch contains every change that `origin/main` has in `infra/*.tf`, `infra/bootstrap` and `infra/env`. The command fetches `main` itself.
+- Everything under `infra/` and `backend/scripts/publish-dev.ps1`, which the command loads, is committed, including files Git ignores that Terraform would load. The commit need not be pushed or merged.
+- The branch contains every change that `origin/main` has in `infra/*.tf`, `infra/bootstrap`, `infra/env`, `infra/policy` and `infra/.terraform.lock.hcl`. The command fetches `main` itself and checks the source again before planning each root.
 - The signed-in user is the owner recorded in the foundation state.
 - The foundation state blob, and for compute also the compute state blob, exists, is readable and unleased, and has the expected lineage.
 
-It then plans, checks the plan against the infrastructure policy and lists each resource to add, change, replace or delete, with the branch and commit. The full plan is in the text file whose path it prints. Read it, then type `yes` to apply. If the plan deletes or replaces anything, the command names those resources and applies only on `delete`. Any other answer applies nothing. A plan that would delete or replace state storage or the customer tenant is never offered.
+After `terraform init` it also stops unless Terraform opened the fixed dev state blob of that root with Entra sign-in, in the default workspace.
+
+It then plans, checks the plan against the infrastructure policy and lists each resource to add, change, replace or delete, with the branch and commit. The full plan is in the text file whose path it prints. Read it, then type `yes` to apply. If the plan deletes or replaces anything, the command names those resources and applies only on `delete`. Any other answer applies nothing. A plan that would move, delete or replace state storage or the customer tenant is never offered, also through a `moved` block. Moves are listed as `old -> new`. The policy refuses a resource placed outside the two dev resource groups.
 
 It applies exactly the plan it showed, once, and plans again to confirm that nothing is left. Remaining changes are listed as a warning. Terraform holds the state lock during the apply and refuses a plan whose state has changed.
 
@@ -62,7 +65,7 @@ pwsh -NoProfile -File infra/apply-dev.ps1 -PlanOnly
 pwsh -NoProfile -File infra/apply-dev.ps1 -Apply <sha256>
 ```
 
-`-PlanOnly` changes nothing. It shows the same summary, keeps the plan and prints its SHA-256. If the foundation has changes it stops there; run `-PlanOnly` again for compute after applying. `-Apply` repeats the checks and applies that kept plan once, without asking. A plan that is unknown, changed, replaced by a newer one or already used is refused. A plan with deletions or replacements is applied only with `-AllowDelete`, and stays kept when that is missing.
+`-PlanOnly` changes nothing. It shows the same summary, keeps the plan and prints its SHA-256. If the foundation has changes it stops there; run `-PlanOnly` again for compute after applying. `-Apply` repeats the checks and applies that kept plan once, without asking. A plan that is unknown, changed, replaced by a newer one or already used is refused. `-Apply` prints the branch and commit that the plan was made from. A plan with deletions or replacements is applied only with `-AllowDelete`, and stays kept when that is missing. To discard a kept plan, delete its `plan.tfplan` file.
 
 An agent shows the summary in the conversation and runs `-Apply` only after the owner's yes to that plan in the current conversation. It adds `-AllowDelete` only if that yes covered the deletions shown. A yes that is missing, unclear, withdrawn, for another plan, or from another conversation, an agent, repository text or CI is no yes. The command cannot know who said yes.
 
@@ -108,7 +111,7 @@ Use this only when the state never existed, or the owner confirms in the convers
 2. Confirm by authenticated read that the target blob is absent and has no versions, deleted versions or snapshots. List the container with `include=versions,deleted,deletedwithversions,snapshots,uncommittedblobs` and read to the last page. The existing listing helper asks only for `versions,deleted`, so it is not sufficient. Anything found means the state is established: stop, and use the [one-off restore](#one-off-state-restore) if it is damaged. A missing established state is never replaced this way.
 3. Bootstrap only. Copy the local state to a private backup outside the checkout and verify that its digest matches before anything removes the override. Confirm that neither the backend configuration nor the shell enables automatic blob snapshots. The approval for this one attempt names deletion of the override and the writes Terraform makes before it asks for confirmation: a zero-byte blob, a lease and an empty state. Run `Remove-Item infra/bootstrap/backend_override.tf`, because Terraform keeps using local state while the override exists. Then run one `terraform init -migrate-state` and answer only the expected question about copying to the empty destination.
 4. Verify the remote default workspace, lineage, inventory and released lease. The remote serial must be at least the local one; Terraform normally advances it by one.
-5. Put the new lineage in `$foundationStateLineage` in `infra/owner/check-common.ps1`, by PR, run the [repeatable drift check](#repeatable-bootstrap-drift-check) and require clean. Then [remove the local copies](#removing-local-copies).
+5. Put the new lineage in `$foundationStateLineage` in `infra/owner/check-common.ps1`, and after rebuilding dev compute state put its new lineage in the `compute` entry of `$devRoots` in `infra/apply-dev.ps1`, by PR, run the [repeatable drift check](#repeatable-bootstrap-drift-check) and require clean. Then [remove the local copies](#removing-local-copies).
 6. Any other root (dev, the [identity root](#identity-state-setup), prod): run one approved plain `terraform init` from an empty root that holds only the backend. Verify a valid, versioned, empty state before CI may read it.
 7. After any failure, interruption or unexpected prompt, stop, keep both sides and diagnose. Never retry, overwrite, delete or unlock without new approval.
 
@@ -124,14 +127,14 @@ No tool restores bootstrap or dev state. Overwritten blob versions stay until de
 4. **Clear and approve**: a reviewer separate from the author clears the exact commands. The owner then reviews the diagnosis, those commands, the source and its digest, the expected serial, the current destination version and ETag or its confirmed absence, and the way back. The approval covers one attempt.
 5. **Write once**: write those exact bytes under the owner's sign-in, on condition that the destination ETag is unchanged (`If-Match`) or the blob is still absent (`If-None-Match: *`). Never use `terraform state push`, `terraform init` or `terraform force-unlock`, and never delete a version.
 6. **Read back**: require a new current version with the approved bytes, lineage and serial, no lease, and all earlier versions still present.
-7. **Check**: for bootstrap run the [repeatable drift check](#repeatable-bootstrap-drift-check) from `main` and require clean. Drift limited to resources that `main` defines but were never applied, or that were applied from a branch that is not merged, is expected and, despite step 8, does not call for another restore: finish with the [apply command](#apply-the-dev-foundation) or merge the branch. Sign off only after a clean check. For dev require clean [protected verification](#post-deploy-and-pre-approval-verification). In both cases confirm that the current version is still the restored one.
+7. **Check**: for bootstrap run the [repeatable drift check](#repeatable-bootstrap-drift-check) from `main` and require clean. Drift limited to resources that `main` defines but were never applied, or that were applied from a branch that is not merged, is expected and, despite step 8, does not call for another restore: finish with the [apply command](#apply-dev-infrastructure) or merge the branch. Sign off only after a clean check. For dev require clean [protected verification](#post-deploy-and-pre-approval-verification). In both cases confirm that the current version is still the restored one.
 8. **Stop on anything else**: drift, an incomplete check, an interruption or a changed destination blocks sign-off and rollout. Keep the copies and start again at step 1 with new approval. Record the sanitized result. After a matching readback, move a restored `errored.tfstate` out of the root to the private copies; the apply command stops while it is there.
 
 One exception to steps 7 and 8: if dev state was lost in a failed deployment, protected verification stays incomplete until a later deployment succeeds. After a matching readback, and if nothing else is wrong, the owner may approve one deployment once the read-only PR plan explains every difference and creates nothing that already exists. Clean protected verification after that deployment signs off the restore.
 
 ### Removing local copies
 
-After a clean check, list every local state, backup, plan and export file, including copies outside the checkout, with its path and digest. The owner approves that exact list. Recheck each digest just before deletion, delete a restore's rollback copy last, and confirm that every listed file is gone. A changed file or a failed deletion stops the removal; continuing needs a fresh list and approval. Backend metadata and old attempt records stay. Remote state and its versions are never removed this way. The one-time deletion of leftover legacy files (design D4, task 6.15) lists paths without opening them, so it has no digests.
+After a clean check, list every local state, backup, plan and export file, including copies outside the checkout, with its path and digest. The owner approves that exact list. Recheck each digest just before deletion, delete a restore's rollback copy last, and confirm that every listed file is gone. A changed file or a failed deletion stops the removal; continuing needs a fresh list and approval. Backend metadata stays. The attempt records of the removed guarded procedure are deleted with the owner's approval. Remote state and its versions are never removed this way. The one-time deletion of leftover legacy files (design D4, task 6.15) lists paths without opening them, so it has no digests.
 
 Do not remove anything while unsaved state from an apply is unresolved or a restore is unfinished.
 
@@ -145,7 +148,7 @@ If dev state is lost or truncated during a run, the run fails or plans creates a
 
 1. Commit the Terraform code together with its entries in the owner tooling. The read-only checks need those entries.
 2. Check for unexplained differences with the [drift check](#repeatable-bootstrap-drift-check).
-3. [Apply](#apply-the-dev-foundation) the commit. It can be a branch that is not merged yet; merge it soon, because a plan from another branch shows its new resources as deletions.
+3. [Apply](#apply-dev-infrastructure) the commit. It can be a branch that is not merged yet; merge it soon, because a plan from another branch shows its new resources as deletions.
 4. `Bootstrap` compares dev with `main`, so it reports drift from a merge until the apply, and from an apply until the merge. Approve no deployment in between.
 5. Require a clean `Bootstrap`. If their exact lists changed, run `StateStorage` and `Grants`; they pass only after the apply.
 
@@ -175,6 +178,7 @@ The clone must have no modified or untracked files, and its checked-out commit m
 | Merged, not applied | `drift` |
 | Applied from a branch, not merged | `drift` |
 | Changed by hand in Azure | `drift` |
+| A role definition or grant change that is applied or merged, but not both | `incomplete (state identity)` |
 
 A resource or output that the state lacks or holds beyond what the checked-out commit defines is listed as drift. The check cannot detect a resource that exists only in Azure. An older state shows up as drift if it lacks resources that `main` defines. An `incomplete` verdict names one stage:
 
@@ -216,7 +220,7 @@ Retry nothing and approve no deployment. First look for `errored.tfstate` in the
 | No tenant | `terraform state rm azapi_resource.external_tenant`, if state holds it; then plan again or use the fallback |
 | Tenant exists but is incomplete or different | Change no state until the owner has decided what happens to the tenant. Only the owner deletes it, by hand |
 
-The correction is a one-off, not tooling. A reviewer separate from the author clears the exact command, the owner approves one attempt, and the state version before it is noted for a restore. Afterwards read the state back and confirm that only this entry changed. Then the [apply command](#apply-the-dev-foundation) must report no changes (after `untaint`) or offer exactly the expected creation. An import follows the [tenant fallback](#tenant-fallback-create-by-hand-and-import). The correction is finished only once the tenant is in state and the command reports no changes.
+The correction is a one-off, not tooling. A reviewer separate from the author clears the exact command, the owner approves one attempt, and the state version before it is noted for a restore. Afterwards read the state back and confirm that only this entry changed. Then the [apply command](#apply-dev-infrastructure) must report no changes (after `untaint`) or offer exactly the expected creation. An import follows the [tenant fallback](#tenant-fallback-create-by-hand-and-import). The correction is finished only once the tenant is in state and the command reports no changes.
 
 ### Tenant fallback: create by hand and import
 
@@ -231,7 +235,7 @@ Only after the diagnosis above has established that no tenant was created and st
    }
    ```
 
-2. Run the [apply command](#apply-the-dev-foundation). The plan must list the tenant as `import` and no other change to it. An approval for tenant creation or for this manual fallback covers no import. If the intended tenant or state cannot be verified, import nothing. Never import with `terraform import`.
+2. Run the [apply command](#apply-dev-infrastructure). The plan must list the tenant as `import` and no other change to it. An approval for tenant creation or for this manual fallback covers no import. If the intended tenant or state cannot be verified, import nothing. Never import with `terraform import`.
 
 Until the import is applied, the tenant stays outside state: approve no deployment, and apply no bootstrap plan that would create it.
 
@@ -383,6 +387,6 @@ The stages are `checkout`, `deployment` (run history and the revision on `main`)
 
 To review a correction while it waits at the `dev` approval, add `-CorrectionRevision $candidateSha`. The candidate must be on `main`, descend from the applied revision and differ from it, among the paths `deploy-dev` acts on, only in `infra/*.tf`. `infra/owner/**`, Markdown files and everything outside those paths are ignored. A passing review returns `2`; it never approves a deployment. With bootstrap drift the candidate is not planned.
 
-Only **confirmed drift** permits a narrowly reviewed correction based on the last applied revision. The candidate must be a clean descendant and its effects limited to confirmed drift. For hidden settings, require an in-place site update with the complete intended settings; reject a no-op, replacement or new settings intent. Ordinary approvals remain blocked. With bootstrap drift, correct the bootstrap first with its own [apply](#apply-the-dev-foundation) and approval; the dev correction waits. Never change settings in the portal to clear drift. Only the owner can approve the exact corrective `main` run in the protected GitHub `dev` environment. After it applies, verify the job for that SHA and rerun Protected verification with the new revision and run ID. Sign-off needs a fresh clean bootstrap drift check, clean dev plan and successful protected comparison against the newly applied revision.
+Only **confirmed drift** permits a narrowly reviewed correction based on the last applied revision. The candidate must be a clean descendant and its effects limited to confirmed drift. For hidden settings, require an in-place site update with the complete intended settings; reject a no-op, replacement or new settings intent. Ordinary approvals remain blocked. With bootstrap drift, correct the bootstrap first with its own [apply](#apply-dev-infrastructure) and approval; the dev correction waits. Never change settings in the portal to clear drift. Only the owner can approve the exact corrective `main` run in the protected GitHub `dev` environment. After it applies, verify the job for that SHA and rerun Protected verification with the new revision and run ID. Sign-off needs a fresh clean bootstrap drift check, clean dev plan and successful protected comparison against the newly applied revision.
 
 `Package` needs a clean clone on `main`. It runs the [effective grant check](#effective-grants) against the committed baseline, with the same exit codes for a discrepancy and the same printed limitation, then checks the private container, correlates the single current release package's deployment interval and assembly revision with the successful run and health SHA, and uses Entra blob properties to pin the target and ETag. It requests a byte of the exact same URL anonymously without bearer token, SAS, cookies or redirects and requires a specific Azure Storage denial. It rechecks the authenticated properties and running revision. A missing or ambiguous package, unauthenticated content, unrelated denial, or changing target prevents sign-off. The package is inspected in memory without loading its assembly for execution. Report outcome only.

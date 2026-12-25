@@ -17,7 +17,7 @@
 ## 3. The drift check tells whether dev matches `main`, without a record of the last apply
 
 - [x] 3.1 Compare the foundation with the checked-out `main` commit in the `Bootstrap` and `Protected` modes per design D5, and delete `infra/owner/bootstrap-applied.json`. Verify with adjusted `bootstrap drift check*` and `protected*` cases for all four rows of the table in D5
-- [x] 3.2 Update the drift check, protected verification and restore sections of `infra/owner/README.md`, including the removed minimum serial. Verify that no file outside `openspec/changes/` mentions the applied record, apart from history in `infra/verification.md`
+- [x] 3.2 Update the drift check, protected verification and restore sections of `infra/owner/README.md`, including the removed minimum serial. Verify that no file outside `openspec/changes/` mentions the applied record, apart from history in `infra/verification.md` and `openspec/specs/`, which changes at archive
 
 ## 4. The old apply procedure is gone and the documentation describes only the new way
 

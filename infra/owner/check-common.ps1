@@ -8,6 +8,11 @@ function Assert-OwnerShell {
     if ($unsafe.Count) { throw 'Unsafe authentication or tooling overrides.' }
 }
 
+function Test-DenzOrigin {
+    param([string]$Url)
+    return $Url -match '\A(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)aronrohden/Denz(?:\.git)?\z'
+}
+
 function Get-BootstrapApplyItem {
     param([string]$Path, [switch]$Directory, [switch]$AllowMissing)
     $rootLength = [IO.Path]::GetPathRoot($Path).Length
@@ -244,9 +249,9 @@ function Read-BootstrapPlanSnapshot {
             Assert-CredentialFreeJson $state
         }
         if ($previous.lineage -cne '' -or $previous.serial -ne 0) { throw 'Unverified previous-run state header.' }
-        $timestamp = [DateTimeOffset]::ParseExact($utf8.GetString($fields[21]),"yyyy-MM-dd'T'HH:mm:ss'Z'",
+        $null = [DateTimeOffset]::ParseExact($utf8.GetString($fields[21]),"yyyy-MM-dd'T'HH:mm:ss'Z'",
             [Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::AssumeUniversal)
-        return @{ Previous = $previous; Prior = $prior; Created = $timestamp }
+        return @{ Previous = $previous; Prior = $prior }
     }
     finally { $archive.Dispose() }
 }
@@ -263,6 +268,7 @@ function Assert-BootstrapApplyPolicy {
     Invoke-OwnerPlanPolicy $json bootstrap -Export -Content $export
     return $planJson
 }
+
 function Assert-BootstrapReviewedPlan {
     param($Plan, [string]$Owner, [switch]$AllowNoChanges)
     Assert-CredentialFreeJson $Plan

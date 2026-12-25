@@ -58,8 +58,8 @@ See proposal.md for the motivation. What exists today:
 ```
 
 1. **Checks** (D3).
-2. **Init and plan** with `-input=false -lock=false -out`. `TF_DATA_DIR` points to the private folder and is set only for the child process, so the clone stays untouched.
-3. **Policy:** the existing `infra/policy/plan-check.ps1` on the exported plan (`bootstrap` or `dev`).
+2. **Init and plan** with `-input=false -lock=false -out`. Between the two, the script checks the backend that Terraform opened (D3). `TF_DATA_DIR` points to the private folder and is set only for the child process, so the clone stays untouched.
+3. **Policy:** the existing `infra/policy/plan-check.ps1` on the exported plan (`bootstrap` or `dev`). The script then refuses a plan that moves, deletes or replaces `azapi_resource.state`, `azapi_resource.state_container` or `azapi_resource.external_tenant`. `prevent_destroy` alone is not enough, because it disappears with the resource block. `-AllowDelete` does not lift this.
 4. **Show:** one line per resource with its address and action, and the totals. The full `terraform show` text goes to a file in the private folder and its path is printed.
 5. **Yes:** typing `yes` applies. With a deletion or replacement, the prompt lists those addresses and needs `delete` instead.
 6. **Apply** the saved file with `-input=false`. Terraform takes the state lock and refuses an outdated plan.
@@ -68,20 +68,27 @@ See proposal.md for the motivation. What exists today:
 
 The private folder is `%LOCALAPPDATA%\Denz\apply-dev\<root>`, readable only by the user, SYSTEM and Administrators. It holds at most one plan per root, and a new plan replaces it. Losing the folder costs nothing: plan again. The plan file is opened without write sharing from the hash check until Terraform has finished.
 
+`-Apply` may run after later commits. The saved plan embeds the configuration it was made from, so later commits do not change what is applied, and Terraform refuses it if the state changed.
+
 Exit codes: `0` done or nothing to do, `1` stopped or failed, `2` a kept plan with changes (`-PlanOnly`).
 
 ### D3. Checks before planning
 
+The source checks run before planning each root.
+
 | Check | Stops when |
 |---|---|
-| Tools | Terraform is not 1.14.9, or an environment override is set (the existing `Assert-OwnerShell`) |
-| Source | Files under `infra/` are changed but not committed, or `origin/main` has `infra/*.tf`, `infra/bootstrap` or `infra/env` changes that the branch lacks |
+| Tools | Terraform is not 1.14.9, or the shell has an override. This is the drift check's `Assert-BootstrapApplyShell`, which also rejects Terraform CLI configuration files, `TF_REATTACH_PROVIDERS` and Git redirects such as `GIT_DIR` and `GIT_WORK_TREE` |
+| Repository | `origin` is not the Denz repository. Checked before anything is compared with `origin/main` |
+| Source | Files under `infra/` are changed but not committed, or `origin/main` has changes to `infra/*.tf`, `infra/bootstrap`, `infra/env`, `infra/policy` or `infra/.terraform.lock.hcl` that the branch lacks |
 | Sign-in | Wrong tenant or subscription, not a user, or not the owner whose ID is in the foundation state |
 | State | The blob is missing, empty, unreadable or leased, or has another lineage than the one fixed for that root in the script |
 | Earlier failure | `errored.tfstate` exists in the root |
+| Backend, after init | The backend type, storage account, container, key or Entra sign-in that Terraform opened differs from the fixed dev values, or the workspace is not `default` |
 
 - **Committed, not pushed or merged.** A commit makes it possible to say later what was applied. The summary prints the branch and commit.
-- **Up to date with `main`.** Otherwise a plan from an older branch would undo what was applied since.
+- **Up to date with `main`.** Otherwise a plan from an older branch would undo what was applied since. The policy and the provider lock count too, so an older branch can't be checked with weaker rules or planned with older providers.
+- **Backend.** The state check reads the fixed dev blob, but Terraform reads the backend from the branch. Comparing the two makes sure that the state that was checked is the state that is planned and applied.
 - **Owner ID.** `data.azurerm_client_config.owner` turns the signed-in user into the holder of the owner grants. Another user would silently take them over.
 - **Lineage.** Terraform creates an empty state if the blob is missing. Checking the lineage first keeps an accidental "create everything" plan from ever being shown. If the blob disappears in the seconds between check and plan, the plan shows every resource as new and the owner says no. This is the state-loss risk already accepted on 2026-12-23.
 
@@ -103,6 +110,8 @@ Exit codes: `0` done or nothing to do, `1` stopped or failed, `2` a kept plan wi
 | Manual change in Azure | drift | drift |
 
 A resource that is in state but not on `main` no longer makes the check incomplete. The plan already shows it as a deletion, so it is listed as drift. Malformed or foreign state is still incomplete.
+
+**Exception: a changed existing role definition or grant.** Before planning, the check compares every role and grant in state with the expectations on `main`. If such a change is merged but not applied, or applied from a branch, they differ and the check reports `incomplete` (state identity) instead of `drift`. This is kept: the check does not plan with access rights it can't verify, and both results block sign-off. Applying or merging the change resolves it, and `apply-dev.ps1 -PlanOnly` shows the difference. A new role or grant, or a manual change in Azure, still shows as drift.
 
 *Alternative:* let the command store the applied commit in Azure. More exact, but it adds a write path and a second source of truth for something `main` should answer.
 
@@ -132,6 +141,7 @@ A resource that is in state but not on `main` no longer makes the check incomple
 | Outdated plan refused, plan applied once, retry after a partial failure, unsaved state | Same suite, real Terraform 1.14.9 with built-in resources and local state |
 | Policy refuses production resources | `infra/policy/test-policy.ps1` |
 | Drift check against `main` (D5) | Existing `bootstrap drift check*` and `protected*` cases, adjusted |
+| Changed role or grant is incomplete (D5) | Drift check cases for merged but not applied and for applied from a branch |
 | Rules for agents and rare state operations | Runbook and `AGENTS.md`, reviewed at the end of the change |
 | Real Azure | `-PlanOnly` for both roots, which changes nothing |
 
@@ -160,12 +170,13 @@ Main thread and app latency: not applicable, because no app or backend code chan
 | An agent applies without the owner's yes | Two-step flow, rule in `AGENTS.md`; the default form needs a typed answer | Fixture: without an answer nothing is applied. The rule itself is procedural |
 | Another plan than the one shown is applied | SHA-256 match, file held open, plan used once | Fixtures: changed, replaced and reused plan |
 | Two applies at once, or state changed in between | State lock and Terraform's outdated-plan refusal | Real-Terraform fixture |
-| Something important is deleted | Separate yes for deletions; `prevent_destroy` on state storage and tenant; 30-day recovery | Fixtures and the existing authority test |
-| An old branch undoes newer changes | Stop when the branch lacks infra changes from `main` | Fixture |
-| Wrong account or environment | Tenant, subscription, owner and lineage checks; fixed targets; policy | Fixtures and policy tests |
+| Something important is deleted | Separate yes for deletions; plans that move, delete or replace state storage or the tenant are refused, also without `prevent_destroy`; 30-day recovery | Fixtures and the existing authority test |
+| An old branch undoes newer changes or uses an older policy or providers | Stop when the branch lacks infra, policy or provider lock changes from `main`; `origin` must be the Denz repository | Fixtures |
+| Wrong account or environment | Tenant, subscription, owner and lineage checks; opened backend and workspace compared with fixed values; policy | Fixtures and policy tests |
+| Shell or CLI settings redirect Terraform or Git | The drift check's stricter shell checks | Fixtures |
 | Malicious code in a branch runs with owner rights | Only the owner's own branches; CI static checks on the pull request. **Accepted:** a branch can be applied before those checks have run | Procedural |
 
-**Accepted loss compared with today:** no independent clearance before each apply, no proof of how a plan was made, no memory of failed attempts across PCs. These mainly protected against agent mistakes, and dev can be rebuilt or restored.
+**Accepted loss compared with today:** no independent clearance before each apply, no proof of how a plan was made, no memory of failed attempts across PCs, and no fixed list of allowed foundation addresses. Without that list, a new or wider grant shows as an ordinary add or change in the summary and needs only the ordinary yes. These controls mainly protected against agent mistakes, and dev can be rebuilt or restored.
 
 ## Cost
 
@@ -177,6 +188,7 @@ No cost impact. No Azure resource or paid service is added.
 - [An unmerged foundation resource shows as a deletion in the next plan from another branch] → A deletion needs its own yes.
 - [Local compute applies and `deploy-dev` compete] → Both use the same state lock. A waiting run plans again when it starts.
 - [Removing the guard breaks a check that shares its code] → Shared functions are moved first, and the checks' own suites must pass before anything is deleted.
+- [`openspec/specs/` still mentions the applied record until this change is archived] → Expected: the main specs change only at archive. The search in task 3.2 leaves them out until then.
 - [The owner approves without reading] → The summary is short and deletions stand out.
 
 ## Migration Plan

@@ -15,11 +15,6 @@ function Assert-MergedRevision {
     if ($LASTEXITCODE) { throw 'Revision is not on main.' }
 }
 
-function Test-DenzOrigin {
-    param([string]$Url)
-    return $Url -match '\A(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)aronrohden/Denz(?:\.git)?\z'
-}
-
 function Get-BootstrapCheckCommit {
     Assert-BootstrapApplyShell
     # get-url applies url.insteadOf rewrites, so this is the address fetch uses.

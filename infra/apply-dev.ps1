@@ -19,9 +19,13 @@ $devRestore = 'infra/owner/README.md, "One-off state restore"'
 $devProtected = 'azapi_resource.state','azapi_resource.state_container','azapi_resource.external_tenant'
 $devRoots = [ordered]@{
     foundation = @{ Directory = 'infra/bootstrap'; State = 'bootstrap'; Lineage = $foundationStateLineage; Policy = 'bootstrap'
-        InitArguments = @(); PlanArguments = @() }
+        InitArguments = @(); PlanArguments = @()
+        Backend = @{ type = 'azurerm'; config = @{ storage_account_name = 'stdenzsharedswc'; container_name = 'tfstate-bootstrap'
+            key = 'bootstrap.tfstate'; use_azuread_auth = $true; use_cli = $true } } }
     compute = @{ Directory = 'infra'; State = 'dev'; Lineage = '61f2964d-e334-507d-aafb-a55e5ac02c45'; Policy = 'dev'
-        InitArguments = @('-backend-config=env/dev.backend.hcl'); PlanArguments = @('-var-file=env/dev.tfvars') }
+        InitArguments = @('-backend-config=env/dev.backend.hcl'); PlanArguments = @('-var-file=env/dev.tfvars')
+        Backend = @{ type = 'azurerm'; config = @{ storage_account_name = 'stdenzsharedswc'; container_name = 'tfstate-dev'
+            key = 'dev.tfstate'; use_azuread_auth = $true } } }
 }
 
 function Invoke-DevTerraform {
@@ -59,7 +63,7 @@ function Assert-DevSuccess {
 }
 
 function Assert-DevTool {
-    Assert-OwnerShell
+    Assert-BootstrapApplyShell
     $version = Invoke-DevTerraform $devRepository @('version','-json')
     if ($version.ExitCode -ne 0 -or (Read-OwnerJson $version.Output).terraform_version -cne '1.14.9') {
         throw 'Terraform 1.14.9 is required.'
@@ -82,18 +86,22 @@ function Invoke-DevGit {
 }
 
 function Get-DevSource {
+    $origin = try { Invoke-DevGit remote get-url origin } catch { }
+    if (!(Test-DenzOrigin "$origin")) { throw 'origin is not the Denz repository, github.com/aronrohden/Denz.' }
     try { $null = Invoke-DevGit fetch --quiet --no-tags origin '+refs/heads/main:refs/remotes/origin/main' }
     catch { throw 'Cannot fetch main from origin.' }
-    $dirty = @(Invoke-DevGit status --porcelain --untracked-files=all '--' infra)
+    # The command also loads publish-dev.ps1, through the owner request functions.
+    $sources = 'infra','backend/scripts/publish-dev.ps1'
+    $dirty = @(Invoke-DevGit status --porcelain --untracked-files=all '--' @sources)
     # Terraform also loads files that Git ignores, such as overrides.
     $dirty += @(foreach ($root in $devRoots.Values) {
         $patterns = foreach ($extension in 'tf','tf.json','tfvars','tfvars.json') { ":(glob)$($root.Directory)/*.$extension" }
         Invoke-DevGit ls-files --others '--' @patterns
     })
     # Status does not report edits hidden by assume-unchanged or skip-worktree.
-    $dirty += @(Invoke-DevGit ls-files -v '--' infra | Where-Object { $_ -cnotlike 'H *' })
+    $dirty += @(Invoke-DevGit ls-files -v '--' @sources | Where-Object { $_ -cnotlike 'H *' })
     if ($dirty.Count) { throw "Commit or remove these changes under infra/ first:`n$(($dirty | Sort-Object -Unique) -join "`n")" }
-    & git -C $devRepository diff --quiet 'HEAD...refs/remotes/origin/main' -- ':(glob)infra/*.tf' infra/bootstrap infra/env *> $null
+    & git -C $devRepository diff --quiet 'HEAD...refs/remotes/origin/main' -- ':(glob)infra/*.tf' infra/bootstrap infra/env infra/policy infra/.terraform.lock.hcl *> $null
     if ($LASTEXITCODE -eq 1) {
         throw 'main has infrastructure changes that this branch lacks. Bring them in first: git merge origin/main'
     }
@@ -155,7 +163,7 @@ function New-DevPrivateDirectory {
 
 function Remove-DevPlanFile {
     param([string]$Directory)
-    foreach ($name in 'plan.tfplan','plan.json','plan.txt','confirm.tfplan','confirm.json') {
+    foreach ($name in 'plan.tfplan','plan.json','plan.txt','source.txt','confirm.tfplan','confirm.json') {
         [IO.File]::Delete((Join-Path $Directory $name))
     }
 }
@@ -190,24 +198,32 @@ function Get-DevPlanChange {
             'no-op' { if ($change.change.importing) { 'import' } elseif ($change.previous_address) { 'move' } }
             default { throw 'Unsupported plan action.' }
         }
-        if ($action) { @{ Action = $action; Address = $change.address } }
+        if ($action) { @{ Action = $action; Address = $change.address; Previous = $change.previous_address } }
     }
     if ($Plan.output_changes -and @($Plan.output_changes.Values | Where-Object { ($_.actions -join ',') -cne 'no-op' }).Count) {
         @{ Action = 'change'; Address = 'outputs'; Output = $true }
     }
 }
 
-# prevent_destroy is lost when the whole resource block is removed.
+function Format-DevAddress {
+    param($Change)
+    if ($Change.Previous) { return "$($Change.Previous) -> $($Change.Address)" }
+    return $Change.Address
+}
+
+# prevent_destroy is lost when the whole resource block is removed, also after a moved block took its address away.
 function Assert-DevProtected {
     param($Changes)
-    $lost = @($Changes | Where-Object { $_.Action -cin 'delete','replace' -and ($_.Address -creplace '\[.*\]\z') -cin $devProtected } |
-        ForEach-Object { $_.Address })
-    if ($lost.Count) { throw "The plan would delete or replace protected resources: $($lost -join ', '). No apply is offered." }
+    $lost = @($Changes | Where-Object {
+        ($_.Previous -or $_.Action -cin 'delete','replace') -and
+            @($_.Previous,$_.Address | Where-Object { ($_ -creplace '\[.*\]\z') -cin $devProtected }).Count
+    } | ForEach-Object { Format-DevAddress $_ })
+    if ($lost.Count) { throw "The plan would move, delete or replace protected resources: $($lost -join ', '). No apply is offered." }
 }
 
 function Write-DevPlanChange {
     param($Changes)
-    foreach ($change in $Changes) { Write-Host ('  {0,-8}{1}' -f $change.Action,$change.Address) }
+    foreach ($change in $Changes) { Write-Host ('  {0,-8}{1}' -f $change.Action,(Format-DevAddress $change)) }
 }
 
 function Write-DevSummary {
@@ -216,8 +232,10 @@ function Write-DevSummary {
     Write-DevPlanChange $Changes
     $count = @{}
     foreach ($change in $Changes) { if (!$change.Output) { $count[$change.Action]++ } }
-    Write-Host ('Plan: {0} to add, {1} to change, {2} to replace, {3} to delete.' -f
-        [int]$count['add'],[int]$count['change'],[int]$count['replace'],[int]$count['delete'])
+    $totals = 'Plan: {0} to add, {1} to change, {2} to replace, {3} to delete' -f
+        [int]$count['add'],[int]$count['change'],[int]$count['replace'],[int]$count['delete']
+    foreach ($action in 'import','move','forget') { if ($count[$action]) { $totals += ", $($count[$action]) to $action" } }
+    Write-Host "$totals."
 }
 
 function Get-DevDeletion {
@@ -252,7 +270,7 @@ function Assert-DevStillFree {
     $transport = Connect-DevOwner
     try {
         if ($transport.Owner -ine $Owner) { throw 'The signed-in user changed.' }
-        Assert-DevStateUnlocked (Get-StateReadTransport $transport $Root.State) $Root.State
+        $null = Read-DevState $transport $Root
     }
     finally { Close-DevOwner $transport }
 }
@@ -270,6 +288,22 @@ function Get-DevWork {
     }
 }
 
+# A branch can edit the backend settings, so check what init actually opened.
+function Assert-DevBackend {
+    param($Work)
+    $expected = $Work.Root.Backend
+    $actual = (Get-Content -LiteralPath (Join-Path $Work.Data 'terraform.tfstate') -Raw | ConvertFrom-Json -AsHashtable).backend
+    $differs = @(if ($actual.type -cne $expected.type) { 'type' })
+    $differs += @(foreach ($key in @($actual.config.Keys) + @($expected.config.Keys) | Sort-Object -Unique) {
+        $value = $actual.config[$key]
+        if ($expected.config.Contains($key)) { if ($value -cne $expected.config[$key]) { $key } }
+        elseif ($value) { $key }
+    })
+    $workspace = Join-Path $Work.Data 'environment'
+    if ((Test-Path -LiteralPath $workspace) -and [IO.File]::ReadAllText($workspace) -cne 'default') { $differs += 'workspace' }
+    if ($differs.Count) { throw "Terraform opened another backend than dev's: $($differs -join ', '). Nothing was applied." }
+}
+
 # The changes of the saved plan, after the checks that decide whether it may be offered or applied.
 function Read-DevPlan {
     param($Work)
@@ -281,15 +315,22 @@ function Read-DevPlan {
     return $changes
 }
 
+# Held without write sharing, so the file that was checked is the one Terraform reads.
+function Open-DevPlan {
+    param([string]$Plan, [string]$Sha256)
+    if (!(Test-Path -LiteralPath $Plan -PathType Leaf)) { throw 'The plan is gone. Nothing was applied.' }
+    $stream = [IO.File]::Open($Plan,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+    if ((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -cne $Sha256) {
+        $stream.Dispose()
+        throw 'The plan file differs from the one shown. Nothing was applied.'
+    }
+    return $stream
+}
+
 function Invoke-DevSavedPlan {
     param([string]$RootPath, [string]$DataDirectory, [string]$Plan, [string]$Sha256)
-    if (!(Test-Path -LiteralPath $Plan -PathType Leaf)) { throw 'The plan is gone. Nothing was applied.' }
-    # Held without write sharing, so the file that was checked is the one Terraform reads.
-    $stream = [IO.File]::Open($Plan,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+    $stream = Open-DevPlan $Plan $Sha256
     try {
-        if ((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -cne $Sha256) {
-            throw 'The plan file differs from the one shown. Nothing was applied.'
-        }
         return Invoke-DevTerraform $RootPath @('apply','-input=false','-no-color',$Plan) $DataDirectory -Live
     }
     finally { $stream.Dispose() }
@@ -317,26 +358,27 @@ function Confirm-DevApply {
     }
 }
 
-# The one apply attempt of a saved plan. The plan is removed whatever the outcome.
+# The one apply attempt of a saved plan. The caller removes the plan whatever the outcome.
 function Complete-DevApply {
     param($Work, [string]$Sha256)
-    try {
-        $applied = Invoke-DevSavedPlan $Work.Path $Work.Data $Work.Plan $Sha256
-        $unsaved = Join-Path $Work.Path 'errored.tfstate'
+    $unsaved = Join-Path $Work.Path 'errored.tfstate'
+    $applied = $null
+    try { $applied = Invoke-DevSavedPlan $Work.Path $Work.Data $Work.Plan $Sha256 }
+    finally {
+        # Also after Ctrl+C, so unsaved state is never left unmentioned.
         if (Test-Path -LiteralPath $unsaved) {
-            Write-Host $applied.Errors
+            if ($applied) { Write-Host $applied.Errors }
             Write-Host "WARNING: Terraform could not save the state to Azure. Unsaved state is in $unsaved."
             Write-Host "Keep that file and restore it on this PC before anything else is applied ($devRestore)."
-            return 1
         }
-        if ($applied.ExitCode -ne 0) {
-            Write-Host $applied.Errors
-            Write-Host "$($Work.Name) apply failed. What was achieved is kept. Fix the cause and run the command again: it plans only what is left."
-            return 1
-        }
-        return Confirm-DevApply $Work
     }
-    finally { Remove-DevPlanFile $Work.Directory }
+    if (Test-Path -LiteralPath $unsaved) { return 1 }
+    if ($applied.ExitCode -ne 0) {
+        Write-Host $applied.Errors
+        Write-Host "$($Work.Name) apply failed. What was achieved is kept. Fix the cause and run the command again: it plans only what is left."
+        return 1
+    }
+    return Confirm-DevApply $Work
 }
 
 function Invoke-DevRoot {
@@ -348,6 +390,7 @@ function Invoke-DevRoot {
     try {
         $arguments = @('init','-input=false','-lockfile=readonly','-no-color') + $work.Root.InitArguments
         Assert-DevSuccess (Invoke-DevTerraform $work.Path $arguments $work.Data) 'Terraform init failed.'
+        Assert-DevBackend $work
         $arguments = @('plan','-input=false','-lock=false','-no-color','-detailed-exitcode') + $work.Root.PlanArguments + "-out=$($work.Plan)"
         $planned = Invoke-DevTerraform $work.Path $arguments $work.Data
         if ($planned.ExitCode -eq 0) {
@@ -368,6 +411,7 @@ function Invoke-DevRoot {
             if (@(Get-DevDeletion $changes).Count) {
                 Write-Host 'This plan deletes or replaces resources. Add -AllowDelete only if that yes covered these deletions.'
             }
+            [IO.File]::WriteAllText((Join-Path $work.Directory 'source.txt'),"from branch $($Source.Branch), commit $($Source.Commit)")
             $keep = $true
             return 2
         }
@@ -395,13 +439,25 @@ function Find-DevKeptPlan {
 function Invoke-DevKeptPlan {
     param([string]$Name, [string]$Sha256, [switch]$AllowDelete)
     $work = Get-DevWork $Name
-    $deletions = @(Get-DevDeletion @(Read-DevPlan $work))
-    if ($deletions.Count -and !$AllowDelete) {
-        Write-Host 'These resources would be deleted or replaced:'
-        Write-DevPlanChange $deletions
-        throw "Nothing was applied. Add -AllowDelete only if the owner's yes covered these deletions. The plan is kept."
+    $stream = Open-DevPlan $work.Plan $Sha256
+    $attempted = $false
+    try {
+        Assert-DevBackend $work
+        $deletions = @(Get-DevDeletion @(Read-DevPlan $work))
+        if ($deletions.Count -and !$AllowDelete) {
+            Write-Host 'These resources would be deleted or replaced:'
+            Write-DevPlanChange $deletions
+            throw "Nothing was applied. Add -AllowDelete only if the owner's yes covered these deletions. The plan is kept."
+        }
+        $source = Join-Path $work.Directory 'source.txt'
+        if (Test-Path -LiteralPath $source) { Write-Host "Applying the $Name plan $([IO.File]::ReadAllText($source))." }
+        $attempted = $true
+        return Complete-DevApply $work $Sha256
     }
-    return Complete-DevApply $work $Sha256
+    finally {
+        $stream.Dispose()
+        if ($attempted) { Remove-DevPlanFile $work.Directory }
+    }
 }
 
 function Invoke-DevApply {
@@ -415,10 +471,10 @@ function Invoke-DevApply {
         Assert-DevNoUnsavedState
         $names = @(if ($Root) { $Root.ToLowerInvariant() } else { $devRoots.Keys })
         if ($Apply) { $names = @(Find-DevKeptPlan $names $Apply) }
-        $source = Get-DevSource
         $signedIn = $null
         foreach ($name in $names) {
             $ExitCode.Value = 1
+            $source = Get-DevSource
             $signedIn = Assert-DevTarget $name $signedIn
             $ExitCode.Value = if ($Apply) { Invoke-DevKeptPlan $name $Apply.ToUpperInvariant() -AllowDelete:$AllowDelete }
                 else { Invoke-DevRoot $name $signedIn $source -PlanOnly:$PlanOnly }
