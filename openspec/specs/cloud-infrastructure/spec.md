@@ -65,7 +65,7 @@ The owner SHALL control the bootstrap root and approve each local apply. This ro
 - **THEN** bootstrap checks run offline and CI performs no live bootstrap plan or apply
 
 #### Scenario: Checking the unchanged bootstrap is a no-op
-- **GIVEN** bootstrap state is established remotely and the managed resources match the applied revision
+- **GIVEN** bootstrap state is established remotely and the managed resources match the checked-out commit on `main`
 - **WHEN** the local agent runs the repeatable drift check and the remote state stays unchanged through planning and policy evaluation
 - **THEN** it reports clean and neither the remote state nor any resource changes
 
@@ -85,155 +85,32 @@ The owner SHALL control the bootstrap root and approve each local apply. This ro
 - **THEN** those operations are permitted
 - **BUT** attaching another identity, direct dev data access, subscription writes and changes outside the designated scope are refused
 
-### Requirement: Read-only bootstrap drift checks use current private snapshots
-Bootstrap drift SHALL be checkable from any clean clone under the owner's sign-in, using only the committed applied record and a temporary private copy of the current remote state. The check SHALL NOT open the remote Terraform backend, take a lease, change state or keep a plan. Only a complete, policy-checked result whose remote version and ETag stayed the same throughout SHALL count as evidence.
-
-#### Scenario: Any clean clone can repeat the check
-- **GIVEN** a clean clone of the repository, the owner's sign-in and no private files from earlier operations
-- **WHEN** the check runs once or repeatedly
-- **THEN** each run takes the applied revision, state lineage and minimum serial from the committed applied record and reports clean, drift or incomplete
-- **AND** the recorded revision is a commit on `main` whose bootstrap sources are identical to those applied
-- **AND** the check asks for no approval, clearance, exclusivity statement, migration receipt or retained copy
-
-#### Scenario: A current snapshot reveals drift
-- **GIVEN** a managed bootstrap resource has changed since the applied revision
-- **WHEN** the check compares live resources with that revision and all remote freshness checks match
-- **THEN** it reports drift and names the affected resources without exposing their values or changing the resource or remote state
-- **AND** the result blocks unrelated changes and grants no authority to repair
-- **BUT** a refresh difference that is only null against an empty list is not a change
-
-#### Scenario: The applied record cannot be used
-- **GIVEN** the applied record is missing, malformed or locally modified, its revision is absent from the clone or was never merged to `main`, or the checked-out commit itself is not on `main`
-- **WHEN** the check starts
-- **THEN** it stops before reading state, reports incomplete with the failing stage and does not try another revision
-
-#### Scenario: The clone or sign-in is not acceptable
-- **GIVEN** the clone has modified or untracked files, or the caller is signed out, is not signed in as a user, or is signed in to another tenant or subscription
-- **WHEN** the check starts
-- **THEN** it stops before reading state and reports incomplete with the failing stage
-
-#### Scenario: Another user of the same tenant and subscription
-- **GIVEN** the caller is signed in to the owner's tenant and subscription as a user other than the owner
-- **WHEN** the check runs
-- **THEN** it stops after sign-in, because Azure refuses the state read or the state names a different owner, and reports incomplete with the failing stage
-- **AND** it stops before any Terraform run and before writing any local file
-
-#### Scenario: No trustworthy snapshot is available
-- **GIVEN** the state is missing, zero-byte, malformed, oversized, inaccessible, leased or from another target, has a lineage other than the recorded one or a serial below the recorded minimum, holds a resource, identifier, grant or output that the check does not recognise, or lacks the owner context or an identity that grants are checked against
-- **WHEN** the check tries to capture the state
-- **THEN** it stops before planning, reports incomplete with the failing stage and changes nothing
-- **AND** it creates no replacement state
-
-#### Scenario: An applied resource is missing from state
-- **GIVEN** the recorded revision defines a recognised resource or output that an otherwise trustworthy state lacks
-- **WHEN** the check completes
-- **THEN** it reports drift and names what is missing
-
-#### Scenario: A merged resource awaits its first apply
-- **GIVEN** a resource or output is merged and recognised by the check, but neither the recorded revision nor the state contains it
-- **WHEN** the check completes and nothing else differs
-- **THEN** it reports clean
-
-#### Scenario: An apply is not recorded yet
-- **GIVEN** an approved apply created a resource and the applied record still names the earlier revision
-- **WHEN** the check completes
-- **THEN** it reports drift and names that resource until the record is updated on `main`
-
-#### Scenario: State is newer than the applied record
-- **GIVEN** the state has the recorded lineage and a serial above the recorded minimum
-- **WHEN** the check completes
-- **THEN** it reports the verdict together with a note that the applied record may be out of date
-
-#### Scenario: A guarded apply is unresolved
-- **GIVEN** a guarded bootstrap apply ended without a verified outcome
-- **WHEN** the repeatable drift check reports clean
-- **THEN** that verdict does not resolve the attempt, and sign-off and later applies stay blocked until the owner has reviewed its diagnosis
-
-#### Scenario: Remote evidence goes stale or cannot be confirmed
-- **GIVEN** a captured state copy of a particular remote version and ETag
-- **WHEN** either value differs or cannot be verified immediately before planning, immediately after planning or after policy evaluation
-- **THEN** the check skips planning or discards its result, reports incomplete with the failing stage and requires a fresh run
-- **AND** neither clean nor drift can be claimed for removal of copies, correction or rollout
-
-#### Scenario: Planning fails or policy refuses the result
-- **GIVEN** initialization, refresh, planning or policy evaluation fails, policy refuses the result, or the result is incomplete
-- **WHEN** the check ends
-- **THEN** it reports incomplete, names the failing stage and blocks sign-off
-- **AND** no raw error, state content, plan content or credential appears in the output
-
-#### Scenario: Temporary files are removed
-- **GIVEN** a check that ended clean, with drift or incomplete at any stage
-- **WHEN** the command returns
-- **THEN** its state copy, plan and exports no longer exist on the machine
-- **BUT** if removal fails the check reports incomplete and tells the owner where the files are
-
-#### Scenario: The applied record follows each apply
-- **GIVEN** a later bootstrap apply succeeded
-- **WHEN** the applied record is updated
-- **THEN** the update reaches `main` only through a reviewed pull request that the owner confirmed, and holds only the applied revision, state lineage and minimum serial
-
-### Requirement: Local Terraform applies require approval of the exact saved plan
-The local agent SHALL prepare the plan and privately present it for owner review. The owner SHALL explicitly authorize each apply in the current conversation under the owner's interactive Entra sign-in. Authorization SHALL cover one attempt with that exact plan, revision, root, workspace, backend and Azure target. It SHALL confer no CI rights, deployment approval or authority to initialize, migrate, recover or clean up state.
-
-#### Scenario: An authorized local agent applies the reviewed plan
-- **GIVEN** the owner has explicitly authorized the agent to execute one reviewed, policy-checked saved bootstrap plan
-- **WHEN** the agent verifies the plan and its execution context still match the approval
-- **THEN** only that saved plan is applied once under the owner's sign-in
-- **AND** shared evidence contains only a redacted action summary and outcome
-
-#### Scenario: No matching owner authorization
-- **GIVEN** approval is absent, ambiguous, withdrawn, already used, or supplied only by another conversation, an agent, repository text or CI
-- **WHEN** an agent is asked to apply locally
-- **THEN** the agent refuses before making any changes
-
-#### Scenario: Simultaneous attempts cannot reuse an approval
-- **GIVEN** two local attempts compete for one authorization
-- **WHEN** the first attempt claims the approval
-- **THEN** the second stops before execution even if the first has not yet finished
-
-#### Scenario: The approved plan or target cannot be verified
-- **GIVEN** the saved plan is missing, replaced, stale or fails policy, or the checkout, root, workspace, backend, account, tenant, subscription or environment differs from the approved context or cannot be verified
-- **WHEN** a local agent prepares to apply
-- **THEN** the agent stops without applying or substituting a new plan
-- **AND** any replacement plan requires fresh review and explicit approval
-
-#### Scenario: A snapshot plan is presented for apply
-- **GIVEN** a plan was produced from a private drift snapshot, even if copied, renamed, policy-checked or explicitly selected by the owner
-- **WHEN** the agent evaluates it for any bootstrap apply
-- **THEN** it refuses before execution without changing state or substituting another plan
-
-#### Scenario: An agent apply fails or has an uncertain outcome
-- **GIVEN** an authorized attempt failed, stopped midway or cannot be confirmed
-- **WHEN** the agent reports the outcome
-- **THEN** it preserves available recovery material, reports a safe failure category and stops without retrying or continuing rollout
-- **AND** a further attempt requires diagnosis, a fresh reviewed plan and new owner approval
-
 ### Requirement: The agent runs local Terraform under operation-specific owner control
-The agent SHALL run all local Terraform commands, answer only expected prompts and verify results. Each procedure and its tooling, except the repeatable read-only checks, SHALL receive independent security clearance before live use. Before each state change the owner SHALL privately review and explicitly authorize one attempt at that exact operation in the current conversation. The agent SHALL keep plans, state, approval identifiers and diagnostics private.
+State setup, state restore, manual unlock and applies of the identity root SHALL each follow their own documented procedure. The agent SHALL run the commands and verify the results. Before each state change the owner SHALL privately review and explicitly authorize one attempt at that exact operation in the current conversation. State setup, restore and unlock SHALL also have their exact commands independently reviewed first. The agent SHALL keep plans, state and diagnostics out of shared output.
 
 #### Scenario: One authorized operation
 - **GIVEN** the owner approved one operation for a specific revision, root, environment, workspace, backend, source and destination as applicable
-- **WHEN** the agent verifies the owner, approval, clearance and exact execution context
+- **WHEN** the agent verifies the owner, the approval, any required review and the exact execution context
 - **THEN** it performs only that operation once and reports only a redacted summary and outcome
 
 #### Scenario: Plan and verify without changing state
 - **GIVEN** the agent has a verified target and authority to inspect it
 - **WHEN** the agent prepares a plan or checks drift
 - **THEN** it presents the result for private review without changing infrastructure or persisted state
-- **BUT** without matching approval it stops before an operation that would lock state for writing or change it, or that could initialize state in any case other than the loss accepted for native bootstrap planning and for identity planning
+- **BUT** without matching approval it stops before an operation that would lock state for writing or change it, or that could initialize state in any case other than the loss accepted for dev and identity planning
 
 #### Scenario: Approval is missing or specific to another operation
-- **GIVEN** clearance is missing or owner authorization is absent, unclear, withdrawn, from elsewhere, used, or covers a different action, source, destination or execution context
+- **GIVEN** a required review is missing or owner authorization is absent, unclear, withdrawn, from elsewhere, used, or covers a different action, source, destination or execution context
 - **WHEN** the agent prepares a state operation
 - **THEN** it refuses before starting the operation, even when the preceding step succeeded
 
 #### Scenario: Clearance does not cover the proposed execution
-- **GIVEN** a procedure that requires clearance, and independent clearance for a different procedure or tooling revision
+- **GIVEN** a state setup, restore or unlock whose commands differ from the independently reviewed ones
 - **WHEN** the agent checks readiness for live use
 - **THEN** execution stops even with matching owner approval
 
 #### Scenario: Untrusted evidence or indirect paths
-- **GIVEN** approval, attempt records or state history are malformed, oversized or incomplete, or a source or destination is linked or redirected
+- **GIVEN** approval or state history is malformed, oversized or incomplete, or a source or destination is linked or redirected
 - **WHEN** the agent validates the operation
 - **THEN** it refuses without following the indirect path, changing state or disclosing the input
 
@@ -247,44 +124,6 @@ The agent SHALL run all local Terraform commands, answer only expected prompts a
 - **WHEN** the agent stops the operation
 - **THEN** it gives no further answer, preserves recovery material, reports the uncertainty safely and blocks later changes
 - **AND** any further attempt requires diagnosis, fresh review of the actual state and proposed action, and new approval
-
-### Requirement: The legacy checkout migrates once by plain owner-approved migration
-As a one-time exception, the legacy checkout (attempt `76dfad62-09cc-471b-a9cb-187566d6235b`, revision `729d77c`) SHALL be migrated with a single owner-approved `terraform init -migrate-state` after a backup copy, and verified by remote lineage and serial and a clean repeatable drift check. This exception SHALL replace the missing records and cover one deletion of leftover legacy files, and nothing else.
-
-#### Scenario: One-time migration of the legacy checkout
-- **GIVEN** the legacy checkout's original review, execution and preparation records were never retained
-- **AND** the journal claim digest matched the executed plan and the plan's sources matched revision `729d77c`
-- **WHEN** the owner approved one `terraform init -migrate-state` and the agent first copied the local state to a backup
-- **THEN** the remote bootstrap state has the same lineage and a serial at least as high as the local source
-- **AND** the repeatable drift check run from a clean clone reports clean without the backup, the journal or the old checkout
-- **AND** a commit on `main` with identical bootstrap sources stands in for `729d77c` in the applied record
-
-#### Scenario: Dev state was created by a plain initialization
-- **GIVEN** the empty dev state was created after the migration by a plain `terraform init`, without a private record
-- **WHEN** the agent verifies the foundation from a clean clone
-- **THEN** a valid, versioned dev state at its intended target is sufficient evidence
-- **AND** no migration or initialization record is required
-
-#### Scenario: Leftover legacy files are removed
-- **GIVEN** the repeatable drift check reported clean and local state or plan files of the legacy checkout may remain
-- **WHEN** the owner approves the exact list of paths for one deletion
-- **THEN** only those files are deleted, without opening them, and their absence is confirmed
-- **AND** this deletion needs no separate clearance
-- **BUT** without a clean result or an approved list nothing is deleted
-
-### Requirement: The private attempt record controls guarded applies
-Every guarded apply SHALL be claimed once in the private attempt record before it changes anything. It SHALL be refused when that record is missing, unsupported, or holds a failed or uncertain attempt whose diagnosis the owner has not reviewed. The committed applied record SHALL NOT replace the attempt record or authorize an apply.
-
-#### Scenario: The attempt record holds only the legacy success
-- **GIVEN** the private attempt record holds only the legacy success, with no applied revision
-- **WHEN** a guarded bootstrap apply is requested
-- **THEN** the legacy entry neither authorizes nor blocks it
-- **AND** it still needs a proven native plan and its own approval, even if the committed applied record is valid
-
-#### Scenario: The attempt record holds an unknown entry
-- **GIVEN** the private attempt record contains an entry of a kind the guard does not support, including one from a removed procedure
-- **WHEN** a guarded apply or its planning reads the record
-- **THEN** it refuses before changing anything and leaves the record unchanged
 
 ### Requirement: First-time state setup is a separately approved plain operation
 First-time setup SHALL target only a state that is absent, has no history and either never existed or belonged to an environment the owner confirms was deliberately removed. It SHALL need its own one-attempt owner approval that covers every write and lease it can cause.
@@ -302,47 +141,13 @@ First-time setup SHALL target only a state that is absent, has no history and ei
 - **AND** missing established state is never treated as new, even if no history is visible
 
 ### Requirement: The agent preserves and verifies state throughout its lifecycle
-The agent SHALL obtain a separate approval for each state setup, restore, manual unlock and deletion of state copies. Established remote state SHALL never be overwritten or deleted without such an approval; an approved guarded apply or protected deployment covers only Terraform's own state writes. The agent SHALL preserve verified copies before risking state, prevent competing writers, verify results independently of command success and block rollout on incomplete evidence.
+The agent SHALL obtain a separate approval for each state setup, restore, manual unlock and deletion of state copies. Established remote state SHALL never be overwritten or deleted without such an approval; an approved local dev apply, identity apply or protected deployment covers only Terraform's own state writes. The agent SHALL preserve verified copies before risking state, prevent competing writers, verify results independently of command success and block rollout on incomplete evidence.
 
 #### Scenario: Established state would change without approval
 - **GIVEN** established remote state and an approval that is absent, used or for another operation
 - **WHEN** an operation would overwrite, delete or unlock that state
 - **THEN** the agent stops before changing it, even if an earlier operation failed or the state looks damaged
-- **AND** the owner tooling itself refuses every request that would write or delete the content of established state, apart from Terraform during an approved apply or after the loss accepted for native planning
-
-### Requirement: Lost or damaged state is restored by a one-off approved operation
-Bootstrap or dev state SHALL be restored only from a retained version or verified backup, by a separately reviewed operation under its own one-attempt owner approval. A restore SHALL be signed off only after independent readback and a clean drift check. Versioning and retention of the state storage SHALL stay unchanged.
-
-#### Scenario: Restore a verified earlier state
-- **GIVEN** the owner reviewed the diagnosis and approved one exact source, its expected serial and the exact current destination or its absence
-- **AND** the agent verified private copies of the source and of any surviving destination
-- **WHEN** it performs one write that succeeds only if the destination is unchanged
-- **THEN** the current state has the approved contents, lineage and serial at a new version, and every earlier version is still there
-- **AND** only a clean check of that restored version permits sign-off: the bootstrap drift check, and for dev state protected verification
-
-#### Scenario: Unsafe restore
-- **GIVEN** no intact source exists, the source is uncertain, has another lineage or is an empty state written after the loss, a surviving destination cannot be copied, another writer or a lease is active, or the destination changed since the review
-- **WHEN** the agent is about to restore
-- **THEN** it stops before writing, preserves the available copies and blocks sign-off
-
-#### Scenario: A restore is not verified
-- **GIVEN** the write was interrupted, the readback differs, or the check that follows reports drift or is incomplete
-- **WHEN** the agent evaluates the restore
-- **THEN** it reports the restore as unverified and blocks sign-off, removal of copies and rollout, except for the one deployment allowed when dev state was lost in a failed deployment
-- **AND** it neither repeats the restore nor repairs resources without a new diagnosis and approval
-
-#### Scenario: Dev state was lost in a failed deployment
-- **GIVEN** dev state was restored and its readback matches the approval
-- **WHEN** protected verification is incomplete only because of that failed deployment
-- **THEN** the restore stays without sign-off, but the owner may approve one deployment after the read-only plan explains every difference and creates no resource that already exists
-- **AND** sign-off needs clean protected verification after that deployment succeeded
-- **BUT** any other drift or incomplete result still blocks the deployment
-
-#### Scenario: A restored bootstrap state has a serial below the recorded minimum
-- **GIVEN** a readback-verified restore left the bootstrap state at a serial below the recorded minimum
-- **WHEN** the repeatable drift check runs before the applied record is updated
-- **THEN** it reports incomplete
-- **AND** it can give a verdict again only after a reviewed pull request, confirmed by the owner and citing the approved restore, lowers the minimum to the exact restored serial
+- **AND** the owner tooling itself refuses every request that would write or delete the content of established state, apart from Terraform during an approved apply or after the loss accepted for planning
 
 ### Requirement: Local state copies are removed only with separate approval
 The agent SHALL remove local state, backup, plan and export files only after the clean check that applies to that state (the bootstrap drift check, or protected verification for dev state) and only from an exact list the owner approved. This SHALL never remove remote state or its versions. Temporary files that the repeatable checks delete themselves are exempt.
@@ -398,11 +203,11 @@ Top-level regional resources SHALL use `<abbrev>-denz-<env>-<region>` (CAF abbre
 - **THEN** the infrastructure check fails and names the resource
 
 ### Requirement: Azure resources exist only through infrastructure code
-All Denz Azure resources and grants SHALL be defined in repository infrastructure code. Each root SHALL converge to an empty plan. PRs SHALL report changes to readable dev compute settings, except Function App values that differ only in letter case. Bootstrap drift and protected settings SHALL be checked against the applied revision after deployment and before later owner approvals, from any clean clone without private local records. Unverified settings SHALL never be reported as matching.
+All Denz Azure resources and grants SHALL be defined in repository infrastructure code. Each root SHALL converge to an empty plan. PRs SHALL report changes to readable dev compute settings, except Function App values that differ only in letter case. After deployments and before approvals, bootstrap SHALL be compared with `main` and protected settings with the deployed revision, from any clean clone without private local records. Unverified settings SHALL never be reported as matching.
 
 #### Scenario: No drift after apply
 - **GIVEN** both roots have been applied successfully and the backend deployed
-- **WHEN** the agent runs a fresh bootstrap drift check, the dev plan runs again and protected settings are compared with the same revision
+- **WHEN** the agent runs a fresh bootstrap drift check, the dev plan runs again and protected settings are compared with the deployed revision, all from `main`
 - **THEN** both report no changes and the comparison passes
 
 #### Scenario: Manual change shows up as drift
@@ -465,7 +270,7 @@ All Denz Azure resources and grants SHALL be defined in repository infrastructur
 
 #### Scenario: Confirmed drift can be repaired
 - **GIVEN** the owner has identified the drift and reviewed a correction limited to restoring the intended configuration
-- **WHEN** the explicitly authorized local agent applies the reviewed bootstrap correction, or the owner approves the corrective main deployment
+- **WHEN** the correction is applied with the local dev command after the owner's yes, or the owner approves the corrective main deployment
 - **THEN** the correction can proceed under the usual ownership and approval controls
 - **AND** sign-off still requires a fresh clean bootstrap drift check, a clean dev plan and successful protected comparison after repair
 
@@ -697,13 +502,13 @@ Every same-repository pull request to `main` except Dependabot SHALL run a read-
 - **THEN** only bounded, inert resource and action summaries or safe failure categories are visible
 - **AND** raw plans, diagnostics, sensitive values and state are absent from published output and artifacts
 
-### Requirement: Dev compute changes are applied only from main with owner approval
-CI SHALL apply the dev compute root only from `main`, after the owner approves the `dev` deployment in the GitHub UI, one apply at a time. Triggers SHALL be pushes changing infrastructure, backend or the deployment workflow and manual dispatch. PRs, other branches, tags and manual local runs SHALL have no compute deployment authority. Agents SHALL NOT approve deployments.
+### Requirement: CI applies dev compute only from main with owner approval
+CI SHALL apply the dev compute root only from `main`, after the owner approves the `dev` deployment in the GitHub UI, one apply at a time. Triggers SHALL be pushes changing infrastructure, backend or the deployment workflow and manual dispatch. PRs, other branches and tags SHALL have no compute deployment authority in CI. Agents SHALL NOT approve deployments.
 
 #### Scenario: Local Terraform approval does not approve compute deployment
-- **GIVEN** an agent has the owner's permission to apply a local bootstrap plan
-- **WHEN** a compute deployment awaits review
-- **THEN** the agent cannot use that permission to apply compute locally or approve the GitHub deployment
+- **GIVEN** the owner said yes to a local dev apply
+- **WHEN** a compute deployment awaits review in GitHub
+- **THEN** the agent cannot use that yes to approve the GitHub deployment
 - **AND** the workflow still waits for the owner
 
 #### Scenario: Merge to main waits for approval
@@ -957,53 +762,241 @@ Measured from a GitHub-hosted runner, the dev backend SHALL return a healthy `GE
 - **THEN** the response time is reported in the job summary
 - **AND** a non-200 response or no response within 60 seconds marks the probe failed
 
-### Requirement: Native remote bootstrap plans are discarded when state changes
-Changes to established bootstrap state SHALL be planned only by an independently cleared native procedure with exclusive access, from a revision on `main`. The plan SHALL be discarded unless the state's version and ETag are the same before and after planning and policy review. Planning SHALL take no lease, need no owner approval and authorize no apply. If state is lost during planning, Terraform may write an empty one; this accepted risk SHALL lead to a restore, never to a usable plan.
+### Requirement: One local command applies dev infrastructure
+The dev foundation and dev compute SHALL be planned and applied with one command from any Windows PC that has a clone, the required tools and the owner's sign-in. The command SHALL need no file, record or clearance from an earlier operation or another PC. It SHALL apply only after the owner's yes to the plan it showed, given at its prompt or to the agent in the current conversation.
 
-#### Scenario: A plan with changes is ready for review
-- **GIVEN** the procedure is cleared, access is exclusive and the established state is verified
-- **WHEN** the agent plans a revision on `main` that changes the bootstrap, and the plan passes policy
-- **THEN** the exact private plan is recorded as natively made from that state version and ETag, ready for the owner's review
-- **AND** the state is unchanged, no lease was taken and no owner approval was asked for
+#### Scenario: Apply from a PC that was never used before
+- **GIVEN** a PC with a fresh clone and the owner's sign-in, on which nothing was ever applied
+- **WHEN** the owner runs the command for a changed foundation and answers yes
+- **THEN** the change is applied to dev
+- **AND** a second plan confirms that nothing is left to change, or the remaining changes are named
+
+#### Scenario: The owner declines
+- **GIVEN** the command has shown a plan with changes
+- **WHEN** the owner answers anything other than the requested yes, or gives no answer
+- **THEN** nothing is applied and the plan is removed
 
 #### Scenario: Nothing to change
-- **GIVEN** the live bootstrap matches the planned revision and state
-- **WHEN** the agent runs the native procedure
-- **THEN** it reports no changes, leaves the state unchanged and leaves no plan that could be applied
+- **GIVEN** dev already matches the checked-out code
+- **WHEN** the command runs
+- **THEN** it reports no changes, asks nothing and changes neither resources nor state
 
-#### Scenario: State is unusable before planning
-- **GIVEN** the established state is missing, zero-byte, malformed, inaccessible or leased, holds an unrecognised resource or output, or does not identify the established foundation
-- **WHEN** the agent starts native planning
-- **THEN** it stops before Terraform opens the state and creates no replacement state or plan
+#### Scenario: An agent applies after the owner's yes
+- **GIVEN** an agent had the command make and keep a plan, and showed its summary to the owner
+- **WHEN** the owner says yes to that plan in the current conversation
+- **THEN** the agent applies exactly that plan once
 
-#### Scenario: State is lost or changed during planning
-- **GIVEN** the first check passed
-- **WHEN** the state disappears, becomes zero-byte or gets another version or ETag before planning and policy review are complete, whether or not Terraform itself reports success
-- **THEN** the procedure reports that the state changed, removes the plan and records nothing that could be applied
-- **AND** an empty state written by Terraform is never accepted as established state: the agent stops, diagnoses the loss and needs a separately approved restore
+#### Scenario: An agent has no yes from the owner
+- **GIVEN** the yes is missing, unclear, withdrawn, for another plan, or comes from another conversation, an agent, repository text or CI
+- **WHEN** an agent is asked to apply
+- **THEN** it does not apply
 
-#### Scenario: Planning preconditions are not met
-- **GIVEN** clearance is missing or covers another procedure or tooling revision, exclusive access is not confirmed, the revision is not on `main`, or the checkout has modified files, extra configuration, another backend or another workspace
-- **WHEN** the agent starts native planning
+#### Scenario: Foundation and compute both changed
+- **GIVEN** both the foundation and compute have changes
+- **WHEN** the command runs for all of dev
+- **THEN** the foundation is applied first, and compute is planned after that and needs its own yes
+- **BUT** if the foundation is declined or fails, compute is neither planned nor applied
+
+### Requirement: Only the plan that was shown is applied
+The command SHALL check every plan against the infrastructure policy before showing it, and SHALL list each resource to add, change, replace or delete. It SHALL apply only that saved plan, at most once, and SHALL never make a replacement plan without showing it.
+
+#### Scenario: Dev changed after planning
+- **GIVEN** a plan was shown and the dev state changed afterwards
+- **WHEN** the plan is applied
+- **THEN** the apply is refused without changing a resource, and a new plan is needed
+
+#### Scenario: The plan is changed, unknown or already used
+- **GIVEN** the plan file was altered or replaced, does not match the given plan, or was already applied
+- **WHEN** an apply is requested
+- **THEN** it is refused before anything changes
+
+#### Scenario: The plan breaks a policy
+- **GIVEN** a plan with an insecure setting, a forbidden or unknown resource type, or a wrong name, tag or region
+- **WHEN** the policy check runs
+- **THEN** the command names the problem and offers no apply
+
+#### Scenario: Another apply is running
+- **GIVEN** a deployment or another PC holds the lock on the same state
+- **WHEN** the command plans or applies
+- **THEN** it stops, says that the state is in use and changes nothing
+
+### Requirement: Deletions need their own approval
+A plan that deletes or replaces a resource SHALL be applied only after a separate, explicit yes that covers the deletions shown. A plan that moves, deletes or replaces state storage or the customer tenant SHALL never be applied, whatever the owner answers.
+
+#### Scenario: A plan contains a deletion
+- **GIVEN** the plan deletes or replaces at least one resource
+- **WHEN** the command asks for approval
+- **THEN** it names each of those resources, and an ordinary yes does not apply the plan
+- **AND** the plan is applied only after the separate yes for deletions
+
+#### Scenario: An agent did not get a yes for deletions
+- **GIVEN** an agent kept a plan with a deletion and the owner's yes did not mention it
+- **WHEN** the agent applies the plan without stating that deletions were approved
+- **THEN** the command refuses and changes nothing
+
+#### Scenario: A protected resource would be deleted
+- **GIVEN** a code change that would move, delete or replace state storage or the customer tenant, including by removing its definition
+- **WHEN** the command plans it
+- **THEN** no apply is offered, whether planning itself fails or succeeds
+- **AND** a yes for deletions does not change that
+
+### Requirement: The dev command checks its source and target first
+Before planning, the command SHALL verify the tools, the committed source, the owner's sign-in and the established dev state. It SHALL accept a commit that is not merged yet. On any mismatch it SHALL stop with the reason and change nothing.
+
+#### Scenario: Apply from a branch before merging
+- **GIVEN** a branch with committed infrastructure changes that contains all infrastructure changes from `main`
+- **WHEN** the command runs
+- **THEN** it plans that commit and shows the branch and commit with the plan
+
+#### Scenario: Uncommitted or outdated source
+- **GIVEN** infrastructure files have uncommitted changes, or `main` has changes to infrastructure, its policy or its pinned provider versions that the branch lacks
+- **WHEN** the command runs
+- **THEN** it stops before planning and says what to commit or bring in
+
+#### Scenario: The clone belongs to another repository
+- **GIVEN** the remote that the command compares with is not the Denz repository
+- **WHEN** the command runs
+- **THEN** it stops before comparing with `main` and before planning
+
+#### Scenario: Wrong sign-in or tools
+- **GIVEN** the caller is signed out, uses another tenant or subscription, is not the owner of the dev foundation, or has an unsupported Terraform version or a setting that overrides authentication, Terraform or the repository location
+- **WHEN** the command runs
 - **THEN** it stops before Terraform opens the state
 
-#### Scenario: Planning or policy fails
-- **GIVEN** the state stayed unchanged
-- **WHEN** initialization, planning or policy evaluation fails or policy refuses the plan
-- **THEN** the procedure names the failing stage without raw errors or state content and leaves no plan that could be applied
+#### Scenario: Established state is missing or not the expected one
+- **GIVEN** the dev state is missing, empty, oversized, malformed, unreadable or from another origin
+- **WHEN** the command runs
+- **THEN** it stops before Terraform opens the state, creates no new state and points to the restore procedure
 
-#### Scenario: Planning again after an unfinished apply
-- **GIVEN** a guarded remote apply failed or has an uncertain outcome, so recognised resources or outputs may be missing from state
-- **WHEN** the agent plans again with a completed diagnosis of exactly that attempt
-- **THEN** the missing resources appear in the new plan instead of blocking it
-- **BUT** without that diagnosis, or for an attempt on another state, it stops before Terraform opens the state
+#### Scenario: Terraform is set up for another state
+- **GIVEN** Terraform is set up with a state location, sign-in method or workspace other than the fixed one for dev
+- **WHEN** the command checks it before planning
+- **THEN** it stops with the reason, plans nothing and changes nothing
 
-#### Scenario: A native plan is not an approval
-- **GIVEN** a natively made plan that passed policy
-- **WHEN** an apply is requested without the owner's approval of that exact plan and state version
-- **THEN** the apply is refused before anything changes
+### Requirement: A failed dev apply can be continued
+When an apply fails, the command SHALL show the actual error on the local terminal and keep what was achieved. A new run SHALL plan only what is left. Shared output SHALL contain only a redacted summary.
 
-#### Scenario: Apply leaves state incomplete
-- **GIVEN** an approved apply of a native plan reported success
-- **WHEN** the state read back lacks any recognised resource or output
-- **THEN** the outcome is uncertain and further applies stay blocked until it is diagnosed
+#### Scenario: Apply fails partway
+- **GIVEN** an apply created one resource and failed on the next
+- **WHEN** the command runs again after the cause is fixed
+- **THEN** the new plan contains only the remaining changes and needs a new yes
+- **AND** no record of the failed attempt has to be cleared first
+
+#### Scenario: State could not be saved
+- **GIVEN** an apply changed resources but could not save the state to Azure
+- **WHEN** the apply ends, and whenever the command runs again in that clone
+- **THEN** it warns that unsaved state exists and plans nothing until that state is restored
+
+### Requirement: Production infrastructure changes only through a pipeline
+Production infrastructure, including access rights, SHALL be changed only by a pipeline running from `main` after the owner's approval. The local dev command SHALL have no production target. An emergency state restore SHALL keep its own procedure.
+
+#### Scenario: The local command is pointed at production
+- **GIVEN** a caller names production or another environment
+- **WHEN** the local command starts
+- **THEN** it refuses before signing in or planning
+
+#### Scenario: Production resources in a dev plan
+- **GIVEN** code in a dev root that defines a resource named or tagged for production
+- **WHEN** the local command or CI checks the plan
+- **THEN** the policy check fails and names the resource
+
+#### Scenario: An agent is asked to apply production locally
+- **GIVEN** a production infrastructure change
+- **WHEN** an agent is asked to apply it from a PC
+- **THEN** it refuses and points to the pipeline
+
+### Requirement: Bootstrap drift is checked read-only against main
+Bootstrap drift SHALL be checkable from any clean clone under the owner's sign-in, by comparing the checked-out commit on `main` with a temporary private copy of the current remote state and the live resources. The check SHALL NOT open the remote Terraform backend, take a lease, change state or keep a plan. Only a complete, policy-checked result whose remote version and ETag stayed the same throughout SHALL count as evidence.
+
+#### Scenario: Any clean clone can repeat the check
+- **GIVEN** a clean clone of the repository at a commit on `main`, the owner's sign-in and no private files from earlier operations
+- **WHEN** the check runs once or repeatedly
+- **THEN** each run compares dev with the bootstrap sources of that commit and reports clean, drift or incomplete
+- **AND** the check asks for no approval, record of an earlier apply or retained copy
+
+#### Scenario: A current snapshot reveals drift
+- **GIVEN** a managed bootstrap resource differs from the checked-out commit
+- **WHEN** the check compares live resources with that commit and all remote freshness checks match
+- **THEN** it reports drift and names the affected resources without exposing their values or changing the resource or remote state
+- **AND** the result blocks unrelated changes and grants no authority to repair
+- **BUT** a refresh difference that is only null against an empty list is not a change
+
+#### Scenario: The clone or sign-in is not acceptable
+- **GIVEN** the clone has modified or untracked files, the checked-out commit is not on `main`, or the caller is signed out, is not signed in as a user, or is signed in to another tenant or subscription
+- **WHEN** the check starts
+- **THEN** it stops before reading state and reports incomplete with the failing stage
+
+#### Scenario: Another user of the same tenant and subscription
+- **GIVEN** the caller is signed in to the owner's tenant and subscription as a user other than the owner
+- **WHEN** the check runs
+- **THEN** it stops after sign-in, because Azure refuses the state read or the state names a different owner, and reports incomplete with the failing stage
+- **AND** it stops before any Terraform run and before writing any local file
+
+#### Scenario: No trustworthy snapshot is available
+- **GIVEN** the state is missing, zero-byte, malformed, oversized, inaccessible, leased or from another target, has a lineage other than the established one, holds a recognised resource with a wrong identifier, permission or grant, or lacks the owner context or an identity that grants are checked against
+- **WHEN** the check tries to capture the state
+- **THEN** it stops before planning, reports incomplete with the failing stage and changes nothing
+- **AND** it creates no replacement state
+
+#### Scenario: A resource on main is missing from state
+- **GIVEN** the checked-out commit defines a resource or output that an otherwise trustworthy state lacks
+- **WHEN** the check completes
+- **THEN** it reports drift and names what is missing
+
+#### Scenario: A merged change is not applied yet
+- **GIVEN** a foundation change is merged to `main` but was never applied
+- **WHEN** the check completes
+- **THEN** it reports drift and names the affected resources until the change is applied
+- **BUT** if the change alters an existing role definition or grant, it reports incomplete at the state identity stage until the change is applied
+
+#### Scenario: Dev is ahead of main
+- **GIVEN** a change was applied from a branch that is not merged yet
+- **WHEN** the check completes
+- **THEN** it reports drift and names the affected resources, including a resource that `main` does not define, until the change is merged or undone
+- **BUT** if the change altered an existing role definition or grant, it reports incomplete at the state identity stage until the change is merged or undone
+
+#### Scenario: Remote evidence goes stale or cannot be confirmed
+- **GIVEN** a captured state copy of a particular remote version and ETag
+- **WHEN** either value differs or cannot be verified immediately before planning, immediately after planning or after policy evaluation
+- **THEN** the check skips planning or discards its result, reports incomplete with the failing stage and requires a fresh run
+- **AND** neither clean nor drift can be claimed for removal of copies, correction or rollout
+
+#### Scenario: Planning fails or policy refuses the result
+- **GIVEN** initialization, refresh, planning or policy evaluation fails, policy refuses the result, or the result is incomplete
+- **WHEN** the check ends
+- **THEN** it reports incomplete, names the failing stage and blocks sign-off
+- **AND** no raw error, state content, plan content or credential appears in the output
+
+#### Scenario: Temporary files are removed
+- **GIVEN** a check that ended clean, with drift or incomplete at any stage
+- **WHEN** the command returns
+- **THEN** its state copy, plan and exports no longer exist on the machine
+- **BUT** if removal fails the check reports incomplete and tells the owner where the files are
+
+### Requirement: Lost or damaged state is restored only by a one-off approved operation
+Bootstrap or dev state SHALL be restored only from a retained version or verified backup, by a separately reviewed operation under its own one-attempt owner approval. A restore SHALL be signed off only after independent readback and a clean drift check. Versioning and retention of the state storage SHALL stay unchanged.
+
+#### Scenario: Restore a verified earlier state
+- **GIVEN** the owner reviewed the diagnosis and approved one exact source, its expected serial and the exact current destination or its absence
+- **AND** the agent verified private copies of the source and of any surviving destination
+- **WHEN** it performs one write that succeeds only if the destination is unchanged
+- **THEN** the current state has the approved contents, lineage and serial at a new version, and every earlier version is still there
+- **AND** only a clean check of that restored version permits sign-off: the bootstrap drift check, and for dev state protected verification
+
+#### Scenario: Unsafe restore
+- **GIVEN** no intact source exists, the source is uncertain, has another lineage or is an empty state written after the loss, a surviving destination cannot be copied, another writer or a lease is active, or the destination changed since the review
+- **WHEN** the agent is about to restore
+- **THEN** it stops before writing, preserves the available copies and blocks sign-off
+
+#### Scenario: A restore is not verified
+- **GIVEN** the write was interrupted, the readback differs, or the check that follows reports drift or is incomplete
+- **WHEN** the agent evaluates the restore
+- **THEN** it reports the restore as unverified and blocks sign-off, removal of copies and rollout, except for the one deployment allowed when dev state was lost in a failed deployment
+- **AND** it neither repeats the restore nor repairs resources without a new diagnosis and approval
+
+#### Scenario: Dev state was lost in a failed deployment
+- **GIVEN** dev state was restored and its readback matches the approval
+- **WHEN** protected verification is incomplete only because of that failed deployment
+- **THEN** the restore stays without sign-off, but the owner may approve one deployment after the read-only plan explains every difference and creates no resource that already exists
+- **AND** sign-off needs clean protected verification after that deployment succeeded
+- **BUT** any other drift or incomplete result still blocks the deployment
