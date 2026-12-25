@@ -12,14 +12,20 @@ import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
- * Launch arguments of a journey: which account signs in, whether it has cloud data, and whether the cloud refuses its
- * changes.
+ * Launch arguments of a journey: which account signs in, whether it has cloud data, whether the cloud refuses its
+ * changes, and whether the account is already deleted or gets deleted on another device.
  */
 private const val ACCOUNT_ARGUMENT = "fakeAccount"
 private const val CLOUD_DATA_ARGUMENT = "fakeCloudData"
 private const val REFUSE_CHANGES_ARGUMENT = "fakeRefuseChanges"
+private const val ACCOUNT_GONE_ARGUMENT = "fakeAccountGone"
+private const val DELETED_ELSEWHERE_ARGUMENT = "fakeDeletedElsewhere"
 private const val DEFAULT_ACCOUNT = "a"
 private const val NAME_KEY = "name"
+
+// In the order the fake Denz APIs read them from the token.
+private val TOKEN_ARGUMENTS =
+    listOf(CLOUD_DATA_ARGUMENT, REFUSE_CHANGES_ARGUMENT, ACCOUNT_GONE_ARGUMENT, DELETED_ELSEWHERE_ARGUMENT)
 
 /**
  * Stands in for MSAL in the e2e build. It needs no network and, like MSAL, keeps its account across restarts.
@@ -37,13 +43,11 @@ class FakeAuthClient
             loginHint: String?,
         ): AuthResult {
             val name = activity.intent.getStringExtra(ACCOUNT_ARGUMENT) ?: DEFAULT_ACCOUNT
-            val hasCloudData = activity.intent.getBooleanExtra(CLOUD_DATA_ARGUMENT, false)
-            val refusesChanges = activity.intent.getBooleanExtra(REFUSE_CHANGES_ARGUMENT, false)
+            val flags = TOKEN_ARGUMENTS.associateWith { activity.intent.getBooleanExtra(it, false) }
             return stored { preferences ->
                 preferences.edit(commit = true) {
                     putString(NAME_KEY, name)
-                    putBoolean(CLOUD_DATA_ARGUMENT, hasCloudData)
-                    putBoolean(REFUSE_CHANGES_ARGUMENT, refusesChanges)
+                    flags.forEach { (argument, value) -> putBoolean(argument, value) }
                 }
                 preferences.result()
             }
@@ -71,8 +75,7 @@ class FakeAuthClient
         // The token tells the fake Denz APIs how to answer for the account.
         private fun SharedPreferences.result(): AuthResult {
             val account = account() ?: throw AuthException.UiRequired()
-            val cloudData = getBoolean(CLOUD_DATA_ARGUMENT, false)
-            val refusesChanges = getBoolean(REFUSE_CHANGES_ARGUMENT, false)
-            return AuthResult(account, "${account.objectId}:$cloudData:$refusesChanges")
+            val flags = TOKEN_ARGUMENTS.map { getBoolean(it, false) }
+            return AuthResult(account, (listOf(account.objectId) + flags).joinToString(":"))
         }
     }

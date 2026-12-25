@@ -9,6 +9,8 @@ import dk.rohden.denz.data.api.model.SyncPushResponse
 import dk.rohden.denz.data.api.model.SyncPushResult
 import dk.rohden.denz.data.api.model.SyncRow
 import dk.rohden.denz.data.network.NetworkMonitor
+import dk.rohden.denz.data.network.accountGone
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.IOException
 import java.time.Clock
@@ -20,11 +22,13 @@ private const val CLOUD_CURSOR = "cloud"
 // The parts of FakeAuthClient's token after the account id.
 private const val HAS_CLOUD_DATA = 1
 private const val REFUSES_CHANGES = 2
+private const val DELETED_ELSEWHERE = 4
 
 /**
  * The sync API of the e2e build, in process. It accepts everything, unless the account's changes are to be refused.
  * It cannot be reached while the device is offline, and it holds a display name for an account that signed in with
- * cloud data.
+ * cloud data. For an account that another device deletes, it answers 410 from the first upload of a display name on,
+ * so that a journey can sign in before the deletion shows.
  */
 class FakeSyncApi(
     private val account: AccountRepository,
@@ -34,13 +38,19 @@ class FakeSyncApi(
 ) : SyncApi {
     override suspend fun pushSyncRows(syncPushRequest: SyncPushRequest): SyncPushResponse {
         requireNetwork()
-        val refused = token().getOrNull(REFUSES_CHANGES).toBoolean()
+        val token = token()
+        if (token.getOrNull(DELETED_ELSEWHERE).toBoolean() && syncPushRequest.rows.any { it.hasName() }) {
+            throw accountGone()
+        }
+        val refused = token.getOrNull(REFUSES_CHANGES).toBoolean()
         return SyncPushResponse(
             registryVersion = "e2e",
             results = syncPushRequest.rows.map { if (refused) it.refused() else it.accepted() },
             serverTime = clock.millis(),
         )
     }
+
+    private fun SyncRow.hasName() = fields["display_name"]?.v.let { it != null && it != JsonNull }
 
     private fun SyncRow.accepted() =
         SyncPushResult(id = id, status = SyncPushResult.Status.accepted, type = type, row = this)

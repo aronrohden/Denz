@@ -1,0 +1,36 @@
+appId: dk.rohden.denz
+name: Delete the account and remove the data from the device
+---
+- setAirplaneMode: disabled
+- launchApp:
+    clearState: true
+    arguments:
+      fakeAccount: "a"
+- tapOn: "Profile"
+- tapOn: "Add your name"
+- inputText: "Aron"
+- pressKey: Enter
+- tapOn: "Settings"
+- tapOn: "Theme, Dark"
+- back
+- runFlow: subflows/sign-in.yaml
+- assertVisible: "Signed in"
+- tapOn: "Delete account"
+- tapOn: "Remove data from this device"
+- assertVisible: "The data on this device will be deleted too."
+- tapOn: "I understand that my account and cloud data will be deleted permanently"
+- tapOn: "Delete account now"
+- assertVisible: "Your account was deleted"
+- assertVisible: "Local only"
+- assertVisible: "Add your name"
+- assertNotVisible: "Aron"
+# Also after a restart, and the device's own preferences stay.
+- launchApp
+- tapOn: "Profile"
+- assertVisible: "Local only"
+- assertVisible: "Add your name"
+- assertNotVisible: "Aron"
+- tapOn: "Settings"
+- assertVisible:
+    checked: true
+    containsChild: "Theme, Dark"

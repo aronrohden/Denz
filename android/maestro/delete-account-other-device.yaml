@@ -1,0 +1,33 @@
+appId: dk.rohden.denz
+name: Sign out a device whose account was deleted on another one
+---
+- setAirplaneMode: disabled
+- launchApp:
+    clearState: true
+    arguments:
+      fakeAccount: "a"
+      # The cloud refuses the account as gone once this device uploads a name.
+      fakeDeletedElsewhere: true
+- tapOn: "Profile"
+- runFlow: subflows/sign-in.yaml
+- assertVisible: "Signed in"
+- tapOn: "Add your name"
+- inputText: "Aron"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "This account was deleted on another device"
+    timeout: 60000
+- assertVisible: "Local only"
+- assertVisible: "Aron"
+# While its identity still exists, the deleted account cannot sign in again.
+- launchApp:
+    arguments:
+      fakeAccount: "a"
+      fakeAccountGone: true
+- tapOn: "Profile"
+- assertVisible: "Local only"
+- runFlow: subflows/sign-in.yaml
+- assertVisible: "This account was deleted"
+- assertVisible: "Local only"
+- assertVisible: "Aron"
+- assertNotVisible: "Signed in"
