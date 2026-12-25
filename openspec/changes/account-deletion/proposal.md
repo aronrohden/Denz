@@ -36,7 +36,7 @@ Once `sign-in` and `sync` exist, people can create a Denz account and store thei
 - `account-deletion`: deleting a Denz account from the app (entry point, consequences screen, local data choice, deliberate confirmation with re-authentication, online-only, non-blocking background progress, local outcome), idempotent server-side deletion of the account's cloud data limited to that account, removal of the sign-in identity within a stated period and blocking the account until then, the behaviour of other signed-in devices, handling of deletion requests by email, the deletion record's retention, the public account deletion and privacy policy pages with the configured contact email, and the in-app privacy policy link.
 
 ### Modified Capabilities
-- `authentication`: the public account deletion and privacy policy pages join the health endpoint as the only API endpoints that need no bearer token.
+- `authentication`: the public account deletion and privacy policy pages join the health endpoint as the only API endpoints that need no bearer token. A valid token of a deleted account is refused as gone, also by "who am I", and a request is refused as temporarily unavailable when the deletion record cannot be checked.
 - `app-settings`: the Privacy policy entry in About is no longer a placeholder that opens nothing. It opens the privacy policy page in the browser.
 
 ## Impact

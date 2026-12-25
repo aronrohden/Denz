@@ -56,11 +56,11 @@ See proposal.md (Why) for motivation and `specs/account-deletion` for the requir
 |---|---|---|---|
 | MSAL Android, Retrofit + OkHttp + kotlinx.serialization, WorkManager, Hilt, DataStore, Room | app | re-authentication, API call, background deletion, pending state | Already in use (binding stack or approved) |
 | `Microsoft.Identity.Web`, `Azure.Data.Tables`, `Azure.Identity` | backend | token validation, table access, owner credentials (`AzureCliCredential`) | Already in use |
-| `System.Net.Http` + `System.Text.Json` | owner tool | Graph REST calls (3 endpoints) | Part of .NET |
+| `System.Net.Http` + `System.Text.Json` | owner tool | a few Graph REST calls (D3) | Part of .NET |
 | `azurerm` provider (pinned) | infra | the deletion record table and app setting | Already in use |
 
 Deliberately not added:
-- `Microsoft.Graph` SDK: three REST calls do not justify a large dependency.
+- `Microsoft.Graph` SDK: a few REST calls do not justify a large dependency.
 - a HTML template engine: two static pages with one placeholder each.
 - AndroidX Browser/Custom Tabs as a direct dependency: a plain `ACTION_VIEW` intent is enough (D12).
 
@@ -94,10 +94,14 @@ Owner workstation (interactive az login, two tenants)
 | Command | Effect |
 |---|---|
 | `pending` | lists deletion records without `IdentityDeletedAt`, oldest first, with their age. Exits non-zero if any record is older than 21 days (assumed early warning) |
-| `complete` | for each pending record: run `AccountEraser.EraseAsync(oid)` until the partition is empty, set `DataDeletedAt` if missing, call Graph `DELETE /users/{oid}`, then `DELETE /directory/deletedItems/{oid}`, then set `IdentityDeletedAt`. A 404 at either Graph step counts as done (idempotent). Stops on the first other error and reports it |
-| `request --email <address>` | resolves the external tenant user with `GET /users?$filter=identities/any(i:i/issuerAssignedId eq '<address>' and i/issuer eq '<tenant>.onmicrosoft.com')`, falling back to `mail eq '<address>'`. The address is OData-escaped. It reports "no account" and stops if there is no match, and refuses if there is more than one. It then writes the deletion record (same as the API) and runs `complete` for that oid |
+| `complete` | for each pending record: run `AccountEraser.EraseAsync(oid)` until the partition is empty, set `DataDeletedAt` if missing, call Graph `DELETE /users/{oid}`, then `DELETE /directory/deletedItems/{oid}`, then set `IdentityDeletedAt`. A user that is already gone counts as deleted (idempotent). After a delete in the same run, a 404 from the recycle bin is retried, up to five attempts, because Graph replicates with a delay. If the purge is still not confirmed, the record stays pending and the command exits non-zero. Stops on the first other error and reports it |
+| `request` | asks for the address at a prompt, so it never lands in the shell history or a process list. Resolves the external tenant user with `GET /users?$filter=identities/any(i:i/issuerAssignedId eq '<address>' and i/issuer eq '<tenant>.onmicrosoft.com')`, falling back to `mail eq '<address>'`. The address is OData-escaped. It reports "no account" and stops if there is no match, and refuses if there is more than one. It then writes the deletion record (same as the API) and runs `complete` for that oid |
 | `prune` | deletes deletion records whose `IdentityDeletedAt` is more than 30 days ago |
 
+- Safety checks. A wrong id would delete a real person or the owner's own access, so the tool refuses instead of guessing:
+  - It accepts only GUIDs as record keys. A record with any other key stops the command before Graph is called with it.
+  - Before it writes a record or deletes anything for an account, it reads the user from Graph. It refuses the signed-in operator, anyone who holds a directory role, and a user without a local identity from the pinned issuer.
+  - A refusal deletes nothing, leaves an existing record pending and exits non-zero.
 - Credentials:
   - Graph: `AzureCliCredential` with `TenantId` = external tenant. The owner first runs `az login --tenant <external> --allow-no-subscriptions`. The owner, who created the tenant, holds Global Administrator there. User Administrator would be enough (recorded for a later least-privilege clean-up).
   - Tables: `AzureCliCredential` with the workforce tenant, through the existing `TableServiceClientFactory` code path for an explicit credential.
@@ -105,7 +109,12 @@ Owner workstation (interactive az login, two tenants)
 - Owner table role: the bootstrap root assigns the owner's user object id `Storage Table Data Contributor` scoped to `stdenzdevswc`. The grant gets its entry in the owner tooling in the same commit (D14). The deploy identity has no RBAC administration rights (`azure-foundation` D4). The owner's yes to the infrastructure plan does not authorize an agent to run the deletion procedure.
 - Procedure (in `AGENTS.md`):
   - run `pending` weekly (assumed) and `complete` when it lists anything. Then run `prune`.
-  - email requests: check that the request came from the address it names, reply to that address asking for confirmation, and after confirmation run `request --email`. Answer within 30 days.
+  - email requests:
+    1. Check that the request came from the address it names.
+    2. Send the confirmation question as a new email with a fresh random code, a new one for each request. Type the address by hand and never use Reply, because a Reply-To header can send the question to someone else.
+    3. Run `request` only when an answer contains that code. A plain "yes" is not enough: a sender who forges the address can send one without seeing the question.
+    4. Answer within 30 days.
+  - only the owner runs `request`. Agents never run it, also not after a yes, because only the owner can see the emails.
   - record nothing about the person beyond the mailbox thread. Delete the thread after completion (assumed).
 
 ### D4. Deletion record table
@@ -196,16 +205,18 @@ No lock or lease is used. Table Storage has none across partitions, and these th
 
 ### D9. Android: starting a deletion
 
-- `AccountState` (sign-in D7) gains `Deleting(waitingFor: None | Connection | SignIn | Error)`. It is derived from the DataStore key `pending_account_deletion` (`keep` | `remove`) plus the worker's state. The initial value is still read from DataStore only, so Profile renders in its first frame.
+- `AccountState` (sign-in D7) gains `Deleting(waitingFor: None | Connection | SignIn | Error)`. It is derived from the DataStore key `pending_account_deletion` (`keep` | `remove` | `elsewhere`) plus the worker's state. `elsewhere` is not a user choice: `AccountGoneHandler` writes it when another device deleted the account (D11), and the data is kept. The initial value is still read from DataStore only, so Profile renders in its first frame.
 - `AccountDeletionViewModel.onDeleteClicked(activity)`:
   1. If `NetworkMonitor.isOnline()` is false: emit the offline message and stop.
-  2. `AuthClient.reauthenticate(activity, loginHint = account_username)`, a new method that opens the sign-in page with `Prompt.LOGIN` and does not sign the current account out first.
+  2. `AuthClient.reauthenticate` for the linked account, with its username as login hint: a new method that opens the sign-in page with `Prompt.LOGIN` and does not sign the current account out first.
      - The existing `signIn` cannot be used here: `MsalAuthClient.signIn` signs a cached account out before the page opens. A cancel would then leave the linked account without a session and stop sync, but the spec says that nothing is deleted and sync continues.
      - `MsalAuthClient` implements it with MSAL's single-account `signInAgain`, which keeps the cached account. When no account is cached (possible in the "Sign in again" state), there is nothing to keep and it signs in as `signIn` does.
      - Cancel: back to the screen with its choices.
-     - A different `oid`: sign that account out of MSAL, show the "Use the account you want to delete" message, and change nothing.
+     - A different `oid`: `reauthenticate` itself removes the account that signed in, before it returns. The app shows "Use the account you want to delete", and the linked account stays signed in.
+       - MSAL makes the account that signed in the current one but keeps the tokens of both, and its `signOut` removes only the current one. The next read of the current account finds the linked one again.
+       - Reading the current account can already switch back to the linked one, and a sign-out after that would remove the wrong account. So the sign-in and the removal are serialised with all other MSAL calls, and `MsalAuthClient.signOut` calls MSAL's `signOut` directly, without reading the current account first. "No current account" counts as signed out.
   3. `AccountDeletionRepository.start(choice)`, on the application scope:
-     - write `pending_account_deletion = choice` and `pending_account_deletion_stage = cloud`,
+     - in one DataStore edit, check that the confirmed account is still linked and that no deletion is pending, and only then write `pending_account_deletion = choice` and `pending_account_deletion_stage = cloud`. Otherwise nothing starts, so a sign-out or a 410 during the sign-in page is never overwritten,
      - `SyncScheduler.cancelAll()` (sync D13: `sync`, `sync-held` and `sync-periodic`, D11),
      - enqueue unique work `account-deletion` (`@HiltWorker`, `ExistingWorkPolicy.KEEP`, expedited with fallback to normal, `NetworkType.CONNECTED`, exponential backoff starting at 30 s).
   4. Navigate up to Profile. The state is now `Deleting(None)`.
@@ -215,21 +226,23 @@ No lock or lease is used. Table Storage has none across partitions, and these th
 
 `AccountDeletionWorker` (`CoroutineWorker`, Hilt-injected):
 1. `stage == cloud`:
+   - no linked account: there is no account to delete from this device, so go to the local finish. The cloud has not confirmed anything, so the data is kept, whatever the choice was.
    - get a token with `AccountRepository.silentToken()` (sign-in's MSAL `acquireTokenSilent`), through sync's sync-only OkHttp client (sync D14).
      - "Needs sign-in" (`MsalUiRequiredException`): set `waitingFor = SignIn` and return `failure`. The pending key stays. "Sign in to continue" in Profile runs the step 2 re-auth and re-enqueues.
    - call `POST /api/account/deletion` with the generated `AccountDeletionApi` (D13, 30 s call timeout).
      - 200: write `stage = local`, continue.
      - 202 or 503, or a network error or timeout: return `retry`. WorkManager waits for the connection and backoff. Profile shows `waitingFor = Connection` when the constraint is unmet or the last attempt failed on the network.
      - 401: as `MsalUiRequiredException`.
-     - 400: `waitingFor = Error` with "Couldn't delete your account. Try again." and Try again, which re-enqueues. This is unexpected, because the body is fixed.
+     - 400 or 403: `waitingFor = Error` with "Couldn't delete your account. Try again." and Try again, which re-enqueues. Both are unexpected, because the body and the requested scope are fixed.
 2. `stage == local` (`AccountLocalFinisher`, idempotent steps):
-   1. `remove`: `LocalDataWiper` (sign-in D9).
-      `keep`: sync-state reset: delete the `sync_state` row and all `sync_rejection` rows in one Room transaction through sync's `SyncStateDao` (D11). The deleted `oid` and its cursor are gone, so sync's account binding (sync D12 step 2) resets `synced_revision = 0` on every registered table at the next link and uploads all kept data to that account. This change writes no raw SQL over synced tables (sync D17).
-   2. MSAL `signOut`.
-   3. `previous_account_id = account_id`. The deleted account never returns, and keeping its id makes a later sign-in with another account ask before using the kept data (sign-in D8 rule 4).
-   4. Clear `account_*`.
-   5. Clear `pending_account_deletion*`.
-   6. Emit the "Your account was deleted" message. If the app is not in the foreground, it is shown on the next Profile visit (one-shot DataStore flag, assumed).
+   1. `remove`: `LocalDataWiper` (sign-in D9). A completed wipe is recorded in DataStore, and a repeated finish then skips it. Without that record, a retry after a failure in a later step would wipe data the user has stored since.
+      `keep` and `elsewhere`: sync-state reset: delete the `sync_state` row and all `sync_rejection` rows in one Room transaction through sync's `SyncStateDao` (D11). The deleted `oid` and its cursor are gone, so sync's account binding (sync D12 step 2) resets `synced_revision = 0` on every registered table at the next link and uploads all kept data to that account. This change writes no raw SQL over synced tables (sync D17).
+   2. In one DataStore edit:
+      - `previous_account_id = account_id`. The deleted account never returns, and keeping its id makes a later sign-in with another account ask before using the kept data (sign-in D8 rule 4).
+      - clear `account_*` and `pending_account_deletion*`, and set sign-in's `token_cleanup_pending`.
+      - set the key of the message to show: `account_deleted_message_pending`, or `account_deleted_elsewhere_message_pending` for `elsewhere`.
+   3. MSAL `signOut`. It comes after the link is cleared, so a failure or process death here leaves a signed-out device, and `token_cleanup_pending` makes sign-in's existing clean-up remove the tokens later.
+   4. Show the signed-out state and the message: "Your account was deleted", or "This account was deleted on another device" for `elsewhere`. The message key is removed once the message was shown or a new account is linked, so a message that was missed appears after the next app start.
 - `LocalUserInitializer` (local-user-settings D6, already extended by sign-in for `pending_sign_out`) checks `pending_account_deletion_stage` on each launch:
   - `local`: run the finisher before `ensureLocalUser()`.
   - `cloud`: make sure the unique work is enqueued (KEEP).
@@ -243,7 +256,7 @@ No lock or lease is used. Table Storage has none across partitions, and these th
 - **Status while deleting**: `SyncStatusRules` treats `AccountState.Deleting` like signed out (Hidden, no navigation dot), so the Profile header never shows "Offline, N changes waiting" next to the "Deleting account" status.
 - **410 handling** (`AccountGoneHandler`): `SyncEngine` maps a 410 from push or pull to a typed "account gone" result: it stops the run, returns success (no retry) and calls the handler. The "who am I" call (`AccountApi.getMe`, sync D16) does the same.
   - During sign-in (`AccountApi.getMe`, sign-in D8 step 4): MSAL `signOut`, stay `SignedOut`, local data untouched, message "This account was deleted".
-  - While signed in (sync worker): `SyncScheduler.cancelAll()`, then the `keep` local finish (D10 steps 2.1–2.5, without wiping) and the message "This account was deleted on another device".
+  - While signed in (sync worker): record `pending_account_deletion = elsewhere` with `stage = local`, unless this device already has a pending deletion or another account is linked. Then `SyncScheduler.cancelAll()`, the local finish without wiping (D10 step 2) and the message "This account was deleted on another device".
 - **Sync-state reset**: `SyncStateDao` gains one transactional `clearAll()` (deletes the `sync_state` row and all `sync_rejection` rows) if sync does not already provide it. It is the only sync state the keep finish touches (D10).
 - **Konsist** (sync D17): the rule "only `sync.data` uses WorkManager APIs" is widened to also allow `account.data` (the deletion worker). The account-boundary rule (`accountBoundaryViolations`), which lets only `profile.ui` and `sync.data` use parts of `auth`, is widened so that the new `account.ui` and `account.data` packages may import `auth`: they need the account state, the re-authentication and the sign-out. The new rule "only `account.data` calls the deletion operation" is added (Security).
 - **e2e fakes**: `FakeAccountDeletionApi` lives in `src/e2e` next to `FakeSyncApi` (sync D18). `FakeSyncApi` and the existing "who am I" fake (`FakeAccountApiFactory`) gain a scenario that answers 410.
@@ -275,14 +288,14 @@ No lock or lease is used. Table Storage has none across partitions, and these th
   - hold-to-confirm is hard to discover and awkward with TalkBack and switch access.
   - two deliberate, accessible actions on a dedicated screen (check, then tap), followed by proving control of the email address, are harder to trigger by accident than either. Re-authentication also protects against someone using an unlocked phone.
   - undo is impossible for an irreversible server action, which is the exception the "undo over confirmation" principle allows. No modal dialog is used.
-- **Privacy policy entry**: Settings > About's placeholder row (local-user-settings D10) becomes a link row with an "opens in browser" trailing icon and the TalkBack role link. Tap: `startActivity(Intent(ACTION_VIEW, privacyUrl))`. `ActivityNotFoundException` gives the snackbar "No browser available". `privacyUrl` = API base URL from `auth/dev.properties` + `privacy`, as a `BuildConfig` field. The deletion page URL is generated the same way, for `play-readiness`.
+- **Privacy policy entry**: Settings > About's placeholder row (local-user-settings D10) becomes a link row with an "opens in browser" trailing icon. Compose has no `Role.Link`, so the icon's description "Link, opens in browser" and the click label "open in browser" tell TalkBack users that it is a link. Tap: `startActivity(Intent(ACTION_VIEW, privacyUrl))`. `ActivityNotFoundException` gives the snackbar "No browser available". `privacyUrl` = API base URL from `auth/dev.properties` + `privacy`, as a `BuildConfig` field. The deletion page URL is generated the same way, for `play-readiness`.
 
 ### D13. API contract
 
 - OpenAPI additions (azure-foundation D9):
   - `POST /api/account/deletion` with bearer security, the request schema, and responses 200/202 `AccountDeletionResponse`, 400, 401, 403 and 503.
   - `GET /api/account-deletion` and `GET /api/privacy` with `text/html` 200 and 503 responses and no security.
-  - every authenticated operation gains a `410` response.
+  - every other authenticated operation gains a `410` response. Their existing `503` now also covers a deletion record that cannot be read.
 - All of this is additive. oasdiff reports added operations and added non-success responses as non-breaking (assumed. If it flags the 410 additions, the PR takes the `api-breaking-change` label with that justification).
 - Android uses sync's generated client (sync D16). The deletion operation gets its own tag, `AccountDeletion`, so the generator adds `AccountDeletionApi` next to `SyncApi` and `AccountApi`. The tag `Account` is not reused: it belongs to the "who am I" operation, whose generated `AccountApi` (`getMe`) would otherwise gain the deletion call. 410 is mapped to a typed "account gone" result where `SyncEngine` and the "who am I" call handle responses (D11). If sync uses its hand-written fallback (sync D16), `AccountDeletionApi` is hand-written the same way with its contract test.
 
@@ -315,11 +328,11 @@ No lock or lease is used. Table Storage has none across partitions, and these th
 | Guard: 410 for every authenticated function when a record exists (reflection over functions), deletion endpoint exempt, `me` returns 410, storage error fails closed (503) | xUnit | `backend-test` |
 | `UserDataTables` completeness against Terraform tables | xUnit reading `infra` table names | `backend-test` |
 | Pages: content sections present, contact email HTML-encoded (malicious value test), 503 without/invalid email, headers (CSP, nosniff, no cookie), GET and HEAD only, no `<form>` or `<script>` | xUnit + host smoke | `backend-test`, `backend-contract` |
-| Owner tool: `pending` ordering and the 21-day exit code, `complete` order (erase before identity), Graph 404 idempotency, stop on error, `request --email` with no match, one match and several matches, OData escaping, `prune` | xUnit + Azurite with a fake Graph `HttpMessageHandler` | `backend-test` |
-| Deletion screen: preselected keep, warning on remove, acknowledgement gating and reset, rotation, offline message without sign-in, re-auth cancel and different account, TalkBack, 200%, tablet, light/dark | Compose on Robolectric + Roborazzi with ATF; ViewModel tests with fake `AuthClient`/`NetworkMonitor` | `quickCheck` |
-| Repository and worker: start writes keys, calls `SyncScheduler.cancelAll()` and enqueues; 200/202/503/401/400/network paths; process death at each stage (`pending_account_deletion_stage`); keep finish clears `sync_state` and `sync_rejection`, sets `previous_account_id`, and a later link with another account uploads all kept data (sync binding reset); remove finish wipes; sync never runs, never enqueues and shows no sync status while pending | JUnit + Turbine; Robolectric + `work-testing` TestDriver + in-memory Room + temp DataStore + sync's two-device harness | `quickCheck` |
+| Owner tool: `pending` ordering and the 21-day exit code, `complete` order (erase before identity), a user that is already gone, purge retries and an unconfirmed purge (record pending, non-zero exit), stop on error, non-GUID record keys, refusal of the operator, directory-role holders and users without a local identity from the pinned issuer (nothing written or deleted), `request` with a prompted address and no match, one match and several matches, OData escaping, `prune` | xUnit + Azurite with a fake Graph `HttpMessageHandler` | `backend-test` |
+| Deletion screen: preselected keep, warning on remove, acknowledgement gating and reset, rotation, offline message without sign-in, re-auth cancel and different account (the linked account stays signed in), TalkBack, 200%, tablet, light/dark | Compose on Robolectric + Roborazzi with ATF; ViewModel tests with fake `AuthClient`/`NetworkMonitor` | `quickCheck` |
+| Repository and worker: start writes keys, calls `SyncScheduler.cancelAll()` and enqueues, and starts nothing when the account is no longer linked or a deletion is pending; 200/202/503/401/400/403/network paths; a pending deletion without a link finishes locally and keeps the data; a repeated finish does not wipe newer data; process death at each stage (`pending_account_deletion_stage`); keep finish clears `sync_state` and `sync_rejection`, sets `previous_account_id`, and a later link with another account uploads all kept data (sync binding reset); remove finish wipes; sync never runs, never enqueues and shows no sync status while pending | JUnit + Turbine; Robolectric + `work-testing` TestDriver + in-memory Room + temp DataStore + sync's two-device harness | `quickCheck` |
 | `AccountGoneHandler` from `SyncEngine` and from "who am I" | Robolectric with `FakeSyncServer`/fake `AccountApi` answering 410 | `quickCheck` |
-| Privacy link: intent fired with the URL, no browser available, TalkBack role | Robolectric | `quickCheck` |
+| Privacy link: intent fired with the URL, no browser available, TalkBack description and click label | Robolectric | `quickCheck` |
 | Journeys: delete with keep, delete with remove, offline refusal, second device signed out after 410 | Maestro on the `e2e` build with fake auth (sign-in D15), `FakeSyncApi` (sync D18) and `FakeAccountDeletionApi` scenarios | `android-device` (delete-keep in the smoke set), nightly full |
 | Infra: table, setting, variable validation, bootstrap role | `terraform test` with `mock_provider` | `infra-static` |
 | Live: both pages 200 with the configured email and the headers, `POST /api/account/deletion` without token gives 401, POST to a page refused, page warm median | `smoke-health.ps1` extended | `deploy-dev` |
@@ -338,7 +351,7 @@ No lock or lease is used. Table Storage has none across partitions, and these th
 - **How measured**:
   - an Azurite xUnit timing test for 1,000 records (asserting within 10 s on the CI runner).
   - the deploy smoke records the page median and the guard overhead (median of 10 authenticated `me` calls is not possible without a token, so the guard overhead is measured in the Azurite integration test as the difference with and without the guard, assumed).
-  - the startup macrobenchmark is unchanged, and a nightly variant with a pending deletion key confirms no regression beyond 10%.
+  - the startup macrobenchmark is unchanged.
   - StrictMode in Maestro journeys.
 
 ## Security
@@ -379,10 +392,10 @@ Flagged for security review (brief item 6). It is ready for the step 0 threat re
 | CSRF / clickjacking on the web | The API uses bearer tokens with no cookies and no CORS, so CSRF does not apply. Pages have no state-changing actions, no forms (`form-action 'none'`), and `frame-ancestors 'none'` |
 | XSS / injection in pages | No request data is reflected. Only the configured email is inserted, HTML- and URL-encoded. CSP `default-src 'none'` blocks scripts |
 | Abuse of anonymous pages (cost) | Static responses with no storage access, cacheable, and capped by `maximum_instance_count` |
-| Fake email deletion request (social engineering) | The request must come from the account's address, and the owner asks that address to confirm before running `request --email`. Spoofed sender addresses fail at the confirmation reply |
+| Fake email deletion request (social engineering) | The request must come from the account's address, and the owner sends a question with a fresh random code to that address, typed by hand, and runs `request` only when an answer contains the code. A forged sender can still send a blind "yes", and with Reply a Reply-To header could even send them the question. The code and the typed address close both ways. Remaining risk: someone who can read the mailbox, who could also sign in with a passcode |
 | Data left behind | Fail-safe table list test, re-query until empty, sweep again before identity removal. The `pending` command warns at 21 days |
 | Re-use of a deleted account before identity removal | Guard 410 on every operation including `me`. App stays signed out |
-| Owner session misuse | Same accepted risk as the bootstrap and identity roots. MFA, no stored credential. The tool has no bulk "delete all" command and acts only on records or one verified email |
+| Owner session misuse | Same accepted risk as the bootstrap and identity roots. MFA, no stored credential. The tool has no bulk "delete all" command and acts only on records or one verified email. It refuses non-GUID record keys, the signed-in operator, directory-role holders and users without a local identity from the pinned issuer (D3). `request` is never run by agents |
 | Audit without App Insights | The deletion record is the audit trail (requested, data deleted, identity removed), kept 30 days after completion, then pruned. Function logs are not retained (no App Insights or Log Analytics by policy), so no evidence depends on them. The endpoint logs only outcome categories at Information level, never oid, email or tokens |
 
 - **Least privilege**:
@@ -391,7 +404,7 @@ Flagged for security review (brief item 6). It is ready for the step 0 threat re
   - Graph access is the owner's directory role in the external tenant. User Administrator is the least role needed, Global Administrator is held today (Open Questions).
 - **Data at rest**: unchanged posture (Microsoft-managed encryption, shared key off). The dev storage account has no blob versioning or table backup (azure-foundation D5), so deleted entities leave no copies (assumed: Table Storage has no soft delete). The privacy page states this.
 - **Data in transit**: HTTPS only, TLS 1.2+.
-- **Untrusted inputs**: the deletion request body (exact literal match, size cap of 1 KB, assumed), page requests (method only), the owner's `--email` argument (OData-escaped, validated as an address) and Graph responses (strict parsing; several matches give a refusal).
+- **Untrusted inputs**: the deletion request body (exact literal match, size cap of 1 KB, assumed), page requests (method only), the address typed at the owner tool's prompt (OData-escaped, validated as an address), deletion record keys (GUIDs only) and Graph responses (strict parsing; several matches give a refusal).
 
 ## Cost
 
@@ -424,6 +437,10 @@ No cost impact: no new resource with a running cost and no paid service. The Ext
 - [Kept local data later uploaded to a new account by mistake] → `previous_account_id` makes sign-in ask first (sign-in rule 4). Nothing uploads without that choice.
 - [A user loses all copies by choosing Remove] → Keep is preselected, a warning is shown, and the wipe runs only after the cloud deletion is confirmed. Export arrives with `full-backup`.
 - [Process death between the server's 200 and `stage = local`] → the next run calls the endpoint again (idempotent 200) and continues.
+- [The server's answer is lost (app death, timeout or 202) and the owner removes the sign-in identity before the app retries] → accepted limitation (owner decision: accept and document).
+  - The app then needs a new sign-in that can never succeed, so "Sign in to continue" stays in Profile. Signing up again with the same email address gives a different account, which is refused as such.
+  - Local data stays usable on the device, but it cannot sync and no other account can be linked. The only way out is to clear the app's data, which also removes the local data.
+  - It is rare: the app must stay without a successful retry from the request until the owner's next `complete`. Making `complete` wait seven days was considered and not chosen.
 - [Email deletion requests reveal personal data in the owner's mailbox] → the thread is deleted after completion (assumed procedure). The page tells users what to include (only the request).
 - Trade-off: no grace period or undo. This is simpler and honest, and matches the spec. Users are warned clearly.
 - Trade-off: deletion needs fresh email OTP sign-in, which takes a little longer. Accepted for an irreversible action.

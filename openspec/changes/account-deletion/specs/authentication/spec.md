@@ -7,8 +7,21 @@ Every Denz API endpoint except the health endpoint and the public account deleti
 
 #### Scenario: Valid token
 - **GIVEN** a token issued by the Denz tenant for the Denz API with the data permission
+- **AND** the account's deletion was not requested
 - **WHEN** a client calls a protected endpoint with it
 - **THEN** the request is processed
+
+#### Scenario: Valid token of a deleted account
+- **GIVEN** a valid Denz API token for an account whose deletion was requested
+- **WHEN** a client calls any protected endpoint except the deletion request with it
+- **THEN** the response is 410 with an empty body and the request does no work
+- **BUT** the deletion request itself is processed, so that it can be repeated
+
+#### Scenario: Deletion record cannot be checked
+- **GIVEN** a valid Denz API token
+- **AND** the lookup of the account's deletion record fails
+- **WHEN** a client calls any protected endpoint except the deletion request with it
+- **THEN** the response is 503 with an empty body and the request does no work
 
 #### Scenario: No token
 - **WHEN** a client calls a protected endpoint without a token
@@ -54,3 +67,27 @@ Every Denz API endpoint except the health endpoint and the public account deleti
 - **WHEN** a client calls a protected endpoint with or without a token
 - **THEN** the response is 401 with an empty body
 - **AND** the health endpoint works as usual
+
+### Requirement: The API tells the signed-in user who they are and whether cloud data exists
+The API SHALL provide an authenticated "who am I" endpoint that returns the caller's account identifier taken from the token and whether any cloud data exists for that account. It SHALL take no input and SHALL NOT be cached. Until cloud data storage exists (a later change), it SHALL report that no cloud data exists (assumed).
+
+#### Scenario: Signed-in user asks who they are
+- **GIVEN** a valid Denz API token for account A
+- **AND** account A's deletion was not requested
+- **WHEN** the client calls the "who am I" endpoint
+- **THEN** the response is 200 with account A's identifier and whether cloud data exists for A
+- **AND** the response forbids caching
+
+#### Scenario: Deleted account asks who they are
+- **GIVEN** a valid Denz API token for account A, whose deletion was requested
+- **WHEN** the client calls the "who am I" endpoint
+- **THEN** the response is 410 with an empty body
+
+#### Scenario: No cloud data storage yet
+- **GIVEN** no cloud data storage exists yet
+- **WHEN** any signed-in user calls the "who am I" endpoint
+- **THEN** the response says that no cloud data exists
+
+#### Scenario: Described in the API contract
+- **WHEN** the committed API description is read
+- **THEN** it describes the "who am I" endpoint with its 200, 401, 403, 410 and 503 responses and requires a bearer token for it

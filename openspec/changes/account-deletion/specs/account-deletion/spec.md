@@ -136,7 +136,7 @@ Once a deletion has started, the app SHALL return to Profile and show a non-bloc
 - **AND** Profile shows the signed-out "Local only" state
 
 ### Requirement: A started deletion completes after interruptions
-A started deletion SHALL NOT be cancellable. It SHALL continue after the app is closed, after process death and after a lost connection, and SHALL finish once a connection is available. While it waits, Profile SHALL show that the deletion is waiting for a connection. Local data SHALL stay usable until the cloud deletion is confirmed.
+A started deletion SHALL NOT be cancellable. It SHALL continue after the app is closed, after process death and after a lost connection, and SHALL finish once a connection is available, unless the sign-in identity was removed before the app learned the result. While it waits, Profile SHALL show that the deletion is waiting for a connection. Local data SHALL stay usable until the cloud deletion is confirmed.
 
 #### Scenario: Process death
 - **GIVEN** an account deletion has started
@@ -230,7 +230,7 @@ A deletion request SHALL delete only the account identified by the request's val
 - **AND** nothing is deleted and A is not blocked
 
 ### Requirement: A deleted account is blocked
-From the moment its deletion is requested, an account SHALL be refused by every backend operation except the deletion request itself, with a response that means the account is gone. Nothing SHALL be stored for a blocked account again.
+From the moment its deletion is requested, an account SHALL be refused by every backend operation except the deletion request itself, with a response that means the account is gone. If the backend cannot check whether an account is deleted, it SHALL refuse the request as temporarily unavailable. Nothing SHALL be stored for a blocked account again.
 
 #### Scenario: Sync refused
 - **GIVEN** account A's deletion was requested
@@ -332,7 +332,7 @@ A device still signed in to an account that was deleted elsewhere SHALL stop syn
 - **AND** the tablet signs out only after it reaches the backend
 
 ### Requirement: Deletion can be requested by email
-A person SHALL be able to request deletion of their Denz account without the app by emailing the privacy contact address from the account's email address. A verified request SHALL delete the account's cloud data and sign-in identity within 30 days (assumed), the same as an in-app deletion. A request for an email address without a Denz account SHALL delete nothing.
+A person SHALL be able to request deletion of their Denz account without the app by emailing the privacy contact address from the account's email address. A request is verified when an answer contains the random code sent to that address. A verified request SHALL delete the account's cloud data and sign-in identity within 30 days (assumed), the same as an in-app deletion. A request for an email address without a Denz account SHALL delete nothing.
 
 #### Scenario: Verified email request
 - **GIVEN** the owner received a deletion request from the email address of account A

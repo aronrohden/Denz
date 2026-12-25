@@ -41,12 +41,13 @@
 
 - [x] 3.1 Deliver `backend/tools/Denz.AccountTool` per design D3, reusing `AccountEraser`:
   - `pending`: oldest first, non-zero exit after 21 days,
-  - `complete`: erase before identity, user delete then permanent purge, Graph 404 counts as done, stop on the first other error,
-  - `request --email`: OData-escaped lookup, "no account" result, refusal on several matches, record with source `email`,
+  - `complete`: erase before identity, user delete then permanent purge, a user already gone counts as done, an unconfirmed purge leaves the record pending with a non-zero exit, stop on the first other error,
+  - safety checks before writing or deleting: GUID record keys only, refusal of the operator, directory-role holders and users without a local identity from the pinned issuer,
+  - `request`: address read from a prompt, OData-escaped lookup, "no account" result, refusal on several matches, record with source `email`,
   - `prune`: records older than 30 days after identity removal.
   Uses `AzureCliCredential` for both tenants. This covers the "The sign-in identity is removed within 30 days", "Deletion can be requested by email" and "The deletion record is minimal and short-lived" requirements. Driven first by xUnit + Azurite tests with a fake Graph message handler
 - [x] 3.2 Add the owner's `Storage Table Data Contributor` assignment on `stdenzdevswc` to `infra/bootstrap` per D3 and D14, with its entries in the owner tooling in the same commit. Verify that bootstrap mocks and owner fixtures accept exactly the intended role, scope and principal and reject extra grants. Run `terraform -chdir=infra/bootstrap test` and the affected `infra/owner/test-owner.ps1` cases
-- [x] 3.3 Document the owner deletion procedure in `AGENTS.md` per design D3: two-tenant `az login`, the weekly `pending`/`complete`/`prune` routine, email request verification and reply, the 30-day promise and mailbox clean-up. Verify the documented commands run against Azurite with the fake Graph configuration
+- [x] 3.3 Document the owner deletion procedure in `AGENTS.md` per design D3: two-tenant `az login`, the weekly `pending`/`complete`/`prune` routine, email request verification with a fresh random code sent to the hand-typed address, `request` run by the owner only, the 30-day promise and mailbox clean-up. Verify the documented commands run against Azurite with the fake Graph configuration
 - [ ] 3.4 Run `dotnet test backend` and `terraform -chdir=infra/bootstrap test`, and confirm both pass
 
 ## 4. A signed-in user opens Delete account in Profile, understands the consequences, chooses keep or remove, acknowledges, signs in again, and the deletion starts with sync stopped
@@ -58,9 +59,9 @@
   - full-row acknowledgement reset on each entry, the choice kept across rotation,
   - pinned Delete account button disabled until acknowledged, no dialog, all strings in resources.
   Driven first by ViewModel tests with Turbine and Compose tests, with Roborazzi coverage for phone, tablet, light, dark, 200% font scale and ATF
-- [x] 4.3 Deliver the "Deletion needs a network connection" and "Deletion is confirmed by signing in again" requirements per design D9: offline gives the message with no sign-in and no change, interactive re-authentication with login hint through the new `AuthClient.reauthenticate`, which does not sign the current account out first, cancel returns to the screen with its choices, and a different account is signed out of MSAL with the message. Driven first by ViewModel tests with fake `NetworkMonitor` and `AuthClient`
+- [x] 4.3 Deliver the "Deletion needs a network connection" and "Deletion is confirmed by signing in again" requirements per design D9: offline gives the message with no sign-in and no change, interactive re-authentication with login hint through the new `AuthClient.reauthenticate`, which does not sign the current account out first, cancel returns to the screen with its choices, and a different account is removed by `reauthenticate` itself with the message, while the linked account stays signed in. Driven first by ViewModel tests with fake `NetworkMonitor` and `AuthClient`
 - [x] 4.4 Deliver starting the deletion and the "Sync stops when a deletion starts" requirement per design D9 and D11:
-  - `AccountDeletionRepository.start` writes the pending keys, calls `SyncScheduler.cancelAll()` and enqueues unique `account-deletion` work,
+  - `AccountDeletionRepository.start` writes the pending keys only if the confirmed account is still linked and no deletion is pending, calls `SyncScheduler.cancelAll()` and enqueues unique `account-deletion` work,
   - `AccountState.Deleting` drives the non-blocking Profile status, and sync's status line and navigation dot stay hidden while it is set,
   - the sync hooks added to `sync` per design D11: `SyncEngine`, `SyncTriggers`, the app-start enqueue and `onSignedIn()` do nothing while a deletion is pending, and the per-batch binding check aborts a running batch,
   - sync's Konsist WorkManager rule widened to allow `account.data`, and the account-boundary rule widened so that `account.ui` and `account.data` may import `auth`.
@@ -73,13 +74,14 @@
   - silent token; 200 moves to the local stage,
   - 202, 503, network errors and timeouts retry with backoff and show "Waiting for a connection",
   - 401 or UI-required shows "Sign in to continue" and resumes after re-auth with the same account,
-  - 400 shows the error with Try again,
+  - 400 or 403 shows the error with Try again,
+  - a pending deletion without a linked account finishes locally,
   - no cancel.
   Driven first by `work-testing` TestDriver tests with a fake API for each response
 - [x] 5.2 Deliver the "Keeping local data leaves a signed-out local user" and "Removing local data leaves a fresh local user" requirements in `AccountLocalFinisher` per design D10:
-  - remove: `LocalDataWiper`,
+  - remove: `LocalDataWiper`, with a completed wipe recorded so that a retry does not wipe newer data,
   - keep: the sync-state reset through `SyncStateDao` (`sync_state` and `sync_rejection` cleared in one transaction, `clearAll()` added to sync if absent), so sync's account binding uploads all kept data at the next link,
-  - then MSAL sign-out, `previous_account_id` set to the deleted account, link cleared, pending keys cleared, and the "Your account was deleted" message.
+  - then `previous_account_id` set to the deleted account, link and pending keys cleared, MSAL sign-out, and the "Your account was deleted" message.
   Local data is never removed before cloud confirmation. Driven first by Robolectric tests with in-memory Room, including a later sign-in with another account that asks before using the kept data
 - [x] 5.3 Extend `LocalUserInitializer` recovery per design D10: the local stage finishes before `ensureLocalUser()`, and the cloud stage re-enqueues the work. Driven first by simulated-restart tests at every step of both stages, including process death between the server's 200 and the local stage
 - [ ] 5.4 Run `.\gradlew.bat quickCheck` and confirm it passes
@@ -93,7 +95,7 @@
 
 ## 7. Settings > About > Privacy policy opens the privacy policy page in the browser, also offline and without a browser installed
 
-- [x] 7.1 Deliver the "Privacy policy link in Settings" requirement and the `app-settings` delta per design D12: the About placeholder becomes a link row with the TalkBack link role and an opens-in-browser icon, an `ACTION_VIEW` intent to the `BuildConfig` privacy URL derived from the API base URL, and a "No browser available" message on `ActivityNotFoundException`. Driven first by Robolectric intent tests and an updated Roborazzi screenshot of About
+- [x] 7.1 Deliver the "Privacy policy link in Settings" requirement and the `app-settings` delta per design D12: the About placeholder becomes a link row with a "Link, opens in browser" description, an "open in browser" click label and an opens-in-browser icon, an `ACTION_VIEW` intent to the `BuildConfig` privacy URL derived from the API base URL, and a "No browser available" message on `ActivityNotFoundException`. Driven first by Robolectric intent tests and an updated Roborazzi screenshot of About
 - [ ] 7.2 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 8. The full deletion journey works end to end on emulators and in dev, within the performance targets, and is ready for the owner checkpoint
