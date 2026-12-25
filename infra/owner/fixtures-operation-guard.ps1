@@ -99,7 +99,7 @@ Test-Case 'owner verification script and dispatcher refuse before transport or T
     try {
         $entry = Join-Path $dir.FullName 'verify.ps1'
         [IO.File]::Copy("$PSScriptRoot/verify.ps1",$entry)
-        foreach ($stub in 'bootstrap-state','storage-verification','grants','protected-settings','github-configuration','package-verification') {
+        foreach ($stub in 'check-common','bootstrap-state','storage-verification','grants','protected-settings','github-configuration','package-verification') {
             [IO.File]::WriteAllText((Join-Path $dir.FullName "$stub.ps1"),'')
         }
         [IO.File]::WriteAllText((Join-Path $dir.FullName 'requests.ps1'), @'

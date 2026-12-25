@@ -1,89 +1,11 @@
 #Requires -Version 7.4
 
-function Get-BootstrapApplyItem {
-    param([string]$Path, [switch]$Directory, [switch]$AllowMissing)
-    $rootLength = [IO.Path]::GetPathRoot($Path).Length
-    if (![IO.Path]::IsPathFullyQualified($Path) -or $Path -cne [IO.Path]::GetFullPath($Path) -or
-        $Path -match '^[/\\]{2}' -or $Path.Substring($rootLength) -match '[:<>"|?*]|[ .](?:\\|\z)|(?:\A|\\)(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|\\|\z)') {
-        throw 'Unverified local path.'
-    }
-    $parents = [Collections.Generic.Stack[string]]::new()
-    $parent = $Path
-    while ($parent) {
-        $parents.Push($parent)
-        $parent = [IO.Path]::GetDirectoryName($parent)
-    }
-    while ($parents.Count) {
-        $component = $parents.Pop()
-        try { $entry = Get-Item -LiteralPath $component -Force -ErrorAction Stop }
-        catch [Management.Automation.ItemNotFoundException] {
-            if ($AllowMissing -and !$parents.Count) { return }
-            throw
-        }
-        if ($entry.LinkType -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Linked local path.' }
-        if ($entry.FullName -cne $component) { throw 'Unverified local path spelling.' }
-        if ($entry.PSIsContainer -ne ($parents.Count -gt 0 -or $Directory.IsPresent)) { throw 'Unverified local path type.' }
-    }
-    return $entry
-}
-
-function Read-OwnerOperationFile {
-    param([string]$Path, [int]$Limit = 16MB)
-    $file = Get-BootstrapApplyItem $Path
-    $stream = [IO.File]::Open($file.FullName,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
-    try {
-        if ($stream.Length -gt $Limit) { throw 'Private evidence exceeds its bound.' }
-        $bytes = [byte[]]::new($stream.Length)
-        $stream.ReadExactly($bytes)
-        return [Text.UTF8Encoding]::new($false,$true).GetString($bytes)
-    }
-    finally { $stream.Dispose() }
-}
-
-function Assert-BootstrapApplyShell {
-    Assert-OwnerShell
-    if (!$IsWindows -or @(Get-ChildItem Env: | Where-Object Name -Match '^(CI$|TF_|ARM_|AZAPI_|AZURE_|TERRAFORM_CONFIG$|GIT_(SSL_NO_VERIFY$|SSH(_COMMAND)?$|TRACE|CURL_VERBOSE$|DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|CONFIG|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|REPLACE_REF_BASE|CEILING_DIRECTORIES))').Count) {
-        throw 'Unverified shell overrides.'
-    }
-    foreach ($path in @("$HOME/.terraformrc", "$env:APPDATA/terraform.rc")) {
-        if (Test-Path -LiteralPath $path) { throw 'Unverified Terraform CLI configuration.' }
-    }
-    $directory = "$env:APPDATA/terraform.d"
-    if ((Test-Path -LiteralPath $directory) -and
-        @(Get-ChildItem -LiteralPath $directory -Force | Where-Object Name -Match '\.tfrc(\.json)?\z').Count) {
-        throw 'Unverified Terraform CLI configuration.'
-    }
-}
-
 function Assert-BootstrapBackupDestination {
     param([string]$Root)
     # Enumerate names rather than testing the target of a link at Terraform's backup path.
     if (Get-ChildItem -LiteralPath $Root -Force | Where-Object { $_.Name.TrimEnd(' ','.') -ieq 'terraform.tfstate.backup' }) {
         throw 'Terraform backup destination is occupied.'
     }
-}
-
-function Assert-BootstrapApplyPrivatePath {
-    param([string]$Path)
-    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-    try { $trusted = @($identity.User.Value,'S-1-5-18','S-1-5-32-544') }
-    finally { $identity.Dispose() }
-    $acl = Get-Acl -LiteralPath $Path
-    $sidType = [Security.Principal.SecurityIdentifier]
-    if ($acl.GetOwner($sidType).Value -notin $trusted -or @($acl.GetAccessRules($true,$true,$sidType) | Where-Object {
-        $_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -notin $trusted
-    }).Count) { throw 'Unverified private access permissions.' }
-}
-
-function Assert-OwnerPinnedCheckout {
-    param([string]$Checkout, [string]$Revision)
-    $directory = Get-BootstrapApplyItem $Checkout -Directory
-    $top = & git -C $Checkout rev-parse --show-toplevel 2>$null
-    if ($LASTEXITCODE -or $top -isnot [string] -or [IO.Path]::GetFullPath($top) -cne $directory.FullName) { throw 'Checkout differs.' }
-    $head = & git -C $Checkout rev-parse --verify HEAD 2>$null
-    if ($LASTEXITCODE -or $head -cne $Revision) { throw 'Revision differs.' }
-    $dirty = & git --no-replace-objects --no-optional-locks -C $Checkout -c core.fsmonitor=false status --porcelain --untracked-files=all 2>$null
-    if ($LASTEXITCODE -or $dirty) { throw 'Checkout is dirty.' }
 }
 
 function Get-BootstrapApplyCheckout {
@@ -141,15 +63,6 @@ function Assert-BootstrapRootFile {
             }
             $null = Get-BootstrapApplyItem $item.FullName
         }
-    }
-}
-
-function Assert-BootstrapWorkspaceMetadata {
-    param([string]$Root)
-    $directory = Get-BootstrapApplyItem (Join-Path $Root '.terraform') -Directory
-    $selection = Get-BootstrapApplyItem (Join-Path $directory.FullName 'environment') -AllowMissing
-    if ($selection -and (Read-OwnerOperationFile $selection.FullName 1KB) -cne 'default') {
-        throw 'Default Terraform workspace not verified.'
     }
 }
 
@@ -301,11 +214,6 @@ function Assert-OwnerOperationExclusivity {
         $Exclusivity.Conversation -cne $CurrentConversation -or !(Test-OwnerJsonEqual $Exclusivity.Context $ObservedContext)) {
         throw 'Exclusive access has not been verified.'
     }
-}
-
-function Get-OwnerOperationFingerprint {
-    param([string]$Text)
-    return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Text)))
 }
 
 function Get-OwnerLocalApplyScope {

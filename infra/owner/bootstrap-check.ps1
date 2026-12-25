@@ -41,16 +41,6 @@ function Read-BootstrapAppliedRecord {
     return $record
 }
 
-# The request function then allows only GET and HEAD on this root's state blob and its listing.
-function Get-StateReadTransport {
-    param($Transport, [ValidateSet('bootstrap','dev')][string]$Key)
-    $null = Get-OwnerToken $Transport 'https://storage.azure.com'
-    $read = $Transport.Clone()
-    $read.ReadOnly = $true
-    $read.InspectionKey = $Key
-    return $read
-}
-
 function Read-BootstrapCheckState {
     param($Transport, $Record, [ref]$Stage)
     $Stage.Value = 'state capture'

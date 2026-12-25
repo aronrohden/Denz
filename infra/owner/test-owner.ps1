@@ -564,3 +564,5 @@ foreach ($code in 'AuthorizationPermissionMismatch','AuthorizationFailure','Auth
 . "$PSScriptRoot/fixtures-bootstrap-check.ps1"
 . "$PSScriptRoot/fixtures-protected-check.ps1"
 . "$PSScriptRoot/fixtures-grant-check.ps1"
+$realConnectOwner = ${function:Connect-Owner}
+. "$PSScriptRoot/fixtures-apply-dev.ps1"

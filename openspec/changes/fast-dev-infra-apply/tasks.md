@@ -2,11 +2,11 @@
 
 ## 1. The owner can plan and apply a dev foundation change with one command from any PC
 
-- [ ] 1.1 Add the checks that run before planning to `infra/apply-dev.ps1` per design D3 (requirement "The dev command checks its source and target first"). Move the shared sign-in, state-reading and policy functions to `infra/owner/check-common.ps1` first, without changing behaviour. Verify with new `apply dev*` cases in `infra/owner/fixtures-apply-dev.ps1`, and with the existing `bootstrap drift check*` and `protected*` cases for the move
-- [ ] 1.2 Plan, check the policy, show the summary and apply after a typed yes, per design D2 (requirements "One local command applies dev infrastructure" and "Only the plan that was shown is applied"). Verify with fixture cases, including real-Terraform cases for an outdated plan and for a second use of the same plan
-- [ ] 1.3 Require a separate answer for deletions and replacements (requirement "Deletions need their own approval"). Verify with fixture cases for a wrong answer, a right answer and a protected resource
-- [ ] 1.4 Show Terraform's error on failure, plan the remainder on the next run and stop while unsaved state exists, per design D4 (requirement "A failed dev apply can be continued"). Verify with real-Terraform cases for a partial failure and a leftover state file
-- [ ] 1.5 Replace the planning and apply sections of `infra/owner/README.md` with the new command, including what to do after a failure and the plain Terraform steps for first-time state setup. Verify each documented command against the script's parameters, and run the `apply dev*` cases
+- [x] 1.1 Add the checks that run before planning to `infra/apply-dev.ps1` per design D3 (requirement "The dev command checks its source and target first"). Move the shared sign-in, state-reading and policy functions to `infra/owner/check-common.ps1` first, without changing behaviour. Verify with new `apply dev*` cases in `infra/owner/fixtures-apply-dev.ps1`, and with the existing `bootstrap drift check*` and `protected*` cases for the move
+- [x] 1.2 Plan, check the policy, show the summary and apply after a typed yes, per design D2 (requirements "One local command applies dev infrastructure" and "Only the plan that was shown is applied"). Verify with fixture cases, including real-Terraform cases for an outdated plan and for a second use of the same plan
+- [x] 1.3 Require a separate answer for deletions and replacements (requirement "Deletions need their own approval"). Verify with fixture cases for a wrong answer, a right answer and a protected resource
+- [x] 1.4 Show Terraform's error on failure, plan the remainder on the next run and stop while unsaved state exists, per design D4 (requirement "A failed dev apply can be continued"). Verify with real-Terraform cases for a partial failure and a leftover state file
+- [x] 1.5 Replace the planning and apply sections of `infra/owner/README.md` with the new command, including what to do after a failure and the plain Terraform steps for first-time state setup. Verify each documented command against the script's parameters, and run the `apply dev*` cases
 
 ## 2. The same command applies dev compute, and an agent can use it after the owner's yes
 

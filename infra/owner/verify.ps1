@@ -16,6 +16,7 @@ param(
 )
 
 . "$PSScriptRoot/requests.ps1"
+. "$PSScriptRoot/check-common.ps1"
 . "$PSScriptRoot/bootstrap-state.ps1"
 . "$PSScriptRoot/storage-verification.ps1"
 . "$PSScriptRoot/grants.ps1"
@@ -24,11 +25,6 @@ param(
 . "$PSScriptRoot/package-verification.ps1"
 
 $grantLimitationNotice = 'Management group and tenant root scopes were not read directly; inherited grants are those Azure lists at subscription scope'
-
-function Assert-OwnerShell {
-    $unsafe = @(Get-ChildItem Env: | Where-Object Name -Match '^(ARM_|AZAPI_|TF_(CLI_ARGS|LOG|DATA_DIR|WORKSPACE|VAR_|CLOUD_|CLI_CONFIG_FILE)|AZURE_HTTP_USER_AGENT|GH_(DEBUG|HOST|REPO)|GITHUB_ACTIONS$)')
-    if ($unsafe.Count) { throw 'Unsafe authentication or tooling overrides.' }
-}
 
 function Invoke-OwnerCheck {
     param([string]$Check, [Collections.IDictionary]$Options, [ref]$ExitCode)
