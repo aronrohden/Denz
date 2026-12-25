@@ -27,8 +27,8 @@
 
 ## 5. The change is reviewed, tested as a whole and proven against real Azure without changing it
 
-- [ ] 5.1 Security review per `docs/foundation/security.md` by a reviewer separate from the implementer: map each threat in the design to its mitigation and test, check inputs, private files, output and the removed controls against the accepted loss, and confirm that no role or dependency was added and CI scanning is green. Verify with the findings table in the PR; an open HIGH or CRITICAL finding blocks it
-- [ ] 5.2 Run the full offline suites once: `infra/owner/test-owner.ps1`, the policy and posture tests, `terraform test` for all three roots and `backend/scripts/test-deploy-workflow.sh`. Verify that all pass and that the required PR checks are green
+- [x] 5.1 Security review per `docs/foundation/security.md` by a reviewer separate from the implementer: map each threat in the design to its mitigation and test, check inputs, private files, output and the removed controls against the accepted loss, and confirm that no role or dependency was added and CI scanning is green. Verify with the findings table in the PR; an open HIGH or CRITICAL finding blocks it
+- [x] 5.2 Run the full offline suites once: `infra/owner/test-owner.ps1`, the policy and posture tests, `terraform test` for all three roots and `backend/scripts/test-deploy-workflow.sh`. Verify that all pass and that the required PR checks are green
 - [ ] 5.3 After `sync` tasks 7.6 and 7.7 are done, run `-PlanOnly` for both roots from a PC without an attempt record, and a drift check from `main` after the merge. Verify no changes and a clean result, and record the outcome and duration in `infra/verification.md`. The first real apply stays under Outstanding verification
 
 ## Workflow follow-up
