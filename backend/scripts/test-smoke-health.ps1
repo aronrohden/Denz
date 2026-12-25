@@ -14,6 +14,7 @@ function Test-HealthSmoke {
         hidden = 404; content = ''; post = 405; unknown = 404
         meStatus = 401; meBody = ''; meTimes = @(70.0, 10.0, 60.0, 20.0, 50.0, 30.0, 40.0, 80.0, 90.0, 100.0); badCall = 1; mes = 0
         syncs = [Collections.Generic.List[string]]::new(); syncStatus = 401; gets = 0; tls = 0; posts = 0; docs = [Collections.Generic.List[string]]::new()
+        waits = [Collections.Generic.List[string]]::new()
     }
     & $Mutate
     function Invoke-HealthRequest {
@@ -64,6 +65,10 @@ function Test-HealthSmoke {
         $fixture.docs.Add($Url.Substring($base.Length))
         return @{ Status = $fixture.hidden; Body = $fixture.content }
     }
+    function Wait-HealthBackoff {
+        param([int] $Milliseconds)
+        $fixture.waits.Add("$Milliseconds after $($fixture.gets) health, $($fixture.mes + $fixture.syncs.Count) protected")
+    }
     function Assert-TransportPosture {
         param($Url)
         if ($Url -cne "$base/api/health") { throw 'Wrong TLS target.' }
@@ -96,6 +101,7 @@ function Test-HealthSmoke {
             'Sync pull latency after deployment (10 anonymous calls, reported only): median 8.0 ms.'
         if ($fixture.gets -ne 13 -or $fixture.mes -ne 10 -or $fixture.posts -ne 1 -or $fixture.tls -ne 1 -or
             (Compare-Object $routes $fixture.docs -CaseSensitive) -or
+            ($fixture.waits -join ',') -cne '60000 after 1 health, 0 protected' -or
             ($fixture.syncs -join ',') -cne ($syncCalls -join ',') -or
             ($summary.Trim() -split '\r?\n' -join "`n") -cne "$expectedSummary`n$meSummary`n$syncSummary") {
             throw 'Incorrect calls, hidden routes or warm median.'
