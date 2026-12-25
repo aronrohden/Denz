@@ -41,7 +41,7 @@ Each change is applied as its own change and PR, and depends only on changes abo
 | 19 | `goals-achievements` | 16, 18 | - |
 | 20 | `body-metrics` | 15, 16, 17, 18, 19 | - |
 | 21 | `full-backup` | 4, 9, 20 | - |
-| 22 | `play-readiness` | 7, 14, all above | Approve prod cost; final privacy text and developer name. Update its design first: prod changes only through a pipeline |
+| 22 | `play-readiness` | 7, 14, all above | Approve prod cost; final privacy text and developer name. Update its design first: prod changes only through a pipeline. **Before any Play upload:** pass the live account deletion test (see `infra/verification.md`) |
 
 ## Decisions waiting on the owner
 

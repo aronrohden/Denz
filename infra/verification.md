@@ -421,7 +421,8 @@ Scope: [PR #50](https://github.com/aronrohden/Denz/pull/50) at `82e9829`, `main`
 | Foundation apply with `infra/apply-dev.ps1` (table `accountdeletion`, the owner's table grant) | **Passed:** 2 added, nothing changed or deleted; the second plan was clean. |
 | `verify.ps1 Bootstrap` and `verify.ps1 Grants` from a clean clone on `main` (`c3c0076`) | **Passed.** Management group and tenant root scopes were not read directly. |
 | Deployment of `c3c0076` (run `51836140538`) | **Passed** with the extended smoke, then protected verification **passed**. |
-| Owner device and tenant smoke checks listed in PR 76 | **Passed** as reported by the owner. Not observed by an agent; no per-check detail recorded. |
+| Owner device smoke checks listed in PR 76, except the live account deletion test below | **Passed** as reported by the owner. Not observed by an agent; no per-check detail recorded. |
+| Live account deletion test: the `identities` of a real email one-time-passcode user, then `AccountTool complete` removing that user from the external tenant and Deleted users, and a new sign-up giving an empty account | **Not run.** Must pass before any deployment to Play. Until then the tool may refuse every customer, which would break the 30-day removal promise. |
 ## Outstanding verification
 
 | Check | Result and reason | Remaining risk |
