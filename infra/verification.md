@@ -466,6 +466,17 @@ Scope: [PR #50](https://github.com/aronrohden/Denz/pull/50) at `82e9829`, `main`
 | Attempt record | Copied from the owner's desktop to the laptop that ran the apply. The laptop's copy is the one in use. |
 | Checks | `Bootstrap` clean before the apply; afterwards it lists only `azapi_resource.userdata`, as expected until the applied record is updated. `Grants` **passed**. |
 
+## Sync deployment and owner checkpoint (2026-12-25, sync task 7.7)
+
+| Check | Result |
+|---|---|
+| Deployment of `ea39d32` (run `51764633155`) | **Passed** on the second attempt, then protected verification **passed**. The first attempt failed: the 10th anonymous `/api/sync/pull` answered 404 right after publishing. Likely an instance of the previous version (not proven); PR 69 added a 60 s wait. |
+| Deployment of `a69dd30` (run `51771028997`) | **Passed**, protected verification **passed**. |
+| Owner checkpoint, phone (Galaxy S25 Ultra, release build of `a69dd30` over the existing app) | **Passed** as reported by the owner: sign-in sync, offline edit and recovery, navigation dot. |
+| Owner checkpoint, phone and Galaxy Tab S9 | **Passed** as reported by the owner: cloud data on a second device, online edits both ways, conflicting offline edits. The tablet needed an uninstall first (older signing key), so no database upgrade was checked there. |
+| Error details on a real device (optional step) | **Not run.** Covered by automated tests. |
+| Background sync delay under Samsung battery optimisation | **Not run:** needs a day or two of use. |
+
 ## Outstanding verification
 
 | Check | Result and reason | Remaining risk |
