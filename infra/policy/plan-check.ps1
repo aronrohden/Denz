@@ -220,6 +220,16 @@ foreach ($resource in $azureResources) {
         }
     }
 
+    # A child has no name or tags to check, so where it is placed must be inside dev.
+    foreach ($property in 'parent_id', 'scope', 'resource_group_name') {
+        $value = $values.$property
+        $pattern = '\A(?!/)|\A/subscriptions/[^/]+/resourceGroups/rg-denz-(dev|shared)-swc(/|\z)'
+        if ($property -eq 'resource_group_name') { $pattern = '\Arg-denz-(dev|shared)-swc\z' }
+        if ($environmentName -cne 'shared' -and $value -is [string] -and $value -notmatch $pattern) {
+            $violations.Add("${address}: $property must stay inside the dev resource groups.")
+        }
+    }
+
     # AzAPI exposes generic location and tags fields even for ARM child types
     # that do not support them. AzureRM schemas expose resource-specific fields.
     $allUnknown = Test-UnknownValue $unknown

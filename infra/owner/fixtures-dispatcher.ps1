@@ -256,3 +256,158 @@ foreach ($mode in 'verified','secret') {
         }
     }
 }
+
+Test-Case 'owner verification script and dispatcher refuse before transport or Terraform' {
+    $dir = [IO.Directory]::CreateTempSubdirectory('denz-verifier-')
+    try {
+        $entry = Join-Path $dir.FullName 'verify.ps1'
+        [IO.File]::Copy("$PSScriptRoot/verify.ps1",$entry)
+        foreach ($stub in 'check-common','bootstrap-state','storage-verification','grants','protected-settings','github-configuration','package-verification') {
+            [IO.File]::WriteAllText((Join-Path $dir.FullName "$stub.ps1"),'')
+        }
+        [IO.File]::WriteAllText((Join-Path $dir.FullName 'requests.ps1'), @'
+$infra = $PSScriptRoot
+$script:unexpectedNetwork = Join-Path $PSScriptRoot 'transport-opened'
+function Connect-Owner {
+    [IO.File]::WriteAllText($script:unexpectedNetwork,'fixture-private')
+    throw 'Unexpected transport.'
+}
+function terraform {
+    [IO.File]::WriteAllText((Join-Path $infra 'terraform-started'),'fixture-private')
+    throw 'Unexpected Terraform invocation.'
+}
+'@)
+        $caller = Join-Path $dir.FullName 'invoke-dispatcher.ps1'
+        [IO.File]::WriteAllText($caller, @'
+param([string]$RetiredCheck)
+. "$PSScriptRoot/verify.ps1" -Check Preflight
+$code = -1
+Invoke-OwnerCheck -Check $RetiredCheck -Options @{} -ExitCode ([ref]$code)
+exit $code
+'@)
+        # Removed procedures. The script rejects them as parameters and the dispatcher refuses them.
+        foreach ($procedure in 'PrepareLocal','Lock','PrepareMigration','VerifyMigration','CleanMigration','VerifyDevState','InitializeDevState') {
+            foreach ($argument in $procedure,$procedure.ToLowerInvariant(),$procedure.ToUpperInvariant()) {
+                foreach ($fixtureEntry in $entry,$caller) {
+                    $result = @(pwsh -NoProfile -NonInteractive -File $fixtureEntry $argument *>&1)
+                    $accepted = if ($fixtureEntry -ceq $entry) { "$result" -notlike '*does not belong to the set*' }
+                    else { $result.Count -ne 1 -or $result[0] -cne 'Incomplete verification: operation-specific procedure required. No approval or sign-off.' }
+                    if ($LASTEXITCODE -ne 1 -or $accepted -or
+                        [IO.File]::Exists((Join-Path $dir.FullName 'transport-opened')) -or
+                        [IO.File]::Exists((Join-Path $dir.FullName 'terraform-started'))) {
+                        throw "Unsafe verification via $(Split-Path $fixtureEntry -Leaf) for $argument."
+                    }
+                }
+            }
+        }
+    }
+    finally { Remove-Item -LiteralPath $dir.FullName -Recurse -Force }
+}
+
+foreach ($name in '','TERRAFORM_CONFIG','TF_LOG','AZURE_CONFIG_DIR','GIT_SSL_NO_VERIFY','GIT_SSH','GIT_SSH_COMMAND','GIT_TRACE','GIT_TRACE2_EVENT',
+    'GIT_CURL_VERBOSE','extra.tfrc','extra.tfrc.json') {
+    Test-Case "guarded shell $(if ($name) { "refuses $name" } else { 'accepts no overrides' })" {
+        $dir = [IO.Directory]::CreateTempSubdirectory('denz-shell-')
+        $variable = if ($name -cmatch '\A[A-Z0-9_]+\z') { $name } else { 'APPDATA' }
+        $previous = [Environment]::GetEnvironmentVariable($variable)
+        try {
+            if ($variable -ceq 'APPDATA') {
+                $null = [IO.Directory]::CreateDirectory((Join-Path $dir.FullName 'terraform.d/plugins'))
+                if ($name) { [IO.File]::WriteAllText((Join-Path $dir.FullName "terraform.d/$name"),'fixture-private') }
+                $env:APPDATA = $dir.FullName
+            }
+            else { [Environment]::SetEnvironmentVariable($variable,'fixture-private') }
+            Assert-BootstrapApplyShell
+        }
+        finally {
+            [Environment]::SetEnvironmentVariable($variable,$previous ?? [NullString]::Value)
+            $dir.Delete($true)
+        }
+    } $(if ($name -clike '*.tfrc*') { 'Unverified Terraform CLI configuration.' } elseif ($name -ceq 'TF_LOG') { 'Unsafe authentication or tooling overrides.' } elseif ($name) { 'Unverified shell overrides.' })
+}
+
+Test-Case 'local path refuses a hard link' {
+    $dir = [IO.Directory]::CreateTempSubdirectory('denz-link-')
+    try {
+        $original = Join-Path $dir.FullName 'original'
+        [IO.File]::WriteAllText($original,'synthetic')
+        $null = New-Item -ItemType HardLink -Path (Join-Path $dir.FullName 'link') -Target $original
+        Get-BootstrapApplyItem (Join-Path $dir.FullName 'link')
+    }
+    finally { $dir.Delete($true) }
+} 'Linked local path.'
+foreach ($scenario in 'complete empty history','duplicate version field','missing continuation','oversized continuation','oversized history','redirected continuation') {
+    Test-Case "state history $scenario" {
+        function Send-OwnerRequest {
+            param($Transport, $Url)
+            if ($Url -cne "$stateOrigin/tfstate-dev`?restype=container&comp=list&prefix=dev.tfstate&include=versions,deleted") {
+                throw 'Unexpected state history request.'
+            }
+            $blobs = ''
+            $marker = '<NextMarker />'
+            switch ($scenario) {
+                'duplicate version field' { $blobs = '<Blob><Name>dev.tfstate</Name><VersionId>1</VersionId><VersionId>2</VersionId></Blob>' }
+                'missing continuation' { $marker = '' }
+                'oversized continuation' { $marker = '<NextMarker>' + ('m' * 4097) + '</NextMarker>' }
+                'oversized history' { return @{ Status = 200; Body = 'x' * (16MB + 1) } }
+                'redirected continuation' { $marker = '<NextMarker><Unexpected>fixture-private</Unexpected></NextMarker>' }
+            }
+            return @{ Status = 200; Body = "<EnumerationResults><Blobs>$blobs</Blobs>$marker</EnumerationResults>" }
+        }
+        if (@(Read-BlobListing $transport "$stateOrigin/tfstate-dev" 'dev.tfstate' -Versions -StrictHistory).Count) { throw 'Unexpected history.' }
+    } $(switch ($scenario) {
+        'complete empty history' { '' }
+        'oversized continuation' { 'Invalid blob continuation.' }
+        'oversized history' { 'Cannot list blobs.' }
+        default { 'Invalid blob listing.' }
+    })
+}
+
+foreach ($scenario in 'matching page','wrong continuation marker','wrong endpoint','wrong maximum','unexpected delimiter') {
+    Test-Case "state history echo $scenario" {
+        $container = "$stateOrigin/tfstate-dev"
+        $firstUrl = "$container`?restype=container&comp=list&prefix=dev.tfstate&include=versions,deleted"
+        function Send-OwnerRequest {
+            param($Transport, $Url)
+            if ($Url -ceq $firstUrl) {
+                return @{ Status = 200; Body = '<EnumerationResults><Blobs/><NextMarker>a+b</NextMarker></EnumerationResults>' }
+            }
+            if ($Url -cne "$firstUrl&marker=a%2Bb") { throw 'Unexpected state history request.' }
+            $endpoint = if ($scenario -ceq 'wrong endpoint') { 'https://other.example.invalid/' } else { "$stateOrigin/" }
+            $marker = if ($scenario -ceq 'wrong continuation marker') { 'a b' } else { 'a+b' }
+            $maximum = if ($scenario -ceq 'wrong maximum') { '1' } else { '5000' }
+            $delimiter = if ($scenario -ceq 'unexpected delimiter') { '<Delimiter>/</Delimiter>' } else { '' }
+            @{ Status = 200; Body = "<EnumerationResults ServiceEndpoint=`"$endpoint`" ContainerName=`"tfstate-dev`"><Prefix>dev.tfstate</Prefix><Marker>$marker</Marker><MaxResults>$maximum</MaxResults>$delimiter<Blobs/><NextMarker/></EnumerationResults>" }
+        }
+        if (@(Read-BlobListing $transport $container 'dev.tfstate' -Versions -StrictHistory).Count) { throw 'Unexpected history.' }
+    } $(if ($scenario -cne 'matching page') { 'Blob listing does not match the request.' } else { '' })
+}
+
+# Each body could otherwise hide or forge a history entry.
+$version = '2026-12-21T12:00:00.0000000Z'
+$entry = "<Blob><Name>dev.tfstate</Name><VersionId>$version</VersionId></Blob>"
+$badListings = [ordered]@{
+    'wrong prefix echo' = "<Prefix>other</Prefix><Blobs/>"
+    'entry outside blobs' = "<Blobs/>$entry"
+    'stray text' = "<Blobs>fixture-private</Blobs>"
+    'unknown blobs child' = "<Blobs><BlobPrefix/></Blobs>"
+    'unexpected name' = "<Blobs><Blob><Name>other.tfstate</Name></Blob></Blobs>"
+    'duplicate current field' = "<Blobs><Blob><Name>dev.tfstate</Name><VersionId>$version</VersionId><IsCurrentVersion>true</IsCurrentVersion><IsCurrentVersion>false</IsCurrentVersion></Blob></Blobs>"
+    'duplicate deleted field' = "<Blobs><Blob><Name>dev.tfstate</Name><VersionId>$version</VersionId><Deleted>true</Deleted><Deleted>false</Deleted></Blob></Blobs>"
+    'nested version field' = "<Blobs><Blob><Name>dev.tfstate</Name><VersionId><Value>$version</Value></VersionId></Blob></Blobs>"
+    'invalid deleted value' = "<Blobs><Blob><Name>dev.tfstate</Name><VersionId>$version</VersionId><Deleted>yes</Deleted></Blob></Blobs>"
+    'undated version' = "<Blobs><Blob><Name>dev.tfstate</Name><VersionId>1</VersionId></Blob></Blobs>"
+    'deleted current version' = "<Blobs><Blob><Name>dev.tfstate</Name><VersionId>$version</VersionId><IsCurrentVersion>true</IsCurrentVersion><Deleted>true</Deleted></Blob></Blobs>"
+    'repeated version' = "<Blobs>$entry$entry</Blobs>"
+}
+foreach ($scenario in @($badListings.Keys)) {
+    Test-Case "state history rejects $scenario" {
+        function Send-OwnerRequest { @{ Status = 200; Body = "<EnumerationResults>$($badListings[[string]$scenario])<NextMarker /></EnumerationResults>" } }
+        $null = Read-BlobListing $transport "$stateOrigin/tfstate-dev" 'dev.tfstate' -Versions -StrictHistory
+    } $(switch ($scenario) {
+        'wrong prefix echo' { 'Blob listing does not match the request.' }
+        'unexpected name' { 'Unexpected blob listing.' }
+        { $_ -cin 'nested version field','duplicate deleted field','invalid deleted value','undated version','deleted current version','repeated version' } { 'Invalid blob version history.' }
+        default { 'Invalid blob listing.' }
+    })
+}

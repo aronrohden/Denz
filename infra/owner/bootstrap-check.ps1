@@ -1,15 +1,18 @@
 #Requires -Version 7.4
-# The repeatable bootstrap drift check (design D4), also used by protected verification. Needs local-apply.ps1 loaded. Keeps no journal, approval or copy.
+# The repeatable bootstrap drift check, also used by protected verification. Needs bootstrap-snapshot.ps1 loaded. Keeps no journal, approval or copy.
+
+$ownerToolingRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
+# The policy files as loaded. Invoke-OwnerPlanPolicy refuses one that has changed since.
+$ownerPolicyDigests = @{}
+foreach ($name in 'plan-check.ps1','plan-shape.ps1','monitoring-rules.ps1','plan-summary.ps1') {
+    $bytes = [IO.File]::ReadAllBytes((Join-Path $ownerToolingRoot "infra/policy/$name"))
+    $ownerPolicyDigests["infra/policy/$name"] = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
+}
 
 function Assert-MergedRevision {
     param([string]$Revision)
     & git --no-replace-objects -C $ownerToolingRoot merge-base --is-ancestor $Revision refs/remotes/origin/main *> $null
     if ($LASTEXITCODE) { throw 'Revision is not on main.' }
-}
-
-function Test-DenzOrigin {
-    param([string]$Url)
-    return $Url -match '\A(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)aronrohden/Denz(?:\.git)?\z'
 }
 
 function Get-BootstrapCheckCommit {
@@ -29,37 +32,13 @@ function Get-BootstrapCheckCommit {
     return $head
 }
 
-function Read-BootstrapAppliedRecord {
-    param([string]$Commit)
-    $lines = @(& git --no-replace-objects -C $ownerToolingRoot cat-file blob "${Commit}:infra/owner/bootstrap-applied.json" 2>$null)
-    if ($LASTEXITCODE) { throw 'Applied record unavailable.' }
-    $record = Read-OwnerJson ($lines -join "`n")
-    if ($record.psbase.Count -ne 3 -or
-        $record.revision -isnot [string] -or $record.revision -cnotmatch '\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z' -or
-        $record.lineage -isnot [string] -or $record.lineage -cnotmatch '\A[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\z' -or
-        $record.minimumSerial -isnot [long] -or $record.minimumSerial -lt 0) { throw 'Invalid applied record.' }
-    return $record
-}
-
-# The request function then allows only GET and HEAD on this root's state blob and its listing.
-function Get-StateReadTransport {
-    param($Transport, [ValidateSet('bootstrap','dev')][string]$Key)
-    $null = Get-OwnerToken $Transport 'https://storage.azure.com'
-    $read = $Transport.Clone()
-    $read.ReadOnly = $true
-    $read.InspectionKey = $Key
-    return $read
-}
-
 function Read-BootstrapCheckState {
-    param($Transport, $Record, [ref]$Stage)
+    param($Transport, [ref]$Stage)
     $Stage.Value = 'state capture'
     $snapshot = Read-CurrentStateSnapshot $Transport bootstrap
     $Stage.Value = 'state identity'
-    if ($snapshot.State.lineage -cne $Record.lineage -or $snapshot.State.serial -lt $Record.minimumSerial) {
-        throw 'State differs from the applied record.'
-    }
-    Assert-BootstrapStateInventory $snapshot.State $Transport.Owner -AllowMissing
+    if ($snapshot.State.lineage -cne $foundationStateLineage) { throw 'State lineage differs.' }
+    Assert-BootstrapStateInventory $snapshot.State $Transport.Owner
     return $snapshot
 }
 
@@ -158,7 +137,7 @@ function Invoke-CheckPlan {
                 !(Test-OwnerJsonEqual $embedded.Previous.outputs $Snapshot.State.outputs)) { throw 'Plan was not made from the captured state.' }
             $Stage.Value = 'policy'
             $json = if ($Dev) { Read-IsolatedDevPlan $root $path }
-            else { Assert-BootstrapApplyPolicy $root $path $root $Transport.Owner -Snapshot -AllowNoChanges:($plan.ExitCode -eq 0) }
+            else { Assert-BootstrapApplyPolicy $root $path $root $Transport.Owner -AllowNoChanges:($plan.ExitCode -eq 0) }
         }
         finally { $archive.Dispose() }
         if ($json.applyable -ne ($plan.ExitCode -eq 2) -or (@(Get-PlanChangedResource $json).Count -gt 0) -ne ($plan.ExitCode -eq 2)) {
@@ -191,16 +170,13 @@ function Invoke-BootstrapDriftCheck {
     $code = 1
     try {
         $commit = Get-BootstrapCheckCommit
-        $stage = 'applied record'
-        $record = Read-BootstrapAppliedRecord $commit
-        Assert-MergedRevision $record.revision
         $stage = 'sign-in'
         $transport = Connect-Owner
         $read = Get-StateReadTransport $transport bootstrap
-        $snapshot = Read-BootstrapCheckState $read $record ([ref]$stage)
+        $snapshot = Read-BootstrapCheckState $read ([ref]$stage)
         $stage = 'temporary files'
         New-CheckDirectory 'denz-bootstrap-check-' ([ref]$directory)
-        $changes = @(Get-BootstrapCheckChanges $record.revision $snapshot $directory $read ([ref]$stage))
+        $changes = @(Get-BootstrapCheckChanges $commit $snapshot $directory $read ([ref]$stage))
         $result = if ($changes.Count) {
             $code = 2
             'Bootstrap drift check: drift. Block ordinary approval; separate correction authority is required.'
@@ -209,9 +185,6 @@ function Invoke-BootstrapDriftCheck {
         else {
             $code = 0
             'Bootstrap drift check: clean.'
-        }
-        if ($snapshot.State.serial -gt $record.minimumSerial) {
-            $result = @($result) + 'Note: the state serial is above the recorded minimum; the applied record may be out of date.'
         }
     }
     catch {

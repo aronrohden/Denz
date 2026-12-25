@@ -1,7 +1,6 @@
 #Requires -Version 7.4
 param(
-    [Parameter(Mandatory)][ValidateSet('Bootstrap','Preflight','PrepareLocal','StateStorage','Recovery','Lock','NoStateRole','Grants','GitHub',
-        'Protected','Package')]
+    [Parameter(Mandatory)][ValidateSet('Bootstrap','Preflight','StateStorage','Recovery','NoStateRole','Grants','GitHub','Protected','Package')]
     [string]$Check,
     [string]$Revision,
     [string]$RunId,
@@ -16,6 +15,7 @@ param(
 )
 
 . "$PSScriptRoot/requests.ps1"
+. "$PSScriptRoot/check-common.ps1"
 . "$PSScriptRoot/bootstrap-state.ps1"
 . "$PSScriptRoot/storage-verification.ps1"
 . "$PSScriptRoot/grants.ps1"
@@ -24,11 +24,6 @@ param(
 . "$PSScriptRoot/package-verification.ps1"
 
 $grantLimitationNotice = 'Management group and tenant root scopes were not read directly; inherited grants are those Azure lists at subscription scope'
-
-function Assert-OwnerShell {
-    $unsafe = @(Get-ChildItem Env: | Where-Object Name -Match '^(ARM_|AZAPI_|TF_(CLI_ARGS|LOG|DATA_DIR|WORKSPACE|VAR_|CLOUD_|CLI_CONFIG_FILE)|AZURE_HTTP_USER_AGENT|GH_(DEBUG|HOST|REPO)|GITHUB_ACTIONS$)')
-    if ($unsafe.Count) { throw 'Unsafe authentication or tooling overrides.' }
-}
 
 function Invoke-OwnerCheck {
     param([string]$Check, [Collections.IDictionary]$Options, [ref]$ExitCode)
@@ -138,25 +133,25 @@ finally {
 
 if ($MyInvocation.InvocationName -ne '.') {
     $code = 1
-    # Loading local-apply.ps1 dot-sources this script again, which overwrites its parameters.
-    $selected, $options = $Check, $PSBoundParameters
-    if ($selected -in 'Bootstrap','Protected','Grants','Package') {
+    # Dot-sourcing resets the automatic variables.
+    $options = $PSBoundParameters
+    if ($Check -in 'Bootstrap','Protected','Grants','Package') {
         try {
-            . "$PSScriptRoot/local-apply.ps1"
+            . "$PSScriptRoot/bootstrap-snapshot.ps1"
             . "$PSScriptRoot/bootstrap-check.ps1"
         }
         catch {
-            if ($selected -in 'Grants','Package') {
-                "Incomplete verification: $selected. No approval or sign-off."
+            if ($Check -in 'Grants','Package') {
+                "Incomplete verification: $Check. No approval or sign-off."
                 $grantLimitationNotice
             }
             else {
-                $name = if ($selected -eq 'Bootstrap') { 'Bootstrap drift check' } else { 'Protected verification' }
+                $name = if ($Check -eq 'Bootstrap') { 'Bootstrap drift check' } else { 'Protected verification' }
                 "${name}: incomplete (checkout). No sign-off."
             }
             exit 1
         }
     }
-    Invoke-OwnerCheck $selected $options ([ref]$code)
+    Invoke-OwnerCheck $Check $options ([ref]$code)
     exit $code
 }

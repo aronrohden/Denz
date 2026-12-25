@@ -178,6 +178,13 @@ try {
     Assert-PolicyResult 'Purpose segment on a singleton type' $checkPlan @{ PlanPath = $tempPlan } 1 `
         'azurerm_user_assigned_identity.backend: resource name does not match'
 
+    Set-Content -LiteralPath $tempPlan -Encoding UTF8 -Value (ConvertTo-ShowFixture $cleanPlan.Replace('stdenzdevswc', 'stdenzprodswc'))
+    Assert-PolicyResult 'Dev plan refuses a resource named for production' $checkPlan @{ PlanPath = $tempPlan } 1 `
+        'azurerm_storage_account.data: resource name does not match the dev/swc naming convention'
+    Set-Content -LiteralPath $tempPlan -Encoding UTF8 -Value (ConvertTo-ShowFixture $cleanPlan.Replace('"env": "dev"', '"env": "prod"'))
+    Assert-PolicyResult 'Dev plan refuses a resource tagged for production' $checkPlan @{ PlanPath = $tempPlan } 1 `
+        "azurerm_service_plan.backend: required tag 'env' is missing or incorrect."
+
     $ordinaryAppSettingValues = $cleanPlan.Replace('"AzureWebJobsStorage__credential": "managedidentity"',
         '"name": "APPLICATIONINSIGHTS_CONNECTION_STRING", "value": "documentation"')
     Set-Content -LiteralPath $tempPlan -Encoding UTF8 -Value (ConvertTo-ShowFixture $ordinaryAppSettingValues)
@@ -324,8 +331,43 @@ resource "terraform_data" "current" {
         }
         Set-Content -LiteralPath $tempPlan -Encoding UTF8 -Value (ConvertTo-ShowFixture $config.Replace('TLS1_2', 'TLS1_1'))
         Assert-PolicyResult "ARM plan rejects weak TLS ($account)" $checkPlan $bootstrapPlan 1 "azapi_resource.${account}: ARM storage minimum TLS"
+        Set-Content -LiteralPath $tempPlan -Encoding UTF8 -Value (ConvertTo-ShowFixture ($config -replace 'stdenz(shared|dev)swc', 'stdenzprodswc'))
+        Assert-PolicyResult "Bootstrap plan refuses a resource named for production ($account)" $checkPlan $bootstrapPlan 1 `
+            "azapi_resource.${account}: resource name does not match"
+        Set-Content -LiteralPath $tempPlan -Encoding UTF8 -Value (ConvertTo-ShowFixture ($config -replace '"env":"(shared|dev)"', '"env":"prod"'))
+        Assert-PolicyResult "Bootstrap plan refuses a resource tagged for production ($account)" $checkPlan $bootstrapPlan 1 `
+            "azapi_resource.${account}: required tag 'env' is missing or incorrect."
     }
 
+    $placed = @'
+{"format_version":"1.2","complete":true,"errored":false,"planned_values":{"root_module":{"resources":[
+  {"address":"azapi_resource.table","mode":"managed","type":"azapi_resource","values":{
+    "type":"Microsoft.Storage/storageAccounts/tableServices/tables@2025-06-01","name":"prod",
+    "parent_id":"/subscriptions/x/resourceGroups/rg-denz-dev-swc/providers/Microsoft.Storage/storageAccounts/stdenzdevswc/tableServices/default"}},
+  {"address":"azurerm_role_assignment.probe","mode":"managed","type":"azurerm_role_assignment","values":{
+    "scope":"/subscriptions/x/resourceGroups/rg-denz-shared-swc"}},
+  {"address":"azurerm_federated_identity_credential.ci","mode":"managed","type":"azurerm_federated_identity_credential","values":{
+    "resource_group_name":"rg-denz-shared-swc"}}
+]}}}
+'@
+    foreach ($environment in 'dev', 'bootstrap') {
+        $placedPlan = @{ PlanPath = $tempPlan; Environment = $environment }
+        Set-Content -LiteralPath $tempPlan -Encoding UTF8 -Value (ConvertTo-ShowFixture $placed)
+        Assert-PolicyResult "Children inside the dev resource groups ($environment)" $checkPlan $placedPlan 0 $planPass
+        foreach ($case in @(
+            @{ Name = 'a table in a production account'; Old = 'rg-denz-dev-swc/providers/Microsoft.Storage/storageAccounts/stdenzdevswc'
+                New = 'rg-denz-prod-swc/providers/Microsoft.Storage/storageAccounts/stdenzprodswc'; Diagnostic = 'azapi_resource.table: parent_id' }
+            @{ Name = 'a grant on a production group'; Old = '"scope":"/subscriptions/x/resourceGroups/rg-denz-shared-swc"'
+                New = '"scope":"/subscriptions/x/resourceGroups/rg-denz-prod-swc"'; Diagnostic = 'azurerm_role_assignment.probe: scope' }
+            @{ Name = 'a grant on the subscription'; Old = '"scope":"/subscriptions/x/resourceGroups/rg-denz-shared-swc"'
+                New = '"scope":"/subscriptions/x"'; Diagnostic = 'azurerm_role_assignment.probe: scope' }
+            @{ Name = 'a production resource group name'; Old = '"resource_group_name":"rg-denz-shared-swc"'
+                New = '"resource_group_name":"rg-denz-prod-swc"'; Diagnostic = 'azurerm_federated_identity_credential.ci: resource_group_name' }
+        )) {
+            Set-Content -LiteralPath $tempPlan -Encoding UTF8 -Value (ConvertTo-ShowFixture $placed.Replace($case.Old, $case.New))
+            Assert-PolicyResult "Plan refuses $($case.Name) ($environment)" $checkPlan $placedPlan 1 "$($case.Diagnostic) must stay inside the dev resource groups."
+        }
+    }
     $tenant = @'
 {"format_version":"1.2","complete":true,"errored":false,"planned_values":{"root_module":{"resources":[
   {"address":"azapi_resource.external_tenant","mode":"managed","type":"azapi_resource","values":{

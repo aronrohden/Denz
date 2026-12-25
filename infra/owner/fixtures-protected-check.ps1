@@ -37,9 +37,9 @@ $protectedStages = @{
     'freshness' = 'bootstrap changes during comparison','dev changes during comparison'
 }
 $protectedClean = 'clean','benign auth-related names','newer run waiting','newer run rejected','newer run cancelled','newer run cancelled without jobs',
-    'newer run expired','merged resource awaiting apply'
-$protectedDrift = 'bootstrap drift','dev drift','missing settings','changed settings','unexpected settings','duplicate settings','changed web configuration',
-    'degraded drift','stale health drift','review and fresh sign-off','stale health correction','unrelated merge before correction'
+    'newer run expired'
+$protectedDrift = 'bootstrap drift','merged resource awaiting apply','applied from a branch','dev drift','missing settings','changed settings',
+    'unexpected settings','duplicate settings','changed web configuration','degraded drift','stale health drift','review and fresh sign-off','stale health correction','unrelated merge before correction'
 $protectedModes = $protectedClean + $protectedDrift + @($protectedStages.Values | ForEach-Object { $_ }) +
     'removal failure after clean','removal failure after drift'
 
@@ -50,6 +50,7 @@ foreach ($mode in $protectedModes) {
         $held = @{}
         try {
             $testMode = $mode
+            $foundationStateLineage = $owner
             $fixture = New-FixtureCheckClone $dir.FullName 'clean'
             $clone = $fixture.Clone
             $origin = $fixture.Origin
@@ -87,7 +88,6 @@ foreach ($mode in $protectedModes) {
             $private = (New-Item -ItemType Directory (Join-Path $dir.FullName 'temporary')).FullName
             $env:TMP = $private
             $ownerToolingRoot = $clone
-            function Get-BootstrapApplyJournalPath { throw 'fixture-private journal read' }
 
             $revision = switch ($mode) {
                 'revision off main' { $sideSha }
@@ -146,6 +146,10 @@ foreach ($mode in $protectedModes) {
 
             $foundationState = Get-BootstrapFixtureState
             if ($mode -ceq 'merged resource awaiting apply') { Remove-FixtureStateAddress $foundationState 'azapi_resource.health' }
+            if ($mode -ceq 'applied from a branch') {
+                $foundationState.resources += @{ mode = 'managed'; type = 'terraform_data'; name = 'unknown'
+                    instances = @(@{ attributes = @{ id = '/synthetic/unknown' } }) }
+            }
             $foundationBody = ConvertTo-Json $foundationState -Depth 30 -Compress
             $foundation = [Text.Encoding]::UTF8.GetBytes($foundationBody)
             $devBytes = [Text.Encoding]::UTF8.GetBytes($stateJson)
@@ -306,12 +310,12 @@ foreach ($mode in $protectedModes) {
                         $body = if ($devPlan) { $stateJson } else { $foundationBody }
                         Write-FixtureSavedPlan @{ Root = $Root; PlanPath = $path } $local default $body `
                             ([DateTimeOffset]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'",[Globalization.CultureInfo]::InvariantCulture)) `
-                            -Isolated -AdditionalFiles $inputs
+                            -AdditionalFiles $inputs
                         $changed = if ($devPlan) {
                             $runs.UncorrectedDevPlan -or $testMode -ceq 'dev drift' -or
                                 ($runs.DevPlans -eq 2 -and $testMode -cne 'no site correction')
                         }
-                        else { $testMode -ceq 'bootstrap drift' }
+                        else { $testMode -cin 'bootstrap drift','merged resource awaiting apply','applied from a branch' }
                         return @{ ExitCode = $(if ($changed) { 2 } else { 0 }) }
                     }
                     'show' {
@@ -322,6 +326,7 @@ foreach ($mode in $protectedModes) {
                                 'bootstrap drift' { 'drift' }
                                 'contradictory bootstrap output' { 'contradictory output' }
                                 'merged resource awaiting apply' { $testMode }
+                                'applied from a branch' { 'resource unknown to main' }
                                 default { 'no-op' }
                             }
                             return @{ ExitCode = 0; Output = Get-FixtureSnapshotExport $exportMode }
@@ -378,6 +383,11 @@ foreach ($mode in $protectedModes) {
                     $confirmed; 'Bootstrap plan changes.'; '- azurerm_resource_group.shared'
                     'Correct the bootstrap first with its own reviewed plan and approval; dev correction waits.'
                 }
+                { $_ -cin 'merged resource awaiting apply','applied from a branch' } {
+                    $confirmed; 'Bootstrap plan changes.'
+                    if ($_ -ceq 'applied from a branch') { '- terraform_data.unknown' } else { '- azapi_resource.health' }
+                    'Correct the bootstrap first with its own reviewed plan and approval; dev correction waits.'
+                }
                 'dev drift' { $confirmed; 'Dev plan changes.'; '- azapi_resource.backend' }
                 { $_ -cin 'missing settings','unexpected settings','duplicate settings','changed web configuration','changed settings' } {
                     $confirmed; "Protected configuration: $mode."
@@ -413,7 +423,7 @@ foreach ($mode in $protectedModes) {
             if ($expectedStage -ceq 'sign-in' -and ($events -join ',') -cne 'history') { throw 'Signed-out check read Azure.' }
 
             $sequence = 'history,health,bootstrap-GET,bootstrap-list,bootstrap-version,bootstrap-init,bootstrap-workspace,bootstrap-HEAD,bootstrap-plan,bootstrap-HEAD,bootstrap-show,bootstrap-HEAD,dev-GET,dev-list,dev-version,dev-init,dev-workspace,dev-HEAD,dev-plan,dev-HEAD,dev-show,dev-HEAD,settings,web,health,history'
-            if ($mode -cin 'clean','benign auth-related names','merged resource awaiting apply' -and ($events -join ',') -cne "$sequence,dev-HEAD,bootstrap-HEAD") {
+            if ($mode -cin 'clean','benign auth-related names' -and ($events -join ',') -cne "$sequence,dev-HEAD,bootstrap-HEAD") {
                 throw 'Clean verification skipped fresh evidence.'
             }
             if ($exportFailure.Expected -and ($exportFailure.Actual -cne $exportFailure.Expected -or
@@ -474,30 +484,6 @@ foreach ($mode in $protectedModes) {
             $env:TMP = $temporary
             Remove-Item -LiteralPath $dir.FullName -Recurse -Force
         }
-    }
-}
-
-Test-Case 'protected verification notes state newer than the applied record' {
-    function Get-BootstrapCheckCommit { 'commit' }
-    function Read-BootstrapAppliedRecord { @{ revision = 'applied'; lineage = $owner; minimumSerial = 0L } }
-    function Assert-MergedRevision {}
-    function Assert-DeploymentRevision { @{ id = 1 } }
-    function Connect-Owner { Get-FixtureOwnerTransport $owner }
-    function Get-StateReadTransport {}
-    function Read-RunningRevision { @{ Healthy = $true; Current = $true } }
-    function Read-BootstrapCheckState { @{ State = @{ serial = 1L } } }
-    function Get-BootstrapCheckChanges {}
-    function Read-CurrentStateSnapshot {}
-    function Initialize-CheckRoot {}
-    function Invoke-CheckPlan { @{ resource_changes = @() } }
-    function Get-DenzPrincipal {}
-    function Get-ProtectedExpectation {}
-    function Compare-ProtectedSetting {}
-    function Assert-CurrentStateSnapshot {}
-    $code = -1
-    $output = @(Invoke-OwnerCheck Protected @{ Revision = 'applied'; RunId = '1' } ([ref]$code))
-    if ($code -ne 0 -or ($output -join "`n") -cne "Clean: fresh plans and protected comparison passed.`nNote: the state serial is above the recorded minimum; the applied record may be out of date.") {
-        throw "Newer state was not noted: $($output -join ' | ')"
     }
 }
 

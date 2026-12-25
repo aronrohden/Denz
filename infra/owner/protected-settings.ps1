@@ -211,7 +211,7 @@ function Assert-CorrectionRevision {
     }
 }
 
-# Protected verification (design D7). Needs local-apply.ps1 and bootstrap-check.ps1 loaded.
+# Protected verification. Needs bootstrap-snapshot.ps1 and bootstrap-check.ps1 loaded.
 function Invoke-OwnerProtectedVerification {
     param([string]$Revision, [string]$RunId, [string]$CorrectionRevision, [ref]$ExitCode)
     $ErrorActionPreference = 'Stop'
@@ -224,9 +224,6 @@ function Invoke-OwnerProtectedVerification {
     $code = 1
     try {
         $commit = Get-BootstrapCheckCommit
-        $stage = 'applied record'
-        $record = Read-BootstrapAppliedRecord $commit
-        Assert-MergedRevision $record.revision
         $stage = 'deployment'
         $job = Assert-DeploymentRevision $Revision $RunId
         Assert-MergedRevision $Revision
@@ -242,11 +239,11 @@ function Invoke-OwnerProtectedVerification {
         $initialHealth = Read-RunningRevision $transport $Revision -AllowStale
 
         $part = 'bootstrap '
-        $snapshot = Read-BootstrapCheckState $bootstrapRead $record ([ref]$stage)
+        $snapshot = Read-BootstrapCheckState $bootstrapRead ([ref]$stage)
         $stage = 'temporary files'
         New-CheckDirectory 'denz-protected-check-' ([ref]$directory)
         $root = (New-Item -ItemType Directory -Path (Join-Path $directory 'bootstrap')).FullName
-        $bootstrapChanges = @(Get-BootstrapCheckChanges $record.revision $snapshot $root $bootstrapRead ([ref]$stage))
+        $bootstrapChanges = @(Get-BootstrapCheckChanges $commit $snapshot $root $bootstrapRead ([ref]$stage))
 
         $part = 'dev '
         $stage = 'state capture'
@@ -303,9 +300,6 @@ function Invoke-OwnerProtectedVerification {
             Get-OwnerDisposition $bootstrapChanges $devChanges $drift
             if ($bootstrapChanges.Count) { 'Correct the bootstrap first with its own reviewed plan and approval; dev correction waits.' }
         })
-        if ($snapshot.State.serial -gt $record.minimumSerial) {
-            $result += 'Note: the state serial is above the recorded minimum; the applied record may be out of date.'
-        }
     }
     catch {
         $code = 1

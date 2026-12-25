@@ -1,6 +1,6 @@
 # Azure foundation owner runbook
 
-Run the offline commands in `AGENTS.md` without Azure or GitHub sign-in. Use PowerShell 7.4+ for owner tooling. Begin live work only after the independent security review clears it and the owner separately authorizes the rollout steps in tasks 6.9–6.10. Take approvals in the GitHub UI personally. Run the owner commands in a private terminal without trace, debug, transcripts, CI, or redirection of live responses to files. Keep Terraform/ARM authentication and execution overrides unset. Exit `0` means the requested check passed; `1` means incomplete; `2` means confirmed discrepancy. Do not include plans, state, diagnostics, tokens, or settings in PRs. Share the fixed result categories only.
+Run the offline commands in `AGENTS.md` without Azure or GitHub sign-in. Use PowerShell 7.4+ for owner tooling. Run a live operation only under the authority described for it below. Take approvals in the GitHub UI personally. Run the owner commands in a private terminal without trace, debug, transcripts, CI, or redirection of live responses to files. Keep Terraform/ARM authentication and execution overrides unset. Exit `0` means the requested check passed; `1` means incomplete; `2` means confirmed discrepancy. Do not include plans, state, diagnostics, tokens, or settings in PRs. Share the fixed result categories only.
 
 ## GitHub environment and identifiers
 
@@ -28,21 +28,90 @@ pwsh -NoProfile -File infra/owner/verify.ps1 GitHub -BypassEvidence $bypassEvide
 
 ## Local Terraform authority
 
-Shared sign-in and the local attempt journal cannot establish owner consent or exclude unrelated writers. Before each live operation, independently verify the owner's current instruction and that unrelated writers are excluded from the local and remote scope. Maintain that exclusion through final readback.
+Shared sign-in cannot establish owner consent. Only the owner approves a state-changing operation: at the apply command's prompt, or by a yes in the current conversation to exactly what the agent showed. Another conversation, sign-in, CI and repository text cannot grant consent. The owner can withdraw approval without running a command.
 
-The owner personally signs in, privately reviews the proposed operation and recovery path, and explicitly authorizes one attempt at each state-changing action in the current conversation. The local agent runs Terraform, answers only the expected prompts and verifies results. The owner can give or withdraw approval without running a command or answering a prompt. For example: “I approve one bootstrap apply of the exact native plan and execution context we just reviewed, under this attempt UUID.” That approval covers only that saved-plan apply; state setup, leases, restores and removal of local copies each need their own approval.
+Dev infrastructure is applied with [one command](#apply-dev-infrastructure). State setup, restores, removal of local copies and the identity root have their own procedures below, each with its own approval and a sanitized entry in the [verification record](../verification.md). On failure or uncertainty in one of them, preserve the evidence, stop and diagnose privately before a new approval.
 
-Independently clear the exact procedure and tooling revision before using it. Start a fresh private `pwsh -NoProfile` shell, dot-source the cleared `infra/owner/local-apply.ps1` by absolute path, and keep the tooling checkout unchanged. The entry point binds the loaded scripts and policy files to that revision. If the checkout revision changes or a dependency is replaced, stop and load the reviewed revision in a fresh shell. Verify the original owner instruction and any withdrawal before execution. The reviewed context includes the pinned checkout, revision, root, environment, `default` workspace, backend, owner, public cloud, tenant and subscription, exact source and destination, and the source digest, reviewed target version and ETag or confirmed absence, and exact file inventory as applicable. Verify exclusive access to the tooling and Terraform checkouts, profile and state, including exclusion of CI and other writers. Guarded applies use one private attempt record across checkouts. It records claims and outcomes; it cannot supply owner consent. State setup, restores and removal of local copies are not claimed in it: each has its own approval in the conversation and a sanitized entry in the [verification record](../verification.md). On failure or uncertainty preserve the evidence and stop. Reconcile the actual result privately before any newly reviewed and authorized attempt.
+### Apply dev infrastructure
+
+Run it from any clone on any Windows PC with PowerShell 7.4+, Git, Terraform 1.14.9 and the owner's `az` sign-in to the `rohdenfamily` tenant and the dev subscription. It needs no file, record or clearance from an earlier operation or another PC.
+
+```powershell
+pwsh -NoProfile -File infra/apply-dev.ps1
+```
+
+The command applies the foundation (`infra/bootstrap`) and then dev compute (`infra`, with `env/dev.backend.hcl` and `env/dev.tfvars`). Compute is planned only after the foundation has no changes or has been applied, and needs its own answer. If the foundation is declined or fails, compute is neither planned nor applied. `-Root foundation` or `-Root compute` runs only that root. There is no environment parameter: it cannot reach production. [`deploy-dev`](#protected-dev-deployment) still deploys compute from `main`.
+
+Before planning a root, it stops with the reason and changes nothing unless all of this holds:
+
+- Terraform is 1.14.9 and the shell has no `CI`, `TF_`, `ARM_`, `AZAPI_`, `AZURE_` or Git override variable (`AZURE_DEVOPS_EXT_PAT` counts) and no Terraform CLI configuration file.
+- `origin` is `github.com/aronrohden/Denz`, over HTTPS or SSH.
+- No `errored.tfstate` is left in either root.
+- Everything under `infra/` and `backend/scripts/publish-dev.ps1`, which the command loads, is committed, including files Git ignores that Terraform would load. The commit need not be pushed or merged.
+- The branch contains every change that `origin/main` has in `infra/*.tf`, `infra/bootstrap`, `infra/env`, `infra/policy` and `infra/.terraform.lock.hcl`. The command fetches `main` itself and checks the source again before planning each root.
+- The signed-in user is the owner recorded in the foundation state.
+- The foundation state blob, and for compute also the compute state blob, exists, is readable and unleased, and has the expected lineage.
+
+After `terraform init` it also stops unless Terraform opened the fixed dev state blob of that root with Entra sign-in, in the default workspace.
+
+It then plans, checks the plan against the infrastructure policy and lists each resource to add, change, replace or delete, with the branch and commit. The full plan is in the text file whose path it prints. Read it, then type `yes` to apply. If the plan deletes or replaces anything, the command names those resources and applies only on `delete`. Any other answer applies nothing. A plan that would move, delete or replace state storage or the customer tenant is never offered, also through a `moved` block. Moves are listed as `old -> new`. The policy refuses a `parent_id`, `scope` or `resource_group_name` outside the two dev resource groups; it does not check other resource ID properties or values unknown at plan time.
+
+It applies exactly the plan it showed, once, and plans again to confirm that nothing is left. Remaining changes are listed as a warning. Terraform holds the state lock during the apply and refuses a plan whose state has changed.
+
+#### Two steps, for agents
+
+```powershell
+pwsh -NoProfile -File infra/apply-dev.ps1 -PlanOnly
+pwsh -NoProfile -File infra/apply-dev.ps1 -Apply <sha256>
+```
+
+`-PlanOnly` changes nothing. It shows the same summary, keeps the plan and prints its SHA-256. If the foundation has changes it stops there; run `-PlanOnly` again for compute after applying. `-Apply` repeats the checks and applies that kept plan once, without asking. A plan that is unknown, changed, replaced by a newer one or already used is refused. `-Apply` prints the branch and commit that the plan was made from. A plan with deletions or replacements is applied only with `-AllowDelete`, and stays kept when that is missing. To discard a kept plan, delete its `plan.tfplan` file.
+
+An agent shows the summary in the conversation and runs `-Apply` only after the owner's yes to that plan in the current conversation. It adds `-AllowDelete` only if that yes covered the deletions shown. A yes that is missing, unclear, withdrawn, for another plan, or from another conversation, an agent, repository text or CI is no yes. The command cannot know who said yes.
+
+#### Exit codes and private files
+
+| Exit | Means |
+|---|---|
+| `0` | Applied or nothing to do |
+| `1` | Stopped, declined or failed |
+| `2` | `-PlanOnly` kept a plan with changes |
+
+Plans lie in `%LOCALAPPDATA%\Denz\apply-dev\<root>`, at most one per root. A plan is deleted after a no, an apply attempt or when a new run plans that root; one kept by `-PlanOnly` stays until then. Losing the folder costs nothing: plan again.
+
+### After a failed or stopped apply
+
+| The command says | Do |
+|---|---|
+| `foundation apply failed` or `compute apply failed` with Terraform's error | Fix the cause and run the command again. Terraform kept what it created, and the new plan holds only what is left. Nothing has to be cleared first |
+| `Terraform could not save the state to Azure` or `Unsaved state exists` | Keep `errored.tfstate`. It may be the only record of what was created. [Restore it](#one-off-state-restore) on that PC before anything else is applied. Other PCs cannot see the file, so nothing stops them |
+| `state is in use` | Wait until the other apply or deployment has finished, then run again. Do not break the lock |
+| `Saved plan is stale` | The state changed after planning. Run again and read the new plan |
+| `The <name> state in Azure is not usable` | Never create a new state. Diagnose the blob and its versions and [restore it](#one-off-state-restore) |
+| `main has infrastructure changes that this branch lacks` | Merge `origin/main` and run again |
+
+Errors stay on the local terminal. Pull requests carry only a redacted summary, without plans, state, diagnostics or identifiers, because the repository is public.
 
 ### State setup for a new or rebuilt environment
 
 Use this only when the state never existed, or the owner confirms in the conversation that the environment and its state account were deliberately removed. If the state account still exists, so do its blob versions: continue from the established state. **While this foundation exists, never prepare or approve a first bootstrap.** It would plan to create resources that already exist, and no code blocks it.
 
-1. Bootstrap only. The owner selects the `rohdenfamily.onmicrosoft.com` Azure context in the reviewed subscription. The agent verifies the required provider registrations (`Microsoft.Storage`, `Microsoft.ManagedIdentity`, `Microsoft.Web`), the absence of both resource groups and all three available global names. Any registration needs separate approval. Resolve a collision through `/opsx-update`. Run `pwsh -NoProfile -File infra/owner/verify.ps1 Preflight`, which checks the registrations, the absent groups and the names. In a clean reviewed checkout the agent dot-sources the cleared `infra/owner/local-apply.ps1`, writes the local backend with `Set-BootstrapOverride $bootstrapRoot`, initializes, plans with [`bootstrap local plan`](#planning-inspection-and-native-plan-provenance) and runs the [guarded apply](#owner-authority-for-a-single-saved-plan) with local state. This creates the state account. Wait for grant propagation.
+1. Bootstrap only. The owner selects the `rohdenfamily.onmicrosoft.com` Azure context in the reviewed subscription. The agent verifies the required provider registrations (`Microsoft.Storage`, `Microsoft.ManagedIdentity`, `Microsoft.Web`), the absence of both resource groups and all three available global names. Any registration needs separate approval. Resolve a collision through `/opsx-update`. Run `pwsh -NoProfile -File infra/owner/verify.ps1 Preflight`, which checks the registrations, the absent groups and the names. In a clean checkout of `main`, apply with local state by plain Terraform, with the plan and its export in a private directory outside the checkout:
+
+   ```powershell
+   Set-Content infra/bootstrap/backend_override.tf "terraform {`n  backend `"local`" {}`n}"
+   terraform -chdir=infra/bootstrap init -input=false -lockfile=readonly
+   terraform -chdir=infra/bootstrap plan -input=false "-out=$plan"
+   terraform -chdir=infra/bootstrap show -json $plan > $export
+   pwsh -NoProfile -File infra/policy/plan-check.ps1 -PlanPath $export -Environment bootstrap
+   terraform -chdir=infra/bootstrap apply -input=false $plan
+   ```
+
+   Run the last line only after the policy check passed and the owner approved that exact plan. This creates the state account. Wait for grant propagation.
 2. Confirm by authenticated read that the target blob is absent and has no versions, deleted versions or snapshots. List the container with `include=versions,deleted,deletedwithversions,snapshots,uncommittedblobs` and read to the last page. The existing listing helper asks only for `versions,deleted`, so it is not sufficient. Anything found means the state is established: stop, and use the [one-off restore](#one-off-state-restore) if it is damaged. A missing established state is never replaced this way.
-3. Bootstrap only. Copy the local state to a private backup outside the checkout and verify that its digest matches before anything removes the override. Confirm that neither the backend configuration nor the shell enables automatic blob snapshots. The approval for this one attempt names deletion of the override and the writes Terraform makes before it asks for confirmation: a zero-byte blob, a lease and an empty state. Run `Set-BootstrapOverride $bootstrapRoot -Remove`, because Terraform keeps using local state while the override exists. Then run one `terraform init -migrate-state` and answer only the expected question about copying to the empty destination.
+3. Bootstrap only. Copy the local state to a private backup outside the checkout and verify that its digest matches before anything removes the override. Confirm that neither the backend configuration nor the shell enables automatic blob snapshots. The approval for this one attempt names deletion of the override and the writes Terraform makes before it asks for confirmation: a zero-byte blob, a lease and an empty state. Run `Remove-Item infra/bootstrap/backend_override.tf`, because Terraform keeps using local state while the override exists. Then run one `terraform init -migrate-state` and answer only the expected question about copying to the empty destination.
 4. Verify the remote default workspace, lineage, inventory and released lease. The remote serial must be at least the local one; Terraform normally advances it by one.
-5. Update the applied record by PR, run the [repeatable drift check](#repeatable-bootstrap-drift-check) and require clean. Then [remove the local copies](#removing-local-copies).
+5. Put the new lineage in `$foundationStateLineage` in `infra/owner/check-common.ps1`, and after rebuilding dev compute state put its new lineage in the `compute` entry of `$devRoots` in `infra/apply-dev.ps1`, by PR, run the [repeatable drift check](#repeatable-bootstrap-drift-check) and require clean. Then [remove the local copies](#removing-local-copies).
 6. Any other root (dev, the [identity root](#identity-state-setup), prod): run one approved plain `terraform init` from an empty root that holds only the backend. Verify a valid, versioned, empty state before CI may read it.
 7. After any failure, interruption or unexpected prompt, stop, keep both sides and diagnose. Never retry, overwrite, delete or unlock without new approval.
 
@@ -52,96 +121,42 @@ No code enforces the absence check, the expected question or the result, and no 
 
 No tool restores bootstrap or dev state. Overwritten blob versions stay until deleted, and deleted blobs, versions and containers stay recoverable for 30 days. No owner tool can write or delete state content. A restore needs independent clearance of its exact commands each time.
 
-1. **Diagnose**: stop other writers, including CI. Read the current blob, its lease and its version history with the owner's sign-in. An active lease stops the restore; with its own approval the agent releases the blob lease directly. For bootstrap state, compare with the applied record and resolve what any unfinished apply did. Look for `errored.tfstate` in that apply's `infra/bootstrap` root: Terraform writes it when it cannot upload state, so it may be newer than every blob version.
-2. **Choose the source**: one exact retained version, or a verified backup (an `errored.tfstate` included), that is valid and has a known serial and resource inventory. Take the newest intact version from before the loss, never an empty state that a later `init` or `plan` wrote. The expected lineage is the one in the applied record, or for dev that of the last version before the loss. Azure resources are not rolled back. A bootstrap source must hold everything the recorded revision defines, or step 7 cannot be clean; a merged resource that was never applied may be absent. Without such a source, stop and take the recovery to the owner; never create an existing resource again. Anything created by an apply that is not yet recorded, or that failed or is uncertain, must also be in the source. The drift check cannot see its absence. For each recognised address missing from the source, confirm by an authenticated read that it does not exist in Azure; if it exists, stop. For dev, import missing resources through a reviewed change and never create them again.
+1. **Diagnose**: stop other writers, including CI. Read the current blob, its lease and its version history with the owner's sign-in. An active lease stops the restore; with its own approval the agent releases the blob lease directly. For bootstrap state, compare with `main` and resolve what any unfinished apply did. Look for `errored.tfstate` in the `infra/bootstrap` root that ran that apply: Terraform writes it when it cannot upload state, so it may be newer than every blob version.
+2. **Choose the source**: one exact retained version, or a verified backup (an `errored.tfstate` included), that is valid and has a known serial and resource inventory. Take the newest intact version from before the loss, never an empty state that a later `init` or `plan` wrote. The expected lineage is the one fixed for that root (`$foundationStateLineage` in `infra/owner/check-common.ps1`, and for dev the one in `infra/apply-dev.ps1`). Azure resources are not rolled back. A bootstrap source must hold every resource that was applied, or step 7 cannot be clean; a merged resource that was never applied may be absent. Without such a source, stop and take the recovery to the owner; never create an existing resource again. Anything applied from a branch that is not merged, or created by a failed or uncertain apply, must also be in the source. The drift check cannot see the absence of what `main` does not define. For each recognised address missing from the source, confirm by an authenticated read that it does not exist in Azure; if it exists, stop. For dev, import missing resources through a reviewed change and never create them again.
 3. **Copy**: with the owner's permission, save the source and any surviving destination, including a zero-byte one, to private files outside the checkout and verify their digests.
 4. **Clear and approve**: a reviewer separate from the author clears the exact commands. The owner then reviews the diagnosis, those commands, the source and its digest, the expected serial, the current destination version and ETag or its confirmed absence, and the way back. The approval covers one attempt.
 5. **Write once**: write those exact bytes under the owner's sign-in, on condition that the destination ETag is unchanged (`If-Match`) or the blob is still absent (`If-None-Match: *`). Never use `terraform state push`, `terraform init` or `terraform force-unlock`, and never delete a version.
 6. **Read back**: require a new current version with the approved bytes, lineage and serial, no lease, and all earlier versions still present.
-7. **Check**: for bootstrap run the repeatable drift check and require clean. If the restored serial is below `minimumSerial`, first lower that value to the exact restored serial by a PR that the owner confirms and that cites the restore; until it merges the check reports incomplete. Do not approve the `deploy-dev` run that the merge queues before the restore is signed off. Drift limited to resources from an unrecorded or unfinished apply is expected and, despite step 8, does not call for another restore: if that apply completed, update the applied record by PR; otherwise finish it through a new native plan. Sign off only after a clean check. For dev require clean [protected verification](#post-deploy-and-pre-approval-verification). In both cases confirm that the current version is still the restored one.
-8. **Stop on anything else**: drift, an incomplete check, an interruption or a changed destination blocks sign-off and rollout. Keep the copies and start again at step 1 with new approval. Record the sanitized result.
+7. **Check**: for bootstrap run the [repeatable drift check](#repeatable-bootstrap-drift-check) from `main` and require clean. Drift limited to resources that `main` defines but were never applied, or that were applied from a branch that is not merged, is expected and, despite step 8, does not call for another restore: finish with the [apply command](#apply-dev-infrastructure) or merge the branch. Sign off only after a clean check. For dev require clean [protected verification](#post-deploy-and-pre-approval-verification). In both cases confirm that the current version is still the restored one.
+8. **Stop on anything else**: drift, an incomplete check, an interruption or a changed destination blocks sign-off and rollout. Keep the copies and start again at step 1 with new approval. Record the sanitized result. After a matching readback, move a restored `errored.tfstate` out of the root to the private copies; the apply command stops while it is there.
 
 One exception to steps 7 and 8: if dev state was lost in a failed deployment, protected verification stays incomplete until a later deployment succeeds. After a matching readback, and if nothing else is wrong, the owner may approve one deployment once the read-only PR plan explains every difference and creates nothing that already exists. Clean protected verification after that deployment signs off the restore.
 
 ### Removing local copies
 
-After a clean check, list every local state, backup, plan and export file, including copies outside the checkout, with its path and digest. The owner approves that exact list. Recheck each digest just before deletion, delete a restore's rollback copy last, and confirm that every listed file is gone. A changed file or a failed deletion stops the removal; continuing needs a fresh list and approval. The attempt record and backend metadata stay. Remote state and its versions are never removed this way. The one-time deletion of leftover legacy files (design D4, task 6.15) lists paths without opening them, so it has no digests.
+After a clean check, list every local state, backup, plan and export file, including copies outside the checkout, with its path and digest. The owner approves that exact list. Recheck each digest just before deletion, delete a restore's rollback copy last, and confirm that every listed file is gone. A changed file or a failed deletion stops the removal; continuing needs a fresh list and approval. Backend metadata stays. The attempt records of the removed guarded procedure are deleted with the owner's approval. Remote state and its versions are never removed this way. The one-time deletion of leftover legacy files (design D4, task 6.15) lists paths without opening them, so it has no digests.
 
-Do not remove anything while a guarded apply is failed, uncertain or pending, or a restore is unfinished.
+Do not remove anything while unsaved state from an apply is unresolved or a restore is unfinished.
 
 ### Protected dev deployment
 
-`deploy-dev` runs only from `main` after the owner approves the `dev` environment in the GitHub UI. It uses Terraform's native locking on the versioned dev state and applies only the saved plan that passed the D11 policy in that run; a snapshot or inspection plan is never applied. A passing read-only PR plan does not approve a deployment. A missing or zero-byte target requires diagnosis and a separately approved [restore](#one-off-state-restore) even if no history is visible. No deployment approval authorizes initialization, a restore or manual unlock.
+`deploy-dev` runs only from `main` after the owner approves the `dev` environment in the GitHub UI. It uses Terraform's native locking on the versioned dev state and applies only the saved plan that passed the D11 policy in that run; a snapshot plan is never applied. A passing read-only PR plan does not approve a deployment. A missing or zero-byte target requires diagnosis and a separately approved [restore](#one-off-state-restore) even if no history is visible. No deployment approval authorizes initialization, a restore or manual unlock.
 
 If dev state is lost or truncated during a run, the run fails or plans creates against existing resources and uploads nothing; [restore it](#one-off-state-restore) from the retained blob versions under separate approval.
 
 ### Changing the established bootstrap
 
-Every change to established bootstrap state follows this order:
-
-1. Merge the Terraform code to `main` together with its entries in the owner tooling. `Bootstrap` stays clean while a merged resource awaits its first apply.
-2. Clear the merged revision. Prepare a separate clean checkout of that `main` commit, and require a clean [drift check](#repeatable-bootstrap-drift-check), or drift that the planned change explains. Run it from that checkout itself (`pwsh -NoProfile -File infra/owner/verify.ps1 Bootstrap` there): it then verifies that checkout's Denz `origin`, fetches `main` and checks that `HEAD` is clean and on it. This also confirms lineage and minimum serial, which planning does not check.
-3. [Plan natively](#native-remote-planning), let the owner review the plan privately, get one approval, [apply](#owner-authority-for-a-single-saved-plan) and read back.
-4. Update the [applied record](bootstrap-applied.json) by a second pull request that the owner confirms. `Bootstrap` reports drift until then, so approve no deployment in between.
+1. Commit the Terraform code together with its entries in the owner tooling. The read-only checks need those entries.
+2. Check for unexplained differences with the [drift check](#repeatable-bootstrap-drift-check).
+3. [Apply](#apply-dev-infrastructure) the commit. It can be a branch that is not merged yet; merge it soon, because a plan from another branch shows its new resources as deletions.
+4. `Bootstrap` compares dev with `main`, so it reports drift from a merge until the apply, and from an apply until the merge. Approve no deployment in between.
 5. Require a clean `Bootstrap`. If their exact lists changed, run `StateStorage` and `Grants`; they pass only after the apply.
 
-Limits: a change to an existing role's permissions or to a grant makes the drift check incomplete between merge and apply. A resource removed on purpose stays in the tooling list until it is gone from state, and the first change that removes one must first settle the apply readback, which would still expect it. A tainted or deposed instance is refused, also in planning; it needs diagnosis and a separately approved state correction. `bootstrap remote verification` still needs the exact inventory, so it fails between merge and apply.
-
-### Planning, inspection and native plan provenance
-
-For read-only local planning, privately verify the context and pass matching `-Clearance` and `-Exclusivity` to `Invoke-OwnerStateInspection -Procedure 'bootstrap local plan' -Context $inspectionContext -CurrentConversation $currentConversation -PlanName $planName`. `Context.Target` is the canonical local primary state path, `TargetEvidence` its verified SHA-256 digest or `absent`, and `Source` the canonical ignored output plan path in the root. For resuming after a failed local apply, report the previous diagnosis privately and pass `-DiagnosedAttempt` only for that exact recorded attempt and state target. The agent writes a private plan with input disabled and without taking a write lock; it checks the exact plan against policy and rechecks persisted state and backend metadata. It records native provenance only after a complete, successful plan with changes. Inspection confers no apply authority.
-
-To record the exact JSON export in the private review, initialize `$exportPath = $null` in the private shell and pass `-PrivateExportPath ([ref]$exportPath)`. The export is retained in the verified private attempt directory when a bounded export is available, including after policy refusal. Both stay until they are [removed as local copies](#removing-local-copies). Do not print the reference or its contents in shared output; the inspection verdict contains neither.
-
-For established remote state, `bootstrap remote verification` is a preliminary capture-only procedure under its own clearance and exclusivity attestation. Omit `Context.TargetEvidence`; the procedure refuses any supplied reviewed value. This operation reads Azure state and local backend metadata without invoking Terraform. A stable read does not establish a drift verdict or authorize removal, correction or rollout; for a verdict use the [repeatable drift check](#repeatable-bootstrap-drift-check). `verify.ps1 PrepareLocal` and `verify.ps1 Lock` refuse before any sign-in or Terraform call, so an old command cannot do anything.
-
-#### Native remote planning
-
-`bootstrap native remote plan` is the only way to plan against established remote state. It needs independent clearance of the procedure and tooling revision and confirmed exclusive access. It takes no lease, asks for no owner approval and authorizes no apply. Never run `terraform init` or `plan` on the remote bootstrap backend by hand.
-
-Before it starts:
-
-- The [attempt record](#owner-authority-for-a-single-saved-plan) exists and the shell meets step 1 of that section.
-- The separate Terraform checkout is clean at a commit on `main`. Planning checks its local `origin/main` without fetching or checking `origin`, so first run the [drift check from that checkout](#changing-the-established-bootstrap).
-- Its `infra/bootstrap` holds only the tracked `.tf` files: no override, variable file or local state. An existing `.terraform` must already hold the remote backend and the `default` workspace.
-- The plan name is a new, ignored `.tfplan` file directly in that root.
-
-`Context` holds `Checkout`, `Root`, `Revision`, `Environment = 'shared/dev'`, `Workspace = 'default'`, `Backend = 'remote'`, `Owner`, `Cloud = 'AzureCloud'`, `Tenant`, `Subscription`, `Target` (the state URL below) and `Source` (the plan path). Omit `TargetEvidence`: the procedure captures it and refuses a supplied value. Clearance and exclusivity have the shapes described for the apply, with `Procedure = 'bootstrap native remote plan'` and this context.
-
-```powershell
-. (Join-Path $clearedToolingCheckout 'infra/owner/local-apply.ps1')
-$exportPath = $stateIdentity = $null
-Invoke-OwnerStateInspection -Procedure 'bootstrap native remote plan' -Context $planContext -Clearance $planClearance `
-    -Exclusivity $planExclusivity -CurrentConversation $currentConversation -PlanName $planName `
-    -PrivateExportPath ([ref]$exportPath) -PrivateStateIdentity ([ref]$stateIdentity)
-```
-
-The procedure signs in and captures the state, which must be unleased, the current version, and hold the established foundation and nothing unrecognised. It then runs `terraform init -input=false -lockfile=readonly` and `terraform plan -input=false -lock=false -detailed-exitcode`, compares the plan with the state and checks policy. The state's version and ETag must be the same after `init`, after `plan` and after policy. The verdict is `Bootstrap native remote plan: changes; private review required.` or `no changes`. Only a plan with changes is recorded, and `$stateIdentity` then holds `<ETag> <version ID>` for the apply approval. Every other ending leaves no usable plan.
-
-A failure prints `Owner state inspection stopped: <stage>.` without raw errors or state content:
-
-| Stage | Check |
-|---|---|
-| `inspection authority` | Shell overrides, clearance, exclusivity, no supplied state evidence |
-| `inspection context` | Clean checkout, revision on `main`, plan destination, attempt record, root files, existing backend and workspace, sign-in as the owner |
-| `backend or state` | State readable, unleased and current; it holds the signed-in owner's context, the plan, deploy and backend identities and the foundation (shared resource group, state account, bootstrap container), nothing unrecognised, and correct IDs, permissions, grants and outputs for everything present |
-| `initialization` | Terraform 1.14.9, `init` and the resulting backend |
-| `planning` | `plan` and a readable saved plan |
-| `policy` | Plan export, plan consistency and D11 |
-| `inspection context changed` | Checkout and backend metadata unchanged at the end |
-| `established state changed` | The state changed or could not be confirmed unchanged, or the plan was not made from it. Stop and diagnose before any new run |
-
-To diagnose a failed plan, work privately from a copy of the state with a local backend.
-
-After a failed or uncertain guarded apply, review its diagnosis privately. Before using `-DiagnosedAttempt`, check that apply's `infra/bootstrap` root for `errored.tfstate`: if it exists, the remote state may be behind, so keep the file and resolve it through the [one-off restore](#one-off-state-restore) first. Then pass `-DiagnosedAttempt` with that attempt's ID. Resources and outputs missing from state then appear in the new plan. Without it, or for an attempt on another state, planning stops.
-
-**Accepted risk** (owner decision, 2026-12-23): if the state blob disappears or becomes empty after the first check, Terraform may write an empty state and still report success. This takes a loss during the run by someone with the owner's data access; CI has none. The plan is discarded, the empty state has another lineage that the drift check, planning and Terraform refuse, and earlier versions stay recoverable (30 days for deleted data). On `established state changed`, stop and diagnose the blob and its versions. If the state is lost or damaged, use the [one-off restore](#one-off-state-restore) under its separate approval; if the diagnosis shows it intact, start a new planning run. Never accept an empty state as established.
-
-The behaviour was [measured with Terraform 1.14.9](../verification.md#native-remote-bootstrap-planning-bootstrap-native-planning) in an isolated spike that is not an automated test. Repeat that spike before a Terraform upgrade is used for native planning or apply.
+Limits: a change to an existing role's permissions or to a grant makes the drift check incomplete until it is both applied and merged. A resource removed on purpose stays in the tooling list until it is gone from state. A tainted or deposed instance makes the drift check incomplete; it needs diagnosis and a separately approved state correction.
 
 ### Repeatable bootstrap drift check
 
-One command checks established remote bootstrap state against the applied revision. Run it from any clone, in a Windows PowerShell 7.4+ shell without Terraform, ARM, Azure or Git overrides, under the owner's `az` sign-in:
+One command checks whether dev matches `main`: it compares established remote bootstrap state and the live resources with the checked-out commit. Run it from any clone, in a Windows PowerShell 7.4+ shell without Terraform, ARM, Azure or Git overrides, under the owner's `az` sign-in:
 
 ```powershell
 pwsh -NoProfile -File infra/owner/verify.ps1 Bootstrap
@@ -149,26 +164,31 @@ pwsh -NoProfile -File infra/owner/verify.ps1 Bootstrap
 
 It needs no approval, clearance, exclusivity statement, attempt record or retained copy, because it changes nothing. The agent may run it. Its code gets the security review of task 8.7, and later changes arrive by PR.
 
-The clone must have no modified or untracked files, and its checked-out commit must be on `origin/main`; the command fetches `main` itself. Its `origin` must be `github.com/aronrohden/Denz`, over HTTPS or SSH; any other address is refused before the fetch. It reads the committed [applied record](bootstrap-applied.json) from that commit: the `revision` on `main` whose `infra/bootstrap` sources were applied, the state `lineage` and the `minimumSerial`. It reads the state blob with GET and HEAD only, copies the recorded revision's sources and provider lock from Git into a new temporary directory with a local backend, plans with refresh there using Terraform 1.14.9, and applies the D11 policy. The blob's version and ETag must be unchanged immediately before planning, after planning and after policy. The command does not open the remote backend, take a lease, change state or keep a plan.
+The clone must have no modified or untracked files, and its checked-out commit must be on `origin/main`; the command fetches `main` itself. Its `origin` must be `github.com/aronrohden/Denz`, over HTTPS or SSH; any other address is refused before the fetch. It reads the state blob with GET and HEAD only, requires the lineage in `$foundationStateLineage` (`infra/owner/check-common.ps1`), copies the checked-out commit's `infra/bootstrap` sources and provider lock from Git into a new temporary directory with a local backend, plans with refresh there using Terraform 1.14.9, and applies the D11 policy. The blob's version and ETag must be unchanged immediately before planning, after planning and after policy. The command does not open the remote backend, take a lease, change state or keep a plan.
 
 | Exit | Verdict | Meaning |
 |---|---|---|
-| `0` | `clean` | Live resources match the recorded revision |
+| `0` | `clean` | Live resources match the checked-out commit |
 | `2` | `drift` | The listed resource addresses (or `outputs`) differ. It blocks unrelated changes and grants no authority to repair |
 | `1` | `incomplete (<stage>)` | No result and no sign-off |
 
-A recognised resource or output that the state lacks is judged by the plan: it is drift if the recorded revision defines it, and clean if it is merged but neither recorded nor in state. The check cannot detect a resource that exists only in Azure. An applied resource that the record does not include yet is drift until the record is updated.
+| Dev | Verdict |
+|---|---|
+| Applied and merged | `clean` |
+| Merged, not applied | `drift` |
+| Applied from a branch, not merged | `drift` |
+| Changed by hand in Azure | `drift` |
+| A role definition or grant change that is applied or merged, but not both | `incomplete (state identity)` |
 
-A note after `clean` or `drift` says that the state serial is above `minimumSerial`, so the applied record may be out of date. An `incomplete` verdict names one stage:
+A resource or output that the state lacks or holds beyond what the checked-out commit defines is listed as drift. The check cannot detect a resource that exists only in Azure. An older state shows up as drift if it lacks resources that `main` defines. An `incomplete` verdict names one stage:
 
 | Stage | Check |
 |---|---|
 | `checkout` | Shell overrides, `origin` address, fetch, clean clone, commit on `main` |
-| `applied record` | Committed record with exactly its three fields, and a revision on `main` |
 | `sign-in` | Tenant, subscription and user sign-in |
 | `state capture` | A current, unleased, non-empty, readable state blob with a complete version listing. Credential material in it is reported as such: stop and notify the owner privately without copying values |
-| `state identity` | Recorded lineage, serial at least the minimum, no unrecognised resource or output, the signed-in owner's context and the plan, deploy and backend identities, and correct IDs, permissions, grants and outputs for everything present |
-| `source export` | Bootstrap sources of the recorded revision, with no `.tf.json` or `*.auto.tfvars` files |
+| `state identity` | Established lineage, the signed-in owner's context and the plan, deploy and backend identities, and correct IDs, permissions, grants and outputs for every recognised item present |
+| `source export` | Bootstrap sources of the checked-out commit, with no `.tf.json` or `*.auto.tfvars` files |
 | `initialization` | Terraform version, local backend, default workspace |
 | `planning` | Refresh and plan from the unchanged captured copy |
 | `freshness` | Unchanged version and ETag, and no lease. Run again |
@@ -177,48 +197,6 @@ A note after `clean` or `drift` says that the state serial is above `minimumSeri
 
 A process killed from outside can leave a `denz-bootstrap-check-*` directory in `%TEMP%`. It holds a copy of bootstrap state: delete it.
 
-A clean verdict does not resolve a failed or uncertain guarded apply. Sign-off still needs its reviewed diagnosis, and the next guarded apply stays blocked.
-
-**After every bootstrap apply**, update the applied record by PR: `revision` is a commit on `main` whose `infra/bootstrap` tree equals the applied one, `lineage` is the state lineage and `minimumSerial` the serial read back after the apply. Agents ask the owner to confirm the exact change in the conversation before merging it. The merge queues a `deploy-dev` run, which the owner may approve or reject.
-
-## Owner authority for a single saved plan
-
-This applies a plan made by [`bootstrap local plan`](#planning-inspection-and-native-plan-provenance) for a first bootstrap, or by [`bootstrap native remote plan`](#native-remote-planning) for established state. **No other first bootstrap may be prepared while this foundation exists.** The legacy success in the attempt record neither blocks nor authorizes an apply.
-
-1. Before delegating, require independent security clearance of the procedure and the exact helper being loaded. The owner personally signs in and, in a private terminal, checks the intended profile, Azure cloud, tenant, subscription, bootstrap checkout and `default` workspace. Use Terraform 1.14.9, the locked providers and a clean PowerShell 7.4+ shell. Unset Git, Terraform, ARM and Azure execution or trace overrides, including `GIT_TRACE*`, `GIT_CURL_VERBOSE` and `TF_LOG*`. Before entering approval data or loading the helper, ensure PowerShell tracing (`Set-PSDebug`), transcription (including policy-enforced transcription), Git configuration tracing and terminal/session recording are off. This is a procedural check: the helper rejects recognized environment overrides but cannot certify that the shell or host is not recording. Use a private checkout and attempt directory on local NTFS. During review and execution keep the checkout, Azure CLI profile and state target exclusive: do not switch accounts, change files, use another Terraform process, or mutate or retire state from another client. In particular, Terraform's Azure backend may initialize a blob that disappears before it opens state; a missing established blob blocks this procedure and requires a separately approved [restore](#one-off-state-restore).
-2. Privately review the exact saved plan and its policy output. Bind approval to the plan's canonical absolute path and SHA-256 digest (use `Get-FileHash -Algorithm SHA256 -LiteralPath $planPath` privately), exact Git revision, checkout and `infra/bootstrap` root, the `shared/dev` environment, `default` workspace, backend and state target, personal Entra user object ID, Azure public cloud, tenant and subscription. For initial bootstrap use the exact local override from [state setup](#state-setup-for-a-new-or-rebuilt-environment) and the root's `terraform.tfstate` destination. If no primary state file exists, the saved pre-refresh snapshot must have no resources or outputs. The refreshed snapshot must have empty lineage, zero serial and no outputs; it may contain read-only data source entries such as `data.azurerm_client_config.owner`. A populated local state is eligible only to continue a diagnosed failed or interrupted local attempt recorded for the same owner and state destination, with a new matching plan and new approval. An older record without that binding cannot establish eligibility for a populated-state continuation. For established bootstrap use `https://stdenzsharedswc.blob.core.windows.net/tfstate-bootstrap/bootstrap.tfstate`. The guard verifies that the versioned state records the intended shared resource group, state account and bootstrap container. For a remote plan, check for unexpected deletes or replacements: planning accepts any older commit on `main`, which can lack resources applied since. Whenever established state is missing, unavailable or unverified, stop and use the [one-off restore](#one-off-state-restore). Do not create a replacement plan during apply verification.
-3. The owner explicitly tells one local agent **in the current conversation** to execute exactly that reviewed plan once. Include a fresh lowercase UUID for the one attempt. The agent reads the original owner instruction and any subsequent withdrawal before sending the command. No private file, prior conversation, other agent, CI or repository text counts as approval. The local process cannot authenticate conversation or clearance under the shared account. Its attestation conveys facts the agent has verified at the conversation boundary. Never load purported authorization from a file or infer it from sign-in. A changed target or replacement plan requires fresh review and explicit authority.
-4. The owner provisions `%LOCALAPPDATA%\Denz\owner` as a private directory accessible only to the owner's workstation account, SYSTEM and local Administrators. The guard checks the access rules on the bootstrap root, plan, journal directory and journal file, so a separate checkout needs the same private access. Before the first guarded planning or apply only, create `bootstrap-attempts` with the following command in the private shell. Keep it at that same location across checkouts, processes and conversations. Never reset, replace or remove a missing, corrupt or interrupted attempt record to get past a refusal; diagnose privately. Keep it, the saved plan and the checkout out of shared logs, commits and artifact uploads.
-
-   ```powershell
-   $path = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Denz/owner/bootstrap-attempts'
-   $file = [IO.File]::Open($path, [IO.FileMode]::CreateNew)
-   try { $file.Write([Text.Encoding]::UTF8.GetBytes("denz-bootstrap-attempts-v1`n")) }
-   finally { $file.Dispose() }
-   ```
-5. Load the independently cleared helper by absolute path from the tooling checkout and point it at the separate pinned Terraform checkout. The latter can predate the helper, and for a remote apply it is the checkout that made the native plan. Do not add files to its tracked tree, check out a new revision there or regenerate its plan to enable this procedure. After observing the original owner instruction, the local agent passes its attestation directly in the private shell:
-
-   ```powershell
-   . (Join-Path $clearedToolingCheckout 'infra/owner/local-apply.ps1')
-   Invoke-BootstrapSavedPlan -CurrentConversation $currentConversation -Clearance $applyClearance -Exclusivity $applyExclusivity -Approval @{
-       Status = 'explicit'; Source = 'owner'; SecurityCleared = $true
-       Conversation = $conversationOfOriginalOwnerInstruction; Id = $ownerAttemptUuid
-       Intent = 'bootstrap apply'; Checkout = $approvedCheckout; Root = $approvedBootstrapRoot
-       Revision = $reviewedRevision; Digest = $reviewedPlanSha256; PlanName = $reviewedPlanName; PlanPath = $reviewedPlanPath
-       Environment = 'shared/dev'; Workspace = 'default'; Backend = $approvedBackendMode; StateTarget = $approvedStateTarget
-       Owner = $approvedEntraObjectId; Cloud = 'AzureCloud'; Tenant = $approvedTenant; Subscription = $approvedSubscription
-       StateDigest = $reviewedLocalStateDigestOrAbsent
-   }
-   ```
-
-     The example is local. For remote approval use `Backend = 'remote'` and `StateVersion` and `StateETag` in place of `StateDigest`, taken from the identity native planning returned (`$stateETag, $stateVersion = $stateIdentity -split ' '`). Include `DiagnosedAttempt` only for the actual diagnosed attempt. For both modes, clearance names the exact `bootstrap apply` procedure, status `independently cleared` and clean tooling revision. Exclusivity names the same procedure and conversation with status `verified exclusive` and a matching context: `Target` is `StateTarget`, `Source` is `PlanPath`, `SourceEvidence` is the plan digest, and `TargetEvidence` is the local digest or `absent`, or the reviewed remote ETag followed by a space and version ID.
-
-     `PlanName` is the basename of an ignored `.tfplan` directly in the bootstrap root. The guard requires a private native planning record bound to the file digest, path, exact checkout, owner and state evidence. A snapshot plan cannot be used for local or remote apply, even if copied, renamed, policy-checked or selected by the owner. The guard also checks embedded sources, locks, workspace, backend and prior state, reruns policy and verifies the signed-in owner and state again. It claims before invoking only `terraform -chdir=<approved bootstrap root> apply -input=false <approved saved plan>`. Report its fixed one-line action and outcome. `succeeded` requires successful Terraform exit and a state readback with every recognised resource and output; anything less is uncertain and blocks further applies until diagnosed. A failed or uncertain apply may have made changes; retain all recovery material, the plan and the record. Diagnose privately, including a check for `errored.tfstate` in the root, before a fresh plan, policy review and new approval; if remote state is lost or damaged, use the [one-off restore](#one-off-state-restore). Reuse of the same plan or approval is refused.
-
-     If the guard reports `local backup destination`, stop. Terraform can overwrite `terraform.tfstate.backup`, and the guard refuses an occupied destination even after diagnosis. Privately establish the provenance, lineage, serial and integrity of the primary and recovery material. Under separate recovery authority, the agent protects and verifies surviving copies before any approved change. Treat links, ambiguous entries and unreadable recovery material as unresolved. Keep the primary unless a separately reviewed recovery action requires changing it.
-
-The helper ends after one bootstrap apply attempt. The owner separately decides when to set up or restore state or remove local copies. CI checks bootstrap offline. Local bootstrap approval cannot apply dev compute or approve a protected GitHub deployment; `deploy-dev` still waits for the owner in the UI.
-
 ## Customer tenant and identity
 
 The customer tenant `ciamdenzdeveu` is part of the bootstrap root (`infra/bootstrap/tenant.tf`). Its app registrations are the separate root `infra/identity`. Each has its own saved plan and its own approval: a bootstrap approval never covers an identity change, and an identity approval never covers a bootstrap change. CI checks both roots offline only. The sign-up/sign-in user flow is a one-time step outside Terraform, done by the owner or by the agent at the owner's request.
@@ -226,15 +204,15 @@ The customer tenant `ciamdenzdeveu` is part of the bootstrap root (`infra/bootst
 ### Creating the tenant
 
 1. Confirm by an authenticated read that the `Microsoft.AzureActiveDirectory` provider is registered in the subscription (`az provider show --namespace Microsoft.AzureActiveDirectory --query registrationState`). Registration needs its own approval; planning never registers providers.
-2. Follow [Changing the established bootstrap](#changing-the-established-bootstrap). The guarded apply allows 60 minutes, and tenant creation can take 30.
-3. Right after the apply, run [native remote planning](#native-remote-planning) again on the same commit. It must report no changes before the applied record is updated. If it shows a change to the tenant, apply nothing to clear it: correct the cause in code by PR and require a native plan from that commit without changes. The applied record then names the corrected commit, which the owner approves together with the correction.
+2. Follow [Changing the established bootstrap](#changing-the-established-bootstrap). The apply command sets no time limit; tenant creation can take 30 minutes.
+3. The command's confirming plan must report that nothing is left. If it shows a change to the tenant, apply nothing to clear it: correct the cause in code by PR and require a run of the command on that commit without changes.
 4. Read the tenant id once with `az resource show --ids <tenant resource id> --api-version 2023-05-17-preview --query properties.tenantId`, and compare it with the `issuer` in `https://ciamdenzdeveu.ciamlogin.com/<tenant-id>/v2.0/.well-known/openid-configuration`. Add it to `infra/identity/env/dev.tfvars` by PR.
 
 The owner who creates the tenant is its first administrator. Add no other.
 
 ### After a failed or uncertain tenant creation
 
-Retry nothing and approve no deployment. First look for `errored.tfstate` in the root that ran the apply: if it exists, keep it, and do the [one-off restore](#one-off-state-restore) first. Then establish privately whether the tenant exists in Azure and has finished provisioning, and whether state holds it as tainted. While it is tainted, the drift check, protected verification and native planning stop as incomplete, and `prevent_destroy` blocks a replacement. Until the outcome is established, no fallback and no import may be proposed.
+Retry nothing and approve no deployment. First look for `errored.tfstate` in the root that ran the apply: if it exists, keep it, and do the [one-off restore](#one-off-state-restore) first. Then establish privately whether the tenant exists in Azure and has finished provisioning, and whether state holds it as tainted. While it is tainted, the drift check and protected verification stop as incomplete, and `prevent_destroy` blocks a replacement, so the apply command offers nothing. Until the outcome is established, no fallback and no import may be proposed.
 
 | Found in Azure | Correction the owner decides on |
 |---|---|
@@ -242,16 +220,13 @@ Retry nothing and approve no deployment. First look for `errored.tfstate` in the
 | No tenant | `terraform state rm azapi_resource.external_tenant`, if state holds it; then plan again or use the fallback |
 | Tenant exists but is incomplete or different | Change no state until the owner has decided what happens to the tenant. Only the owner deletes it, by hand |
 
-The correction is a one-off, not tooling. A reviewer separate from the author clears the exact command, the owner approves one attempt, and the state version before it is noted for a restore. Afterwards read the state back and confirm that only this entry changed. Then a native plan that names the diagnosed attempt must show no changes (after `untaint`) or exactly the expected creation. An import comes only after the fix in the [tenant fallback](#tenant-fallback-create-by-hand-and-import). Update the applied record only once the tenant is in state and that plan is clean.
+The correction is a one-off, not tooling. A reviewer separate from the author clears the exact command, the owner approves one attempt, and the state version before it is noted for a restore. Afterwards read the state back and confirm that only this entry changed. Then the [apply command](#apply-dev-infrastructure) must report no changes (after `untaint`) or offer exactly the expected creation. An import follows the [tenant fallback](#tenant-fallback-create-by-hand-and-import). The correction is finished only once the tenant is in state and the command reports no changes.
 
 ### Tenant fallback: create by hand and import
 
 Only after the diagnosis above has established that no tenant was created and state holds no entry for it (an `import` block does nothing for an address already in state). The owner decides, then creates the tenant in the Entra admin center with the same name, location, country, display name, SKU and resource group.
 
-**The guarded procedure refuses the import today.** A saved plan with an `import` block lists the tenant in its previous state, while the captured state lacks it, so native planning stops with `established state changed` and leaves no usable plan. Neither the tenant nor the state changes. Do not work around the refusal: never import with `terraform import` or a plain apply.
-
-1. First, a separate reviewed PR changes the safety check in `infra/owner/local-apply.ps1`. It ignores only `azapi_resource.external_tenant`, and only when the plan marks it as importing and the captured state lacks it. Its `test-owner.ps1` cases show that this import passes and that every other difference is still refused: another address, a tenant already in state, or an entry not marked as importing.
-2. After that PR is merged and cleared, add this block to `infra/bootstrap` by PR:
+1. Add this block to `infra/bootstrap` and commit it:
 
    ```hcl
    import {
@@ -260,7 +235,7 @@ Only after the diagnosis above has established that no tenant was created and st
    }
    ```
 
-3. Plan and apply it from `main` by the guarded procedure, under its own approval. An approval for tenant creation or for this manual fallback covers no import. If the intended tenant or state cannot be verified, import nothing.
+2. Run the [apply command](#apply-dev-infrastructure). The plan must list the tenant as `import` and no other change to it. An approval for tenant creation or for this manual fallback covers no import. If the intended tenant or state cannot be verified, import nothing. Never import with `terraform import`.
 
 Until the import is applied, the tenant stays outside state: approve no deployment, and apply no bootstrap plan that would create it.
 
@@ -306,7 +281,7 @@ az account set --subscription 6a803e98-cebf-4e80-abac-1dc32db85b80
 
    If the policy check fails, do not present the plan for approval. After the policy check, the version and ETag must be the ones from step 2. Otherwise discard the plan, never present it, and diagnose.
 
-   **Accepted risk** (owner decision, 2026-12-23), as for native bootstrap planning: if the state is lost while Terraform runs, Terraform may write an empty one. Never accept an empty state as established. Stop, diagnose the blob and its versions, and use the [one-off restore](#one-off-state-restore) under its separate approval, never a new setup. For this root, its final check is an identity plan without changes.
+   **Accepted risk** (owner decision, 2026-12-23), as for the dev foundation: if the state is lost while Terraform runs, Terraform may write an empty one. Never accept an empty state as established. Stop, diagnose the blob and its versions, and use the [one-off restore](#one-off-state-restore) under its separate approval, never a new setup. For this root, its final check is an identity plan without changes.
 4. The owner privately reviews the plan and confirms that:
    - the Android app's API grant is only `Data.ReadWrite`;
    - its Microsoft Graph grant is only `openid` and `offline_access`;
@@ -398,20 +373,20 @@ Run protected verification from any clone, under the same conditions as the [rep
 pwsh -NoProfile -File infra/owner/verify.ps1 Protected -Revision $appliedSha -RunId $appliedRunId
 ```
 
-It needs no approval, clearance, attempt record, receipt, retained copy or prepared checkout, and approves nothing. The agent may run it. It confirms that the run is the latest successful apply on `main`: a newer run that is still waiting, or that was rejected, cancelled or expired before any step ran, does not count; one whose apply started without verified success does. It then runs the repeatable bootstrap drift check, plans the dev root exported from Git at that revision against a temporary copy of dev state with a local backend (GET and HEAD only, same version and ETag checks), and compares the app and ordinary site settings in memory (one read-only POST lists the app settings). Unlike the bootstrap drift check, which also reports the differences Terraform found on refresh (`resource_drift`), this command judges dev by the planned changes only, so a refresh difference that needs no change is not listed. The temporary directory is removed on every exit. A process killed from outside can leave a `denz-protected-check-*` directory in `%TEMP%`: delete it.
+It needs no approval, clearance, attempt record, receipt, retained copy or prepared checkout, and approves nothing. The agent may run it. It confirms that the run is the latest successful apply on `main`: a newer run that is still waiting, or that was rejected, cancelled or expired before any step ran, does not count; one whose apply started without verified success does. It then runs the repeatable bootstrap drift check against the checked-out commit on `main`, plans the dev root exported from Git at that revision against a temporary copy of dev state with a local backend (GET and HEAD only, same version and ETag checks), and compares the app and ordinary site settings in memory (one read-only POST lists the app settings). Unlike the bootstrap drift check, which also reports the differences Terraform found on refresh (`resource_drift`), this command judges dev by the planned changes only, so a refresh difference that needs no change is not listed. The temporary directory is removed on every exit. A process killed from outside can leave a `denz-protected-check-*` directory in `%TEMP%`: delete it.
 
 A correctly shaped health response with a stale running SHA after a publish failure, or a correctly shaped degraded `503`, still permits drift diagnosis and evaluation of a restricted correction. Clean sign-off requires a healthy `200` for the exact applied SHA, and `Package` also requires that exact healthy SHA. Malformed health evidence blocks verification.
 
 | Exit | Verdict | Meaning |
 |---|---|---|
-| `0` | `Clean` | Both plans and the protected comparison match the deployed revision |
+| `0` | `Clean` | The bootstrap plan matches the checked-out commit, and the dev plan and protected comparison match the deployed revision |
 | `2` | `Confirmed drift` or `Correction plan limited to confirmed drift` | Drift is unresolved. Only resource addresses and fixed setting categories are listed. It blocks unrelated changes and grants no authority to repair |
 | `1` | `Protected verification: incomplete (<stage>)` | No result and no sign-off |
 
-The stages are `checkout`, `applied record`, `deployment` (run history and the revision on `main`), `correction` (candidate revision), `sign-in`, `health`, `settings`, `freshness` and `temporary files`, plus the [drift check stages](#repeatable-bootstrap-drift-check) prefixed with `bootstrap`, `dev` or `correction` for the root concerned. `correction drift` means there is no drift to correct, `correction scope` that the candidate plan changes more than the confirmed drift and `correction settings` that the drift changed during the review.
+The stages are `checkout`, `deployment` (run history and the revision on `main`), `correction` (candidate revision), `sign-in`, `health`, `settings`, `freshness` and `temporary files`, plus the [drift check stages](#repeatable-bootstrap-drift-check) prefixed with `bootstrap`, `dev` or `correction` for the root concerned. `correction drift` means there is no drift to correct, `correction scope` that the candidate plan changes more than the confirmed drift and `correction settings` that the drift changed during the review.
 
 To review a correction while it waits at the `dev` approval, add `-CorrectionRevision $candidateSha`. The candidate must be on `main`, descend from the applied revision and differ from it, among the paths `deploy-dev` acts on, only in `infra/*.tf`. `infra/owner/**`, Markdown files and everything outside those paths are ignored. A passing review returns `2`; it never approves a deployment. With bootstrap drift the candidate is not planned.
 
-Only **confirmed drift** permits a narrowly reviewed correction based on the last applied revision. The candidate must be a clean descendant and its effects limited to confirmed drift. For hidden settings, require an in-place site update with the complete intended settings; reject a no-op, replacement or new settings intent. Ordinary approvals remain blocked. With bootstrap drift, correct the bootstrap first with its own [natively planned](#native-remote-planning), reviewed and approved apply; the dev correction waits. Never change settings in the portal to clear drift. Only the owner can approve the exact corrective `main` run in the protected GitHub `dev` environment. After it applies, verify the job for that SHA and rerun Protected verification with the new revision and run ID. Sign-off needs a fresh clean bootstrap drift check, clean dev plan and successful protected comparison against the newly applied revision.
+Only **confirmed drift** permits a narrowly reviewed correction based on the last applied revision. The candidate must be a clean descendant and its effects limited to confirmed drift. For hidden settings, require an in-place site update with the complete intended settings; reject a no-op, replacement or new settings intent. Ordinary approvals remain blocked. With bootstrap drift, correct the bootstrap first with its own [apply](#apply-dev-infrastructure) and approval; the dev correction waits. Never change settings in the portal to clear drift. Only the owner can approve the exact corrective `main` run in the protected GitHub `dev` environment. After it applies, verify the job for that SHA and rerun Protected verification with the new revision and run ID. Sign-off needs a fresh clean bootstrap drift check, clean dev plan and successful protected comparison against the newly applied revision.
 
 `Package` needs a clean clone on `main`. It runs the [effective grant check](#effective-grants) against the committed baseline, with the same exit codes for a discrepancy and the same printed limitation, then checks the private container, correlates the single current release package's deployment interval and assembly revision with the successful run and health SHA, and uses Entra blob properties to pin the target and ETag. It requests a byte of the exact same URL anonymously without bearer token, SAS, cookies or redirects and requires a specific Azure Storage denial. It rechecks the authenticated properties and running revision. A missing or ambiguous package, unauthenticated content, unrelated denial, or changing target prevents sign-off. The package is inspected in memory without loading its assembly for execution. Report outcome only.
