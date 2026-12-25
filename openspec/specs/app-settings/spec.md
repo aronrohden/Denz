@@ -264,14 +264,21 @@ About SHALL show the app version name and build number, and an Open-source licen
 - **WHEN** the user presses back or the up action
 - **THEN** Settings is shown at the About section
 
-### Requirement: Privacy policy entry is a placeholder
-About SHALL show a Privacy policy entry that is visibly not yet available, with the supporting text "Available in a later version", until the privacy policy page exists. Tapping it SHALL do nothing and SHALL NOT open a browser or need network.
+### Requirement: Privacy policy entry opens the privacy policy page
+About SHALL show an available Privacy policy entry, signed in or signed out and with or without network. Tapping it SHALL open the privacy policy page in the device's browser. The "Available in a later version" text SHALL NOT be shown.
 
-#### Scenario: Placeholder entry
+#### Scenario: Entry opens the page
+- **GIVEN** About is shown
+- **WHEN** the user taps Privacy policy
+- **THEN** the privacy policy page opens in the browser
+
+#### Scenario: Entry shown offline and signed out
+- **GIVEN** the device is in airplane mode and the user is signed out
 - **WHEN** About is shown
-- **THEN** a Privacy policy entry is shown as not available with its supporting text
+- **THEN** the Privacy policy entry is shown as available, without the text "Available in a later version"
 
-#### Scenario: TalkBack on the placeholder
+#### Scenario: TalkBack on the entry
 - **GIVEN** TalkBack is on
 - **WHEN** focus moves to the Privacy policy entry
-- **THEN** TalkBack announces it as unavailable
+- **THEN** TalkBack announces it as a link that opens in the browser
+- **BUT** not as unavailable

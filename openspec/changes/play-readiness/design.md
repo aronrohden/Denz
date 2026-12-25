@@ -210,6 +210,8 @@ Files under `android/play/declarations/`, written by the agent, reviewed and sub
 
 ### D12. Closed testing procedure
 
+**Gate before any Play upload in this change** (owner decision, 2026-12-25): account deletion has only been tested with fakes, never live. `Denz.AccountTool` accepts a customer only with an identity issued by the customer tenant that is neither `federated` nor `userPrincipalName`; if real email one-time-passcode accounts look different, it refuses every customer and the 30-day deletion promise cannot be kept. The full journey is therefore proven once in dev with a real test account, up to signing up again with the same email (tasks.md 6.3a). A refusal is a bug, fixed in a direct PR and retested before the upload.
+
 Documented in `android/play/closed-testing.md` and AGENTS.md (owner steps):
 1. Upload the signed bundle to the internal track, check it on the S26 Ultra and the Tab S9 (sign-in against prod, startup feel, Play pre-launch report). Before updating, each device that was signed in to dev checks that Profile shows "synced"; after the update it signs out keeping local data and signs in to prod once (D4).
 2. Promote the same release to the closed track "Denz testers" (tester list by email, owner-managed in Play Console, never in the repository). Countries: Denmark (assumed; the owner may add others).
@@ -238,6 +240,7 @@ Documented in `android/play/closed-testing.md` and AGENTS.md (owner steps):
 | Prod live plan | `infra-plan` with `plan-check.ps1` | `infra-plan` |
 | Prod health, pages with contact email, final privacy text, posture | `smoke-health.ps1 -RequireFinalPrivacy` and posture smoke | `deploy-prod` |
 | Startup and frame timing on the release-equivalent build | Macrobenchmark on `benchmarkRelease`, S26 Ultra | owner run, recorded in the PR |
+| Live account deletion in dev with a real email one-time-passcode account: accepted by `Denz.AccountTool`, identity gone, same email signs up to an empty account | Owner manual check, blocks every Play upload (D12) | manual |
 | Play-installed sign-in, vitals readability (force a test crash from a hidden debug-only path is not possible in release, so the owner checks vitals after the first real crash or ANR, assumed) | Owner manual checks | manual |
 
 ## Performance
@@ -326,7 +329,7 @@ Dev cost is unchanged.
    4. Run it for the app registrations. The owner sets up the prod user flow and checks it with `check-user-flow.ps1`. Commit only verified public configuration into `infra/env/prod.tfvars` and `android/app/auth/prod.properties` by PR, and configure the verified GitHub identifiers with separate authorization.
    The owner approves every run. Established state is preserved; if it is missing, stop for recovery.
 5. **Owner: privacy text**; the agent commits it. Then `deploy-prod` for compute and backend, approved by the owner, with the final-privacy smoke.
-6. **Owner: release**: bump the version, build and sign locally, tag, upload to internal, verify on devices, submit declarations and listing, promote to closed testing, invite testers.
+6. **Owner: release**, only after the live account deletion test has passed (D12): bump the version, build and sign locally, tag, upload to internal, verify on devices, submit declarations and listing, promote to closed testing, invite testers.
 
 Rollback: revert the PR. Release builds go back to dev configuration with `workout-logging`'s signing and versioning unchanged, so Play-installed builds sign in to dev again (their fingerprints stay registered there). Prod resources are removed through the pipeline, after users are told; the prod tenant and state storage have `prevent_destroy`. Uploaded Play releases can be halted in Play Console.
 

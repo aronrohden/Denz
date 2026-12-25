@@ -26,7 +26,7 @@ Each change is applied as its own change and PR, and depends only on changes abo
 | 4 | `sign-in` (done, archived 2026-12-24) | 2, 3 | Approve the shared debug keystore; confirm tenant name `ciamdenzdeveu` |
 | 5 | `sync` (done, archived 2026-12-25) | 2, 3, 4 | Approve the OpenAPI Generator Gradle plugin; owner checkpoint (phone + tablet) |
 | 6 | `fast-dev-infra-apply` (done, archived 2026-12-25) | 5 | Live `-PlanOnly` on a second PC and the drift check from `main` are still to do (task 5.3) |
-| 7 | `account-deletion` | 3, 4, 5, 6 | Privacy contact email (blocking); identity-removal approach |
+| 7 | `account-deletion` (done, archived 2026-12-25) | 3, 4, 5, 6 | Privacy contact email (blocking); identity-removal approach |
 | 8 | `exercise-master-data` | 2, 5 | Confirm fixed ids for default content; review starter content |
 | 9 | `portable-format` | 8 | - |
 | 10 | `gyms` | 8, 9 | Confirm derived child ids (removal is a field) |
@@ -41,7 +41,7 @@ Each change is applied as its own change and PR, and depends only on changes abo
 | 19 | `goals-achievements` | 16, 18 | - |
 | 20 | `body-metrics` | 15, 16, 17, 18, 19 | - |
 | 21 | `full-backup` | 4, 9, 20 | - |
-| 22 | `play-readiness` | 7, 14, all above | Approve prod cost; final privacy text and developer name. Update its design first: prod changes only through a pipeline |
+| 22 | `play-readiness` | 7, 14, all above | Approve prod cost; final privacy text and developer name. Update its design first: prod changes only through a pipeline. **Before any Play upload:** pass the live account deletion test (see `infra/verification.md`) |
 
 ## Decisions waiting on the owner
 
