@@ -210,7 +210,7 @@ Files under `android/play/declarations/`, written by the agent, reviewed and sub
 
 ### D12. Closed testing procedure
 
-**Gate before any Play upload in this change** (owner decision, 2026-12-25): account deletion has only been tested with fakes, never live. `Denz.AccountTool` accepts a customer only with an identity issued by the customer tenant that is neither `federated` nor `userPrincipalName`; if real email one-time-passcode accounts look different, it refuses every customer and the 30-day deletion promise cannot be kept. The full journey is therefore proven once in dev with a real test account, up to signing up again with the same email (tasks.md 6.3a). A refusal is a bug, fixed in a direct PR and retested before the upload.
+**Gate before any Play upload in this change** (owner decision, 2026-12-25): account deletion has only been tested with fakes, never live. `Denz.AccountTool` accepts a customer only with an identity issued by the customer tenant that is neither `federated` nor `userPrincipalName`; if real email one-time-passcode accounts look different, it refuses every customer and the 30-day deletion promise cannot be kept. The full journey is therefore proven once in dev with a real test account, up to signing up again with the same email (tasks.md 6.3a). A refusal is a bug, fixed in a direct PR and retested before the upload. The gate does not cover `workout-logging`'s earlier upload to the internal track (its task 11.4), which reaches only the owner's devices on dev (owner decision). A second live test, in prod, comes before the first external tester (D14, tasks.md 6.4a).
 
 Documented in `android/play/closed-testing.md` and AGENTS.md (owner steps):
 1. Upload the signed bundle to the internal track, check it on the S26 Ultra and the Tab S9 (sign-in against prod, startup feel, Play pre-launch report). Before updating, each device that was signed in to dev checks that Profile shows "synced"; after the update it signs out keeping local data and signs in to prod once (D4).
@@ -241,7 +241,39 @@ Documented in `android/play/closed-testing.md` and AGENTS.md (owner steps):
 | Prod health, pages with contact email, final privacy text, posture | `smoke-health.ps1 -RequireFinalPrivacy` and posture smoke | `deploy-prod` |
 | Startup and frame timing on the release-equivalent build | Macrobenchmark on `benchmarkRelease`, S26 Ultra | owner run, recorded in the PR |
 | Live account deletion in dev with a real email one-time-passcode account: accepted by `Denz.AccountTool`, identity gone, same email signs up to an empty account | Owner manual check, blocks every Play upload (D12) | manual |
+| Deletion tool per environment: selection, refusal of anything else, prod not set up, sign-in for the other environment only, no connection, customer checks; pinned values match the committed tenant ids (D14) | xUnit with Azurite and the fake Graph | `dotnet test backend` |
+| Backend accepts dev or prod storage, never a mix or another account (D14) | xUnit | `dotnet test backend` |
+| The owner's prod table grant: exact role, scope and principal, no other owner data role | `terraform test` with `mock_provider`, policy tests | `infra-static` |
+| Live account deletion in prod, in-app and by email request | Owner manual check, blocks the first external tester (D14) | manual |
 | Play-installed sign-in, vitals readability (force a test crash from a hidden debug-only path is not possible in release, so the owner checks vitals after the first real crash or ANR, assumed) | Owner manual checks | manual |
+
+### D14. Account deletion in prod: the owner tool and its access
+
+`Denz.AccountTool` (account-deletion D3) pins dev's tenants, issuer and storage in code. That pinning matters: in a wrong tenant every user is "not found", which the tool records as removed. Prod support keeps it.
+
+- **Environment selection.** The first argument is required and is exactly `dev` or `prod`: `dotnet run --project backend/tools/Denz.AccountTool -- prod pending`. There is no default, so the dev commands change too. No option, environment variable or file can set a tenant, issuer or storage account. Anything else shows the usage and exits `1` before a credential is created. Every run prints its environment first.
+- **One definition per environment**, in code: external tenant id, issuer and storage account, always used together. The workforce tenant is the same for both. The commands and checks are shared and know no environment.
+
+| | dev | prod |
+|---|---|---|
+| External tenant id | as pinned today | **does not exist yet**; committed after the foundation run that creates the tenant |
+| Issuer | `ciamdenzdeveu.onmicrosoft.com` | `ciamdenzprodeu.onmicrosoft.com` (assumed name, D5), committed together with the id |
+| Table storage | `stdenzdevswc` | `stdenzprodswc` (D5) |
+
+- **Until the prod tenant exists**, `prod` has no definition and answers "prod is not set up". No placeholder id is committed. The definition comes in the same PR as the tenant id in `infra/identity/env/prod.tfvars` (Migration Plan step 4).
+- **Tests of the pinned values** (xUnit): each environment's tenant id equals `external_tenant_id` in `infra/identity/env/<env>.tfvars`; a committed prod tenant id without a tool definition fails, so it cannot be forgotten; the two definitions share no tenant, issuer or storage account.
+- **Safety checks unchanged** for both: only GUID record keys, never the operator, a directory-role holder or a user without a customer identity from the pinned issuer; stop at the first error; data before identity.
+- **Backend storage check.** `TableServiceClientFactory` is shared with the tool and refuses every account except `stdenzdevswc`, so a prod backend could not start its storage. It accepts exactly the two known accounts, and the host storage must be the same one. The backend identities have no rights in the other environment (D5).
+- **Owner's table access.** `Storage Table Data Contributor` on `stdenzprodswc`, defined in `infra/prod-foundation` and applied only by the pipeline. Dev takes the owner's object id from whoever is signed in; in the pipeline that is the pipeline's identity. The prod root therefore takes it as a required input from a protected GitHub environment variable, checked by the owner, and rejects an empty value or the pipeline's own identity. No grant is made by hand, also not for the live test.
+- **Owner's directory access.** The owner needs at least User Administrator in the prod tenant. He has it as the tenant's creator if P3 is decided as recommended. Any other answer to P3 must say how he gets it.
+- **Procedure** in `AGENTS.md`:
+  - a separate Azure CLI profile per environment (`$HOME\.azure-denz-deletion` for dev, `$HOME\.azure-denz-deletion-prod` for prod), cleared after each run. `complete` and `request` for the wrong environment then fail at sign-in instead of running.
+  - `prod` weekly from the first prod account on, besides dev.
+  - an email request is run in `prod` first. If no account exists there, it is run in `dev` before the person is told that there is none. Verification by code stays as it is.
+  - in prod only the owner runs the tool (Open Question P7, written as recommended). In dev the current agent rules stay. A yes for dev never covers prod.
+- This procedure deletes account data and identities and changes no infrastructure, so the pipeline-only rule does not apply to it.
+- **Live test in prod** (tasks.md 6.4a): possible only with a Play-installed build (D4), so it follows the internal-track check and blocks the closed-track promotion. It covers both the in-app path and `request`, and leaves no test account behind.
+- **Alternatives rejected**: tenant and storage as arguments or settings (a typo closes records without deleting anyone); reading the values from tfvars at run time (an edited file would redirect deletions); a second tool for prod (duplicate safety checks); `dev` as default (a forgotten argument would look like "nothing pending" while prod requests age).
 
 ## Performance
 
@@ -269,6 +301,9 @@ Documented in `android/play/closed-testing.md` and AGENTS.md (owner steps):
 | Prod changed without review | One pipeline from `main`, owner approval per run in GitHub, saved plan only, no local prod target. Offline simulations reject other refs, missing approval and a plan from another run; verify actual grants and environment protections before rollout |
 | The pipeline's foundation rights are misused | Rights only as far as Open Question P2 is decided, federation bound to a protected environment, no stored credential. PR runs and the routine deploy identity cannot grant access; the grant tests reject excess rights |
 | Prod state read or altered from a PC or from dev | Own state account without a data role for the owner's normal sign-in or dev identities; grant tests. Accepted: the subscription owner can still give himself access |
+| Deletion run against the wrong tenant closes records while the identities remain | Environment named on every run, tenant, issuer and storage pinned together, no overrides, separate CLI profiles (D14). Tests of selection and pinned values; live test in prod |
+| Deletion tool removes the owner, an administrator or a non-customer in prod | The same refusals as in dev, tested for both environments (D14) |
+| The owner's sign-in can read and change all prod account data | Accepted: needed to finish deletions. Table data only, granted through the pipeline, none on prod state; grant tests. Agents do not use it on prod (P7, procedural) |
 | Personal data in store screenshots or the repository | Screenshots use a fixed sample-data fixture. Tester lists live only in Play Console |
 | Tester confusion about data use | Tester note and privacy policy state real data, location, deletion |
 
@@ -308,7 +343,7 @@ Dev cost is unchanged.
 - [Assumed bundle metadata paths for profiles and mapping are wrong for the pinned AGP] → The first `verifyReleaseBundle` run against a real bundle confirms them; paths are constants in one place.
 - [Owner-sideloaded upload-signed release builds cannot complete MSAL sign-in, because the generated config uses the app signing hash] → Accepted. Sign-in on release is checked with the Play-installed build (internal track); sideloaded release builds are for screens and startup. Both hashes are registered in prod so a later switch is a config change only.
 - [Prod has no backups and LRS storage] → Accepted for a closed test. Users can export a full backup. Revisit before production access.
-- [Testers' real data and the owner-only deletion identity step] → Account deletion's owner procedure applies to prod too (`AccountTool` with prod settings). The weekly check covers both environments.
+- [Testers' real data and the owner-only deletion identity step] → Account deletion's owner procedure applies to prod too, with production support in `AccountTool` (D14). The weekly check covers both environments. If the owner is away for more than 30 days, the promise is missed; `pending` warns from day 21.
 - [Store screenshots change with every UI change and fail verification] → Intended: the listing stays truthful. Re-recording is one CI workflow run.
 - [The owner's real data since `workout-logging` lives in dev] → It stays on the devices and reaches prod through the D4 update path; the dev cloud copy is not migrated. Each device must sign out (keep local data) and sign in to prod once; the second device then gets the "use my cloud data" prompt, which is safe when its data had fully synced through dev before the update (the D12 note asks to check "synced" before updating).
 - [A later change registers a synced type without a Data safety mapping] → The coverage test over `SyncRegistry` fails `quickCheck` and names it.
@@ -320,16 +355,16 @@ Dev cost is unchanged.
 ## Migration Plan
 
 1. **Code with no keys or prod**: release bundle checks, prod build config placeholders, health notice, tips, store listing and declarations drafts, prod Terraform with mock tests. Signing and versioning from `workout-logging` stay as they are. All required checks green on unsigned bundles.
-2. **Owner approvals**: upload key handling (and optionally CI signing), the answers to P1–P6 and the prod cost estimate, recorded in this design before the matching slices merge. The `authentication` delta and any spec wording that an answer changes follow through `/opsx-update`.
+2. **Owner approvals**: upload key handling (and optionally CI signing), the answers to P1–P7 and the prod cost estimate, recorded in this design before the matching slices merge. The `authentication` delta and any spec wording that an answer changes follow through `/opsx-update`.
 3. **Owner: confirm keys and Play**: confirm the upload key and Play App Signing set up in `workout-logging` (no new key), and confirm the two SHA-1 fingerprints in `infra/identity/env/dev.tfvars` match Play Console > App integrity.
 4. **Prod infrastructure, through the pipeline only** (after step 2):
    1. Configure and verify the protected `prod` environment, with separate permission, before any federation exists.
    2. Create the pipeline's first identity and state storage as decided in P1.
-   3. Run the pipeline for the foundation. Verify grants, tenant and a plan without changes. Commit the tenant id by PR.
+   3. Run the pipeline for the foundation. Verify grants, tenant and a plan without changes. Commit the tenant id by PR, together with the deletion tool's prod definition (D14).
    4. Run it for the app registrations. The owner sets up the prod user flow and checks it with `check-user-flow.ps1`. Commit only verified public configuration into `infra/env/prod.tfvars` and `android/app/auth/prod.properties` by PR, and configure the verified GitHub identifiers with separate authorization.
    The owner approves every run. Established state is preserved; if it is missing, stop for recovery.
 5. **Owner: privacy text**; the agent commits it. Then `deploy-prod` for compute and backend, approved by the owner, with the final-privacy smoke.
-6. **Owner: release**, only after the live account deletion test has passed (D12): bump the version, build and sign locally, tag, upload to internal, verify on devices, submit declarations and listing, promote to closed testing, invite testers.
+6. **Owner: release**, only after the live account deletion test has passed (D12): bump the version, build and sign locally, tag, upload to internal, verify on devices, pass the live account deletion test in prod (D14), submit declarations and listing, promote to closed testing, invite testers. Run the deletion procedure for prod weekly from here on.
 
 Rollback: revert the PR. Release builds go back to dev configuration with `workout-logging`'s signing and versioning unchanged, so Play-installed builds sign in to dev again (their fingerprints stay registered there). Prod resources are removed through the pipeline, after users are told; the prod tenant and state storage have `prevent_destroy`. Uploaded Play releases can be halted in Play Console.
 
@@ -345,6 +380,7 @@ Rollback: revert the PR. Release builds go back to dev configuration with `worko
   - **P4. What does the owner see before approving?** GitHub asks for approval before the job starts, so a plan made inside the job comes too late. That matters now that runs can change access rights. *Recommended:* a read-only plan job on `main` shows the redacted summary first. After approval, the apply job plans again and stops if the changes differ. A plan that would delete or replace state storage, data storage or the tenant is always refused. The plan job needs its own read-only federation.
   - **P5. Instance memory.** This design assumed 512 MB; dev runs 2048 MB. *Recommended:* 2048 MB, the same as dev. Usage becomes about 48,000 GB-s a month, still inside the free grant of 100,000 GB-s, and about $1.26 without the grant, which is above the $1 ceiling in Cost.
   - **P6. How does the owner get access for an emergency restore of prod state?** *Recommended:* a temporary data role on the state storage, approved for one restore and removed afterwards, with a pipeline plan without changes as the final check.
+  - **P7. Who runs the deletion tool in prod?** In dev, agents may run `pending`, and `complete` and `prune` after the owner's yes. *Recommended, and written into D14:* in prod only the owner runs it. He has to sign in by hand anyway, and an agent session would otherwise hold an administrator session over real customers. The cost is about three commands a week. The alternative is dev's rule with a yes that names prod.
 - Final privacy policy text and developer name: owner-provided before the first prod deployment.
 - Privacy contact email: still not provided (blocks account-deletion's apply and therefore prod).
 - Assumed values the owner may change without spec changes: the root name `infra/prod-foundation`, the state account name `stdenzstateprodswc`, closed-test countries (Denmark), target audience 18+, the first closed testing version (`0.2.0`), the health notice wording, the tip wordings, screenshot sizes and screens, the placeholder icon in the listing. The prod tenant name `ciamdenzprodeu` is also assumed, but the `cloud-infrastructure` delta names it, so a change there needs a spec edit.
