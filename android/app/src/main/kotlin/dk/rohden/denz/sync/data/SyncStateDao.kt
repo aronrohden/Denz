@@ -5,6 +5,7 @@ import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
@@ -80,4 +81,14 @@ interface SyncStateDao {
 
     @Query("DELETE FROM sync_rejection")
     suspend fun clearRejections()
+
+    @Query("DELETE FROM sync_state")
+    suspend fun clearState()
+
+    /** Forgets the account that sync was bound to, so that the next one gets all local data. */
+    @Transaction
+    suspend fun clearAll() {
+        clearState()
+        clearRejections()
+    }
 }

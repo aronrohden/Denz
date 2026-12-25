@@ -21,6 +21,7 @@ import dk.rohden.denz.sync.data.SyncOutcome
 import dk.rohden.denz.sync.data.SyncSchedulingHarness
 import dk.rohden.denz.sync.data.SyncStatus
 import dk.rohden.denz.testing.ACCOUNT_ID
+import dk.rohden.denz.testing.workTaskExecutor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import org.junit.Test
@@ -35,8 +36,11 @@ class AccountDeletionStartTest : SyncSchedulingHarness() {
                 phone.fixture.dataStore,
                 phone.fixture.repository,
                 scheduler,
+                phone.fixture.network,
                 phone.fixture.scope,
             )
+
+    override fun taskExecutor() = workTaskExecutor
 
     @Test
     fun startingRecordsTheDeletionCancelsSyncAndQueuesTheDeletionWork() =
@@ -54,7 +58,7 @@ class AccountDeletionStartTest : SyncSchedulingHarness() {
             assertThat(allSyncWork().filterNot { it.state.isFinished }).isEmpty()
             val work = queued(ACCOUNT_DELETION_WORK)
             assertThat(work.constraints.requiredNetworkType).isEqualTo(NetworkType.CONNECTED)
-            assertThat(phone.fixture.repository.state.value).isEqualTo(AccountState.Deleting)
+            assertThat(phone.fixture.repository.state.value).isEqualTo(AccountState.Deleting())
         }
 
     @Test
@@ -125,7 +129,7 @@ class AccountDeletionStartTest : SyncSchedulingHarness() {
             assertThat(
                 phone.fixture.repository.state
                     .first { it != AccountState.Loading },
-            ).isEqualTo(AccountState.Deleting)
+            ).isEqualTo(AccountState.Deleting())
             assertThat(WorkManager.getInstance(context).getWorkInfosByTagFlow("sync").first())
                 .isEqualTo(emptyList<WorkInfo>())
             assertThat(phone.sync()).isEqualTo(SyncOutcome.SUCCESS)

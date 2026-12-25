@@ -27,7 +27,7 @@ class AccountLink(
 
 /** Which account this device is linked to. Per-device state in the device preferences, never synced. */
 class AccountLinkStore internal constructor(
-    private val dataStore: DataStore<Preferences>,
+    internal val dataStore: DataStore<Preferences>,
     private val tenantId: String,
     private val clock: Clock,
 ) {
@@ -95,6 +95,7 @@ class AccountLinkStore internal constructor(
         if (username == null) preferences.remove(USERNAME_KEY) else preferences[USERNAME_KEY] = username
         preferences.remove(PREVIOUS_ACCOUNT_ID_KEY)
         preferences.remove(TOKEN_CLEANUP_PENDING_KEY)
+        preferences.remove(DELETED_MESSAGE_PENDING_KEY)
     }
 
     /** Remembers the account, so that the same one can return to the kept data without a question. */
@@ -126,6 +127,8 @@ class AccountLinkStore internal constructor(
 
         /** Set from the start of an account deletion to its end; the value says what happens to the local data. */
         val PENDING_DELETION_KEY = stringPreferencesKey("pending_account_deletion")
+
+        val DELETED_MESSAGE_PENDING_KEY = booleanPreferencesKey("account_deleted_message_pending")
     }
 }
 
@@ -135,7 +138,7 @@ internal fun Preferences.linkOf(tenantId: String): AccountLink? {
     return AccountLink(accountId, this[AccountLinkStore.USERNAME_KEY], this[AccountLinkStore.SIGNED_IN_AT_KEY])
 }
 
-private suspend fun DataStore<Preferences>.readOrEmpty(): Preferences = dataOrEmpty().first()
+internal suspend fun DataStore<Preferences>.readOrEmpty(): Preferences = dataOrEmpty().first()
 
 private fun DataStore<Preferences>.dataOrEmpty(): Flow<Preferences> =
     data.catch { exception ->

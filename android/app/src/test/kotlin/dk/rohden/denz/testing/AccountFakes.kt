@@ -168,4 +168,13 @@ internal class FakeProfileAccount(
     override fun staySignedOut() {
         calls += "staySignedOut"
     }
+
+    override fun signInToContinueDeletion(activity: Activity) {
+        activities += activity
+        calls += "signInToContinueDeletion"
+    }
+
+    override fun retryDeletion() {
+        calls += "retryDeletion"
+    }
 }

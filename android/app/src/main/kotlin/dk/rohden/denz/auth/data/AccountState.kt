@@ -24,7 +24,19 @@ sealed interface AccountState {
     data object SigningOut : AccountState
 
     /** A deletion of the account has started and cannot be cancelled. */
-    data object Deleting : AccountState
+    data class Deleting(
+        val waitingFor: WaitingFor = WaitingFor.None,
+    ) : AccountState
+
+    enum class WaitingFor {
+        /** Nothing: it is under way. */
+        None,
+        Connection,
+        SignIn,
+
+        /** It failed in a way that only trying again can change. */
+        Error,
+    }
 
     enum class Prompt {
         CloudOrStay,
@@ -44,5 +56,9 @@ sealed interface AccountState {
         RemovalPending,
         SignOutFailed,
         DifferentAccount,
+        DeletionOffline,
+        DeletionDifferentAccount,
+        DeletionFailed,
+        AccountDeleted,
     }
 }

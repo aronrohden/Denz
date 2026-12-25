@@ -69,19 +69,19 @@
 
 ## 5. A started deletion finishes in the background through restarts, lost connections and expired sessions, and leaves the device signed out with kept data or a fresh local user
 
-- [ ] 5.1 Deliver the "A started deletion completes after interruptions" and "Deletion progress never blocks the app" requirements in `AccountDeletionWorker` per design D10:
+- [x] 5.1 Deliver the "A started deletion completes after interruptions" and "Deletion progress never blocks the app" requirements in `AccountDeletionWorker` per design D10:
   - silent token; 200 moves to the local stage,
   - 202, 503, network errors and timeouts retry with backoff and show "Waiting for a connection",
   - 401 or UI-required shows "Sign in to continue" and resumes after re-auth with the same account,
   - 400 shows the error with Try again,
   - no cancel.
   Driven first by `work-testing` TestDriver tests with a fake API for each response
-- [ ] 5.2 Deliver the "Keeping local data leaves a signed-out local user" and "Removing local data leaves a fresh local user" requirements in `AccountLocalFinisher` per design D10:
+- [x] 5.2 Deliver the "Keeping local data leaves a signed-out local user" and "Removing local data leaves a fresh local user" requirements in `AccountLocalFinisher` per design D10:
   - remove: `LocalDataWiper`,
   - keep: the sync-state reset through `SyncStateDao` (`sync_state` and `sync_rejection` cleared in one transaction, `clearAll()` added to sync if absent), so sync's account binding uploads all kept data at the next link,
   - then MSAL sign-out, `previous_account_id` set to the deleted account, link cleared, pending keys cleared, and the "Your account was deleted" message.
   Local data is never removed before cloud confirmation. Driven first by Robolectric tests with in-memory Room, including a later sign-in with another account that asks before using the kept data
-- [ ] 5.3 Extend `LocalUserInitializer` recovery per design D10: the local stage finishes before `ensureLocalUser()`, and the cloud stage re-enqueues the work. Driven first by simulated-restart tests at every step of both stages, including process death between the server's 200 and the local stage
+- [x] 5.3 Extend `LocalUserInitializer` recovery per design D10: the local stage finishes before `ensureLocalUser()`, and the cloud stage re-enqueues the work. Driven first by simulated-restart tests at every step of both stages, including process death between the server's 200 and the local stage
 - [ ] 5.4 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 6. Another device signed in to a deleted account signs out and keeps its data, and signing in with an account being deleted is refused

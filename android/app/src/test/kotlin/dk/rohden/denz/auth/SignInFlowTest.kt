@@ -31,6 +31,7 @@ import dagger.hilt.android.testing.HiltTestApplication
 import dagger.hilt.components.SingletonComponent
 import dagger.hilt.testing.TestInstallIn
 import dk.rohden.denz.MainActivity
+import dk.rohden.denz.account.data.AccountDeletionApiFactory
 import dk.rohden.denz.auth.data.AccountApiFactory
 import dk.rohden.denz.auth.data.AccountLinkStore
 import dk.rohden.denz.auth.data.AuthClient
@@ -43,6 +44,7 @@ import dk.rohden.denz.di.AuthModule
 import dk.rohden.denz.sync.data.SyncApiFactory
 import dk.rohden.denz.testing.ACCOUNT_ID
 import dk.rohden.denz.testing.FakeAuthClient
+import dk.rohden.denz.testing.FakeDeletionApi
 import dk.rohden.denz.testing.FakeMeApi
 import dk.rohden.denz.testing.FakeSyncServer
 import dk.rohden.denz.testing.MutableClock
@@ -347,4 +349,8 @@ object FakeAuthModule {
     @Provides
     @Singleton
     fun provideSyncApiFactory(): SyncApiFactory = SyncApiFactory { FakeSyncServer(MutableClock()).api(it) }
+
+    @Provides
+    @Singleton
+    fun provideAccountDeletionApiFactory(): AccountDeletionApiFactory = FakeDeletionApi()
 }

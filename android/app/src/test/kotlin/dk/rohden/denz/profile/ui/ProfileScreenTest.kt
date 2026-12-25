@@ -34,6 +34,7 @@ import dk.rohden.denz.testing.AccountFixture
 import dk.rohden.denz.testing.FakeProfileAccount
 import dk.rohden.denz.testing.FakeProfileUser
 import dk.rohden.denz.testing.RecordedRequests
+import dk.rohden.denz.testing.deletion
 import dk.rohden.denz.testing.showApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -171,7 +172,7 @@ class ProfileScreenTest {
                 val viewModel =
                     ProfileViewModel(
                         FakeProfileUser("Aron"),
-                        RepositoryProfileAccount(fixture.repository),
+                        RepositoryProfileAccount(fixture.repository, fixture.deletion()),
                         applicationScope = scope,
                         observationScope = scope,
                     )

@@ -30,6 +30,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.Duration
 import java.util.UUID
+import java.util.concurrent.Executor
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -64,6 +65,14 @@ abstract class SyncSchedulingHarness {
         phone.close()
     }
 
+    internal open fun taskExecutor(): Executor = SynchronousExecutor()
+
+    internal open fun worker(
+        appContext: Context,
+        workerClassName: String,
+        parameters: WorkerParameters,
+    ): ListenableWorker = SyncWorker(appContext, parameters, phone.engine(), scheduler)
+
     private fun initializeWorkManager() {
         val factory =
             object : WorkerFactory() {
@@ -71,13 +80,13 @@ abstract class SyncSchedulingHarness {
                     appContext: Context,
                     workerClassName: String,
                     workerParameters: WorkerParameters,
-                ): ListenableWorker = SyncWorker(appContext, workerParameters, phone.engine(), scheduler)
+                ): ListenableWorker = worker(appContext, workerClassName, workerParameters)
             }
         val configuration =
             androidx.work.Configuration
                 .Builder()
                 .setExecutor(SynchronousExecutor())
-                .setTaskExecutor(SynchronousExecutor())
+                .setTaskExecutor(taskExecutor())
                 .setClock { WORK_CLOCK }
                 .setWorkerFactory(factory)
                 .build()

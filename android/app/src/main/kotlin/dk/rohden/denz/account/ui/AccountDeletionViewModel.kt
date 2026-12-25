@@ -129,7 +129,7 @@ class AccountDeletionViewModel internal constructor(
             when (state) {
                 is AccountState.SignedIn -> it.copy(email = state.username)
                 is AccountState.SignInAgain -> it.copy(email = state.username)
-                AccountState.Deleting, AccountState.SignedOut -> it.copy(done = true)
+                is AccountState.Deleting, AccountState.SignedOut -> it.copy(done = true)
                 else -> it
             }
         }

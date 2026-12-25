@@ -30,9 +30,11 @@ import dk.rohden.denz.profile.ui.ProfileViewModel
 import dk.rohden.denz.profile.ui.RepositoryProfileAccount
 import dk.rohden.denz.testing.ACCOUNT_ID
 import dk.rohden.denz.testing.AccountFixture
+import dk.rohden.denz.testing.FakeDeletionApi
 import dk.rohden.denz.testing.FakeProfileUser
 import dk.rohden.denz.testing.deletion
 import dk.rohden.denz.testing.rememberHomeViewModel
+import dk.rohden.denz.testing.runDeletionWorker
 import dk.rohden.denz.testing.screenTitle
 import dk.rohden.denz.testing.signInToDelete
 import kotlinx.coroutines.CoroutineScope
@@ -149,6 +151,22 @@ class AccountDeletionJourneyTest {
         rule.onNodeWithText("Deleting account").assertIsDisplayed()
     }
 
+    @Test
+    fun aFinishedDeletionSaysSoAndProfileShowsLocalOnly() {
+        show()
+        openDeletion()
+        acknowledgement().performClick()
+        rule.onNode(hasText(DELETE) and hasClickAction()).performClick()
+        rule.waitUntil { rule.onAllNodesWithText("Deleting account").fetchSemanticsNodes().isNotEmpty() }
+
+        runBlocking { fixture.runDeletionWorker(FakeDeletionApi()) }
+
+        rule.waitUntil { rule.onAllNodesWithText("Your account was deleted").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Your account was deleted").assertIsDisplayed()
+        rule.onNodeWithText("Local only").assertIsDisplayed()
+        rule.onAllNodesWithText("Deleting account").assertCountEquals(0)
+    }
+
     private fun destination(title: Int) =
         rule.onNode(
             hasClickAction() and
@@ -174,7 +192,12 @@ class AccountDeletionJourneyTest {
 
     private fun show() {
         val profile =
-            ProfileViewModel(FakeProfileUser("Aron"), RepositoryProfileAccount(fixture.repository), scope, scope)
+            ProfileViewModel(
+                FakeProfileUser("Aron"),
+                RepositoryProfileAccount(fixture.repository, fixture.deletion()),
+                scope,
+                scope,
+            )
         restoration.setContent {
             val home = rememberHomeViewModel()
             DenzTheme {

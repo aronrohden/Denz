@@ -34,6 +34,8 @@ fun ProfileRoute(
                 useWithThisAccount = viewModel.account::useWithThisAccount,
                 staySignedOut = viewModel.account::staySignedOut,
                 deleteAccount = onDeleteAccount,
+                continueDeletion = { activity?.let(viewModel::signInToContinueDeletion) },
+                retryDeletion = viewModel.account::retryDeletion,
             )
         }
     LifecycleStartEffect(viewModel) {

@@ -44,7 +44,19 @@ class AccountScreenshotTest(
     fun signingOutMatchesItsGoldenAndIsAccessible() = assertState("AccountSigningOut", AccountState.SigningOut)
 
     @Test
-    fun deletingMatchesItsGoldenAndIsAccessible() = assertState("AccountDeleting", AccountState.Deleting)
+    fun deletingMatchesItsGoldenAndIsAccessible() = assertState("AccountDeleting", AccountState.Deleting())
+
+    @Test
+    fun aDeletionWaitingForAConnectionMatchesItsGoldenAndIsAccessible() =
+        assertState("AccountDeletionWaiting", AccountState.Deleting(AccountState.WaitingFor.Connection))
+
+    @Test
+    fun aDeletionWaitingForASignInMatchesItsGoldenAndIsAccessible() =
+        assertState("AccountDeletionSignIn", AccountState.Deleting(AccountState.WaitingFor.SignIn))
+
+    @Test
+    fun aFailedDeletionMatchesItsGoldenAndIsAccessible() =
+        assertState("AccountDeletionError", AccountState.Deleting(AccountState.WaitingFor.Error))
 
     @Test
     fun theConflictPromptMatchesItsGoldenAndIsAccessible() =

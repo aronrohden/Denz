@@ -1,7 +1,10 @@
 package dk.rohden.denz.auth.data
 
 import android.app.Activity
+import androidx.datastore.preferences.core.MutablePreferences
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.withLock
 
 /** The new passcode that confirms a deletion, and the state once it has started. */
@@ -40,6 +43,28 @@ class AccountDeletionAccess internal constructor(
 
     /** The pending deletion is stored. */
     fun deletionStarted() {
-        status.state.value = AccountState.Deleting
+        status.state.value = AccountState.Deleting()
+    }
+
+    fun waitingFor(waitingFor: AccountState.WaitingFor) {
+        status.state.update { if (it is AccountState.Deleting) AccountState.Deleting(waitingFor) else it }
+    }
+
+    fun post(kind: AccountState.MessageKind) = status.post(kind)
+
+    /**
+     * The account is gone: signs out of it, remembers it as the one the local data was last used with and ends the
+     * pending deletion, together with [alsoStore]. The local data is left as it is.
+     */
+    suspend fun finished(alsoStore: (MutablePreferences) -> Unit) {
+        // So that reading the stored state cannot undo this one.
+        status.state.first { it != AccountState.Loading }
+        // Held across the change of state, so that no sign-in starts before the account is removed.
+        status.authMutex.withLock {
+            linkStore.finishDeletion(alsoStore)
+            session.removeUnlinked()
+            status.state.value = AccountState.SignedOut
+            status.post(AccountState.MessageKind.AccountDeleted)
+        }
     }
 }

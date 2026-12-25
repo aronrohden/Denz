@@ -209,12 +209,52 @@ class ProfileAccountTest {
 
     @Test
     fun whileDeletingProfileShowsProgressWithoutButtons() {
-        account.state.value = AccountState.Deleting
+        account.state.value = AccountState.Deleting()
         show()
 
         rule.onNodeWithText("Deleting account").assertIsDisplayed()
         rule.onNodeWithTag(ACCOUNT_PROGRESS_TAG).assertIsDisplayed()
         assertNoAccountButtons()
+    }
+
+    @Test
+    fun aDeletionWaitingForAConnectionSaysSoWithoutButtons() {
+        account.state.value = AccountState.Deleting(AccountState.WaitingFor.Connection)
+        show()
+
+        rule.onNodeWithText("Deleting account").assertIsDisplayed()
+        rule.onNodeWithText("Waiting for a connection").assertIsDisplayed()
+        rule.onAllNodesWithText("Sign in to continue").assertCountEquals(0)
+        assertNoAccountButtons()
+    }
+
+    @Test
+    fun aDeletionNeedingASignInOffersToContinue() {
+        account.state.value = AccountState.Deleting(AccountState.WaitingFor.SignIn)
+        show()
+
+        rule.onNodeWithText("Deleting account").assertIsDisplayed()
+        rule.onNode(hasText("Sign in to continue") and hasClickAction()).performClick()
+
+        assertThat(account.calls).containsExactly("signInToContinueDeletion")
+        assertThat(account.activities.single()).isEqualTo(rule.activity)
+        assertNoDeletionWayOut()
+    }
+
+    @Test
+    fun aFailedDeletionShowsTheErrorAndOffersToTryAgain() {
+        account.state.value = AccountState.Deleting(AccountState.WaitingFor.Error)
+        show()
+
+        rule.onNodeWithText("Couldn't delete your account. Try again.").assertIsDisplayed()
+        rule.onNode(hasText("Try again") and hasClickAction()).performClick()
+
+        assertThat(account.calls).containsExactly("retryDeletion")
+        assertNoDeletionWayOut()
+    }
+
+    private fun assertNoDeletionWayOut() {
+        listOf("Delete account", "Sign out", "Cancel").forEach { rule.onAllNodesWithText(it).assertCountEquals(0) }
     }
 
     @Test

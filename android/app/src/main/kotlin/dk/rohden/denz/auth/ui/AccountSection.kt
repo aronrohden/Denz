@@ -52,8 +52,8 @@ fun AccountSection(
                 Busy(R.string.account_signing_out)
             }
 
-            AccountState.Deleting -> {
-                Busy(R.string.account_deleting)
+            is AccountState.Deleting -> {
+                Deleting(state.waitingFor, actions)
             }
 
             is AccountState.SignedIn -> {
@@ -78,6 +78,43 @@ fun AccountSection(
             }
         }
     }
+}
+
+@Composable
+private fun Deleting(
+    waitingFor: AccountState.WaitingFor,
+    actions: AccountActions,
+) {
+    when (waitingFor) {
+        AccountState.WaitingFor.None -> {
+            Busy(R.string.account_deleting)
+        }
+
+        AccountState.WaitingFor.Connection -> {
+            DeletingStatus(R.string.account_deletion_waiting)
+        }
+
+        AccountState.WaitingFor.SignIn -> {
+            DeletingStatus(null)
+            Actions {
+                Button(onClick = actions.continueDeletion) { Text(stringResource(R.string.account_deletion_sign_in)) }
+            }
+        }
+
+        AccountState.WaitingFor.Error -> {
+            DeletingStatus(R.string.account_deletion_error)
+            Actions {
+                Button(onClick = actions.retryDeletion) { Text(stringResource(R.string.account_try_again)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeletingStatus(
+    @StringRes text: Int?,
+) {
+    Status(DenzIcons.AccountBusy, stringResource(R.string.account_deleting), text?.let { stringResource(it) })
 }
 
 @Composable

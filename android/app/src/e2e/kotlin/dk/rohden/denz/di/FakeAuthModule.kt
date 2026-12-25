@@ -4,6 +4,8 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import dk.rohden.denz.account.data.AccountDeletionApiFactory
+import dk.rohden.denz.account.data.FakeAccountDeletionApiFactory
 import dk.rohden.denz.auth.data.AccountApiFactory
 import dk.rohden.denz.auth.data.AccountRepository
 import dk.rohden.denz.auth.data.AuthClient
@@ -34,4 +36,8 @@ object FakeAuthModule {
         networkMonitor: NetworkMonitor,
         clock: Clock,
     ): SyncApiFactory = SyncApiFactory { FakeSyncApi(account, it, networkMonitor, clock) }
+
+    @Provides
+    @Singleton
+    fun provideAccountDeletionApiFactory(): AccountDeletionApiFactory = FakeAccountDeletionApiFactory()
 }

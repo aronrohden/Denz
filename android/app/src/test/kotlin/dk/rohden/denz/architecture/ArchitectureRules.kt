@@ -232,8 +232,18 @@ fun signInPromptViolations(scope: KoScope): List<String> =
         .filter { it.name == MSAL_CLIENT_FILE && !signInPrompt.containsMatchIn(it.text) }
         .map { "${it.path}: interactive sign-in must use .withPrompt(Prompt.LOGIN)" }
 
-private val replaceableByFakes = listOf("AuthClient", "AccountApi", "AccountApiFactory", "SyncApi", "SyncApiFactory")
-private val realImplementations = setOf(MSAL_CLIENT_FILE, "HttpAccountApiFactory", "HttpSyncApiFactory")
+private val replaceableByFakes =
+    listOf(
+        "AuthClient",
+        "AccountApi",
+        "AccountApiFactory",
+        "SyncApi",
+        "SyncApiFactory",
+        "AccountDeletionApi",
+        "AccountDeletionApiFactory",
+    )
+private val realImplementations =
+    setOf(MSAL_CLIENT_FILE, "HttpAccountApiFactory", "HttpSyncApiFactory", "HttpAccountDeletionApiFactory")
 
 /** A stand-in for sign-in or the Denz API belongs to src/e2e, which no shipped build type compiles. */
 fun fakeSignInViolations(scope: KoScope): List<String> =

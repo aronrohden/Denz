@@ -80,12 +80,15 @@ class AccountRepository
         init {
             scope.launch {
                 val link = linkStore.link()
+                val deleting = linkStore.deletionPending.first()
+                val deletedMessagePending = linkStore.deletedMessagePending()
                 status.state.value =
-                    if (linkStore.deletionPending.first()) {
-                        AccountState.Deleting
+                    if (deleting) {
+                        AccountState.Deleting()
                     } else {
                         link?.let { AccountState.SignedIn(it.username) } ?: AccountState.SignedOut
                     }
+                if (deletedMessagePending) status.post(AccountState.MessageKind.AccountDeleted)
             }
         }
 
@@ -107,7 +110,20 @@ class AccountRepository
         /** As [signIn], but without a new passcode when the last attempt got past it. */
         fun retry(activity: Activity) = signIns.retry(activity)
 
-        fun messageHandled(id: Long) = status.messageHandled(id)
+        fun messageHandled(id: Long) {
+            val handled = status.message.value?.takeIf { it.id == id }
+            status.messageHandled(id)
+            if (handled?.kind != AccountState.MessageKind.AccountDeleted) return
+            scope.launch {
+                try {
+                    linkStore.deletedMessageShown()
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    // Then it is shown once more at the next app start.
+                }
+            }
+        }
 
         fun useCloudData() = signIns.useCloudData()
 

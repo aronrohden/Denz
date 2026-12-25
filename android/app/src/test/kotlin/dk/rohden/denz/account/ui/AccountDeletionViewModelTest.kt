@@ -11,15 +11,18 @@ import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isInstanceOf
+import assertk.assertions.isLessThanOrEqualTo
 import assertk.assertions.isNotEmpty
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import dk.rohden.denz.R
+import dk.rohden.denz.account.data.AccountDeletionRepository
 import dk.rohden.denz.account.data.LocalDataChoice
 import dk.rohden.denz.auth.data.AccountLinkStore
 import dk.rohden.denz.auth.data.AccountRepository
 import dk.rohden.denz.auth.data.AccountState
 import dk.rohden.denz.auth.data.AuthException
+import dk.rohden.denz.sync.data.SyncScheduler
 import dk.rohden.denz.testing.ACCOUNT_ID
 import dk.rohden.denz.testing.AccountFixture
 import dk.rohden.denz.testing.EMAIL
@@ -27,12 +30,17 @@ import dk.rohden.denz.testing.OTHER_ACCOUNT_ID
 import dk.rohden.denz.testing.account
 import dk.rohden.denz.testing.deletion
 import dk.rohden.denz.testing.signInToDelete
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Before
@@ -147,9 +155,55 @@ class AccountDeletionViewModelTest {
             assertThat(fixture.auth.loginHints.last()).isEqualTo(EMAIL)
             assertThat(fixture.stored()[AccountLinkStore.PENDING_DELETION_KEY]).isEqualTo("remove")
             assertThat(fixture.stored()[AccountLinkStore.TOKEN_CLEANUP_PENDING_KEY]).isNull()
-            assertThat(fixture.repository.state.value).isEqualTo(AccountState.Deleting)
+            assertThat(fixture.repository.state.value).isEqualTo(AccountState.Deleting())
             assertThat(deletionWork()).isNotEmpty()
         }
+
+    /**
+     * The virtual clock never advances, so a delay anywhere between the sign-in's return and the status would keep the
+     * status from appearing: it takes 0 ms of it, within the 100 ms allowed.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun theStatusAppearsWithinAHundredMillisecondsOfTheConfirmingSignIn() {
+        val clock = TestCoroutineScheduler()
+        val controlled = CoroutineScope(SupervisorJob() + StandardTestDispatcher(clock))
+        val gate = CompletableDeferred<Unit>()
+        fixture.auth.signInGate = gate
+        val deletion =
+            AccountDeletionRepository(
+                ApplicationProvider.getApplicationContext(),
+                fixture.dataStore,
+                fixture.repository,
+                SyncScheduler(ApplicationProvider.getApplicationContext()),
+                fixture.network,
+                controlled,
+            )
+        val viewModel =
+            AccountDeletionViewModel(fixture.repository, deletion, fixture.network, SavedStateHandle(), controlled)
+        viewModel.acknowledge(true)
+        viewModel.delete(fixture.activity)
+        runUntil(clock) { fixture.auth.reauthentications.isNotEmpty() }
+        val signInReturned = clock.currentTime
+
+        gate.complete(Unit)
+        runUntil(clock) { fixture.repository.state.value is AccountState.Deleting }
+
+        assertThat(clock.currentTime - signInReturned).isLessThanOrEqualTo(100L)
+        controlled.cancel()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    // Runs what is due now, and waits in real time for the storage, without moving the virtual clock.
+    private fun runUntil(
+        clock: TestCoroutineScheduler,
+        condition: () -> Boolean,
+    ) = test {
+        while (!condition()) {
+            clock.runCurrent()
+            delay(1)
+        }
+    }
 
     @Test
     fun anEndedSessionWithoutACachedAccountCanStillConfirm() =
@@ -162,7 +216,7 @@ class AccountDeletionViewModelTest {
             viewModel.delete(fixture.activity)
 
             viewModel.uiState.first { it.done }
-            assertThat(fixture.repository.state.value).isEqualTo(AccountState.Deleting)
+            assertThat(fixture.repository.state.value).isEqualTo(AccountState.Deleting())
         }
 
     @Test
