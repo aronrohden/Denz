@@ -457,6 +457,15 @@ Scope: [PR #50](https://github.com/aronrohden/Denz/pull/50) at `82e9829`, `main`
 | External tenant administrator MFA | **Enforced by security defaults**, which are on: Graph refused to enable a Conditional Access policy because of them. This settles the earlier *MFA not evidenced* finding. The owner registered Microsoft Authenticator. A temporary report-only policy was created and deleted; no policy remains. App users sign in with the emailed code only. |
 | External tenant default settings, 2026-12-24 | **Tightened** at the owner's request and read back: users cannot create applications, security groups or tenants; only administrators and guest inviters may invite. The user flow still allows sign-up. These settings are not in Terraform. |
 
+## Sync table (2026-12-25, sync task 7.6)
+
+| Operation | Result |
+|---|---|
+| Guarded apply (attempt `d0c01182`, from `14c5f62`) | **Passed.** Native plan and owner approval by plan SHA-256 `CB995070…`: one resource created, `azapi_resource.userdata`; 32 unchanged, no output change. Serial 36 to 37. |
+| Clearance | From PR 66; the `infra/bootstrap`, `infra/owner` and `infra/policy` trees on `main` equal the cleared ones. |
+| Attempt record | Copied from the owner's desktop to the laptop that ran the apply. The laptop's copy is the one in use. |
+| Checks | `Bootstrap` clean before the apply; afterwards it lists only `azapi_resource.userdata`, as expected until the applied record is updated. `Grants` **passed**. |
+
 ## Outstanding verification
 
 | Check | Result and reason | Remaining risk |
