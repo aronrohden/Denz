@@ -1,0 +1,41 @@
+{
+  "results": [
+    {
+      "type": "user_profile",
+      "id": "self",
+      "status": "accepted",
+      "row": {
+        "type": "user_profile",
+        "id": "self",
+        "createdAt": 1799999940000,
+        "deletedAt": null,
+        "fields": {
+          "display_name": {
+            "v": "Aron",
+            "t": 1799999940000
+          }
+        }
+      }
+    },
+    {
+      "type": "user_preferences",
+      "id": "self",
+      "status": "accepted",
+      "row": {
+        "type": "user_preferences",
+        "id": "self",
+        "createdAt": 1799999940000,
+        "deletedAt": 1799999940000,
+        "fields": {}
+      }
+    },
+    {
+      "type": "future_type",
+      "id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+      "status": "rejected",
+      "code": "unknown_type"
+    }
+  ],
+  "serverTime": 1800000000000,
+  "registryVersion": "6b50278b879ce05847237b13bc0edb85953245e41f50e408a72db502cdabd4f1"
+}

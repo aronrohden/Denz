@@ -18,6 +18,7 @@ import dk.rohden.denz.auth.data.AccountRepository
 import dk.rohden.denz.auth.data.AccountState
 import dk.rohden.denz.data.device.ThemeApplier
 import dk.rohden.denz.data.user.LocalUserInitializer
+import dk.rohden.denz.sync.data.FirstFrame
 import dk.rohden.denz.testing.EMAIL
 import dk.rohden.denz.testing.RecordedRequests
 import dk.rohden.denz.testing.account
@@ -32,6 +33,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.Clock
 import javax.inject.Inject
 
 /** What `DenzApplication` starts, then Home: neither the sign-in component nor the API client is built. */
@@ -75,9 +77,18 @@ class AppStartSignInTest {
 
     @Test
     fun startingSignedInBuildsNoSignInOrApiClientAndSendsNoRequest() {
-        runBlocking(Dispatchers.IO) { AccountLinkStore(devicePreferences).save(account()) }
+        runBlocking(Dispatchers.IO) { AccountLinkStore(devicePreferences, Clock.systemUTC()).save(account()) }
 
         assertStartDoesNoSignInWork(AccountState.SignedIn(EMAIL))
+    }
+
+    @Test
+    fun theActivityReportsItsFirstFrameSoThatSyncCanStart() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            rule.waitForIdle()
+
+            runBlocking { withTimeout(WAIT_MILLIS) { startUp.get().firstFrame.await() } }
+        }
     }
 
     private fun assertStartDoesNoSignInWork(expected: AccountState) {
@@ -102,6 +113,7 @@ class AppStartSignInTest {
             val localUserInitializer: LocalUserInitializer,
             val themeApplier: ThemeApplier,
             val accountRepository: AccountRepository,
+            val firstFrame: FirstFrame,
         )
 
     private companion object {

@@ -13,6 +13,8 @@ import dk.rohden.denz.data.user.LocalUserEdits
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.data.user.NameEdits
 import dk.rohden.denz.data.user.validateDisplayName
+import dk.rohden.denz.sync.data.SyncStatus
+import dk.rohden.denz.sync.data.SyncStatusRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,27 +34,35 @@ internal interface ProfileUser {
 class ProfileViewModel private constructor(
     private val name: NameEdits,
     internal val account: ProfileAccount,
-    observationScope: CoroutineScope? = null,
+    private val sync: ProfileSync,
+    private val observation: CoroutineScope? = null,
 ) : ViewModel() {
     internal constructor(
         user: ProfileUser,
         account: ProfileAccount,
         applicationScope: CoroutineScope,
         observationScope: CoroutineScope? = null,
+        sync: ProfileSync = NoProfileSync,
     ) : this(
         NameEdits(LocalUserWriteQueue(applicationScope), user.observe(), user::setDisplayName),
         account,
+        sync,
         observationScope,
     )
 
-    internal constructor(edits: LocalUserEdits, account: ProfileAccount) : this(edits.name, account)
+    internal constructor(edits: LocalUserEdits, account: ProfileAccount) : this(edits.name, account, NoProfileSync)
 
     @Inject
-    constructor(edits: LocalUserEdits, accountRepository: AccountRepository) :
-        this(edits, RepositoryProfileAccount(accountRepository))
+    constructor(edits: LocalUserEdits, accountRepository: AccountRepository, syncStatus: SyncStatusRepository) :
+        this(edits.name, RepositoryProfileAccount(accountRepository), RepositoryProfileSync(syncStatus))
 
     private val mutableUiState = MutableStateFlow(ProfileUiState(account = account.state.value))
     val uiState: StateFlow<ProfileUiState> = mutableUiState.asStateFlow()
+
+    /** Apart from [uiState], so that its clock only ticks while the screen collects it. */
+    val syncStatus: StateFlow<SyncStatus> = sync.status
+
+    private val scope get() = observation ?: viewModelScope
 
     private val lock = Any()
 
@@ -60,7 +70,6 @@ class ProfileViewModel private constructor(
     private var signOutChoice: SignOutChoice? = null
 
     init {
-        val scope = observationScope ?: viewModelScope
         scope.launch { name.state.collect { publish() } }
         scope.launch { account.state.collect { publish() } }
         scope.launch { account.message.collect { publish() } }
@@ -78,6 +87,10 @@ class ProfileViewModel private constructor(
     fun signIn(activity: Activity) = account.signIn(activity)
 
     fun retry(activity: Activity) = account.retry(activity)
+
+    fun retrySync() {
+        scope.launch { sync.tryAgain() }
+    }
 
     /** Opens the dialog, with keeping the data selected every time. */
     fun askSignOut() = chooseSignOut(SignOutChoice.Keep)

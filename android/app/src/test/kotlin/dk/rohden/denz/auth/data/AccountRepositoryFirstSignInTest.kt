@@ -16,6 +16,7 @@ import dk.rohden.denz.testing.ACCOUNT_ID
 import dk.rohden.denz.testing.AccountFixture
 import dk.rohden.denz.testing.EMAIL
 import dk.rohden.denz.testing.OTHER_ACCOUNT_ID
+import dk.rohden.denz.testing.meResponse
 import dk.rohden.denz.testing.tapUntil
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -91,7 +92,7 @@ class AccountRepositoryFirstSignInTest {
             fixture.me.answer = {
                 // Runs before the next read of the link, which is after the first local-data check.
                 fixture.dataStore.beforeNextRead = { fixture.edits.name.save("Eva") }
-                MeResponse(ACCOUNT_ID, hasCloudData = true)
+                meResponse(ACCOUNT_ID, hasCloudData = true)
             }
 
             repository.signIn(fixture.activity)
@@ -113,7 +114,7 @@ class AccountRepositoryFirstSignInTest {
             fixture.me.answer = {
                 // The next read of the device preferences is the one of the previous account.
                 fixture.dataStore.beforeNextRead = { throw IOException("unreadable") }
-                MeResponse(ACCOUNT_ID, hasCloudData = false)
+                meResponse(ACCOUNT_ID, hasCloudData = false)
             }
 
             repository.signIn(fixture.activity)
@@ -291,7 +292,7 @@ class AccountRepositoryFirstSignInTest {
         }
 
     private fun cloudData() {
-        fixture.me.answer = { MeResponse(ACCOUNT_ID, hasCloudData = true) }
+        fixture.me.answer = { meResponse(ACCOUNT_ID, hasCloudData = true) }
     }
 
     private suspend fun usedBefore(accountId: String) {

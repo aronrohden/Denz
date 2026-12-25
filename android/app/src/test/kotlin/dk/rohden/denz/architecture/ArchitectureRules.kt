@@ -4,6 +4,8 @@ import com.lemonappdev.konsist.api.container.KoScope
 import com.lemonappdev.konsist.api.declaration.KoClassDeclaration
 import com.lemonappdev.konsist.api.declaration.KoFileDeclaration
 import com.lemonappdev.konsist.api.declaration.KoPropertyDeclaration
+import dk.rohden.denz.data.sync.SyncRegistry
+import dk.rohden.denz.data.sync.nonSyncedTables
 
 private const val ROOT_PACKAGE = "dk.rohden.denz"
 private const val DESIGNSYSTEM_PACKAGE = "$ROOT_PACKAGE.designsystem"
@@ -28,10 +30,35 @@ private val sharedDataPackage = Regex("""^$DATA_PACKAGE(\.|$)""")
 
 private const val AUTH_PACKAGE = "$ROOT_PACKAGE.auth"
 private const val PROFILE_UI_PACKAGE = "$ROOT_PACKAGE.profile.ui"
+private const val SYNC_DATA_PACKAGE = "$ROOT_PACKAGE.sync.data"
+private const val GENERATED_API_PACKAGE = "$DATA_PACKAGE.api"
 
-// The one cross-feature exception: Profile hosts the account section.
-private val accountImportsOfProfile =
-    listOf("$AUTH_PACKAGE.ui.", "$AUTH_PACKAGE.data.AccountRepository", "$AUTH_PACKAGE.data.AccountState")
+private val syncApiName = Regex("""\bSyncApi\b""")
+private val workManagerName = Regex("""\bandroidx\.(?:hilt\.)?work\.[\w.*]+""")
+
+// What Android and WorkManager read from the application class.
+private val workNamesOfTheApplication = setOf("androidx.work.Configuration", "androidx.hilt.work.HiltWorkerFactory")
+
+private const val ROW_STORE_FILE = "SyncRowStore"
+private val roomQuery = Regex("""@Query\s*\(\s*(?:"{3}[\s\S]*?"{3}|"(?:\\.|[^"\\])*")\s*\)""")
+
+// SQL that names a registered table, as a word or through the table name of a registry entry.
+private val sqlOnARegisteredTable =
+    SyncRegistry().types.joinToString("|") { it.table }.let { tables ->
+        Regex(
+            """\b(?:FROM|INTO|UPDATE|JOIN|TABLE)\s+[`"]?(?:(?:$tables)\b|\$\{[\w.]*\btable\})""",
+            RegexOption.IGNORE_CASE,
+        )
+    }
+
+// Sync asks for the account it works for and its tokens.
+private val accountImportsOfSync = listOf("$AUTH_PACKAGE.data.AccountRepository", "$AUTH_PACKAGE.data.AccountState")
+
+// Profile hosts the account section and the sync status.
+private val featuresHostedByProfile = listOf("auth", "sync")
+
+// Profile hosts the account section.
+private val accountImportsOfProfile = listOf("$AUTH_PACKAGE.ui.") + accountImportsOfSync
 
 private val userFacingLiteral = Regex("""\bText\(\s*(text\s*=\s*)?"|\b(contentDescription|label)\s*=\s*"""")
 private val dynamicColourCall = Regex("""\bdynamic(Light|Dark)ColorScheme\s*\(""")
@@ -107,29 +134,36 @@ fun layerDirectionViolations(scope: KoScope): List<String> =
             if (dataPackage.containsMatchIn(file.packageName) && importedUiFeatures.isNotEmpty()) {
                 add("a feature data package must not import a ui package")
             }
-            val allowedUi = setOfNotNull(ownFeature, "auth".takeIf { file.packageName == PROFILE_UI_PACKAGE })
+            val hosted = if (file.packageName == PROFILE_UI_PACKAGE) featuresHostedByProfile else emptyList()
+            val allowedUi = setOfNotNull(ownFeature) + hosted
             if (ownFeature != null && importedUiFeatures.any { it !in allowedUi }) {
                 add("a feature must not import another feature's ui")
             }
         }.map { "${file.path}: $it" }
     }
 
-/** Only the auth feature, Hilt and the root wiring know accounts; Profile sees [accountImportsOfProfile] only. */
+/** Only the auth feature, Hilt and the root wiring know accounts; Profile and sync data see a part of it only. */
 fun accountBoundaryViolations(scope: KoScope): List<String> =
     scope.files
         .filterNot { it.knowsAccounts() }
         .filter { file ->
+            val allowed =
+                when (file.packageName) {
+                    PROFILE_UI_PACKAGE -> accountImportsOfProfile
+                    SYNC_DATA_PACKAGE -> accountImportsOfSync
+                    else -> emptyList()
+                }
             file.imports
                 .map { it.name }
                 .filter { it.startsWith("$AUTH_PACKAGE.") }
-                .any { file.packageName != PROFILE_UI_PACKAGE || !it.isAccountImportOfProfile() }
-        }.map { "${it.path}: only profile.ui may use auth, and only its ui, AccountRepository and AccountState" }
+                .any { !it.isOneOf(allowed) }
+        }.map { "${it.path}: only profile.ui and sync.data may use auth, and only the parts allowed to them" }
 
 private fun KoFileDeclaration.knowsAccounts(): Boolean =
     packageName == ROOT_PACKAGE || packageName == "$ROOT_PACKAGE.di" || packageName.startsWith("$AUTH_PACKAGE.")
 
-private fun String.isAccountImportOfProfile(): Boolean =
-    accountImportsOfProfile.any { this == it || startsWith(if (it.endsWith('.')) it else "$it.") }
+private fun String.isOneOf(imports: List<String>): Boolean =
+    imports.any { this == it || startsWith(if (it.endsWith('.')) it else "$it.") }
 
 fun dataPurityViolations(scope: KoScope): List<String> =
     scope.files
@@ -192,15 +226,18 @@ fun signInPromptViolations(scope: KoScope): List<String> =
         .filter { it.name == MSAL_CLIENT_FILE && !signInPrompt.containsMatchIn(it.text) }
         .map { "${it.path}: interactive sign-in must use .withPrompt(Prompt.LOGIN)" }
 
-/** A stand-in for sign-in or the Denz API belongs to src/e2e, which only the e2e build type compiles. */
+private val replaceableByFakes = listOf("AuthClient", "AccountApi", "AccountApiFactory", "SyncApi", "SyncApiFactory")
+private val realImplementations = setOf(MSAL_CLIENT_FILE, "HttpAccountApiFactory", "HttpSyncApiFactory")
+
+/** A stand-in for sign-in or the Denz API belongs to src/e2e, which no shipped build type compiles. */
 fun fakeSignInViolations(scope: KoScope): List<String> =
     (scope.classes(includeNested = true) + scope.objects(includeNested = true))
         .filterNot { "/src/e2e/" in it.path.replace('\\', '/') }
         .filter { declaration ->
             declaration.name.startsWith("Fake") ||
                 (
-                    declaration.name != MSAL_CLIENT_FILE &&
-                        (declaration.hasParentWithName("AuthClient") || declaration.hasParentWithName("MeApi"))
+                    declaration.name !in realImplementations &&
+                        replaceableByFakes.any { declaration.hasParentWithName(it) }
                 )
         }.map { "${it.location}: ${it.name} stands in for sign-in, it must live in src/e2e" }
 
@@ -208,7 +245,7 @@ fun syncedQueryViolations(scope: KoScope): List<String> {
     val tableNames =
         scope.files
             .flatMap { entityTable.findAll(it.text).map { match -> match.groupValues[1] } }
-            .toSet()
+            .toSet() - nonSyncedTables
     if (tableNames.isEmpty()) return emptyList()
 
     return scope.files.flatMap { file ->
@@ -337,3 +374,41 @@ fun hardCodedTextViolations(scope: KoScope): List<String> =
         .filter { userFacingLiteral.containsMatchIn(it.text) }
         .map { "${it.location}: user-facing text literal in ${it.name}, use a string resource" }
         .distinct()
+
+/** One sync path: only sync data calls the sync endpoints; Hilt binds them. */
+fun syncApiViolations(scope: KoScope): List<String> =
+    scope.files
+        .filterNot { it.packageName in setOf(SYNC_DATA_PACKAGE, "$ROOT_PACKAGE.di", GENERATED_API_PACKAGE) }
+        .filter { syncApiName.containsMatchIn(it.text) }
+        .map { "${it.path}: only sync.data may use SyncApi" }
+
+/** One scheduler: WorkManager is used in sync data, and configured by the application class. */
+fun workManagerViolations(scope: KoScope): List<String> =
+    scope.files
+        .filterNot { it.packageName == SYNC_DATA_PACKAGE }
+        .filter { file ->
+            val allowed =
+                if (file.packageName == ROOT_PACKAGE && file.name == "DenzApplication") {
+                    workNamesOfTheApplication
+                } else {
+                    emptySet()
+                }
+            workManagerName.findAll(file.text).any { it.value !in allowed }
+        }.map { "${it.path}: only sync.data may use WorkManager" }
+
+/** Tombstone-aware access to synced tables stays in one place; DAO queries have their own rule. */
+fun rawSqlViolations(scope: KoScope): List<String> =
+    scope.files
+        .filterNot { it.name == ROW_STORE_FILE && it.packageName == "$DATA_PACKAGE.sync" }
+        .filter { sqlOnARegisteredTable.containsMatchIn(roomQuery.replace(it.text, "")) }
+        .map { "${it.path}: raw SQL on a synced table belongs in data.sync.SyncRowStore" }
+
+/** Sync handles the user's values and tokens, so it logs nothing. */
+fun syncLoggingViolations(scope: KoScope): List<String> =
+    scope.files
+        .filter { it.packageName.startsWith("$ROOT_PACKAGE.sync.") }
+        .filter { file ->
+            loggingCall.containsMatchIn(file.text) ||
+                file.text.contains("printStackTrace") ||
+                file.imports.any { it.name == "android.util.Log" || it.name.startsWith("org.slf4j.") }
+        }.map { "${it.path}: sync must not log, it could put a value or token in a log" }

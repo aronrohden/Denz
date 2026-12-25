@@ -9,7 +9,10 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.testing.WorkManagerTestInitHelper
 import dagger.Lazy
+import dk.rohden.denz.BuildConfig
+import dk.rohden.denz.auth.data.AccountApiFactory
 import dk.rohden.denz.auth.data.AccountLinkStore
 import dk.rohden.denz.auth.data.AccountRepository
 import dk.rohden.denz.auth.data.AccountSession
@@ -17,7 +20,6 @@ import dk.rohden.denz.auth.data.AccountState
 import dk.rohden.denz.auth.data.AuthClient
 import dk.rohden.denz.auth.data.FirstSignIn
 import dk.rohden.denz.auth.data.LocalDataDetector
-import dk.rohden.denz.auth.data.MeApi
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.device.ThemePreference
@@ -31,6 +33,7 @@ import dk.rohden.denz.data.user.UserPreferences
 import dk.rohden.denz.data.user.UserPreferencesRepository
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.units.WeightUnit
+import dk.rohden.denz.sync.data.SyncScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,8 +41,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeout
@@ -85,10 +90,16 @@ internal class HookedDataStore(
     @Volatile
     var afterWrite: (suspend (Preferences) -> Unit)? = null
 
+    /** How many values readers have been given. */
+    val reads = MutableStateFlow(0)
+
     override val data: Flow<Preferences> =
         flow {
             beforeNextRead?.also { beforeNextRead = null }?.invoke()
-            delegate.data.collect { emit(it) }
+            delegate.data.collect {
+                reads.update { count -> count + 1 }
+                emit(it)
+            }
         }
 
     override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
@@ -101,12 +112,16 @@ internal class HookedDataStore(
 /** The real repository over file-backed Room and DataStore; only sign-in, the API and the network are fakes. */
 internal class AccountFixture(
     private val folder: File,
+    private val clock: Clock = Clock.fixed(Instant.parse("2026-12-15T08:00:00Z"), ZoneOffset.UTC),
+    region: String = "da-DK",
+    /** Called for every statement, on the thread that runs it. */
+    private val onQuery: ((String) -> Unit)? = null,
 ) {
     val auth = FakeAuthClient()
     val me = FakeMeApi()
 
-    @Volatile
-    var online = true
+    val network = FakeNetworkMonitor()
+    var online by network::online
     val activity = Activity()
     val authClientRequests = AtomicInteger()
     val meApiRequests = AtomicInteger()
@@ -132,27 +147,31 @@ internal class AccountFixture(
         private set
     lateinit var wiper: LocalDataWiper
         private set
-    private lateinit var queue: LocalUserWriteQueue
+    lateinit var queue: LocalUserWriteQueue
+        private set
 
     init {
-        LocaleList.setDefault(LocaleList(Locale.forLanguageTag("da-DK")))
+        LocaleList.setDefault(LocaleList(Locale.forLanguageTag(region)))
         open()
     }
 
-    private fun open() {
+    private fun open(finishStartUp: Boolean = true) {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        // Sign-out cancels sync work; a test that runs it initialises WorkManager again with its own worker factory.
+        WorkManagerTestInitHelper.initializeTestWorkManager(context)
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         database =
             Room
                 .databaseBuilder(
-                    ApplicationProvider.getApplicationContext<Context>(),
+                    context,
                     DenzDatabase::class.java,
                     File(folder, "denz.db").path,
-                ).build()
+                ).apply { onQuery?.let { setQueryCallback({ sql, _ -> it(sql) }, Runnable::run) } }
+                .build()
         dataStore =
             HookedDataStore(
                 PreferenceDataStoreFactory.create(scope = scope) { File(folder, "device.preferences_pb") },
             )
-        val clock = Clock.fixed(Instant.parse("2026-12-15T08:00:00Z"), ZoneOffset.UTC)
         val idPrefix = "user-${ids.incrementAndGet()}"
         val created = AtomicInteger()
         localUser = LocalUserRepository(database, clock, IdGenerator { "$idPrefix-${created.incrementAndGet()}" })
@@ -161,17 +180,15 @@ internal class AccountFixture(
         queue = LocalUserWriteQueue(scope)
         edits = LocalUserEdits(localUser, preferences, queue)
         wiper = LocalDataWiper(queue, database, dataStore, localUser, Dispatchers.IO)
-        // As at app start: an interrupted removal is finished first, unless the storage refuses it.
-        LocalUserInitializer(queue, wiper, localUser).initialize()
-        awaitStartUp()
-        val linkStore = AccountLinkStore(dataStore)
+        if (finishStartUp) finishStartUp()
+        val linkStore = AccountLinkStore(dataStore, BuildConfig.TENANT_ID, clock)
         val authClient =
             Lazy<AuthClient> {
                 authClientRequests.incrementAndGet()
                 auth
             }
         val meApi =
-            Lazy<MeApi> {
+            Lazy<AccountApiFactory> {
                 meApiRequests.incrementAndGet()
                 me
             }
@@ -187,15 +204,24 @@ internal class AccountFixture(
                         queue,
                         Dispatchers.IO,
                     ),
-                networkMonitor = { online },
+                networkMonitor = network,
                 linkStore = linkStore,
                 localDataWiper = wiper,
+                syncScheduler = SyncScheduler(context),
                 scope = scope,
             )
+        // Sign-in and sign-out are ignored until the stored link is read.
+        runBlocking(Dispatchers.IO) {
+            withTimeout(BLOCKING_LIMIT) { repository.state.first { it != AccountState.Loading } }
+        }
     }
 
-    // Returns once everything queued at start-up is stored, or once a refused removal holds it back.
-    private fun awaitStartUp() {
+    /**
+     * As at app start: an interrupted removal is finished first, unless the storage refuses it. Returns once everything
+     * queued is stored, or once a refused removal holds it back.
+     */
+    fun finishStartUp() {
+        LocalUserInitializer(queue, wiper, localUser).initialize()
         runBlocking(Dispatchers.IO) {
             withTimeout(BLOCKING_LIMIT) {
                 val drained = async { drain() }
@@ -229,10 +255,13 @@ internal class AccountFixture(
         runBlocking { withTimeout(BLOCKING_LIMIT) { scope.coroutineContext[Job]?.cancelAndJoin() } }
     }
 
-    /** As after the process was killed: everything in memory is gone, the files stay. */
-    fun restart() {
+    /**
+     * As after the process was killed: everything in memory is gone, the files stay. Without [finishStartUp] the
+     * process has started but the app has done nothing yet, as when WorkManager starts it for a sync.
+     */
+    fun restart(finishStartUp: Boolean = true) {
         shutDown()
-        open()
+        open(finishStartUp)
     }
 
     fun close() {

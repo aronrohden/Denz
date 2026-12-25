@@ -23,5 +23,8 @@ tags:
 - assertVisible: "This account already has cloud data"
 - tapOn: "Use my cloud data.*"
 - assertVisible: "Signed in"
-- assertVisible: "Add your name"
+# The account's name arrives with the first sync.
+- extendedWaitUntil:
+    visible: "Eva"
+    timeout: 60000
 - assertNotVisible: "Aron"

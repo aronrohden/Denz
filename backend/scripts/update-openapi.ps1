@@ -160,25 +160,28 @@ function Invoke-LocalGet {
     Invoke-WebRequest -Uri $Url -NoProxy -MaximumRedirection 0 -TimeoutSec 5 -SkipHttpErrorCheck
 }
 
-function Assert-LocalMeRefusal {
+function Assert-LocalAnonymousRefusal {
     param([uri] $HostOrigin)
 
-    $url = [uri]::new($HostOrigin, '/api/me').AbsoluteUri
-    foreach ($headers in @{}, @{ Authorization = 'Bearer denz-untrusted' }) {
-        $response = Invoke-WebRequest -Uri $url -Headers $headers -NoProxy -MaximumRedirection 0 -TimeoutSec 5 -SkipHttpErrorCheck
-        if ($response.StatusCode -ne 401 -or $response.RawContentLength -ne 0 -or
-            "$($response.Headers['WWW-Authenticate'])" -cne 'Bearer') {
-            throw "GET /api/me without a valid token must return an empty 401; received HTTP $($response.StatusCode)."
+    foreach ($operation in 'GET /api/me', 'POST /api/sync/push', 'GET /api/sync/pull') {
+        $method, $path = $operation.Split(' ')
+        $url = [uri]::new($HostOrigin, $path).AbsoluteUri
+        foreach ($headers in @{}, @{ Authorization = 'Bearer denz-untrusted' }) {
+            $response = Invoke-WebRequest -Method $method -Uri $url -Headers $headers -NoProxy -MaximumRedirection 0 -TimeoutSec 5 -SkipHttpErrorCheck
+            if ($response.StatusCode -ne 401 -or $response.RawContentLength -ne 0 -or
+                "$($response.Headers['WWW-Authenticate'])" -cne 'Bearer') {
+                throw "$operation without a valid token must return an empty 401; received HTTP $($response.StatusCode)."
+            }
         }
+        Write-Information "$operation refuses calls without a valid token with an empty 401."
     }
-    Write-Information 'GET /api/me refuses calls without a valid token with an empty 401.'
 }
 
 function Assert-LocalRequestHandling {
     param([uri] $HostOrigin, [string] $Expected)
 
     . "$PSScriptRoot/smoke-health.ps1" -BaseUrl $HostOrigin -Local -Expect $Expected
-    Assert-LocalMeRefusal $HostOrigin
+    Assert-LocalAnonymousRefusal $HostOrigin
     $handler = [Net.Http.HttpClientHandler]::new()
     $handler.AllowAutoRedirect = $false
     $handler.UseProxy = $false
@@ -358,9 +361,9 @@ function Assert-AccountContract {
         throw 'GET /api/me must require an HTTP bearer token on the operation.'
     }
     if ($me.parameters -or $me.requestBody) { throw 'GET /api/me must take no input.' }
-    if (((@($me.responses.psbase.Keys) | Sort-Object) -join ',') -cne '200,401,403' -or
-        $me.responses.'401'.content -or $me.responses.'403'.content) {
-        throw 'GET /api/me must describe 200 and bodyless 401 and 403 responses.'
+    if (((@($me.responses.psbase.Keys) | Sort-Object) -join ',') -cne '200,401,403,503' -or
+        $me.responses.'401'.content -or $me.responses.'403'.content -or $me.responses.'503'.content) {
+        throw 'GET /api/me must describe 200 and bodyless 401, 403 and 503 responses.'
     }
     $schema = $me.responses.'200'.content.'application/json'.schema
     if ($schema.'$ref' -cmatch '\A#/components/schemas/([A-Za-z0-9._-]+)\z') {
@@ -372,7 +375,7 @@ function Assert-AccountContract {
         'hasCloudData' -cnotin $schema.required -or $schema.properties.hasCloudData.type -cne 'boolean') {
         throw 'GET /api/me HTTP 200 must describe userId and hasCloudData as its required JSON fields.'
     }
-    Write-Information 'OpenAPI describes bearer-protected GET /api/me with 200, 401 and 403.'
+    Write-Information 'OpenAPI describes bearer-protected GET /api/me with 200, 401, 403 and 503.'
 }
 
 if ($MyInvocation.InvocationName -eq '.') { return }

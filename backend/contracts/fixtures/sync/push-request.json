@@ -1,0 +1,47 @@
+{
+  "rows": [
+    {
+      "type": "user_profile",
+      "id": "self",
+      "createdAt": 1799999940000,
+      "deletedAt": null,
+      "fields": {
+        "display_name": {
+          "v": "Aron",
+          "t": 1799999940000
+        }
+      }
+    },
+    {
+      "type": "user_preferences",
+      "id": "self",
+      "createdAt": 1799999940000,
+      "deletedAt": 1799999940000,
+      "fields": {}
+    },
+    {
+      "type": "future_type",
+      "id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+      "createdAt": 1799999940000,
+      "deletedAt": null,
+      "fields": {
+        "text": {
+          "v": "lb",
+          "t": 1799999940000
+        },
+        "number": {
+          "v": 72.5,
+          "t": 1799999940000
+        },
+        "flag": {
+          "v": true,
+          "t": 1799999940000
+        },
+        "nothing": {
+          "v": null,
+          "t": 1799999940000
+        }
+      }
+    }
+  ]
+}

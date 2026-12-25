@@ -15,7 +15,9 @@ public sealed class AzuriteFixture : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        // A cold start is slow: a virus scanner reads the package's thousands of files as npm and Node load them,
+        // which alone has taken 50 seconds.
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         try
         {
             var candidate = int.Parse(Environment.GetEnvironmentVariable("DENZ_TEST_AZURITE_PORT") ?? "10002");

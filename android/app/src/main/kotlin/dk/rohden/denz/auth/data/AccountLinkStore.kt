@@ -6,31 +6,48 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dk.rohden.denz.BuildConfig
+import dk.rohden.denz.data.user.LocalDataWiper
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import java.io.IOException
+import java.time.Clock
 import javax.inject.Inject
 
 class AccountLink(
     val accountId: String,
     val username: String?,
+    /** When the account signed in, in epoch milliseconds. Null for a link stored before this was recorded. */
+    val signedInAt: Long?,
 )
 
 /** Which account this device is linked to. Per-device state in the device preferences, never synced. */
 class AccountLinkStore internal constructor(
     private val dataStore: DataStore<Preferences>,
     private val tenantId: String,
+    private val clock: Clock,
 ) {
     @Inject
-    constructor(dataStore: DataStore<Preferences>) : this(dataStore, BuildConfig.TENANT_ID)
+    constructor(dataStore: DataStore<Preferences>, clock: Clock) : this(dataStore, BuildConfig.TENANT_ID, clock)
 
     /** Null when signed out, also when the stored link belongs to another tenant. */
     suspend fun link(): AccountLink? = dataStore.readOrEmpty().linkOf(tenantId)
 
     /** As [link], but throws when the store cannot be read, instead of looking signed out. */
     suspend fun linkOrThrow(): AccountLink? = dataStore.data.first().linkOf(tenantId)
+
+    /** The link and the record of a pending removal from one read. Throws when the store cannot be read. */
+    suspend fun syncAccount(): AccountRepository.SyncAccount {
+        val preferences = dataStore.data.first()
+        val link = preferences.linkOf(tenantId)
+        return when {
+            link == null -> AccountRepository.SyncAccount.SignedOut
+            preferences[LocalDataWiper.REMOVAL_PENDING_KEY] == true -> AccountRepository.SyncAccount.RemovalPending
+            else -> AccountRepository.SyncAccount.Linked(link.accountId, link.signedInAt)
+        }
+    }
 
     /**
      * The account the local data was last used with, when that account signed out and kept it. Throws when the store
@@ -40,13 +57,11 @@ class AccountLinkStore internal constructor(
 
     suspend fun tokenCleanupPending(): Boolean = dataStore.readOrEmpty()[TOKEN_CLEANUP_PENDING_KEY] == true
 
-    /** The sign-in component may hold an account that Denz does not use. */
-    suspend fun markTokenCleanupPending() {
-        dataStore.edit { it[TOKEN_CLEANUP_PENDING_KEY] = true }
-    }
-
-    suspend fun clearTokenCleanupPending() {
-        dataStore.edit { it.remove(TOKEN_CLEANUP_PENDING_KEY) }
+    /** Whether the sign-in component may hold an account that Denz does not use. */
+    suspend fun setTokenCleanupPending(pending: Boolean) {
+        dataStore.edit {
+            if (pending) it[TOKEN_CLEANUP_PENDING_KEY] = true else it.remove(TOKEN_CLEANUP_PENDING_KEY)
+        }
     }
 
     suspend fun save(account: AuthAccount) {
@@ -69,6 +84,7 @@ class AccountLinkStore internal constructor(
     ) {
         preferences[ACCOUNT_ID_KEY] = account.objectId
         preferences[TENANT_ID_KEY] = account.tenantId
+        preferences[SIGNED_IN_AT_KEY] = clock.millis()
         val username = account.username
         if (username == null) preferences.remove(USERNAME_KEY) else preferences[USERNAME_KEY] = username
         preferences.remove(PREVIOUS_ACCOUNT_ID_KEY)
@@ -89,6 +105,7 @@ class AccountLinkStore internal constructor(
         preferences.remove(ACCOUNT_ID_KEY)
         preferences.remove(TENANT_ID_KEY)
         preferences.remove(USERNAME_KEY)
+        preferences.remove(SIGNED_IN_AT_KEY)
         preferences.remove(PREVIOUS_ACCOUNT_ID_KEY)
         preferences[TOKEN_CLEANUP_PENDING_KEY] = true
     }
@@ -97,15 +114,16 @@ class AccountLinkStore internal constructor(
         val ACCOUNT_ID_KEY = stringPreferencesKey("account_id")
         val TENANT_ID_KEY = stringPreferencesKey("account_tenant_id")
         val USERNAME_KEY = stringPreferencesKey("account_username")
+        val SIGNED_IN_AT_KEY = longPreferencesKey("account_signed_in_at")
         val PREVIOUS_ACCOUNT_ID_KEY = stringPreferencesKey("previous_account_id")
         val TOKEN_CLEANUP_PENDING_KEY = booleanPreferencesKey("token_cleanup_pending")
     }
 }
 
-private fun Preferences.linkOf(tenantId: String): AccountLink? {
+internal fun Preferences.linkOf(tenantId: String): AccountLink? {
     val accountId = this[AccountLinkStore.ACCOUNT_ID_KEY]
     if (accountId == null || this[AccountLinkStore.TENANT_ID_KEY] != tenantId) return null
-    return AccountLink(accountId, this[AccountLinkStore.USERNAME_KEY])
+    return AccountLink(accountId, this[AccountLinkStore.USERNAME_KEY], this[AccountLinkStore.SIGNED_IN_AT_KEY])
 }
 
 private suspend fun DataStore<Preferences>.readOrEmpty(): Preferences =

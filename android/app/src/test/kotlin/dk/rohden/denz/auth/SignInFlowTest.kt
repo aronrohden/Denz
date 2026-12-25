@@ -17,6 +17,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.testing.WorkManagerTestInitHelper
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
@@ -30,20 +31,24 @@ import dagger.hilt.android.testing.HiltTestApplication
 import dagger.hilt.components.SingletonComponent
 import dagger.hilt.testing.TestInstallIn
 import dk.rohden.denz.MainActivity
+import dk.rohden.denz.auth.data.AccountApiFactory
 import dk.rohden.denz.auth.data.AccountLinkStore
 import dk.rohden.denz.auth.data.AuthClient
-import dk.rohden.denz.auth.data.MeApi
-import dk.rohden.denz.auth.data.MeResponse
 import dk.rohden.denz.auth.ui.ACCOUNT_PROGRESS_TAG
+import dk.rohden.denz.data.api.model.MeResponse
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.user.LocalUserRepository
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.di.AuthModule
+import dk.rohden.denz.sync.data.SyncApiFactory
 import dk.rohden.denz.testing.ACCOUNT_ID
 import dk.rohden.denz.testing.FakeAuthClient
 import dk.rohden.denz.testing.FakeMeApi
+import dk.rohden.denz.testing.FakeSyncServer
+import dk.rohden.denz.testing.MutableClock
 import dk.rohden.denz.testing.OTHER_ACCOUNT_ID
 import dk.rohden.denz.testing.account
+import dk.rohden.denz.testing.meResponse
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -52,14 +57,19 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowNetworkCapabilities
+import java.time.Clock
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
+
+private annotation class Linked
 
 /** Profile, the real repository and the real storage, with the sign-in service and the API replaced. */
 @HiltAndroidTest
@@ -69,14 +79,24 @@ class SignInFlowTest {
     @get:Rule(order = 0)
     val hiltRule = HiltAndroidRule(this)
 
+    // Before the activity is launched: the app reads the link when it is created, so a linked device needs it stored.
     @get:Rule(order = 1)
+    val storedLink =
+        object : TestWatcher() {
+            override fun starting(description: Description) {
+                hiltRule.inject()
+                if (description.getAnnotation(Linked::class.java) != null) storeLink()
+            }
+        }
+
+    @get:Rule(order = 2)
     val rule = createAndroidComposeRule<MainActivity>()
 
     @Inject
     lateinit var authClient: AuthClient
 
     @Inject
-    lateinit var meApi: MeApi
+    lateinit var meApi: AccountApiFactory
 
     @Inject
     lateinit var localUser: LocalUserRepository
@@ -98,7 +118,10 @@ class SignInFlowTest {
 
     @Before
     fun goOnline() {
-        hiltRule.inject()
+        // Off the main thread, where StrictMode, which an earlier test may have installed, allows disk work.
+        runBlocking(Dispatchers.IO) {
+            WorkManagerTestInitHelper.initializeTestWorkManager(ApplicationProvider.getApplicationContext())
+        }
         val capabilities = ShadowNetworkCapabilities.newInstance()
         shadowOf(capabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
         shadowOf(connectivity).setNetworkCapabilities(connectivity.activeNetwork, capabilities)
@@ -142,7 +165,7 @@ class SignInFlowTest {
         rule.onNodeWithText("Placeholder: Plan", substring = true).assertExists()
         rule.onNodeWithText("Profile").performClick()
 
-        answer.complete(MeResponse(ACCOUNT_ID, hasCloudData = false))
+        answer.complete(meResponse(ACCOUNT_ID, hasCloudData = false))
         await("Signed in")
         rule.onNodeWithText("aron@example.com").assertExists()
         assertThat(auth.signIns.size).isEqualTo(1)
@@ -152,7 +175,7 @@ class SignInFlowTest {
     @Test
     fun theConflictPromptSurvivesARecreationAndCloudDataReplacesTheName() {
         runBlocking(Dispatchers.IO) { localUser.setDisplayName("Aron") }
-        me.answer = { MeResponse(ACCOUNT_ID, hasCloudData = true) }
+        me.answer = { meResponse(ACCOUNT_ID, hasCloudData = true) }
         openProfile()
 
         rule.onNodeWithText("Sign in").performClick()
@@ -225,9 +248,9 @@ class SignInFlowTest {
     }
 
     @Test
+    @Linked
     fun anEndedSessionAsksToSignInAgainWhileTheRestWorksAndTheSameAccountReturns() {
         runBlocking(Dispatchers.IO) { localUser.setDisplayName("Aron") }
-        storeLink()
 
         openProfileWith("Sign in again")
         rule.onNodeWithText("Home").performClick()
@@ -246,8 +269,8 @@ class SignInFlowTest {
     }
 
     @Test
+    @Linked
     fun signingInAgainWithAnotherAccountSaysToSignOutFirst() {
-        storeLink()
         openProfileWith("Sign in again")
         auth.account = account(OTHER_ACCOUNT_ID, username = "other@example.com")
 
@@ -259,8 +282,8 @@ class SignInFlowTest {
     }
 
     @Test
+    @Linked
     fun signingInAgainWhileOfflineSaysThatItNeedsAConnection() {
-        storeLink()
         openProfileWith("Sign in again")
         goOffline()
 
@@ -271,9 +294,9 @@ class SignInFlowTest {
         assertThat(auth.signIns).isEmpty()
     }
 
-    // A linked device whose sign-in component no longer has the account. Stored before Profile builds the repository.
+    // A linked device whose sign-in component no longer has the account.
     private fun storeLink() {
-        runBlocking(Dispatchers.IO) { AccountLinkStore(devicePreferences).save(account()) }
+        runBlocking(Dispatchers.IO) { AccountLinkStore(devicePreferences, Clock.systemUTC()).save(account()) }
     }
 
     private fun openProfile() = openProfileWith("Sign in")
@@ -319,5 +342,9 @@ object FakeAuthModule {
 
     @Provides
     @Singleton
-    fun provideMeApi(): MeApi = FakeMeApi().also { meApis.incrementAndGet() }
+    fun provideMeApi(): AccountApiFactory = FakeMeApi().also { meApis.incrementAndGet() }
+
+    @Provides
+    @Singleton
+    fun provideSyncApiFactory(): SyncApiFactory = SyncApiFactory { FakeSyncServer(MutableClock()).api(it) }
 }

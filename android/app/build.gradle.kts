@@ -3,6 +3,7 @@ import com.android.build.api.artifact.SingleArtifact
 import com.android.build.api.variant.HasUnitTestBuilder
 import com.android.build.api.variant.ScopedArtifacts
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+import org.openapitools.generator.gradle.plugin.tasks.GenerateTask
 import java.net.URLEncoder
 import java.time.Duration
 import java.util.Properties
@@ -218,6 +219,28 @@ abstract class VerifyNoFakeSignInTask : DefaultTask() {
     }
 }
 
+/** Hands a generator's sources to the Android build, which needs the directory as a task output. */
+abstract class CollectSourcesTask
+    @Inject
+    constructor(
+        private val files: FileSystemOperations,
+    ) : DefaultTask() {
+        @get:InputDirectory
+        @get:PathSensitive(PathSensitivity.RELATIVE)
+        abstract val sources: DirectoryProperty
+
+        @get:OutputDirectory
+        abstract val output: DirectoryProperty
+
+        @TaskAction
+        fun collect() {
+            files.sync {
+                from(sources)
+                into(output)
+            }
+        }
+    }
+
 fun ResolvedComponentResult.moduleCoordinates(): Set<String> {
     val visited = mutableSetOf<ResolvedComponentResult>()
     val pending = ArrayDeque(listOf(this))
@@ -246,6 +269,7 @@ plugins {
     alias(libs.plugins.androidx.room)
     alias(libs.plugins.hilt)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.openapi.generator)
 }
 
 room {
@@ -338,6 +362,45 @@ android {
     }
 }
 
+// The Denz API client is generated from the committed description into the build directory; nothing of it is committed.
+val apiClientDirectory = layout.buildDirectory.dir("openapi-client")
+val generateApiClient =
+    tasks.register<GenerateTask>("generateApiClient") {
+        generatorName.set("kotlin")
+        library.set("jvm-retrofit2")
+        inputSpec.set(rootProject.file("../backend/openapi/denz-api.json").invariantSeparatorsPath)
+        outputDir.set(apiClientDirectory.get().asFile.invariantSeparatorsPath)
+        cleanupOutput.set(true)
+        apiPackage.set("dk.rohden.denz.data.api")
+        modelPackage.set("dk.rohden.denz.data.api.model")
+        packageName.set("dk.rohden.denz.data.api")
+        // The interfaces, the models and the one helper they import; not the generator's own HTTP client or tests.
+        globalProperties.set(
+            mapOf(
+                "apis" to "",
+                "models" to "",
+                "supportingFiles" to "CollectionFormats.kt",
+                "apiDocs" to "false",
+                "modelDocs" to "false",
+            ),
+        )
+        // A field value is any JSON scalar or null.
+        typeMappings.set(mapOf("AnyType" to "JsonPrimitive"))
+        importMappings.set(mapOf("JsonPrimitive" to "kotlinx.serialization.json.JsonPrimitive"))
+        configOptions.set(
+            mapOf(
+                "serializationLibrary" to "kotlinx_serialization",
+                "useCoroutines" to "true",
+                "useResponseAsReturnType" to "false",
+            ),
+        )
+    }
+val collectApiClient =
+    tasks.register<CollectSourcesTask>("collectApiClient") {
+        dependsOn(generateApiClient)
+        sources.set(apiClientDirectory.map { it.dir("src/main/kotlin") })
+    }
+
 val composeReportsDirectory = layout.buildDirectory.dir("compose_compiler/debug")
 
 tasks.withType<KotlinCompile>().matching { it.name == "compileDebugKotlin" }.configureEach {
@@ -389,6 +452,7 @@ kover {
                     "*.BuildConfig",
                     // A thin adapter over MSAL that the JVM cannot run; MsalSmokeTest and the owner's check cover it.
                     "dk.rohden.denz.auth.data.MsalAuthClient*",
+                    "dk.rohden.denz.data.api.*",
                     "dk.rohden.denz.*.db.*_Impl*",
                     "dk.rohden.denz.*.user.*_Impl*",
                     "dk.rohden.denz.di.*Factory",
@@ -425,6 +489,8 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.hilt.work)
+    implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.hilt.android)
     implementation(libs.kotlinx.serialization.core)
     implementation(libs.kotlinx.serialization.json)
@@ -434,6 +500,7 @@ dependencies {
     implementation(libs.retrofit.converter.kotlinx.serialization)
     ksp(libs.androidx.room.compiler)
     ksp(libs.hilt.compiler)
+    ksp(libs.androidx.hilt.compiler)
     // Hilt 2.61's processor otherwise cannot read Kotlin 2.5 metadata.
     ksp(libs.kotlin.metadata.jvm)
 
@@ -446,6 +513,7 @@ dependencies {
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.androidx.work.testing)
     testImplementation(libs.assertk)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
@@ -489,13 +557,22 @@ val verifyNoFakeSignIn =
         description = "Fails when the debug or release classes contain the fake sign-in of the e2e build."
     }
 
+// The build types with the fake sign-in: the journeys' e2e build, and the benchmark and profile builds, which need a
+// signed-in account without a tenant. None of them is installed by users or the owner.
+val fakeSignInBuildTypes = setOf("e2e", "benchmarkRelease", "nonMinifiedRelease")
+
 androidComponents {
     beforeVariants(selector().withBuildType("e2e")) { builder ->
         (builder as HasUnitTestBuilder).enableUnitTest = false
     }
     onVariants { variant ->
-        // The real sign-in code is in every build type except e2e, which has fakes instead.
-        if (variant.buildType != "e2e") variant.sources.kotlin?.addStaticSourceDirectory("src/msal/kotlin")
+        variant.sources.kotlin?.addGeneratedSourceDirectory(collectApiClient, CollectSourcesTask::output)
+        // The real sign-in code is in every build type without the fakes.
+        if (variant.buildType !in fakeSignInBuildTypes) {
+            variant.sources.kotlin?.addStaticSourceDirectory("src/msal/kotlin")
+        } else if (variant.buildType != "e2e") {
+            variant.sources.kotlin?.addStaticSourceDirectory("src/e2e/kotlin")
+        }
         // initWith copies no source sets: e2e reports StrictMode violations as debug does.
         if (variant.buildType == "e2e") variant.sources.kotlin?.addStaticSourceDirectory("src/debug/kotlin")
         if (variant.buildType == "debug" || variant.buildType == "release") {
@@ -590,11 +667,13 @@ tasks.withType<Test>().configureEach {
     inputs.file(rootProject.file("keystores/debug.keystore")).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
-// MeApiContractTest reads the committed API description, so a change to it re-runs the tests.
+// The sync tests read the contracts the backend shares, so a change to them re-runs the tests.
 tasks.withType<Test>().configureEach {
-    val openApi = rootProject.file("../backend/openapi/denz-api.json")
-    inputs.file(openApi).withPropertyName("openApiDocument").withPathSensitivity(PathSensitivity.NONE)
-    jvmArgumentProviders += CommandLineArgumentProvider { listOf("-Ddenz.openApi=$openApi") }
+    val contracts = rootProject.file("../backend/contracts")
+    inputs.dir(contracts).withPropertyName("syncContracts").withPathSensitivity(PathSensitivity.RELATIVE)
+    jvmArgumentProviders += CommandLineArgumentProvider { listOf("-Ddenz.contracts=$contracts") }
+    // The nightly run sets this to try more histories in the property tests.
+    inputs.property("propertyHistories", providers.environmentVariable("DENZ_PROPERTY_HISTORIES").orElse(""))
 }
 
 tasks.register("verifyReleaseManifest") {

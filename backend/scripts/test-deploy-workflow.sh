@@ -328,6 +328,7 @@ function Invoke-HealthRequest {
             Milliseconds = if ($env:SMOKE_SCENARIO -eq 'slow') { 25000.0 } else { 20.0 }
         }
     }
+    if ($path -like '/api/sync/*') { return @{ Status = 401; Body = ''; Milliseconds = 20.0 } }
     if ($path -ne '/api/health') { return @{ Status = 404; Body = '' } }
     return @{ Status = if ($Method -eq 'GET') { 200 } else { 405 }; MediaType = 'application/json'; NoStore = $true; Milliseconds = 20.0
         Body = "{`"status`":`"ok`",`"storage`":`"ok`",`"version`":`"$Version`"}" }

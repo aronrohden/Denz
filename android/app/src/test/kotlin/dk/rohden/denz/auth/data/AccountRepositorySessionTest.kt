@@ -5,6 +5,7 @@ import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNull
+import dk.rohden.denz.data.api.model.MeResponse
 import dk.rohden.denz.data.user.LocalUser
 import dk.rohden.denz.data.user.UserPreferences
 import dk.rohden.denz.testing.ACCOUNT_ID
@@ -12,6 +13,7 @@ import dk.rohden.denz.testing.AccountFixture
 import dk.rohden.denz.testing.EMAIL
 import dk.rohden.denz.testing.OTHER_ACCOUNT_ID
 import dk.rohden.denz.testing.account
+import dk.rohden.denz.testing.meResponse
 import dk.rohden.denz.testing.tapUntil
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
@@ -272,7 +274,7 @@ class AccountRepositorySessionTest {
     fun anAccountWaitingForAChoiceIsNotRemovedWhenProfileIsShown() =
         runTest {
             fixture.storeUserData()
-            fixture.me.answer = { MeResponse(ACCOUNT_ID, hasCloudData = true) }
+            fixture.me.answer = { meResponse(ACCOUNT_ID, hasCloudData = true) }
             fixture.awaitState(AccountState.SignedOut)
             repository.signIn(fixture.activity)
             fixture.awaitState(AccountState.Deciding(AccountState.Prompt.CloudOrStay))

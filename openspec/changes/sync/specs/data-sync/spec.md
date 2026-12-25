@@ -158,11 +158,20 @@ When a deletion reaches the cloud, the item's content SHALL be removed from the 
 ### Requirement: Retries never duplicate or double-apply changes
 Sending the same change more than once, for example after a timeout, a lost response or the app being killed mid-sync, SHALL have the same result as sending it once. Items SHALL be identified by identities created on the device, so a retried new item is never created twice.
 
+Only a change from a device whose clock is ahead by more than the tolerance MAY, when resent, replace another device's later change (accepted exception).
+
 #### Scenario: Response lost
 - **GIVEN** the cloud stored a batch of changes but the response never reached the device
 - **WHEN** the device sends the same batch again
 - **THEN** the cloud's data is the same as after the first send
 - **AND** the device marks the changes as synced
+
+#### Scenario: Response lost while the device's clock is far ahead
+- **GIVEN** the phone's clock is ahead of the cloud's time by more than the tolerance
+- **AND** the cloud stored the phone's change of a field but the response never reached the phone
+- **AND** the tablet then changed the same field and synced
+- **WHEN** the phone sends its change again and both devices sync
+- **THEN** both devices show the same value, which may be the phone's
 
 #### Scenario: App killed mid-sync
 - **GIVEN** a sync is running
@@ -201,7 +210,7 @@ When the user signs in and the device's local data is kept for the account, all 
 - **AND** a second device that then signs in with the account gets them
 
 ### Requirement: Choosing cloud data downloads it
-When sign-in uses the account's cloud data (the device had no local data, or the user chose "Use my cloud data"), the account's synced data SHALL be downloaded in the background. Until it arrives, the app SHALL stay usable with default values. Untouched automatic defaults on the device SHALL never override downloaded values.
+When sign-in uses the account's cloud data (the device had no local data, or the user chose "Use my cloud data"), the account's synced data SHALL be downloaded in the background. Until it arrives, the app SHALL stay usable with default values. Untouched automatic defaults on the device SHALL never override downloaded values. While the removal of local data is unfinished, sync SHALL send and fetch nothing.
 
 #### Scenario: New device gets the account's data
 - **GIVEN** the account's cloud data has the name "Aron" and the unit lb
@@ -214,6 +223,13 @@ When sign-in uses the account's cloud data (the device had no local data, or the
 - **GIVEN** the device had local data and the user chose "Use my cloud data (local data will be lost)"
 - **WHEN** sign-in completes
 - **THEN** the device shows the account's cloud data after the download
+- **BUT** none of the removed local data reaches the account
+
+#### Scenario: Removal of local data is delayed
+- **GIVEN** the user chose "Use my cloud data (local data will be lost)" and the device has not finished removing the local data
+- **WHEN** a sync is due, also after the app was closed and started again
+- **THEN** nothing is sent to or fetched from the account
+- **AND** after the removal has finished, the account's cloud data is downloaded without user action
 - **BUT** none of the removed local data reaches the account
 
 ### Requirement: The cloud reports whether the account has data
@@ -332,7 +348,7 @@ The "Sync error" status SHALL be shown when sync needs the user or cannot recove
 - **THEN** the explanation says that 2 changes could not be saved to the cloud and offers Try again
 
 #### Scenario: Try again succeeds
-- **GIVEN** the error sheet offers Try again after repeated failures
+- **GIVEN** the error explanation offers Try again after repeated failures
 - **WHEN** the user taps Try again and the cloud is reachable
 - **THEN** sync runs at once and the status changes to "Synced just now"
 

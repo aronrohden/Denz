@@ -4,6 +4,7 @@ import android.app.Activity
 import dk.rohden.denz.data.network.NetworkMonitor
 import dk.rohden.denz.data.user.LocalDataWiper
 import dk.rohden.denz.di.ApplicationScope
+import dk.rohden.denz.sync.data.SyncScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -29,10 +30,40 @@ class AccountRepository
         networkMonitor: NetworkMonitor,
         private val linkStore: AccountLinkStore,
         private val localDataWiper: LocalDataWiper,
+        private val syncScheduler: SyncScheduler,
         @ApplicationScope private val scope: CoroutineScope,
     ) {
+        sealed interface SyncAccount {
+            data class Linked(
+                val accountId: String,
+                val signedInAt: Long?,
+            ) : SyncAccount
+
+            data object SignedOut : SyncAccount
+
+            /** Linked or not, sync must touch neither the data nor the network. */
+            data object RemovalPending : SyncAccount
+
+            data object Unreadable : SyncAccount
+        }
+
+        sealed interface SilentToken {
+            class Granted(
+                val accessToken: String,
+            ) : SilentToken
+
+            data object NeedsSignIn : SilentToken
+
+            data object NetworkError : SilentToken
+
+            /** Another account, or none, is linked now. */
+            data object AccountChanged : SilentToken
+        }
+
         private val status = AccountStatus()
-        private val signIns = AccountSignIn(status, session, firstSignIn, networkMonitor, linkStore, scope)
+        private val sync = AccountSync(status, session, linkStore)
+        private val signIns =
+            AccountSignIn(status, session, firstSignIn, networkMonitor, linkStore, syncScheduler, scope)
 
         val state: StateFlow<AccountState> = status.state.asStateFlow()
         val message: StateFlow<AccountState.Message?> = status.message.asStateFlow()
@@ -46,6 +77,18 @@ class AccountRepository
                 status.state.value = link?.let { AccountState.SignedIn(it.username) } ?: AccountState.SignedOut
             }
         }
+
+        /** The link and a pending removal of local data, read in one step. */
+        suspend fun syncAccount(): SyncAccount = sync.account()
+
+        /** A token of [accountId] without showing anything. Ends the session when only a new sign-in gives one. */
+        suspend fun silentToken(
+            accountId: String,
+            forceRefresh: Boolean = false,
+        ): SilentToken = sync.token(accountId, forceRefresh)
+
+        /** The Denz API refused a renewed token of [accountId]. */
+        suspend fun sessionRefused(accountId: String) = sync.ended(accountId)
 
         /** Opens the sign-in page. Ignored unless the device is signed out or the session has ended. */
         fun signIn(activity: Activity) = signIns.signIn(activity)
@@ -71,21 +114,24 @@ class AccountRepository
             if (removeData) status.state.value = AccountState.SigningOut
             scope.launch {
                 try {
+                    syncScheduler.cancelAll()
                     if (removeData) {
                         // A removal that is still being repeated does not hold the sign-out back.
                         localDataWiper.wipe { linkStore.writeSignOut(it) }
                     } else {
                         linkStore.signOutKeepingData()
                     }
+                    signingOut.set(false)
                     status.state.value = AccountState.SignedOut
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (_: Exception) {
                     // Nothing was stored, so the user is still signed in.
+                    syncScheduler.onSignedIn()
+                    // Released before the failure shows, so that trying again is not ignored.
+                    signingOut.set(false)
                     status.state.value = current
                     status.post(AccountState.MessageKind.SignOutFailed)
-                } finally {
-                    signingOut.set(false)
                 }
                 status.authMutex.withLock { session.removeUnlinked() }
             }

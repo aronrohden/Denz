@@ -2,6 +2,7 @@ package dk.rohden.denz.auth.data
 
 import android.app.Activity
 import dk.rohden.denz.data.network.NetworkMonitor
+import dk.rohden.denz.sync.data.SyncScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -15,6 +16,7 @@ internal class AccountSignIn(
     private val firstSignIn: FirstSignIn,
     private val networkMonitor: NetworkMonitor,
     private val linkStore: AccountLinkStore,
+    private val syncScheduler: SyncScheduler,
     private val scope: CoroutineScope,
 ) {
     private val signingIn = AtomicBoolean()
@@ -86,7 +88,10 @@ internal class AccountSignIn(
             if (account.objectId == link.accountId) {
                 // A sign-out can still land here; then nothing is stored and its state stays.
                 if (linkStore.saveIfLinked(account)) {
-                    status.state.compareAndSet(ended, AccountState.SignedIn(account.username))
+                    // After the state: in SignInAgain a sync would still be told to sign in.
+                    if (status.state.compareAndSet(ended, AccountState.SignedIn(account.username))) {
+                        syncScheduler.onSignedIn()
+                    }
                 }
             } else {
                 session.remove()
@@ -125,10 +130,12 @@ internal class AccountSignIn(
         scope.launch { reportingFailure(AccountState.SignedOut) { show(apply(account)) } }
     }
 
-    private fun show(result: FirstSignIn.Result) {
+    private suspend fun show(result: FirstSignIn.Result) {
         when (result) {
             is FirstSignIn.Result.Linked -> {
                 unlinked = null
+                // Before the state: a sign-out, only taken once it says signed in, then cancels this too.
+                syncScheduler.onSignedIn()
                 status.state.value = AccountState.SignedIn(result.account.username)
             }
 

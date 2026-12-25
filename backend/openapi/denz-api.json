@@ -38,6 +38,155 @@
           "hasCloudData"
         ],
         "type": "object"
+      },
+      "syncField": {
+        "properties": {
+          "t": {
+            "description": "The change time in epoch milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "v": {
+            "description": "The value: a string, number, boolean or null.",
+            "nullable": true
+          }
+        },
+        "required": [
+          "v",
+          "t"
+        ],
+        "type": "object"
+      },
+      "syncPullResponse": {
+        "properties": {
+          "hasMore": {
+            "type": "boolean"
+          },
+          "nextCursor": {
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/syncRow"
+            },
+            "type": "array"
+          },
+          "serverTime": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rows",
+          "nextCursor",
+          "hasMore",
+          "serverTime"
+        ],
+        "type": "object"
+      },
+      "syncPushRequest": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/syncRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "type": "object"
+      },
+      "syncPushResponse": {
+        "properties": {
+          "registryVersion": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/syncPushResult"
+            },
+            "type": "array"
+          },
+          "serverTime": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "results",
+          "serverTime",
+          "registryVersion"
+        ],
+        "type": "object"
+      },
+      "syncPushResult": {
+        "properties": {
+          "code": {
+            "description": "Why the row was rejected: unknown_type, unknown_field, invalid_id, invalid_value or too_large.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "row": {
+            "$ref": "#/components/schemas/syncRow"
+          },
+          "status": {
+            "enum": [
+              "accepted",
+              "rejected"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "status"
+        ],
+        "type": "object"
+      },
+      "syncRow": {
+        "properties": {
+          "createdAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "deletedAt": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "fields": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/syncField"
+            },
+            "type": "object"
+          },
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "createdAt",
+          "deletedAt",
+          "fields"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -111,6 +260,9 @@
           },
           "403": {
             "description": "The token lacks the Denz data permission."
+          },
+          "503": {
+            "description": "Storage is busy or unavailable; retry later."
           }
         },
         "security": [
@@ -123,6 +275,117 @@
           "Account"
         ]
       }
+    },
+    "/api/sync/pull": {
+      "get": {
+        "description": "Returns the signed-in account\u0027s rows changed after the cursor, oldest first.",
+        "operationId": "pullSyncRows",
+        "parameters": [
+          {
+            "description": "The nextCursor of the previous page. Omit it to fetch everything.",
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The page size, 1 to 100 (the default).",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/syncPullResponse"
+                }
+              }
+            },
+            "description": "One page of changed rows."
+          },
+          "400": {
+            "description": "The cursor or the limit is invalid."
+          },
+          "401": {
+            "description": "The token is missing or invalid."
+          },
+          "403": {
+            "description": "The token lacks the Denz data permission."
+          },
+          "503": {
+            "description": "Storage is busy or unavailable; retry later."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Fetch changes",
+        "tags": [
+          "Sync"
+        ]
+      }
+    },
+    "/api/sync/push": {
+      "post": {
+        "description": "Merges up to 30 changed rows into the signed-in account and returns each row\u0027s stored state.",
+        "operationId": "pushSyncRows",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/syncPushRequest"
+              }
+            }
+          },
+          "description": "At most 30 rows and 1 MiB, each row at most 32 KiB.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/syncPushResponse"
+                }
+              }
+            },
+            "description": "The outcome of each row, in request order."
+          },
+          "400": {
+            "description": "The body does not follow this contract."
+          },
+          "401": {
+            "description": "The token is missing or invalid."
+          },
+          "403": {
+            "description": "The token lacks the Denz data permission."
+          },
+          "413": {
+            "description": "The body or the number of rows is too large."
+          },
+          "503": {
+            "description": "Storage is busy or unavailable; retry later."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Send changes",
+        "tags": [
+          "Sync"
+        ]
+      }
     }
   },
   "tags": [
@@ -133,6 +396,10 @@
     {
       "description": "The signed-in account.",
       "name": "Account"
+    },
+    {
+      "description": "The signed-in account\u0027s synced data.",
+      "name": "Sync"
     }
   ]
 }

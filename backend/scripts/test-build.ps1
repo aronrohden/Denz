@@ -5,7 +5,8 @@ function Copy-IsolatedBackend {
     param([string] $Destination)
 
     $backend = (Resolve-Path "$PSScriptRoot/..").Path
-    foreach ($file in Get-ChildItem $backend -Recurse -File -Include *.cs,*.csproj,*.slnx,Directory.Build.*,packages.lock.json,host.json,local.settings.sample.json) {
+    $sources = Get-ChildItem $backend -Recurse -File -Include *.cs,*.csproj,*.slnx,Directory.Build.*,packages.lock.json,host.json,local.settings.sample.json
+    foreach ($file in @($sources) + @(Get-ChildItem "$backend/contracts" -Recurse -File)) {
         $relative = [IO.Path]::GetRelativePath($backend, $file.FullName)
         if ($relative -match '(^|[\\/])(bin|obj)[\\/]') { continue }
         $path = Join-Path $Destination $relative

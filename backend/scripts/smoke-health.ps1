@@ -171,15 +171,17 @@ function Write-Summary {
     }
 }
 
-function Assert-AnonymousMeRefused {
+function Assert-AnonymousRefused {
+    param([string] $Method, [string] $Path, [string] $Name)
+
     $times = foreach ($call in 1..10) {
-        $reply = Invoke-HealthRequest GET "$origin/api/me"
+        $reply = Invoke-HealthRequest $Method "$origin$Path"
         if ($reply.Status -ne 401 -or $reply.Body -cne '') {
-            throw "Anonymous GET /api/me call $call must return HTTP 401 with an empty body; received HTTP $($reply.Status)."
+            throw "Anonymous $Method $Path call $call must return HTTP 401 with an empty body; received HTTP $($reply.Status)."
         }
         $reply.Milliseconds
     }
-    Write-Summary "Who am I latency after deployment (10 anonymous calls, reported only): median $(Format-Median $times) ms."
+    Write-Summary "$Name latency after deployment (10 anonymous calls, reported only): median $(Format-Median $times) ms."
 }
 
 function Invoke-HealthSmoke {
@@ -205,7 +207,11 @@ function Invoke-HealthSmoke {
         Write-Summary "Health latency after deployment (10 calls, reported only): median $(Format-Median $times) ms, maximum $maximum ms, timed out or failed $failed."
 
         $script:phase = 'anonymous account calls'
-        Assert-AnonymousMeRefused
+        Assert-AnonymousRefused GET /api/me 'Who am I'
+
+        $script:phase = 'anonymous sync calls'
+        Assert-AnonymousRefused POST /api/sync/push 'Sync push'
+        Assert-AnonymousRefused GET /api/sync/pull 'Sync pull'
 
         $script:phase = 'plain HTTP redirect'
         $httpUrl = [UriBuilder]::new($healthUrl)

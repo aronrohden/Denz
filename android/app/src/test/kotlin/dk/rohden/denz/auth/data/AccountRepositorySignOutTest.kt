@@ -19,6 +19,7 @@ import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.testing.ACCOUNT_ID
 import dk.rohden.denz.testing.AccountFixture
 import dk.rohden.denz.testing.EMAIL
+import dk.rohden.denz.testing.meResponse
 import dk.rohden.denz.testing.tapUntil
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
@@ -291,6 +292,25 @@ class AccountRepositorySignOutTest {
         }
 
     @Test
+    fun aDelayedRemovalIsNoLongerReportedOnceItIsStoredAsDone() =
+        runTest {
+            signedInWithData()
+            fixture.refuseRemoval()
+            repository.signOut(removeData = true)
+            fixture.awaitState(AccountState.SignedOut)
+            val delayedOnceDone = CompletableDeferred<Boolean>()
+            fixture.dataStore.afterWrite = { stored ->
+                if (stored[LocalDataWiper.REMOVAL_PENDING_KEY] == null) {
+                    delayedOnceDone.complete(fixture.wiper.removalDelayed.value)
+                }
+            }
+
+            fixture.allowRemoval()
+
+            assertThat(delayedOnceDone.await()).isFalse()
+        }
+
+    @Test
     fun aRemovalThatStillFailsAfterARestartKeepsBeingRepeated() =
         runTest {
             val before = signedInWithData()
@@ -434,7 +454,7 @@ class AccountRepositorySignOutTest {
     fun aRemovalThatSucceedsDuringSignInDoesNotCountTheOldData() =
         runTest {
             val before = signedOutWithADelayedRemoval()
-            fixture.me.answer = { MeResponse(ACCOUNT_ID, hasCloudData = true) }
+            fixture.me.answer = { meResponse(ACCOUNT_ID, hasCloudData = true) }
 
             repository.signIn(fixture.activity)
             fixture.awaitState(AccountState.SigningIn)
@@ -450,7 +470,7 @@ class AccountRepositorySignOutTest {
     fun changesMadeWhileTheRemovalIsDelayedCountAsLocalData() =
         runTest {
             signedOutWithADelayedRemoval()
-            fixture.me.answer = { MeResponse(ACCOUNT_ID, hasCloudData = true) }
+            fixture.me.answer = { meResponse(ACCOUNT_ID, hasCloudData = true) }
             fixture.edits.name.save("Eva")
 
             repository.signIn(fixture.activity)
@@ -472,7 +492,7 @@ class AccountRepositorySignOutTest {
     private suspend fun askToUseTheCloudData() {
         fixture.storeUserData()
         fixture.awaitState(AccountState.SignedOut)
-        fixture.me.answer = { MeResponse(ACCOUNT_ID, hasCloudData = true) }
+        fixture.me.answer = { meResponse(ACCOUNT_ID, hasCloudData = true) }
         repository.signIn(fixture.activity)
         fixture.awaitState(AccountState.Deciding(AccountState.Prompt.CloudOrStay))
     }

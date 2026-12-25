@@ -1,0 +1,19 @@
+{
+  "types": [
+    {
+      "code": "user_profile",
+      "singleton": true,
+      "fields": [
+        { "name": "display_name", "kind": "text", "nullable": true, "maxLength": 40 }
+      ]
+    },
+    {
+      "code": "user_preferences",
+      "singleton": true,
+      "fields": [
+        { "name": "weight_unit", "kind": "code", "nullable": false },
+        { "name": "distance_unit", "kind": "code", "nullable": false }
+      ]
+    }
+  ]
+}

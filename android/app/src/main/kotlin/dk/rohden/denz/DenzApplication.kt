@@ -1,15 +1,20 @@
 package dk.rohden.denz
 
 import android.app.Application
+import androidx.hilt.work.HiltWorkerFactory
+import androidx.work.Configuration
 import dagger.hilt.android.HiltAndroidApp
 import dk.rohden.denz.auth.data.AccountRepository
 import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.device.ThemeApplier
 import dk.rohden.denz.data.user.LocalUserInitializer
+import dk.rohden.denz.sync.data.SyncTriggers
 import javax.inject.Inject
 
 @HiltAndroidApp
-class DenzApplication : Application() {
+class DenzApplication :
+    Application(),
+    Configuration.Provider {
     @Inject
     lateinit var localUserInitializer: LocalUserInitializer
 
@@ -23,10 +28,21 @@ class DenzApplication : Application() {
     @Inject
     lateinit var accountRepository: AccountRepository
 
+    @Inject
+    lateinit var syncTriggers: SyncTriggers
+
+    @Inject
+    lateinit var workerFactory: HiltWorkerFactory
+
+    // WorkManager is initialised when sync first uses it, not at app start.
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
+
     override fun onCreate() {
         super.onCreate()
         installStrictMode()
         themeApplier.start()
         localUserInitializer.initialize()
+        syncTriggers.start()
     }
 }

@@ -1,10 +1,12 @@
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
+using Azure;
 using Denz.Api.Me;
 using Denz.Api.Tests.Auth;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Azure.Functions.Worker;
+using Microsoft.Extensions.Logging;
 
 namespace Denz.Api.Tests.Me;
 
@@ -43,12 +45,6 @@ public sealed class MeFunctionTests
         Assert.Equal([DenzApiHarness.UserId], api.Probe.Calls);
     }
 
-    [Theory]
-    [InlineData(DenzApiHarness.UserId)]
-    [InlineData(OtherUser)]
-    public async Task ProbeWithoutCloudStorageReportsNoCloudData(string userId) =>
-        Assert.False(await new NoCloudDataProbe().HasCloudDataAsync(userId, TestContext.Current.CancellationToken));
-
     [Fact]
     public async Task IgnoresAnotherAccountNamedInTheRequest()
     {
@@ -68,6 +64,22 @@ public sealed class MeFunctionTests
         Assert.Equal(200, response.Status);
         AssertAccount(response.Body, DenzApiHarness.UserId, false);
         Assert.Equal([DenzApiHarness.UserId], api.Probe.Calls);
+    }
+
+    [Fact]
+    public async Task AStorageFailureAnswers503AndLogsOnlyStatusAndErrorCode()
+    {
+        using var api = new DenzApiHarness();
+        api.Probe.Failure = new RequestFailedException(500, "Secret stored value", "InternalError", null);
+
+        var response = await api.MeAsync($"Bearer {DenzApiHarness.Token()}");
+
+        Assert.Equal((503, ""), (response.Status, response.Body));
+        Assert.Equal("5", response.Headers.RetryAfter.ToString());
+        Assert.Equal("no-store", response.Headers.CacheControl.ToString());
+        var warning = Assert.Single(api.Logs.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Contains("500 InternalError", warning.Text);
+        Assert.All(api.Logs.Entries, entry => Assert.DoesNotContain("Secret", entry.Text));
     }
 
     [Fact]

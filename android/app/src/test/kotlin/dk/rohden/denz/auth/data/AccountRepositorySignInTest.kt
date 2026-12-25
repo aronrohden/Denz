@@ -8,11 +8,13 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isNotNull
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
+import dk.rohden.denz.data.api.model.MeResponse
 import dk.rohden.denz.testing.ACCOUNT_ID
 import dk.rohden.denz.testing.AccountFixture
 import dk.rohden.denz.testing.EMAIL
 import dk.rohden.denz.testing.OTHER_ACCOUNT_ID
 import dk.rohden.denz.testing.account
+import dk.rohden.denz.testing.meResponse
 import dk.rohden.denz.testing.tapUntil
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
@@ -29,6 +31,7 @@ import retrofit2.HttpException
 import retrofit2.Response
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.time.Clock
 
 @RunWith(RobolectricTestRunner::class)
 class AccountRepositorySignInTest {
@@ -59,7 +62,7 @@ class AccountRepositorySignInTest {
     fun aStoredLinkShowsSignedInWithoutSignInOrNetworkWork() =
         runTest {
             fixture.awaitState(AccountState.SignedOut)
-            AccountLinkStore(fixture.dataStore).save(account())
+            AccountLinkStore(fixture.dataStore, Clock.systemUTC()).save(account())
             fixture.online = false
             fixture.restart()
 
@@ -73,7 +76,7 @@ class AccountRepositorySignInTest {
     fun aLinkOfAnotherTenantIsIgnored() =
         runTest {
             fixture.awaitState(AccountState.SignedOut)
-            AccountLinkStore(fixture.dataStore).save(account(tenantId = "another-tenant"))
+            AccountLinkStore(fixture.dataStore, Clock.systemUTC()).save(account(tenantId = "another-tenant"))
             fixture.restart()
 
             fixture.awaitState(AccountState.SignedOut)
@@ -96,7 +99,7 @@ class AccountRepositorySignInTest {
                 assertThat(fixture.stored()[AccountLinkStore.ACCOUNT_ID_KEY]).isNull()
                 assertThat(fixture.stored()[AccountLinkStore.TOKEN_CLEANUP_PENDING_KEY] == true).isTrue()
 
-                answer.complete(MeResponse(ACCOUNT_ID, hasCloudData = false))
+                answer.complete(meResponse(ACCOUNT_ID, hasCloudData = false))
                 assertThat(awaitItem()).isEqualTo(AccountState.SignedIn(EMAIL))
             }
 
@@ -193,7 +196,7 @@ class AccountRepositorySignInTest {
             repository.signIn(fixture.activity)
             fixture.awaitMessage()
 
-            fixture.me.answer = { MeResponse(ACCOUNT_ID, hasCloudData = false) }
+            fixture.me.answer = { meResponse(ACCOUNT_ID, hasCloudData = false) }
             retryUntilSignedIn()
 
             assertThat(fixture.auth.signIns.size).isEqualTo(1)
@@ -211,7 +214,7 @@ class AccountRepositorySignInTest {
             fixture.awaitMessage()
 
             fixture.auth.silentFailure = AuthException.UiRequired()
-            fixture.me.answer = { MeResponse(ACCOUNT_ID, hasCloudData = false) }
+            fixture.me.answer = { meResponse(ACCOUNT_ID, hasCloudData = false) }
             retryUntilSignedIn()
 
             assertThat(fixture.auth.signIns.size).isEqualTo(2)
@@ -225,7 +228,7 @@ class AccountRepositorySignInTest {
             repository.signIn(fixture.activity)
             fixture.awaitMessage()
 
-            fixture.me.answer = { MeResponse(ACCOUNT_ID, hasCloudData = false) }
+            fixture.me.answer = { meResponse(ACCOUNT_ID, hasCloudData = false) }
             repository.state.test {
                 skipItems(1)
                 signInUntilAccepted()
@@ -255,7 +258,7 @@ class AccountRepositorySignInTest {
             assertThat(fixture.stored()[AccountLinkStore.ACCOUNT_ID_KEY]).isNull()
             assertThat(fixture.stored()[AccountLinkStore.TOKEN_CLEANUP_PENDING_KEY]).isNotNull()
 
-            fixture.me.answer = { MeResponse(ACCOUNT_ID, hasCloudData = false) }
+            fixture.me.answer = { meResponse(ACCOUNT_ID, hasCloudData = false) }
             val silentBefore = fixture.auth.silentCalls.value
             retryUntilSignedIn()
             assertThat(fixture.auth.signIns.size).isEqualTo(2)
@@ -276,7 +279,7 @@ class AccountRepositorySignInTest {
     @Test
     fun anAnswerForAnotherAccountIsRefused() =
         runTest {
-            fixture.me.answer = { MeResponse(OTHER_ACCOUNT_ID, hasCloudData = false) }
+            fixture.me.answer = { meResponse(OTHER_ACCOUNT_ID, hasCloudData = false) }
             fixture.awaitState(AccountState.SignedOut)
 
             repository.signIn(fixture.activity)

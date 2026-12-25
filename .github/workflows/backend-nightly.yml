@@ -13,6 +13,53 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  sync-properties:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: '10.0.x'
+          dotnet-quality: ga
+          skip-lts-prepass: true
+      - name: Restore locked dependencies
+        run: dotnet restore backend --locked-mode --warnaserror
+      - name: Run the sync merge property tests with more histories
+        env:
+          DENZ_PROPERTY_HISTORIES: '20000'
+        run: dotnet test backend --no-restore --filter 'FullyQualifiedName~SyncMergeTests' -- RunConfiguration.TreatNoTestsAsError=true
+
+  # The only job with write access: it opens or updates a GitHub issue with the automatic token.
+  report-sync-properties-alert:
+    needs: sync-properties
+    if: ${{ always() && needs.sync-properties.result == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the sync property test alert issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title='Nightly backend sync property tests failed'
+          number=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
+          body="Nightly run: $RUN_URL"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
+
   backend-coldstart:
     runs-on: ubuntu-latest
     timeout-minutes: 2

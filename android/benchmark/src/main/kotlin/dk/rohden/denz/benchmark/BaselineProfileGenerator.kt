@@ -13,6 +13,10 @@ class BaselineProfileGenerator {
         baselineProfileRule.collect(packageName = TARGET_PACKAGE, includeInStartupProfile = true) {
             launchHome()
             requireAppDrawn()
+            signInWithUnsyncedChanges()
+            // The start of a signed-in app with a change to sync.
+            killProcess()
+            launchHome()
             navigationAndScrollJourney()
         }
 }

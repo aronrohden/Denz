@@ -34,8 +34,8 @@ while IFS= read -r -d '' path; do
     docs/*.md|docs/*.png|docs/*.jpg|docs/*.webp|docs/*.svg) ;;
     .agents/*.md|.agents/skills/.openspec-target|.opencode/*.md|opencode.json) ;;
     openspec/*.md|openspec/changes/*/.openspec.yaml|openspec/config.yaml|openspec/.plus/config.yaml|openspec/.plus/VERSION|openspec/*/.gitkeep) ;;
-    # The Android contract test reads the committed API description.
-    backend/openapi/*) skip_android=false ;;
+    # The app's API client is generated from the description, and its sync tests read the contracts.
+    backend/openapi/*|backend/contracts/*) skip_android=false ;;
     backend/*|infra/*) ;;
     .github/workflows/backend.yml|.github/workflows/backend-nightly.yml|.github/workflows/infra.yml|.github/workflows/deploy-dev.yml) ;;
     .github/workflows/security.yml|.github/scripts/security.test.sh|.github/dependabot.yml|trivy.yaml) ;;

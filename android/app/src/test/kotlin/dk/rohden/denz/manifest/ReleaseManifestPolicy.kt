@@ -4,8 +4,14 @@ import org.w3c.dom.Element
 import javax.xml.parsers.DocumentBuilderFactory
 
 private val networkPermissions = setOf("android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE")
+
+// WorkManager keeps the device awake while it works, and its work survives a restart.
+private val workPermissions = setOf("android.permission.WAKE_LOCK", "android.permission.RECEIVE_BOOT_COMPLETED")
 private val allowedPermissions =
-    networkPermissions + "dk.rohden.denz.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+    networkPermissions + workPermissions + "dk.rohden.denz.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+private const val JOB_SERVICE = "androidx.work.impl.background.systemjob.SystemJobService"
+private const val BIND_JOB_SERVICE = "android.permission.BIND_JOB_SERVICE"
+private const val PROFILE_RECEIVER = "androidx.profileinstaller.ProfileInstallReceiver"
 private const val REDIRECT_ACTIVITY = "com.microsoft.identity.client.BrowserTabActivity"
 private val backupDomains = setOf("root", "file", "database", "sharedpref", "external")
 
@@ -34,18 +40,28 @@ fun releaseManifestViolations(
     }
     violations += redirectViolations(application, redirectPath)
 
-    val allowedExported =
-        setOf("dk.rohden.denz.MainActivity", "androidx.profileinstaller.ProfileInstallReceiver", REDIRECT_ACTIVITY)
-    listOf("activity", "activity-alias", "service", "receiver", "provider")
-        .flatMap { application.children(it) }
-        .filter { it.isExported() && it.androidName() !in allowedExported }
-        .forEach { violations += "exports ${it.androidName()}" }
-    application
-        .children("receiver")
-        .filter { it.androidName() == "androidx.profileinstaller.ProfileInstallReceiver" }
-        .filter { it.getAttribute("android:permission") != "android.permission.DUMP" }
-        .forEach { violations += "does not guard ${it.androidName()} with android.permission.DUMP" }
+    violations += exportViolations(application)
     return violations
+}
+
+private fun exportViolations(application: Element): List<String> {
+    // Exported components that only a holder of the permission can reach, and those open to anyone.
+    val guards = mapOf(PROFILE_RECEIVER to "android.permission.DUMP", JOB_SERVICE to BIND_JOB_SERVICE)
+    val open = setOf("dk.rohden.denz.MainActivity", REDIRECT_ACTIVITY)
+    val components =
+        listOf("activity", "activity-alias", "service", "receiver", "provider")
+            .flatMap { application.children(it) }
+    val unexpected =
+        components
+            .filter { it.isExported() && it.androidName() !in open && it.androidName() !in guards }
+            .map { "exports ${it.androidName()}" }
+    val unguarded =
+        components
+            .filter { component ->
+                val guard = guards[component.androidName()]
+                guard != null && component.getAttribute("android:permission") != guard
+            }.map { "does not guard ${it.androidName()} with ${guards.getValue(it.androidName())}" }
+    return unexpected + unguarded
 }
 
 private fun cleartextViolations(

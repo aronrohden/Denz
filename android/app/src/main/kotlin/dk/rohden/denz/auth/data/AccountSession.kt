@@ -16,16 +16,19 @@ class AccountSession
             activity: Activity,
             loginHint: String? = null,
         ): AuthResult {
-            linkStore.markTokenCleanupPending()
+            linkStore.setTokenCleanupPending(true)
             return authClient.get().signIn(activity, loginHint)
         }
 
-        suspend fun acquireTokenSilent(): AuthResult = authClient.get().acquireTokenSilent()
+        suspend fun acquireTokenSilent(forceRefresh: Boolean = false): AuthResult =
+            authClient.get().acquireTokenSilent(forceRefresh)
+
+        suspend fun currentAccountId(): String? = authClient.get().currentAccount()?.objectId
 
         /** Whether only an interactive sign-in can continue the session of [link]. Renews access when it can. */
         suspend fun hasEnded(link: AccountLink): Boolean =
             try {
-                if (authClient.get().currentAccount()?.objectId != link.accountId) {
+                if (currentAccountId() != link.accountId) {
                     true
                 } else {
                     acquireTokenSilent()
@@ -49,7 +52,7 @@ class AccountSession
         suspend fun remove() {
             try {
                 authClient.get().signOut()
-                linkStore.clearTokenCleanupPending()
+                linkStore.setTokenCleanupPending(false)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {

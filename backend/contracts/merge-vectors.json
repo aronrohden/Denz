@@ -1,0 +1,167 @@
+{
+  "description": "The server merge: merge(stored, incoming) at serverTime (epoch ms) gives merged; changed says whether anything is written. Rows use the wire format. A createdAt or deletedAt more than 60000 ms after serverTime becomes serverTime. So does such a field time when the field is absent; when the stored value is the same nothing is written, and a different value gets the later of serverTime and the stored time plus 1.",
+  "serverTime": 1000000,
+  "vectors": [
+    {
+      "name": "a new row is stored as received",
+      "stored": null,
+      "incoming": { "type": "user_profile", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "display_name": { "v": "Aron", "t": 200 } } },
+      "merged": { "type": "user_profile", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "display_name": { "v": "Aron", "t": 200 } } },
+      "changed": true
+    },
+    {
+      "name": "a new tombstone keeps no values",
+      "stored": null,
+      "incoming": { "type": "user_profile", "id": "self", "createdAt": 100, "deletedAt": 300, "fields": { "display_name": { "v": "Aron", "t": 200 } } },
+      "merged": { "type": "user_profile", "id": "self", "createdAt": 100, "deletedAt": 300, "fields": {} },
+      "changed": true
+    },
+    {
+      "name": "a delete removes the stored values",
+      "stored": { "type": "user_profile", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "display_name": { "v": "Aron", "t": 200 } } },
+      "incoming": { "type": "user_profile", "id": "self", "createdAt": 150, "deletedAt": 300, "fields": {} },
+      "merged": { "type": "user_profile", "id": "self", "createdAt": 100, "deletedAt": 300, "fields": {} },
+      "changed": true
+    },
+    {
+      "name": "a delete wins over a newer edit",
+      "stored": { "type": "user_profile", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "display_name": { "v": "Aron", "t": 500 } } },
+      "incoming": { "type": "user_profile", "id": "self", "createdAt": 100, "deletedAt": 300, "fields": {} },
+      "merged": { "type": "user_profile", "id": "self", "createdAt": 100, "deletedAt": 300, "fields": {} },
+      "changed": true
+    },
+    {
+      "name": "a tombstone ignores a later edit",
+      "stored": { "type": "user_profile", "id": "self", "createdAt": 100, "deletedAt": 300, "fields": {} },
+      "incoming": { "type": "user_profile", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "display_name": { "v": "Aron", "t": 500 } } },
+      "merged": { "type": "user_profile", "id": "self", "createdAt": 100, "deletedAt": 300, "fields": {} },
+      "changed": false
+    },
+    {
+      "name": "a tombstone ignores a later delete",
+      "stored": { "type": "user_profile", "id": "self", "createdAt": 100, "deletedAt": 300, "fields": {} },
+      "incoming": { "type": "user_profile", "id": "self", "createdAt": 100, "deletedAt": 500, "fields": {} },
+      "merged": { "type": "user_profile", "id": "self", "createdAt": 100, "deletedAt": 300, "fields": {} },
+      "changed": false
+    },
+    {
+      "name": "a newer field wins and the creation time stays",
+      "stored": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "kg", "t": 200 } } },
+      "incoming": { "type": "user_preferences", "id": "self", "createdAt": 50, "deletedAt": null, "fields": { "weight_unit": { "v": "lb", "t": 201 } } },
+      "merged": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "lb", "t": 201 } } },
+      "changed": true
+    },
+    {
+      "name": "an older field loses",
+      "stored": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "kg", "t": 200 } } },
+      "incoming": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "lb", "t": 199 } } },
+      "merged": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "kg", "t": 200 } } },
+      "changed": false
+    },
+    {
+      "name": "an equal time keeps the stored value",
+      "stored": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "kg", "t": 200 } } },
+      "incoming": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "lb", "t": 200 } } },
+      "merged": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "kg", "t": 200 } } },
+      "changed": false
+    },
+    {
+      "name": "fields merge one by one and unsent fields stay",
+      "stored": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "kg", "t": 200 }, "distance_unit": { "v": "km", "t": 200 } } },
+      "incoming": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "lb", "t": 300 } } },
+      "merged": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "lb", "t": 300 }, "distance_unit": { "v": "km", "t": 200 } } },
+      "changed": true
+    },
+    {
+      "name": "an absent field is added even when default-valued",
+      "stored": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "kg", "t": 200 } } },
+      "incoming": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "distance_unit": { "v": "mi", "t": 0 } } },
+      "merged": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "kg", "t": 200 }, "distance_unit": { "v": "mi", "t": 0 } } },
+      "changed": true
+    },
+    {
+      "name": "a default-valued field never overrides a chosen value",
+      "stored": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "distance_unit": { "v": "km", "t": 1 } } },
+      "incoming": { "type": "user_preferences", "id": "self", "createdAt": 500, "deletedAt": null, "fields": { "distance_unit": { "v": "mi", "t": 0 } } },
+      "merged": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "distance_unit": { "v": "km", "t": 1 } } },
+      "changed": false
+    },
+    {
+      "name": "of two default values the stored one stays",
+      "stored": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "distance_unit": { "v": "km", "t": 0 } } },
+      "incoming": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "distance_unit": { "v": "mi", "t": 0 } } },
+      "merged": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "distance_unit": { "v": "km", "t": 0 } } },
+      "changed": false
+    },
+    {
+      "name": "a chosen value overrides a default",
+      "stored": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "distance_unit": { "v": "mi", "t": 0 } } },
+      "incoming": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "distance_unit": { "v": "km", "t": 1 } } },
+      "merged": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "distance_unit": { "v": "km", "t": 1 } } },
+      "changed": true
+    },
+    {
+      "name": "a newer null clears a value",
+      "stored": { "type": "user_profile", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "display_name": { "v": "Aron", "t": 200 } } },
+      "incoming": { "type": "user_profile", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "display_name": { "v": null, "t": 300 } } },
+      "merged": { "type": "user_profile", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "display_name": { "v": null, "t": 300 } } },
+      "changed": true
+    },
+    {
+      "name": "times within the tolerance are kept",
+      "stored": null,
+      "incoming": { "type": "user_profile", "id": "self", "createdAt": 1060000, "deletedAt": null, "fields": { "display_name": { "v": "Aron", "t": 1060000 } } },
+      "merged": { "type": "user_profile", "id": "self", "createdAt": 1060000, "deletedAt": null, "fields": { "display_name": { "v": "Aron", "t": 1060000 } } },
+      "changed": true
+    },
+    {
+      "name": "times beyond the tolerance count as now",
+      "stored": null,
+      "incoming": { "type": "user_profile", "id": "self", "createdAt": 1060001, "deletedAt": null, "fields": { "display_name": { "v": "Aron", "t": 1060001 } } },
+      "merged": { "type": "user_profile", "id": "self", "createdAt": 1000000, "deletedAt": null, "fields": { "display_name": { "v": "Aron", "t": 1000000 } } },
+      "changed": true
+    },
+    {
+      "name": "a future delete time counts as now",
+      "stored": null,
+      "incoming": { "type": "user_profile", "id": "self", "createdAt": 100, "deletedAt": 9000000, "fields": {} },
+      "merged": { "type": "user_profile", "id": "self", "createdAt": 100, "deletedAt": 1000000, "fields": {} },
+      "changed": true
+    },
+    {
+      "name": "a changed value from a clock far ahead counts as now",
+      "stored": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "kg", "t": 900000 } } },
+      "incoming": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "lb", "t": 9000000 } } },
+      "merged": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "lb", "t": 1000000 } } },
+      "changed": true
+    },
+    {
+      "name": "a changed value from a clock far ahead goes after a stored time ahead of the server",
+      "stored": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "kg", "t": 1030000 } } },
+      "incoming": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "lb", "t": 9000000 } } },
+      "merged": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "lb", "t": 1030001 } } },
+      "changed": true
+    },
+    {
+      "name": "a changed value from a clock far ahead goes after a stored time of exactly now",
+      "stored": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "kg", "t": 1000000 } } },
+      "incoming": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "lb", "t": 9000000 } } },
+      "merged": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "lb", "t": 1000001 } } },
+      "changed": true
+    },
+    {
+      "name": "a same value from a clock far ahead keeps a stored time ahead of the server",
+      "stored": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "lb", "t": 1030000 } } },
+      "incoming": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "lb", "t": 9000000 } } },
+      "merged": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "lb", "t": 1030000 } } },
+      "changed": false
+    },
+    {
+      "name": "a resent future value changes nothing",
+      "stored": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "lb", "t": 900000 } } },
+      "incoming": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "lb", "t": 9000000 } } },
+      "merged": { "type": "user_preferences", "id": "self", "createdAt": 100, "deletedAt": null, "fields": { "weight_unit": { "v": "lb", "t": 900000 } } },
+      "changed": false
+    }
+  ]
+}

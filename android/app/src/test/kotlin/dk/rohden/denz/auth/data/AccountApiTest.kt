@@ -4,8 +4,9 @@ import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
 import assertk.assertions.isInstanceOf
+import dk.rohden.denz.data.api.AccountApi
+import dk.rohden.denz.data.api.model.MeResponse
 import dk.rohden.denz.data.network.denzHttpClient
-import dk.rohden.denz.data.network.denzRetrofit
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.SerializationException
 import mockwebserver3.MockResponse
@@ -22,7 +23,7 @@ import java.io.InterruptedIOException
 import java.time.Duration
 import java.util.concurrent.TimeUnit
 
-class MeApiTest {
+class AccountApiTest {
     private val server = MockWebServer()
 
     // The test server speaks plain HTTP, which the app's client refuses.
@@ -44,9 +45,9 @@ class MeApiTest {
         runTest {
             answer(200, """{"userId":"account-a","hasCloudData":true,"added":"later"}""")
 
-            val me = api(plainHttpClient).me("Bearer token")
+            val me = api(plainHttpClient).getMe()
 
-            assertThat(me).isEqualTo(MeResponse("account-a", hasCloudData = true))
+            assertThat(me).isEqualTo(MeResponse(userId = "account-a", hasCloudData = true))
             val request = server.takeRequest()
             assertThat(request.url.encodedPath).isEqualTo("/api/me")
             assertThat(request.headers["Authorization"]).isEqualTo("Bearer token")
@@ -125,13 +126,13 @@ class MeApiTest {
             .build(),
     )
 
-    private fun api(client: OkHttpClient): MeApi =
-        denzRetrofit(server.url("/api/").toString(), client).create(MeApi::class.java)
+    private fun api(client: OkHttpClient): AccountApi =
+        HttpAccountApiFactory(client, server.url("/api/").toString()).create("token")
 
-    private suspend fun failure(api: MeApi): Throwable =
+    private suspend fun failure(api: AccountApi): Throwable =
         checkNotNull(
             runCatching {
-                api.me("Bearer token")
+                api.getMe()
             }.exceptionOrNull(),
         )
 }

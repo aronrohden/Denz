@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
@@ -128,23 +129,27 @@ class LocalDataWiper
                 }
                 delay(removalRetryDelayMillis(failedAttempts++))
             }
-            mutableRemovalDelayed.value = false
         }
 
-        private suspend fun eraseAndStartOver(): Boolean =
-            try {
+        private suspend fun eraseAndStartOver(): Boolean {
+            var wasDelayed = false
+            return try {
                 withContext(ioDispatcher) { database.clearAllTables() }
                 localUserRepository.ensureLocalUser()
                 dataStore.edit { preferences ->
                     preferences.remove(DevicePreferencesRepository.WELCOME_CARD_HANDLED_KEY)
                     preferences.remove(REMOVAL_PENDING_KEY)
+                    // Before the marker is gone from disk, so whoever sees it gone sees no delay either.
+                    wasDelayed = mutableRemovalDelayed.getAndUpdate { false }
                 }
                 true
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {
+                if (wasDelayed) mutableRemovalDelayed.value = true
                 false
             }
+        }
 
         internal companion object {
             val REMOVAL_PENDING_KEY = booleanPreferencesKey("local_data_removal_pending")

@@ -86,11 +86,30 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-  # The only job with write access: it opens or updates one GitHub issue with the automatic token. It also runs when
-  # the benchmark job failed, because a crashed run must raise the alert too; a cancelled run is not an alert.
+  sync-properties:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: microsoft
+          java-version: "21"
+          cache: gradle
+      - run: chmod +x gradlew
+      - name: Run the sync merge property tests with more histories
+        env:
+          DENZ_PROPERTY_HISTORIES: "20000"
+        run: ./gradlew :app:testDebugUnitTest --tests '*SyncPropertyTest' --console=plain
+
+  # The only job with write access: it opens or updates GitHub issues with the automatic token. It also runs when the
+  # benchmark job failed, because a crashed run must raise the alert too; a cancelled benchmark run is not an alert.
+  # Failed sync property tests raise theirs whatever became of the benchmarks.
   report-benchmark-alert:
-    needs: android-benchmarks
-    if: ${{ always() && needs.android-benchmarks.result != 'cancelled' && needs.android-benchmarks.result != 'skipped' }}
+    needs: [android-benchmarks, sync-properties]
+    if: ${{ always() && (needs.sync-properties.result == 'failure' || (needs.android-benchmarks.result != 'cancelled' && needs.android-benchmarks.result != 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -106,6 +125,7 @@ jobs:
           name: android-benchmark-results
           path: android/benchmark-results
       - name: Open or update the benchmark alert issue
+        if: ${{ needs.android-benchmarks.result != 'cancelled' && needs.android-benchmarks.result != 'skipped' }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -114,3 +134,18 @@ jobs:
         run: |
           comparison=$(find benchmark-results -name benchmark-comparison.json 2>/dev/null | head -n 1)
           node ci/report-benchmark-issue.mjs --comparison "$comparison" --job-result "$JOB_RESULT" --run-url "$RUN_URL"
+      - name: Open or update the sync property test alert issue
+        if: ${{ always() && needs.sync-properties.result == 'failure' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title='Nightly sync property tests failed'
+          number=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
+          body="Nightly run: $RUN_URL"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi

@@ -12,7 +12,10 @@ test_coldstart() {
 
   grep -qx '  backend-coldstart:' "$workflow"
   grep -qx '  contents: read' "$workflow"
-  if grep -Eq '(^[[:space:]]*(uses|id-token):|secrets\.|(^|[^[:alnum:]_])(az|gh)[[:space:]])' "$workflow"; then
+  # The probe job alone: the alert job of the property tests uses gh with the automatic token.
+  sed -n '/^  backend-coldstart:$/,/^  [a-z]/p' "$workflow" > "$fixture/job"
+  if grep -Eq '(^[[:space:]]*(uses|id-token):|secrets\.|(^|[^[:alnum:]_])(az|gh)[[:space:]])' "$fixture/job" ||
+    grep -Eq '^[[:space:]]*permissions:' "$fixture/job" || grep -Eq '(^[[:space:]]*id-token:|secrets\.)' "$workflow"; then
     echo 'The nightly health probe must run without signing in.' >&2
     exit 1
   fi
@@ -155,7 +158,7 @@ for scenario in passing assertion empty; do
   # Copy only build inputs. Never copy local settings, build output or Git metadata.
   find backend -type d \( -name bin -o -name obj \) -prune -o -type f \
     \( -name '*.cs' -o -name '*.csproj' -o -name '*.slnx' -o -name 'Directory.Build.*' \
-       -o -name packages.lock.json -o -name host.json \) -exec cp --parents -t "$root" {} +
+       -o -name packages.lock.json -o -name host.json -o -path 'backend/contracts/*' \) -exec cp --parents -t "$root" {} +
   (
     cd "$root"
     if [[ $scenario == assertion ]]; then
