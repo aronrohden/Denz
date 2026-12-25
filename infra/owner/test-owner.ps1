@@ -9,13 +9,7 @@ function Send-OwnerRequest { throw 'External request in fixture.' }
 function Send-PublishRequest { throw 'External publishing request in fixture.' }
 function Read-GitHubEvidence { throw 'GitHub invoked without a fixture.' }
 function Assert-TransportPosture { throw 'Transport invoked without a fixture.' }
-function terraform {
-    if ($args[1] -cne 'workspace' -or $args[2] -cne 'show') { throw 'Unexpected process invocation in fixture.' }
-    $global:LASTEXITCODE = 0
-    $selection = Join-Path $args[0].Substring(7) '.terraform/environment'
-    if (Test-Path -LiteralPath $selection) { return [IO.File]::ReadAllText($selection) }
-    'default'
-}
+function terraform { throw 'Unexpected process invocation in fixture.' }
 
 function Test-Case {
     param([string]$Case, [scriptblock]$Check, [string]$Failure, [switch]$AllowSkip)
@@ -141,50 +135,6 @@ $date = [DateTimeOffset]'2026-12-21T12:00:00Z'
 $blobName = 'owner-proof-11111111111141118111111111111111.tfstate'
 $basicFixture = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('fixture-private:fixture-private'))
 
-function Read-FixtureBackendConfig {
-    param([string]$Target)
-    # Schema and field types from Terraform v1.14.9 internal/backend/remote-state/azure/backend.go.
-    $metadata = Read-OwnerJson ([IO.File]::ReadAllText("$PSScriptRoot/fixtures-azurerm-backend.json"))
-    $metadata.backend.config.container_name = "tfstate-$Target"
-    $metadata.backend.config.key = "$Target.tfstate"
-    if ($Target -ceq 'dev') { $metadata.backend.config.use_cli = $null }
-    return $metadata
-}
-
-foreach ($mode in 'bootstrap','dev default CLI','public IDs and empty auth fields','certificate','client secret file','unknown auth field',
-    'custom endpoint','wrong tenant','wrong subscription','client ID disguised credential','bootstrap default CLI','CLI disabled','OIDC enabled',
-    'non-boolean MSI','invalid empty client certificate','wrong state target') {
-    Test-Case "initialized backend $mode" {
-        $target = if ($mode -eq 'dev default CLI') { 'dev' } else { 'bootstrap' }
-        $metadata = Read-FixtureBackendConfig $target
-        $config = $metadata.backend.config
-        switch ($mode) {
-            'public IDs and empty auth fields' {
-                $config.client_id = $owner; $config.tenant_id = $tenant; $config.subscription_id = $subscription
-                $config.environment = 'public'; $config.use_msi = $false; $config.client_certificate = ''; $config.oidc_request_token = ''
-            }
-            'certificate' { $config.client_certificate = 'fixture-private' }
-            'client secret file' { $config.client_secret_file_path = 'fixture-private' }
-            'unknown auth field' { $config.unrecognized_auth_field = 'fixture-private' }
-            'custom endpoint' { $config.metadata_host = 'https://fixture-private.invalid' }
-            'wrong tenant' { $config.tenant_id = $reviewer }
-            'wrong subscription' { $config.subscription_id = $reviewer }
-            'client ID disguised credential' { $config.client_id = 'fixture-private' }
-            'bootstrap default CLI' { $config.use_cli = $null }
-            'CLI disabled' { $config.use_cli = $false }
-            'OIDC enabled' { $config.use_oidc = $true }
-            'non-boolean MSI' { $config.use_msi = '' }
-            'invalid empty client certificate' { $config.client_certificate = @() }
-            'wrong state target' { $config.key = 'dev.tfstate' }
-        }
-        Assert-RemoteBackendConfig (Read-OwnerJson (ConvertTo-Json $metadata -Depth 6)).backend $target
-    } $(switch ($mode) {
-        { $_ -in 'bootstrap','dev default CLI','public IDs and empty auth fields' } { '' }
-        'client ID disguised credential' { 'Invalid identifier.' }
-        default { 'Unexpected Terraform backend configuration.' }
-    })
-}
-
 Test-Case 'verified personal tenant and subscription' {
     Assert-OwnerContext @{ id = $subscription; tenantId = $tenant; state = 'Enabled'; environmentName = 'AzureCloud'; user = @{ type = 'user' } }
 }
@@ -221,30 +171,6 @@ foreach ($collision in '', 'stdenzsharedswc', 'stdenzdevswc', 'func-denz-dev-swc
         if ($calls.Count -ne 8) { throw 'Missing global name or provider check.' }
     } $errorText
 }
-
-Test-Case 'override is exact and only the recognized override is removed' {
-    $dir = [IO.Directory]::CreateTempSubdirectory()
-    try {
-        Set-BootstrapOverride $dir.FullName
-        $override = Join-Path $dir.FullName 'backend_override.tf'
-        if ([IO.File]::ReadAllText($override) -notmatch '(?s)terraform \{\s+backend "local" \{\}\s+\}') { throw 'Wrong backend override.' }
-        [IO.File]::WriteAllText((Join-Path $dir.FullName 'terraform.tfstate'), $stateJson)
-        Set-BootstrapOverride $dir.FullName -Remove
-        if ((Test-Path $override) -or @(Get-BootstrapLocalFile $dir.FullName).Count -ne 1) { throw 'Unexpected override cleanup.' }
-    }
-    finally { $dir.Delete($true) }
-}
-
-Test-Case 'unexpected override remains untouched' {
-    $dir = [IO.Directory]::CreateTempSubdirectory()
-    try {
-        $path = Join-Path $dir.FullName 'backend_override.tf'
-        [IO.File]::WriteAllText($path, 'unexpected')
-        try { Set-BootstrapOverride $dir.FullName -Remove }
-        finally { if ([IO.File]::ReadAllText($path) -cne 'unexpected') { throw 'Unexpected override changed.' } }
-    }
-    finally { $dir.Delete($true) }
-} 'Unexpected local backend override.'
 
 function Get-BootstrapFixtureState {
     $inventory = @{
@@ -350,16 +276,14 @@ function Remove-FixtureStateAddress {
     })
 }
 
-foreach ($mode in 'verify','wrong resources','wrong target','missing output','wrong definition ARM ID','wrong definition scope',
+foreach ($mode in 'verify','wrong target','missing output','wrong definition ARM ID','wrong definition scope',
     'broader role permissions','wrong assignment ARM ID','wrong assignment role','wrong assignment principal','wrong assignment scope',
     'verify Terraform and AzureRM state shape','null required data actions','empty required data actions','missing permission field',
     'null actions','malformed permission collection','malformed optional permission','malformed data action entry',
     'sensitive output','null sensitive flag','malformed sensitive flag','wrong output type','wrong output identity','malformed identity client ID',
-    'missing resource','missing role','missing grant','absent output',
-    'allowed missing resource','allowed missing role','allowed missing grant','allowed missing output','allowed only required',
-    'allowed unknown address','allowed unknown output','allowed wrong target','allowed broader role permissions','allowed grant without its role',
-    'allowed missing owner context','allowed missing plan identity','allowed missing deploy identity','allowed missing backend identity',
-    'allowed empty state','applied tenant','missing tenant','allowed missing tenant','tainted tenant','allowed tainted tenant','allowed other tenant') {
+    'missing resource','missing role','missing grant','only required','unknown address','unknown output','grant without its role',
+    'missing owner context','missing plan identity','missing deploy identity','missing backend identity',
+    'empty state','applied tenant','missing tenant','tainted tenant','other tenant') {
     Test-Case "bootstrap state inventory $mode" {
         $state = Get-BootstrapFixtureState
         $role = ($state.resources | Where-Object type -CEQ 'azurerm_role_definition').instances | Where-Object index_key -CEQ 'state'
@@ -401,50 +325,42 @@ foreach ($mode in 'verify','wrong resources','wrong target','missing output','wr
             'wrong assignment role' { $assignment.attributes.role_definition_id = $assignment.attributes.role_definition_id.Replace('2a2b9908-6ea1-4ae2-8e65-a410df84e7d1','ba92f5b4-2d11-453d-a403-e96b0029c9fe') }
             'wrong assignment principal' { $assignment.attributes.principal_id = $reviewer }
             'wrong assignment scope' { $assignment.attributes.scope = $storageId }
-            { $_ -clike '*missing resource' } { Remove-FixtureStateAddress $state 'azapi_resource.health' }
-            { $_ -clike '*missing role' } {
+            'missing resource' { Remove-FixtureStateAddress $state 'azapi_resource.health' }
+            'missing role' {
                 Remove-FixtureStateAddress $state 'azurerm_role_definition.ci["attach"]','azurerm_role_assignment.bootstrap["deploy_attach"]'
             }
-            { $_ -clike '*missing grant' } { Remove-FixtureStateAddress $state 'azurerm_role_assignment.bootstrap["owner_package"]' }
-            { $_ -cin 'absent output','allowed missing output' } { $state.outputs.Remove('plan_client_id') }
-            'allowed only required' {
+            'missing grant' { Remove-FixtureStateAddress $state 'azurerm_role_assignment.bootstrap["owner_package"]' }
+            'missing output' { $state.outputs.Remove('plan_client_id') }
+            'only required' {
                 $kept = 'data.azurerm_client_config','azurerm_user_assigned_identity'
                 $state.resources = @($state.resources | Where-Object { "$(if ($_.mode -ceq 'data') { 'data.' })$($_.type)" -cin $kept })
                 $state.outputs = @{}
             }
-            'allowed unknown address' {
+            'unknown address' {
                 $state.resources += @{ mode = 'managed'; type = 'terraform_data'; name = 'unknown'; instances = @(@{ attributes = @{ id = '/synthetic/unknown' } }) }
             }
-            'allowed unknown output' { $state.outputs.other_client_id = $state.outputs.plan_client_id }
-            'allowed broader role permissions' { $role.attributes.permissions[0].data_actions += 'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/delete' }
-            'allowed grant without its role' { Remove-FixtureStateAddress $state 'azurerm_role_definition.ci["attach"]' }
-            'allowed missing owner context' { Remove-FixtureStateAddress $state 'data.azurerm_client_config.owner' }
-            'allowed missing plan identity' { Remove-FixtureStateAddress $state 'azurerm_user_assigned_identity.ci["plan"]' }
-            'allowed missing deploy identity' { Remove-FixtureStateAddress $state 'azurerm_user_assigned_identity.ci["deploy"]' }
-            'allowed missing backend identity' { Remove-FixtureStateAddress $state 'azurerm_user_assigned_identity.backend' }
-            'allowed empty state' { $state = Read-OwnerJson $stateJson }
-            { $_ -clike '*missing tenant' } { Remove-FixtureStateAddress $state 'azapi_resource.external_tenant' }
-            { $_ -clike '*tainted tenant' } { ($state.resources | Where-Object name -CEQ 'external_tenant').instances[0].status = 'tainted' }
+            'unknown output' { $state.outputs.other_client_id = $state.outputs.plan_client_id }
+            'grant without its role' { Remove-FixtureStateAddress $state 'azurerm_role_definition.ci["attach"]' }
+            'missing owner context' { Remove-FixtureStateAddress $state 'data.azurerm_client_config.owner' }
+            'missing plan identity' { Remove-FixtureStateAddress $state 'azurerm_user_assigned_identity.ci["plan"]' }
+            'missing deploy identity' { Remove-FixtureStateAddress $state 'azurerm_user_assigned_identity.ci["deploy"]' }
+            'missing backend identity' { Remove-FixtureStateAddress $state 'azurerm_user_assigned_identity.backend' }
+            'empty state' { $state = Read-OwnerJson $stateJson }
+            'missing tenant' { Remove-FixtureStateAddress $state 'azapi_resource.external_tenant' }
+            'tainted tenant' { ($state.resources | Where-Object name -CEQ 'external_tenant').instances[0].status = 'tainted' }
         }
         $body = ConvertTo-Json $state -Depth 20 -Compress
         switch ($mode) {
-            'wrong resources' { $body = $body.Replace('"azurerm_resource_group"','"unexpected_type"') }
-            { $_ -clike '*wrong target' } { $body = $body.Replace('/tables/health','/tables/other') }
-            'missing output' { $body = $body.Replace('"plan_client_id"','"other_client_id"') }
-            'allowed other tenant' { $body = $body.Replace('/ciamDirectories/ciamdenzdeveu','/ciamDirectories/ciamdenzprodeu') }
+            'wrong target' { $body = $body.Replace('/tables/health','/tables/other') }
+            'other tenant' { $body = $body.Replace('/ciamDirectories/ciamdenzdeveu','/ciamDirectories/ciamdenzprodeu') }
         }
-        Assert-BootstrapStateInventory (Read-OwnerState $body) $owner -AllowMissing:($mode -clike 'allowed *')
+        Assert-BootstrapStateInventory (Read-OwnerState $body) $owner
     } $(switch ($mode) {
-        { $_ -in 'wrong resources','missing output','broader role permissions','empty required data actions' } { 'Inventory drift.' }
-        { $_ -in 'missing resource','missing role','missing grant','absent output' } { 'Inventory drift.' }
-        { $_ -in 'allowed unknown address','allowed unknown output','allowed broader role permissions','allowed empty state' } { 'Inventory drift.' }
-        { $_ -in 'allowed missing owner context','allowed missing plan identity','allowed missing deploy identity','allowed missing backend identity' } {
-            'Inventory drift.'
-        }
-        'allowed grant without its role' { 'Bootstrap role assignment not verified.' }
-        { $_ -cin 'allowed wrong target','allowed other tenant' } { 'Bootstrap resource target differs.' }
-        'missing tenant' { 'Inventory drift.' }
-        { $_ -clike '*tainted tenant' } { 'Unverified bootstrap resource instance.' }
+        { $_ -in 'broader role permissions','empty required data actions','empty state' } { 'Inventory drift.' }
+        { $_ -in 'missing owner context','missing plan identity','missing deploy identity','missing backend identity' } { 'Inventory drift.' }
+        'grant without its role' { 'Bootstrap role assignment not verified.' }
+        'other tenant' { 'Bootstrap resource target differs.' }
+        'tainted tenant' { 'Unverified bootstrap resource instance.' }
         { $_ -in 'null required data actions','missing permission field','null actions','malformed optional permission','malformed data action entry' } { 'Incomplete role definition.' }
         'malformed permission collection' { 'Unverified role definition.' }
         { $_ -in 'sensitive output','null sensitive flag','malformed sensitive flag','wrong output type','wrong output identity' } { 'Unverified bootstrap output.' }
@@ -559,8 +475,6 @@ foreach ($code in 'AuthorizationPermissionMismatch','AuthorizationFailure','Auth
 . "$PSScriptRoot/fixtures-access.ps1"
 . "$PSScriptRoot/fixtures-deployment.ps1"
 . "$PSScriptRoot/fixtures-dispatcher.ps1"
-. "$PSScriptRoot/fixtures-local-apply.ps1"
-. "$PSScriptRoot/fixtures-operation-guard.ps1"
 . "$PSScriptRoot/fixtures-bootstrap-check.ps1"
 . "$PSScriptRoot/fixtures-protected-check.ps1"
 . "$PSScriptRoot/fixtures-grant-check.ps1"

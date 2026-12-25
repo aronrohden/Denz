@@ -38,21 +38,6 @@ function Assert-CurrentStateSnapshot {
         $current.Length -ne $Snapshot.Bytes.Length) { throw 'Current state snapshot changed.' }
 }
 
-function Read-OwnerStateBlob {
-    param($Reply)
-    $reply = $Reply
-    if ($reply.Status -ne 200 -or $reply.Body -isnot [string] -or !$reply.Body.Length -or $reply.Body.Length -gt 16MB -or
-        $reply.ETag -isnot [string] -or $reply.ETag -cnotmatch $ownerStateETagPattern -or
-        $reply.'x-ms-version-id' -isnot [string] -or $reply.'x-ms-version-id' -cnotmatch $ownerStateVersionPattern -or
-        $reply.'x-ms-lease-status' -cne 'unlocked' -or $reply.'x-ms-lease-state' -cne 'available') {
-        throw 'Established state or exclusive access unverified.'
-    }
-    $null = [DateTimeOffset]::ParseExact($reply.'x-ms-version-id',"yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'",
-        [Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::AssumeUniversal)
-    return @{ Version = $reply.'x-ms-version-id'; ETag = $reply.ETag; Digest = Get-OwnerOperationFingerprint $reply.Body
-        State = Read-OwnerState $reply.Body }
-}
-
 function Assert-AnonymousBlobDenial {
     param($Reply, [switch]$HasErrorBody)
     $code = $Reply.'x-ms-error-code'

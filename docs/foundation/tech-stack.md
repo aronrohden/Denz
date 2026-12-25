@@ -62,6 +62,7 @@ Lean architecture rules:
 - Terraform >= 1.14, providers `azurerm`, `azuread`, `azapi` pinned in `infra/`.
 - Remote state: Azure Storage backend with `use_azuread_auth = true` (no access keys). State storage is bootstrapped once by a minimal Terraform root.
 - Roots: `infra/bootstrap` (owner-applied), `infra` (CI-deployed) and `infra/identity` (owner-applied, state `identity-dev.tfstate` in the owner-only `tfstate-bootstrap` container).
+- The owner applies dev `infra/bootstrap` and `infra` from any PC with `infra/apply-dev.ps1`; CI also deploys `infra` from `main`. Production infrastructure changes only through a pipeline.
 - Environments: `dev` first; `prod` added when the app is used for real data.
 - Default region: `swedencentral` (abbrev `swc`) - closest region with Flex Consumption.
 - Naming: `<abbrev>-denz-<env>-<region>`, e.g. `rg-denz-dev-swc`, `func-denz-dev-swc`, `id-denz-dev-swc`; no-hyphen resources `stdenzdevswc`. The external tenant `ciamdenzdeveu` is the one exception (permanent subdomain, `Europe` instead of an Azure region). Tags: `project=denz`, `env`, `managed-by=terraform`.

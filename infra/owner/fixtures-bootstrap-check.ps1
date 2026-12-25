@@ -1,5 +1,122 @@
 #Requires -Version 7.4
+. "$PSScriptRoot/bootstrap-snapshot.ps1"
 . "$PSScriptRoot/bootstrap-check.ps1"
+
+# What the checks load, as published in a fixture clone.
+$checkToolingFiles = @('verify','requests','check-common','bootstrap-state','bootstrap-snapshot','bootstrap-check','storage-verification',
+        'grants','protected-settings','github-configuration','package-verification' | ForEach-Object { "infra/owner/$_.ps1" }) +
+    @('smoke-dev-posture','monitoring-inventory','tls-posture','plan-check','monitoring-rules','plan-shape','plan-summary' |
+        ForEach-Object { "infra/policy/$_.ps1" }) + 'backend/scripts/publish-dev.ps1'
+
+function Add-FixturePlanField {
+    param([IO.BinaryWriter]$Writer, [int]$Field, [byte[]]$Bytes)
+    $Writer.Write7BitEncodedInt(($Field -shl 3) + 2)
+    $Writer.Write7BitEncodedInt($Bytes.Length)
+    $Writer.Write($Bytes)
+}
+
+function New-FixturePlanWire {
+    param([scriptblock]$Write)
+    $memory = [IO.MemoryStream]::new()
+    $writer = [IO.BinaryWriter]::new($memory)
+    try { & $Write $writer; return ,$memory.ToArray() }
+    finally { $writer.Dispose() }
+}
+
+function Write-FixtureMsgpackString {
+    param([IO.BinaryWriter]$Writer, [string]$Text)
+    $bytes = [Text.Encoding]::UTF8.GetBytes($Text)
+    if ($bytes.Length -lt 32) { $Writer.Write([byte](160 + $bytes.Length)) }
+    else { $Writer.Write([byte]217); $Writer.Write([byte]$bytes.Length) }
+    $Writer.Write($bytes)
+}
+
+function Write-FixtureSavedPlan {
+    param($Options, $EncodedBackend, [string]$Workspace, [string]$Prior, [string]$Timestamp, [switch]$OtherSource,
+        [string[]]$AdditionalFiles, [switch]$ModuleCountShadow)
+    $utf8 = [Text.Encoding]::UTF8
+    $config = New-FixturePlanWire {
+        param($writer)
+        $count = $EncodedBackend.config.Count
+        if ($count -lt 16) { $writer.Write([byte](128 + $count)) }
+        else { $writer.Write([byte[]]@(222,0,$count)) }
+        foreach ($key in $EncodedBackend.config.psbase.Keys) {
+            Write-FixtureMsgpackString $writer $key
+            $value = $EncodedBackend.config[$key]
+            if ($null -eq $value) { $writer.Write([byte]192) }
+            elseif ($value -is [bool]) { $writer.Write([byte](194 + [int]$value)) }
+            else { Write-FixtureMsgpackString $writer $value }
+        }
+    }
+    $value = New-FixturePlanWire { param($writer) Add-FixturePlanField $writer 1 $config }
+    $backend = New-FixturePlanWire {
+        param($writer)
+        Add-FixturePlanField $writer 1 ($utf8.GetBytes($EncodedBackend.type))
+        Add-FixturePlanField $writer 2 $value
+        Add-FixturePlanField $writer 3 ($utf8.GetBytes($Workspace))
+    }
+    $message = New-FixturePlanWire {
+        param($writer)
+        $writer.Write([byte[]]@(8,3))
+        Add-FixturePlanField $writer 13 $backend
+        Add-FixturePlanField $writer 14 ($utf8.GetBytes('1.14.9'))
+        Add-FixturePlanField $writer 21 ($utf8.GetBytes($Timestamp))
+    }
+    $source = [IO.File]::ReadAllBytes((Join-Path $Options.Root 'backend.tf'))
+    if ($OtherSource) { $source = $utf8.GetBytes('fixture-private unrelated configuration') }
+    $previous = Read-OwnerJson $Prior
+    $previous.serial = 0
+    $previous.lineage = ''
+    $entries = @{
+        tfplan = $message; tfstate = $utf8.GetBytes($Prior); 'tfstate-prev' = $utf8.GetBytes((ConvertTo-Json $previous -Depth 20 -Compress))
+        'tfconfig/modules.json' = $utf8.GetBytes($(if ($ModuleCountShadow) { '[{"Key":"","Dir":".","Count":2}]' } else { '[{"Key":"","Dir":"."}]' }))
+        'tfconfig/m-/backend.tf' = $source
+        '.terraform.lock.hcl' = [IO.File]::ReadAllBytes((Join-Path $Options.Root '.terraform.lock.hcl'))
+    }
+    foreach ($name in $AdditionalFiles) { $entries["tfconfig/m-/$name"] = [IO.File]::ReadAllBytes((Join-Path $Options.Root $name)) }
+    $archive = [IO.Compression.ZipFile]::Open($Options.PlanPath,[IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($name in $entries.Keys) {
+            $entry = $archive.CreateEntry($name).Open()
+            try { $entry.Write($entries[$name]) } finally { $entry.Dispose() }
+        }
+    }
+    finally { $archive.Dispose() }
+}
+
+function Get-FixtureBootstrapExport {
+    param([string]$Mode)
+    $group = @{ name = 'rg-denz-shared-swc'; location = 'swedencentral'; tags = @{ project = 'denz'; env = 'shared'; 'managed-by' = 'terraform' } }
+    if ($Mode -ceq 'policy') { $group.tags.env = 'fixture-private' }
+    if ($Mode -ceq 'credential export') { $group.sas_token = 'fixture-private' }
+    $context = @{ object_id = $owner; tenant_id = $tenant; subscription_id = $subscription }
+    if ($Mode -ceq 'saved provider target') { $context.subscription_id = $reviewer }
+    if ($Mode -ceq 'saved provider tenant') { $context.tenant_id = $reviewer }
+    if ($Mode -ceq 'saved provider wrong owner') { $context.object_id = $reviewer }
+    $address = if ($Mode -ceq 'compute plan') { 'azapi_resource.compute' } else { 'azurerm_resource_group.shared' }
+    $type = ($address -split '\.')[0]
+    $ownerConfig = @{ address = 'data.azurerm_client_config.owner'; type = 'azurerm_client_config'; mode = 'data'; values = $context }
+    if ($Mode -ceq 'saved provider wrong mode') { $ownerConfig.mode = 'managed' }
+    if ($Mode -ceq 'saved provider wrong type') { $ownerConfig.type = 'azurerm_resource_group' }
+    if ($Mode -ceq 'saved provider array values') { $ownerConfig.values = @($context) }
+    $plan = @{
+        format_version = '1.2'; complete = $true; applyable = $true; errored = $false
+        variables = @{ location = @{ value = 'swedencentral' } }
+        planned_values = @{ root_module = @{ resources = @(@{ mode = 'managed'; address = $address; type = $type; values = $group }) } }
+        prior_state = @{ values = @{ root_module = @{ resources = @($ownerConfig) } } }
+        resource_changes = @(@{ address = $address; type = $type; mode = 'managed'; change = @{ actions = @('create'); before = $null
+            after = $group; after_unknown = @{} } })
+    }
+    switch ($Mode) {
+        'saved provider missing owner' { $plan.prior_state.values.root_module.resources = @() }
+        'saved provider duplicate owner' { $plan.prior_state.values.root_module.resources += $ownerConfig }
+        'saved provider planned only' {
+            $plan.Remove('prior_state')
+            $plan.planned_values.root_module.resources += $ownerConfig
+        }
+    }
+    return ConvertTo-Json $plan -Depth 12 -Compress
+}
 
 # Fixture clones come from a directory next to them. The real check is kept for its own cases.
 $realOriginCheck = ${function:Test-DenzOrigin}
@@ -11,7 +128,7 @@ function Test-DenzOrigin {
 
 function Get-FixtureSnapshotExport {
     param([string]$Mode)
-    $plan = Read-OwnerJson (Get-FixtureBootstrapExport 'first local')
+    $plan = Read-OwnerJson (Get-FixtureBootstrapExport 'reviewed')
     $changed = $Mode -cin 'drift','drift policy denial','retained drift','changes with zero exit','post drift version','post drift ETag'
     $plan.applyable = ($changed -and $Mode -cne 'retained drift') -or
         $Mode -cin 'exit two without changes','output drift','malformed output action','resource and output missing from state',
@@ -116,7 +233,7 @@ function Invoke-FixtureGit {
 function New-FixtureCheckClone {
     param([string]$Directory, [string]$Mode, [hashtable]$SourceFiles)
     $origin = Join-Path $Directory 'origin'
-    foreach ($relative in $ownerToolingFiles + 'infra/owner/bootstrap-check.ps1') {
+    foreach ($relative in $checkToolingFiles) {
         $target = Join-Path $origin $relative
         $null = [IO.Directory]::CreateDirectory((Split-Path $target -Parent))
         [IO.File]::Copy((Join-Path $ownerToolingRoot $relative),$target)
@@ -170,7 +287,7 @@ $checkStages = @{
 $checkDrift = 'drift','retained drift','output drift','empty list with changed value','empty list with added entry',
     'empty list with missing field','empty list with deletion','resource and output missing from state','merged resource awaiting apply',
     'tenant awaiting first apply','applied from a branch','resource unknown to main','output unknown to main'
-$checkClean = 'clean','paginated history','serial zero','unresolved guarded apply','empty list refresh'
+$checkClean = 'clean','paginated history','serial zero','empty list refresh'
 $checkModes = $checkClean + $checkDrift + @($checkStages.Values | ForEach-Object { $_ }) +
     'removal failure after clean','removal failure after drift','removal failure after planning'
 
@@ -214,13 +331,6 @@ foreach ($mode in $checkModes) {
                 Set-Acl -LiteralPath $private -AclObject $acl
             }
             $ownerToolingRoot = $clone
-            $journalPath = Join-Path $dir.FullName 'bootstrap-attempts'
-            function Get-BootstrapApplyJournalPath { throw 'fixture-private journal read' }
-            if ($mode -ceq 'unresolved guarded apply') {
-                [IO.File]::WriteAllText($journalPath,"denz-bootstrap-attempts-v1`nclaim $('A' * 64) $reviewer $([DateTimeOffset]::UtcNow.Ticks) remote:$('B' * 64)`n")
-                function Get-BootstrapApplyJournalPath { $journalPath }
-                $journalBefore = [IO.File]::ReadAllText($journalPath)
-            }
 
             $state = Get-BootstrapFixtureState
             switch ($mode) {
@@ -412,7 +522,7 @@ foreach ($mode in $checkModes) {
                         if ($testMode -ceq 'changed isolated source') { [IO.File]::AppendAllText((Join-Path $Root 'backend.tf'),' ') }
                         [IO.File]::Delete($path)
                         Write-FixtureSavedPlan @{ Root = $Root; PlanPath = $path } $backend default $body `
-                            ([DateTimeOffset]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'",[Globalization.CultureInfo]::InvariantCulture)) -Isolated
+                            ([DateTimeOffset]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'",[Globalization.CultureInfo]::InvariantCulture))
                         $watch.PlanExit = if ($testMode -cin 'drift','drift policy denial','exit two without changes','post drift version',
                             'post drift ETag','output drift','malformed output action','removal failure after drift','resource and output missing from state',
                             'merged resource awaiting apply','tenant awaiting first apply','applied from a branch','resource unknown to main',
@@ -440,7 +550,6 @@ foreach ($mode in $checkModes) {
             $expected = switch ($mode) {
                 'clean' { 'Bootstrap drift check: clean.' }
                 'paginated history' { 'Bootstrap drift check: clean.' }
-                'unresolved guarded apply' { 'Bootstrap drift check: clean.' }
                 'empty list refresh' { 'Bootstrap drift check: clean.' }
                 'serial zero' { 'Bootstrap drift check: clean.' }
                 'merged resource awaiting apply' { $drift; '- azapi_resource.health' }
@@ -496,21 +605,6 @@ foreach ($mode in $checkModes) {
                 Remove-Item -LiteralPath $watch.Roots[0] -Recurse -Force
             }
             if (@(Get-ChildItem -LiteralPath $private -Force).Count) { throw 'Temporary files remain.' }
-            if ($mode -ceq 'unresolved guarded apply') {
-                $journal = [IO.File]::Open($journalPath,[IO.FileMode]::Open,[IO.FileAccess]::Read)
-                try { $last = Read-BootstrapApplyJournal $journal }
-                finally { $journal.Dispose() }
-                if ($last.Status -cne 'uncertain' -or [IO.File]::ReadAllText($journalPath) -cne $journalBefore) { throw 'The verdict resolved the attempt.' }
-                $approval = (Initialize-FixtureApplyCheckout (Join-Path $dir.FullName 'apply') local).Approval
-                $approval.Digest = 'F' * 64
-                $calls.Clear()
-                $signIns = $watch.SignIns
-                $refused = @(Invoke-BootstrapSavedPlan $approval $approval.Conversation (Get-FixtureApplyClearance) (Get-FixtureApplyExclusivity $approval) *>&1)
-                if ($refused.Count -ne 1 -or $refused[0] -cne 'Bootstrap saved-plan apply stopped: private attempt record.' -or $calls.Count -or
-                    $watch.SignIns -ne $signIns -or [IO.File]::ReadAllText($journalPath) -cne $journalBefore) {
-                    throw 'A clean verdict unblocked the guarded apply.'
-                }
-            }
             if ($mode -ceq 'fresh retry after stale') {
                 $stale = $watch.Roots[0]
                 $testMode = 'no-op'
@@ -658,13 +752,13 @@ resource "terraform_data" "foundation" {
                 return $transport
             }
             function Assert-BootstrapStateInventory {
-                param($State, [string]$Owner, [switch]$AllowMissing, [switch]$AllowUnrecognised)
-                if (!$AllowMissing -or !$AllowUnrecognised -or $Owner -cne $fixtureOwner -or
+                param($State, [string]$Owner)
+                if ($Owner -cne $fixtureOwner -or
                     $State.resources.Count -ne $(if ($mode -ceq 'applied from a branch') { 2 } else { 1 }) -or
                     $State.resources[-1].instances[0].attributes.id -cne $fixtureOwner) { throw 'Wrong native fixture state.' }
             }
             function Assert-BootstrapPlanScope {
-                param($Plan, [string]$Owner, [switch]$AllowUnrecognised)
+                param($Plan, [string]$Owner)
                 $managed = @($Plan.planned_values.root_module.resources | Where-Object mode -CEQ 'managed' | ForEach-Object address | Sort-Object)
                 $defined = if ($observed.Merged) { 'terraform_data.added,terraform_data.foundation' }
                 else { 'terraform_data.foundation' }
@@ -731,4 +825,112 @@ resource "terraform_data" "foundation" {
             Remove-Item -LiteralPath $dir.FullName -Recurse -Force
         }
     }
+}
+
+foreach ($mode in 'reviewed','saved provider target','saved provider tenant','saved provider missing owner','saved provider wrong owner',
+    'saved provider planned only','saved provider duplicate owner','saved provider wrong mode','saved provider wrong type',
+    'saved provider array values','compute plan','credential export') {
+    Test-Case "bootstrap drift check plan scope $mode" {
+        Assert-BootstrapReviewedPlan (Read-OwnerJson (Get-FixtureBootstrapExport $mode)) $owner
+    } $(switch ($mode) {
+        'reviewed' { '' }
+        'compute plan' { 'Unexpected bootstrap resource change.' }
+        'credential export' { 'Unexpected credential field.' }
+        default { 'Saved provider context differs.' }
+    })
+}
+
+foreach ($mode in 'matching','wrong source','wrong saved backend','wrong saved workspace','local redirect','backend config Count shadow',
+    'plan module Count shadow','malformed archive') {
+    Test-Case "bootstrap drift check plan snapshot $mode" {
+        $dir = [IO.Directory]::CreateTempSubdirectory('denz-plan-snapshot-')
+        try {
+            [IO.File]::WriteAllText((Join-Path $dir.FullName 'backend.tf'),$bootstrapLocalOverride)
+            [IO.File]::WriteAllText((Join-Path $dir.FullName '.terraform.lock.hcl'),"# synthetic`n")
+            $local = '{"type":"local","config":{"path":null,"workspace_dir":null}}'
+            $current = @{ Backend = Read-OwnerJson $local; Files = @('backend.tf') }
+            $encoded = Read-OwnerJson $local
+            if ($mode -ceq 'wrong saved backend') { $encoded.type = 'azurerm' }
+            if ($mode -ceq 'local redirect') { $encoded.config.path = 'fixture-private.tfstate' }
+            if ($mode -ceq 'backend config Count shadow') { $current.Backend.config['Count'] = 2 }
+            $path = Join-Path $dir.FullName 'synthetic.tfplan'
+            if ($mode -ceq 'malformed archive') { [IO.File]::WriteAllText($path,'fixture-private malformed archive') }
+            else {
+                Write-FixtureSavedPlan @{ Root = $dir.FullName; PlanPath = $path } $encoded `
+                    $(if ($mode -ceq 'wrong saved workspace') { 'other' } else { 'default' }) $stateJson '2026-12-21T12:00:00Z' `
+                    -OtherSource:($mode -ceq 'wrong source') -ModuleCountShadow:($mode -ceq 'plan module Count shadow')
+            }
+            $stream = [IO.File]::OpenRead($path)
+            try {
+                if ($mode -ceq 'malformed archive') {
+                    try { $null = Read-BootstrapPlanSnapshot $stream $dir.FullName $current }
+                    catch { return }
+                    throw 'A malformed plan was read.'
+                }
+                $null = Read-BootstrapPlanSnapshot $stream $dir.FullName $current
+            }
+            finally { $stream.Dispose() }
+        }
+        finally { $dir.Delete($true) }
+    } $(switch ($mode) {
+        { $_ -cin 'matching','malformed archive' } { '' }
+        'wrong source' { 'Plan source snapshot differs.' }
+        'plan module Count shadow' { 'Unexpected plan configuration root.' }
+        default { 'Saved backend or workspace differs.' }
+    })
+}
+
+Test-Case 'bootstrap drift check pinned Terraform saved-plan archive' {
+    $dir = [IO.Directory]::CreateTempSubdirectory('denz-plan-format-')
+    $binary = (Get-Command terraform -CommandType Application).Source
+    $checkpoint = $env:CHECKPOINT_DISABLE
+    try {
+        $env:CHECKPOINT_DISABLE = '1'
+        $root = $dir.FullName
+        [IO.File]::WriteAllText((Join-Path $root 'backend.tf'), "terraform {`n  backend `"local`" {}`n}`n")
+        [IO.File]::WriteAllText((Join-Path $root 'source.tfstate'), $stateJson)
+        [IO.File]::WriteAllText((Join-Path $root 'main.tf'), @"
+data "terraform_remote_state" "offline" {
+  backend = "local"
+  config = {
+    path = "source.tfstate"
+  }
+}
+
+resource "terraform_data" "offline" {
+  input = data.terraform_remote_state.offline.outputs
+}
+"@)
+        & $binary "-chdir=$root" init '-input=false' '-lockfile=readonly' *> $null
+        if ($LASTEXITCODE) { throw 'Offline test backend did not initialize.' }
+        & $binary "-chdir=$root" plan '-input=false' '-out=synthetic.tfplan' *> $null
+        if ($LASTEXITCODE) { throw 'Offline synthetic plan was not created.' }
+        $archivePath = Join-Path $root 'synthetic.tfplan'
+        $export = & $binary "-chdir=$root" show -json $archivePath 2>$null
+        if ($LASTEXITCODE) { throw 'Offline synthetic plan was not exported.' }
+        $plan = Read-OwnerJson $export
+        $dataAddress = 'data.terraform_remote_state.offline'
+        $priorData = @($plan.prior_state.values.root_module.resources | Where-Object address -CEQ $dataAddress)
+        if ($priorData.Count -ne 1 -or $priorData[0].mode -cne 'data' -or $priorData[0].type -cne 'terraform_remote_state' -or
+            @($plan.planned_values.root_module.resources | Where-Object address -CEQ $dataAddress).Count) {
+            throw 'The native plan export did not place the data source only in refreshed prior state.'
+        }
+        if (!(Test-Path -LiteralPath (Join-Path $root '.terraform.lock.hcl'))) {
+            # A built-in-only plan embeds the canonical lock header without writing a local lock file.
+            [IO.File]::WriteAllText((Join-Path $root '.terraform.lock.hcl'),
+                "# This file is maintained automatically by `"terraform init`".`n# Manual edits may be lost in future updates.`n")
+        }
+        $metadata = Read-OwnerJson ([IO.File]::ReadAllText((Join-Path $root '.terraform/terraform.tfstate')))
+        [IO.File]::WriteAllText((Join-Path $root 'terraform.tfstate'),$stateJson)
+        & $binary "-chdir=$root" plan '-input=false' '-out=established.tfplan' *> $null
+        if ($LASTEXITCODE) { throw 'Offline versioned-state plan was not created.' }
+        $archive = [IO.File]::OpenRead((Join-Path $root 'established.tfplan'))
+        try {
+            $embedded = Read-BootstrapPlanSnapshot $archive $root @{ Backend = $metadata.backend; Files = @('backend.tf','main.tf') }
+            if ($embedded.Previous.lineage -cne '' -or $embedded.Previous.serial -ne 0 -or
+                $embedded.Prior.lineage -cne $owner -or $embedded.Prior.serial -ne 1) { throw 'Current state lineage and serial were not recovered from the correct entry.' }
+        }
+        finally { $archive.Dispose() }
+    }
+    finally { $env:CHECKPOINT_DISABLE = $checkpoint; $dir.Delete($true) }
 }

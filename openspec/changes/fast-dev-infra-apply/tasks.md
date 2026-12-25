@@ -21,9 +21,9 @@
 
 ## 4. The old apply procedure is gone and the documentation describes only the new way
 
-- [ ] 4.1 Remove the code, `verify.ps1` modes and fixtures listed as removed in design D6. Verify that the remaining `test-owner.ps1` cases pass and that a search finds no reference to a removed function or mode
-- [ ] 4.2 Rewrite the Azure section of `AGENTS.md`: the new command, who may say yes, production only through a pipeline, and the operations that still need their own procedure. Align `infra/README.md`, `docs/foundation/testing.md` and `docs/foundation/tech-stack.md`. Verify that every command named there exists
-- [ ] 4.3 Update `infra/verification.md`: map every changed scenario to its test and assertion, mark the procedural ones, and shorten the evidence for removed code to a short historical note with the last commit that contains it
+- [x] 4.1 Remove the code, `verify.ps1` modes and fixtures listed as removed in design D6. Verify that the remaining `test-owner.ps1` cases pass and that a search finds no reference to a removed function or mode
+- [x] 4.2 Rewrite the Azure section of `AGENTS.md`: the new command, who may say yes, production only through a pipeline, and the operations that still need their own procedure. Align `infra/README.md`, `docs/foundation/testing.md` and `docs/foundation/tech-stack.md`. Verify that every command named there exists
+- [x] 4.3 Update `infra/verification.md`: map every changed scenario to its test and assertion, mark the procedural ones, and shorten the evidence for removed code to a short historical note with the last commit that contains it
 
 ## 5. The change is reviewed, tested as a whole and proven against real Azure without changing it
 

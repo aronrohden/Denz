@@ -1,5 +1,13 @@
 #Requires -Version 7.4
-# The repeatable bootstrap drift check, also used by protected verification. Needs local-apply.ps1 loaded. Keeps no journal, approval or copy.
+# The repeatable bootstrap drift check, also used by protected verification. Needs bootstrap-snapshot.ps1 loaded. Keeps no journal, approval or copy.
+
+$ownerToolingRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
+# The policy files as loaded. Invoke-OwnerPlanPolicy refuses one that has changed since.
+$ownerPolicyDigests = @{}
+foreach ($name in 'plan-check.ps1','plan-shape.ps1','monitoring-rules.ps1','plan-summary.ps1') {
+    $bytes = [IO.File]::ReadAllBytes((Join-Path $ownerToolingRoot "infra/policy/$name"))
+    $ownerPolicyDigests["infra/policy/$name"] = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
+}
 
 function Assert-MergedRevision {
     param([string]$Revision)
@@ -35,7 +43,7 @@ function Read-BootstrapCheckState {
     $snapshot = Read-CurrentStateSnapshot $Transport bootstrap
     $Stage.Value = 'state identity'
     if ($snapshot.State.lineage -cne $foundationStateLineage) { throw 'State lineage differs.' }
-    Assert-BootstrapStateInventory $snapshot.State $Transport.Owner -AllowMissing -AllowUnrecognised
+    Assert-BootstrapStateInventory $snapshot.State $Transport.Owner
     return $snapshot
 }
 
@@ -134,8 +142,7 @@ function Invoke-CheckPlan {
                 !(Test-OwnerJsonEqual $embedded.Previous.outputs $Snapshot.State.outputs)) { throw 'Plan was not made from the captured state.' }
             $Stage.Value = 'policy'
             $json = if ($Dev) { Read-IsolatedDevPlan $root $path }
-            else { Assert-BootstrapApplyPolicy $root $path $root $Transport.Owner -Snapshot -AllowUnrecognised `
-                -AllowNoChanges:($plan.ExitCode -eq 0) }
+            else { Assert-BootstrapApplyPolicy $root $path $root $Transport.Owner -AllowNoChanges:($plan.ExitCode -eq 0) }
         }
         finally { $archive.Dispose() }
         if ($json.applyable -ne ($plan.ExitCode -eq 2) -or (@(Get-PlanChangedResource $json).Count -gt 0) -ne ($plan.ExitCode -eq 2)) {

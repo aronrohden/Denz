@@ -88,7 +88,6 @@ foreach ($mode in $protectedModes) {
             $private = (New-Item -ItemType Directory (Join-Path $dir.FullName 'temporary')).FullName
             $env:TMP = $private
             $ownerToolingRoot = $clone
-            function Get-BootstrapApplyJournalPath { throw 'fixture-private journal read' }
 
             $revision = switch ($mode) {
                 'revision off main' { $sideSha }
@@ -311,7 +310,7 @@ foreach ($mode in $protectedModes) {
                         $body = if ($devPlan) { $stateJson } else { $foundationBody }
                         Write-FixtureSavedPlan @{ Root = $Root; PlanPath = $path } $local default $body `
                             ([DateTimeOffset]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'",[Globalization.CultureInfo]::InvariantCulture)) `
-                            -Isolated -AdditionalFiles $inputs
+                            -AdditionalFiles $inputs
                         $changed = if ($devPlan) {
                             $runs.UncorrectedDevPlan -or $testMode -ceq 'dev drift' -or
                                 ($runs.DevPlans -eq 2 -and $testMode -cne 'no site correction')

@@ -319,3 +319,46 @@ Test-Case 'foundation drift and fresh clean sign-off' {
     if ($first[0] -cnotmatch 'only an owner-reviewed correction limited to the confirmed drift' -or
         $after -cne 'Clean: fresh plans and protected comparison passed.') { throw 'Sign-off did not require fresh plans.' }
 }
+
+function Assert-FixtureWorkflowSeparation {
+    param([string]$InfraWorkflow,[string]$Deploy)
+    $static = ($infraWorkflow -csplit '(?m)^  infra-plan-read:')[0]
+    $planLine = '(?m)^.*(?:^|[ \t;&|!()])(?:terraform|''terraform''|"terraform")[ \t]+(?:\S+[ \t]+)*plan(?=[ \t]|$).*$'
+    $prPlans = @([regex]::Matches($InfraWorkflow,$planLine) | ForEach-Object { $_.Value.Trim() })
+    $deployPlans = @([regex]::Matches($Deploy,$planLine) | ForEach-Object { $_.Value.Trim() })
+    $workdirs = @([regex]::Matches($Deploy,'(?m)^\s*working-directory:[^\n]+') | ForEach-Object { $_.Value.Trim() })
+    $prStep = [regex]::Match($InfraWorkflow,'(?ms)^  infra-plan-read:\n(?:(?!^  \S).)*?^        id: plan\n(?:(?!^      - |^  \S).)*').Value
+    $deployStep = [regex]::Match($Deploy,'(?ms)^  deploy-dev:\n    if: github\.ref == ''refs/heads/main''\n.*?^    environment: dev\n.*?^        id: terraform\n        shell: bash\n        working-directory: infra\n(?:(?!^      - |^  \S).)*').Value
+    if ($static -notmatch '(?s)for root in infra infra/bootstrap infra/identity; do\s+terraform -chdir="\$root" init -backend=false -input=false -lockfile=readonly\s+terraform -chdir="\$root" validate\s+terraform -chdir="\$root" test' -or
+        $static -match 'azure/login|id-token:\s*write|terraform[^\n]+\b(?:plan|apply)\b' -or
+        $infraWorkflow -match 'terraform[^\n]+\bapply\b|apply-dev\.ps1' -or
+        $InfraWorkflow -match '(?m)^\s*(?:working-directory:|defaults:|cd[ \t])' -or $Deploy -match '(?m)^\s*(?:defaults:|cd[ \t])' -or
+        $prPlans.Count -ne 1 -or $prPlans[0] -cne 'terraform -chdir=infra plan -input=false -lock=false -var-file=env/dev.tfvars -out="$plan_file" >/dev/null 2>&1 \' -or
+        $deployPlans.Count -ne 1 -or $deployPlans[0] -cne 'if ! terraform plan -input=false -var-file=env/dev.tfvars -out="$plan" >/dev/null 2>&1; then' -or
+        !$prStep.Contains($prPlans[0],[StringComparison]::Ordinal) -or !$deployStep.Contains($deployPlans[0],[StringComparison]::Ordinal) -or
+        $workdirs.Count -ne 1 -or $workdirs[0] -cne 'working-directory: infra' -or
+        $deploy -match 'infra/bootstrap|apply-dev\.ps1|pending_deployments' -or
+        $deployStep -cnotmatch 'terraform apply -json -input=false "\$plan"') {
+        throw 'CI bootstrap or protected deployment boundary changed.'
+    }
+}
+
+foreach ($workflowMode in 'current workflows','extra credentialed bootstrap plan','extra single-quoted bootstrap plan',
+    'extra double-quoted bootstrap plan','moved dev workdir') {
+    Test-Case "CI separation $workflowMode" {
+        $repository = (Resolve-Path "$PSScriptRoot/../..").Path
+        $infraWorkflow = [IO.File]::ReadAllText((Join-Path $repository '.github/workflows/infra.yml')) -creplace "`r`n","`n"
+        $deploy = [IO.File]::ReadAllText((Join-Path $repository '.github/workflows/deploy-dev.yml')) -creplace "`r`n","`n"
+        $executable = switch ($workflowMode) {
+            'extra credentialed bootstrap plan' { 'terraform' }
+            'extra single-quoted bootstrap plan' { "'terraform'" }
+            'extra double-quoted bootstrap plan' { '"terraform"' }
+        }
+        if ($executable) {
+            $infraWorkflow = $infraWorkflow.Replace('          terraform -chdir=infra plan',
+                "          $executable -chdir=infra/bootstrap plan -input=false`n          terraform -chdir=infra plan")
+        }
+        if ($workflowMode -ceq 'moved dev workdir') { $deploy = $deploy.Replace('working-directory: infra','working-directory: backend') }
+        Assert-FixtureWorkflowSeparation $infraWorkflow $deploy
+    } $(if ($workflowMode -cne 'current workflows') { 'CI bootstrap or protected deployment boundary changed.' })
+}

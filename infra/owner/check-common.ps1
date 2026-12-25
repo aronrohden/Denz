@@ -1,6 +1,6 @@
 #Requires -Version 7.4
-# Shared by the read-only checks, the guarded procedure and infra/apply-dev.ps1.
-# The policy functions need the tooling digests that local-apply.ps1 records.
+# Shared by the read-only checks and infra/apply-dev.ps1.
+# The policy functions need the tooling root and policy digests that bootstrap-check.ps1 records.
 $foundationStateLineage = '77f19748-67f4-fc10-84dc-e07c63bc0e46'
 
 function Assert-OwnerShell {
@@ -93,11 +93,6 @@ function Assert-BootstrapWorkspaceMetadata {
     if ($selection -and (Read-OwnerOperationFile $selection.FullName 1KB) -cne 'default') {
         throw 'Default Terraform workspace not verified.'
     }
-}
-
-function Get-OwnerOperationFingerprint {
-    param([string]$Text)
-    return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Text)))
 }
 
 # The request function then allows only GET and HEAD on this root's state blob and its listing.
@@ -257,28 +252,19 @@ function Read-BootstrapPlanSnapshot {
 }
 
 function Assert-BootstrapApplyPolicy {
-    param([string]$Root, [string]$Plan, [string]$PrivateDirectory, [string]$Owner, [switch]$AllowNoChanges, [ref]$PrivateExportPath,
-        [switch]$Snapshot, [switch]$AllowUnrecognised)
-    if ($Snapshot) {
-        $result = Invoke-SnapshotTerraform $Root @('show','-json',$Plan) -CaptureOutput
-        if ($result.ExitCode -ne 0) { throw 'Snapshot plan export unavailable.' }
-        $export = $result.Output
-    }
-    else {
-        $export = & terraform "-chdir=$Root" show -json $Plan 2>$null 3>$null 4>$null 5>$null 6>$null
-        if ($LASTEXITCODE) { throw 'Saved plan export unavailable.' }
-    }
+    param([string]$Root, [string]$Plan, [string]$PrivateDirectory, [string]$Owner, [switch]$AllowNoChanges)
+    $result = Invoke-SnapshotTerraform $Root @('show','-json',$Plan) -CaptureOutput
+    if ($result.ExitCode -ne 0) { throw 'Snapshot plan export unavailable.' }
+    $export = $result.Output
     if ($export -isnot [string] -or $export.Length -gt 16MB) { throw 'Saved plan export unavailable.' }
     $json = Join-Path $PrivateDirectory ("plan-" + [guid]::NewGuid() + '.json')
-    if ($null -ne $PrivateExportPath) { Write-BootstrapPolicyExport $json $export $PrivateExportPath }
     $planJson = Read-OwnerJson $export
-    Assert-BootstrapReviewedPlan $planJson $Owner -AllowNoChanges:$AllowNoChanges -AllowUnrecognised:$AllowUnrecognised
-    Invoke-OwnerPlanPolicy $json bootstrap -Export:($null -eq $PrivateExportPath) -Content $export
-    if ($Snapshot) { return $planJson }
+    Assert-BootstrapReviewedPlan $planJson $Owner -AllowNoChanges:$AllowNoChanges
+    Invoke-OwnerPlanPolicy $json bootstrap -Export -Content $export
+    return $planJson
 }
-
 function Assert-BootstrapReviewedPlan {
-    param($Plan, [string]$Owner, [switch]$AllowNoChanges, [switch]$AllowUnrecognised)
+    param($Plan, [string]$Owner, [switch]$AllowNoChanges)
     Assert-CredentialFreeJson $Plan
     if ($Plan.applyable -isnot [bool] -or (!$Plan.applyable -and !$AllowNoChanges) -or $Plan.variables.location.value -cne 'swedencentral' -or
         $Plan.configuration.root_module.module_calls -or $Plan.planned_values.root_module.child_modules) {
@@ -287,14 +273,15 @@ function Assert-BootstrapReviewedPlan {
     if ($AllowNoChanges -and ($Plan.applyable -or @(Get-PlanChangedResource $Plan).Count)) {
         throw 'Saved plan disagrees with the no-change exit code.'
     }
-    Assert-BootstrapPlanScope $Plan $Owner -AllowUnrecognised:$AllowUnrecognised
+    Assert-BootstrapPlanScope $Plan $Owner
 }
 
 function Assert-BootstrapPlanScope {
-    param($Plan, [string]$Owner, [switch]$AllowUnrecognised)
+    param($Plan, [string]$Owner)
     $targets = Get-BootstrapResourceTarget
     foreach ($change in $Plan.resource_changes) {
-        $deletion = $AllowUnrecognised -and ($change.change.actions -join ',') -ceq 'delete'
+        # A resource applied from a branch shows as a deletion until it is merged.
+        $deletion = ($change.change.actions -join ',') -ceq 'delete'
         if (($change.address -cnotin $targets.Keys -and !$deletion) -or $change.previous_address) {
             throw 'Unexpected bootstrap resource change.'
         }
@@ -329,7 +316,7 @@ function Invoke-OwnerPlanPolicy {
             $policyFile = (Get-BootstrapApplyItem (Join-Path $ownerToolingRoot $relative)).FullName
             $stream = [IO.File]::Open($policyFile,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
             $policyStreams.Add($stream)
-            if ((Get-FileHash -InputStream $stream).Hash -cne $ownerToolingDigests[$relative]) { throw 'Unverified policy tooling.' }
+            if ((Get-FileHash -InputStream $stream).Hash -cne $ownerPolicyDigests[$relative]) { throw 'Unverified policy tooling.' }
         }
         & $policy -Environment $Environment -PlanPath $Path *> $null
         if ($LASTEXITCODE -ne 0) { throw 'Owner plan policy failed.' }

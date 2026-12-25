@@ -31,38 +31,6 @@ function Assert-BootstrapPreflight {
     }
 }
 
-function Get-BootstrapLocalFile {
-    param([string]$Root)
-    if (Test-Path -LiteralPath "$Root/terraform.tfstate.d") { throw 'Non-default workspace data present.' }
-    Get-ChildItem -LiteralPath $Root -Force | Where-Object {
-        $_.Name -match '(?:^|_)override\.tf(\.json)?$|\.tfstate(?:\..*)?$|\.tfplan(?:\.json)?$|^crash(?:\..*)?\.log$'
-    }
-}
-
-function Set-BootstrapOverride {
-    [CmdletBinding(SupportsShouldProcess)]
-    param([string]$Root, [switch]$Remove)
-    $path = Join-Path $Root 'backend_override.tf'
-    $overrides = @(Get-BootstrapLocalFile $Root | Where-Object Name -Match 'override\.tf(\.json)?$')
-    if ($Remove) {
-        Assert-DefaultWorkspace $Root
-        if ($overrides.Count -ne 1 -or $overrides[0].FullName -ne $path -or
-            $overrides[0].LinkType -or $overrides[0].PSIsContainer -or [IO.File]::ReadAllText($path) -cne $bootstrapLocalOverride -or
-            !(Test-Path -LiteralPath "$Root/terraform.tfstate" -PathType Leaf)) { throw 'Unexpected local backend override.' }
-        if ($PSCmdlet.ShouldProcess('First-run backend override', 'Remove')) { Remove-Item -LiteralPath $path }
-    }
-    else {
-        if (@(Get-BootstrapLocalFile $Root).Count -or (Test-Path -LiteralPath "$Root/.terraform/terraform.tfstate")) {
-            throw 'Existing local backend data; investigate before continuing.'
-        }
-        if ($PSCmdlet.ShouldProcess('First-run backend override', 'Create')) {
-            $stream = [IO.File]::Open($path,[IO.FileMode]::CreateNew)
-            try { $stream.Write([Text.Encoding]::UTF8.GetBytes($bootstrapLocalOverride)) }
-            finally { $stream.Dispose() }
-        }
-    }
-}
-
 function Assert-NonCredentialName {
     param([string]$Name)
     $normalized = $Name -replace '[^a-zA-Z0-9]',''
@@ -111,14 +79,6 @@ function Assert-CredentialFreeJson {
     }
 }
 
-function Assert-DefaultWorkspace {
-    param([string]$Root)
-    $workspace = & terraform "-chdir=$Root" workspace show 2>$null
-    if ($LASTEXITCODE -or $workspace -isnot [string] -or ![string]::Equals($workspace,'default',[StringComparison]::Ordinal)) {
-        throw 'Default Terraform workspace not verified.'
-    }
-}
-
 function Read-OwnerState {
     param([string]$Body)
     $state = Read-OwnerJson $Body
@@ -131,51 +91,6 @@ function Read-OwnerState {
     Assert-Identifier $state.lineage
     Assert-CredentialFreeJson $state
     return $state
-}
-
-function Assert-RemoteBackendConfig {
-    param($Backend, [ValidateSet('bootstrap','dev')][string]$Target)
-    $config = $Backend.config
-    $fields = @{
-        storage_account_name = 'stdenzsharedswc'; container_name = "tfstate-$Target"; key = "$Target.tfstate"
-    }
-    if ($Backend.type -cne 'azurerm' -or $Backend.type -isnot [string] -or
-        $config -isnot [Collections.IDictionary] -or
-        $config.use_azuread_auth -isnot [bool] -or !$config.use_azuread_auth -or
-        ($Target -eq 'bootstrap' -and $null -eq $config.use_cli) -or
-        ($null -ne $config.use_cli -and ($config.use_cli -isnot [bool] -or !$config.use_cli))) {
-        throw 'Unexpected Terraform backend configuration.'
-    }
-    foreach ($key in $fields.Keys) {
-        if ($config[$key] -isnot [string] -or ![string]::Equals($config[$key],$fields[$key],[StringComparison]::Ordinal)) {
-            throw 'Unexpected Terraform backend configuration.'
-        }
-    }
-    # Terraform 1.14.9's azurerm backend serializes unset schema fields as null.
-    $optional = @{ environment = 'public'; subscription_id = $subscription; tenant_id = $tenant }
-    :backendFields foreach ($key in $config.psbase.Keys) {
-        $value = $config[$key]
-        switch -CaseSensitive ($key) {
-            { $_ -cin 'storage_account_name','container_name','key','use_azuread_auth','use_cli' } { continue backendFields }
-            { $_ -cin 'environment','subscription_id','tenant_id' } {
-                if ($null -eq $value -or ($value -is [string] -and ($value.Length -eq 0 -or
-                    [string]::Equals($value,$optional[$key],[StringComparison]::OrdinalIgnoreCase)))) { continue backendFields }
-            }
-            'client_id' {
-                if ($null -ne $value -and !($value -is [string] -and $value.Length -eq 0)) { Assert-Identifier $value }
-                continue backendFields
-            }
-            { $_ -cin 'lookup_blob_endpoint','snapshot','use_oidc','use_msi','use_aks_workload_identity' } {
-                if ($null -eq $value -or ($value -is [bool] -and !$value)) { continue backendFields }
-            }
-            { $_ -cin 'resource_group_name','metadata_host','access_key','sas_token','client_id_file_path','endpoint',
-                'client_certificate','client_certificate_path','client_certificate_password','client_secret','client_secret_file_path',
-                'ado_pipeline_service_connection_id','oidc_request_token','oidc_request_url','oidc_token','oidc_token_file_path','msi_endpoint' } {
-                if ($null -eq $value -or ($value -is [string] -and $value.Length -eq 0)) { continue backendFields }
-            }
-        }
-        throw 'Unexpected Terraform backend configuration.'
-    }
 }
 
 function Get-BootstrapResourceTarget {
@@ -210,7 +125,7 @@ function Get-BootstrapResourceTarget {
 }
 
 function Assert-BootstrapStateInventory {
-    param($State, [string]$OwnerId, [switch]$AllowMissing, [switch]$AllowUnrecognised)
+    param($State, [string]$OwnerId)
     $targets = Get-BootstrapResourceTarget
     $instances = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
     foreach ($resource in $State.resources) {
@@ -233,24 +148,12 @@ function Assert-BootstrapStateInventory {
             if (!$instances.TryAdd($address,$instance.attributes)) { throw 'Inventory drift.' }
         }
     }
-    $addresses = @($targets.Keys)
-    $outputs = @($State.outputs.psbase.Keys)
-    $outputNames = @('plan_client_id','deploy_client_id')
-    if ($AllowMissing) {
-        # Grants are checked against these, so they are never optional.
-        $required = 'data.azurerm_client_config.owner','azurerm_user_assigned_identity.backend',
-            'azurerm_user_assigned_identity.ci["plan"]','azurerm_user_assigned_identity.ci["deploy"]'
-        $addresses = @($addresses | Where-Object { $_ -cin $required -or $instances.ContainsKey($_) })
-        $outputNames = @($outputNames | Where-Object { $_ -cin $outputs })
+    # Dev can be ahead of or behind main, which the plan shows. Grants are checked against these, so they are never optional.
+    foreach ($address in 'data.azurerm_client_config.owner','azurerm_user_assigned_identity.backend',
+        'azurerm_user_assigned_identity.ci["plan"]','azurerm_user_assigned_identity.ci["deploy"]') {
+        if (!$instances.ContainsKey($address)) { throw 'Inventory drift.' }
     }
-    $present = @($instances.Keys)
-    if ($AllowUnrecognised) {
-        # Dev can be ahead of main. The plan shows these as deletions.
-        $present = @($present | Where-Object { $_ -cin $targets.Keys })
-        $outputs = @($outputs | Where-Object { $_ -cin 'plan_client_id','deploy_client_id' })
-    }
-    Assert-SameInventory $addresses $present -Ordinal
-    Assert-SameInventory $outputNames $outputs -Ordinal
+    $outputNames = @('plan_client_id','deploy_client_id' | Where-Object { $_ -cin @($State.outputs.psbase.Keys) })
     foreach ($purpose in 'plan','deploy') {
         if ("${purpose}_client_id" -cnotin $outputNames) { continue }
         $output = $State.outputs["${purpose}_client_id"]

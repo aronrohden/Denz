@@ -34,6 +34,7 @@ Use `powershell.exe` instead of `pwsh` to repeat the source, plan, authority and
 
 ## Plan and deployment boundaries
 
+Dev `infra/bootstrap` and `infra` are applied from the owner's PC with `pwsh -NoProfile -File infra/apply-dev.ps1` ([owner runbook](owner/README.md#apply-the-dev-foundation)); `deploy-dev` also applies `infra` from `main`. The command has no production target: production changes only through a pipeline.
 Eligible same-repository PRs to `main` get a read-only dev plan even for Android-only changes. The required `infra-plan` job succeeds only after the read-only plan and the separate PR comment job both succeed. The comment job validates the transferred verdict, action names, addresses, and counts before posting. Forks and Dependabot runs get offline checks and a visible skip from `infra-plan`, without either privileged job running. Readable dev compute drift is in scope; owner-managed bootstrap and protected live settings require separate owner verification.
 
 Both workflows require the established `tfstate-dev/dev.tfstate` blob before backend initialization. The preflight uses Entra and reports the same owner-verification failure for absent and unreadable state. The two local workflow scripts simulate these outcomes and assert that no Terraform command runs; the deploy script also checks that publication is skipped. A live failure is handled through the [owner runbook](owner/README.md).

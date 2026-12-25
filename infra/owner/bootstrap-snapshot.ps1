@@ -124,9 +124,3 @@ function Get-BootstrapSnapshotChanges {
     }
     return $changes
 }
-
-function Get-BootstrapAppliedTargetScope {
-    param([string]$Owner)
-    # Local first apply and later remote applies refer to the same logical foundation target.
-    Get-OwnerOperationFingerprint ("$stateOrigin/tfstate-bootstrap/bootstrap.tfstate" + "`n" + $Owner.ToLowerInvariant())
-}

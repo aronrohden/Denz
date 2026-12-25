@@ -211,7 +211,7 @@ function Assert-CorrectionRevision {
     }
 }
 
-# Protected verification. Needs local-apply.ps1 and bootstrap-check.ps1 loaded.
+# Protected verification. Needs bootstrap-snapshot.ps1 and bootstrap-check.ps1 loaded.
 function Invoke-OwnerProtectedVerification {
     param([string]$Revision, [string]$RunId, [string]$CorrectionRevision, [ref]$ExitCode)
     $ErrorActionPreference = 'Stop'

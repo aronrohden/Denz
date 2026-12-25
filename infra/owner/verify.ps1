@@ -1,7 +1,6 @@
 #Requires -Version 7.4
 param(
-    [Parameter(Mandatory)][ValidateSet('Bootstrap','Preflight','PrepareLocal','StateStorage','Recovery','Lock','NoStateRole','Grants','GitHub',
-        'Protected','Package')]
+    [Parameter(Mandatory)][ValidateSet('Bootstrap','Preflight','StateStorage','Recovery','NoStateRole','Grants','GitHub','Protected','Package')]
     [string]$Check,
     [string]$Revision,
     [string]$RunId,
@@ -134,25 +133,25 @@ finally {
 
 if ($MyInvocation.InvocationName -ne '.') {
     $code = 1
-    # Loading local-apply.ps1 dot-sources this script again, which overwrites its parameters.
-    $selected, $options = $Check, $PSBoundParameters
-    if ($selected -in 'Bootstrap','Protected','Grants','Package') {
+    # Dot-sourcing resets the automatic variables.
+    $options = $PSBoundParameters
+    if ($Check -in 'Bootstrap','Protected','Grants','Package') {
         try {
-            . "$PSScriptRoot/local-apply.ps1"
+            . "$PSScriptRoot/bootstrap-snapshot.ps1"
             . "$PSScriptRoot/bootstrap-check.ps1"
         }
         catch {
-            if ($selected -in 'Grants','Package') {
-                "Incomplete verification: $selected. No approval or sign-off."
+            if ($Check -in 'Grants','Package') {
+                "Incomplete verification: $Check. No approval or sign-off."
                 $grantLimitationNotice
             }
             else {
-                $name = if ($selected -eq 'Bootstrap') { 'Bootstrap drift check' } else { 'Protected verification' }
+                $name = if ($Check -eq 'Bootstrap') { 'Bootstrap drift check' } else { 'Protected verification' }
                 "${name}: incomplete (checkout). No sign-off."
             }
             exit 1
         }
     }
-    Invoke-OwnerCheck $selected $options ([ref]$code)
+    Invoke-OwnerCheck $Check $options ([ref]$code)
     exit $code
 }
