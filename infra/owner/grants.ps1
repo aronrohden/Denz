@@ -21,7 +21,7 @@ function Get-DenzGrantScope {
     }
     foreach ($container in 'tfstate-bootstrap','tfstate-dev') { "$stateId/blobServices/default/containers/$container" }
     "$storageId/blobServices/default/containers/deploymentpackage"
-    "$storageId/tableServices/default/tables/health"
+    foreach ($table in 'health','userdata') { "$storageId/tableServices/default/tables/$table" }
     $identityId
     foreach ($purpose in 'plan','deploy') {
         $path = "$sharedGroup/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-denz-$purpose-dev-swc"

@@ -250,7 +250,7 @@ function Get-BootstrapFixtureState {
     $inventory = @{
         'data.azurerm_client_config.owner' = @(); 'azurerm_resource_group.shared' = @(); 'azurerm_resource_group.dev' = @()
         'azapi_resource.state' = @(); 'azapi_resource.backend' = @(); 'azapi_update_resource.blobs' = @('state','backend')
-        'azapi_resource.state_container' = @('tfstate-bootstrap','tfstate-dev'); 'azapi_resource.deployment' = @(); 'azapi_resource.health' = @()
+        'azapi_resource.state_container' = @('tfstate-bootstrap','tfstate-dev'); 'azapi_resource.deployment' = @(); 'azapi_resource.health' = @(); 'azapi_resource.userdata' = @()
         'azapi_resource.external_tenant' = @()
         'azurerm_user_assigned_identity.backend' = @(); 'azurerm_user_assigned_identity.ci' = @('plan','deploy')
         'azurerm_federated_identity_credential.ci' = @('plan','deploy'); 'azurerm_role_definition.ci' = @('read','inventory','compute','attach','state')
@@ -281,6 +281,7 @@ function Get-BootstrapFixtureState {
         'azapi_resource.state' = $stateId; 'azapi_resource.backend' = $storageId
         'azapi_resource.deployment' = "$storageId/blobServices/default/containers/deploymentpackage"
         'azapi_resource.health' = "$storageId/tableServices/default/tables/health"
+        'azapi_resource.userdata' = "$storageId/tableServices/default/tables/userdata"
         'azurerm_user_assigned_identity.backend' = $identityId
         'azapi_resource.external_tenant' = "$sharedGroup/providers/Microsoft.AzureActiveDirectory/ciamDirectories/ciamdenzdeveu"
     }
