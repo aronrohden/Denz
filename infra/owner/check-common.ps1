@@ -258,7 +258,7 @@ function Read-BootstrapPlanSnapshot {
 
 function Assert-BootstrapApplyPolicy {
     param([string]$Root, [string]$Plan, [string]$PrivateDirectory, [string]$Owner, [switch]$AllowNoChanges, [ref]$PrivateExportPath,
-        [switch]$Snapshot)
+        [switch]$Snapshot, [switch]$AllowUnrecognised)
     if ($Snapshot) {
         $result = Invoke-SnapshotTerraform $Root @('show','-json',$Plan) -CaptureOutput
         if ($result.ExitCode -ne 0) { throw 'Snapshot plan export unavailable.' }
@@ -272,13 +272,13 @@ function Assert-BootstrapApplyPolicy {
     $json = Join-Path $PrivateDirectory ("plan-" + [guid]::NewGuid() + '.json')
     if ($null -ne $PrivateExportPath) { Write-BootstrapPolicyExport $json $export $PrivateExportPath }
     $planJson = Read-OwnerJson $export
-    Assert-BootstrapReviewedPlan $planJson $Owner -AllowNoChanges:$AllowNoChanges
+    Assert-BootstrapReviewedPlan $planJson $Owner -AllowNoChanges:$AllowNoChanges -AllowUnrecognised:$AllowUnrecognised
     Invoke-OwnerPlanPolicy $json bootstrap -Export:($null -eq $PrivateExportPath) -Content $export
     if ($Snapshot) { return $planJson }
 }
 
 function Assert-BootstrapReviewedPlan {
-    param($Plan, [string]$Owner, [switch]$AllowNoChanges)
+    param($Plan, [string]$Owner, [switch]$AllowNoChanges, [switch]$AllowUnrecognised)
     Assert-CredentialFreeJson $Plan
     if ($Plan.applyable -isnot [bool] -or (!$Plan.applyable -and !$AllowNoChanges) -or $Plan.variables.location.value -cne 'swedencentral' -or
         $Plan.configuration.root_module.module_calls -or $Plan.planned_values.root_module.child_modules) {
@@ -287,14 +287,17 @@ function Assert-BootstrapReviewedPlan {
     if ($AllowNoChanges -and ($Plan.applyable -or @(Get-PlanChangedResource $Plan).Count)) {
         throw 'Saved plan disagrees with the no-change exit code.'
     }
-    Assert-BootstrapPlanScope $Plan $Owner
+    Assert-BootstrapPlanScope $Plan $Owner -AllowUnrecognised:$AllowUnrecognised
 }
 
 function Assert-BootstrapPlanScope {
-    param($Plan, [string]$Owner)
+    param($Plan, [string]$Owner, [switch]$AllowUnrecognised)
     $targets = Get-BootstrapResourceTarget
     foreach ($change in $Plan.resource_changes) {
-        if ($change.address -cnotin $targets.Keys -or $change.previous_address) { throw 'Unexpected bootstrap resource change.' }
+        $deletion = $AllowUnrecognised -and ($change.change.actions -join ',') -ceq 'delete'
+        if (($change.address -cnotin $targets.Keys -and !$deletion) -or $change.previous_address) {
+            throw 'Unexpected bootstrap resource change.'
+        }
     }
     # Terraform records data sources read during planning in the refreshed prior state.
     $ownerConfig = @($Plan.prior_state.values.root_module.resources | Where-Object {

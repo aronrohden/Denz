@@ -111,7 +111,8 @@ function Get-BootstrapSnapshotChanges {
         $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
         foreach ($item in $Plan.resource_drift) {
             $actions = $item.change.actions
-            if ($item.address -isnot [string] -or $item.address -cnotin $targets.Keys -or $item.mode -cne 'managed' -or
+            if ($item.address -isnot [string] -or ($item.address -cnotin $targets.Keys -and !$changes.Contains($item.address)) -or
+                $item.mode -cne 'managed' -or
                 !$seen.Add($item.address) -or $item.previous_address -or $item.deposed -or
                 $actions -isnot [array] -or $actions.Count -ne 1 -or $actions[0] -cnotin 'update','delete') {
                 throw 'Unverified resource drift evidence.'

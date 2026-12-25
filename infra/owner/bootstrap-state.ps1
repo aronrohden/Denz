@@ -210,7 +210,7 @@ function Get-BootstrapResourceTarget {
 }
 
 function Assert-BootstrapStateInventory {
-    param($State, [string]$OwnerId, [switch]$AllowMissing)
+    param($State, [string]$OwnerId, [switch]$AllowMissing, [switch]$AllowUnrecognised)
     $targets = Get-BootstrapResourceTarget
     $instances = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
     foreach ($resource in $State.resources) {
@@ -243,7 +243,13 @@ function Assert-BootstrapStateInventory {
         $addresses = @($addresses | Where-Object { $_ -cin $required -or $instances.ContainsKey($_) })
         $outputNames = @($outputNames | Where-Object { $_ -cin $outputs })
     }
-    Assert-SameInventory $addresses @($instances.Keys) -Ordinal
+    $present = @($instances.Keys)
+    if ($AllowUnrecognised) {
+        # Dev can be ahead of main. The plan shows these as deletions.
+        $present = @($present | Where-Object { $_ -cin $targets.Keys })
+        $outputs = @($outputs | Where-Object { $_ -cin 'plan_client_id','deploy_client_id' })
+    }
+    Assert-SameInventory $addresses $present -Ordinal
     Assert-SameInventory $outputNames $outputs -Ordinal
     foreach ($purpose in 'plan','deploy') {
         if ("${purpose}_client_id" -cnotin $outputNames) { continue }

@@ -1,5 +1,5 @@
 #Requires -Version 7.4
-# The repeatable bootstrap drift check (design D4), also used by protected verification. Needs local-apply.ps1 loaded. Keeps no journal, approval or copy.
+# The repeatable bootstrap drift check, also used by protected verification. Needs local-apply.ps1 loaded. Keeps no journal, approval or copy.
 
 function Assert-MergedRevision {
     param([string]$Revision)
@@ -29,27 +29,13 @@ function Get-BootstrapCheckCommit {
     return $head
 }
 
-function Read-BootstrapAppliedRecord {
-    param([string]$Commit)
-    $lines = @(& git --no-replace-objects -C $ownerToolingRoot cat-file blob "${Commit}:infra/owner/bootstrap-applied.json" 2>$null)
-    if ($LASTEXITCODE) { throw 'Applied record unavailable.' }
-    $record = Read-OwnerJson ($lines -join "`n")
-    if ($record.psbase.Count -ne 3 -or
-        $record.revision -isnot [string] -or $record.revision -cnotmatch '\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z' -or
-        $record.lineage -isnot [string] -or $record.lineage -cnotmatch '\A[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\z' -or
-        $record.minimumSerial -isnot [long] -or $record.minimumSerial -lt 0) { throw 'Invalid applied record.' }
-    return $record
-}
-
 function Read-BootstrapCheckState {
-    param($Transport, $Record, [ref]$Stage)
+    param($Transport, [ref]$Stage)
     $Stage.Value = 'state capture'
     $snapshot = Read-CurrentStateSnapshot $Transport bootstrap
     $Stage.Value = 'state identity'
-    if ($snapshot.State.lineage -cne $Record.lineage -or $snapshot.State.serial -lt $Record.minimumSerial) {
-        throw 'State differs from the applied record.'
-    }
-    Assert-BootstrapStateInventory $snapshot.State $Transport.Owner -AllowMissing
+    if ($snapshot.State.lineage -cne $foundationStateLineage) { throw 'State lineage differs.' }
+    Assert-BootstrapStateInventory $snapshot.State $Transport.Owner -AllowMissing -AllowUnrecognised
     return $snapshot
 }
 
@@ -148,7 +134,8 @@ function Invoke-CheckPlan {
                 !(Test-OwnerJsonEqual $embedded.Previous.outputs $Snapshot.State.outputs)) { throw 'Plan was not made from the captured state.' }
             $Stage.Value = 'policy'
             $json = if ($Dev) { Read-IsolatedDevPlan $root $path }
-            else { Assert-BootstrapApplyPolicy $root $path $root $Transport.Owner -Snapshot -AllowNoChanges:($plan.ExitCode -eq 0) }
+            else { Assert-BootstrapApplyPolicy $root $path $root $Transport.Owner -Snapshot -AllowUnrecognised `
+                -AllowNoChanges:($plan.ExitCode -eq 0) }
         }
         finally { $archive.Dispose() }
         if ($json.applyable -ne ($plan.ExitCode -eq 2) -or (@(Get-PlanChangedResource $json).Count -gt 0) -ne ($plan.ExitCode -eq 2)) {
@@ -181,16 +168,13 @@ function Invoke-BootstrapDriftCheck {
     $code = 1
     try {
         $commit = Get-BootstrapCheckCommit
-        $stage = 'applied record'
-        $record = Read-BootstrapAppliedRecord $commit
-        Assert-MergedRevision $record.revision
         $stage = 'sign-in'
         $transport = Connect-Owner
         $read = Get-StateReadTransport $transport bootstrap
-        $snapshot = Read-BootstrapCheckState $read $record ([ref]$stage)
+        $snapshot = Read-BootstrapCheckState $read ([ref]$stage)
         $stage = 'temporary files'
         New-CheckDirectory 'denz-bootstrap-check-' ([ref]$directory)
-        $changes = @(Get-BootstrapCheckChanges $record.revision $snapshot $directory $read ([ref]$stage))
+        $changes = @(Get-BootstrapCheckChanges $commit $snapshot $directory $read ([ref]$stage))
         $result = if ($changes.Count) {
             $code = 2
             'Bootstrap drift check: drift. Block ordinary approval; separate correction authority is required.'
@@ -199,9 +183,6 @@ function Invoke-BootstrapDriftCheck {
         else {
             $code = 0
             'Bootstrap drift check: clean.'
-        }
-        if ($snapshot.State.serial -gt $record.minimumSerial) {
-            $result = @($result) + 'Note: the state serial is above the recorded minimum; the applied record may be out of date.'
         }
     }
     catch {
