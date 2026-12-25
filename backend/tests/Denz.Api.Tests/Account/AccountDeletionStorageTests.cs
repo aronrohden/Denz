@@ -216,6 +216,28 @@ public sealed class AccountDeletionStorageTests(AzuriteFixture azurite) : IAsync
     }
 
     [Fact]
+    public async Task AThousandRecordsAreDeletedWithinTenSeconds()
+    {
+        // Stored as sync stores them: each record has a change entry, and the account has one counter.
+        var store = new UserPartitionStore(data);
+        foreach (var batch in Enumerable.Range(0, 1000).Select(index => Row("user_profile", $"{index:D4}",
+            ("display_name", "Aron", 2000))).Chunk(30))
+        {
+            await store.MergeAsync(user.UserId, batch, 5000, Token);
+        }
+        Assert.Equal(2001, (await user.StoredAsync()).Length);
+
+        var started = Stopwatch.GetTimestamp();
+        var response = await DeleteAsync();
+        var elapsed = Stopwatch.GetElapsedTime(started);
+
+        TestContext.Current.TestOutputHelper?.WriteLine($"Deleting 1,000 records: {elapsed.TotalMilliseconds:F0} ms.");
+        Assert.Equal(200, response.Status);
+        Assert.Empty(await user.StoredAsync());
+        Assert.True(elapsed <= TimeSpan.FromSeconds(10), $"Deleting 1,000 records took {elapsed.TotalSeconds:F1} s.");
+    }
+
+    [Fact]
     public async Task TheGuardAddsAtMostFiftyMilliseconds()
     {
         async Task<double> MedianAsync(bool guarded)
