@@ -112,11 +112,20 @@ class AccountDeletionViewModel internal constructor(
 
     private suspend fun confirmAndStart(activity: Activity) {
         if (!network.isOnline()) return post(R.string.account_deletion_offline)
-        when (account.deletion.reauthenticate(activity)) {
-            AccountDeletionAccess.Outcome.Confirmed -> deletion.start(mutableUiState.value.choice)
-            AccountDeletionAccess.Outcome.Cancelled -> Unit
-            AccountDeletionAccess.Outcome.DifferentAccount -> post(R.string.account_deletion_different_account)
-            AccountDeletionAccess.Outcome.Failed -> post(R.string.account_message_failed)
+        when (val outcome = account.deletion.reauthenticate(activity)) {
+            is AccountDeletionAccess.Outcome.Confirmed -> {
+                deletion.start(mutableUiState.value.choice, outcome.accountId)
+            }
+
+            AccountDeletionAccess.Outcome.Cancelled -> {}
+
+            AccountDeletionAccess.Outcome.DifferentAccount -> {
+                post(R.string.account_deletion_different_account)
+            }
+
+            AccountDeletionAccess.Outcome.Failed -> {
+                post(R.string.account_message_failed)
+            }
         }
     }
 

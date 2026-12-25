@@ -21,6 +21,7 @@ import dk.rohden.denz.sync.data.SyncOutcome
 import dk.rohden.denz.sync.data.SyncSchedulingHarness
 import dk.rohden.denz.sync.data.SyncStatus
 import dk.rohden.denz.testing.ACCOUNT_ID
+import dk.rohden.denz.testing.OTHER_ACCOUNT_ID
 import dk.rohden.denz.testing.workTaskExecutor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -49,7 +50,7 @@ class AccountDeletionStartTest : SyncSchedulingHarness() {
             scheduler.syncNow()
             assertThat(allSyncWork().filterNot { it.state.isFinished }).isNotEmpty()
 
-            deletion.start(LocalDataChoice.Remove)
+            deletion.start(LocalDataChoice.Remove, ACCOUNT_ID)
 
             val stored = phone.fixture.stored()
             assertThat(stored[AccountLinkStore.PENDING_DELETION_KEY]).isEqualTo("remove")
@@ -65,13 +66,26 @@ class AccountDeletionStartTest : SyncSchedulingHarness() {
     fun startingAgainKeepsTheQueuedDeletionWork() =
         test {
             signedInAndSynced()
-            deletion.start(LocalDataChoice.Keep)
+            deletion.start(LocalDataChoice.Keep, ACCOUNT_ID)
             val first = queued(ACCOUNT_DELETION_WORK).id
 
-            deletion.start(LocalDataChoice.Keep)
+            deletion.start(LocalDataChoice.Remove, ACCOUNT_ID)
 
             assertThat(queued(ACCOUNT_DELETION_WORK).id).isEqualTo(first)
             assertThat(phone.fixture.stored()[AccountLinkStore.PENDING_DELETION_KEY]).isEqualTo("keep")
+        }
+
+    @Test
+    fun aDeletionForAnAccountThatIsNoLongerLinkedStartsNothing() =
+        test {
+            signedInAndSynced()
+
+            deletion.start(LocalDataChoice.Remove, OTHER_ACCOUNT_ID)
+
+            assertThat(phone.fixture.stored()[AccountLinkStore.PENDING_DELETION_KEY]).isNull()
+            assertThat(phone.fixture.stored()[PENDING_DELETION_STAGE_KEY]).isNull()
+            assertThat(works(ACCOUNT_DELETION_WORK)).isEmpty()
+            assertThat(phone.fixture.repository.state.value).isInstanceOf(AccountState.SignedIn::class)
         }
 
     @Test
@@ -82,7 +96,7 @@ class AccountDeletionStartTest : SyncSchedulingHarness() {
             val syncWork = allSyncWork().map { it.id to it.state }
             phone.fixture.dataStore.failWrites = true
 
-            assertFailure { deletion.start(LocalDataChoice.Keep) }.isInstanceOf(IOException::class)
+            assertFailure { deletion.start(LocalDataChoice.Keep, ACCOUNT_ID) }.isInstanceOf(IOException::class)
 
             assertThat(phone.fixture.stored()[AccountLinkStore.PENDING_DELETION_KEY]).isNull()
             assertThat(works(ACCOUNT_DELETION_WORK)).isEmpty()
@@ -95,7 +109,7 @@ class AccountDeletionStartTest : SyncSchedulingHarness() {
         test {
             signedInAndSynced()
             tablet.signIn()
-            deletion.start(LocalDataChoice.Keep)
+            deletion.start(LocalDataChoice.Keep, ACCOUNT_ID)
             triggers().start()
             phone.fixture.drain()
             server.requests.clear()
@@ -117,7 +131,7 @@ class AccountDeletionStartTest : SyncSchedulingHarness() {
     fun anAppStartWithAPendingDeletionQueuesNoSync() =
         test {
             signedInAndSynced()
-            deletion.start(LocalDataChoice.Keep)
+            deletion.start(LocalDataChoice.Keep, ACCOUNT_ID)
             server.requests.clear()
 
             // A new WorkManager, so that only what this start queues is there.
@@ -146,7 +160,7 @@ class AccountDeletionStartTest : SyncSchedulingHarness() {
             assertThat(tablet.sync()).isEqualTo(SyncOutcome.SUCCESS)
             phone.fixture.localUser.setDisplayName("Aron")
             server.requests.clear()
-            server.before = { request -> if (request.pushed != null) deletion.start(LocalDataChoice.Keep) }
+            server.before = { request -> if (request.pushed != null) deletion.start(LocalDataChoice.Keep, ACCOUNT_ID) }
 
             assertThat(phone.sync()).isEqualTo(SyncOutcome.SUCCESS)
 
@@ -174,7 +188,7 @@ class AccountDeletionStartTest : SyncSchedulingHarness() {
                 while (shown != SyncStatus.Error(SyncError.SessionEnded)) shown = awaitItem()
                 statuses.attention.first { it }
 
-                deletion.start(LocalDataChoice.Keep)
+                deletion.start(LocalDataChoice.Keep, ACCOUNT_ID)
 
                 while (shown != SyncStatus.Hidden) shown = awaitItem()
                 expectNoEvents()

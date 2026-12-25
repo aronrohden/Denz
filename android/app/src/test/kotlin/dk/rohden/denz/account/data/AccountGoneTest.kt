@@ -160,7 +160,7 @@ class AccountGoneTest : SyncSchedulingHarness() {
             tablet.fixture.localUser.setDisplayName("Aron")
             server.before = { request ->
                 if (request.pushed != null) {
-                    tablet.fixture.deletion().start(LocalDataChoice.Remove)
+                    tablet.fixture.deletion().start(LocalDataChoice.Remove, ACCOUNT_ID)
                     server.deleteAccount()
                 }
             }

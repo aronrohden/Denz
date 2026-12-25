@@ -13,11 +13,16 @@ class AccountDeletionAccess internal constructor(
     private val session: AccountSession,
     private val linkStore: AccountLinkStore,
 ) {
-    enum class Outcome {
-        Confirmed,
-        Cancelled,
-        DifferentAccount,
-        Failed,
+    sealed interface Outcome {
+        data class Confirmed(
+            val accountId: String,
+        ) : Outcome
+
+        data object Cancelled : Outcome
+
+        data object DifferentAccount : Outcome
+
+        data object Failed : Outcome
     }
 
     /** A new passcode for the linked account, which stays linked however it ends. */
@@ -25,11 +30,10 @@ class AccountDeletionAccess internal constructor(
         status.authMutex.withLock {
             try {
                 val link = linkStore.linkOrThrow() ?: return Outcome.Failed
-                if (session.reauthenticate(activity, link.username).account.objectId == link.accountId) {
-                    Outcome.Confirmed
+                val result = session.reauthenticate(activity, link.accountId, link.username)
+                if (result.account.objectId == link.accountId) {
+                    Outcome.Confirmed(link.accountId)
                 } else {
-                    // Only the account that just signed in: MSAL still holds the tokens of the linked one.
-                    session.remove()
                     Outcome.DifferentAccount
                 }
             } catch (_: AuthException.Cancelled) {
@@ -53,18 +57,22 @@ class AccountDeletionAccess internal constructor(
     fun post(kind: AccountState.MessageKind) = status.post(kind)
 
     /**
-     * The account is gone: signs out of it, remembers it as the one the local data was last used with and ends the
-     * pending deletion, together with [alsoStore]. The local data is left as it is.
+     * The device is done with the account: signs out of it, remembers it as the one the local data was last used with
+     * and ends the pending deletion, together with [alsoStore]. The local data is left as it is. Only a
+     * [confirmed] deletion is reported as one.
      */
-    suspend fun finished(alsoStore: (MutablePreferences) -> Unit) {
+    suspend fun finished(
+        confirmed: Boolean,
+        alsoStore: (MutablePreferences) -> Unit,
+    ) {
         // So that reading the stored state cannot undo this one.
         status.state.first { it != AccountState.Loading }
         // Held across the change of state, so that no sign-in starts before the account is removed.
         status.authMutex.withLock {
-            val message = linkStore.finishDeletion(alsoStore)
+            val message = linkStore.finishDeletion(confirmed, alsoStore)
             session.removeUnlinked()
             status.state.value = AccountState.SignedOut
-            status.post(message)
+            message?.let(status::post)
         }
     }
 }

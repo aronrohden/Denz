@@ -138,7 +138,8 @@ class AccountRepositorySignInTest {
             repository.message.test {
                 assertThat(awaitItem()).isNull()
                 repository.signIn(fixture.activity)
-                fixture.awaitStored { it[AccountLinkStore.TOKEN_CLEANUP_PENDING_KEY] == true }
+                fixture.auth.signInsAnswered.first { it == 1 }
+                assertThat(fixture.stored()[AccountLinkStore.TOKEN_CLEANUP_PENDING_KEY]).isEqualTo(true)
                 assertThat(repository.state.value).isEqualTo(AccountState.SignedOut)
                 assertThat(fixture.userData()).isEqualTo(before)
                 assertThat(fixture.meApiRequests.get()).isEqualTo(0)

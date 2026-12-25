@@ -18,6 +18,7 @@ import assertk.assertions.isTrue
 import dk.rohden.denz.R
 import dk.rohden.denz.account.data.AccountDeletionRepository
 import dk.rohden.denz.account.data.LocalDataChoice
+import dk.rohden.denz.account.data.PENDING_DELETION_STAGE_KEY
 import dk.rohden.denz.auth.data.AccountLinkStore
 import dk.rohden.denz.auth.data.AccountRepository
 import dk.rohden.denz.auth.data.AccountState
@@ -29,6 +30,7 @@ import dk.rohden.denz.testing.EMAIL
 import dk.rohden.denz.testing.OTHER_ACCOUNT_ID
 import dk.rohden.denz.testing.account
 import dk.rohden.denz.testing.deletion
+import dk.rohden.denz.testing.goneHandler
 import dk.rohden.denz.testing.signInToDelete
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +40,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
@@ -239,7 +242,7 @@ class AccountDeletionViewModelTest {
         }
 
     @Test
-    fun aDifferentAccountIsSignedOutAndTheLinkedOneStays() =
+    fun aDifferentAccountStartsNothingAndTheLinkedOneStays() =
         test {
             fixture.auth.account = account(OTHER_ACCOUNT_ID)
             val signOuts = fixture.auth.signOuts.value
@@ -250,11 +253,38 @@ class AccountDeletionViewModelTest {
             val state = viewModel.uiState.first { it.message != null }
             assertThat(state.message?.message).isEqualTo(R.string.account_deletion_different_account)
             assertThat(state.done).isFalse()
-            assertThat(fixture.auth.signOuts.value).isEqualTo(signOuts + 1)
+            // The sign-in component removes the other account itself; a sign-out now could remove the linked one.
+            assertThat(fixture.auth.signOuts.value).isEqualTo(signOuts)
             assertNothingStarted()
             assertThat(fixture.auth.cached?.objectId).isEqualTo(ACCOUNT_ID)
             assertThat(fixture.repository.silentToken(ACCOUNT_ID))
                 .isInstanceOf(AccountRepository.SilentToken.Granted::class)
+        }
+
+    @Test
+    fun aRefusalAsGoneWhileTheSignInPageIsOpenFinishesAndStartsNothing() =
+        test {
+            fixture.storeUserData()
+            val data = fixture.userData()
+            val gate = CompletableDeferred<Unit>()
+            fixture.auth.signInGate = gate
+            val viewModel = acknowledged()
+            viewModel.choose(LocalDataChoice.Remove)
+            viewModel.delete(fixture.activity)
+            val gone = scope.launch { fixture.goneHandler().handle(ACCOUNT_ID) }
+            fixture.awaitStored { it[AccountLinkStore.PENDING_DELETION_KEY] == "elsewhere" }
+
+            gate.complete(Unit)
+            gone.join()
+            viewModel.uiState.first { !it.confirming }
+
+            val stored = fixture.stored()
+            assertThat(stored[AccountLinkStore.PENDING_DELETION_KEY]).isNull()
+            assertThat(stored[PENDING_DELETION_STAGE_KEY]).isNull()
+            assertThat(stored[AccountLinkStore.ACCOUNT_ID_KEY]).isNull()
+            assertThat(fixture.repository.state.value).isEqualTo(AccountState.SignedOut)
+            assertThat(fixture.userData()).isEqualTo(data)
+            assertThat(deletionWork()).isEmpty()
         }
 
     @Test

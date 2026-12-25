@@ -100,9 +100,15 @@ class LocalDataWiper
             return result.await()
         }
 
-        /** As [wipe] for a caller that already is an item of the write queue. Returns once the data is removed. */
-        internal suspend fun wipeAsQueueItem() {
-            dataStore.edit { it[REMOVAL_PENDING_KEY] = true }
+        /**
+         * As [wipe] for a caller that already is an item of the write queue. Returns once the data is removed.
+         * [alsoStore] is written together with the record of the removal.
+         */
+        internal suspend fun wipeAsQueueItem(alsoStore: (MutablePreferences) -> Unit) {
+            dataStore.edit {
+                it[REMOVAL_PENDING_KEY] = true
+                alsoStore(it)
+            }
             removeUntilDone()
         }
 

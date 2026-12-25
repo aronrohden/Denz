@@ -5,12 +5,13 @@ import androidx.datastore.preferences.core.edit
 
 /**
  * As [AccountLinkStore.signOutKeepingData] for a deleted account: in the same step the pending deletion ends and the
- * message that says so is recorded as not yet shown. Returns that message.
+ * message that says so is recorded as not yet shown, if the deletion is [confirmed]. Returns that message.
  */
 internal suspend fun AccountLinkStore.finishDeletion(
+    confirmed: Boolean,
     alsoStore: (MutablePreferences) -> Unit,
-): AccountState.MessageKind {
-    var message = AccountState.MessageKind.AccountDeleted
+): AccountState.MessageKind? {
+    var message: AccountState.MessageKind? = null
     dataStore.edit { preferences ->
         val elsewhere = preferences[AccountLinkStore.PENDING_DELETION_KEY] == AccountLinkStore.DELETED_ELSEWHERE
         val accountId = preferences[AccountLinkStore.ACCOUNT_ID_KEY]
@@ -20,7 +21,8 @@ internal suspend fun AccountLinkStore.finishDeletion(
         if (elsewhere) {
             message = AccountState.MessageKind.DeletedElsewhere
             preferences[AccountLinkStore.ELSEWHERE_MESSAGE_PENDING_KEY] = true
-        } else {
+        } else if (confirmed) {
+            message = AccountState.MessageKind.AccountDeleted
             preferences[AccountLinkStore.DELETED_MESSAGE_PENDING_KEY] = true
         }
         alsoStore(preferences)

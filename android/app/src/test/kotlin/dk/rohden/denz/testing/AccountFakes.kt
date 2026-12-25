@@ -42,11 +42,12 @@ internal class FakeAuthClient : AuthClient {
     @Volatile
     var cached: AuthAccount? = null
 
-    private var earlier: AuthAccount? = null
-
     val signIns = CopyOnWriteArrayList<Activity>()
     val reauthentications = CopyOnWriteArrayList<Activity>()
     val loginHints = CopyOnWriteArrayList<String?>()
+
+    /** Sign-ins whose outcome is decided, so that it can be changed for the next one. */
+    val signInsAnswered = MutableStateFlow(0)
     val silentCalls = MutableStateFlow(0)
     val forcedRefreshes = MutableStateFlow(0)
     val signOuts = MutableStateFlow(0)
@@ -59,29 +60,27 @@ internal class FakeAuthClient : AuthClient {
         loginHint: String?,
     ): AuthResult {
         cached = null
-        earlier = null
         signIns += activity
         loginHints += loginHint
         signInGate?.await()
-        signInFailure?.let { throw it }
+        val failure = signInFailure
+        signInsAnswered.update { it + 1 }
+        failure?.let { throw it }
         cached = account
         return AuthResult(account, "token-interactive")
     }
 
-    /**
-     * As MSAL in single-account mode: the account that signs in becomes the current one, and signing it out again
-     * leaves the earlier account, whose tokens were never removed.
-     */
+    /** As MSAL's adapter: an account other than the expected one is not kept. */
     override suspend fun reauthenticate(
         activity: Activity,
+        accountId: String,
         loginHint: String?,
     ): AuthResult {
         reauthentications += activity
         loginHints += loginHint
         signInGate?.await()
         signInFailure?.let { throw it }
-        earlier = cached?.takeIf { it.objectId != account.objectId }
-        cached = account
+        if (account.objectId == accountId) cached = account
         return AuthResult(account, "token-interactive")
     }
 
@@ -100,8 +99,7 @@ internal class FakeAuthClient : AuthClient {
     override suspend fun signOut() {
         signOutGate?.await()
         signOutFailure?.let { throw it }
-        cached = earlier
-        earlier = null
+        cached = null
         signOuts.update { it + 1 }
     }
 }

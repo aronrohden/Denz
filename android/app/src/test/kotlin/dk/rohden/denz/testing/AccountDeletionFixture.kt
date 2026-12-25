@@ -38,7 +38,14 @@ internal fun AccountFixture.deletion() =
     )
 
 /** The real local end of a deletion. */
-internal fun AccountFixture.finisher() = AccountLocalFinisher(dataStore, repository, database, wiper)
+internal fun AccountFixture.finisher() =
+    AccountLocalFinisher(
+        dataStore,
+        repository,
+        database,
+        wiper,
+        AccountLinkStore(dataStore, BuildConfig.TENANT_ID, Clock.systemUTC()),
+    )
 
 internal fun AccountFixture.goneHandler() =
     AccountGoneHandler(

@@ -42,7 +42,7 @@ class FakeAuthClient
             activity: Activity,
             loginHint: String?,
         ): AuthResult {
-            val name = activity.intent.getStringExtra(ACCOUNT_ARGUMENT) ?: DEFAULT_ACCOUNT
+            val name = activity.accountName()
             val flags = TOKEN_ARGUMENTS.associateWith { activity.intent.getBooleanExtra(it, false) }
             return stored { preferences ->
                 preferences.edit(commit = true) {
@@ -55,8 +55,13 @@ class FakeAuthClient
 
         override suspend fun reauthenticate(
             activity: Activity,
+            accountId: String,
             loginHint: String?,
-        ): AuthResult = signIn(activity, loginHint)
+        ): AuthResult {
+            val other = account(activity.accountName())
+            // As MSAL's adapter, another account is not kept.
+            return if (other.objectId == accountId) signIn(activity, loginHint) else AuthResult(other, other.objectId)
+        }
 
         override suspend fun acquireTokenSilent(forceRefresh: Boolean): AuthResult = stored { it.result() }
 
@@ -69,8 +74,11 @@ class FakeAuthClient
                 block(context.getSharedPreferences("fake_account", Context.MODE_PRIVATE))
             }
 
-        private fun SharedPreferences.account(): AuthAccount? =
-            getString(NAME_KEY, null)?.let { AuthAccount("e2e-$it", BuildConfig.TENANT_ID, "$it@example.com") }
+        private fun SharedPreferences.account(): AuthAccount? = getString(NAME_KEY, null)?.let(::account)
+
+        private fun Activity.accountName() = intent.getStringExtra(ACCOUNT_ARGUMENT) ?: DEFAULT_ACCOUNT
+
+        private fun account(name: String) = AuthAccount("e2e-$name", BuildConfig.TENANT_ID, "$name@example.com")
 
         // The token tells the fake Denz APIs how to answer for the account.
         private fun SharedPreferences.result(): AuthResult {

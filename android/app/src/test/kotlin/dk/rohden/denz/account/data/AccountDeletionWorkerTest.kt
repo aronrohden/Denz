@@ -25,6 +25,7 @@ import dk.rohden.denz.testing.deletionResponse
 import dk.rohden.denz.testing.deletionWorker
 import dk.rohden.denz.testing.httpError
 import dk.rohden.denz.testing.workTaskExecutor
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import org.junit.Test
 import java.io.IOException
@@ -179,6 +180,42 @@ class AccountDeletionWorkerTest : SyncSchedulingHarness() {
             assertDeleted()
         }
 
+    @Test
+    fun aPendingDeletionWithoutALinkKeepsTheDataAndClaimsNoDeletion() =
+        test {
+            signedInAndSynced()
+            phone.fixture.localUser.setDisplayName("Aron")
+            deletion.start(LocalDataChoice.Remove, ACCOUNT_ID)
+            phone.fixture.store { it.remove(AccountLinkStore.ACCOUNT_ID_KEY) }
+
+            assertThat(runWork().state).isEqualTo(WorkInfo.State.SUCCEEDED)
+
+            assertThat(api.requests).isEmpty()
+            phone.fixture.awaitState(AccountState.SignedOut)
+            val stored = phone.fixture.stored()
+            assertThat(stored[AccountLinkStore.PENDING_DELETION_KEY]).isNull()
+            assertThat(stored[PENDING_DELETION_STAGE_KEY]).isNull()
+            assertThat(stored[AccountLinkStore.DELETED_MESSAGE_PENDING_KEY]).isNull()
+            assertThat(phone.fixture.repository.message.value).isNull()
+            assertThat(phone.name()).isEqualTo("Aron")
+        }
+
+    @Test
+    fun aFailureInFollowingTheWorkDoesNotStopLaterStatusUpdates() =
+        test {
+            signedInAndSynced()
+            phone.fixture.network.failNextCheck = true
+            deletion.start(LocalDataChoice.Keep, ACCOUNT_ID)
+            queued(ACCOUNT_DELETION_WORK)
+            while (phone.fixture.network.failNextCheck) delay(1)
+            api.answer = { throw httpError(400) }
+
+            deletion.tryAgain()
+            assertThat(runWork().state).isEqualTo(WorkInfo.State.FAILED)
+
+            awaitWaiting(WaitingFor.Error)
+        }
+
     private fun assertRetried(answer: suspend () -> AccountDeletionResponse) =
         test {
             startDeletion()
@@ -201,7 +238,7 @@ class AccountDeletionWorkerTest : SyncSchedulingHarness() {
         signedInAndSynced()
         phone.fixture.online = online
         phone.fixture.localUser.setDisplayName("Aron")
-        deletion.start(LocalDataChoice.Keep)
+        deletion.start(LocalDataChoice.Keep, ACCOUNT_ID)
     }
 
     private suspend fun runWork(until: (WorkInfo) -> Boolean = { it.state.isFinished }): WorkInfo {

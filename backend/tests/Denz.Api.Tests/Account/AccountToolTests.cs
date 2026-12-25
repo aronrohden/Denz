@@ -27,6 +27,7 @@ public sealed class AccountToolTests(AzuriteFixture azurite) : IAsyncLifetime
     private readonly FixedClock clock = new();
     private readonly FakeGraph graph = new();
     private DeletionRecords records = null!;
+    private string typed = Email;
 
     public async ValueTask InitializeAsync()
     {
@@ -53,7 +54,15 @@ public sealed class AccountToolTests(AzuriteFixture azurite) : IAsyncLifetime
         Assert.Equal(DeletionCommands.Done, exit);
         Assert.Empty(graph.Users);
         Assert.Empty(graph.RecycleBin);
-        Assert.Equal([$"DELETE users/{id}", $"DELETE directory/deletedItems/{id}"], graph.Calls);
+        Assert.Equal(
+            [
+                "GET me?$select=id",
+                $"GET users/{id}?$select=identities",
+                $"GET users/{id}/transitiveMemberOf?$select=id",
+                $"DELETE users/{id}",
+                $"DELETE directory/deletedItems/{id}",
+            ],
+            graph.Calls);
         var record = (await records.FindAsync(id, Token))!;
         Assert.Equal(clock.Now, record.IdentityDeletedAt);
         Assert.Equal(clock.Now.AddDays(-1), record.DataDeletedAt);
@@ -154,7 +163,7 @@ public sealed class AccountToolTests(AzuriteFixture azurite) : IAsyncLifetime
         var other = graph.Add("other@example.com");
         await SeedAsync(other, 2);
 
-        var (exit, output) = await RunAsync("request", "--email", Email);
+        var (exit, output) = await RunAsync("request");
 
         Assert.Equal(DeletionCommands.Done, exit);
         Assert.Equal(410, (await user.PullRawAsync()).Status);
@@ -174,11 +183,130 @@ public sealed class AccountToolTests(AzuriteFixture azurite) : IAsyncLifetime
         var id = graph.Add(Email);
         await RequestedAsync(id, days: 3);
 
-        await RunAsync("request", "--email", Email);
+        await RunAsync("request");
 
         var record = (await records.FindAsync(id, Token))!;
         Assert.Equal(("app", clock.Now.AddDays(-3)), (record.Source, record.RequestedAt));
         Assert.Equal(clock.Now, record.IdentityDeletedAt);
+    }
+
+    [Theory]
+    [InlineData("operator", "it is the signed-in operator")]
+    [InlineData("role", "it holds a directory role")]
+    [InlineData("federated", "it has no local identity of the customer tenant")]
+    [InlineData("principal", "it has no local identity of the customer tenant")]
+    [InlineData("issuer", "it has no local identity of the customer tenant")]
+    public async Task AnAccountThatIsNoCustomerIsRefusedByRequestAndComplete(string kind, string reason)
+    {
+        // Found by its mail property, so that the fallback is held to the same checks.
+        var id = graph.Add(identity: "other@example.com", mail: Email);
+        graph.Users[id] = kind switch
+        {
+            "federated" => graph.Users[id] with { SignInType = "federated" },
+            "principal" => graph.Users[id] with { SignInType = "userPrincipalName" },
+            "issuer" => graph.Users[id] with { Issuer = "other.onmicrosoft.com" },
+            _ => graph.Users[id],
+        };
+        if (kind == "operator") graph.Operator = id;
+        if (kind == "role") graph.RoleHolders.Add(id);
+        await SeedAsync(id, 2);
+        var refusal = $"{id}: refused, {reason}. Nothing was deleted.";
+
+        var (exit, output) = await RunAsync("request");
+
+        Assert.Equal(DeletionCommands.Failed, exit);
+        Assert.Equal(refusal, output[^1]);
+        Assert.Empty(await records.ListAsync(Token));
+
+        await RequestedAsync(id, days: 1);
+        var customer = graph.Add("third@example.com");
+        await records.RequestAsync(customer, "app", clock.Now, Token);
+
+        (exit, output) = await RunAsync("complete");
+
+        Assert.Equal(DeletionCommands.Failed, exit);
+        Assert.Contains(refusal, output);
+        Assert.Equal("Completed: 1.", output[^1]);
+        var record = (await records.FindAsync(id, Token))!;
+        Assert.Null(record.DataDeletedAt);
+        Assert.Null(record.IdentityDeletedAt);
+        Assert.Equal(2, Count(id));
+        Assert.Equal([id], graph.Users.Keys);
+        Assert.DoesNotContain(graph.Calls,
+            call => call.StartsWith("DELETE", StringComparison.Ordinal) && call.Contains(id, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("GET me?")]
+    [InlineData("GET users/")]
+    [InlineData("/transitiveMemberOf")]
+    public async Task ASafetyReadThatFailsDeletesNothing(string failing)
+    {
+        var id = graph.Add(Email);
+        await SeedAsync(id, 2);
+        graph.Fail = call => call.Contains(failing, StringComparison.Ordinal);
+
+        var (exit, _) = await RunAsync("request");
+
+        Assert.Equal(DeletionCommands.Failed, exit);
+        Assert.Empty(await records.ListAsync(Token));
+
+        await RequestedAsync(id, days: 1);
+        (exit, _) = await RunAsync("complete");
+
+        Assert.Equal(DeletionCommands.Failed, exit);
+        Assert.Null((await records.FindAsync(id, Token))!.IdentityDeletedAt);
+        Assert.Equal(2, Count(id));
+        Assert.Equal([id], graph.Users.Keys);
+    }
+
+    [Fact]
+    public async Task MoreThanOnePageOfMembershipsDeletesNothing()
+    {
+        var id = graph.Add(Email);
+        await RequestedAsync(id, days: 1);
+        graph.MoreMemberships = true;
+
+        var (exit, _) = await RunAsync("complete");
+
+        Assert.Equal(DeletionCommands.Failed, exit);
+        Assert.Equal([id], graph.Users.Keys);
+    }
+
+    [Theory]
+    [InlineData("not-a-guid")]
+    [InlineData("..%2Fme")]
+    public async Task ARecordKeyThatIsNoObjectIdStopsBeforeGraphIsAsked(string key)
+    {
+        var id = graph.Add(Email);
+        await RequestedAsync(id, days: 1);
+        await recordTable.AddEntityAsync(
+            new TableEntity(key, "deletion") { ["RequestedAt"] = clock.Now, ["Source"] = "app" }, Token);
+
+        var (exit, output) = await RunAsync("complete");
+
+        Assert.Equal(DeletionCommands.Failed, exit);
+        Assert.Equal(["A deletion record has a key that is not an account id. Nothing was deleted."], output);
+        Assert.Empty(graph.Calls);
+    }
+
+    [Theory]
+    [InlineData("GET users/")]
+    [InlineData("DELETE users/")]
+    [InlineData("DELETE directory/deletedItems/")]
+    public async Task AnyOtherNotFoundAnswerIsAnErrorAndNotAGoneUser(string failing)
+    {
+        var id = graph.Add(Email);
+        await RequestedAsync(id, days: 1);
+        graph.FailStatus = HttpStatusCode.NotFound;
+        graph.FailCode = "BadRequest_UnknownSegment";
+        graph.Fail = call => call.StartsWith(failing, StringComparison.Ordinal);
+
+        var (exit, output) = await RunAsync("complete");
+
+        Assert.Equal(DeletionCommands.Failed, exit);
+        Assert.StartsWith("Stopped: Graph answered 404 BadRequest_UnknownSegment.", output[^1]);
+        Assert.Null((await records.FindAsync(id, Token))!.IdentityDeletedAt);
     }
 
     [Fact]
@@ -187,10 +315,10 @@ public sealed class AccountToolTests(AzuriteFixture azurite) : IAsyncLifetime
         var other = graph.Add("other@example.com");
         await SeedAsync(other, 2);
 
-        var (exit, output) = await RunAsync("request", "--email", Email);
+        var (exit, output) = await RunAsync("request");
 
         Assert.Equal(DeletionCommands.Failed, exit);
-        Assert.Equal(["No account exists for this address. Nothing was deleted."], output);
+        Assert.Equal(["Email address of the account:", "No account exists for this address. Nothing was deleted."], output);
         Assert.Equal(2, graph.Calls.Count);
         Assert.All(graph.Calls, call => Assert.StartsWith("GET users?", call));
         Assert.Empty(await records.ListAsync(Token));
@@ -205,10 +333,10 @@ public sealed class AccountToolTests(AzuriteFixture azurite) : IAsyncLifetime
         var second = graph.Add(Email);
         await SeedAsync(first, 2);
 
-        var (exit, output) = await RunAsync("request", "--email", Email);
+        var (exit, output) = await RunAsync("request");
 
         Assert.Equal(DeletionCommands.Failed, exit);
-        Assert.Equal(["Several accounts match this address. Nothing was deleted."], output);
+        Assert.Equal(["Email address of the account:", "Several accounts match this address. Nothing was deleted."], output);
         Assert.Empty(await records.ListAsync(Token));
         Assert.Equal(2, Count(first));
         Assert.Equal(new[] { first, second }.Order(), graph.Users.Keys.Order());
@@ -220,7 +348,7 @@ public sealed class AccountToolTests(AzuriteFixture azurite) : IAsyncLifetime
         graph.Add(Email);
         graph.MorePages = true;
 
-        var (exit, _) = await RunAsync("request", "--email", Email);
+        var (exit, _) = await RunAsync("request");
 
         Assert.Equal(DeletionCommands.Failed, exit);
         Assert.Empty(await records.ListAsync(Token));
@@ -232,7 +360,7 @@ public sealed class AccountToolTests(AzuriteFixture azurite) : IAsyncLifetime
     {
         var id = graph.Add(identity: "other@example.com", mail: Email);
 
-        var (exit, _) = await RunAsync("request", "--email", Email);
+        var (exit, _) = await RunAsync("request");
 
         Assert.Equal(DeletionCommands.Done, exit);
         Assert.Empty(graph.Users);
@@ -242,7 +370,9 @@ public sealed class AccountToolTests(AzuriteFixture azurite) : IAsyncLifetime
     [Fact]
     public async Task TheAddressIsEscapedInTheFilter()
     {
-        await RunAsync("request", "--email", "o'brien@example.com");
+        typed = "o'brien@example.com";
+
+        await RunAsync("request");
 
         Assert.Equal(
             [
@@ -259,10 +389,12 @@ public sealed class AccountToolTests(AzuriteFixture azurite) : IAsyncLifetime
     [InlineData("x@example.com' or '1' eq '1")]
     public async Task AnythingButAnAddressIsRefusedBeforeGraphIsAsked(string email)
     {
-        var (exit, output) = await RunAsync("request", "--email", email);
+        typed = email;
+
+        var (exit, output) = await RunAsync("request");
 
         Assert.Equal(DeletionCommands.Failed, exit);
-        Assert.Equal(["Not an email address."], output);
+        Assert.Equal(["Email address of the account:", "Not an email address."], output);
         Assert.Empty(graph.Calls);
     }
 
@@ -273,7 +405,7 @@ public sealed class AccountToolTests(AzuriteFixture azurite) : IAsyncLifetime
         await records.RequestAsync(id, "app", clock.Now, Token);
         Assert.Equal(["RequestedAt", "Source"], await PropertiesAsync(id));
 
-        await RunAsync("request", "--email", Email);
+        await RunAsync("request");
 
         Assert.Equal(["DataDeletedAt", "IdentityDeletedAt", "RequestedAt", "Source"], await PropertiesAsync(id));
         var stored = (await recordTable.GetEntityAsync<TableEntity>(id, "deletion", cancellationToken: Token)).Value;
@@ -309,15 +441,19 @@ public sealed class AccountToolTests(AzuriteFixture azurite) : IAsyncLifetime
     public async Task AUserGraphDoesNotFindCountsAsRemoved(bool exists, bool recycled)
     {
         var id = exists ? graph.Add(Email) : NewId();
-        if (recycled) graph.RecycleBin[id] = (Email, null);
+        if (recycled) graph.RecycleBin[id] = new FakeUser(Email, null);
         await RequestedAsync(id, days: 1);
 
-        var (exit, _) = await RunAsync("complete");
+        var (exit, output) = await RunAsync("complete");
 
         Assert.Equal(DeletionCommands.Done, exit);
         Assert.Empty(graph.Users);
         Assert.Empty(graph.RecycleBin);
         Assert.Equal(clock.Now, (await records.FindAsync(id, Token))!.IdentityDeletedAt);
+        Assert.Contains(exists || recycled
+            ? $"{id}: identity removed."
+            : $"{id}: identity not found, neither as a user nor in the recycle bin. Recorded as removed; " +
+                "check Deleted users in the admin center of the customer tenant.", output);
     }
 
     [Theory]
@@ -363,7 +499,7 @@ public sealed class AccountToolTests(AzuriteFixture azurite) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task AUserThatNeverReachesTheRecycleBinIsReported()
+    public async Task AUserThatNeverReachesTheRecycleBinStaysPending()
     {
         var id = graph.Add(Email);
         await RequestedAsync(id, days: 1);
@@ -371,9 +507,29 @@ public sealed class AccountToolTests(AzuriteFixture azurite) : IAsyncLifetime
 
         var (exit, output) = await RunAsync("complete");
 
-        Assert.Equal(DeletionCommands.Done, exit);
-        Assert.Contains($"{id}: the recycle bin did not list the deleted user. Check it in the admin center.", output);
+        Assert.Equal(DeletionCommands.Failed, exit);
+        Assert.Contains($"{id}: the recycle bin did not list the deleted user, so the record stays pending. " +
+            "Run complete again.", output);
+        Assert.DoesNotContain($"{id}: identity removed.", output);
+        Assert.Null((await records.FindAsync(id, Token))!.IdentityDeletedAt);
         Assert.Equal(5, graph.Calls.Count(call => call.StartsWith("DELETE directory/", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task ARepeatAfterAnUnconfirmedPurgeRemovesTheRecycleBinEntry()
+    {
+        var id = graph.Add(Email);
+        await RequestedAsync(id, days: 1);
+        graph.PurgeMisses = 5;
+        await RunAsync("complete");
+
+        graph.PurgeMisses = 2;
+        var (exit, output) = await RunAsync("complete");
+
+        Assert.Equal(DeletionCommands.Done, exit);
+        Assert.Empty(graph.RecycleBin);
+        Assert.Contains($"{id}: identity removed.", output);
+        Assert.NotNull((await records.FindAsync(id, Token))!.IdentityDeletedAt);
     }
 
     [Fact]
@@ -391,15 +547,15 @@ public sealed class AccountToolTests(AzuriteFixture azurite) : IAsyncLifetime
 
     [Theory]
     [InlineData]
-    [InlineData("request")]
     [InlineData("request", Email)]
+    [InlineData("request", "--email", Email)]
     [InlineData("complete", "--all")]
     public async Task OtherArgumentsOnlyShowTheCommands(params string[] args)
     {
         var (exit, output) = await RunAsync(args);
 
         Assert.Equal(DeletionCommands.Failed, exit);
-        Assert.Equal(["Commands: pending | complete | request --email <address> | prune"], output);
+        Assert.Equal(["Commands: pending | complete | request | prune"], output);
         Assert.Empty(graph.Calls);
     }
 
@@ -418,7 +574,7 @@ public sealed class AccountToolTests(AzuriteFixture azurite) : IAsyncLifetime
         var output = new StringWriter();
         using var http = new HttpClient(graph, disposeHandler: false);
         var commands = new DeletionCommands(records, new AccountEraser([data], clock),
-            new GraphDirectory(http, credential, Issuer, TimeSpan.Zero), clock, output);
+            new GraphDirectory(http, credential, Issuer, TimeSpan.Zero), clock, new StringReader(typed + "\n"), output);
         var exit = await commands.RunAsync(args, Token);
         return (exit, output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
     }
@@ -467,13 +623,21 @@ public sealed class AccountToolTests(AzuriteFixture azurite) : IAsyncLifetime
             ValueTask.FromResult(GetToken(requestContext, cancellationToken));
     }
 
+    private sealed record FakeUser(
+        string Identity, string? Mail, string SignInType = "emailAddress", string Issuer = AccountToolTests.Issuer);
+
     // Users and recycle bin of an external tenant, keyed by object id.
     private sealed class FakeGraph : HttpMessageHandler
     {
         private const string Origin = "https://graph.microsoft.com/v1.0/";
 
-        public Dictionary<string, (string Identity, string? Mail)> Users { get; } = [];
-        public Dictionary<string, (string Identity, string? Mail)> RecycleBin { get; } = [];
+        public Dictionary<string, FakeUser> Users { get; } = [];
+        public Dictionary<string, FakeUser> RecycleBin { get; } = [];
+        public string Operator { get; set; } = NewId();
+        public HashSet<string> RoleHolders { get; } = [];
+        public bool MoreMemberships { get; set; }
+        public HttpStatusCode FailStatus { get; set; } = HttpStatusCode.Forbidden;
+        public string FailCode { get; set; } = "Authorization_RequestDenied";
         public List<string> Calls { get; } = [];
         public List<string> Filters { get; } = [];
         public Func<string, bool>? Fail { get; set; }
@@ -484,7 +648,7 @@ public sealed class AccountToolTests(AzuriteFixture azurite) : IAsyncLifetime
         public string Add(string identity, string? id = null, string? mail = null)
         {
             id ??= NewId();
-            Users.Add(id, (identity, mail));
+            Users.Add(id, new FakeUser(identity, mail));
             return id;
         }
 
@@ -500,12 +664,12 @@ public sealed class AccountToolTests(AzuriteFixture azurite) : IAsyncLifetime
             Calls.Add(call);
             if (Fail?.Invoke(call) == true)
             {
-                return Reply(HttpStatusCode.Forbidden, """{"error":{"code":"Authorization_RequestDenied"}}""");
+                return Reply(FailStatus, Error(FailCode));
             }
 
             if (request.Method == HttpMethod.Get)
             {
-                return Reply(HttpStatusCode.OK, Query(path));
+                return Read(path);
             }
 
             Assert.Equal(HttpMethod.Delete, request.Method);
@@ -513,7 +677,7 @@ public sealed class AccountToolTests(AzuriteFixture azurite) : IAsyncLifetime
             var id = path[(path.LastIndexOf('/') + 1)..];
             if (path.StartsWith("users/", StringComparison.Ordinal))
             {
-                if (!Users.Remove(id, out var user)) return Reply(HttpStatusCode.NotFound);
+                if (!Users.Remove(id, out var user)) return Missing();
                 RecycleBin.Add(id, user);
                 return Reply(HttpStatusCode.NoContent);
             }
@@ -521,9 +685,40 @@ public sealed class AccountToolTests(AzuriteFixture azurite) : IAsyncLifetime
             if (PurgeMisses > 0)
             {
                 PurgeMisses--;
-                return Reply(HttpStatusCode.NotFound);
+                return Missing();
             }
-            return Reply(RecycleBin.Remove(id) ? HttpStatusCode.NoContent : HttpStatusCode.NotFound);
+            return RecycleBin.Remove(id) ? Reply(HttpStatusCode.NoContent) : Missing();
+        }
+
+        private static string Error(string code) => JsonSerializer.Serialize(new { error = new { code } });
+
+        private static Task<HttpResponseMessage> Missing() =>
+            Reply(HttpStatusCode.NotFound, Error("Request_ResourceNotFound"));
+
+        private Task<HttpResponseMessage> Read(string path)
+        {
+            if (path == "me?$select=id") return Reply(HttpStatusCode.OK, JsonSerializer.Serialize(new { id = Operator }));
+            if (path.StartsWith("users?", StringComparison.Ordinal)) return Reply(HttpStatusCode.OK, Query(path));
+
+            var id = path["users/".Length..path.IndexOfAny(['/', '?'], "users/".Length)];
+            if (!Users.TryGetValue(id, out var user)) return Missing();
+            var body = new Dictionary<string, object>();
+            if (path == $"users/{id}?$select=identities")
+            {
+                body["identities"] = new[]
+                {
+                    new { signInType = user.SignInType, issuer = user.Issuer, issuerAssignedId = user.Identity },
+                    new { signInType = "userPrincipalName", issuer = AccountToolTests.Issuer, issuerAssignedId = id },
+                };
+            }
+            else
+            {
+                Assert.Equal($"users/{id}/transitiveMemberOf?$select=id", path);
+                var type = RoleHolders.Contains(id) ? "#microsoft.graph.directoryRole" : "#microsoft.graph.group";
+                body["value"] = new[] { new Dictionary<string, string> { ["@odata.type"] = type, ["id"] = NewId() } };
+                if (MoreMemberships) body["@odata.nextLink"] = $"{Origin}{path}&$skiptoken=next";
+            }
+            return Reply(HttpStatusCode.OK, JsonSerializer.Serialize(body));
         }
 
         private string Query(string path)

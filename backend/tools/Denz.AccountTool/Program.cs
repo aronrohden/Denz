@@ -17,5 +17,6 @@ var commands = new DeletionCommands(
     new GraphDirectory(http, new AzureCliCredential(new AzureCliCredentialOptions { TenantId = ExternalTenant }),
         Issuer, replicationDelay: TimeSpan.FromSeconds(2)),
     TimeProvider.System,
+    Console.In,
     Console.Out);
 return await commands.RunAsync(args, CancellationToken.None);

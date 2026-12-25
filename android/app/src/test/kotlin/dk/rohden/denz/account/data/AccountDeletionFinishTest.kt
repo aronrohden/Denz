@@ -48,6 +48,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.IOException
 import kotlin.time.Duration.Companion.seconds
 
 private const val DELETION_WORK = "account-deletion"
@@ -134,6 +135,30 @@ class AccountDeletionFinishTest {
 
             assertSignedOut()
             assertFreshUser()
+        }
+
+    @Test
+    fun aRepeatedFinishDoesNotRemoveWhatWasStoredAfterTheRemoval() =
+        test {
+            startDeletion(LocalDataChoice.Remove)
+            var refused = false
+            // The write after the removal, the one that unlinks, fails once.
+            fixture.dataStore.beforeWrite = { stored ->
+                val removed = device.name() == null && stored[LocalDataWiper.REMOVAL_PENDING_KEY] == null
+                if (removed && !refused) {
+                    refused = true
+                    throw IOException("refused")
+                }
+            }
+            fixture.runDeletionWorker(api)
+            assertThat(refused).isTrue()
+            assertThat(fixture.stored()[PENDING_DELETION_STAGE_KEY]).isEqualTo("local")
+            fixture.localUser.setDisplayName("Newer")
+
+            fixture.runDeletionWorker(api)
+
+            assertSignedOut()
+            assertThat(device.name()).isEqualTo("Newer")
         }
 
     @Test
@@ -318,7 +343,7 @@ class AccountDeletionFinishTest {
         fixture.storeUserData()
         device.signIn()
         assertThat(device.sync()).isEqualTo(SyncOutcome.SUCCESS)
-        fixture.deletion().start(choice)
+        fixture.deletion().start(choice, ACCOUNT_ID)
     }
 
     /** Runs the worker until [reached] and kills the process there; false when the run ended before that. */

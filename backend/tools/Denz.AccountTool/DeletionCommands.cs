@@ -6,7 +6,8 @@ using Denz.Api.Account;
 namespace Denz.AccountTool;
 
 public sealed class DeletionCommands(
-    DeletionRecords records, IAccountEraser eraser, GraphDirectory directory, TimeProvider time, TextWriter output)
+    DeletionRecords records, IAccountEraser eraser, GraphDirectory directory, TimeProvider time, TextReader input,
+    TextWriter output)
 {
     public const int Done = 0;
     public const int Failed = 1;
@@ -23,7 +24,7 @@ public sealed class DeletionCommands(
             {
                 ["pending"] => await PendingAsync(cancellationToken),
                 ["complete"] => await CompleteAllAsync(cancellationToken),
-                ["request", "--email", var email] => await RequestAsync(email, cancellationToken),
+                ["request"] => await RequestAsync(cancellationToken),
                 ["prune"] => await PruneAsync(cancellationToken),
                 _ => Usage(),
             };
@@ -58,16 +59,35 @@ public sealed class DeletionCommands(
     private async Task<int> CompleteAllAsync(CancellationToken cancellationToken)
     {
         var pending = await ListPendingAsync(cancellationToken);
+        // A record key goes into a Graph address, so anything but an object id stops the command first.
+        if (!pending.All(entry => Guid.TryParseExact(entry.ObjectId, "D", out _)))
+        {
+            output.WriteLine("A deletion record has a key that is not an account id. Nothing was deleted.");
+            return Failed;
+        }
+
+        var completed = 0;
         foreach (var (objectId, record) in pending)
         {
-            await CompleteAsync(objectId, record, cancellationToken);
+            var kind = await directory.InspectAsync(objectId, cancellationToken);
+            if (kind is not (UserKind.Customer or UserKind.Gone))
+            {
+                Refuse(objectId, kind);
+            }
+            else if (await CompleteAsync(objectId, record, cancellationToken))
+            {
+                completed++;
+            }
         }
-        output.WriteLine($"Completed: {pending.Length}.");
-        return Done;
+        output.WriteLine($"Completed: {completed}.");
+        return completed == pending.Length ? Done : Failed;
     }
 
-    private async Task<int> RequestAsync(string email, CancellationToken cancellationToken)
+    private async Task<int> RequestAsync(CancellationToken cancellationToken)
     {
+        // Asked for, so that the address is in no shell history or process list.
+        output.WriteLine("Email address of the account:");
+        var email = input.ReadLine()?.Trim() ?? "";
         if (!MailAddress.TryCreate(email, out var address) || address.Address != email)
         {
             output.WriteLine("Not an email address.");
@@ -83,9 +103,27 @@ public sealed class DeletionCommands(
             return Failed;
         }
 
+        var kind = await directory.InspectAsync(users[0], cancellationToken);
+        if (kind != UserKind.Customer)
+        {
+            Refuse(users[0], kind);
+            return Failed;
+        }
+
         var record = await records.RequestAsync(users[0], "email", time.GetUtcNow(), cancellationToken);
-        await CompleteAsync(users[0], record, cancellationToken);
-        return Done;
+        return await CompleteAsync(users[0], record, cancellationToken) ? Done : Failed;
+    }
+
+    private void Refuse(string objectId, UserKind kind)
+    {
+        var reason = kind switch
+        {
+            UserKind.Operator => "it is the signed-in operator",
+            UserKind.RoleHolder => "it holds a directory role",
+            UserKind.NoLocalIdentity => "it has no local identity of the customer tenant",
+            _ => "it no longer exists",
+        };
+        output.WriteLine($"{objectId}: refused, {reason}. Nothing was deleted.");
     }
 
     private async Task<int> PruneAsync(CancellationToken cancellationToken)
@@ -108,7 +146,8 @@ public sealed class DeletionCommands(
             .OrderBy(entry => entry.Record.RequestedAt),
     ];
 
-    private async Task CompleteAsync(string objectId, DeletionRecord record, CancellationToken cancellationToken)
+    // False when the record stays pending. The caller has checked that the account may be deleted.
+    private async Task<bool> CompleteAsync(string objectId, DeletionRecord record, CancellationToken cancellationToken)
     {
         output.WriteLine($"{objectId}: deleting cloud data, then the sign-in identity.");
         // Also when the data was deleted before: a write racing the deletion may have landed since.
@@ -117,17 +156,24 @@ public sealed class DeletionCommands(
         {
             await records.SetDataDeletedAsync(objectId, time.GetUtcNow(), cancellationToken);
         }
-        if (!await directory.RemoveUserAsync(objectId, cancellationToken))
+        var removal = await directory.RemoveUserAsync(objectId, cancellationToken);
+        if (removal == Removal.Unconfirmed)
         {
-            output.WriteLine($"{objectId}: the recycle bin did not list the deleted user. Check it in the admin center.");
+            output.WriteLine($"{objectId}: the recycle bin did not list the deleted user, so the record stays " +
+                "pending. Run complete again.");
+            return false;
         }
         await records.SetIdentityDeletedAsync(objectId, time.GetUtcNow(), cancellationToken);
-        output.WriteLine($"{objectId}: identity removed.");
+        output.WriteLine(removal == Removal.Removed
+            ? $"{objectId}: identity removed."
+            : $"{objectId}: identity not found, neither as a user nor in the recycle bin. Recorded as removed; " +
+                "check Deleted users in the admin center of the customer tenant.");
+        return true;
     }
 
     private int Usage()
     {
-        output.WriteLine("Commands: pending | complete | request --email <address> | prune");
+        output.WriteLine("Commands: pending | complete | request | prune");
         return Failed;
     }
 

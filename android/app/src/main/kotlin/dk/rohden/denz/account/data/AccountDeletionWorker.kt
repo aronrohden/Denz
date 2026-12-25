@@ -60,7 +60,8 @@ class AccountDeletionWorker
             }
 
         private suspend fun deleteInCloud(): Result {
-            val accountId = linkStore.linkOrThrow()?.accountId ?: return waitFor(AccountState.WaitingFor.Error)
+            // Without a link there is no account to delete from here.
+            val accountId = linkStore.linkOrThrow()?.accountId ?: return finishOnDevice()
             return when (account.silentToken(accountId)) {
                 AccountRepository.SilentToken.NeedsSignIn -> waitFor(AccountState.WaitingFor.SignIn)
                 is AccountRepository.SilentToken.Granted -> requestDeletion(accountId)

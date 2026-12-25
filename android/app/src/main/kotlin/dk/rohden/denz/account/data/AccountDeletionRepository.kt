@@ -69,15 +69,27 @@ class AccountDeletionRepository
 
         /**
          * Records the deletion, from which on nothing syncs, and hands it to the background work. Finishes also when
-         * the caller is gone. Throws, with nothing started, when it cannot be recorded.
+         * the caller is gone. Starts nothing when [accountId] is no longer linked or a deletion is pending. Throws,
+         * with nothing started, when it cannot be recorded.
          */
-        suspend fun start(choice: LocalDataChoice) {
+        suspend fun start(
+            choice: LocalDataChoice,
+            accountId: String,
+        ) {
             scope
                 .async {
+                    var started = false
+                    // Checked in the write, as a sign-out or a refusal as gone may have come during the sign-in.
                     dataStore.edit {
-                        it[AccountLinkStore.PENDING_DELETION_KEY] = choice.stored
-                        it[PENDING_DELETION_STAGE_KEY] = CLOUD_STAGE
+                        started =
+                            it[AccountLinkStore.PENDING_DELETION_KEY] == null &&
+                            it[AccountLinkStore.ACCOUNT_ID_KEY] == accountId
+                        if (started) {
+                            it[AccountLinkStore.PENDING_DELETION_KEY] = choice.stored
+                            it[PENDING_DELETION_STAGE_KEY] = CLOUD_STAGE
+                        }
                     }
+                    if (!started) return@async
                     account.deletion.deletionStarted()
                     bestEffort { syncScheduler.cancelAll() }
                     queueWork()
@@ -94,7 +106,7 @@ class AccountDeletionRepository
                         return@launch
                     }
                     when (account.deletion.reauthenticate(activity)) {
-                        AccountDeletionAccess.Outcome.Confirmed -> {
+                        is AccountDeletionAccess.Outcome.Confirmed -> {
                             queueWork()
                         }
 
@@ -151,12 +163,16 @@ class AccountDeletionRepository
         private fun followWork() {
             if (!following.compareAndSet(false, true)) return
             scope.launch {
-                account.state.first { it != AccountState.Loading }
-                bestEffort {
-                    WorkManager
-                        .getInstance(context)
-                        .getWorkInfosForUniqueWorkFlow(ACCOUNT_DELETION_WORK)
-                        .collect { work -> account.deletion.waitingFor(waitingFor(work.firstOrNull())) }
+                try {
+                    account.state.first { it != AccountState.Loading }
+                    bestEffort {
+                        WorkManager
+                            .getInstance(context)
+                            .getWorkInfosForUniqueWorkFlow(ACCOUNT_DELETION_WORK)
+                            .collect { work -> account.deletion.waitingFor(waitingFor(work.firstOrNull())) }
+                    }
+                } finally {
+                    following.set(false)
                 }
             }
         }
