@@ -1,6 +1,7 @@
 package dk.rohden.denz.sync.data
 
 import androidx.room.withTransaction
+import dk.rohden.denz.account.data.AccountGoneHandler
 import dk.rohden.denz.auth.data.AccountRepository
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.sync.SyncRegistry
@@ -40,6 +41,7 @@ internal class SyncStopped(
 ) : Exception()
 
 private const val UNAUTHORIZED = 401
+private const val GONE = 410
 private const val NEEDS_SIGN_IN = "needs_sign_in"
 private const val NETWORK = "network"
 
@@ -58,6 +60,7 @@ class SyncEngine
         private val idGenerator: IdGenerator,
         private val undoWindow: UndoWindow,
         private val scheduler: SyncScheduler,
+        private val accountGone: AccountGoneHandler,
         @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     ) {
         // The one-time and the periodic work are separate to WorkManager, which could run both at once.
@@ -150,11 +153,20 @@ class SyncEngine
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (failure: HttpException) {
-                if (failure.code() == UNAUTHORIZED) {
-                    account.sessionRefused(run.accountId)
-                    run.failed(NEEDS_SIGN_IN, SyncOutcome.FAILURE)
-                } else {
-                    run.failed("http_${failure.code()}")
+                when (failure.code()) {
+                    UNAUTHORIZED -> {
+                        account.sessionRefused(run.accountId)
+                        run.failed(NEEDS_SIGN_IN, SyncOutcome.FAILURE)
+                    }
+
+                    GONE -> {
+                        accountGone.handle(run.accountId)
+                        SyncOutcome.SUCCESS
+                    }
+
+                    else -> {
+                        run.failed("http_${failure.code()}")
+                    }
                 }
             } catch (_: IOException) {
                 run.failed(NETWORK)

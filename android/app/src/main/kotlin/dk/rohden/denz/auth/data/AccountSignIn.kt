@@ -158,6 +158,13 @@ internal class AccountSignIn(
                 status.state.value = AccountState.SignedOut
                 status.post(AccountState.MessageKind.Failed)
             }
+
+            FirstSignIn.Result.AccountGone -> {
+                unlinked = null
+                session.remove()
+                status.state.value = AccountState.SignedOut
+                status.post(AccountState.MessageKind.SignInToDeletedAccount)
+            }
         }
     }
 

@@ -86,9 +86,9 @@
 
 ## 6. Another device signed in to a deleted account signs out and keeps its data, and signing in with an account being deleted is refused
 
-- [ ] 6.1 Deliver the "Other devices learn that the account was deleted" requirement with `AccountGoneHandler` per design D11: `SyncEngine` maps a 410 from push or pull to "account gone" (stop, no retry), and the handler cancels all sync work, runs the keep finish without wiping, uploads nothing and shows "This account was deleted on another device". An offline device keeps working until it reaches the backend. Driven first by two-device harness tests with `FakeSyncServer` answering 410
-- [ ] 6.2 Deliver the "Signing in to an account being deleted is refused" requirement: a 410 from "who am I" during sign-in signs out of MSAL, stays signed out with local data unchanged, and shows "This account was deleted". Driven first by `AccountRepository` tests with fakes
-- [ ] 6.3 Add a Konsist rule that only `account.data` may call the deletion operation, and verify it detects a violating sample
+- [x] 6.1 Deliver the "Other devices learn that the account was deleted" requirement with `AccountGoneHandler` per design D11: `SyncEngine` maps a 410 from push or pull to "account gone" (stop, no retry), and the handler cancels all sync work, runs the keep finish without wiping, uploads nothing and shows "This account was deleted on another device". An offline device keeps working until it reaches the backend. Driven first by two-device harness tests with `FakeSyncServer` answering 410
+- [x] 6.2 Deliver the "Signing in to an account being deleted is refused" requirement: a 410 from "who am I" during sign-in signs out of MSAL, stays signed out with local data unchanged, and shows "This account was deleted". Driven first by `AccountRepository` tests with fakes
+- [x] 6.3 Add a Konsist rule that only `account.data` may call the deletion operation, and verify it detects a violating sample
 - [ ] 6.4 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 7. Settings > About > Privacy policy opens the privacy policy page in the browser, also offline and without a browser installed

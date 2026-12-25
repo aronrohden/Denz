@@ -68,6 +68,8 @@
     <string name="account_deletion_sign_in">Sign in to continue</string>
     <string name="account_deletion_error">Couldn\'t delete your account. Try again.</string>
     <string name="account_message_deleted">Your account was deleted</string>
+    <string name="account_message_deleted_elsewhere">This account was deleted on another device</string>
+    <string name="account_message_sign_in_deleted">This account was deleted</string>
     <string name="account_delete_confirm_description">Delete account now</string>
     <string name="account_deletion_consequences">Your Denz account and all of its data in the cloud are deleted permanently and cannot be restored. Other devices signed in to this account stop syncing.</string>
     <string name="account_deletion_email">Account: %1$s</string>

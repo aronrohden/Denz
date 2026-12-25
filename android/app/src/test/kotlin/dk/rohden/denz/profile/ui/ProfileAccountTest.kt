@@ -471,6 +471,8 @@ class ProfileAccountTest {
         listOf(
             AccountState.MessageKind.SignOutFailed to "Something went wrong",
             AccountState.MessageKind.DifferentAccount to "Sign out first to use a different account",
+            AccountState.MessageKind.DeletedElsewhere to "This account was deleted on another device",
+            AccountState.MessageKind.SignInToDeletedAccount to "This account was deleted",
         ).forEachIndexed { index, (kind, text) ->
             account.message.value = AccountState.Message(index + 1L, kind)
 

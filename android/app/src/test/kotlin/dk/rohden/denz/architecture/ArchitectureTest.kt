@@ -44,6 +44,7 @@ class ArchitectureTest {
                 ::experimentalOptInViolations,
                 ::hardCodedTextViolations,
                 ::syncApiViolations,
+                ::deletionApiViolations,
                 ::workManagerViolations,
                 ::rawSqlViolations,
                 ::syncLoggingViolations,

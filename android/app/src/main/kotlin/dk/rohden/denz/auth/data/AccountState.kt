@@ -60,5 +60,7 @@ sealed interface AccountState {
         DeletionDifferentAccount,
         DeletionFailed,
         AccountDeleted,
+        DeletedElsewhere,
+        SignInToDeletedAccount,
     }
 }

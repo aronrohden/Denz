@@ -96,6 +96,7 @@ class AccountLinkStore internal constructor(
         preferences.remove(PREVIOUS_ACCOUNT_ID_KEY)
         preferences.remove(TOKEN_CLEANUP_PENDING_KEY)
         preferences.remove(DELETED_MESSAGE_PENDING_KEY)
+        preferences.remove(ELSEWHERE_MESSAGE_PENDING_KEY)
     }
 
     /** Remembers the account, so that the same one can return to the kept data without a question. */
@@ -129,6 +130,11 @@ class AccountLinkStore internal constructor(
         val PENDING_DELETION_KEY = stringPreferencesKey("pending_account_deletion")
 
         val DELETED_MESSAGE_PENDING_KEY = booleanPreferencesKey("account_deleted_message_pending")
+
+        /** The value of [PENDING_DELETION_KEY] for a deletion made elsewhere; the local data is kept. */
+        const val DELETED_ELSEWHERE = "elsewhere"
+
+        val ELSEWHERE_MESSAGE_PENDING_KEY = booleanPreferencesKey("account_deleted_elsewhere_message_pending")
     }
 }
 

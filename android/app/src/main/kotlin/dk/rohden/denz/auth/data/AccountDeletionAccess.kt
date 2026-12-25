@@ -61,10 +61,10 @@ class AccountDeletionAccess internal constructor(
         status.state.first { it != AccountState.Loading }
         // Held across the change of state, so that no sign-in starts before the account is removed.
         status.authMutex.withLock {
-            linkStore.finishDeletion(alsoStore)
+            val message = linkStore.finishDeletion(alsoStore)
             session.removeUnlinked()
             status.state.value = AccountState.SignedOut
-            status.post(AccountState.MessageKind.AccountDeleted)
+            status.post(message)
         }
     }
 }

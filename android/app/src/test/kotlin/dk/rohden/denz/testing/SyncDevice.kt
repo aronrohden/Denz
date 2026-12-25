@@ -96,6 +96,7 @@ internal class SyncDevice(
             idGenerator = IdGenerator { UUID.randomUUID().toString() },
             undoWindow = UndoWindow(context),
             scheduler = SyncScheduler(context),
+            accountGone = fixture.goneHandler(),
             ioDispatcher = Dispatchers.IO,
         )
 

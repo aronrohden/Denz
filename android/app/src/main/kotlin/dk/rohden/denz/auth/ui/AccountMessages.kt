@@ -45,4 +45,12 @@ fun AccountState.Message.toPrompt(): MessagePrompt =
         AccountState.MessageKind.AccountDeleted -> {
             MessagePrompt(id, R.string.account_message_deleted)
         }
+
+        AccountState.MessageKind.DeletedElsewhere -> {
+            MessagePrompt(id, R.string.account_message_deleted_elsewhere)
+        }
+
+        AccountState.MessageKind.SignInToDeletedAccount -> {
+            MessagePrompt(id, R.string.account_message_sign_in_deleted)
+        }
     }

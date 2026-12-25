@@ -10,6 +10,7 @@ import dk.rohden.denz.BuildConfig
 import dk.rohden.denz.account.data.AccountDeletionApiFactory
 import dk.rohden.denz.account.data.AccountDeletionRepository
 import dk.rohden.denz.account.data.AccountDeletionWorker
+import dk.rohden.denz.account.data.AccountGoneHandler
 import dk.rohden.denz.account.data.AccountLocalFinisher
 import dk.rohden.denz.auth.data.AccountLinkStore
 import dk.rohden.denz.auth.data.AccountState
@@ -38,6 +39,17 @@ internal fun AccountFixture.deletion() =
 
 /** The real local end of a deletion. */
 internal fun AccountFixture.finisher() = AccountLocalFinisher(dataStore, repository, database, wiper)
+
+internal fun AccountFixture.goneHandler() =
+    AccountGoneHandler(
+        dataStore,
+        repository,
+        SyncScheduler(ApplicationProvider.getApplicationContext()),
+        finisher(),
+        queue,
+        deletion(),
+        scope,
+    )
 
 internal fun deletionResponse(status: String = "completed") =
     AccountDeletionResponse(status = status, identity = "pending")

@@ -36,6 +36,7 @@ private const val ACCOUNT_DATA_PACKAGE = "$ROOT_PACKAGE.account.data"
 private const val GENERATED_API_PACKAGE = "$DATA_PACKAGE.api"
 
 private val syncApiName = Regex("""\bSyncApi\b""")
+private val deletionApiName = Regex("""\bAccountDeletionApi(?:Factory)?\b""")
 private val workManagerName = Regex("""\bandroidx\.(?:hilt\.)?work\.[\w.*]+""")
 
 // What Android and WorkManager read from the application class.
@@ -397,6 +398,13 @@ fun syncApiViolations(scope: KoScope): List<String> =
         .filterNot { it.packageName in setOf(SYNC_DATA_PACKAGE, "$ROOT_PACKAGE.di", GENERATED_API_PACKAGE) }
         .filter { syncApiName.containsMatchIn(it.text) }
         .map { "${it.path}: only sync.data may use SyncApi" }
+
+/** Nothing else deletes an account by accident: only account data calls the deletion operation; Hilt binds it. */
+fun deletionApiViolations(scope: KoScope): List<String> =
+    scope.files
+        .filterNot { it.packageName in setOf(ACCOUNT_DATA_PACKAGE, "$ROOT_PACKAGE.di", GENERATED_API_PACKAGE) }
+        .filter { deletionApiName.containsMatchIn(it.text) }
+        .map { "${it.path}: only account.data may use AccountDeletionApi" }
 
 /** WorkManager is used by sync data and by the account deletion, and configured by the application class. */
 fun workManagerViolations(scope: KoScope): List<String> =

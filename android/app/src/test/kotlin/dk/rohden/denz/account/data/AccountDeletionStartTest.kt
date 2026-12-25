@@ -170,12 +170,13 @@ class AccountDeletionStartTest : SyncSchedulingHarness() {
             val statuses = phone.statuses()
 
             statuses.status.test {
-                while (awaitItem() != SyncStatus.Error(SyncError.SessionEnded)) Unit
+                var shown = awaitItem()
+                while (shown != SyncStatus.Error(SyncError.SessionEnded)) shown = awaitItem()
                 statuses.attention.first { it }
 
                 deletion.start(LocalDataChoice.Keep)
 
-                while (awaitItem() != SyncStatus.Hidden) Unit
+                while (shown != SyncStatus.Hidden) shown = awaitItem()
                 expectNoEvents()
                 cancelAndIgnoreRemainingEvents()
             }

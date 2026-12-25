@@ -61,6 +61,16 @@ internal class FakeSyncServer(
 
     var registryVersion = "server-version"
 
+    private val deletedAccounts = mutableSetOf<String>()
+
+    /** Removes what is stored for the account and refuses it as gone from then on. */
+    fun deleteAccount(accountId: String = ACCOUNT_ID) {
+        synchronized(this) {
+            partitions.remove(accountId)
+            deletedAccounts += accountId
+        }
+    }
+
     fun rows(accountId: String = ACCOUNT_ID): List<SyncRow> =
         synchronized(this) {
             partitions[accountId]
@@ -139,7 +149,11 @@ internal class FakeSyncServer(
     ): T {
         requests += request
         before(request)
-        val result = synchronized(this) { answer() }
+        val result =
+            synchronized(this) {
+                if (request.accountId in deletedAccounts) throw httpError(GONE)
+                answer()
+            }
         after(request)
         return result
     }
@@ -167,5 +181,6 @@ internal class FakeSyncServer(
 
     private companion object {
         const val PAGE = 100
+        const val GONE = 410
     }
 }

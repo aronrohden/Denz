@@ -17,6 +17,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
+private val deletionMessages =
+    setOf(AccountState.MessageKind.AccountDeleted, AccountState.MessageKind.DeletedElsewhere)
+
 /**
  * The one account state of the device. It comes from [AccountLinkStore] alone, so creating this starts no sign-in or
  * network work: the sign-in component and the API client are only built when they are needed.
@@ -81,14 +84,14 @@ class AccountRepository
             scope.launch {
                 val link = linkStore.link()
                 val deleting = linkStore.deletionPending.first()
-                val deletedMessagePending = linkStore.deletedMessagePending()
+                val deletedMessage = linkStore.pendingDeletedMessage()
                 status.state.value =
                     if (deleting) {
                         AccountState.Deleting()
                     } else {
                         link?.let { AccountState.SignedIn(it.username) } ?: AccountState.SignedOut
                     }
-                if (deletedMessagePending) status.post(AccountState.MessageKind.AccountDeleted)
+                deletedMessage?.let(status::post)
             }
         }
 
@@ -113,7 +116,7 @@ class AccountRepository
         fun messageHandled(id: Long) {
             val handled = status.message.value?.takeIf { it.id == id }
             status.messageHandled(id)
-            if (handled?.kind != AccountState.MessageKind.AccountDeleted) return
+            if (handled?.kind !in deletionMessages) return
             scope.launch {
                 try {
                     linkStore.deletedMessageShown()

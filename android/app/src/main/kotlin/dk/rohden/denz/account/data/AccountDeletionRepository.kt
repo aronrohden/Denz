@@ -98,9 +98,7 @@ class AccountDeletionRepository
                             queueWork()
                         }
 
-                        AccountDeletionAccess.Outcome.Cancelled -> {
-                            Unit
-                        }
+                        AccountDeletionAccess.Outcome.Cancelled -> {}
 
                         AccountDeletionAccess.Outcome.DifferentAccount -> {
                             account.deletion.post(AccountState.MessageKind.DeletionDifferentAccount)
