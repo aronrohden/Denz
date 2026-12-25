@@ -178,6 +178,13 @@ try {
     Assert-PolicyResult 'Purpose segment on a singleton type' $checkPlan @{ PlanPath = $tempPlan } 1 `
         'azurerm_user_assigned_identity.backend: resource name does not match'
 
+    Set-Content -LiteralPath $tempPlan -Encoding UTF8 -Value (ConvertTo-ShowFixture $cleanPlan.Replace('stdenzdevswc', 'stdenzprodswc'))
+    Assert-PolicyResult 'Dev plan refuses a resource named for production' $checkPlan @{ PlanPath = $tempPlan } 1 `
+        'azurerm_storage_account.data: resource name does not match the dev/swc naming convention'
+    Set-Content -LiteralPath $tempPlan -Encoding UTF8 -Value (ConvertTo-ShowFixture $cleanPlan.Replace('"env": "dev"', '"env": "prod"'))
+    Assert-PolicyResult 'Dev plan refuses a resource tagged for production' $checkPlan @{ PlanPath = $tempPlan } 1 `
+        "azurerm_service_plan.backend: required tag 'env' is missing or incorrect."
+
     $ordinaryAppSettingValues = $cleanPlan.Replace('"AzureWebJobsStorage__credential": "managedidentity"',
         '"name": "APPLICATIONINSIGHTS_CONNECTION_STRING", "value": "documentation"')
     Set-Content -LiteralPath $tempPlan -Encoding UTF8 -Value (ConvertTo-ShowFixture $ordinaryAppSettingValues)
@@ -324,6 +331,12 @@ resource "terraform_data" "current" {
         }
         Set-Content -LiteralPath $tempPlan -Encoding UTF8 -Value (ConvertTo-ShowFixture $config.Replace('TLS1_2', 'TLS1_1'))
         Assert-PolicyResult "ARM plan rejects weak TLS ($account)" $checkPlan $bootstrapPlan 1 "azapi_resource.${account}: ARM storage minimum TLS"
+        Set-Content -LiteralPath $tempPlan -Encoding UTF8 -Value (ConvertTo-ShowFixture ($config -replace 'stdenz(shared|dev)swc', 'stdenzprodswc'))
+        Assert-PolicyResult "Bootstrap plan refuses a resource named for production ($account)" $checkPlan $bootstrapPlan 1 `
+            "azapi_resource.${account}: resource name does not match"
+        Set-Content -LiteralPath $tempPlan -Encoding UTF8 -Value (ConvertTo-ShowFixture ($config -replace '"env":"(shared|dev)"', '"env":"prod"'))
+        Assert-PolicyResult "Bootstrap plan refuses a resource tagged for production ($account)" $checkPlan $bootstrapPlan 1 `
+            "azapi_resource.${account}: required tag 'env' is missing or incorrect."
     }
 
     $tenant = @'

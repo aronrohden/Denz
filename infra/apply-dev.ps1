@@ -1,7 +1,12 @@
 #Requires -Version 7.4
 # Plans and applies dev infrastructure under the owner's Azure CLI sign-in. See infra/owner/README.md.
-[CmdletBinding()]
-param()
+[CmdletBinding(PositionalBinding = $false, DefaultParameterSetName = 'Ask')]
+param(
+    [ValidateSet('foundation','compute')][string]$Root,
+    [Parameter(Mandatory, ParameterSetName = 'Plan')][switch]$PlanOnly,
+    [Parameter(Mandatory, ParameterSetName = 'Apply')][ValidatePattern('\A[0-9a-fA-F]{64}\z')][string]$Apply,
+    [Parameter(ParameterSetName = 'Apply')][switch]$AllowDelete
+)
 
 . "$PSScriptRoot/owner/requests.ps1"
 . "$PSScriptRoot/owner/check-common.ps1"
@@ -13,7 +18,10 @@ $devPrivateDirectory = Join-Path ([Environment]::GetFolderPath('LocalApplication
 $devRestore = 'infra/owner/README.md, "One-off state restore"'
 $devProtected = 'azapi_resource.state','azapi_resource.state_container','azapi_resource.external_tenant'
 $devRoots = [ordered]@{
-    foundation = @{ Directory = 'infra/bootstrap'; State = 'bootstrap'; Lineage = $foundationStateLineage; Policy = 'bootstrap' }
+    foundation = @{ Directory = 'infra/bootstrap'; State = 'bootstrap'; Lineage = $foundationStateLineage; Policy = 'bootstrap'
+        InitArguments = @(); PlanArguments = @() }
+    compute = @{ Directory = 'infra'; State = 'dev'; Lineage = '61f2964d-e334-507d-aafb-a55e5ac02c45'; Policy = 'dev'
+        InitArguments = @('-backend-config=env/dev.backend.hcl'); PlanArguments = @('-var-file=env/dev.tfvars') }
 }
 
 function Invoke-DevTerraform {
@@ -212,13 +220,31 @@ function Write-DevSummary {
         [int]$count['add'],[int]$count['change'],[int]$count['replace'],[int]$count['delete'])
 }
 
+function Get-DevDeletion {
+    param($Changes)
+    return @($Changes | Where-Object { $_.Action -cin 'delete','replace' })
+}
+
 function Request-DevApproval {
     param($Changes)
-    $deletions = @($Changes | Where-Object { $_.Action -cin 'delete','replace' })
+    $deletions = @(Get-DevDeletion $Changes)
     if (!$deletions.Count) { return (Read-Host 'Type yes to apply this plan') -ceq 'yes' }
     Write-Host 'These resources will be deleted or replaced:'
     Write-DevPlanChange $deletions
     return (Read-Host 'Type delete to apply this plan, including these deletions') -ceq 'delete'
+}
+
+# Sign-in, owner and state of one root. A fresh sign-in each time, because a transport expires while a prompt waits.
+function Assert-DevTarget {
+    param([string]$Name, [string]$SignedIn)
+    $transport = Connect-DevOwner
+    try {
+        if ($SignedIn -and $transport.Owner -ine $SignedIn) { throw 'The signed-in user changed.' }
+        Assert-DevOwner (Read-DevState $transport $devRoots.foundation) $transport.Owner
+        if ($Name -cne 'foundation') { $null = Read-DevState $transport $devRoots[$Name] }
+        return $transport.Owner
+    }
+    finally { Close-DevOwner $transport }
 }
 
 function Assert-DevStillFree {
@@ -229,6 +255,30 @@ function Assert-DevStillFree {
         Assert-DevStateUnlocked (Get-StateReadTransport $transport $Root.State) $Root.State
     }
     finally { Close-DevOwner $transport }
+}
+
+function Get-DevWork {
+    param([string]$Name)
+    $directory = New-DevPrivateDirectory $Name
+    return @{
+        Name = $Name
+        Root = $devRoots[$Name]
+        Path = Join-Path $devRepository $devRoots[$Name].Directory
+        Directory = $directory
+        Data = Join-Path $directory 'data'
+        Plan = Join-Path $directory 'plan.tfplan'
+    }
+}
+
+# The changes of the saved plan, after the checks that decide whether it may be offered or applied.
+function Read-DevPlan {
+    param($Work)
+    $json = Join-Path $Work.Directory 'plan.json'
+    $export = Export-DevPlan $Work.Path $Work.Data $Work.Plan $json
+    Assert-DevPolicy $json $Work.Root.Policy
+    $changes = @(Get-DevPlanChange $export)
+    Assert-DevProtected $changes
+    return $changes
 }
 
 function Invoke-DevSavedPlan {
@@ -246,98 +296,143 @@ function Invoke-DevSavedPlan {
 }
 
 function Confirm-DevApply {
-    param([string]$Name, [string]$RootPath, [string]$DataDirectory, [string]$Directory)
-    $plan = Join-Path $Directory 'confirm.tfplan'
-    $second = Invoke-DevTerraform $RootPath @('plan','-input=false','-lock=false','-no-color','-detailed-exitcode',"-out=$plan") $DataDirectory
+    param($Work)
+    $name = $Work.Name
+    $plan = Join-Path $Work.Directory 'confirm.tfplan'
+    $arguments = @('plan','-input=false','-lock=false','-no-color','-detailed-exitcode') + $Work.Root.PlanArguments + "-out=$plan"
+    $second = Invoke-DevTerraform $Work.Path $arguments $Work.Data
     switch ($second.ExitCode) {
-        0 { Write-Host "$Name applied. A second plan confirms that nothing is left to change."; return 0 }
+        0 { Write-Host "$name applied. A second plan confirms that nothing is left to change."; return 0 }
         2 {
-            $export = Export-DevPlan $RootPath $DataDirectory $plan (Join-Path $Directory 'confirm.json')
-            Write-Host "$Name applied. Warning: these changes remain:"
+            $export = Export-DevPlan $Work.Path $Work.Data $plan (Join-Path $Work.Directory 'confirm.json')
+            Write-Host "$name applied. Warning: these changes remain:"
             Write-DevPlanChange @(Get-DevPlanChange $export)
             return 0
         }
         default {
             Write-Host $second.Errors
-            Write-Host "$Name applied, but the confirming plan failed."
+            Write-Host "$name applied, but the confirming plan failed."
             return 1
         }
     }
 }
 
-function Invoke-DevRoot {
-    param([string]$Name, [string]$Owner, $Source)
-    $root = $devRoots[$Name]
-    $rootPath = Join-Path $devRepository $root.Directory
-    $directory = New-DevPrivateDirectory $Name
-    $data = Join-Path $directory 'data'
-    $plan = Join-Path $directory 'plan.tfplan'
-    $json = Join-Path $directory 'plan.json'
-    $text = Join-Path $directory 'plan.txt'
-    Remove-DevPlanFile $directory
+# The one apply attempt of a saved plan. The plan is removed whatever the outcome.
+function Complete-DevApply {
+    param($Work, [string]$Sha256)
     try {
-        $init = Invoke-DevTerraform $rootPath @('init','-input=false','-lockfile=readonly','-no-color') $data
-        Assert-DevSuccess $init 'Terraform init failed.'
-        $planned = Invoke-DevTerraform $rootPath @('plan','-input=false','-lock=false','-no-color','-detailed-exitcode',"-out=$plan") $data
-        if ($planned.ExitCode -eq 0) {
-            Write-Host "${Name}: no changes."
-            return 0
-        }
-        if ($planned.ExitCode -ne 2) { Write-Host $planned.Errors; throw 'Planning failed. No apply is offered.' }
-        $digest = (Get-FileHash -LiteralPath $plan -Algorithm SHA256).Hash
-        $export = Export-DevPlan $rootPath $data $plan $json
-        Assert-DevPolicy $json $root.Policy
-        $shown = Invoke-DevTerraform $rootPath @('show','-no-color',$plan) $data
-        Assert-DevSuccess $shown 'The plan cannot be shown.'
-        [IO.File]::WriteAllText($text,$shown.Output)
-        $changes = @(Get-DevPlanChange $export)
-        Assert-DevProtected $changes
-        Write-DevSummary $Name $Source $changes
-        Write-Host "Full plan: $text"
-        if (!(Request-DevApproval $changes)) {
-            Write-Host 'Not approved. Nothing was applied.'
-            return 1
-        }
-        Assert-DevStillFree $root $Owner
-        $applied = Invoke-DevSavedPlan $rootPath $data $plan $digest
-        if (Test-Path -LiteralPath (Join-Path $rootPath 'errored.tfstate')) {
+        $applied = Invoke-DevSavedPlan $Work.Path $Work.Data $Work.Plan $Sha256
+        $unsaved = Join-Path $Work.Path 'errored.tfstate'
+        if (Test-Path -LiteralPath $unsaved) {
             Write-Host $applied.Errors
-            Write-Host "WARNING: Terraform could not save the state to Azure. Unsaved state is in $(Join-Path $rootPath 'errored.tfstate')."
+            Write-Host "WARNING: Terraform could not save the state to Azure. Unsaved state is in $unsaved."
             Write-Host "Keep that file and restore it on this PC before anything else is applied ($devRestore)."
             return 1
         }
         if ($applied.ExitCode -ne 0) {
             Write-Host $applied.Errors
-            Write-Host "$Name apply failed. What was achieved is kept. Fix the cause and run the command again: it plans only what is left."
+            Write-Host "$($Work.Name) apply failed. What was achieved is kept. Fix the cause and run the command again: it plans only what is left."
             return 1
         }
-        return Confirm-DevApply $Name $rootPath $data $directory
+        return Confirm-DevApply $Work
     }
-    finally { Remove-DevPlanFile $directory }
+    finally { Remove-DevPlanFile $Work.Directory }
+}
+
+function Invoke-DevRoot {
+    param([string]$Name, [string]$Owner, $Source, [switch]$PlanOnly)
+    $work = Get-DevWork $Name
+    $text = Join-Path $work.Directory 'plan.txt'
+    $keep = $false
+    Remove-DevPlanFile $work.Directory
+    try {
+        $arguments = @('init','-input=false','-lockfile=readonly','-no-color') + $work.Root.InitArguments
+        Assert-DevSuccess (Invoke-DevTerraform $work.Path $arguments $work.Data) 'Terraform init failed.'
+        $arguments = @('plan','-input=false','-lock=false','-no-color','-detailed-exitcode') + $work.Root.PlanArguments + "-out=$($work.Plan)"
+        $planned = Invoke-DevTerraform $work.Path $arguments $work.Data
+        if ($planned.ExitCode -eq 0) {
+            Write-Host "${Name}: no changes."
+            return 0
+        }
+        if ($planned.ExitCode -ne 2) { Write-Host $planned.Errors; throw 'Planning failed. No apply is offered.' }
+        $digest = (Get-FileHash -LiteralPath $work.Plan -Algorithm SHA256).Hash
+        $changes = @(Read-DevPlan $work)
+        $shown = Invoke-DevTerraform $work.Path @('show','-no-color',$work.Plan) $work.Data
+        Assert-DevSuccess $shown 'The plan cannot be shown.'
+        [IO.File]::WriteAllText($text,$shown.Output)
+        Write-DevSummary $Name $Source $changes
+        Write-Host "Full plan: $text"
+        if ($PlanOnly) {
+            Write-Host "Plan kept, nothing was changed. SHA-256: $digest"
+            Write-Host "Only after the owner's yes to this plan: pwsh -NoProfile -File infra/apply-dev.ps1 -Apply $digest"
+            if (@(Get-DevDeletion $changes).Count) {
+                Write-Host 'This plan deletes or replaces resources. Add -AllowDelete only if that yes covered these deletions.'
+            }
+            $keep = $true
+            return 2
+        }
+        if (!(Request-DevApproval $changes)) {
+            Write-Host 'Not approved. Nothing was applied.'
+            return 1
+        }
+        Assert-DevStillFree $work.Root $Owner
+        return Complete-DevApply $work $digest
+    }
+    finally { if (!$keep) { Remove-DevPlanFile $work.Directory } }
+}
+
+function Find-DevKeptPlan {
+    param([string[]]$Names, [string]$Sha256)
+    foreach ($name in $Names) {
+        $path = Join-Path $devPrivateDirectory "$name/plan.tfplan"
+        if ((Test-Path -LiteralPath $path -PathType Leaf) -and (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ieq $Sha256) {
+            return $name
+        }
+    }
+    throw 'No kept plan has this SHA-256: it is unknown, changed or already used. Nothing was applied.'
+}
+
+function Invoke-DevKeptPlan {
+    param([string]$Name, [string]$Sha256, [switch]$AllowDelete)
+    $work = Get-DevWork $Name
+    $deletions = @(Get-DevDeletion @(Read-DevPlan $work))
+    if ($deletions.Count -and !$AllowDelete) {
+        Write-Host 'These resources would be deleted or replaced:'
+        Write-DevPlanChange $deletions
+        throw "Nothing was applied. Add -AllowDelete only if the owner's yes covered these deletions. The plan is kept."
+    }
+    return Complete-DevApply $work $Sha256
 }
 
 function Invoke-DevApply {
-    param([ref]$ExitCode)
+    param([ref]$ExitCode, [string]$Root, [switch]$PlanOnly, [string]$Apply, [switch]$AllowDelete)
     $ErrorActionPreference = 'Stop'
     $PSNativeCommandUseErrorActionPreference = $false
     $ProgressPreference = $VerbosePreference = $DebugPreference = 'SilentlyContinue'
     $ExitCode.Value = 1
-    $transport = $null
     try {
         Assert-DevTool
         Assert-DevNoUnsavedState
+        $names = @(if ($Root) { $Root.ToLowerInvariant() } else { $devRoots.Keys })
+        if ($Apply) { $names = @(Find-DevKeptPlan $names $Apply) }
         $source = Get-DevSource
-        $transport = Connect-DevOwner
-        $foundation = Read-DevState $transport $devRoots.foundation
-        Assert-DevOwner $foundation $transport.Owner
-        $ExitCode.Value = Invoke-DevRoot foundation $transport.Owner $source
+        $signedIn = $null
+        foreach ($name in $names) {
+            $ExitCode.Value = 1
+            $signedIn = Assert-DevTarget $name $signedIn
+            $ExitCode.Value = if ($Apply) { Invoke-DevKeptPlan $name $Apply.ToUpperInvariant() -AllowDelete:$AllowDelete }
+                else { Invoke-DevRoot $name $signedIn $source -PlanOnly:$PlanOnly }
+            if ($ExitCode.Value) {
+                if ($name -cne $names[-1]) { Write-Host 'Compute was not planned, because it follows the foundation.' }
+                break
+            }
+        }
     }
     catch { Write-Host "Stopped: $($_.Exception.Message)" }
-    finally { Close-DevOwner $transport }
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
     $code = 1
-    Invoke-DevApply ([ref]$code)
+    Invoke-DevApply ([ref]$code) @PSBoundParameters
     exit $code
 }

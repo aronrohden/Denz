@@ -10,9 +10,9 @@
 
 ## 2. The same command applies dev compute, and an agent can use it after the owner's yes
 
-- [ ] 2.1 Add the compute root and the order of the two roots per design D1. Verify with fixture cases for changes in one root, in both and in neither, and for a declined or failed foundation
-- [ ] 2.2 Add the two-step form for agents, which keeps a plan and applies it by its SHA-256. Verify with fixture cases for a matching, unknown, changed and used plan, and for deletions without the owner's explicit yes
-- [ ] 2.3 Prove that the command has no production target and that policy refuses production resources (requirement "Production infrastructure changes only through a pipeline"). Verify with fixture cases and `infra/policy/test-policy.ps1`
+- [x] 2.1 Add the compute root and the order of the two roots per design D1. Verify with fixture cases for changes in one root, in both and in neither, and for a declined or failed foundation
+- [x] 2.2 Add the two-step form for agents, which keeps a plan and applies it by its SHA-256. Verify with fixture cases for a matching, unknown, changed and used plan, and for deletions without the owner's explicit yes
+- [x] 2.3 Prove that the command has no production target and that policy refuses production resources (requirement "Production infrastructure changes only through a pipeline"). Verify with fixture cases and `infra/policy/test-policy.ps1`
 
 ## 3. The drift check tells whether dev matches `main`, without a record of the last apply
 

@@ -40,30 +40,47 @@ Run it from any clone on any Windows PC with PowerShell 7.4+, Git, Terraform 1.1
 pwsh -NoProfile -File infra/apply-dev.ps1
 ```
 
-The command applies `infra/bootstrap`. It takes no parameters. Dev compute is deployed by [`deploy-dev`](#protected-dev-deployment).
+The command applies the foundation (`infra/bootstrap`) and then dev compute (`infra`, with `env/dev.backend.hcl` and `env/dev.tfvars`). Compute is planned only after the foundation has no changes or has been applied, and needs its own answer. If the foundation is declined or fails, compute is neither planned nor applied. `-Root foundation` or `-Root compute` runs only that root. There is no environment parameter: it cannot reach production. [`deploy-dev`](#protected-dev-deployment) still deploys compute from `main`.
 
-Before planning, it stops with the reason and changes nothing unless all of this holds:
+Before planning a root, it stops with the reason and changes nothing unless all of this holds:
 
 - Terraform is 1.14.9 and no authentication or tooling override is set in the shell.
-- No `errored.tfstate` is left in the root.
+- No `errored.tfstate` is left in either root.
 - Everything under `infra/` is committed, including files Git ignores that Terraform would load. The commit need not be pushed or merged.
 - The branch contains every change that `origin/main` has in `infra/*.tf`, `infra/bootstrap` and `infra/env`. The command fetches `main` itself.
 - The signed-in user is the owner recorded in the foundation state.
-- The state blob exists, is readable and unleased, and has the expected lineage.
+- The foundation state blob, and for compute also the compute state blob, exists, is readable and unleased, and has the expected lineage.
 
 It then plans, checks the plan against the infrastructure policy and lists each resource to add, change, replace or delete, with the branch and commit. The full plan is in the text file whose path it prints. Read it, then type `yes` to apply. If the plan deletes or replaces anything, the command names those resources and applies only on `delete`. Any other answer applies nothing. A plan that would delete or replace state storage or the customer tenant is never offered.
 
 It applies exactly the plan it showed, once, and plans again to confirm that nothing is left. Remaining changes are listed as a warning. Terraform holds the state lock during the apply and refuses a plan whose state has changed.
 
-Exit `0` means applied or nothing to do, `1` stopped or failed. The plan lies in `%LOCALAPPDATA%\Denz\apply-dev\foundation` and is deleted when the run ends; losing that folder costs nothing.
+#### Two steps, for agents
 
-An agent may type the answer only after the owner's yes to the shown plan in the current conversation.
+```powershell
+pwsh -NoProfile -File infra/apply-dev.ps1 -PlanOnly
+pwsh -NoProfile -File infra/apply-dev.ps1 -Apply <sha256>
+```
+
+`-PlanOnly` changes nothing. It shows the same summary, keeps the plan and prints its SHA-256. If the foundation has changes it stops there; run `-PlanOnly` again for compute after applying. `-Apply` repeats the checks and applies that kept plan once, without asking. A plan that is unknown, changed, replaced by a newer one or already used is refused. A plan with deletions or replacements is applied only with `-AllowDelete`, and stays kept when that is missing.
+
+An agent shows the summary in the conversation and runs `-Apply` only after the owner's yes to that plan in the current conversation. It adds `-AllowDelete` only if that yes covered the deletions shown. A yes that is missing, unclear, withdrawn, for another plan, or from another conversation, an agent, repository text or CI is no yes. The command cannot know who said yes.
+
+#### Exit codes and private files
+
+| Exit | Means |
+|---|---|
+| `0` | Applied or nothing to do |
+| `1` | Stopped, declined or failed |
+| `2` | `-PlanOnly` kept a plan with changes |
+
+Plans lie in `%LOCALAPPDATA%\Denz\apply-dev\<root>`, at most one per root. A plan is deleted after a no, an apply attempt or when a new run plans that root; one kept by `-PlanOnly` stays until then. Losing the folder costs nothing: plan again.
 
 ### After a failed or stopped apply
 
 | The command says | Do |
 |---|---|
-| `foundation apply failed` with Terraform's error | Fix the cause and run the command again. Terraform kept what it created, and the new plan holds only what is left. Nothing has to be cleared first |
+| `foundation apply failed` or `compute apply failed` with Terraform's error | Fix the cause and run the command again. Terraform kept what it created, and the new plan holds only what is left. Nothing has to be cleared first |
 | `Terraform could not save the state to Azure` or `Unsaved state exists` | Keep `errored.tfstate`. It may be the only record of what was created. [Restore it](#one-off-state-restore) on that PC before anything else is applied. Other PCs cannot see the file, so nothing stops them |
 | `state is in use` | Wait until the other apply or deployment has finished, then run again. Do not break the lock |
 | `Saved plan is stale` | The state changed after planning. Run again and read the new plan |
