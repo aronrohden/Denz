@@ -361,9 +361,9 @@ function Assert-AccountContract {
         throw 'GET /api/me must require an HTTP bearer token on the operation.'
     }
     if ($me.parameters -or $me.requestBody) { throw 'GET /api/me must take no input.' }
-    if (((@($me.responses.psbase.Keys) | Sort-Object) -join ',') -cne '200,401,403,503' -or
-        $me.responses.'401'.content -or $me.responses.'403'.content -or $me.responses.'503'.content) {
-        throw 'GET /api/me must describe 200 and bodyless 401, 403 and 503 responses.'
+    if (((@($me.responses.psbase.Keys) | Sort-Object) -join ',') -cne '200,401,403,410,503' -or
+        $me.responses.'401'.content -or $me.responses.'403'.content -or $me.responses.'410'.content -or $me.responses.'503'.content) {
+        throw 'GET /api/me must describe 200 and bodyless 401, 403, 410 and 503 responses.'
     }
     $schema = $me.responses.'200'.content.'application/json'.schema
     if ($schema.'$ref' -cmatch '\A#/components/schemas/([A-Za-z0-9._-]+)\z') {
@@ -375,7 +375,7 @@ function Assert-AccountContract {
         'hasCloudData' -cnotin $schema.required -or $schema.properties.hasCloudData.type -cne 'boolean') {
         throw 'GET /api/me HTTP 200 must describe userId and hasCloudData as its required JSON fields.'
     }
-    Write-Information 'OpenAPI describes bearer-protected GET /api/me with 200, 401, 403 and 503.'
+    Write-Information 'OpenAPI describes bearer-protected GET /api/me with 200, 401, 403, 410 and 503.'
 }
 
 if ($MyInvocation.InvocationName -eq '.') { return }

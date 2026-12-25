@@ -1,6 +1,33 @@
 {
   "components": {
     "schemas": {
+      "accountDeletionRequest": {
+        "properties": {
+          "confirm": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "accountDeletionResponse": {
+        "properties": {
+          "identity": {
+            "type": "string"
+          },
+          "status": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
       "healthResponse": {
         "properties": {
           "status": {
@@ -208,6 +235,66 @@
   },
   "openapi": "3.0.1",
   "paths": {
+    "/api/account/deletion": {
+      "post": {
+        "description": "Deletes all cloud data of the signed-in account and refuses the account from then on. Repeat the call while the answer says that it is in progress.",
+        "operationId": "deleteAccount",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/accountDeletionRequest"
+              }
+            }
+          },
+          "description": "confirm must be \u0022delete-my-account\u0022. At most 1 KiB.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/accountDeletionResponse"
+                }
+              }
+            },
+            "description": "No cloud data is left. identity is \u0022pending\u0022 or \u0022removed\u0022."
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/accountDeletionResponse"
+                }
+              }
+            },
+            "description": "Data is left; status is \u0022inProgress\u0022. Repeat the call."
+          },
+          "400": {
+            "description": "The confirmation is missing or wrong."
+          },
+          "401": {
+            "description": "The token is missing or invalid."
+          },
+          "403": {
+            "description": "The token lacks the Denz data permission."
+          },
+          "503": {
+            "description": "Storage is busy or unavailable; retry later."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete the account",
+        "tags": [
+          "AccountDeletion"
+        ]
+      }
+    },
     "/api/health": {
       "get": {
         "description": "Reports storage reachability and the running build version.",
@@ -260,6 +347,9 @@
           },
           "403": {
             "description": "The token lacks the Denz data permission."
+          },
+          "410": {
+            "description": "The account is deleted."
           },
           "503": {
             "description": "Storage is busy or unavailable; retry later."
@@ -319,6 +409,9 @@
           "403": {
             "description": "The token lacks the Denz data permission."
           },
+          "410": {
+            "description": "The account is deleted."
+          },
           "503": {
             "description": "Storage is busy or unavailable; retry later."
           }
@@ -369,6 +462,9 @@
           "403": {
             "description": "The token lacks the Denz data permission."
           },
+          "410": {
+            "description": "The account is deleted."
+          },
           "413": {
             "description": "The body or the number of rows is too large."
           },
@@ -396,6 +492,10 @@
     {
       "description": "The signed-in account.",
       "name": "Account"
+    },
+    {
+      "description": "Deleting the signed-in account.",
+      "name": "AccountDeletion"
     },
     {
       "description": "The signed-in account\u0027s synced data.",

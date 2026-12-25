@@ -65,6 +65,7 @@ function New-GrantFixture {
         }
         'package another container' { $packageGrant[0].properties.scope = "$storageId/blobServices/default/containers/other" }
         'owner extra table data authority' { $entries += & $add "$storageId/tableServices/default/tables/health" $owner '0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3' }
+        'owner extra deletion table authority' { $entries += & $add "$storageId/tableServices/default/tables/accountdeletion" $owner '0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3' }
         'owner state narrowed' { ($entries | Where-Object { $_.properties.principalId -eq $owner -and $_.properties.scope -eq $stateId }).properties.scope = "$stateId/blobServices/default/containers/tfstate-dev" }
         'state bootstrap CI' { $entries += & $add "$stateId/blobServices/default/containers/tfstate-bootstrap" $deploy $reader ServicePrincipal }
         'state plan write' { ($entries | Where-Object { $_.properties.principalId -eq $plan -and $_.properties.roleDefinitionId -eq $reader }).properties.roleDefinitionId = $fixtureRoleIds.state }
@@ -154,7 +155,8 @@ $grantIncompleteModes = [ordered]@{
 $grantDriftModes = 'missing user','extra user','swapped user','inherited role changed','inherited condition','inherited group','inherited foreign group',
     'inherited service principal','inherited managed identity','user typed as group','management group grant','tenant root grant',
     'grant moved above subscription','inherited broadened','inherited data','unrelated principal','unlisted child grant','changed role','package broad',
-    'package write','package plan','package deploy','package another container','owner extra table data authority','owner state narrowed',
+    'package write','package plan','package deploy','package another container','owner extra table data authority','owner extra deletion table authority',
+    'owner state narrowed',
     'state bootstrap CI','state plan write','state deploy delete','wrong custom role scope'
 
 foreach ($mode in @('matches') + $grantDriftModes + @($grantIncompleteModes.Keys) + 'wrong built-in type') {
@@ -168,6 +170,9 @@ foreach ($mode in @('matches') + $grantDriftModes + @($grantIncompleteModes.Keys
         Assert-DenzGrantInventory $transport $fixture.Baseline $principals
         # Management groups are never read and no directory group is resolved.
         if (@($fixture.Requests -match 'Microsoft\.Management|graph\.microsoft\.com').Count) { throw 'Unexpected scope or directory read.' }
+        foreach ($table in 'health','userdata','accountdeletion') {
+            if ($mode -eq 'matches' -and !@($fixture.Requests -match "/tables/$table/providers/").Count) { throw "Unchecked table: $table" }
+        }
     } $(if ($mode -eq 'matches') { '' } elseif ($grantIncompleteModes.Contains($mode)) { $grantIncompleteModes[$mode] }
         elseif ($mode -eq 'wrong built-in type') { 'Unverified role definition.' } else { 'Inventory drift.' })
 }

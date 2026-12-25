@@ -16,6 +16,7 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" PrivateAssets="all" />
     <ProjectReference Include="../../src/Denz.Api/Denz.Api.csproj" />
     <EmbeddedResource Include="../../contracts/**/*.json" LogicalName="contracts/%(RecursiveDir)%(Filename).json" />
+    <EmbeddedResource Include="../../../infra/bootstrap/*.tf" LogicalName="bootstrap/%(Filename).tf" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

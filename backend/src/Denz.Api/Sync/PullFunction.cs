@@ -31,6 +31,7 @@ public sealed partial class PullFunction(UserPartitionStore store, TimeProvider 
     [OpenApiResponseWithoutBody(HttpStatusCode.BadRequest, Description = "The cursor or the limit is invalid.")]
     [OpenApiResponseWithoutBody(HttpStatusCode.Unauthorized, Description = "The token is missing or invalid.")]
     [OpenApiResponseWithoutBody(HttpStatusCode.Forbidden, Description = "The token lacks the Denz data permission.")]
+    [OpenApiResponseWithoutBody(HttpStatusCode.Gone, Description = "The account is deleted.")]
     [OpenApiResponseWithoutBody(HttpStatusCode.ServiceUnavailable, Description = "Storage is busy or unavailable; retry later.")]
     public Task<IResult> Run(
         [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "sync/pull")] HttpRequest request,

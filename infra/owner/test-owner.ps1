@@ -177,6 +177,7 @@ function Get-BootstrapFixtureState {
         'data.azurerm_client_config.owner' = @(); 'azurerm_resource_group.shared' = @(); 'azurerm_resource_group.dev' = @()
         'azapi_resource.state' = @(); 'azapi_resource.backend' = @(); 'azapi_update_resource.blobs' = @('state','backend')
         'azapi_resource.state_container' = @('tfstate-bootstrap','tfstate-dev'); 'azapi_resource.deployment' = @(); 'azapi_resource.health' = @(); 'azapi_resource.userdata' = @()
+        'azapi_resource.accountdeletion' = @()
         'azapi_resource.external_tenant' = @()
         'azurerm_user_assigned_identity.backend' = @(); 'azurerm_user_assigned_identity.ci' = @('plan','deploy')
         'azurerm_federated_identity_credential.ci' = @('plan','deploy'); 'azurerm_role_definition.ci' = @('read','inventory','compute','attach','state')
@@ -208,6 +209,7 @@ function Get-BootstrapFixtureState {
         'azapi_resource.deployment' = "$storageId/blobServices/default/containers/deploymentpackage"
         'azapi_resource.health' = "$storageId/tableServices/default/tables/health"
         'azapi_resource.userdata' = "$storageId/tableServices/default/tables/userdata"
+        'azapi_resource.accountdeletion' = "$storageId/tableServices/default/tables/accountdeletion"
         'azurerm_user_assigned_identity.backend' = $identityId
         'azapi_resource.external_tenant' = "$sharedGroup/providers/Microsoft.AzureActiveDirectory/ciamDirectories/ciamdenzdeveu"
     }
@@ -283,7 +285,7 @@ foreach ($mode in 'verify','wrong target','missing output','wrong definition ARM
     'sensitive output','null sensitive flag','malformed sensitive flag','wrong output type','wrong output identity','malformed identity client ID',
     'missing resource','missing role','missing grant','only required','unknown address','unknown output','grant without its role',
     'missing owner context','missing plan identity','missing deploy identity','missing backend identity',
-    'empty state','applied tenant','missing tenant','tainted tenant','other tenant') {
+    'empty state','applied tenant','missing tenant','tainted tenant','other tenant','wrong deletion table target') {
     Test-Case "bootstrap state inventory $mode" {
         $state = Get-BootstrapFixtureState
         $role = ($state.resources | Where-Object type -CEQ 'azurerm_role_definition').instances | Where-Object index_key -CEQ 'state'
@@ -352,6 +354,7 @@ foreach ($mode in 'verify','wrong target','missing output','wrong definition ARM
         $body = ConvertTo-Json $state -Depth 20 -Compress
         switch ($mode) {
             'wrong target' { $body = $body.Replace('/tables/health','/tables/other') }
+            'wrong deletion table target' { $body = $body.Replace('/tables/accountdeletion','/tables/other') }
             'other tenant' { $body = $body.Replace('/ciamDirectories/ciamdenzdeveu','/ciamDirectories/ciamdenzprodeu') }
         }
         Assert-BootstrapStateInventory (Read-OwnerState $body) $owner
@@ -367,7 +370,7 @@ foreach ($mode in 'verify','wrong target','missing output','wrong definition ARM
         'malformed identity client ID' { 'Invalid identifier.' }
         { $_ -like 'wrong definition*' } { 'Bootstrap role definition identity not verified.' }
         { $_ -like 'wrong assignment*' } { 'Bootstrap role assignment not verified.' }
-        'wrong target' { 'Bootstrap resource target differs.' }
+        { $_ -in 'wrong target','wrong deletion table target' } { 'Bootstrap resource target differs.' }
         default { '' }
     })
 }

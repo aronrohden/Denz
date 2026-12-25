@@ -108,6 +108,7 @@ function Get-BootstrapResourceTarget {
         'azapi_resource.deployment' = "$storageId/blobServices/default/containers/deploymentpackage"
         'azapi_resource.health' = "$storageId/tableServices/default/tables/health"
         'azapi_resource.userdata' = "$storageId/tableServices/default/tables/userdata"
+        'azapi_resource.accountdeletion' = "$storageId/tableServices/default/tables/accountdeletion"
         'azapi_resource.external_tenant' = "$sharedGroup/providers/Microsoft.AzureActiveDirectory/ciamDirectories/ciamdenzdeveu"
         'azurerm_user_assigned_identity.backend' = $identityId
     }

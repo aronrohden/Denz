@@ -2,20 +2,20 @@
 
 ## 1. A signed-in account can request deletion through the API, all its cloud data is erased idempotently, and the account is refused from then on
 
-- [ ] 1.1 Add `accountdeletion` to `infra/bootstrap/storage.tf` per D4 and D14, with its entries in the owner tooling in the same commit. Use bootstrap mock tests to assert name and parent, authority tests to exclude table management from CI, and the owner fixtures to prove that the drift and grant checks recognise the table. Verify recursive formatting, validation and tests for both roots
-- [ ] 1.2 Deliver the "The account's cloud data is deleted" and "Deletion requests are idempotent" requirements in the backend `AccountEraser` and the deletion record per design D4–D6:
+- [x] 1.1 Add `accountdeletion` to `infra/bootstrap/storage.tf` per D4 and D14, with its entries in the owner tooling in the same commit. Use bootstrap mock tests to assert name and parent, authority tests to exclude table management from CI, and the owner fixtures to prove that the drift and grant checks recognise the table. Verify recursive formatting, validation and tests for both roots
+- [x] 1.2 Deliver the "The account's cloud data is deleted" and "Deletion requests are idempotent" requirements in the backend `AccountEraser` and the deletion record per design D4–D6:
   - insert-if-absent record that keeps the first request time,
   - partition-only erase of every table in `UserDataTables`, including tombstones, with paging, 100-entity batches and ignored 404s,
   - re-query until empty, time budget giving "in progress", completion only when empty.
   Driven first by xUnit + Azurite tests covering other accounts untouched, empty accounts, more than 1,000 records, an interrupted erase finished on repeat, and a racing insert
-- [ ] 1.3 Add the `UserDataTables` completeness check per design D5: a test that fails when a Terraform-defined table other than `health` and `accountdeletion` is missing from the list, with sync's `userdata` table registered. Verify it fails when a table is added to Terraform without registering it
-- [ ] 1.4 Deliver the "Only the signed-in account can be deleted" requirement as `POST /api/account/deletion` per design D5:
+- [x] 1.3 Add the `UserDataTables` completeness check per design D5: a test that fails when a Terraform-defined table other than `health` and `accountdeletion` is missing from the list, with sync's `userdata` table registered. Verify it fails when a table is added to Terraform without registering it
+- [x] 1.4 Deliver the "Only the signed-in account can be deleted" requirement as `POST /api/account/deletion` per design D5:
   - `oid` only from the validated token, with ids supplied in body, query or route ignored,
   - exact confirm literal required (400 with nothing written), 1 KB body cap,
   - 200 completed and 202 in-progress shapes, 503 on storage failure, `no-store`, no error detail.
   Driven first by unit tests with fakes and an Azurite integration test
-- [ ] 1.5 Deliver the "A deleted account is blocked" requirement with `DeletedAccountGuard` per design D7: 410 with an empty body for every authenticated function once a record exists (reflection test over all functions), the deletion endpoint exempt, `GET /api/me` returning 410, fail closed with 503 on storage errors, and nothing stored for a blocked account. Include the guard-overhead measurement from the Performance section in the Azurite integration tests
-- [ ] 1.6 Regenerate the committed OpenAPI description per design D13 (new operation, 410 on authenticated operations) with `backend/scripts/update-openapi.ps1`. Verify Spectral lint passes and oasdiff reports no breaking change, or record the `api-breaking-change` label justification in the PR
+- [x] 1.5 Deliver the "A deleted account is blocked" requirement with `DeletedAccountGuard` per design D7: 410 with an empty body for every authenticated function once a record exists (reflection test over all functions), the deletion endpoint exempt, `GET /api/me` returning 410, fail closed with 503 on storage errors, and nothing stored for a blocked account. Include the guard-overhead measurement from the Performance section in the Azurite integration tests
+- [x] 1.6 Regenerate the committed OpenAPI description per design D13 (new operation, 410 on authenticated operations) with `backend/scripts/update-openapi.ps1`. Verify Spectral lint passes and oasdiff reports no breaking change, or record the `api-breaking-change` label justification in the PR
 - [ ] 1.7 Run `dotnet test backend` and the infra commands `terraform -chdir=infra fmt -check`, `terraform -chdir=infra validate` and `terraform -chdir=infra test`, and confirm all pass
 
 ## 2. Anyone can open the public account deletion and privacy policy pages, which show the configured contact email, and an environment without the email cannot be deployed

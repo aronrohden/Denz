@@ -86,3 +86,10 @@ resource "azapi_resource" "userdata" {
   parent_id = "${azapi_resource.backend.id}/tableServices/default"
   body      = { properties = { signedIdentifiers = [] } }
 }
+
+resource "azapi_resource" "accountdeletion" {
+  type      = "Microsoft.Storage/storageAccounts/tableServices/tables@2025-06-01"
+  name      = "accountdeletion"
+  parent_id = "${azapi_resource.backend.id}/tableServices/default"
+  body      = { properties = { signedIdentifiers = [] } }
+}

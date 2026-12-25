@@ -1,5 +1,6 @@
 using System.Net;
 using Denz.Api;
+using Denz.Api.Account;
 using Denz.Api.Auth;
 using Denz.Api.Health;
 using Denz.Api.Me;
@@ -36,6 +37,7 @@ builder.UseWhen(context => context.FunctionDefinition.Name switch
     context.GetInvocationResult().Value = request!.CreateResponse(HttpStatusCode.NotFound);
 });
 builder.UseMiddleware<AuthenticationMiddleware>();
+builder.UseMiddleware<DeletedAccountGuard>();
 
 var tableService = TableServiceClientFactory.Create(builder.Configuration);
 builder.Services.AddSingleton<IStorageProbe>(new TableStorageProbe(tableService?.GetTableClient(TableStorageProbe.TableName)));
@@ -46,6 +48,9 @@ var userData = tableService?.GetTableClient(UserPartitionStore.TableName);
 builder.Services.AddSingleton<ICloudDataProbe>(new TableCloudDataProbe(userData));
 builder.Services.AddSingleton(new UserPartitionStore(userData));
 builder.Services.AddSingleton(SyncTypeRegistry.Load());
+builder.Services.AddSingleton<IDeletionRecords>(new DeletionRecords(tableService?.GetTableClient(DeletionRecords.TableName)));
+builder.Services.AddSingleton<IAccountEraser>(new AccountEraser(
+    tableService is null ? null : [.. UserDataTables.Names.Select(tableService.GetTableClient)], TimeProvider.System));
 builder.Services.AddSingleton(TimeProvider.System);
 
 var app = builder.Build();
@@ -86,6 +91,7 @@ sealed class DenzOpenApiOptions : DefaultOpenApiConfigurationOptions, IDocumentF
         [
             new OpenApiTag { Name = "Health", Description = "Backend availability." },
             new OpenApiTag { Name = "Account", Description = "The signed-in account." },
+            new OpenApiTag { Name = "AccountDeletion", Description = "Deleting the signed-in account." },
             new OpenApiTag { Name = "Sync", Description = "The signed-in account's synced data." },
         ];
     }

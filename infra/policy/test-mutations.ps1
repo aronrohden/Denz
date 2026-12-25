@@ -270,6 +270,8 @@ second = { role = local.blob_reader }
         'Microsoft.Web/sites/delete'
         'Microsoft.Resources/subscriptions/resourceGroups/write'
         'Microsoft.Storage/storageAccounts/write'
+        'Microsoft.Storage/storageAccounts/tableServices/tables/write'
+        'Microsoft.Storage/storageAccounts/tableServices/tables/delete'
         'Microsoft.ManagedIdentity/userAssignedIdentities/write'
         'Microsoft.ManagedIdentity/userAssignedIdentities/federatedIdentityCredentials/write'
         'Microsoft.Authorization/roleDefinitions/write'
@@ -312,6 +314,7 @@ function Test-Storage {
     Assert-Rejected storage.tf 'publicAccess = "None"' 'publicAccess = "Blob"' 'separate private bootstrap'
     Assert-Rejected storage.tf 'publicAccess = "None"' 'publicAccess = "Blob"' 'private package container' '"deployment" {'
     Assert-Rejected storage.tf 'azapi_resource.backend.id}/tableServices' 'azapi_resource.state.id}/tableServices' 'private package container'
+    Assert-Rejected storage.tf 'azapi_resource.backend.id}/tableServices' 'azapi_resource.state.id}/tableServices' 'private package container' '"accountdeletion" {'
 }
 
 function Test-Compute {
