@@ -414,6 +414,14 @@ Scope: [PR #50](https://github.com/aronrohden/Denz/pull/50) at `82e9829`, `main`
 | Error details on a real device (optional step) | **Not run.** Covered by automated tests. |
 | Background sync delay under Samsung battery optimisation | **Not run:** needs a day or two of use. |
 
+## Account deletion apply, deployment and owner checks (2026-12-25, account-deletion tasks 8.7-8.8)
+
+| Check | Result |
+|---|---|
+| Foundation apply with `infra/apply-dev.ps1` (table `accountdeletion`, the owner's table grant) | **Passed:** 2 added, nothing changed or deleted; the second plan was clean. |
+| `verify.ps1 Bootstrap` and `verify.ps1 Grants` from a clean clone on `main` (`c3c0076`) | **Passed.** Management group and tenant root scopes were not read directly. |
+| Deployment of `c3c0076` (run `51836140538`) | **Passed** with the extended smoke, then protected verification **passed**. |
+| Owner device and tenant smoke checks listed in PR 76 | **Passed** as reported by the owner. Not observed by an agent; no per-check detail recorded. |
 ## Outstanding verification
 
 | Check | Result and reason | Remaining risk |
