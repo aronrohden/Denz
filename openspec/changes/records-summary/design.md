@@ -151,7 +151,7 @@ Alternative considered: a non-synced Room table of record events rebuilt in the 
 
 - The set row's PB text is the running main record from `LiveRecords`, formatted by `RecordTexts`. Tapping it opens a `DetailPopup` rich tooltip with `RecordsTooltipContent`: every current record of the key (e.g. Heaviest 85 kg × 5 · Estimated 1RM 99.2 kg · Most reps at 60 kg: 10), each with its date.
 - `MinimalPb` and its tests are removed. Its spec scenarios (minimum reps, assisted, warm-ups) are covered by the `personal-records` tests. `IncreaseSuggestion`, `LastResultRule` and `FirstTimeRule` are unchanged.
-- The equipment chip switch changes the workout keys, so `observeTimelines` re-collects for the new key (spec "Switching equipment switches records").
+- Changing the equipment changes the workout keys, so `observeTimelines` re-collects for the new key (spec "Switching equipment switches records").
 
 ### D9. Record texts (`records.ui.RecordTexts`)
 
@@ -216,7 +216,7 @@ All numbers go through `domain.format` and `domain.units`; all words are string 
 - Motion: the victory header and badges scale from 0.92 to 1 with an emphasised-decelerate `DenzMotion` token (300 ms), then the gold badge outline pulses once (300 ms) and settles (200 ms): 800 ms total, built from existing tokens, each ≤ 300 ms, so app-shell's motion rule holds. In-workout badges use the scale and pulse only (≤ 500 ms).
 - "Remove animations": Compose follows the animator duration scale (app-shell D10), so the animation completes instantly. A test pins this.
 - Haptic: one `CONFIRM` when the celebration starts, gated by `set_done_haptics` (assumed reuse) and the system setting.
-- Victory entries merge their semantics ("New personal record, Bench press, Barbell, heaviest 85 kilograms times 5, was 80 kilograms times 5").
+- Victory entries merge their semantics ("New personal record, Barbell Chest Press, heaviest 85 kilograms times 5, was 80 kilograms times 5").
 
 ### D14. Untrusted data
 

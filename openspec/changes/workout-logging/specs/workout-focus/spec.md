@@ -38,12 +38,12 @@ The user SHALL be able to leave the workout screen at any time with system back,
 - **THEN** the previous screen is previewed and cancelling keeps the workout screen unchanged
 
 ### Requirement: Mini workout bar on every other screen
-While a workout is active, every screen other than the workout screen SHALL show a mini workout bar directly above the navigation bar (phones) or at the bottom of the content beside the rail (tablets). It SHALL show the workout name, the current exercise and its progress, and the elapsed time. A slot for a cooldown countdown SHALL be filled when `timers-notifications` exists. Tapping the bar SHALL open the workout screen.
+While a workout is active, every screen other than the workout screen SHALL show a mini workout bar directly above the navigation bar (phones) or at the bottom of the content beside the rail (tablets). It SHALL show the workout name, the current exercise's full name and its progress, and the elapsed time. A slot for a cooldown countdown SHALL be filled when `timers-notifications` exists. Tapping the bar SHALL open the workout screen.
 
 #### Scenario: Bar on Plan
-- **GIVEN** "Push" is active with Rows current, set 2 of 3
+- **GIVEN** "Push" is active with Cable Row current, set 2 of 3
 - **WHEN** the user opens Plan
-- **THEN** a mini workout bar above the navigation bar shows "Push", "Rows 2/3" and the elapsed time
+- **THEN** a mini workout bar above the navigation bar shows "Push", "Cable Row 2/3" and the elapsed time
 
 #### Scenario: Return to the workout
 - **GIVEN** the mini workout bar is shown on Settings
@@ -69,8 +69,8 @@ While a workout is active, every screen other than the workout screen SHALL show
 The workout screen SHALL show a slim, always-visible strip with one segment per exercise in workout order. Each segment shows its exercise's status (completed, partial, skipped, current, pending) by shape and icon as well as colour, and the current exercise is marked. The strip SHALL update in the same frame as the action that changed a status.
 
 #### Scenario: Progress after a set
-- **GIVEN** the workout has Bench press, Rows and Curls with Bench press current
-- **WHEN** the user completes the last Bench press set
+- **GIVEN** the workout has Chest Press, Rows and Curls with Chest Press current
+- **WHEN** the user completes the last Chest Press set
 - **THEN** the first segment shows completed and the second segment is marked current
 
 #### Scenario: Many exercises
@@ -92,14 +92,14 @@ Tapping or swiping up on the strip SHALL expand it into the full list of exercis
 All of these change only this workout. Swiping down or back SHALL collapse the list.
 
 #### Scenario: Jump to an exercise
-- **GIVEN** the list is expanded and Bench press is current
+- **GIVEN** the list is expanded and Chest Press is current
 - **WHEN** the user taps Curls
 - **THEN** Curls becomes current, the order is unchanged and the list collapses
 
 #### Scenario: Drag to reorder
-- **GIVEN** the order is Bench press, Rows, Curls
+- **GIVEN** the order is Chest Press, Rows, Curls
 - **WHEN** the user drags Curls above Rows
-- **THEN** the order is Bench press, Curls, Rows in this workout
+- **THEN** the order is Chest Press, Curls, Rows in this workout
 - **AND** the plan's order is unchanged
 
 #### Scenario: Move with TalkBack

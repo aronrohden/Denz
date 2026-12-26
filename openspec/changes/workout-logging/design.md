@@ -83,7 +83,7 @@ dk.rohden.denz.data.workout      entities, DAOs, WorkoutRepository (logs, histor
                                  HistoryReader, MachineNoteRepository, WorkoutLoggingBridgeImpl,
                                  WorkoutExerciseReferenceCheck, BodyweightSource + NoBodyweight, InstallId
 dk.rohden.denz.workout.ui        WorkoutRoute/Screen/ViewModel, ExerciseCard, SetRow, ValueStepper use, ProgressStrip,
-                                 ExerciseList (sheet and pane), GymSheet, EquipmentSheet, MissingEquipmentContent,
+                                 ExerciseList (sheet and pane), GymSheet, ChangeSheet, MissingEquipmentContent,
                                  PlateSheet, NotesSheet, MiniWorkoutBar
 dk.rohden.denz.logdetail.ui      LogDetailRoute/Screen/ViewModel
 dk.rohden.denz.settings.ui       (exists) + Workout section
@@ -216,7 +216,7 @@ Alternative considered: a ViewModel-only state that writes per action and waits 
 
   Per hand, single and stack values are per implement, the same scale as entry (gyms D6). Assisted shows "Assistance".
 - **Plate calculator** (`PlateSheet`, `DetailPopup` bottom sheet): offered when the option's convention is `total_incl_bar`. It shows `profile.plates(weight)` (exact, or nearest lower and higher) with bar weight and per-side plates heaviest first, and "Use 60 kg" applies `EditValues`.
-- **Missing equipment**: the availability of the current option's equipment at the gym. When it is unavailable, a warning `StatusPill` shows. Its `DetailPopup` lists the exercise's live options whose equipment is available, in position order with the first marked "Suggested", plus Replace exercise and Keep. Choosing one is `SwitchOption`.
+- **Missing equipment**: the availability of the current option's equipment at the gym. When it is unavailable, a warning `StatusPill` shows. Its `DetailPopup` lists the exercise's live options whose equipment is available, in position order with the first marked "Suggested", plus Replace with another exercise and Keep. Choosing one is `SwitchOption`.
 - **Gym change** (`GymSheet`, from the top-bar chip): `SetGym` writes `gym_id` and the `gym_name` copy. Profiles re-resolve, and completed values are untouched.
 
 ### D9. Auto-finish (`AutoFinishRules`, `AutoFinishSupervisor`)
@@ -242,15 +242,15 @@ Alternative considered: a ViewModel-only state that writes per action and waits 
 
 - **Route placement**: `WorkoutRoute(workoutId)` and `LogDetailRoute(workoutId)` are destinations of the root `NavHost`, outside the navigation suite that holds the bottom bar or rail. The workout screen therefore has no navigation bar by construction and uses `DenzScaffold` with its own insets. `LogDetailRoute` uses the normal top bar and back. Back and predictive back pop to the opening destination (Home if opened from a deep start, assumed). The app-shell motion system applies.
 - **Mini bar slot (adds to `app-shell`)**: app-shell's `DenzNavigationScaffold` has no slot for it, so this change adds a generic bottom accessory slot: above the bottom bar on phones, at the bottom of the content area beside the rail on tablets. The scaffold adds the accessory's measured height to the content padding it hands to screens, so lists can scroll the last item clear (spec). When the bottom bar hides on scroll, the accessory stays visible at the bottom edge above the system bar (assumed: it is the way back to the workout). The root destinations outside the navigation suite other than `WorkoutRoute` (`LogDetailRoute`) place the same `MiniWorkoutBar` at the bottom of their own `DenzScaffold`, so the bar shows on every other screen.
-- **Mini bar**: `MiniWorkoutBar` fills that slot. It collects `ActiveWorkoutStore` through a small `MiniBarViewModel` (activity scope). It shows when a workout is owned and the current destination is not `WorkoutRoute`, with name, current exercise "Rows 2/3" and the elapsed time (a `ticker` recomposing only the time text once per second). It also has a cooldown slot that renders nothing until `timers-notifications` fills it.
+- **Mini bar**: `MiniWorkoutBar` fills that slot. It collects `ActiveWorkoutStore` through a small `MiniBarViewModel` (activity scope). It shows when a workout is owned and the current destination is not `WorkoutRoute`, with name, current exercise "Cable Row 2/3" (full name, exercise-master-data D18) and the elapsed time (a `ticker` recomposing only the time text once per second). It also has a cooldown slot that renders nothing until `timers-notifications` fills it.
 - **Workout screen layout** (phone):
   - top bar: a Minimise navigation icon (down chevron with label; same effect as back), workout name, gym chip ("Training at: Central"), Finish, overflow (Rename for quick workouts, workout note, Discard);
   - body: `BottomSheetScaffold` with the progress strip as the sheet's peek and the full exercise list as its expanded content;
-  - content: a `LazyColumn` for the current exercise: header (name, equipment chip, status, `PillRow` with first time, suggestion, missing equipment and recovery), plan note, machine-settings note, plate button, then `SetRow`s, then an "Up next" row;
+  - content: a `LazyColumn` for the current exercise: header (`ExerciseTitle` from exercise-master-data D18 with the equipment as plain text, a Change text button, status, `PillRow` with first time, suggestion, missing equipment and recovery), plan note, machine-settings note, plate button, then `SetRow`s, then an "Up next" row;
   - `PinnedActionBar`: SET DONE (or Finish workout) with the undo slot beside it.
 - **Tablet** (≥ 840 dp, assumed): a two-pane `Row` with the exercise list pane (same list composable, reorderable) at a fixed width and the current exercise pane. There is no sheet.
 - **Progress strip**: a `Row` of weighted segments (`Modifier.weight(1f)`, 2 dp gaps), each shaped and iconed by status. At 40 exercises a phone segment is about 7 dp, which still fits without scrolling (assumed). It carries one merged semantics node with the summary description and a tap/drag-up handle of at least 48 dp.
-- **Expanded list**: `ReorderableLazyList` rows (status, name, option, "2/3"). Tap is `Jump` and collapses the sheet. The row action is Do now. Drag and TalkBack Move up/down are `Reorder`. Back collapses first (`BackHandler` while expanded).
+- **Expanded list**: `ReorderableLazyList` rows (status, `ExerciseTitle`, "2/3"). Tap is `Jump` and collapses the sheet. The row action is Do now. Drag and TalkBack Move up/down are `Reorder`. Back collapses first (`BackHandler` while expanded).
 - **Keep screen on**: `WorkoutRoute` sets `LocalView.current.keepScreenOn` while the device preference is on, and resets it in `onDispose`.
 - **Haptics**: `CompleteSet` from the UI calls `performHapticFeedback(CONFIRM)` when the device preference is on. Undo gives none.
 
@@ -265,8 +265,8 @@ Alternative considered: a ViewModel-only state that writes per action and waits 
   - a skipped set offers Reopen while the workout is active;
   - row long-press gives Skip set, Add note and Remove (pending sets only);
   - target, last and PB open a `DetailPopup` rich tooltip.
-- **Equipment chip** opens `EquipmentSheet` (live options with availability icons). After the first completed set it is disabled with a `DetailPopup` hint.
-- **Replace and add** open exercise-master-data's `ExercisePickerSheet` (D12), which returns the chosen exercise id (including one created with its "New exercise" action).
+- **Change** is a low-emphasis text button in the exercise header that opens `ChangeSheet` with "Use other equipment" (the other live options with availability icons, left out when there are none), "Replace with another exercise" and "Skip exercise". After the first completed set only Skip is offered, with the hint. There is no equipment chip and no exercise overflow menu: equipment is part of the name, and swapping is for when the plan cannot be followed (owner decision). The exercise note has its own "Add note" row in the card.
+- **Replace and add** open exercise-master-data's `ExercisePickerSheet` (D12), which returns the chosen exercise and equipment option (including one created with its "New exercise" action), so there is no equipment step afterwards. `ReplaceExercise` with the exercise already in place becomes `SwitchOption`.
 - **Exercise data**: the workout screen and log detail read the workout's exercises through `ExerciseRepository.observeByIds(ids)`, added to `data.masterdata` by this change: one indexed `id IN (…)` query over exercises and their options, archived ones included, mapped off the main thread. The ids come from the workout's entries with `distinctUntilChanged`.
 - **Value semantics**: each value is an adjustable control with increase/decrease actions, and changes are announced through `LiveRegion` polite.
 
@@ -366,7 +366,7 @@ Alternative considered: a ViewModel-only state that writes per action and waits 
 ### D19. Interim Home entry
 
 `home.ui` (app-shell placeholder plus the local-user-settings welcome card) gains `WorkoutEntryCard` with a small ViewModel over `ActiveWorkoutStore` and `WorkoutRepository.observePendingReviews()`:
-- Resume "Push · Rows" when a workout is owned;
+- Resume "Push · Cable Row" when a workout is owned;
 - otherwise Start empty workout;
 - the review note row when a workout has `review_pending`.
 
@@ -419,13 +419,13 @@ It is tested with `MigrationTestHelper` in `connectedCheck`. The schema conventi
 | `WorkoutEdit` | Property tests with seeded generated workouts (hand-written generators, scheduling D17 style): `apply` then `inverse` restores; statuses stay consistent; the current pointer always points at pending sets or none | quickCheck |
 | `ActiveWorkoutStore` + `WorkoutWriter`: optimistic apply, ordered writes, overlay with concurrent sync emission, rehydration and `ensureLoaded`, write failure; `AutoFinishSupervisor` with fake clock and lifecycle; `HistoryReader` queries; `ExerciseRepository.observeByIds` (archived included); reference check; bridge flows (range by zone); machine note derived ids | Robolectric + in-memory Room + Turbine, fake `Clock`/`IdGenerator`/`InstallId` | quickCheck |
 | ViewModels: workout UiState mapping, undo prompts, debounced typed values with `SavedStateHandle` restore, recovery pills with a fake check, gym switch, log detail edits, Save as session, Settings Workout, interim Home card | JUnit + coroutines-test + Turbine | quickCheck |
-| Screens: workout screen (phone, tablet two-pane, light/dark, 200% portrait/landscape), set rows, pills and popups, plate sheet, equipment sheet, progress strip and expanded list (greyscale statuses), mini bar on each top-level destination, log detail, Settings, Home card, TalkBack labels and announcements | Compose UI on Robolectric + Roborazzi with ATF | quickCheck |
+| Screens: workout screen (phone, tablet two-pane, light/dark, 200% portrait/landscape), set rows, pills and popups, plate sheet, Change sheet, progress strip and expanded list (greyscale statuses), mini bar on each top-level destination, log detail, Settings, Home card, TalkBack labels and announcements | Compose UI on Robolectric + Roborazzi with ATF | quickCheck |
 | Reorder gestures and Move actions; keep-screen-on flag set and cleared; haptic call gated by the setting | Compose UI tests with injected input; Robolectric view assertions | quickCheck |
 | Sync: registry/contract checks; two-device scenarios (different sets, same field, discard wins, live workout seen elsewhere, Continue here, same machine note) | sync's checks and harness; backend generic tests | quickCheck / `dotnet test backend` |
 | Process death: recreate the activity with saved state and kill the process mid-workout | Robolectric recreation tests and an instrumented test | quickCheck / `connectedCheck` |
 | Migration | `MigrationTestHelper` | `connectedCheck` |
 | `buildSrc`: version formula, monotonic check, keystore scan, debug-key guard | JUnit in `buildSrc` | quickCheck / `android-assemble` |
-| Journey: offline → start planned session → SET DONE ×3 → stepper → type "62,5" (da-DK) → swap equipment → Do now → skip set → undo → leave to Plan → mini bar → return → process kill and relaunch → finish → log detail edit; quick workout → Save as session | Maestro flow (smoke tag), StrictMode clean | CI `android-device` |
+| Journey: offline → start planned session → SET DONE ×3 → stepper → type "62,5" (da-DK) → Change to other equipment → Do now → skip set → undo → leave to Plan → mini bar → return → process kill and relaunch → finish → log detail edit; quick workout → Save as session | Maestro flow (smoke tag), StrictMode clean | CI `android-device` |
 | Performance: SET DONE latency (trace section from tap to frame), workout screen frame timing at 120 Hz with rapid sets, list expand and drag, cold restore into the workout screen | Macrobenchmark journeys; baseline profile extended with workout, mini bar and log detail | nightly / reference device |
 
 ## Performance
@@ -480,7 +480,7 @@ It is tested with `MigrationTestHelper` in `connectedCheck`. The schema conventi
 - [Auto-finish only runs when the owning install runs Denz, so an abandoned workout shows "in progress" on other devices until then] → Accepted (assumed). Scheduling counts it as performed, and the finish instant is still correct when it is applied. A background job can be added later without changing the rules.
 - [A lost phone leaves its workout owned by it forever] → Continue here on another device takes ownership.
 - [Carry forward can surprise a user who changes one set on purpose (for example a lighter back-off set)] → Only unedited pending sets change, the values are visible before SET DONE, and the rule is recorded as assumed for owner review.
-- [Equipment chip locked after the first completed set] → A conservative rule that protects history meaning. The workaround (add the exercise again) is explained in the hint. Owner review.
+- [Equipment and Replace locked after the first completed set] → A conservative rule that protects history meaning. The workaround (add the exercise again) is explained in the hint in `ChangeSheet`. Owner review.
 - [History query cost grows with years of logs] → Indexed by exercise and filtered by key set. A micro-timing test covers 100,000 rows. Aggregate tables can be added later without changing behaviour.
 - [Two devices editing a live workout at the same time] → Per-field merge works. Only the owner advances auto-finish and shows the mini bar. Concurrent current-pointer changes resolve by the later stamp.
 - [Snapshot copies a block whose exercise is later deleted] → Logged exercises can only be archived (reference check). Unlogged entries of a deleted exercise show as unresolved and read-only.

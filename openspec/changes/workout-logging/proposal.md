@@ -22,7 +22,7 @@ After `scheduling-calendar` the user can build programs, see when each session i
   - One-sided exercises record one value per set (the weaker side). There is no left/right logging.
 - **Change the workout on the fly (log only, never the plan).**
   - Tap a pending exercise to do it now in place of the current one.
-  - A one-tap equipment chip limited to the exercise's allowed equipment. Target, last result and PB follow the new choice.
+  - A quiet **Change** action for when the exercise cannot be done as planned: use other equipment the exercise allows, replace the exercise or skip it. The equipment itself is plain text in the exercise's name, not an invitation to swap. Denz suggests other equipment only when the gym lacks the planned one. Target, last result and PB follow the new choice.
   - Replace an exercise, add an exercise mid-workout, add a set, skip an exercise, skip sets and reopen skipped sets while the workout is active, and **undo the last set** from a briefly pinned undo with no confirmation.
 - **Notes and gym helpers.** Notes per session, per exercise and per set. A machine-settings note per exercise and gym (for example "seat position 4") that comes back every time. A plate calculator for barbell-type equipment using the gym's plate set.
 - **Never lose a workout.**
@@ -61,7 +61,7 @@ After `scheduling-calendar` the user can build programs, see when each session i
   - starting planned sessions (with snapshot) and quick workouts, gym choice and missing-equipment swap suggestions;
   - set logging, prefill, gym-step steppers and typed regional input, set and exercise statuses;
   - plan target, last result and minimal PB display, the weight-increase rule and "First time";
-  - in-workout changes (do now, reorder, equipment chip, replace, add exercise or set, skip, reopen, undo last set);
+  - in-workout changes (do now, reorder, Change with other equipment, replace or skip, add exercise or set, reopen, undo last set);
   - notes and machine-settings notes, the plate calculator, warm-up and one-sided rules, volume with the bodyweight fallback;
   - finishing, discarding, auto-finish and review, resume after process death;
   - the log detail screen and editing past logs, "Save as session";
@@ -92,7 +92,7 @@ After `scheduling-calendar` the user can build programs, see when each session i
   - `app-shell`: shared patterns (pinned action bar, pills with rich tooltip, undo snackbar and its undo window, regional decimal input), the navigation frame (this change adds the mini bar slot to it), benchmarks;
   - `local-user-settings`: entity convention, user and device preferences, Settings;
   - `sync`: type registration;
-  - `exercise-master-data`: exercises, equipment options, weight-entry conventions incl. assisted, reference check, the exercise picker (this change adds a lookup of exercises by id);
+  - `exercise-master-data`: exercises, generated names and how they are shown, equipment options, weight-entry conventions incl. assisted, reference check, the exercise picker (this change adds a lookup of exercises by id);
   - `gyms`: step lookups, plate calculator, default gym;
   - `program-editor`: plan model and session content for the snapshot, draft programs for "Save as session";
   - `scheduling-calendar`: the contract this change implements, Start, start early, the log detail entry;

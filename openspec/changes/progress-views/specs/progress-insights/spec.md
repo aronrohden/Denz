@@ -42,12 +42,12 @@ The Progress view SHALL never show a loading spinner or block the screen. Sectio
 HIGHLIGHTS SHALL list new personal records set in finished workouts that started in the last 30 days (assumed), newest first. Only the latest record per exercise, equipment and record type SHALL be listed. "Most reps at a weight" records SHALL NOT be listed (assumed). At most 5 entries (assumed) SHALL be shown, with a "Show all" action for the rest.
 
 #### Scenario: A recent record
-- **GIVEN** the user set a heaviest record of 85 kg × 5 on Bench press (Barbell) 3 days ago
+- **GIVEN** the user set a heaviest record of 85 kg × 5 on Barbell Chest Press 3 days ago
 - **WHEN** the user opens Home > Progress
-- **THEN** HIGHLIGHTS shows "Bench press · Barbell", "85 kg × 5", the date and a record badge with a trophy icon
+- **THEN** HIGHLIGHTS shows "Barbell Chest Press", "85 kg × 5", the date and a record badge with a trophy icon
 
 #### Scenario: Only the latest record per type
-- **GIVEN** the user set heaviest records on Squat (Barbell) of 100 kg 20 days ago and 105 kg 5 days ago
+- **GIVEN** the user set heaviest records on Barbell Squat of 100 kg 20 days ago and 105 kg 5 days ago
 - **WHEN** the user opens Home > Progress
 - **THEN** HIGHLIGHTS shows only the 105 kg Squat record
 
@@ -64,14 +64,14 @@ HIGHLIGHTS SHALL list new personal records set in finished workouts that started
 - **THEN** a sheet lists all 8 newest first
 
 #### Scenario: First value is not a record
-- **GIVEN** the user did Deadlift (Trap bar) for the first time 2 days ago
+- **GIVEN** the user did Trap Bar Deadlift for the first time 2 days ago
 - **WHEN** the user opens Home > Progress
-- **THEN** HIGHLIGHTS does not list Deadlift (Trap bar)
+- **THEN** HIGHLIGHTS does not list Trap Bar Deadlift
 
 #### Scenario: Tap a record
-- **GIVEN** HIGHLIGHTS shows the 85 kg × 5 Bench press (Barbell) record
+- **GIVEN** HIGHLIGHTS shows the 85 kg × 5 Barbell Chest Press record
 - **WHEN** the user taps it
-- **THEN** the trend chart of Bench press (Barbell) opens with the matching metric selected and that record's marker highlighted
+- **THEN** the trend chart of Barbell Chest Press opens with the matching metric selected and that record's marker highlighted
 
 ### Requirement: Highlights include recently earned achievements
 When the goals feature provides achievements, HIGHLIGHTS SHALL also list achievements earned in the last 30 days (assumed), merged with the records newest first, within the same limit of 5 entries. Tapping an achievement SHALL open the place the goals feature links it to. Until achievements are provided, HIGHLIGHTS SHALL list records only.
@@ -160,8 +160,8 @@ THIS WEEK SHALL show the body map shaded by each muscle group's volume this week
 A set's volume SHALL follow the workout volume rule (reps × load). It SHALL count 100% to the exercise's Primary muscle group, 50% to its Secondary and 25% to its Tertiary (assumed). A set SHALL add 1 to the set count of every tagged muscle group. Sets without volume SHALL count as sets only, and a muscle group with sets but no volume SHALL show the low level (assumed).
 
 #### Scenario: Attribution by role
-- **GIVEN** Bench press has Primary Chest, Secondary Triceps and Tertiary Front delts
-- **AND** this week the user did one set of 10 × 100 kg on Bench press (Barbell)
+- **GIVEN** Chest Press has Primary Chest, Secondary Triceps and Tertiary Front delts
+- **AND** this week the user did one set of 10 × 100 kg on Barbell Chest Press
 - **WHEN** the user opens THIS WEEK
 - **THEN** Chest shows 1,000 kg, Triceps 500 kg and Front delts 250 kg, each with 1 set
 
@@ -177,9 +177,9 @@ A set's volume SHALL follow the workout volume rule (reps × load). It SHALL cou
 - **AND** a note says that bodyweight sets are not counted in volume until a bodyweight is logged
 
 #### Scenario: Changed muscle tags
-- **GIVEN** THIS WEEK shows triceps volume from Bench press
-- **WHEN** the user changes Bench press's Secondary tag from Triceps to Front delts
-- **THEN** THIS WEEK attributes Bench press's volume with the new tags
+- **GIVEN** THIS WEEK shows triceps volume from Chest Press
+- **WHEN** the user changes Chest Press's Secondary tag from Triceps to Front delts
+- **THEN** THIS WEEK attributes Chest Press's volume with the new tags
 
 ### Requirement: The consistency strip shows sessions done versus planned this week
 THIS WEEK SHALL show "done/planned" for the session occurrences of active programs dated this week, plus a strip with one segment per occurrence in date order showing done, missed, today or planned by icon and colour. Skipped occurrences SHALL show but not count (assumed). Workouts that match no planned occurrence SHALL show as "+N extra" and not change the ratio (assumed).
@@ -210,26 +210,31 @@ THIS WEEK SHALL show "done/planned" for the session occurrences of active progra
 - **THEN** it announces "3 of 4 planned sessions done this week" followed by each session's day and status
 
 ### Requirement: Trends lists recently trained exercises
-TRENDS SHALL list the 5 (assumed) exercise and equipment combinations most recently trained in finished workouts, each with the exercise and equipment name, its main current record and the date last trained, plus an "All exercises" entry. Tapping a row SHALL open its trend chart.
+TRENDS SHALL list the 5 (assumed) exercise and equipment combinations most recently trained in finished workouts, each with its full name, its main current record and the date last trained, plus an "All exercises" entry. Tapping a row SHALL open its trend chart.
 
 #### Scenario: Recent exercises
-- **GIVEN** the user trained Squat (Barbell) yesterday and Bench press (Dumbbell) last week
+- **GIVEN** the user trained Barbell Squat yesterday and Dumbbell Chest Press last week
 - **WHEN** the user opens TRENDS
-- **THEN** Squat (Barbell) is listed before Bench press (Dumbbell) with their records and dates
+- **THEN** Barbell Squat is listed before Dumbbell Chest Press with their records and dates
 
 #### Scenario: Same exercise, two equipment options
-- **GIVEN** the user trained Bench press with Barbell and with Dumbbell
+- **GIVEN** the user trained Chest Press with Barbell and with Dumbbell
 - **WHEN** the user opens TRENDS
-- **THEN** Bench press (Barbell) and Bench press (Dumbbell) are separate rows
+- **THEN** Barbell Chest Press and Dumbbell Chest Press are separate rows
 
 ### Requirement: All exercises has pinned search and filter
-"All exercises" SHALL list every exercise and equipment combination with at least one completed working set in a finished workout, most recently trained first (assumed). A search field and filters by muscle group (any tag role) and equipment (assumed) SHALL stay pinned at the top while the list scrolls. Search SHALL match name parts ignoring case and accents.
+"All exercises" SHALL list every exercise and equipment combination with at least one completed working set in a finished workout, most recently trained first (assumed). A search field and filters by muscle group (any tag role) and equipment (assumed) SHALL stay pinned at the top while the list scrolls. Search SHALL follow `exercise-library`'s rules, including words in any order and alternate names.
 
 #### Scenario: Search
-- **GIVEN** the user has history for "Bench press" and "Incline bench press"
+- **GIVEN** the user has history for Barbell Chest Press and Incline Dumbbell Chest Press, both also known as "Bench Press"
 - **WHEN** the user types "bench" in the search field
 - **THEN** both are listed
 - **AND** the search field stays visible while the list scrolls
+
+#### Scenario: Search by equipment and variation
+- **GIVEN** the same history
+- **WHEN** the user types "dumbbell incline"
+- **THEN** only Incline Dumbbell Chest Press is listed
 
 #### Scenario: Filter by muscle group
 - **GIVEN** the user filters by "Triceps"
@@ -260,7 +265,7 @@ The trend chart SHALL show one point per finished workout for one exercise and e
 - **THEN** the metric choices are, in order: weighted: Top set, Volume; assisted: Least assistance, Total reps; bodyweight and Reps: Most reps, Total reps; Duration: Longest, Total duration; Distance: Longest, Total distance; Distance + Duration: Longest distance, Fastest pace; Weight + Distance: Heaviest, Total distance
 
 #### Scenario: One point per workout
-- **GIVEN** the user did three working sets of Squat (Barbell) at 100 kg × 5, 105 kg × 3 and 95 kg × 8 in one workout
+- **GIVEN** the user did three working sets of Barbell Squat at 100 kg × 5, 105 kg × 3 and 95 kg × 8 in one workout
 - **WHEN** the user views Top set
 - **THEN** that workout has one point at 105 kg
 
@@ -278,7 +283,7 @@ The trend chart SHALL show one point per finished workout for one exercise and e
 The trend chart SHALL offer the ranges 1 month, 3 months, 6 months, 1 year and All, ending today, with 6 months selected first (assumed). Above the chart a summary SHALL show the latest value, the change over the range and the current record. With fewer than 2 points in the range the chart SHALL say there is not enough data for a trend yet.
 
 #### Scenario: Change range
-- **GIVEN** the trend of Squat (Barbell) shows 6 months
+- **GIVEN** the trend of Barbell Squat shows 6 months
 - **WHEN** the user selects 1 year
 - **THEN** the chart shows the points of the last year and the summary shows the change over that year
 
@@ -296,7 +301,7 @@ The trend chart SHALL offer the ranges 1 month, 3 months, 6 months, 1 year and A
 Points where a new personal record of the metric's record type was set SHALL carry a record marker that differs from other points by shape and icon, not only by the record gold colour. The first value ever logged SHALL NOT be marked. Total metrics SHALL have no markers.
 
 #### Scenario: Record markers
-- **GIVEN** the user set new heaviest records on Squat (Barbell) in two workouts in the range
+- **GIVEN** the user set new heaviest records on Barbell Squat in two workouts in the range
 - **WHEN** the user views Top set
 - **THEN** those two points show the record marker
 - **AND** the first point ever logged shows no marker
@@ -328,7 +333,7 @@ Chart axes, inspected values, summaries and lists SHALL format numbers and dates
 - **THEN** it shows "102,5 kg" with a Danish date
 
 #### Scenario: Units change
-- **GIVEN** the trend of Squat (Barbell) shows kilograms
+- **GIVEN** the trend of Barbell Squat shows kilograms
 - **WHEN** the user changes the weight unit to lb in Settings and returns
 - **THEN** the axis, points and summary show pounds
 
@@ -349,7 +354,7 @@ Charts SHALL use the brand chart series colours for the current light or dark th
 Every chart SHALL have a TalkBack description that summarises the trend: metric, range, first and latest value, highest and lowest value, number of workouts and number of records. The values SHALL also be readable as the list below the chart.
 
 #### Scenario: Trend summary
-- **GIVEN** the Estimated 1RM of Squat (Barbell) rose from 80 kg to 92.5 kg over 6 months in 14 workouts with 2 records
+- **GIVEN** the Estimated 1RM of Barbell Squat rose from 80 kg to 92.5 kg over 6 months in 14 workouts with 2 records
 - **WHEN** TalkBack focuses the chart
 - **THEN** it announces "Estimated 1RM, last 6 months, 14 workouts: from 80 to 92.5 kilograms, highest 92.5, lowest 80, 2 personal records"
 
@@ -458,7 +463,7 @@ The ACHIEVEMENTS section SHALL show the archive entry the goals feature provides
 All Progress values SHALL be computed from the logs, plans, master data and settings on the device and SHALL NOT be stored or synced; the only thing remembered is which milestones were already celebrated on this device. While Progress or a trend is shown, they SHALL update by themselves after a finished, edited or discarded workout, data arriving by sync, a muscle tag change, a PB threshold change or a plan change.
 
 #### Scenario: Edit a past log
-- **GIVEN** the trend of Squat (Barbell) shows a 105 kg point on 3 March
+- **GIVEN** the trend of Barbell Squat shows a 105 kg point on 3 March
 - **WHEN** the user corrects that set to 100 kg in the log detail and returns
 - **THEN** the point shows 100 kg and the record markers and HIGHLIGHTS follow the corrected log
 
@@ -495,12 +500,12 @@ On expanded width (assumed 840 dp and wider), All exercises and the selected tre
 
 #### Scenario: Tablet landscape
 - **GIVEN** a tablet in landscape
-- **WHEN** the user opens All exercises and selects Squat (Barbell)
-- **THEN** the list stays on one side and the Squat (Barbell) trend is shown beside it
+- **WHEN** the user opens All exercises and selects Barbell Squat
+- **THEN** the list stays on one side and the Barbell Squat trend is shown beside it
 
 #### Scenario: Phone
 - **GIVEN** a phone in portrait
-- **WHEN** the user selects Squat (Barbell) in All exercises
+- **WHEN** the user selects Barbell Squat in All exercises
 - **THEN** the trend opens as its own screen
 - **AND** back returns to the list
 

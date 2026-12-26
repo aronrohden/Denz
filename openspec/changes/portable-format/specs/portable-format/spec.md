@@ -10,10 +10,10 @@ Lets the user share training content as a file and import files from others or f
 Every shared file SHALL be a JSON document that identifies itself as a Denz share file and states its `schemaVersion`. It SHALL contain exactly one shared unit (its root) of one unit type: exercise, exercise block, session, routine (phase), program or gym, plus the items that unit depends on. Items inside a file SHALL refer to each other only by references local to that file.
 
 #### Scenario: File describes itself
-- **GIVEN** the user shares the exercise "Landmine press"
+- **GIVEN** the user shares the exercise "Landmine Press"
 - **WHEN** the file is opened in a text viewer
 - **THEN** it identifies itself as a Denz share file with the current `schemaVersion`
-- **AND** it names the exercise "Landmine press" as its root unit
+- **AND** it names the exercise "Landmine Press" as its root unit
 
 #### Scenario: No device identifiers as references
 - **GIVEN** an exercise that uses two muscle groups
@@ -36,12 +36,12 @@ Shared files SHALL use dot decimals with no grouping, ISO-8601 for any date or t
 - **THEN** the two files are identical
 
 ### Requirement: User can share an exercise as a file
-The exercise editor and each exercise's row actions SHALL offer Share (assumed placement). Share SHALL create the file in the background and open the Android share sheet with it, offline and signed out. The file name SHALL be derived from the exercise name with unsafe characters replaced and SHALL end in `.denz.json` (assumed). Archived and unsupported exercises SHALL NOT offer Share (assumed).
+The exercise editor and each exercise's row actions SHALL offer Share (assumed placement). Share SHALL create the file in the background and open the Android share sheet with it, offline and signed out. The file name SHALL be derived from the exercise's name without equipment, with unsafe characters replaced and SHALL end in `.denz.json` (assumed). Archived and unsupported exercises SHALL NOT offer Share (assumed).
 
 #### Scenario: Share from row actions
-- **GIVEN** the exercise "Landmine press" with a Barbell option
+- **GIVEN** the exercise "Landmine Press" with a Barbell option
 - **WHEN** the user chooses Share from its row actions
-- **THEN** the Android share sheet opens with the file "Landmine press.denz.json"
+- **THEN** the Android share sheet opens with the file "Landmine Press.denz.json"
 
 #### Scenario: Share offline and signed out
 - **GIVEN** the device is in airplane mode and the user is signed out
@@ -49,10 +49,10 @@ The exercise editor and each exercise's row actions SHALL offer Share (assumed p
 - **THEN** the file is saved without a network message
 
 #### Scenario: Unsafe characters in the name
-- **GIVEN** an exercise named "Row / Pull: 90°?"
+- **GIVEN** an exercise with the movement "Row / Pull: 90°?"
 - **WHEN** the user shares it
 - **THEN** the file name contains no path separator or other character a file system rejects
-- **AND** the exercise name inside the file is unchanged
+- **AND** the movement inside the file is unchanged
 
 #### Scenario: Unsupported exercise
 - **GIVEN** an exercise whose tracking type this app version does not know
@@ -60,12 +60,18 @@ The exercise editor and each exercise's row actions SHALL offer Share (assumed p
 - **THEN** Share is not offered
 
 ### Requirement: A shared exercise carries what it needs
-A shared exercise SHALL include its name, icon, tracking type, muscle tags in role order, equipment options in order with their weight-entry conventions and PB thresholds, and its default cooldown. It SHALL include the muscle groups (name, recovery period) and equipment types (name, default convention, default increment) it uses. Default items SHALL carry their fixed default key. Archive state SHALL NOT be included.
+A shared exercise SHALL include its movement, variations in order, alternate names, icon, tracking type, muscle tags in role order, equipment options in order with their weight-entry conventions and PB thresholds, and default cooldown. It SHALL include the muscle groups, equipment types and variations it uses, with their values. Default items SHALL carry their fixed default key. The generated name and the archive state SHALL NOT be included.
 
 #### Scenario: Dependencies included
-- **GIVEN** the exercise "Landmine press" tagged Front delts and Triceps with a Barbell option
+- **GIVEN** the exercise "Landmine Press" tagged Front delts and Triceps with a Barbell option
 - **WHEN** it is shared
 - **THEN** the file contains the exercise, the muscle groups Front delts and Triceps and the equipment Barbell
+
+#### Scenario: Parts of the name
+- **GIVEN** the exercise Incline Chest Press, also known as "Bench Press", with a Dumbbell option
+- **WHEN** it is shared and imported on another device
+- **THEN** the file contains the movement Chest Press, the variation Incline and the alternate name
+- **AND** the other device shows "Incline Dumbbell Chest Press" for its Dumbbell option
 
 #### Scenario: Default items marked
 - **GIVEN** Front delts and Barbell are default items and "Serratus" is a muscle group the user created
@@ -82,7 +88,7 @@ A shared exercise SHALL include its name, icon, tracking type, muscle tags in ro
 An exercise block in a file SHALL contain a reference to an exercise in the same file, the planned equipment option, notes, and an ordered list of sets. Each set SHALL be marked warm-up or working, carry the target values its exercise's tracking type records, and MAY carry a cooldown override. Values outside the exercise rules (reps 1 to 1,000, cooldown 0 s to 10 min, assumed) SHALL make the file invalid.
 
 #### Scenario: Block round trip
-- **GIVEN** a block for Bench press with Barbell, one warm-up set of 10 × 40 kg and three working sets of 8 × 60 kg with a 2:00 cooldown override on the last
+- **GIVEN** a block for Chest Press with Barbell, one warm-up set of 10 × 40 kg and three working sets of 8 × 60 kg with a 2:00 cooldown override on the last
 - **WHEN** the block is written to a file and read back
 - **THEN** the same exercise, option, sets, set kinds, targets, cooldown override and notes are read
 
@@ -95,8 +101,8 @@ An exercise block in a file SHALL contain a reference to an exercise in the same
 A shared file SHALL contain only the shared unit and its dependencies. It SHALL NOT contain workout logs, results or personal records, body metrics, goals or achievements, settings or preferences, machine-setting notes, account, user or device identifiers, edit or creation times, or any other item of the user's data. The author's display name SHALL appear only as a program's credit.
 
 #### Scenario: Exercise with history
-- **GIVEN** the user has logged Bench press many times, has a PB and a goal for it
-- **WHEN** the user shares Bench press
+- **GIVEN** the user has logged Chest Press many times, has a PB and a goal for it
+- **WHEN** the user shares Chest Press
 - **THEN** the file contains no result, PB, goal, date or time of any kind
 - **AND** it contains no account, user or device identifier and no display name
 
@@ -174,11 +180,15 @@ Every file SHALL be fully checked before the preview is shown. A file SHALL be r
 - **THEN** the file is refused as invalid and nothing is saved
 
 #### Scenario: Invalid name
-- **WHEN** a file contains an exercise name with a line break or longer than 60 characters
+- **WHEN** a file contains a movement with a line break or longer than 60 characters
+- **THEN** the file is refused as invalid and nothing is saved
+
+#### Scenario: Invalid variations or alternate names
+- **WHEN** a file contains an exercise with three variations, the same variation twice, or six alternate names
 - **THEN** the file is refused as invalid and nothing is saved
 
 ### Requirement: Files are limited in size and content
-A file SHALL be refused with a "file is too large" reason when it exceeds 1 MiB (assumed), more than 5,000 items in total (assumed), or a per-type limit (assumed: 200 muscle groups, 200 equipment types, 1,000 exercises, 20 options per exercise, 50 sets per block). Every text value SHALL stay within its rule (names as in the app, notes up to 1,000 characters, assumed). Reading SHALL stop as soon as the size limit is passed.
+A file SHALL be refused with a "file is too large" reason when it exceeds 1 MiB (assumed), more than 5,000 items in total (assumed), or a per-type limit (assumed: 200 muscle groups, 200 equipment types, 200 variations, 1,000 exercises, 20 options per exercise, 50 sets per block). Every text value SHALL stay within its rule (names as in the app, notes up to 1,000 characters, assumed). Reading SHALL stop as soon as the size limit is passed.
 
 #### Scenario: Oversized file
 - **WHEN** the user opens a 50 MiB file
@@ -218,7 +228,7 @@ Every reference in a file SHALL point to an item of the expected type in the sam
 Importing a file SHALL only add the content the preview showed. Nothing in a file SHALL be run as code, open a link, read or write any other file, change a setting, or delete or change any existing item. File names, paths and links in or about a file SHALL never be used to locate data.
 
 #### Scenario: Path-like text
-- **WHEN** a file contains an exercise named "../../databases/denz.db"
+- **WHEN** a file contains an exercise with the movement "../../databases/denz.db"
 - **THEN** the name is imported only as the exercise's text
 - **AND** no file other than the opened one is read or written
 
@@ -263,7 +273,7 @@ After a file passes the checks, the import screen SHALL show the root unit's nam
 
 #### Scenario: Preview counts
 - **GIVEN** the user has the default Barbell and Triceps but no "Serratus"
-- **WHEN** the user opens a file with the exercise "Landmine press" tagged Triceps and Serratus with a Barbell option
+- **WHEN** the user opens a file with the exercise "Landmine Press" tagged Triceps and Serratus with a Barbell option
 - **THEN** the preview says it adds 1 exercise and 1 muscle group
 - **AND** it says it uses 2 items the user already has
 
@@ -286,23 +296,23 @@ After a file passes the checks, the import screen SHALL show the root unit's nam
 Every imported item that is not reused SHALL be created as a new item with a new identity on the receiving device. Later changes to the imported copy SHALL NOT affect the sender, and the sender's later changes SHALL NOT reach the receiver. Importing the same file twice SHALL create a second copy of every item that is not reused (assumed).
 
 #### Scenario: Edit the copy
-- **GIVEN** the user imported "Landmine press" from a friend's file
-- **WHEN** the user renames it to "Landmine press (Ana)"
+- **GIVEN** the user imported "Landmine Press" from a friend's file
+- **WHEN** the user changes its movement to "Landmine Press (Ana)"
 - **THEN** only the user's copy is renamed
 
 #### Scenario: Same file twice
-- **GIVEN** the user imported a file with the custom exercise "Landmine press"
+- **GIVEN** the user imported a file with the custom exercise "Landmine Press"
 - **WHEN** the user imports the same file again
-- **THEN** a second "Landmine press" exists, shown with the existing duplicate-name hint
+- **THEN** a second "Landmine Press" exists, shown with the existing duplicate-name hint
 
 ### Requirement: Default items are reused, not duplicated
-An item in a file that carries a default key known to this app version SHALL be reused when the user still has that default item, live or hidden. When the user deleted that default item, or the key is unknown to this app version, the item SHALL be imported as a new custom item (assumed for exercises; muscle groups and equipment are first matched by name). Deleted defaults SHALL never come back through an import.
+An item in a file that carries a default key known to this app version SHALL be reused when the user still has that default item, live or hidden. When the user deleted that default item, or the key is unknown to this app version, the item SHALL be imported as a new custom item (assumed for exercises; muscle groups, equipment and variations are first matched by name). Deleted defaults SHALL never come back through an import.
 
 #### Scenario: Default exercise reused
-- **GIVEN** the user has the default Bench press
-- **WHEN** the user imports a file whose block refers to the default Bench press
-- **THEN** the block uses the user's existing Bench press
-- **AND** no second Bench press is created
+- **GIVEN** the user has the default Chest Press
+- **WHEN** the user imports a file whose block refers to the default Chest Press
+- **THEN** the block uses the user's existing Chest Press
+- **AND** no second Chest Press is created
 
 #### Scenario: Deleted default stays deleted
 - **GIVEN** the user deleted the unused default exercise Crunch
@@ -314,14 +324,19 @@ An item in a file that carries a default key known to this app version SHALL be 
 - **WHEN** a file contains an exercise with a default key this app version does not ship
 - **THEN** the exercise is imported as a custom exercise
 
-### Requirement: Custom muscle groups and equipment are matched by name
-A muscle group or equipment type in a file that is not reused by default key SHALL be matched to the user's existing live or archived item of the same type with the same name, ignoring case and surrounding spaces. When several match, the oldest SHALL be used. Otherwise it SHALL be added as a new item. Exercises SHALL NOT be matched by name (assumed).
+### Requirement: Custom muscle groups, equipment and variations are matched by name
+A muscle group, equipment type or variation in a file that is not reused by default key SHALL be matched to the user's existing live or archived item of the same type with the same name, ignoring case and surrounding spaces. When several match, the oldest SHALL be used. Otherwise it SHALL be added as a new item. Exercises SHALL NOT be matched by name (assumed).
 
 #### Scenario: Match by name
 - **GIVEN** the user created the muscle group "Serratus"
 - **WHEN** the user imports an exercise tagged "serratus "
 - **THEN** the imported exercise is tagged with the user's existing "Serratus"
 - **AND** no second "Serratus" is created
+
+#### Scenario: Variation matched by name
+- **GIVEN** the user created the variation "Deficit"
+- **WHEN** the user imports an exercise with the custom variation "deficit"
+- **THEN** the imported exercise uses the user's existing "Deficit"
 
 #### Scenario: Not found
 - **GIVEN** the user has no muscle group named "Serratus"
@@ -337,10 +352,10 @@ An import SHALL NOT change any value, archive state or deletion of an item the u
 - **THEN** the user's "Serratus" still has 72 h
 
 #### Scenario: Hidden item reused
-- **GIVEN** the user archived the default Smith machine
-- **WHEN** the user imports an exercise with a Smith machine option
-- **THEN** the option uses the archived Smith machine
-- **AND** Smith machine stays archived
+- **GIVEN** the user archived the default Smith Machine
+- **WHEN** the user imports an exercise with a Smith Machine option
+- **THEN** the option uses the archived Smith Machine
+- **AND** Smith Machine stays archived
 
 ### Requirement: An import is saved completely or not at all
 Import SHALL save every item the preview counted, or nothing. If saving fails, the user SHALL see that the import failed, and no part of it SHALL remain. The saved items SHALL appear in the app as soon as they are saved.
@@ -359,9 +374,9 @@ Import SHALL save every item the preview counted, or nothing. If saving fails, t
 After a successful import, an undo snackbar SHALL name what was imported (assumed). Undo SHALL remove every item the import added, and SHALL NOT touch reused or matched items.
 
 #### Scenario: Undo an import
-- **GIVEN** the user imported "Landmine press" and the new muscle group "Serratus"
+- **GIVEN** the user imported "Landmine Press" and the new muscle group "Serratus"
 - **WHEN** the user taps Undo in the snackbar
-- **THEN** "Landmine press" and the imported "Serratus" are gone
+- **THEN** "Landmine Press" and the imported "Serratus" are gone
 - **BUT** the reused Barbell and Triceps are unchanged
 
 ### Requirement: Imported items sync like any other data

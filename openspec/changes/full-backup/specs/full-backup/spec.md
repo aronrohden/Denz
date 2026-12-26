@@ -7,7 +7,7 @@ Lets a person keep a complete copy of all their Denz data in a file they control
 ## ADDED Requirements
 
 ### Requirement: A backup contains all of the user's own data
-A backup SHALL contain every item the user owns that the app stores: workout logs, programs and plans, schedule decisions, gyms, exercises, muscle groups and equipment (default and custom, with hidden and archived states), body metric entries, goals, earned achievements, the user profile and the synced user preferences. Data types added by later versions SHALL be included without being listed one by one.
+A backup SHALL contain every item the user owns that the app stores: workout logs, programs and plans, schedule decisions, gyms, exercises, muscle groups, equipment and variations (default and custom, with hidden and archived states), body metric entries, goals, earned achievements, the user profile and the synced user preferences. Data types added by later versions SHALL be included without being listed one by one.
 
 #### Scenario: Everything is in the backup
 - **GIVEN** the user has logged workouts, programs, a gym, custom exercises, body metric entries, a goal and an earned achievement
@@ -345,20 +345,20 @@ A restore SHALL NOT delete a gym's equipment entries or plates, machine setting 
 After a restore, default items SHALL have the hidden or archived state and the values they had in the backup. Default items the backup records as deleted SHALL be removed. Default items that the backup does not mention at all, because they are newer than the backup, SHALL be kept.
 
 #### Scenario: Hidden default comes back hidden
-- **GIVEN** a backup in which the default exercise "Bench press" is hidden
+- **GIVEN** a backup in which the default exercise "Chest Press" is hidden
 - **WHEN** the user restores it on a fresh install
-- **THEN** "Bench press" is hidden
+- **THEN** "Chest Press" is hidden
 
 #### Scenario: Deleted default stays deleted
-- **GIVEN** a backup that records that the default exercise "Hip thrust" was deleted
+- **GIVEN** a backup that records that the default exercise "Hip Thrust" was deleted
 - **WHEN** the user restores it on a fresh install
-- **THEN** "Hip thrust" is not in the exercise list
+- **THEN** "Hip Thrust" is not in the exercise list
 - **AND** it does not return after an app update
 
 #### Scenario: Newer default kept
-- **GIVEN** a backup made before the default exercise "Landmine press" existed
-- **WHEN** the user restores it with an app version that includes "Landmine press"
-- **THEN** "Landmine press" is in the exercise list
+- **GIVEN** a backup made before the default exercise "Landmine Press" existed
+- **WHEN** the user restores it with an app version that includes "Landmine Press"
+- **THEN** "Landmine Press" is in the exercise list
 
 ### Requirement: Restore is all or nothing
 A restore SHALL either complete fully or leave all data on the device unchanged. If it fails or the app is closed while it runs, the app SHALL tell the user that nothing was changed and that the restore can be tried again.
@@ -416,9 +416,9 @@ While a workout is in progress on this device, the user SHALL NOT be able to sta
 After a restore, values the app calculates (personal records, statuses, calendar dates, volume, goal progress) SHALL be calculated from the restored data, not carried over from before the restore.
 
 #### Scenario: PBs from restored logs
-- **GIVEN** the device has a bench press PB of 100 kg and the backup's logs have a best of 90 kg
+- **GIVEN** the device has a chest press PB of 100 kg and the backup's logs have a best of 90 kg
 - **WHEN** the user restores the backup
-- **THEN** the bench press PB shown is 90 kg
+- **THEN** the chest press PB shown is 90 kg
 
 ### Requirement: Restored data syncs when signed in
 When the user is signed in, restored data SHALL sync to the account in the background like other local changes. Restored values SHALL win over values that were in the account before the restore (assumed), and items deleted by the restore SHALL be deleted from the account. A deletion made on another device that this device had not received before the restore SHALL still win, and restoring the same backup again SHALL bring that item back.

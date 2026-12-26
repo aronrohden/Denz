@@ -179,7 +179,7 @@ From, To and Step SHALL be entered in the user's weight unit with the region's d
 - **BUT** no value is stored
 
 ### Requirement: Bar equipment has a bar weight
-For an available equipment type whose default convention is total incl. bar, the user SHALL be able to set the bar weight, from 0 to 50 kg or the same in lb with at most 2 fraction digits (assumed). Without a set value the default SHALL apply: Barbell 20 kg, EZ bar 10 kg, Trap bar 25 kg, Smith machine 15 kg, other bar types 20 kg (all assumed). The row SHALL show, for example, "Bar 20 kg".
+For an available equipment type whose default convention is total incl. bar, the user SHALL be able to set the bar weight, from 0 to 50 kg or the same in lb with at most 2 fraction digits (assumed). Without a set value the default SHALL apply: Barbell 20 kg, EZ Bar 10 kg, Trap Bar 25 kg, Smith Machine 15 kg, other bar types 20 kg (all assumed). The row SHALL show, for example, "Bar 20 kg".
 
 #### Scenario: Default bar weight
 - **GIVEN** Barbell is available at "Home" without a bar weight
@@ -292,7 +292,7 @@ For a gym, an equipment type and a current weight, the app SHALL give the next a
 - **THEN** the next weight up is 22 kg and down is 18 kg
 
 #### Scenario: No increment at all
-- **GIVEN** Resistance band has no default increment and no gym detail
+- **GIVEN** Resistance Band has no default increment and no gym detail
 - **WHEN** the steps are requested
 - **THEN** there is no step in either direction
 

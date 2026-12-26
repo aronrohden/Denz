@@ -28,22 +28,22 @@ The summary SHALL show its sections in this order: auto-finish review note when 
 - **THEN** the new PBs are shown first, followed by the stats and then the volume
 
 ### Requirement: New personal records in the summary
-The summary SHALL list each exercise and equipment option with at least one new record in this workout, with the best new value per record type and the record it beat ("Heaviest 85 kg × 5, was 80 kg × 5"), using the record rules of `personal-records`. A count SHALL head the list ("3 new PBs"). Each entry SHALL carry the personal-record accent with a trophy icon and text.
+The summary SHALL list each exercise and equipment option, by its full name, with at least one new record in this workout, with the best new value per record type and the record it beat ("Heaviest 85 kg × 5, was 80 kg × 5"), using the record rules of `personal-records`. A count SHALL head the list ("3 new PBs"). Each entry SHALL carry the personal-record accent with a trophy icon and text.
 
 #### Scenario: Best new value per type
-- **GIVEN** the heaviest Bench press (Barbell) record before the workout was 80 kg × 5 and the workout had 82.5 kg × 5 and 85 kg × 5
+- **GIVEN** the heaviest Barbell Chest Press record before the workout was 80 kg × 5 and the workout had 82.5 kg × 5 and 85 kg × 5
 - **WHEN** the summary is shown
-- **THEN** Bench press (Barbell) lists "Heaviest 85 kg × 5, was 80 kg × 5" once
+- **THEN** Barbell Chest Press lists "Heaviest 85 kg × 5, was 80 kg × 5" once
 
 #### Scenario: Several exercises
-- **GIVEN** the workout set new records for Bench press (Barbell) and Pull-up (Machine, assisted)
+- **GIVEN** the workout set new records for Barbell Chest Press and Assisted Machine Pull-Up
 - **WHEN** the summary is shown
 - **THEN** the victories show "2 new PBs" and one entry per exercise and equipment in workout order
 
 #### Scenario: First-time exercise
-- **GIVEN** Goblet squat (Kettlebell) was done for the first time in this workout
+- **GIVEN** Kettlebell Goblet Squat was done for the first time in this workout
 - **WHEN** the summary is shown
-- **THEN** Goblet squat (Kettlebell) is not listed as a new PB
+- **THEN** Kettlebell Goblet Squat is not listed as a new PB
 
 ### Requirement: Achievements and goal progress from this session
 The summary SHALL show achievements earned by this session and progress made by this session towards active goals, as provided by `goals-achievements`. Until that capability exists, both SHALL be empty and take no space (assumed).
@@ -54,7 +54,7 @@ The summary SHALL show achievements earned by this session and progress made by 
 - **THEN** no achievements or goal progress area is shown
 
 #### Scenario: Achievement provided
-- **GIVEN** goals report that this session earned the achievement "Bench (Barbell) 8RM ≥ 100 kg"
+- **GIVEN** goals report that this session earned the achievement "Barbell Chest Press 8RM ≥ 100 kg"
 - **WHEN** the summary is shown
 - **THEN** the achievement is listed under victories after the new PBs
 
@@ -224,7 +224,7 @@ The log detail of every finished workout SHALL offer a Summary action that opens
 The summary SHALL update while shown when its workout, earlier logs or thresholds change, so victories, stats and volume always match the current logs. A new record from this workout SHALL stop being listed when an earlier log is corrected to beat it.
 
 #### Scenario: Correction after the summary
-- **GIVEN** the summary lists "Heaviest 85 kg × 5" for Bench press (Barbell)
+- **GIVEN** the summary lists "Heaviest 85 kg × 5" for Barbell Chest Press
 - **WHEN** the user corrects that set to 75 kg × 5 in the log detail and returns
 - **THEN** the summary no longer lists that record and the volume is updated
 

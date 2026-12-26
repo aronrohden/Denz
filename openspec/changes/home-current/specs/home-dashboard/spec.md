@@ -113,15 +113,15 @@ The Current view SHALL show, from top to bottom and only when each applies: the 
 - **THEN** today's workout cards are the first workout content
 
 ### Requirement: The active workout card shows the live workout
-While a workout is live on this device, the Current view SHALL show an active workout card at the top, larger and with higher contrast than the other cards. It SHALL show the workout name, the elapsed time updating every second, the remaining rest while a rest timer runs (assumed), a progress strip with each exercise's status by icon and colour, the current exercise with its set position, and Resume. Tapping the card or Resume SHALL open the workout screen.
+While a workout is live on this device, the Current view SHALL show an active workout card at the top, larger and with higher contrast than the other cards. It SHALL show the workout name, the elapsed time updating every second, the remaining rest while a rest timer runs (assumed), a progress strip with each exercise's status by icon and colour, the current exercise's full name with its set position, and Resume. Tapping the card or Resume SHALL open the workout screen.
 
 #### Scenario: Live workout on Home
-- **GIVEN** the workout "Push" started 32 minutes ago, Bench press is completed and Rows is current at set 2 of 3
+- **GIVEN** the workout "Push" started 32 minutes ago, Chest Press is completed and Cable Row is current at set 2 of 3
 - **WHEN** the Current view is shown
-- **THEN** the active workout card shows "Push", an elapsed time of 32 minutes that keeps counting, a progress strip with Bench press completed and Rows current, "Rows · set 2 of 3" and Resume
+- **THEN** the active workout card shows "Push", an elapsed time of 32 minutes that keeps counting, a progress strip with Chest Press completed and Cable Row current, "Cable Row · set 2 of 3" and Resume
 
 #### Scenario: Rest countdown on the card
-- **GIVEN** the user completed set 1 of Rows and a 90-second rest is running
+- **GIVEN** the user completed set 1 of Cable Row and a 90-second rest is running
 - **WHEN** the user goes to Home 30 seconds later
 - **THEN** the active workout card shows about 60 seconds of rest remaining, counting down
 - **AND** when the rest ends the card no longer shows a rest time
@@ -447,7 +447,7 @@ Below the next-up card, the Current view SHALL provide one region for cards that
 A workout card's body map SHALL show a front and a back view of a body. A muscle group that is the Primary tag of any exercise in the session SHALL be shown strong; a muscle group that is only a Secondary or Tertiary tag SHALL be shown light. All other regions SHALL be shown neutral. The body map SHALL NOT show recovery state. Chips SHALL list the target muscles, strong ones first.
 
 #### Scenario: Primary and secondary
-- **GIVEN** "Push" holds Bench press (Primary Chest, Secondary Triceps, Tertiary Front delts) and Overhead press (Primary Front delts, Secondary Triceps)
+- **GIVEN** "Push" holds Chest Press (Primary Chest, Secondary Triceps, Tertiary Front delts) and Overhead Press (Primary Front delts, Secondary Triceps)
 - **WHEN** the "Push" card is shown
 - **THEN** Chest and Front delts are shown strong and Triceps is shown light
 - **AND** the chips list Chest and Front delts before Triceps
@@ -526,9 +526,9 @@ Home SHALL update its cards without the user leaving Home when the data behind t
 - **THEN** the phone's Home shows the updated next-up card without user action
 
 #### Scenario: Live set progress
-- **GIVEN** the active workout card shows "Rows · set 2 of 3"
+- **GIVEN** the active workout card shows "Cable Row · set 2 of 3"
 - **WHEN** the user completes set 2 on the workout screen and returns to Home
-- **THEN** the card shows "Rows · set 3 of 3"
+- **THEN** the card shows "Cable Row · set 3 of 3"
 
 #### Scenario: Scroll position kept
 - **GIVEN** the user scrolled the Current view to the next-up card

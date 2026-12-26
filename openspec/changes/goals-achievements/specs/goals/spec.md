@@ -10,8 +10,8 @@ Lets the user set global goals (performance, consistency, body and volume), see 
 Goals SHALL belong to the user, not to a program, phase or session. A goal SHALL stay unchanged when programs are edited, completed, restarted or deleted. A consistency goal MAY name a phase or program as its target. The user SHALL reach all goals from the GOALS section on Home > Progress.
 
 #### Scenario: Goal survives a program change
-- **GIVEN** an active goal "Bench press (Barbell) 8RM ≥ 100 kg"
-- **AND** the user's active program "Strength" contains Bench press
+- **GIVEN** an active goal "Barbell Chest Press 8RM ≥ 100 kg"
+- **AND** the user's active program "Strength" contains Chest Press
 - **WHEN** the user deletes the program "Strength"
 - **THEN** the goal is still active with its baseline, target and progress unchanged
 
@@ -24,9 +24,9 @@ Goals SHALL belong to the user, not to a program, phase or session. A goal SHALL
 The user SHALL create a goal by choosing a type (Performance, Consistency, Body, Volume), filling the type's fields and tapping a pinned Create goal action (assumed: the only explicit commit action, because a half-filled goal is not a fact). Leaving without Create SHALL create nothing. At most 50 goals SHALL be active at once (assumed).
 
 #### Scenario: Create a performance goal
-- **GIVEN** the user has logged Bench press (Barbell) with a best of 92.5 kg × 8
-- **WHEN** the user creates a performance goal for Bench press (Barbell), weight for 8 reps, target 100 kg, and taps Create goal
-- **THEN** an active goal "Bench press (Barbell) 8RM ≥ 100 kg" is listed with baseline 92.5 kg
+- **GIVEN** the user has logged Barbell Chest Press with a best of 92.5 kg × 8
+- **WHEN** the user creates a performance goal for Barbell Chest Press, weight for 8 reps, target 100 kg, and taps Create goal
+- **THEN** an active goal "Barbell Chest Press 8RM ≥ 100 kg" is listed with baseline 92.5 kg
 
 #### Scenario: Leave without creating
 - **GIVEN** the user has filled in a body goal but not tapped Create goal
@@ -44,7 +44,7 @@ The user SHALL create a goal by choosing a type (Performance, Consistency, Body,
 - **THEN** Create goal is disabled and the missing field is named
 
 ### Requirement: Performance goal targets
-A performance goal SHALL name an exercise, one of its equipment options, a target kind allowed for that option's tracking type and weight-entry convention, and a target value. Targets SHALL use completed working sets only (never warm-ups) and follow `personal-records`' rules for values and direction.
+A performance goal SHALL name an exercise, one of its equipment options (shown together as the full name), a target kind allowed for that option's tracking type and weight-entry convention, and a target value. Targets SHALL use completed working sets only (never warm-ups) and follow `personal-records`' rules for values and direction.
 
 #### Scenario: Target kinds by tracking type
 - **GIVEN** the user is creating a performance goal
@@ -63,7 +63,7 @@ A performance goal SHALL name an exercise, one of its equipment options, a targe
 | Weight + Distance | Weight for a distance |
 
 #### Scenario: Rep maximum
-- **GIVEN** a goal "Bench press (Barbell) 8RM ≥ 100 kg"
+- **GIVEN** a goal "Barbell Chest Press 8RM ≥ 100 kg"
 - **WHEN** the user completes a working set of 100 kg × 7
 - **THEN** the set does not meet the goal because it has fewer than 8 reps
 
@@ -73,18 +73,18 @@ A performance goal SHALL name an exercise, one of its equipment options, a targe
 - **THEN** the set meets the goal, because its pace gives 5 km in 24:35
 
 #### Scenario: Reps in one set
-- **GIVEN** a goal "Pull-up (Bodyweight) 20 reps"
+- **GIVEN** a goal "Pull-Up 20 reps"
 - **WHEN** the user completes sets of 12, 10 and 9 reps in one workout
 - **THEN** the goal is not met, because no single set has 20 reps
 
 #### Scenario: Assisted target
-- **GIVEN** a goal "Pull-up (Machine, assisted) assistance ≤ 10 kg for 5 reps" with baseline 25 kg
+- **GIVEN** a goal "Assisted Machine Pull-Up assistance ≤ 10 kg for 5 reps" with baseline 25 kg
 - **WHEN** the user completes 10 kg assistance × 5
 - **THEN** the set meets the goal
 
 #### Scenario: Equipment option is part of the target
-- **GIVEN** a goal for Bench press (Barbell)
-- **WHEN** the user completes a qualifying set on Bench press (Dumbbell)
+- **GIVEN** a goal for Barbell Chest Press
+- **WHEN** the user completes a qualifying set on Dumbbell Chest Press
 - **THEN** the set does not count for the goal
 
 ### Requirement: Weekly consistency goals
@@ -242,13 +242,13 @@ A volume goal SHALL target total weight lifted or total distance covered in a pe
 At creation the goal SHALL take a baseline from local history: the best qualifying value so far for performance goals, the latest entry for body goals, the period total so far for volume goals, and the sessions done so far for phase and program goals. A performance goal without history SHALL have no baseline. The baseline SHALL be stored and never recomputed later.
 
 #### Scenario: Baseline shown before creating
-- **GIVEN** the user's best Bench press (Barbell) set with at least 8 reps is 92.5 kg × 8 on 3 December
+- **GIVEN** the user's best Barbell Chest Press set with at least 8 reps is 92.5 kg × 8 on 3 December
 - **WHEN** the user enters target 100 kg for 8 reps
 - **THEN** the form shows "Now: 92.5 kg × 8 (3 Dec)" before Create goal is tapped
 
 #### Scenario: No history
-- **GIVEN** the user has never logged Front squat (Barbell)
-- **WHEN** the user creates "Front squat (Barbell) 5RM ≥ 80 kg"
+- **GIVEN** the user has never logged Barbell Front Squat
+- **WHEN** the user creates "Barbell Front Squat 5RM ≥ 80 kg"
 - **THEN** the goal is created with "No baseline yet"
 
 #### Scenario: Baseline is never recomputed
@@ -260,7 +260,7 @@ At creation the goal SHALL take a baseline from local history: the best qualifyi
 When the baseline already meets the target, the goal SHALL NOT be created. The form SHALL say so at once, with the value and date that meet it, and Create goal SHALL be disabled until the target is changed.
 
 #### Scenario: Performance target already met
-- **GIVEN** the user's best Bench press (Barbell) 8-rep set is 102.5 kg × 8 on 10 November
+- **GIVEN** the user's best Barbell Chest Press 8-rep set is 102.5 kg × 8 on 10 November
 - **WHEN** the user enters target 100 kg for 8 reps
 - **THEN** the form shows "Already reached: 102.5 kg × 8 on 10 Nov. Pick a higher target." and Create goal is disabled
 
@@ -304,7 +304,7 @@ Performance, body and phase or program goals MAY have a deadline date. Volume go
 Every non-recurring goal SHALL show its current value, its target and a progress bar to the target, clamped between 0% and 100%. The bar SHALL start at the baseline for performance and body goals (at zero without a baseline) and at zero for volume and completion goals. Values SHALL use the user's units and regional number formats.
 
 #### Scenario: Progress of a performance goal
-- **GIVEN** a goal "Bench press (Barbell) 8RM ≥ 100 kg" with baseline 90 kg
+- **GIVEN** a goal "Barbell Chest Press 8RM ≥ 100 kg" with baseline 90 kg
 - **WHEN** the best qualifying set since creation is 95 kg × 8
 - **THEN** the goal shows 95 kg of 100 kg and the bar at 50%
 
@@ -328,7 +328,7 @@ A goal with a deadline SHALL show its pace: "On track" when the value projected 
 - **THEN** it shows "On track"
 
 #### Scenario: Behind
-- **GIVEN** a goal "Bench press (Barbell) 8RM ≥ 100 kg" with baseline 90 kg and a deadline in 2 weeks
+- **GIVEN** a goal "Barbell Chest Press 8RM ≥ 100 kg" with baseline 90 kg and a deadline in 2 weeks
 - **AND** the best set in each of the last 3 workouts was 90 kg × 8
 - **WHEN** the user views the goal
 - **THEN** it shows "Behind"
@@ -387,7 +387,7 @@ The user SHALL extend an expired goal by choosing a new deadline of today or lat
 The user SHALL edit an active goal's target and deadline. Edits SHALL save automatically without a Save button. A target that the current value already meets SHALL be refused with the already-met message and not saved. Type, exercise, option, metric, program and phase SHALL NOT be editable (assumed). Achieved and abandoned goals SHALL be read-only.
 
 #### Scenario: Raise the target
-- **GIVEN** an active goal "Bench press (Barbell) 8RM ≥ 100 kg"
+- **GIVEN** an active goal "Barbell Chest Press 8RM ≥ 100 kg"
 - **WHEN** the user changes the target to 105 kg
 - **THEN** the goal reads "8RM ≥ 105 kg" without a Save action and the baseline is unchanged
 
@@ -449,8 +449,8 @@ For each active goal whose value moved forward in a finished workout, the workou
 - **THEN** goal progress shows "10,000 kg in December: 60% → 75%"
 
 #### Scenario: Unmoved goal not listed
-- **GIVEN** an active goal "Bench press (Barbell) 8RM ≥ 100 kg"
-- **WHEN** a workout without bench press finishes
+- **GIVEN** an active goal "Barbell Chest Press 8RM ≥ 100 kg"
+- **WHEN** a workout without chest press finishes
 - **THEN** that goal is not listed in goal progress
 
 #### Scenario: Weekly goal on the summary
@@ -511,7 +511,7 @@ Goals read from storage or sync SHALL be re-checked. Goals with an unknown type 
 - **THEN** it shows "Program no longer available" and offers only Abandon
 
 ### Requirement: Goal screens are accessible
-Goal screens and the GOALS section SHALL meet the app's accessibility baseline: TalkBack descriptions for every progress bar, pace and status ("Bench press 8RM, 95 of 100 kilograms, 50 percent, on track"), touch targets of at least 48 dp, layouts that hold at 200% font scale, and status never shown by colour alone.
+Goal screens and the GOALS section SHALL meet the app's accessibility baseline: TalkBack descriptions for every progress bar, pace and status ("Barbell Chest Press 8RM, 95 of 100 kilograms, 50 percent, on track"), touch targets of at least 48 dp, layouts that hold at 200% font scale, and status never shown by colour alone.
 
 #### Scenario: TalkBack reads progress
 - **GIVEN** TalkBack is on

@@ -8,7 +8,7 @@ After `workout-logging` and `timers-notifications` the user can train and log re
 
 - **Personal records engine, derived from logs.**
   - Records are always computed from the logged sets and never stored as truth. They may be cached on the device for speed, but every value can be rebuilt from the logs at any time.
-  - Records are kept per exercise **and** equipment option (Bench press (Barbell) and Bench press (Dumbbell) are separate). Warm-up sets never count. Only completed working sets of finished workouts and of the workout in progress count. Discarded workouts and out-of-range values never count.
+  - Records are kept per exercise **and** equipment option (Barbell Chest Press and Dumbbell Chest Press are separate). Warm-up sets never count. Only completed working sets of finished workouts and of the workout in progress count. Discarded workouts and out-of-range values never count.
   - Record types per tracking type:
     - **Reps × Weight**: heaviest weight at or above the qualifying minimum reps (a rep-max, for example the 5RM when the minimum is 5); **estimated 1RM** using the Epley formula, weight × (1 + reps / 30), from sets of 1 to 12 reps (assumed); and **most reps at a weight**.
     - **Reps**: most reps in one set.

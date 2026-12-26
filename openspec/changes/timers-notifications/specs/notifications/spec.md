@@ -217,13 +217,13 @@ While a workout is active and owned by this device, Denz SHALL keep one ongoing 
 
 #### Scenario: Card during a set
 - **GIVEN** Pinned session is on and Denz may post notifications
-- **WHEN** the user starts "Push" and Bench press set 1 of 3 is current
-- **THEN** a pinned notification shows "Push", "Bench press · Set 1 of 3", "0 of 6 exercises done" and the elapsed time counting up
+- **WHEN** the user starts "Push" and Chest Press set 1 of 3 is current
+- **THEN** a pinned notification shows "Push", "Barbell Chest Press · Set 1 of 3", "0 of 6 exercises done" and the elapsed time counting up
 
 #### Scenario: Card during rest
 - **GIVEN** the pinned card is shown
 - **WHEN** a rest timer of 1:30 starts
-- **THEN** the card shows "Rest · Next: Bench press · Set 2 of 3" and a countdown from 1:30
+- **THEN** the card shows "Rest · Next: Barbell Chest Press · Set 2 of 3" and a countdown from 1:30
 
 #### Scenario: Rest ends
 - **GIVEN** the card shows a rest countdown
@@ -271,7 +271,7 @@ On Android 12 to 15, the pinned card SHALL be a standard ongoing notification wi
 The pinned card SHALL offer Set done and Skip. Set done SHALL log the current set with the values Denz would prefill, exactly as SET DONE in the app, starting the rest timer the set calls for. It SHALL be offered only when every required value can be prefilled. Skip SHALL read "Skip rest" during rest and "Skip set" otherwise. Actions SHALL require the device to be unlocked (assumed).
 
 #### Scenario: Set done from the shade
-- **GIVEN** the card shows "Bench press · Set 2 of 3" prefilled with 8 × 60 kg
+- **GIVEN** the card shows "Barbell Chest Press · Set 2 of 3" prefilled with 8 × 60 kg
 - **WHEN** the user taps Set done in the notification shade
 - **THEN** set 2 is logged as 8 × 60 kg without opening Denz, the rest timer starts and the card shows the rest
 
@@ -281,9 +281,9 @@ The pinned card SHALL offer Set done and Skip. Set done SHALL log the current se
 - **THEN** the rest ends without an alert and the card shows the current set
 
 #### Scenario: Skip set
-- **GIVEN** no rest is running and the card shows "Rows · Set 3 of 3"
+- **GIVEN** no rest is running and the card shows "Cable Row · Set 3 of 3"
 - **WHEN** the user taps Skip set
-- **THEN** set 3 of Rows is skipped in the log and the card shows the next current set
+- **THEN** set 3 of Cable Row is skipped in the log and the card shows the next current set
 
 #### Scenario: Values missing
 - **GIVEN** the current set is a first-time exercise with empty values
@@ -291,7 +291,7 @@ The pinned card SHALL offer Set done and Skip. Set done SHALL log the current se
 - **THEN** Set done is not offered and tapping the card opens the workout screen at that set
 
 #### Scenario: Stale action
-- **GIVEN** the card was built for Bench press set 2 and the user already logged set 2 in the app
+- **GIVEN** the card was built for Chest Press set 2 and the user already logged set 2 in the app
 - **WHEN** an earlier Set done action from the card is delivered
 - **THEN** nothing is logged and the card shows the current state
 
@@ -352,7 +352,7 @@ When a rest timer ends while Denz is not on screen and Cooldown finished is on, 
 #### Scenario: Screen off
 - **GIVEN** a rest timer of 1:30 is running and the screen is off
 - **WHEN** the rest ends
-- **THEN** a "Rest over · Next: Bench press · Set 2 of 3" notification is posted with vibration
+- **THEN** a "Rest over · Next: Barbell Chest Press · Set 2 of 3" notification is posted with vibration
 
 #### Scenario: Denz on screen
 - **GIVEN** the workout screen is shown

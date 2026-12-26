@@ -11,7 +11,7 @@ The app SHALL check each session of a program against the recovery period of eve
 
 #### Scenario: Chest on two days in a row
 - **GIVEN** Chest has a 48 h recovery period
-- **AND** a phase has Day 1 with Bench press (Primary: Chest) and Day 2 with Push-up (Primary: Chest)
+- **AND** a phase has Day 1 with Chest Press (Primary: Chest) and Day 2 with Push-Up (Primary: Chest)
 - **WHEN** the recovery check runs
 - **THEN** Day 2's session has a Chest conflict of 24 h out of 48 h
 - **BUT** Day 1's session has no conflict
@@ -40,7 +40,7 @@ Every muscle tag of an exercise SHALL count fully for the recovery check, whethe
 
 #### Scenario: Tertiary tag counts fully
 - **GIVEN** Triceps has a 48 h recovery period
-- **AND** Day 1 has Bench press with Triceps as its Tertiary tag and Day 2 has Triceps pushdown (Primary: Triceps)
+- **AND** Day 1 has Chest Press with Triceps as its Tertiary tag and Day 2 has Triceps Pushdown (Primary: Triceps)
 - **WHEN** the recovery check runs
 - **THEN** Day 2 has a Triceps conflict of 24 h out of 48 h
 
@@ -191,10 +191,10 @@ With Recovery check set to Warn or Refuse, the program editor SHALL show a recov
 - **THEN** the "Push" row shows one pill "Chest 24h/48h +1"
 
 #### Scenario: Block row pill on the session screen
-- **GIVEN** "Push" has a Chest conflict and its blocks are Bench press (Chest) and Lateral raise (Side delts)
+- **GIVEN** "Push" has a Chest conflict and its blocks are Chest Press (Chest) and Lateral Raise (Side delts)
 - **WHEN** the user opens the session "Push"
-- **THEN** the Bench press row shows a recovery pill "Chest 24h/48h"
-- **BUT** the Lateral raise row shows no recovery pill
+- **THEN** the Chest Press row shows a recovery pill "Chest 24h/48h"
+- **BUT** the Lateral Raise row shows no recovery pill
 
 #### Scenario: The earlier session is not flagged
 - **GIVEN** Day 1 "Upper" and Day 2 "Push" both train Chest with 48 h recovery
@@ -213,7 +213,7 @@ With Recovery check set to Warn or Refuse, the program editor SHALL show a recov
 
 #### Scenario: Pills follow edits at once
 - **GIVEN** Recovery check is Warn and "Push" shows a Chest pill
-- **WHEN** the user removes Bench press and Push-up from "Push"
+- **WHEN** the user removes Chest Press and Push-Up from "Push"
 - **THEN** the Chest pill disappears from "Push" in the same moment the blocks disappear
 
 ### Requirement: A pill explains the conflict and offers fixes
@@ -278,14 +278,14 @@ Move day SHALL let the user pick a new position for the flagged day within its p
 From a block's recovery pill, Swap exercise SHALL open the editor's exercise swap for that block. From a session row's pill, it SHALL open the session with its conflicting blocks flagged. After a swap, the check SHALL run again at once.
 
 #### Scenario: Swap a block to a different muscle group
-- **GIVEN** the Bench press block in "Push" has a Chest conflict
-- **WHEN** the user chooses Swap exercise on its pill and picks Overhead press (Front delts)
-- **THEN** the block plans Overhead press and the Chest pill disappears from the block and the session row
+- **GIVEN** the Chest Press block in "Push" has a Chest conflict
+- **WHEN** the user chooses Swap exercise on its pill and picks Overhead Press (Front delts)
+- **THEN** the block plans Overhead Press and the Chest pill disappears from the block and the session row
 
 #### Scenario: Swap from a session row
 - **GIVEN** the "Push" row shows a Chest pill
 - **WHEN** the user chooses Swap exercise on it
-- **THEN** the session "Push" opens with the Bench press and Push-up rows flagged
+- **THEN** the session "Push" opens with the Chest Press and Push-Up rows flagged
 
 ### Requirement: Change recovery opens the muscle group editor
 Change recovery SHALL open the muscle group editor for the group in the conflict. Back SHALL return to the screen that opened it. A changed recovery period SHALL update every recovery pill at once.
@@ -305,8 +305,8 @@ In Refuse mode, a plan edit in the editor that would add a conflict that did not
 
 #### Scenario: Adding an exercise is refused
 - **GIVEN** Recovery check is Refuse and Day 1 trains Chest with 48 h recovery
-- **WHEN** the user adds Bench press to the session on Day 2
-- **THEN** Bench press is not added and nothing is saved
+- **WHEN** the user adds Chest Press to the session on Day 2
+- **THEN** Chest Press is not added and nothing is saved
 - **AND** an explanation says Chest would get 24 h of its 48 h recovery and offers Change recovery and the Recovery check setting
 
 #### Scenario: A drag that would add a conflict
@@ -322,7 +322,7 @@ In Refuse mode, a plan edit in the editor that would add a conflict that did not
 
 #### Scenario: Edits in a program that already has conflicts
 - **GIVEN** Recovery check is Refuse and "Push" already has a Chest conflict
-- **WHEN** the user changes the reps of Bench press in "Push" from 8 to 10
+- **WHEN** the user changes the reps of Chest Press in "Push" from 8 to 10
 - **THEN** the change is saved
 - **AND** the Chest pill stays
 
@@ -333,13 +333,13 @@ In Refuse mode, a plan edit in the editor that would add a conflict that did not
 
 #### Scenario: Edit that removes a conflict
 - **GIVEN** Recovery check is Refuse and "Push" has a Chest conflict
-- **WHEN** the user removes Bench press from "Push"
+- **WHEN** the user removes Chest Press from "Push"
 - **THEN** the change is saved and the conflict disappears
 
 #### Scenario: Warn mode saves the same edit
 - **GIVEN** Recovery check is Warn and Day 1 trains Chest
-- **WHEN** the user adds Bench press to Day 2
-- **THEN** Bench press is added and saved
+- **WHEN** the user adds Chest Press to Day 2
+- **THEN** Chest Press is added and saved
 - **AND** Day 2 shows a Chest pill
 
 ### Requirement: Existing conflicts stay usable
@@ -372,9 +372,9 @@ Conflicts that already exist SHALL be flagged but SHALL never block use or editi
 - **THEN** the phone keeps the edit and flags the conflict
 
 #### Scenario: Undo brings a conflict back
-- **GIVEN** Recovery check is Refuse and the user removed Bench press from "Push", which cleared a Chest conflict
+- **GIVEN** Recovery check is Refuse and the user removed Chest Press from "Push", which cleared a Chest conflict
 - **WHEN** the user taps Undo
-- **THEN** Bench press is back and "Push" is flagged with the Chest conflict again
+- **THEN** Chest Press is back and "Push" is flagged with the Chest conflict again
 
 ### Requirement: Default program previews show recovery conflicts
 The read-only preview of a default program SHALL show its recovery pills, count and reasons. Move day and Swap exercise SHALL NOT be offered there (assumed). Change recovery SHALL be offered, because it edits the user's muscle group, not the program.
@@ -440,12 +440,12 @@ For features that call it, the app SHALL check a session at a real time (start e
 
 #### Scenario: An upcoming planned session comes too soon
 - **GIVEN** Recovery check is Warn and the next planned Chest session is projected for tomorrow at 08:00
-- **WHEN** a feature checks a quick workout with Bench press starting now at 20:00
+- **WHEN** a feature checks a quick workout with Chest Press starting now at 20:00
 - **THEN** a warning says the planned session tomorrow at 08:00 would get 12 h of Chest's 48 h recovery
 
 #### Scenario: An untimed planned session counts by its date
 - **GIVEN** Recovery check is Warn, Chest has 48 h recovery, and the next planned Chest session is tomorrow without a time
-- **WHEN** a feature checks a quick workout with Bench press starting now at 20:00
+- **WHEN** a feature checks a quick workout with Chest Press starting now at 20:00
 - **THEN** a warning says the planned session tomorrow would get 24 h of Chest's 48 h recovery
 
 #### Scenario: Performed sessions from other programs count
