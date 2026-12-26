@@ -32,6 +32,8 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
+private const val SHORT_REMOVAL_WAIT_MILLIS = 1_000L
+
 /** Sign-out on file-backed Room and DataStore, with a simulated process death at every step. */
 @RunWith(RobolectricTestRunner::class)
 class AccountRepositorySignOutTest {
@@ -388,6 +390,7 @@ class AccountRepositorySignOutTest {
             repository.useCloudData()
             fixture.awaitState(AccountState.SignedIn(EMAIL))
             val before = fixture.userData()
+            shortenRemovalWait()
 
             repository.signOut(removeData = true)
 
@@ -417,6 +420,7 @@ class AccountRepositorySignOutTest {
             fixture.refuseRemoval()
             repository.useCloudData()
             fixture.awaitState(AccountState.SignedIn(EMAIL))
+            shortenRemovalWait()
 
             repository.signOut(removeData = true)
             assertThat(fixture.awaitMessage()).isEqualTo(AccountState.MessageKind.SignOutFailed)
@@ -433,6 +437,7 @@ class AccountRepositorySignOutTest {
     fun signInWhileTheRemovalIsDelayedGivesUpAfterTheLimitAndNeedsNoNewPasscode() =
         runTest {
             val before = signedOutWithADelayedRemoval()
+            shortenRemovalWait()
 
             repository.signIn(fixture.activity)
 
@@ -444,6 +449,7 @@ class AccountRepositorySignOutTest {
 
             fixture.allowRemoval()
             fixture.drain()
+            fixture.wiper.removalWaitMillis = LocalDataWiper.REMOVAL_WAIT_MILLIS
             retryUntilAccepted()
 
             fixture.awaitState(AccountState.SignedIn(EMAIL))
@@ -480,6 +486,12 @@ class AccountRepositorySignOutTest {
             fixture.awaitState(AccountState.Deciding(AccountState.Prompt.CloudOrStay))
             assertThat(fixture.userData().first?.displayName).isEqualTo("Eva")
         }
+
+    // Checks the app's limit, then shortens it so that no test sits through it.
+    private fun shortenRemovalWait() {
+        assertThat(fixture.wiper.removalWaitMillis).isEqualTo(15_000L)
+        fixture.wiper.removalWaitMillis = SHORT_REMOVAL_WAIT_MILLIS
+    }
 
     private suspend fun signedOutWithADelayedRemoval(): Pair<LocalUser?, UserPreferences?> {
         val before = signedInWithData()

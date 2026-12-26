@@ -349,6 +349,9 @@ class LocalDataWiperTest {
             val oldId = storeUserData()
             refuseRemoval()
             wiper.wipe { }
+            // Checks the app's limit, then shortens it so that the test does not sit through it.
+            assertThat(wiper.removalWaitMillis).isEqualTo(15_000L)
+            wiper.removalWaitMillis = 1_000L
 
             val failure = runCatching { wiper.wipe { it[ACCOUNT_KEY] = "second" } }.exceptionOrNull()
 

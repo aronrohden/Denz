@@ -58,6 +58,9 @@ class LocalDataWiper
         private val mutableRemovalDelayed = MutableStateFlow(false)
         private val delayReported = AtomicBoolean()
 
+        /** [REMOVAL_WAIT_MILLIS], except where a test shortens it. */
+        internal var removalWaitMillis = REMOVAL_WAIT_MILLIS
+
         /** True from the first failed attempt until [removalDelayShown] or success, at most once per process. */
         val removalDelayed: StateFlow<Boolean> = mutableRemovalDelayed.asStateFlow()
 
@@ -69,7 +72,7 @@ class LocalDataWiper
          * [alsoStore] is written together with the record of the removal, which is the point of no return.
          * Returns [WipeResult.INCOMPLETE] after the first failed attempt, while the removal carries on.
          * Throws, with nothing removed, when [condition] cannot be checked, that record cannot be written, or an
-         * earlier removal still holds the queue after [REMOVAL_WAIT_MILLIS].
+         * earlier removal still holds the queue after [removalWaitMillis].
          */
         suspend fun wipe(
             condition: suspend () -> Boolean = { true },
@@ -95,7 +98,7 @@ class LocalDataWiper
                 result.completeWith(outcome)
                 outcome.onFailure { if (it is CancellationException) throw it }
             }
-            val turnTaken = withTimeoutOrNull(REMOVAL_WAIT_MILLIS) { turn.await() } != null
+            val turnTaken = withTimeoutOrNull(removalWaitMillis) { turn.await() } != null
             if (!turnTaken && claimed.compareAndSet(false, true)) throw IOException("An earlier removal is not done")
             return result.await()
         }

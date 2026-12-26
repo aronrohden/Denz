@@ -48,12 +48,14 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.time.Clock
 import java.time.Instant
@@ -105,10 +107,18 @@ internal class HookedDataStore(
     /** How many values readers have been given. */
     val reads = MutableStateFlow(0)
 
+    // Windows also refuses to open the file while a writer is replacing it.
+    private val readable =
+        delegate.data.retryWhen { refused, attempt ->
+            val retry = attempt < RENAME_ATTEMPTS - 1 && refused.isRefusedByWindows()
+            if (retry) withContext(Dispatchers.IO) { delay(RENAME_RETRY_MILLIS) }
+            retry
+        }
+
     override val data: Flow<Preferences> =
         flow {
             beforeNextRead?.also { beforeNextRead = null }?.invoke()
-            delegate.data.collect {
+            readable.collect {
                 reads.update { count -> count + 1 }
                 emit(it)
             }
@@ -116,7 +126,7 @@ internal class HookedDataStore(
 
     override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
         if (failWrites) throw IOException("refused")
-        beforeWrite?.invoke(delegate.data.first())
+        beforeWrite?.invoke(readable.first())
         return replacingTheFile { delegate.updateData(transform) }.also { afterWrite?.invoke(it) }
     }
 
@@ -126,13 +136,17 @@ internal class HookedDataStore(
             try {
                 return write()
             } catch (refused: IOException) {
-                if (refused.message?.startsWith("Unable to rename") != true) throw refused
+                if (!refused.isRefusedByWindows()) throw refused
                 // On a real dispatcher, so that a test with a virtual clock does not have to advance it.
                 withContext(Dispatchers.IO) { delay(RENAME_RETRY_MILLIS) }
             }
         }
         return write()
     }
+
+    private fun Throwable.isRefusedByWindows(): Boolean =
+        message?.startsWith("Unable to rename") == true ||
+            generateSequence(this) { it.cause }.any { it is FileNotFoundException }
 }
 
 /** The real repository over file-backed Room and DataStore; only sign-in, the API and the network are fakes. */
