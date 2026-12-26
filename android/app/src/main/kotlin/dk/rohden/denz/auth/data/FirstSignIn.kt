@@ -57,7 +57,7 @@ class FirstSignIn
                     // In the write order, so that earlier changes count and data still to be removed does not.
                     val localData =
                         async {
-                            withTimeoutOrNull(LocalDataWiper.REMOVAL_WAIT_MILLIS) {
+                            withTimeoutOrNull(localDataWiper.removalWaitMillis) {
                                 writeQueue.submit { localDataDetector.hasLocalData() }
                             }
                         }
