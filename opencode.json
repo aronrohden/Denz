@@ -17,7 +17,7 @@
     "openspec-planner": {
       "description": "OpenSpec explore, propose and update: writes and revises planning artifacts, never code. Used by /opsx-explore, /opsx-propose and /opsx-update",
       "mode": "all",
-      "model": "openrouter/anthropic/claude-opus-5.6#high",
+      "model": "openrouter/anthropic/claude-opus-5.6#medium",
       "permissions": [
         { "action": "skill", "resource": "openspec-explore", "effect": "allow" },
         { "action": "skill", "resource": "openspec-propose", "effect": "allow" },
@@ -41,7 +41,7 @@
     "openspec-final-reviewer": {
       "description": "Whole-change review (spec compliance and code quality) and security review. Does not edit files",
       "mode": "subagent",
-      "model": "openrouter/anthropic/claude-opus-5.6#high",
+      "model": "openrouter/anthropic/claude-opus-5.6#medium",
       "permissions": [{ "action": "edit", "resource": "*", "effect": "deny" }]
     },
     "general": { "model": "openrouter/anthropic/claude-sonnet-5.6#medium" },
