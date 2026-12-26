@@ -114,7 +114,9 @@ jobs:
           mkdir oasdiff
           tar -xzf oasdiff.tar.gz -C oasdiff oasdiff
           # The generator starts its own in-memory azurite@3.38.0 instance.
-          npm install --prefix contract-tools --no-audit --no-fund @stoplight/spectral-cli@6.17.1
+          mkdir contract-tools
+          cp "$GITHUB_WORKSPACE"/backend/contract-tools/{package,package-lock}.json contract-tools/
+          npm ci --prefix contract-tools --no-audit --no-fund
           printf '%s\n' "$PWD/functions-core-tools" "$PWD/oasdiff" "$PWD/contract-tools/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Regenerate OpenAPI and smoke-test the local Functions host
         shell: pwsh
@@ -155,7 +157,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions:
-      pull-requests: read
+      pull-requests: read # reads the current PR labels for the breaking-change gate
     steps:
       # No checkout or PR code runs in the job that receives the label-read token.
       - name: Require a verified contract comparison

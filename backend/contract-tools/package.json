@@ -1,0 +1,7 @@
+{
+  "name": "denz-contract-tools",
+  "private": true,
+  "dependencies": {
+    "@stoplight/spectral-cli": "6.17.1"
+  }
+}

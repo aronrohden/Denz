@@ -43,10 +43,12 @@ All free, no secrets, `contents: read` by default.
 | `security-scan` | Trivy (`trivy.yaml`): vulnerabilities in manifests and lockfiles, committed secrets, IaC misconfiguration; HIGH and CRITICAL, unfixed ignored | Whole repo; also weekly | Required |
 | `dependency-review` | GitHub dependency review | Dependencies a PR adds or changes | Required |
 | `codeql` | CodeQL | `actions` and `csharp` (locked .NET 10 build); `java-kotlin` pending support for the pinned Kotlin version | Required |
+| `workflow-lint` | actionlint with ShellCheck, and zizmor (default persona, online audits with the automatic read-only token), all pinned by checksum | `.github/workflows`; also weekly | Required |
 | Secret scanning + push protection | GitHub (repository setting) | Pushes | Blocks the push |
 
 Rules:
 - Suppressions go in `.trivyignore` with an id, expiry and reason, and are called out in the PR. Never grow one to go green.
+- `workflow-lint` ignores (`.github/actionlint.yaml` or inline `# zizmor: ignore[...]`) need a written reason next to them.
 - Lockfiles are what Trivy reads: the Android change enables Gradle dependency locking and the backend change keeps NuGet lock files, so the scan sees real versions.
 - The CodeQL CLI 2.27.7 bundle shipped with action v4.39.7 [rejects Kotlin 2.4.30 or later](https://github.com/github/codeql/blob/codeql-cli/v2.27.7/java/ql/integration-tests/kotlin/all-platforms/diagnostics/kotlin-version-too-new/diagnostics.expected). The Android build pins Kotlin 2.5.0. Enable `java-kotlin` with a Gradle build when CodeQL supports it. Until then, the required compensating checks are Detekt and Lint (`android-quick`), Trivy (`security-scan`) and `dependency-review`.
 - Any paid scanner (e.g. GitHub Advanced Security on private repos, Snyk) needs a cost estimate and owner approval first.

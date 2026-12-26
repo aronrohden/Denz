@@ -18,7 +18,7 @@ sed -n '/^      - name: Check for contract drift, lint and breaking changes$/,/^
 sed -n '/^  backend-contract:$/,$p' "$workflow" > "$work/gate.yml"
 grep -Fxq '    needs: backend-contract-compare' "$work/gate.yml"
 grep -Fxq '    if: always()' "$work/gate.yml"
-grep -Fxq '      pull-requests: read' "$work/gate.yml"
+grep -Fxq '      pull-requests: read # reads the current PR labels for the breaking-change gate' "$work/gate.yml"
 grep -Fxq "        if: success() && needs.backend-contract-compare.outputs.breaking == 'true'" "$work/gate.yml"
 grep -Fxq "          LABEL_TOKEN: \${{ github.token }}" "$work/gate.yml"
 if grep -Eq '^[[:space:]]*(- )?uses:' "$work/gate.yml"; then
