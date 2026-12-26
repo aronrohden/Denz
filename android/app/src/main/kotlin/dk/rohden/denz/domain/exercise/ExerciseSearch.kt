@@ -8,8 +8,8 @@ const val SEARCH_MAX_CODE_POINTS = 100
 
 private val combiningMarks = Regex("""\p{Mn}+""")
 private val apostrophes = Regex("""['‘’ʼ`´]""")
-private val hyphens = Regex("""\p{Pd}""")
-private val wordBreaks = Regex("""[\s\p{Pd}]+""")
+internal val hyphens = Regex("""\p{Pd}""")
+internal val wordBreaks = Regex("""[\s\p{Pd}]+""")
 
 fun capSearchText(text: String): String =
     if (text.codePointCount(0, text.length) <= SEARCH_MAX_CODE_POINTS) {
@@ -19,7 +19,7 @@ fun capSearchText(text: String): String =
     }
 
 // Case, accents and apostrophes make no difference.
-private fun String.folded(): String =
+internal fun String.folded(): String =
     Normalizer
         .normalize(this, Normalizer.Form.NFD)
         .replace(combiningMarks, "")

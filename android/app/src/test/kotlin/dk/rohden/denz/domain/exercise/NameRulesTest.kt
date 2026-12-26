@@ -62,4 +62,38 @@ class NameRulesTest {
 
         assertThat(validateName("ILIACUS", others)).isEqualTo(NameResult.Invalid(NameError.DUPLICATE))
     }
+
+    @Test
+    fun aMovementIsTrimmedAndHoldsOneToSixtyCharacters() {
+        assertThat(validateMovement("  Chest Press ")).isEqualTo(NameResult.Valid("Chest Press"))
+        assertThat(validateMovement("    ")).isEqualTo(NameResult.Invalid(NameError.EMPTY))
+        assertThat(validateMovement("a".repeat(60))).isEqualTo(NameResult.Valid("a".repeat(60)))
+        assertThat(validateMovement("a".repeat(61))).isEqualTo(NameResult.Invalid(NameError.TOO_LONG))
+        val emoji = "\uD83D\uDCAA".repeat(60)
+        assertThat(validateMovement(emoji)).isEqualTo(NameResult.Valid(emoji))
+        assertThat(validateMovement("Chest\nPress")).isEqualTo(NameResult.Invalid(NameError.INVALID_CHARACTERS))
+    }
+
+    @Test
+    fun alternateNamesAreSplitTrimmedAndKeptOnce() {
+        assertThat(parseAlternateNames("Bench Press, , Flat Press, bench press"))
+            .isEqualTo(AlternateNamesResult.Valid(listOf("Bench Press", "Flat Press")))
+        assertThat(parseAlternateNames(" , ")).isEqualTo(AlternateNamesResult.Valid(emptyList()))
+    }
+
+    @Test
+    fun alternateNamesHaveLimits() {
+        fun error(input: String) = (parseAlternateNames(input) as? AlternateNamesResult.Invalid)?.error
+
+        assertThat(error("a,b,c,d,e")).isEqualTo(null)
+        assertThat(error("a,b,c,d,e,f")).isEqualTo(AlternateNamesError.TOO_MANY)
+        assertThat(error("a".repeat(60))).isEqualTo(null)
+        assertThat(error("a".repeat(61))).isEqualTo(AlternateNamesError.NAME_TOO_LONG)
+        // Four names of 48 characters and their three separators are 198 characters, and 200 with 2 more.
+        val four = listOf('a', 'b', 'c', 'd').map { it.toString().repeat(48) }
+        assertThat(error((four.dropLast(1) + "d".repeat(50)).joinToString(","))).isEqualTo(null)
+        assertThat(error((four.dropLast(1) + "d".repeat(51)).joinToString(",")))
+            .isEqualTo(AlternateNamesError.TOTAL_TOO_LONG)
+        assertThat(error("a\nb")).isEqualTo(AlternateNamesError.INVALID_CHARACTERS)
+    }
 }

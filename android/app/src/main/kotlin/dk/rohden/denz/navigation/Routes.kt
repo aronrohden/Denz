@@ -20,6 +20,13 @@ data object PlanGraph : TopLevelGraph
 @Serializable
 data object PlanRoute : TopLevelRoot
 
+/** A null id adds an exercise, which can start with a movement. */
+@Serializable
+data class ExerciseEditorRoute(
+    val exerciseId: String? = null,
+    val initialMovement: String? = null,
+)
+
 @Serializable
 data object MuscleGroupsRoute
 

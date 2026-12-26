@@ -51,7 +51,7 @@ class MasterDataFixture : AutoCloseable {
     val repository = MuscleGroupRepository(database, queue, clock)
     val equipmentRepository = EquipmentRepository(database, queue, clock)
     val variationRepository = VariationRepository(database, queue, clock)
-    val exerciseRepository = ExerciseRepository(context, database)
+    val exerciseRepository = ExerciseRepository(context, database, queue, clock)
     val preferences = UserPreferencesRepository(database, LocalUserRepository(database, clock, ids), clock)
 
     fun useWeightUnit(unit: WeightUnit) = runBlocking(Dispatchers.IO) { preferences.setWeightUnit(unit) }

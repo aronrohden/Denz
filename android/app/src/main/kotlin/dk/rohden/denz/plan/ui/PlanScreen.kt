@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +23,7 @@ import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzScaffold
 import dk.rohden.denz.designsystem.DenzTabRow
 import dk.rohden.denz.designsystem.OverflowAction
+import dk.rohden.denz.designsystem.PinnedActionBar
 import dk.rohden.denz.designsystem.PlaceholderList
 
 private enum class PlanTab(
@@ -34,12 +37,13 @@ private enum class PlanTab(
     GYMS(R.string.plan_tab_gyms, R.string.plan_gyms_placeholder),
 }
 
-/** The Plan tabs. The top bar's menu belongs to the selected tab. */
+/** The Plan tabs. The top bar's menu and the pinned action belong to the selected tab. */
 @Composable
 fun PlanScreen(
     onManageMuscleGroups: () -> Unit,
     onManageEquipment: () -> Unit,
     onManageVariations: () -> Unit,
+    onNewExercise: () -> Unit,
     exercisesContent: @Composable (PaddingValues) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -56,6 +60,13 @@ fun PlanScreen(
         title = stringResource(R.string.plan_title),
         modifier = modifier,
         overflowActions = if (selected == PlanTab.EXERCISES) exerciseActions else emptyList(),
+        pinnedActions = {
+            if (selected == PlanTab.EXERCISES) {
+                PinnedActionBar {
+                    Button(onClick = onNewExercise) { Text(stringResource(R.string.exercise_new)) }
+                }
+            }
+        },
     ) { padding ->
         val direction = LocalLayoutDirection.current
         Column(

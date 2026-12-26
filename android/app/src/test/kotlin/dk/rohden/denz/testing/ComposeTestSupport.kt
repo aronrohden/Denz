@@ -34,6 +34,7 @@ import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.exercises.ui.EquipmentEditorViewModel
 import dk.rohden.denz.exercises.ui.EquipmentListViewModel
+import dk.rohden.denz.exercises.ui.ExerciseEditorViewModel
 import dk.rohden.denz.exercises.ui.ExercisesViewModel
 import dk.rohden.denz.exercises.ui.MuscleGroupEditorViewModel
 import dk.rohden.denz.exercises.ui.MuscleGroupsViewModel
@@ -128,6 +129,7 @@ internal fun ComposeContentTestRule.showApp(
                         equipmentEditorViewModelProvider = { equipmentEditorViewModel(masterData) },
                         variationsViewModelProvider = { variationsViewModel(masterData) },
                         variationEditorViewModelProvider = { variationEditorViewModel(masterData) },
+                        exerciseEditorViewModelProvider = { exerciseEditorViewModel(masterData) },
                     )
                 }
             }
@@ -147,6 +149,19 @@ private object EmptyLibrary : ExerciseLibrarySource {
 @Composable
 internal fun exercisesViewModel(source: ExerciseLibrarySource): ExercisesViewModel =
     viewModel { ExercisesViewModel(source, createSavedStateHandle()) }
+
+@Composable
+internal fun exerciseEditorViewModel(data: MasterDataFixture): ExerciseEditorViewModel =
+    viewModel {
+        ExerciseEditorViewModel(
+            data.exerciseRepository,
+            data.variationRepository,
+            data.repository,
+            data.equipmentRepository,
+            createSavedStateHandle(),
+            data.ids,
+        )
+    }
 
 @Composable
 internal fun muscleGroupsViewModel(data: MasterDataFixture): MuscleGroupsViewModel =

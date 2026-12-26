@@ -39,11 +39,11 @@ fun validateName(
     if (input.hasInvalidCharacter()) return NameResult.Invalid(NameError.INVALID_CHARACTERS)
 
     val name = input.trim()
-    val duplicates = others.filter { it.name.trim().folded() == name.folded() }
+    val duplicates = others.filter { it.name.trim().ignoringCase() == name.ignoringCase() }
     val error =
         when {
             name.isEmpty() -> NameError.EMPTY
-            name.codePointCount(0, name.length) > NAME_MAX_CODE_POINTS -> NameError.TOO_LONG
+            name.codePointLength() > NAME_MAX_CODE_POINTS -> NameError.TOO_LONG
             duplicates.any { !it.archived } -> NameError.DUPLICATE
             duplicates.isNotEmpty() -> NameError.DUPLICATE_ARCHIVED
             else -> null
@@ -51,7 +51,76 @@ fun validateName(
     return if (error == null) NameResult.Valid(name) else NameResult.Invalid(error)
 }
 
-private fun String.folded(): String = lowercase(Locale.ROOT)
+/** The trimmed movement, or why it cannot be stored. Two exercises may share a movement. */
+fun validateMovement(input: String): NameResult {
+    if (input.hasInvalidCharacter()) return NameResult.Invalid(NameError.INVALID_CHARACTERS)
+
+    val movement = input.trim()
+    return when {
+        movement.isEmpty() -> NameResult.Invalid(NameError.EMPTY)
+        movement.codePointLength() > MOVEMENT_MAX_CODE_POINTS -> NameResult.Invalid(NameError.TOO_LONG)
+        else -> NameResult.Valid(movement)
+    }
+}
+
+const val ALTERNATE_NAMES_MAX_COUNT = 5
+
+/** Code points of all alternate names together, as they are stored. */
+const val ALTERNATE_NAMES_MAX_CODE_POINTS = 200
+
+const val ALTERNATE_NAMES_SEPARATOR = ", "
+
+enum class AlternateNamesError {
+    TOO_MANY,
+    NAME_TOO_LONG,
+    TOTAL_TOO_LONG,
+    INVALID_CHARACTERS,
+}
+
+sealed interface AlternateNamesResult {
+    data class Valid(
+        val names: List<String>,
+    ) : AlternateNamesResult
+
+    data class Invalid(
+        val error: AlternateNamesError,
+    ) : AlternateNamesResult
+}
+
+/** Names separated by commas. Empty and repeated ones are dropped. */
+fun parseAlternateNames(input: String): AlternateNamesResult {
+    if (input.hasInvalidCharacter()) return AlternateNamesResult.Invalid(AlternateNamesError.INVALID_CHARACTERS)
+
+    val names =
+        input
+            .split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.ignoringCase() }
+    val error =
+        when {
+            names.size > ALTERNATE_NAMES_MAX_COUNT -> {
+                AlternateNamesError.TOO_MANY
+            }
+
+            names.any { it.codePointLength() > MOVEMENT_MAX_CODE_POINTS } -> {
+                AlternateNamesError.NAME_TOO_LONG
+            }
+
+            names.joinToString(ALTERNATE_NAMES_SEPARATOR).codePointLength() > ALTERNATE_NAMES_MAX_CODE_POINTS -> {
+                AlternateNamesError.TOTAL_TOO_LONG
+            }
+
+            else -> {
+                null
+            }
+        }
+    return if (error == null) AlternateNamesResult.Valid(names) else AlternateNamesResult.Invalid(error)
+}
+
+private fun String.codePointLength(): Int = codePointCount(0, length)
+
+private fun String.ignoringCase(): String = lowercase(Locale.ROOT)
 
 // Control characters, line and paragraph separators, and halves of a surrogate pair.
 private fun String.hasInvalidCharacter(): Boolean =

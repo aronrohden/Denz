@@ -44,6 +44,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 private const val TIMEOUT_MILLIS = 10_000L
 private const val SCROLLED_INDEX = 4
@@ -156,6 +157,8 @@ class ExercisesScreensTest {
         rule.onNodeWithText(string(R.string.exercise_incomplete_reason)).assertIsDisplayed()
     }
 
+    // A phone's height, so that the whole row is above the pinned action.
+    @Config(qualifiers = "h800dp")
     @Test
     fun anUnknownTrackingTypeHasAPillThatSaysToUpdateTheApp() {
         val row = checkNotNull(data.exerciseRow(exerciseId("back_squat")))

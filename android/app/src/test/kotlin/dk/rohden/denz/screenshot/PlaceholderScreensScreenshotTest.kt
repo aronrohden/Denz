@@ -41,6 +41,7 @@ class PlaceholderScreensScreenshotTest(
                     onManageMuscleGroups = {},
                     onManageEquipment = {},
                     onManageVariations = {},
+                    onNewExercise = {},
                     exercisesContent = { ExercisesTab(ExercisesUiState(), {}, {}, it) },
                 )
             }

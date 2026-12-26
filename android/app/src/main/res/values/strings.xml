@@ -188,6 +188,50 @@
     <string name="exercise_unsupported_reason">Update Denz to edit how this exercise is tracked and its equipment</string>
     <string name="exercise_archived">Archived</string>
     <string name="exercise_archived_reason">Archived exercises are left out of the list and new choices</string>
+    <string name="exercise_new">New exercise</string>
+    <string name="exercise_new_title">New exercise</string>
+    <string name="exercise_title">Exercise</string>
+    <string name="exercise_movement">Movement</string>
+    <string name="exercise_movement_error_empty">Enter a movement</string>
+    <plurals name="exercise_movement_error_too_long">
+        <item quantity="one">Movement can have at most %1$d character</item>
+        <item quantity="other">Movement can have at most %1$d characters</item>
+    </plurals>
+    <string name="exercise_movement_error_invalid_characters">Movement cannot contain line breaks or control characters</string>
+    <string name="exercise_hint_same_name">Another exercise has this name</string>
+    <string name="exercise_hint_known_as">%1$s is also known as %2$s</string>
+    <string name="exercise_hint_variation">%1$s is a variation and can be picked under Variations</string>
+    <string name="exercise_hint_equipment">%1$s is an equipment type and belongs under Equipment</string>
+    <string name="exercise_variations">Variations</string>
+    <string name="exercise_variation_picker_title">Pick a variation</string>
+    <string name="exercise_variation_search">Search variations</string>
+    <string name="exercise_variations_full">An exercise can have at most two variations</string>
+    <string name="exercise_already_chosen">Already chosen</string>
+    <string name="exercise_picker_add">Add \'%1$s\'</string>
+    <string name="exercise_remove">Remove %1$s</string>
+    <string name="exercise_muscle_primary">Primary muscle</string>
+    <string name="exercise_muscle_secondary">Secondary muscle</string>
+    <string name="exercise_muscle_tertiary">Tertiary muscle</string>
+    <string name="exercise_muscle_none">None</string>
+    <string name="exercise_muscle_search">Search muscle groups</string>
+    <string name="exercise_no_muscles_hint">Without a muscle tag, this exercise is not checked for recovery</string>
+    <string name="exercise_more">More</string>
+    <string name="exercise_less">Less</string>
+    <string name="exercise_alternate_names">Also known as</string>
+    <string name="exercise_alternate_names_hint">Separate names with commas</string>
+    <plurals name="exercise_alternate_names_error_too_many">
+        <item quantity="one">At most %1$d other name</item>
+        <item quantity="other">At most %1$d other names</item>
+    </plurals>
+    <plurals name="exercise_alternate_names_error_name_too_long">
+        <item quantity="one">Each name can have at most %1$d character</item>
+        <item quantity="other">Each name can have at most %1$d characters</item>
+    </plurals>
+    <plurals name="exercise_alternate_names_error_total_too_long">
+        <item quantity="one">All names together can have at most %1$d character</item>
+        <item quantity="other">All names together can have at most %1$d characters</item>
+    </plurals>
+    <string name="exercise_alternate_names_error_invalid_characters">Names cannot contain line breaks or control characters</string>
     <string name="exercise_icon_reps_weight">Reps and weight</string>
     <string name="exercise_icon_reps">Reps</string>
     <string name="exercise_icon_duration">Duration</string>

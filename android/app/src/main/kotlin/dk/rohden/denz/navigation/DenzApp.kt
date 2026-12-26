@@ -23,6 +23,7 @@ import dk.rohden.denz.account.ui.AccountDeletionViewModel
 import dk.rohden.denz.designsystem.theme.DenzMotion
 import dk.rohden.denz.exercises.ui.EquipmentEditorViewModel
 import dk.rohden.denz.exercises.ui.EquipmentListViewModel
+import dk.rohden.denz.exercises.ui.ExerciseEditorViewModel
 import dk.rohden.denz.exercises.ui.ExercisesRoute
 import dk.rohden.denz.exercises.ui.ExercisesViewModel
 import dk.rohden.denz.exercises.ui.MuscleGroupEditorViewModel
@@ -61,6 +62,7 @@ fun DenzApp(
     equipmentEditorViewModelProvider: @Composable () -> EquipmentEditorViewModel = { hiltViewModel() },
     variationsViewModelProvider: @Composable () -> VariationsViewModel = { hiltViewModel() },
     variationEditorViewModelProvider: @Composable () -> VariationEditorViewModel = { hiltViewModel() },
+    exerciseEditorViewModelProvider: @Composable () -> ExerciseEditorViewModel = { hiltViewModel() },
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val selected = backStackEntry?.destination?.topLevelDestination()
@@ -83,6 +85,7 @@ fun DenzApp(
                 composable<HomeRoute> { HomeScreenRoute(viewModel = homeViewModelProvider()) }
             }
             plan(navController, exercisesViewModelProvider) {
+                exerciseEditorDestination(navController, exerciseEditorViewModelProvider)
                 muscleGroupEditorDestination(
                     navController,
                     muscleGroupsViewModelProvider,
@@ -124,7 +127,14 @@ private fun NavGraphBuilder.plan(
                 onManageMuscleGroups = { navController.navigate(MuscleGroupsRoute) { launchSingleTop = true } },
                 onManageEquipment = { navController.navigate(EquipmentListRoute) { launchSingleTop = true } },
                 onManageVariations = { navController.navigate(VariationsRoute) { launchSingleTop = true } },
-                exercisesContent = { ExercisesRoute(exercisesViewModelProvider(), it) },
+                onNewExercise = { navController.navigate(ExerciseEditorRoute()) { launchSingleTop = true } },
+                exercisesContent = { padding ->
+                    ExercisesRoute(
+                        viewModel = exercisesViewModelProvider(),
+                        contentPadding = padding,
+                        onOpen = { navController.navigate(ExerciseEditorRoute(it)) { launchSingleTop = true } },
+                    )
+                },
             )
         }
         managementDestinations()

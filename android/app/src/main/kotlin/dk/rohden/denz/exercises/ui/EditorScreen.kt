@@ -84,32 +84,54 @@ internal fun NameField(
     @StringRes duplicateArchivedError: Int,
     onNameChange: (String) -> Unit,
 ) {
+    DraftField(
+        storedText = storedName,
+        label = stringResource(R.string.item_name),
+        message = error?.message(duplicateArchivedError),
+        maxLength = MAX_RETAINED_NAME_LENGTH,
+        onTextChange = onNameChange,
+        focusWhenEmpty = isNew,
+    )
+}
+
+/** A one-line text that is stored as it is typed. [message] says why it is not stored. */
+@Composable
+internal fun DraftField(
+    storedText: String,
+    label: String,
+    message: String?,
+    maxLength: Int,
+    onTextChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    focusWhenEmpty: Boolean = false,
+    hint: String? = null,
+    capitalization: KeyboardCapitalization = KeyboardCapitalization.Sentences,
+) {
     // Typed text is shown at once, without the round trip through the view model.
-    var name by rememberSaveable { mutableStateOf(storedName) }
+    var text by rememberSaveable { mutableStateOf(storedText) }
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
-    LaunchedEffect(Unit) { if (isNew && name.isEmpty()) focus.requestFocus() }
-    val message = error?.message(duplicateArchivedError)
+    LaunchedEffect(Unit) { if (focusWhenEmpty && text.isEmpty()) focus.requestFocus() }
+    val supporting = message ?: hint
     OutlinedTextField(
-        value = name,
+        value = text,
         onValueChange = {
-            val input = it.take(MAX_RETAINED_NAME_LENGTH)
-            if (input != name) {
-                name = input
-                onNameChange(input)
+            val input = it.take(maxLength)
+            if (input != text) {
+                text = input
+                onTextChange(input)
             }
         },
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
                 .focusRequester(focus)
                 .semantics { if (message != null) error(message) },
-        label = { Text(stringResource(R.string.item_name)) },
+        label = { Text(label) },
         isError = message != null,
-        supportingText = message?.let { { Text(it) } },
+        supportingText = supporting?.let { { Text(it) } },
         singleLine = true,
-        keyboardOptions =
-            KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+        keyboardOptions = KeyboardOptions(capitalization = capitalization, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
     )
 }

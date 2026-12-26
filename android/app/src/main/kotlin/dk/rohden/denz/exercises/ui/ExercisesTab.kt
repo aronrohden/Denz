@@ -1,6 +1,7 @@
 package dk.rohden.denz.exercises.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +35,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -56,10 +58,11 @@ const val EXERCISES_LIST_TAG = "exercises_list"
 fun ExercisesRoute(
     viewModel: ExercisesViewModel,
     contentPadding: PaddingValues,
+    onOpen: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    ExercisesTab(uiState, viewModel::onQueryChange, viewModel::onFiltersChange, contentPadding, modifier)
+    ExercisesTab(uiState, viewModel::onQueryChange, viewModel::onFiltersChange, contentPadding, modifier, onOpen)
 }
 
 /** The exercise library: search and filters stay above the list. */
@@ -70,6 +73,7 @@ fun ExercisesTab(
     onFiltersChange: (ExerciseFilters) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    onOpen: (String) -> Unit = {},
 ) {
     // The field shows what is typed at once; the list follows.
     var query by rememberSaveable { mutableStateOf(uiState.query) }
@@ -102,7 +106,7 @@ fun ExercisesTab(
             )
         } else if (uiState.loaded) {
             // Not composed before the rows are there, so that a restored scroll position is not lost.
-            ExerciseList(uiState.rows, listState, contentPadding, Modifier.weight(1f).cappedContentWidth())
+            ExerciseList(uiState.rows, listState, contentPadding, onOpen, Modifier.weight(1f).cappedContentWidth())
         }
     }
 }
@@ -162,6 +166,7 @@ private fun ExerciseList(
     rows: List<ExerciseRow>,
     state: LazyListState,
     contentPadding: PaddingValues,
+    onOpen: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -169,17 +174,23 @@ private fun ExerciseList(
         state = state,
         contentPadding = contentPadding,
     ) {
-        items(rows, key = ExerciseRow::id, contentType = { "exercise" }) { ExerciseListRow(it) }
+        items(rows, key = ExerciseRow::id, contentType = { "exercise" }) { row ->
+            ExerciseListRow(row, onClick = { onOpen(row.id) })
+        }
     }
 }
 
 @Composable
 private fun ExerciseListRow(
     row: ExerciseRow,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier.fillMaxWidth().padding(start = 12.dp, end = 24.dp, top = 12.dp, bottom = 12.dp),
+        modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(start = 12.dp, end = 24.dp, top = 12.dp, bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         val iconName = stringResource(row.icon.labelResourceId)
