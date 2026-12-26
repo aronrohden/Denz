@@ -41,6 +41,12 @@ data class ExerciseFilters(
 }
 
 @Immutable
+data class ActionsTarget(
+    val exerciseId: String,
+    val canDelete: Boolean,
+)
+
+@Immutable
 data class ExercisesUiState(
     val loaded: Boolean = false,
     val query: String = "",
@@ -49,6 +55,9 @@ data class ExercisesUiState(
     val equipmentChoices: List<SelectOption> = emptyList(),
     val variationChoices: List<SelectOption> = emptyList(),
     val rows: List<ExerciseRow> = emptyList(),
+    /** The row whose menu is open. */
+    val actionsFor: ActionsTarget? = null,
+    val prompts: Prompts = Prompts(),
 ) {
     val noMatches: Boolean get() = loaded && rows.isEmpty() && (query.isNotBlank() || filters.active)
 }

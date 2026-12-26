@@ -56,6 +56,7 @@ fun MuscleGroupEditorScreen(
             onValueChange = onRecoveryChange,
             modifier = Modifier.fillMaxWidth(),
         )
+        UsageText(uiState.usedBy)
     }
 }
 

@@ -118,7 +118,7 @@ class VariationViewModelTest {
         runBlocking {
             data.update(checkNotNull(data.variationNamed("Decline")).copy(archived = true))
             Dispatchers.setMain(Dispatchers.Unconfined)
-            val viewModel = harness.register("list", VariationsViewModel(data.variationRepository))
+            val viewModel = harness.register("list", VariationsViewModel(data.variationRepository, SavedStateHandle()))
 
             viewModel.uiState.test {
                 var state = awaitItem()

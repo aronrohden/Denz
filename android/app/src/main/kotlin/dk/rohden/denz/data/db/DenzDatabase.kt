@@ -10,6 +10,7 @@ import dk.rohden.denz.data.masterdata.ExerciseDao
 import dk.rohden.denz.data.masterdata.ExerciseEntity
 import dk.rohden.denz.data.masterdata.ExerciseEquipmentOptionDao
 import dk.rohden.denz.data.masterdata.ExerciseEquipmentOptionEntity
+import dk.rohden.denz.data.masterdata.ExerciseUsageDao
 import dk.rohden.denz.data.masterdata.MuscleGroupDao
 import dk.rohden.denz.data.masterdata.MuscleGroupEntity
 import dk.rohden.denz.data.masterdata.VariationDao
@@ -53,6 +54,8 @@ abstract class DenzDatabase : RoomDatabase() {
     abstract fun variationDao(): VariationDao
 
     abstract fun exerciseDao(): ExerciseDao
+
+    abstract fun exerciseUsageDao(): ExerciseUsageDao
 
     abstract fun exerciseOptionDao(): ExerciseEquipmentOptionDao
 

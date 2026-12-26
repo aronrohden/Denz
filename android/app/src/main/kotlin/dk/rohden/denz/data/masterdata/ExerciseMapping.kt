@@ -34,6 +34,17 @@ internal fun exerciseLibrary(
     val liveVariations = variations.map { Variation(it.id, it.name.cutForDisplay(NAME_MAX_CODE_POINTS), it.archived) }
     val groupsById = groups.associateBy { it.id }
     val variationsById = liveVariations.associateBy { it.id }
+    val archivedByExercise =
+        options
+            .filter { it.option.archived }
+            .groupBy({ it.option.exerciseId }) {
+                ArchivedOption(
+                    it.option.id,
+                    it.option.equipmentId,
+                    WeightConvention.fromCode(it.option.convention),
+                    it.option.position,
+                )
+            }
     val optionsByExercise =
         options
             .filterNot { it.option.archived }
@@ -43,6 +54,7 @@ internal fun exerciseLibrary(
         exercises =
             exercises.map {
                 exercise(it, optionsByExercise[it.id].orEmpty(), groupsById, variationsById, words)
+                    .copy(archivedOptions = archivedByExercise[it.id].orEmpty())
             },
         muscleGroups = groups,
         variations = liveVariations,

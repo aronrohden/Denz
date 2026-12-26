@@ -2,9 +2,12 @@ package dk.rohden.denz.navigation
 
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -31,6 +34,7 @@ import dk.rohden.denz.exercises.ui.MuscleGroupsViewModel
 import dk.rohden.denz.exercises.ui.VariationEditorViewModel
 import dk.rohden.denz.exercises.ui.VariationsViewModel
 import dk.rohden.denz.home.ui.HomeViewModel
+import dk.rohden.denz.plan.ui.PlanPrompts
 import dk.rohden.denz.plan.ui.PlanScreen
 import dk.rohden.denz.profile.ui.ProfileViewModel
 import dk.rohden.denz.settings.ui.LicenceViewModel
@@ -123,14 +127,27 @@ private fun NavGraphBuilder.plan(
 ) {
     navigation<PlanGraph>(startDestination = PlanRoute) {
         composable<PlanRoute> {
+            val exercises = exercisesViewModelProvider()
+            val exercisesState = exercises.uiState.collectAsStateWithLifecycle()
+            // Only a changed prompt recomposes the screen, not every change of the list.
+            val prompts by remember { derivedStateOf { exercisesState.value.prompts } }
             PlanScreen(
+                prompts =
+                    PlanPrompts(
+                        undo = prompts.undo,
+                        onUndo = exercises.callbacks.onUndo,
+                        onUndoPromptDismiss = exercises.callbacks.onUndoPromptDismiss,
+                        message = prompts.refused,
+                        onMessageAction = exercises.callbacks.onArchiveInstead,
+                        onMessageDismiss = exercises.callbacks.onRefusalDismiss,
+                    ),
                 onManageMuscleGroups = { navController.navigate(MuscleGroupsRoute) { launchSingleTop = true } },
                 onManageEquipment = { navController.navigate(EquipmentListRoute) { launchSingleTop = true } },
                 onManageVariations = { navController.navigate(VariationsRoute) { launchSingleTop = true } },
                 onNewExercise = { navController.navigate(ExerciseEditorRoute()) { launchSingleTop = true } },
                 exercisesContent = { padding ->
                     ExercisesRoute(
-                        viewModel = exercisesViewModelProvider(),
+                        viewModel = exercises,
                         contentPadding = padding,
                         onOpen = { navController.navigate(ExerciseEditorRoute(it)) { launchSingleTop = true } },
                     )

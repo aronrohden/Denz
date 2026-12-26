@@ -23,6 +23,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzBottomSheet
+import dk.rohden.denz.designsystem.DenzIconButton
+import dk.rohden.denz.designsystem.DenzIcons
 import dk.rohden.denz.designsystem.ExplainedOption
 import dk.rohden.denz.designsystem.ExplainedOptions
 import dk.rohden.denz.designsystem.PickerOption
@@ -52,6 +54,7 @@ internal fun EquipmentOptions(
                 editable = editable,
                 onOpen = { actions.onOptionOpen(it.id) },
                 onRemove = { actions.onOptionRemove(it.id) },
+                onArchive = { actions.onOptionArchive(it.id) },
             )
         }
         if (editable) TextButton(onClick = onAdd) { Text(stringResource(R.string.equipment_add)) }
@@ -65,13 +68,14 @@ private fun EditorOptionRow(
     editable: Boolean,
     onOpen: () -> Unit,
     onRemove: () -> Unit,
+    onArchive: () -> Unit,
 ) {
     val label =
         option.qualifier?.let { stringResource(R.string.exercise_option_label, option.equipment, it) }
             ?: option.equipment
     // Without weight there is nothing to choose.
     val details =
-        if (editable && showConvention) {
+        if (editable && showConvention && !option.locked) {
             Modifier.clickable(role = Role.Button, onClick = onOpen)
         } else {
             Modifier.semantics(mergeDescendants = true) {}
@@ -96,6 +100,13 @@ private fun EditorOptionRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            if (option.locked) {
+                Text(
+                    text = stringResource(R.string.exercise_option_in_use),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             if (option.fullName.isNotEmpty()) {
                 Text(
                     text = option.fullName,
@@ -104,7 +115,15 @@ private fun EditorOptionRow(
                 )
             }
         }
-        if (editable) RemoveButton(label, onRemove)
+        if (option.locked && showConvention) LockPill(R.string.exercise_convention_locked_reason)
+        if (editable) {
+            DenzIconButton(
+                icon = DenzIcons.Archived.drawable,
+                label = stringResource(R.string.item_archive, label),
+                onClick = onArchive,
+            )
+            if (!option.locked) RemoveButton(label, onRemove)
+        }
     }
 }
 
@@ -151,6 +170,17 @@ internal fun OptionDetails(
             if (sheet.duplicate) {
                 Text(
                     text = stringResource(R.string.exercise_option_exists),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier =
+                        Modifier
+                            .padding(horizontal = 24.dp, vertical = 4.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+            if (sheet.archivedDuplicate) {
+                Text(
+                    text = stringResource(R.string.exercise_option_archived_exists),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
                     modifier =

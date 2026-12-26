@@ -39,5 +39,6 @@ fun VariationEditorScreen(
             duplicateArchivedError = R.string.variation_error_duplicate_archived,
             onNameChange = onNameChange,
         )
+        UsageText(uiState.usedBy)
     }
 }

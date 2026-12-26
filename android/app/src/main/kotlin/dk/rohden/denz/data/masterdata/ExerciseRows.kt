@@ -124,6 +124,11 @@ internal fun ExerciseEntity.withAlternateNames(
     }
 }
 
+internal fun ExerciseEntity.withArchived(
+    archived: Boolean,
+    now: Instant,
+) = changed(this.archived, archived, archivedChangedAt, now) { copy(archived = archived, archivedChangedAt = it) }
+
 private fun <T> ExerciseEntity.changed(
     previous: T,
     next: T,

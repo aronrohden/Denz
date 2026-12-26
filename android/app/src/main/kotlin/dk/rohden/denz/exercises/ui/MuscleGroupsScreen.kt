@@ -17,7 +17,7 @@ fun MuscleGroupsRoute(
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    MuscleGroupsScreen(uiState, onNavigateUp, onAdd, onOpen, modifier)
+    MuscleGroupsScreen(uiState, onNavigateUp, onAdd, onOpen, modifier, viewModel.actions.callbacks)
 }
 
 @Composable
@@ -27,6 +27,7 @@ fun MuscleGroupsScreen(
     onAdd: () -> Unit,
     onOpen: (String) -> Unit,
     modifier: Modifier = Modifier,
+    callbacks: ItemCallbacks = ItemCallbacks(),
 ) {
     ManagementScreen(
         title = stringResource(R.string.muscle_groups_title),
@@ -35,14 +36,23 @@ fun MuscleGroupsScreen(
         itemKey = MuscleGroup::id,
         onNavigateUp = onNavigateUp,
         onAdd = onAdd,
+        state = uiState.list,
+        callbacks = callbacks,
         modifier = modifier,
     ) { group ->
+        val description =
+            stringResource(R.string.muscle_group_row_description, group.name, spokenHours(group.recoveryHours))
         ManagementRow(
             name = group.name,
             onClick = { onOpen(group.id) },
+            actions = callbacks.rowActions(group.id, group.name, group.archived, group.id in uiState.list.usedIds),
             supportingText = recoveryText(group.recoveryHours),
             description =
-                stringResource(R.string.muscle_group_row_description, group.name, spokenHours(group.recoveryHours)),
+                if (group.archived) {
+                    stringResource(R.string.item_archived_description, description)
+                } else {
+                    description
+                },
         )
     }
 }

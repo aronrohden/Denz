@@ -75,6 +75,7 @@ fun EquipmentEditorScreen(
         ConventionChoice(uiState.convention, onConventionChange)
         IncrementField(uiState, onIncrementChange)
         ShowInNameSwitch(uiState.showInName, onShowInNameChange)
+        UsageText(uiState.usedBy)
     }
 }
 

@@ -10,12 +10,14 @@ import dk.rohden.denz.data.masterdata.EquipmentRepository
 import dk.rohden.denz.data.masterdata.Exercise
 import dk.rohden.denz.data.masterdata.ExerciseLibrary
 import dk.rohden.denz.data.masterdata.ExerciseOptionRepository
+import dk.rohden.denz.data.masterdata.ExerciseReferences
 import dk.rohden.denz.data.masterdata.ExerciseRepository
 import dk.rohden.denz.data.masterdata.MuscleGroup
 import dk.rohden.denz.data.masterdata.MuscleGroupRepository
 import dk.rohden.denz.data.masterdata.NewExercise
 import dk.rohden.denz.data.masterdata.Variation
 import dk.rohden.denz.data.masterdata.VariationRepository
+import dk.rohden.denz.designsystem.MessagePrompt
 import dk.rohden.denz.designsystem.SelectOption
 import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.di.IdGenerator
@@ -96,6 +98,8 @@ data class ExerciseEditorUiState(
     val trackingType: TrackingType = TrackingType.Known.REPS_WEIGHT,
     /** Stored in a way this version cannot read, so tracking type and options are read-only. */
     val unsupported: Boolean = false,
+    /** A program or log refers to the exercise, so its tracking type stays. */
+    val trackingLocked: Boolean = false,
     val icon: ExerciseIcon = ExerciseIcon.REPS_WEIGHT,
     val cooldownSeconds: Int = DEFAULT_COOLDOWN_SECONDS.toInt(),
     /** In the user's order. */
@@ -104,6 +108,7 @@ data class ExerciseEditorUiState(
     val equipmentChoices: List<SelectOption> = emptyList(),
     val optionSheet: OptionSheet? = null,
     val undoPrompt: UndoPrompt? = null,
+    val refusedPrompt: MessagePrompt? = null,
 )
 
 @Immutable
@@ -116,6 +121,8 @@ data class EditorOption(
     val qualifier: String?,
     /** Empty while there is no movement. */
     val fullName: String,
+    /** A log refers to it, so its convention stays and it can only be archived. */
+    val locked: Boolean = false,
 )
 
 /** A new exercise is stored as soon as its movement is valid. */
@@ -153,6 +160,7 @@ class ExerciseEditorViewModel
         private val words = repository.nameWords
         private var library = ExerciseLibrary()
         private var equipment = emptyList<Equipment>()
+        private var references = ExerciseReferences()
 
         /** At most two, in the order they were picked. */
         val variations =
@@ -182,7 +190,8 @@ class ExerciseEditorViewModel
                 changed = ::publish,
             )
 
-        val settings = EditorSettings(savedState, id, repository, ::stored, ::publish)
+        val settings =
+            EditorSettings(savedState, id, repository, ::stored, { references.exercise }, ::publish)
 
         val options =
             EditorOptions(
@@ -192,6 +201,11 @@ class ExerciseEditorViewModel
                 repository = optionRepository,
                 stored = {
                     stored()?.options.orEmpty().map {
+                        DraftOption(it.id, it.equipmentId, it.convention.code, it.position)
+                    }
+                },
+                archived = {
+                    stored()?.archivedOptions.orEmpty().map {
                         DraftOption(it.id, it.equipmentId, it.convention.code, it.position)
                     }
                 },
@@ -207,10 +221,16 @@ class ExerciseEditorViewModel
             val initialMovement = savedState.get<String>(INITIAL_MOVEMENT)
             if (openedId == null && initialMovement != null && movement.text == null) movement.set(initialMovement)
             viewModelScope.launch {
-                combine(repository.observe(), equipmentRepository.observe(), ::Pair).collect { (library, equipment) ->
+                combine(
+                    repository.observe(),
+                    equipmentRepository.observe(),
+                    repository.observeReferences(id),
+                    ::Triple,
+                ).collect { (library, equipment, references) ->
                     val restored = !mutableUiState.value.loaded
                     this@ExerciseEditorViewModel.library = library
                     this@ExerciseEditorViewModel.equipment = equipment
+                    this@ExerciseEditorViewModel.references = references
                     publish()
                     // Drafts that the last process did not get to store.
                     if (restored) flush()
@@ -226,6 +246,12 @@ class ExerciseEditorViewModel
         fun changeAlternateNames(input: String) {
             alternateNames.change(input, viewModelScope)
             publish()
+        }
+
+        /** One that came into use meanwhile stays, and archiving it is offered instead. */
+        fun removeOption(optionId: String) {
+            val removed = options.removals.remove(optionId) ?: return
+            viewModelScope.launch { if (!removed.await()) options.removals.refused(optionId) }
         }
 
         override fun onCleared() = flush()
@@ -278,19 +304,18 @@ class ExerciseEditorViewModel
                                     .name(variationNames, namedMovement, trackingType, words, option, named)
                                     .full
                             }
-                        }.withoutQualifiers(!trackingType.recordsWeight),
+                        }.withoutQualifiers(!trackingType.recordsWeight)
+                            .map { it.copy(locked = it.id in references.optionIds) },
                     equipmentChoices = equipmentChoices(equipment),
                     optionSheet = options.sheet(),
-                    undoPrompt = options.undoPrompt,
+                    trackingLocked = references.exercise,
+                    undoPrompt = options.removals.prompts.undo,
+                    refusedPrompt = options.removals.prompts.refused,
                     movement = movementText,
                     movementError = movement.text?.let { (validateMovement(it) as? NameResult.Invalid)?.error },
                     hints = hints(namedMovement, chosen.mapTo(mutableSetOf()) { it.id }),
                     variations = chosen.map { SelectOption(it.id, it.name) },
-                    variationChoices =
-                        library.variations
-                            .filterNot { it.archived }
-                            .sortedByName(Variation::name)
-                            .map { SelectOption(it.id, it.name) },
+                    variationChoices = variationChoices(library.variations),
                     variationNames = library.variations.map { ExistingName(it.name, it.archived) },
                     muscles = resolveReferences(this.muscles.ids(), groupsById).map { SelectOption(it.id, it.name) },
                     muscleChoices =
@@ -331,6 +356,12 @@ class ExerciseEditorViewModel
                 equipment = equipment.map { it.name },
             )
     }
+
+private fun variationChoices(variations: List<Variation>) =
+    variations
+        .filterNot { it.archived }
+        .sortedByName(Variation::name)
+        .map { SelectOption(it.id, it.name) }
 
 private fun equipmentChoices(equipment: List<Equipment>) =
     equipment

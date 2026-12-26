@@ -76,9 +76,12 @@ fun ExerciseEditorRoute(
                 onOptionOpen = { viewModel.options.showDetails(it) },
                 onOptionClose = { viewModel.options.showDetails(null) },
                 onConventionChoose = { viewModel.options.chooseConvention(it) },
-                onOptionRemove = { viewModel.options.remove(it) },
-                onUndo = { viewModel.options.undo(it) },
-                onUndoPromptDismiss = { viewModel.options.promptHandled(it) },
+                onOptionRemove = { viewModel.removeOption(it) },
+                onOptionArchive = { viewModel.options.removals.archive(it) },
+                onArchiveInstead = { viewModel.options.removals.archiveInstead(it) },
+                onRefusalDismiss = { viewModel.options.removals.refusalHandled(it) },
+                onUndo = { viewModel.options.removals.undo(it) },
+                onUndoPromptDismiss = { viewModel.options.removals.promptHandled(it) },
                 onTrackingTypeChoose = { viewModel.settings.setTrackingType(it) },
                 onIconChoose = { viewModel.settings.setIcon(it) },
                 onCooldownChange = { viewModel.settings.setCooldown(it) },
@@ -109,13 +112,16 @@ fun ExerciseEditorScreen(
         undoPrompt = uiState.undoPrompt,
         onUndo = actions.onUndo,
         onUndoPromptDismiss = actions.onUndoPromptDismiss,
+        messagePrompt = uiState.refusedPrompt,
+        onMessageAction = actions.onArchiveInstead,
+        onMessageDismiss = actions.onRefusalDismiss,
     ) {
         if (uiState.name.full.isNotEmpty()) ExerciseTitle(uiState.name)
         EditorPills(uiState)
         MovementField(uiState, actions.onMovementChange)
         Variations(uiState.variations, { pickingVariation = true }, actions.onVariationRemove)
         EquipmentOptions(uiState, actions) { pickingEquipment = true }
-        TrackingTypeChoice(uiState.trackingType, !uiState.unsupported, actions.onTrackingTypeChoose)
+        TrackingTypeChoice(uiState, actions.onTrackingTypeChoose)
         MuscleField(MuscleRole.PRIMARY, uiState.muscles, { pickingMuscle = it }, actions.onMuscleRemove)
         MoreToggle(more) { more = !more }
         if (more) {

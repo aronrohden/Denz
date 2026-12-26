@@ -21,6 +21,37 @@ interface ExerciseEquipmentOptionDao {
     )
     fun observeLive(): Flow<List<OptionWithEquipment>>
 
+    @Query("SELECT id FROM exercise_equipment_option WHERE exercise_id = :exerciseId AND deleted_at IS NULL")
+    fun observeIds(exerciseId: String): Flow<List<String>>
+
+    /** Exercises that are not deleted, each once however many options of the type it has. */
+    @Query(
+        """
+        SELECT COUNT(DISTINCT e.id) FROM exercise e
+        JOIN exercise_equipment_option o ON o.exercise_id = e.id AND o.deleted_at IS NULL
+        WHERE e.deleted_at IS NULL AND o.equipment_id = :equipmentId
+        """,
+    )
+    fun observeEquipmentUsage(equipmentId: String): Flow<Int>
+
+    @Query(
+        """
+        SELECT COUNT(DISTINCT e.id) FROM exercise e
+        JOIN exercise_equipment_option o ON o.exercise_id = e.id AND o.deleted_at IS NULL
+        WHERE e.deleted_at IS NULL AND o.equipment_id = :equipmentId
+        """,
+    )
+    suspend fun countEquipmentUsage(equipmentId: String): Int
+
+    @Query(
+        """
+        SELECT DISTINCT o.equipment_id FROM exercise_equipment_option o
+        JOIN exercise e ON e.id = o.exercise_id AND e.deleted_at IS NULL
+        WHERE o.deleted_at IS NULL
+        """,
+    )
+    fun observeUsedEquipmentIds(): Flow<List<String>>
+
     @Query("SELECT * FROM exercise_equipment_option WHERE deleted_at IS NULL")
     suspend fun findLive(): List<ExerciseEquipmentOptionEntity>
 

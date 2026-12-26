@@ -34,6 +34,7 @@ enum class DenzIcons(
     Remove(R.drawable.ic_remove),
     Close(R.drawable.ic_close),
     Archived(R.drawable.ic_archived),
+    Locked(R.drawable.ic_locked),
     UpdateNeeded(R.drawable.ic_update_needed),
     ExerciseRepsWeight(R.drawable.ic_exercise_reps_weight),
     ExerciseReps(R.drawable.ic_exercise_reps),

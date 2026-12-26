@@ -14,6 +14,7 @@ import dk.rohden.denz.domain.exercise.NameError
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -29,6 +30,7 @@ data class MuscleGroupEditorUiState(
     val missing: Boolean = false,
     val name: String = "",
     val nameError: NameError? = null,
+    val usedBy: Int? = null,
     val recoveryHours: Int = DEFAULT_RECOVERY_HOURS,
 )
 
@@ -49,13 +51,15 @@ class MuscleGroupEditorViewModel
             }
 
         private var stored: MuscleGroup? = null
+        private var usedBy: Int? = null
 
         private val mutableUiState = MutableStateFlow(MuscleGroupEditorUiState(isNew = openedId == null))
         val uiState: StateFlow<MuscleGroupEditorUiState> = mutableUiState.asStateFlow()
 
         init {
             viewModelScope.launch {
-                repository.observe().collect { groups ->
+                combine(repository.observe(), repository.items.observeUsage(id), ::Pair).collect { (groups, usage) ->
+                    usedBy = usage
                     val restored = !mutableUiState.value.loaded
                     stored = groups.firstOrNull { it.id == id }
                     name.others = groups.filter { it.id != id }.map { ExistingName(it.name, it.archived) }
@@ -87,6 +91,7 @@ class MuscleGroupEditorViewModel
                     missing = openedId != null && stored == null,
                     name = name.text ?: stored?.name.orEmpty(),
                     nameError = name.error,
+                    usedBy = usedBy,
                     recoveryHours = savedState[RECOVERY] ?: stored?.recoveryHours ?: DEFAULT_RECOVERY_HOURS,
                 )
         }

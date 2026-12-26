@@ -15,6 +15,7 @@ import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.exercise.validateMovement
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.time.Clock
 import java.time.Instant
@@ -47,12 +48,49 @@ data class Exercise(
     /** In the user's order, without the archived ones. */
     val options: List<ExerciseOption>,
     val name: ExerciseName,
+    val archivedOptions: List<ArchivedOption> = emptyList(),
 ) {
     val incomplete: Boolean get() = options.isEmpty()
 
     /** Stored by a newer app version, in a way this one cannot read. */
     val unsupported: Boolean
         get() = trackingType is TrackingType.Unknown || options.any { it.convention is WeightConvention.Unknown }
+}
+
+/** An option that is kept out of sight, but still has its pair of equipment and convention. */
+data class ArchivedOption(
+    val id: String,
+    val equipmentId: String,
+    val convention: WeightConvention,
+    val position: Int,
+)
+
+/** What other features refer to; [optionIds] are the options that a log refers to. */
+data class ExerciseReferences(
+    val exercise: Boolean = false,
+    val optionIds: Set<String> = emptySet(),
+)
+
+/** A deleted exercise with the options that went with it, so that both can be brought back. */
+data class DeletedExercise(
+    val id: String,
+    val optionIds: List<String>,
+)
+
+/** Archiving and deleting exercises. */
+interface ExerciseArchiving {
+    fun observeReferences(id: String): Flow<ExerciseReferences>
+
+    fun setArchived(
+        id: String,
+        archived: Boolean,
+    )
+
+    /** Null when the exercise is referred to, and therefore stays. */
+    suspend fun delete(id: String): DeletedExercise?
+
+    /** Undoes [delete]. */
+    fun restore(deleted: DeletedExercise)
 }
 
 data class EquipmentInUse(
@@ -99,7 +137,9 @@ class ExerciseRepository
         private val database: DenzDatabase,
         private val queue: LocalUserWriteQueue,
         private val clock: Clock,
-    ) : ExerciseLibrarySource {
+        referenceChecks: Set<@JvmSuppressWildcards ExerciseReferenceCheck>,
+    ) : ExerciseLibrarySource,
+        ExerciseArchiving by ExerciseArchive(database, queue, clock, referenceChecks) {
         override fun observe(): Flow<ExerciseLibrary> =
             combine(
                 database.exerciseDao().observeLive(),
@@ -138,7 +178,7 @@ class ExerciseRepository
                 database.exerciseDao().insert(listOf(newExercise(id, valid.name, new, now)))
                 database.exerciseOptionDao().insert(new.options.map { newOption(id, it, now) })
             } else {
-                update(id) { row, now -> row.withMovement(valid.name, now) }
+                database.changeExercise(id, clock) { row, now -> row.withMovement(valid.name, now) }
             }
         }
 
@@ -160,13 +200,13 @@ class ExerciseRepository
             names: List<String>,
         ) = edit(id) { row, now -> row.withAlternateNames(names, now) }
 
-        /** An unsupported exercise keeps its tracking type, as does one that does not exist. */
+        /** An unsupported or referred to exercise keeps its tracking type, as does one that does not exist. */
         fun setTrackingType(
             id: String,
             trackingType: TrackingType.Known,
         ) = queue.enqueueTransaction(database) {
-            if (database.hasSupportedExercise(id)) {
-                update(id) { row, now -> row.withTrackingType(trackingType, now) }
+            if (database.hasSupportedExercise(id) && !observeReferences(id).first().exercise) {
+                database.changeExercise(id, clock) { row, now -> row.withTrackingType(trackingType, now) }
             }
         }
 
@@ -183,17 +223,7 @@ class ExerciseRepository
         private fun edit(
             id: String,
             change: (ExerciseEntity, Instant) -> ExerciseEntity,
-        ) = queue.enqueueTransaction(database) { update(id, change) }
-
-        private suspend fun update(
-            id: String,
-            change: (ExerciseEntity, Instant) -> ExerciseEntity,
-        ) {
-            val dao = database.exerciseDao()
-            val row = dao.findByIdIncludingDeleted(id)?.takeIf { it.deletedAt == null } ?: return
-            val changed = change(row, clock.instant())
-            if (changed != row) dao.update(changed)
-        }
+        ) = queue.enqueueTransaction(database) { database.changeExercise(id, clock, change) }
 
         /** The words that generated names can add. */
         val nameWords: NameWords

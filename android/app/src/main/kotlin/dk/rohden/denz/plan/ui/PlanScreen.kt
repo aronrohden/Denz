@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -22,9 +23,11 @@ import androidx.compose.ui.res.stringResource
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzScaffold
 import dk.rohden.denz.designsystem.DenzTabRow
+import dk.rohden.denz.designsystem.MessagePrompt
 import dk.rohden.denz.designsystem.OverflowAction
 import dk.rohden.denz.designsystem.PinnedActionBar
 import dk.rohden.denz.designsystem.PlaceholderList
+import dk.rohden.denz.designsystem.UndoPrompt
 
 private enum class PlanTab(
     @StringRes val label: Int,
@@ -37,6 +40,17 @@ private enum class PlanTab(
     GYMS(R.string.plan_tab_gyms, R.string.plan_gyms_placeholder),
 }
 
+/** The snackbars that the selected tab asks the Plan screen to show. */
+@Immutable
+data class PlanPrompts(
+    val undo: UndoPrompt? = null,
+    val onUndo: (Long) -> Unit = {},
+    val onUndoPromptDismiss: (Long) -> Unit = {},
+    val message: MessagePrompt? = null,
+    val onMessageAction: (Long) -> Unit = {},
+    val onMessageDismiss: (Long) -> Unit = {},
+)
+
 /** The Plan tabs. The top bar's menu and the pinned action belong to the selected tab. */
 @Composable
 fun PlanScreen(
@@ -46,6 +60,7 @@ fun PlanScreen(
     onNewExercise: () -> Unit,
     exercisesContent: @Composable (PaddingValues) -> Unit,
     modifier: Modifier = Modifier,
+    prompts: PlanPrompts = PlanPrompts(),
 ) {
     var selected by rememberSaveable { mutableStateOf(PlanTab.EXERCISES) }
     // Keeps what a tab saved, such as its scroll position, while another tab is shown.
@@ -60,6 +75,12 @@ fun PlanScreen(
         title = stringResource(R.string.plan_title),
         modifier = modifier,
         overflowActions = if (selected == PlanTab.EXERCISES) exerciseActions else emptyList(),
+        undoPrompt = prompts.undo,
+        onUndo = prompts.onUndo,
+        onUndoPromptDismiss = prompts.onUndoPromptDismiss,
+        messagePrompt = prompts.message,
+        onMessageAction = prompts.onMessageAction,
+        onMessageDismiss = prompts.onMessageDismiss,
         pinnedActions = {
             if (selected == PlanTab.EXERCISES) {
                 PinnedActionBar {

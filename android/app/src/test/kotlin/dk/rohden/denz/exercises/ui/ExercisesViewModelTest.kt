@@ -52,7 +52,10 @@ class ExercisesViewModelTest {
 
     private fun viewModel(savedState: SavedStateHandle = SavedStateHandle()): ExercisesViewModel {
         val viewModel =
-            harness.register("list ${viewModels.size}", ExercisesViewModel(data.exerciseRepository, savedState))
+            harness.register(
+                "list ${viewModels.size}",
+                ExercisesViewModel(data.exerciseRepository, data.exerciseRepository, savedState),
+            )
         viewModels += viewModel
         collectors.launch { viewModel.uiState.collect {} }
         harness.awaitTrue { viewModel.uiState.value.loaded }

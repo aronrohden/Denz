@@ -47,6 +47,7 @@ data class EquipmentEditorUiState(
     val missing: Boolean = false,
     val name: String = "",
     val nameError: NameError? = null,
+    val usedBy: Int? = null,
     val convention: WeightConvention = WeightConvention.Known.TOTAL_INCL_BAR,
     val incrementKg: Double? = null,
     /** What was typed in the shown unit; null shows [incrementKg]. */
@@ -70,6 +71,7 @@ class EquipmentEditorViewModel
         private val name = NameDraft(savedState) { repository.saveName(id, it, newValues()) }
 
         private var stored: Equipment? = null
+        private var usedBy: Int? = null
         private var weightUnit = WeightUnit.KG
         private var incrementWrite: Job? = null
 
@@ -78,16 +80,21 @@ class EquipmentEditorViewModel
 
         init {
             viewModelScope.launch {
-                combine(repository.observe(), preferences.observeWeightUnit()) { equipment, unit -> equipment to unit }
-                    .collect { (equipment, unit) ->
-                        val restored = !mutableUiState.value.loaded
-                        stored = equipment.firstOrNull { it.id == id }
-                        weightUnit = unit
-                        name.others = equipment.filter { it.id != id }.map { ExistingName(it.name, it.archived) }
-                        publish()
-                        // Drafts that the last process did not get to store.
-                        if (restored) storeDrafts()
-                    }
+                combine(
+                    repository.observe(),
+                    preferences.observeWeightUnit(),
+                    repository.items.observeUsage(id),
+                    ::Triple,
+                ).collect { (equipment, unit, usage) ->
+                    usedBy = usage
+                    val restored = !mutableUiState.value.loaded
+                    stored = equipment.firstOrNull { it.id == id }
+                    weightUnit = unit
+                    name.others = equipment.filter { it.id != id }.map { ExistingName(it.name, it.archived) }
+                    publish()
+                    // Drafts that the last process did not get to store.
+                    if (restored) storeDrafts()
+                }
             }
         }
 
@@ -166,6 +173,7 @@ class EquipmentEditorViewModel
                     missing = openedId != null && stored == null,
                     name = name.text ?: stored?.name.orEmpty(),
                     nameError = name.error,
+                    usedBy = usedBy,
                     convention = convention(),
                     incrementKg =
                         if (savedState.get<Boolean>(INCREMENT_USABLE) == true) {

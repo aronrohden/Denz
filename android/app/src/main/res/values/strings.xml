@@ -278,6 +278,26 @@
     <string name="exercise_option_exists">This option already exists</string>
     <string name="exercise_option_removed">%1$s removed</string>
     <string name="exercise_picker_title">Choose an exercise</string>
+    <string name="item_actions">Actions for %1$s</string>
+    <string name="action_archive">Archive</string>
+    <string name="action_restore">Restore</string>
+    <string name="action_delete">Delete</string>
+    <string name="item_archive">Archive %1$s</string>
+    <string name="item_delete_unavailable">In use, so it can\'t be deleted</string>
+    <string name="item_delete_refused">It is now in use, so it can\'t be deleted</string>
+    <string name="item_archived">%1$s archived</string>
+    <string name="item_deleted">%1$s deleted</string>
+    <string name="item_archived_description">%1$s, archived</string>
+    <string name="item_unused">Not used by any exercise</string>
+    <plurals name="item_used_by">
+        <item quantity="one">Used by %1$d exercise</item>
+        <item quantity="other">Used by %1$d exercises</item>
+    </plurals>
+    <string name="exercise_locked">Locked</string>
+    <string name="exercise_tracking_locked_reason">This exercise is in use, so its tracking type cannot change</string>
+    <string name="exercise_convention_locked_reason">A log uses this option, so its weight entry cannot change</string>
+    <string name="exercise_option_in_use">In use by a log, so it can only be archived</string>
+    <string name="exercise_option_archived_exists">An archived option has this. Add the equipment again to bring it back</string>
     <string name="profile_title">Profile</string>
     <string name="profile_add_name">Add your name</string>
     <string name="profile_edit_name">Edit name</string>

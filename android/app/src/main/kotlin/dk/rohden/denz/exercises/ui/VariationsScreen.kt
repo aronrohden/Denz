@@ -17,7 +17,7 @@ fun VariationsRoute(
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    VariationsScreen(uiState, onNavigateUp, onAdd, onOpen, modifier)
+    VariationsScreen(uiState, onNavigateUp, onAdd, onOpen, modifier, viewModel.actions.callbacks)
 }
 
 @Composable
@@ -27,6 +27,7 @@ fun VariationsScreen(
     onAdd: () -> Unit,
     onOpen: (String) -> Unit,
     modifier: Modifier = Modifier,
+    callbacks: ItemCallbacks = ItemCallbacks(),
 ) {
     ManagementScreen(
         title = stringResource(R.string.variation_list_title),
@@ -35,8 +36,20 @@ fun VariationsScreen(
         itemKey = Variation::id,
         onNavigateUp = onNavigateUp,
         onAdd = onAdd,
+        state = uiState.list,
+        callbacks = callbacks,
         modifier = modifier,
     ) { variation ->
-        ManagementRow(name = variation.name, onClick = { onOpen(variation.id) })
+        ManagementRow(
+            name = variation.name,
+            onClick = { onOpen(variation.id) },
+            actions =
+                callbacks.rowActions(
+                    variation.id,
+                    variation.name,
+                    variation.archived,
+                    variation.id in uiState.list.usedIds,
+                ),
+        )
     }
 }

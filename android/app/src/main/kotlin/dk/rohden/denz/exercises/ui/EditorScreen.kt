@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzScaffold
+import dk.rohden.denz.designsystem.MessagePrompt
 import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.designsystem.cappedContentWidth
 import dk.rohden.denz.domain.exercise.NAME_MAX_CODE_POINTS
@@ -52,6 +53,9 @@ internal fun EditorScreen(
     undoPrompt: UndoPrompt? = null,
     onUndo: (Long) -> Unit = {},
     onUndoPromptDismiss: (Long) -> Unit = {},
+    messagePrompt: MessagePrompt? = null,
+    onMessageAction: (Long) -> Unit = {},
+    onMessageDismiss: (Long) -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     DenzScaffold(
@@ -61,6 +65,9 @@ internal fun EditorScreen(
         undoPrompt = undoPrompt,
         onUndo = onUndo,
         onUndoPromptDismiss = onUndoPromptDismiss,
+        messagePrompt = messagePrompt,
+        onMessageAction = onMessageAction,
+        onMessageDismiss = onMessageDismiss,
     ) { padding ->
         Box(Modifier.fillMaxSize()) {
             if (ready) {

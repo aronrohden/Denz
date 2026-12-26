@@ -21,7 +21,7 @@ fun EquipmentListRoute(
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    EquipmentListScreen(uiState, onNavigateUp, onAdd, onOpen, modifier)
+    EquipmentListScreen(uiState, onNavigateUp, onAdd, onOpen, modifier, viewModel.actions.callbacks)
 }
 
 @Composable
@@ -31,6 +31,7 @@ fun EquipmentListScreen(
     onAdd: () -> Unit,
     onOpen: (String) -> Unit,
     modifier: Modifier = Modifier,
+    callbacks: ItemCallbacks = ItemCallbacks(),
 ) {
     ManagementScreen(
         title = stringResource(R.string.equipment_list_title),
@@ -39,11 +40,20 @@ fun EquipmentListScreen(
         itemKey = Equipment::id,
         onNavigateUp = onNavigateUp,
         onAdd = onAdd,
+        state = uiState.list,
+        callbacks = callbacks,
         modifier = modifier,
     ) { equipment ->
         ManagementRow(
             name = equipment.name,
             onClick = { onOpen(equipment.id) },
+            actions =
+                callbacks.rowActions(
+                    equipment.id,
+                    equipment.name,
+                    equipment.archived,
+                    equipment.id in uiState.list.usedIds,
+                ),
             supportingText = summary(equipment, uiState.weightUnit),
         )
     }

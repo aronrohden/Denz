@@ -364,10 +364,10 @@ class ExerciseEditorViewModelTest {
                 .first()
                 .id
 
-        viewModel.options.remove(barbell)
+        viewModel.options.removals.remove(barbell)
         viewModel.changeMovement("Landmine Press")
         harness.settle()
-        viewModel.options.undo(checkNotNull(viewModel.uiState.value.undoPrompt).id)
+        viewModel.options.removals.undo(checkNotNull(viewModel.uiState.value.undoPrompt).id)
         data.awaitWrites()
 
         assertThat(ownOptions().map { it.equipmentId })

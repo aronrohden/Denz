@@ -76,9 +76,22 @@ private val TrackingType.Known.explanationResourceId: Int
 
 @Composable
 internal fun TrackingTypeChoice(
+    uiState: ExerciseEditorUiState,
+    onSelect: (TrackingType.Known) -> Unit,
+) {
+    val locked = uiState.trackingLocked
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        TrackingTypeValue(uiState.trackingType, !uiState.unsupported && !locked, onSelect, Modifier.weight(1f))
+        if (locked) LockPill(R.string.exercise_tracking_locked_reason)
+    }
+}
+
+@Composable
+private fun TrackingTypeValue(
     selected: TrackingType,
     enabled: Boolean,
     onSelect: (TrackingType.Known) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     ExplainedChoice(
         title = stringResource(R.string.exercise_tracking),
@@ -92,6 +105,7 @@ internal fun TrackingTypeChoice(
                 ExplainedOption(stringResource(it.labelResourceId), stringResource(it.explanationResourceId))
             },
         onSelect = { onSelect(TrackingType.Known.entries[it]) },
+        modifier = modifier,
         enabled = enabled,
     )
 }

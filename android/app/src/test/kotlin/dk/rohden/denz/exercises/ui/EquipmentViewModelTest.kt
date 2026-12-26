@@ -222,7 +222,10 @@ class EquipmentViewModelTest {
             data.update(stored("cable").copy(archived = true))
             Dispatchers.setMain(Dispatchers.Unconfined)
             val viewModel =
-                harness.register("list", EquipmentListViewModel(data.equipmentRepository, data.preferences))
+                harness.register(
+                    "list",
+                    EquipmentListViewModel(data.equipmentRepository, data.preferences, SavedStateHandle()),
+                )
 
             viewModel.uiState.test {
                 var state = awaitItem()

@@ -30,6 +30,31 @@ class MuscleGroupRepository
         private val queue: LocalUserWriteQueue,
         private val clock: Clock,
     ) {
+        val items: ArchivableItems =
+            ItemLifecycle(
+                database = database,
+                queue = queue,
+                clock = clock,
+                usage = { database.exerciseUsageDao().observeMuscleUsage(it) },
+                usedIds = { database.exerciseUsageDao().observeUsedMuscleIds() },
+                used = { database.exerciseUsageDao().countMuscleUsage(it) > 0 },
+                find = { database.muscleGroupDao().findByIdIncludingDeleted(it) },
+                update = { database.muscleGroupDao().update(it) },
+                archive = { archived, now ->
+                    changeField(metadata(), this.archived, archived, archivedChangedAt, now)?.let {
+                        copy(
+                            archived = archived,
+                            archivedChangedAt = it.changedAt,
+                            updatedAt = it.metadata.updatedAt,
+                            localRevision = it.metadata.localRevision,
+                        )
+                    } ?: this
+                },
+                withMetadata = {
+                    copy(deletedAt = it.deletedAt, updatedAt = it.updatedAt, localRevision = it.localRevision)
+                },
+            )
+
         /** Every group that is not deleted, archived ones included. */
         fun observe(): Flow<List<MuscleGroup>> =
             database.muscleGroupDao().observeLive().map { groups ->

@@ -249,7 +249,7 @@ class MuscleGroupViewModelTest {
             data.repository.saveName("own", "adductor longus", 24)
             data.awaitWrites()
             Dispatchers.setMain(Dispatchers.Unconfined)
-            val viewModel = register("list", MuscleGroupsViewModel(data.repository))
+            val viewModel = register("list", MuscleGroupsViewModel(data.repository, SavedStateHandle()))
 
             viewModel.uiState.test {
                 var state = awaitItem()

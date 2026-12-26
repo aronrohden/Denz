@@ -334,8 +334,11 @@ class ExercisesScreensTest {
             list().performScrollToIndex(index)
             seen +=
                 rule
-                    .onAllNodes(hasContentDescription("Movement", substring = true))
-                    .fetchSemanticsNodes()
+                    // The rows, not the action button beside each of them.
+                    .onAllNodes(
+                        hasContentDescription("Movement", substring = true) and
+                            !hasContentDescription("Actions for", substring = true),
+                    ).fetchSemanticsNodes()
                     .sortedBy { it.boundsInRoot.top }
                     .map { it.config[SemanticsProperties.ContentDescription].single() }
         }

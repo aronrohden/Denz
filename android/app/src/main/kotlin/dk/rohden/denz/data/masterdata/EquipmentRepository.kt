@@ -41,6 +41,31 @@ class EquipmentRepository
         private val queue: LocalUserWriteQueue,
         private val clock: Clock,
     ) {
+        val items: ArchivableItems =
+            ItemLifecycle(
+                database = database,
+                queue = queue,
+                clock = clock,
+                usage = { database.exerciseOptionDao().observeEquipmentUsage(it) },
+                usedIds = { database.exerciseOptionDao().observeUsedEquipmentIds() },
+                used = { database.exerciseOptionDao().countEquipmentUsage(it) > 0 },
+                find = { database.equipmentDao().findByIdIncludingDeleted(it) },
+                update = { database.equipmentDao().update(it) },
+                archive = { archived, now ->
+                    changeField(metadata(), this.archived, archived, archivedChangedAt, now)?.let {
+                        copy(
+                            archived = archived,
+                            archivedChangedAt = it.changedAt,
+                            updatedAt = it.metadata.updatedAt,
+                            localRevision = it.metadata.localRevision,
+                        )
+                    } ?: this
+                },
+                withMetadata = {
+                    copy(deletedAt = it.deletedAt, updatedAt = it.updatedAt, localRevision = it.localRevision)
+                },
+            )
+
         /** Every equipment type that is not deleted, archived ones included. */
         fun observe(): Flow<List<Equipment>> =
             database.equipmentDao().observeLive().map { equipment ->

@@ -66,7 +66,7 @@ class ExerciseLibraryOfflineTest {
     }
 
     // Built on each use: a restarted process has a new database and queue.
-    private val exercises get() = ExerciseRepository(context, account.database, account.queue, clock)
+    private val exercises get() = ExerciseRepository(context, account.database, account.queue, clock, emptySet())
 
     private fun awaitWrites() = runBlocking(Dispatchers.IO) { account.drain() }
 
@@ -84,7 +84,7 @@ class ExerciseLibraryOfflineTest {
                     VariationRepository(account.database, account.queue, clock),
                     MuscleGroupRepository(account.database, account.queue, clock),
                     EquipmentRepository(account.database, account.queue, clock),
-                    ExerciseOptionRepository(account.database, account.queue, clock),
+                    ExerciseOptionRepository(account.database, account.queue, clock, emptySet()),
                     SavedStateHandle(listOfNotNull(exerciseId?.let { "exerciseId" to it }).toMap()),
                     IdGenerator { "offline-${ids.incrementAndGet()}" },
                 ),
@@ -152,7 +152,7 @@ class ExerciseLibraryOfflineTest {
         created.options.add(equipmentId("barbell"))
         created.options.add(equipmentId("dumbbell"))
         harness.settle()
-        created.options.remove(
+        created.options.removals.remove(
             created.uiState.value.options
                 .last()
                 .id,

@@ -1,6 +1,7 @@
 package dk.rohden.denz.exercises.ui
 
 import androidx.compose.runtime.Immutable
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -20,6 +21,7 @@ import javax.inject.Inject
 data class EquipmentListUiState(
     val equipment: List<Equipment> = emptyList(),
     val weightUnit: WeightUnit = WeightUnit.KG,
+    val list: ItemListState = ItemListState(),
 )
 
 @HiltViewModel
@@ -28,10 +30,14 @@ class EquipmentListViewModel
     constructor(
         repository: EquipmentRepository,
         preferences: UserPreferencesRepository,
+        savedState: SavedStateHandle,
     ) : ViewModel() {
+        val actions = ItemActions(savedState, repository.items, viewModelScope)
+
         val uiState: StateFlow<EquipmentListUiState> =
-            combine(repository.observe(), preferences.observeWeightUnit()) { equipment, unit ->
-                EquipmentListUiState(equipment.filterNot { it.archived }.sortedByName(Equipment::name), unit)
+            combine(repository.observe(), preferences.observeWeightUnit(), actions.state) { equipment, unit, list ->
+                val shown = equipment.filter { list.showArchived || !it.archived }.sortedByName(Equipment::name)
+                EquipmentListUiState(shown, unit, list)
             }.flowOn(Dispatchers.Default)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), EquipmentListUiState())
     }

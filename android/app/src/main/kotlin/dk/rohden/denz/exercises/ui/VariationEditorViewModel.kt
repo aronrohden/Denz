@@ -13,6 +13,7 @@ import dk.rohden.denz.domain.exercise.NameError
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -27,6 +28,7 @@ data class VariationEditorUiState(
     val missing: Boolean = false,
     val name: String = "",
     val nameError: NameError? = null,
+    val usedBy: Int? = null,
 )
 
 /** A new variation is stored as soon as its name is valid. */
@@ -34,7 +36,7 @@ data class VariationEditorUiState(
 class VariationEditorViewModel
     @Inject
     constructor(
-        repository: VariationRepository,
+        private val repository: VariationRepository,
         savedState: SavedStateHandle,
         idGenerator: IdGenerator,
     ) : ViewModel() {
@@ -43,13 +45,16 @@ class VariationEditorViewModel
         private val name = NameDraft(savedState) { repository.saveName(id, it) }
 
         private var stored: Variation? = null
+        private var usedBy: Int? = null
 
         private val mutableUiState = MutableStateFlow(VariationEditorUiState(isNew = openedId == null))
         val uiState: StateFlow<VariationEditorUiState> = mutableUiState.asStateFlow()
 
         init {
             viewModelScope.launch {
-                repository.observe().collect { variations ->
+                val usages = repository.items.observeUsage(id)
+                combine(repository.observe(), usages, ::Pair).collect { (variations, usage) ->
+                    usedBy = usage
                     val restored = !mutableUiState.value.loaded
                     stored = variations.firstOrNull { it.id == id }
                     name.others = variations.filter { it.id != id }.map { ExistingName(it.name, it.archived) }
@@ -75,6 +80,7 @@ class VariationEditorViewModel
                     missing = openedId != null && stored == null,
                     name = name.text ?: stored?.name.orEmpty(),
                     nameError = name.error,
+                    usedBy = usedBy,
                 )
         }
     }

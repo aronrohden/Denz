@@ -1,6 +1,6 @@
 package dk.rohden.denz.exercises.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +24,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,6 +51,14 @@ import dk.rohden.denz.domain.exercise.capSearchText
 
 const val EXERCISES_LIST_TAG = "exercises_list"
 
+/** The menu of the rows: which one is open is kept by whoever knows what the exercise allows. */
+@Immutable
+data class RowMenu(
+    val onOpen: (String) -> Unit = {},
+    val onDismiss: () -> Unit = {},
+    val callbacks: ItemCallbacks = ItemCallbacks(),
+)
+
 @Composable
 fun ExercisesRoute(
     viewModel: ExercisesViewModel,
@@ -58,7 +67,15 @@ fun ExercisesRoute(
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    ExercisesTab(uiState, viewModel::onQueryChange, viewModel::onFiltersChange, contentPadding, modifier, onOpen)
+    ExercisesTab(
+        uiState = uiState,
+        onQueryChange = viewModel::onQueryChange,
+        onFiltersChange = viewModel::onFiltersChange,
+        contentPadding = contentPadding,
+        modifier = modifier,
+        onOpen = onOpen,
+        rowMenu = RowMenu(viewModel::openActions, viewModel::closeActions, viewModel.callbacks),
+    )
 }
 
 /** The exercise library: search and filters stay above the list. */
@@ -70,6 +87,7 @@ fun ExercisesTab(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
     onOpen: (String) -> Unit = {},
+    rowMenu: RowMenu = RowMenu(),
 ) {
     // The field shows what is typed at once; the list follows.
     var query by rememberSaveable { mutableStateOf(uiState.query) }
@@ -102,7 +120,14 @@ fun ExercisesTab(
             )
         } else if (uiState.loaded) {
             // Not composed before the rows are there, so that a restored scroll position is not lost.
-            ExerciseList(uiState.rows, listState, contentPadding, onOpen, Modifier.weight(1f).cappedContentWidth())
+            ExerciseList(
+                uiState,
+                listState,
+                contentPadding,
+                onOpen,
+                rowMenu,
+                Modifier.weight(1f).cappedContentWidth(),
+            )
         }
     }
 }
@@ -159,10 +184,11 @@ internal fun NoMatches(
 
 @Composable
 private fun ExerciseList(
-    rows: List<ExerciseRow>,
+    uiState: ExercisesUiState,
     state: LazyListState,
     contentPadding: PaddingValues,
     onOpen: (String) -> Unit,
+    rowMenu: RowMenu,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -170,8 +196,24 @@ private fun ExerciseList(
         state = state,
         contentPadding = contentPadding,
     ) {
-        items(rows, key = ExerciseRow::id, contentType = { "exercise" }) { row ->
-            ExerciseListRow(row, onClick = { onOpen(row.id) })
+        items(uiState.rows, key = ExerciseRow::id, contentType = { "exercise" }) { row ->
+            val target = uiState.actionsFor?.takeIf { it.exerciseId == row.id }
+            ExerciseListRow(
+                row,
+                onClick = { onOpen(row.id) },
+                onLongClick = { rowMenu.onOpen(row.id) },
+                trailing = {
+                    RowActionsMenu(
+                        name = row.name.full,
+                        actions =
+                            target?.let {
+                                rowMenu.callbacks.rowActions(row.id, row.name.full, row.archived, !it.canDelete)
+                            },
+                        onOpen = { rowMenu.onOpen(row.id) },
+                        onDismiss = rowMenu.onDismiss,
+                    )
+                },
+            )
         }
     }
 }
@@ -181,14 +223,35 @@ internal fun ExerciseListRow(
     row: ExerciseRow,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
+    val longClickLabel = onLongClick?.let { stringResource(R.string.item_actions, row.name.full) }
     Row(
-        modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(start = 12.dp, end = 24.dp, top = 12.dp, bottom = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier.fillMaxWidth().padding(end = if (trailing == null) 0.dp else 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        ExerciseSummary(
+            row,
+            Modifier
+                .weight(1f)
+                .combinedClickable(
+                    role = Role.Button,
+                    onLongClickLabel = longClickLabel,
+                    onLongClick = onLongClick,
+                    onClick = onClick,
+                ).padding(start = 12.dp, end = if (trailing == null) 24.dp else 8.dp, top = 12.dp, bottom = 12.dp),
+        )
+        trailing?.invoke()
+    }
+}
+
+@Composable
+private fun ExerciseSummary(
+    row: ExerciseRow,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val iconName = stringResource(row.icon.labelResourceId)
         NameTooltip(iconName) {
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {

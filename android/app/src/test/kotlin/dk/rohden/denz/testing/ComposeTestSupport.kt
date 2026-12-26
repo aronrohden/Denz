@@ -24,8 +24,11 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import dk.rohden.denz.data.device.ThemePreference
+import dk.rohden.denz.data.masterdata.DeletedExercise
+import dk.rohden.denz.data.masterdata.ExerciseArchiving
 import dk.rohden.denz.data.masterdata.ExerciseLibrary
 import dk.rohden.denz.data.masterdata.ExerciseLibrarySource
+import dk.rohden.denz.data.masterdata.ExerciseReferences
 import dk.rohden.denz.data.user.UserPreferences
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DarkSurface
@@ -105,6 +108,7 @@ internal fun ComposeContentTestRule.showApp(
         val profileViewModel = rememberProfileViewModel(profileUser, profileAccount)
         val settingsViewModel = rememberSettingsViewModel()
         val exercisesSource = masterData?.exerciseRepository ?: EmptyLibrary
+        val exercisesArchiving = masterData?.exerciseRepository ?: EmptyLibrary
         // Without master data the management screens ask Hilt, and there is none here.
         DenzTheme {
             if (masterData == null) {
@@ -113,7 +117,7 @@ internal fun ComposeContentTestRule.showApp(
                     homeViewModelProvider = { homeViewModel },
                     profileViewModelProvider = { profileViewModel },
                     settingsViewModelProvider = { settingsViewModel },
-                    exercisesViewModelProvider = { exercisesViewModel(exercisesSource) },
+                    exercisesViewModelProvider = { exercisesViewModel(exercisesSource, exercisesArchiving) },
                 )
             } else {
                 ProvideRegionalSettings {
@@ -122,7 +126,7 @@ internal fun ComposeContentTestRule.showApp(
                         homeViewModelProvider = { homeViewModel },
                         profileViewModelProvider = { profileViewModel },
                         settingsViewModelProvider = { settingsViewModel },
-                        exercisesViewModelProvider = { exercisesViewModel(exercisesSource) },
+                        exercisesViewModelProvider = { exercisesViewModel(exercisesSource, exercisesArchiving) },
                         muscleGroupsViewModelProvider = { muscleGroupsViewModel(masterData) },
                         muscleGroupEditorViewModelProvider = { muscleGroupEditorViewModel(masterData) },
                         equipmentListViewModelProvider = { equipmentListViewModel(masterData) },
@@ -140,15 +144,28 @@ internal fun ComposeContentTestRule.showApp(
 
 /** For a host of the app that shows Plan and has no master data. */
 @Composable
-internal fun emptyExercisesViewModel(): ExercisesViewModel = exercisesViewModel(EmptyLibrary)
+internal fun emptyExercisesViewModel(): ExercisesViewModel = exercisesViewModel(EmptyLibrary, EmptyLibrary)
 
-private object EmptyLibrary : ExerciseLibrarySource {
+private object EmptyLibrary : ExerciseLibrarySource, ExerciseArchiving {
     override fun observe() = flowOf(ExerciseLibrary())
+
+    override fun observeReferences(id: String) = flowOf(ExerciseReferences())
+
+    override fun setArchived(
+        id: String,
+        archived: Boolean,
+    ) = Unit
+
+    override suspend fun delete(id: String): DeletedExercise? = null
+
+    override fun restore(deleted: DeletedExercise) = Unit
 }
 
 @Composable
-internal fun exercisesViewModel(source: ExerciseLibrarySource): ExercisesViewModel =
-    viewModel { ExercisesViewModel(source, createSavedStateHandle()) }
+internal fun exercisesViewModel(
+    source: ExerciseLibrarySource,
+    archiving: ExerciseArchiving,
+): ExercisesViewModel = viewModel { ExercisesViewModel(source, archiving, createSavedStateHandle()) }
 
 @Composable
 internal fun exerciseEditorViewModel(data: MasterDataFixture): ExerciseEditorViewModel =
@@ -166,7 +183,7 @@ internal fun exerciseEditorViewModel(data: MasterDataFixture): ExerciseEditorVie
 
 @Composable
 internal fun muscleGroupsViewModel(data: MasterDataFixture): MuscleGroupsViewModel =
-    viewModel { MuscleGroupsViewModel(data.repository) }
+    viewModel { MuscleGroupsViewModel(data.repository, createSavedStateHandle()) }
 
 // The saved state holds the route's arguments, as with Hilt.
 @Composable
@@ -175,7 +192,7 @@ internal fun muscleGroupEditorViewModel(data: MasterDataFixture): MuscleGroupEdi
 
 @Composable
 internal fun equipmentListViewModel(data: MasterDataFixture): EquipmentListViewModel =
-    viewModel { EquipmentListViewModel(data.equipmentRepository, data.preferences) }
+    viewModel { EquipmentListViewModel(data.equipmentRepository, data.preferences, createSavedStateHandle()) }
 
 @Composable
 internal fun equipmentEditorViewModel(data: MasterDataFixture): EquipmentEditorViewModel =
@@ -185,7 +202,7 @@ internal fun equipmentEditorViewModel(data: MasterDataFixture): EquipmentEditorV
 
 @Composable
 internal fun variationsViewModel(data: MasterDataFixture): VariationsViewModel =
-    viewModel { VariationsViewModel(data.variationRepository) }
+    viewModel { VariationsViewModel(data.variationRepository, createSavedStateHandle()) }
 
 @Composable
 internal fun variationEditorViewModel(data: MasterDataFixture): VariationEditorViewModel =

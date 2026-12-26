@@ -2,11 +2,9 @@ package dk.rohden.denz.exercises.ui
 
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.SavedStateHandle
-import dk.rohden.denz.R
 import dk.rohden.denz.data.masterdata.Equipment
 import dk.rohden.denz.data.masterdata.ExerciseOptionRepository
 import dk.rohden.denz.data.masterdata.NewOption
-import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.exercise.WeightConvention
 import java.io.Serializable
@@ -15,6 +13,7 @@ private const val OPTIONS = "options"
 private const val SHEET_OPTION = "sheetOptionId"
 private const val SHEET_EQUIPMENT = "sheetEquipmentId"
 private const val SHEET_DUPLICATE = "sheetDuplicate"
+private const val SHEET_ARCHIVED = "sheetArchivedDuplicate"
 
 /** An option as the editor holds it, so that it survives process death also before the exercise is stored. */
 internal data class DraftOption(
@@ -37,6 +36,8 @@ data class OptionSheet(
     val selected: WeightConvention,
     /** The picked convention is taken by another option, so nothing was stored. */
     val duplicate: Boolean,
+    /** The picked convention belongs to an archived option, so nothing was stored either. */
+    val archivedDuplicate: Boolean = false,
 )
 
 /** The exercise's equipment options, in the user's order. */
@@ -46,17 +47,22 @@ class EditorOptions internal constructor(
     private val exerciseId: String,
     private val repository: ExerciseOptionRepository,
     private val stored: () -> List<DraftOption>,
+    private val archived: () -> List<DraftOption>,
     /** Every equipment type that is not deleted. */
     private val equipment: () -> List<Equipment>,
     private val recordsWeight: () -> Boolean,
     private val changed: () -> Unit,
 ) {
-    private var removed: DraftOption? = null
-    private var removedIndex = 0
-    private var lastPromptId = 0L
-
-    internal var undoPrompt: UndoPrompt? = null
-        private set
+    /** Removing and archiving an option, and what can be undone. */
+    val removals =
+        OptionRemovals(
+            exerciseId = exerciseId,
+            repository = repository,
+            current = ::current,
+            set = ::set,
+            typeName = { id -> equipment().firstOrNull { it.id == id }?.name.orEmpty() },
+            changed = changed,
+        )
 
     // One of a type that was deleted elsewhere is hidden.
     internal fun current(): List<DraftOption> {
@@ -73,12 +79,14 @@ class EditorOptions internal constructor(
             equipment = type.name,
             selected = option?.let { WeightConvention.fromCode(it.convention) } ?: type.defaultConvention,
             duplicate = savedState[SHEET_DUPLICATE] ?: false,
+            archivedDuplicate = savedState[SHEET_ARCHIVED] ?: false,
         )
     }
 
     /**
-     * Adds the type with its default convention. When the exercise has that pair already, the sheet asks for another
-     * convention first; without weight there is none to choose, so nothing is added.
+     * Adds the type with its default convention, or brings the archived option with that pair back. When the exercise
+     * has the pair already, the sheet asks for another convention first; without weight there is none to choose, so
+     * nothing is added.
      */
     fun add(equipmentId: String) {
         val type = equipment().firstOrNull { it.id == equipmentId } ?: return
@@ -96,8 +104,12 @@ class EditorOptions internal constructor(
         val options = current()
         val option = options.firstOrNull { it.id == savedState.get<String>(SHEET_OPTION) }
         val equipmentId = option?.equipmentId ?: savedState.get<String>(SHEET_EQUIPMENT) ?: return
-        if (options.filter { it.id != option?.id }.has(equipmentId, convention)) {
-            savedState[SHEET_DUPLICATE] = true
+        val duplicate = options.filter { it.id != option?.id }.has(equipmentId, convention)
+        // An option that is there cannot take over the pair of an archived one.
+        val archivedDuplicate = !duplicate && option != null && shelved(equipmentId, convention) != null
+        if (duplicate || archivedDuplicate) {
+            savedState[SHEET_DUPLICATE] = duplicate
+            savedState[SHEET_ARCHIVED] = archivedDuplicate
             changed()
             return
         }
@@ -110,45 +122,28 @@ class EditorOptions internal constructor(
         show()
     }
 
-    fun remove(id: String) {
-        val options = current()
-        val index = options.indexOfFirst { it.id == id }
-        if (index < 0) return
-        val option = options[index]
-        removed = option
-        removedIndex = index
-        val name = equipment().firstOrNull { it.id == option.equipmentId }?.name.orEmpty()
-        undoPrompt = UndoPrompt(++lastPromptId, R.string.exercise_option_removed, name)
-        set(options - option)
-        repository.remove(id)
-    }
-
-    fun undo(promptId: Long) {
-        val option = removed?.takeIf { undoPrompt?.id == promptId } ?: return
-        removed = null
-        undoPrompt = null
-        val options = current()
-        if (options.has(option.equipmentId, WeightConvention.fromCode(option.convention))) {
-            changed()
-            return
+    private fun shelved(
+        equipmentId: String,
+        convention: WeightConvention,
+    ): DraftOption? =
+        (archived() + removals.archivedHere.values).firstOrNull {
+            it.equipmentId == equipmentId && it.convention == convention.code
         }
-        set(options.toMutableList().apply { add(removedIndex.coerceAtMost(size), option) })
-        repository.restore(exerciseId, option.toNewOption())
-    }
-
-    fun promptHandled(promptId: Long) {
-        if (undoPrompt?.id != promptId) return
-        undoPrompt = null
-        changed()
-    }
 
     private fun append(
         equipmentId: String,
         convention: WeightConvention,
     ) {
         val options = current()
-        // Also after the removed one, so that undo puts it back where it was.
-        val last = (options + listOfNotNull(removed)).maxOfOrNull { it.position } ?: -1
+        val shelved = shelved(equipmentId, convention)
+        if (shelved != null) {
+            removals.forget(shelved.id)
+            set((options + shelved).sortedBy { it.position })
+            repository.unarchive(exerciseId, shelved.toNewOption())
+            return
+        }
+        // Also after the removed and archived ones, so that bringing one back puts it where it was.
+        val last = (options + archived() + removals.held()).maxOfOrNull { it.position } ?: -1
         val option = DraftOption(idGenerator.newId(), equipmentId, convention.code, last + 1)
         set(options + option)
         repository.add(exerciseId, option.toNewOption())
@@ -162,6 +157,7 @@ class EditorOptions internal constructor(
         savedState[SHEET_OPTION] = optionId
         savedState[SHEET_EQUIPMENT] = equipmentId
         savedState[SHEET_DUPLICATE] = duplicate
+        savedState[SHEET_ARCHIVED] = false
         changed()
     }
 
@@ -171,7 +167,7 @@ class EditorOptions internal constructor(
     }
 }
 
-private fun List<DraftOption>.has(
+internal fun List<DraftOption>.has(
     equipmentId: String,
     convention: WeightConvention,
 ) = any { it.equipmentId == equipmentId && it.convention == convention.code }

@@ -17,11 +17,14 @@ class EditorSettings internal constructor(
     private val exerciseId: String,
     private val repository: ExerciseRepository,
     private val stored: () -> Exercise?,
+    private val locked: () -> Boolean,
     private val changed: () -> Unit,
 ) {
+    private fun readOnly(exercise: Exercise?) = exercise?.unsupported == true || locked()
+
     internal fun trackingType(): TrackingType {
         val exercise = stored()
-        val draft = savedState.get<String>(TRACKING)?.takeIf { exercise?.unsupported != true }
+        val draft = savedState.get<String>(TRACKING)?.takeUnless { readOnly(exercise) }
         return draft?.let(TrackingType::fromCode) ?: exercise?.trackingType ?: TrackingType.Known.REPS_WEIGHT
     }
 
@@ -35,7 +38,7 @@ class EditorSettings internal constructor(
         savedState[COOLDOWN] ?: stored()?.cooldownSeconds ?: DEFAULT_COOLDOWN_SECONDS.toInt()
 
     fun setTrackingType(type: TrackingType.Known) {
-        if (stored()?.unsupported == true) return
+        if (readOnly(stored())) return
         savedState[TRACKING] = type.code
         changed()
         repository.setTrackingType(exerciseId, type)

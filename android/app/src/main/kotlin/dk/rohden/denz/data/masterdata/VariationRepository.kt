@@ -26,6 +26,31 @@ class VariationRepository
         private val queue: LocalUserWriteQueue,
         private val clock: Clock,
     ) {
+        val items: ArchivableItems =
+            ItemLifecycle(
+                database = database,
+                queue = queue,
+                clock = clock,
+                usage = { database.exerciseUsageDao().observeVariationUsage(it) },
+                usedIds = { database.exerciseUsageDao().observeUsedVariationIds() },
+                used = { database.exerciseUsageDao().countVariationUsage(it) > 0 },
+                find = { database.variationDao().findByIdIncludingDeleted(it) },
+                update = { database.variationDao().update(it) },
+                archive = { archived, now ->
+                    changeField(metadata(), this.archived, archived, archivedChangedAt, now)?.let {
+                        copy(
+                            archived = archived,
+                            archivedChangedAt = it.changedAt,
+                            updatedAt = it.metadata.updatedAt,
+                            localRevision = it.metadata.localRevision,
+                        )
+                    } ?: this
+                },
+                withMetadata = {
+                    copy(deletedAt = it.deletedAt, updatedAt = it.updatedAt, localRevision = it.localRevision)
+                },
+            )
+
         /** Every variation that is not deleted, archived ones included. */
         fun observe(): Flow<List<Variation>> =
             database.variationDao().observeLive().map { variations ->
