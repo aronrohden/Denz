@@ -21,9 +21,12 @@ import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.device.DevicePreferences
 import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.device.ThemePreference
+import dk.rohden.denz.data.masterdata.StarterSet
+import dk.rohden.denz.data.masterdata.StarterSetSeeder
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
+import dk.rohden.denz.testing.STARTER_COUNTS
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -103,7 +106,9 @@ class LocalDataWiperTest {
         device = DevicePreferencesRepository(dataStore)
         queue = LocalUserWriteQueue(scope)
         edits = LocalUserEdits(localUser, preferences, queue)
-        wiper = LocalDataWiper(queue, database, dataStore, localUser, Dispatchers.IO)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val seeder = StarterSetSeeder(context, StarterSet(), database, dataStore, queue, clock)
+        wiper = LocalDataWiper(queue, database, dataStore, localUser, seeder, Dispatchers.IO)
     }
 
     @After
@@ -502,6 +507,12 @@ class LocalDataWiperTest {
         assertThat(preferences.observe().first()).isEqualTo(UserPreferences(WeightUnit.KG, DistanceUnit.KM))
         assertThat(rowCount("user_profile")).isEqualTo(1)
         assertThat(rowCount("user_preferences")).isEqualTo(1)
+        assertStarterSet()
+    }
+
+    // A removal takes the starter set too, and it is offered again.
+    private fun assertStarterSet() {
+        STARTER_COUNTS.forEach { (table, count) -> assertThat(rowCount(table), name = table).isEqualTo(count) }
     }
 
     private suspend fun stored(): Preferences = dataStore.data.first()
@@ -539,8 +550,14 @@ class LocalDataWiperTest {
         override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
             if (failWrites) throw IOException("refused")
             val removing = delegate.data.first()[LocalDataWiper.REMOVAL_PENDING_KEY] == true
-            killAt(if (removing) KillPoint.BEFORE_DONE else KillPoint.BEFORE_MARKER)
-            val updated = delegate.updateData(transform)
+            if (!removing) killAt(KillPoint.BEFORE_MARKER)
+            val updated =
+                delegate.updateData { stored ->
+                    transform(stored).also {
+                        // Only the write that drops the record ends a removal.
+                        if (removing && it[LocalDataWiper.REMOVAL_PENDING_KEY] != true) killAt(KillPoint.BEFORE_DONE)
+                    }
+                }
             if (!removing && updated[LocalDataWiper.REMOVAL_PENDING_KEY] == true) killAt(KillPoint.AFTER_MARKER)
             return updated
         }

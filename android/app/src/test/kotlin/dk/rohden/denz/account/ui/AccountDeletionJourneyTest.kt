@@ -33,6 +33,7 @@ import dk.rohden.denz.testing.AccountFixture
 import dk.rohden.denz.testing.FakeDeletionApi
 import dk.rohden.denz.testing.FakeProfileUser
 import dk.rohden.denz.testing.deletion
+import dk.rohden.denz.testing.emptyExercisesViewModel
 import dk.rohden.denz.testing.rememberHomeViewModel
 import dk.rohden.denz.testing.runDeletionWorker
 import dk.rohden.denz.testing.screenTitle
@@ -204,6 +205,7 @@ class AccountDeletionJourneyTest {
                 DenzApp(
                     homeViewModelProvider = { home },
                     profileViewModelProvider = { profile },
+                    exercisesViewModelProvider = { emptyExercisesViewModel() },
                     accountDeletionViewModelProvider = {
                         viewModel {
                             AccountDeletionViewModel(

@@ -54,6 +54,7 @@ internal fun exerciseLibrary(
             .filterNot { it.option.archived }
             .sortedWith(compareBy({ it.option.position }, { it.option.id }))
             .groupBy { it.option.exerciseId }
+    val exerciseIds = exercises.mapTo(mutableSetOf()) { it.id }
     return ExerciseLibrary(
         exercises =
             exercises.map {
@@ -64,6 +65,8 @@ internal fun exerciseLibrary(
         variations = liveVariations,
         equipment =
             options
+                // An option can arrive by sync before its exercise.
+                .filter { it.option.exerciseId in exerciseIds }
                 .distinctBy { it.option.equipmentId }
                 .map { EquipmentInUse(it.option.equipmentId, it.shownName(), it.equipmentArchived) },
         pbMinRepsDefault = pbMinRepsDefault,

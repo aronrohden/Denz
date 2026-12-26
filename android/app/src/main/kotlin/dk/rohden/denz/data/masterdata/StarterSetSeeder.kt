@@ -43,6 +43,12 @@ class StarterSetSeeder
                 }
             }
 
+        /** After the local data was erased, starter items included. The marker survives that, so it goes first. */
+        internal suspend fun seedAgain() {
+            dataStore.edit { it.remove(VERSION_KEY) }
+            seed()
+        }
+
         internal suspend fun seed() {
             if ((dataStore.data.first()[VERSION_KEY] ?: 0) >= starterSet.version) return
 

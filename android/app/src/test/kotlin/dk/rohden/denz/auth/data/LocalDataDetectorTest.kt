@@ -22,6 +22,7 @@ import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.sync.data.SyncRejectionEntity
 import dk.rohden.denz.sync.data.SyncStateEntity
+import dk.rohden.denz.testing.MasterDataFixture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -357,6 +358,42 @@ class LocalDataDetectorTest {
             defaultKey = "option.crunch.bodyweight.bodyweight",
             defaultKeyChangedAt = Instant.EPOCH,
         )
+
+    @Test
+    fun aSeededStarterSetIsNotLocalData() =
+        runBlocking(Dispatchers.IO) {
+            MasterDataFixture().use { library ->
+                library.seed()
+
+                assertThat(LocalDataDetector(library.database, Dispatchers.IO).hasLocalData()).isFalse()
+            }
+        }
+
+    @Test
+    fun anyChangeToTheSeededStarterSetOrAnOwnItemIsLocalData() =
+        runBlocking(Dispatchers.IO) {
+            val changes =
+                mapOf<String, suspend MasterDataFixture.() -> Unit>(
+                    "edited" to { exerciseRepository.setCooldown(MasterDataFixture.exerciseId("chest_press"), 180) },
+                    "archived" to {
+                        equipmentRepository.items.setArchived(MasterDataFixture.equipmentId("cable"), true)
+                    },
+                    "deleted" to { check(repository.items.delete(MasterDataFixture.defaultId("neck"))) },
+                    "own item" to { variationRepository.saveName("own", "Deficit") },
+                )
+
+            changes.forEach { (name, change) ->
+                MasterDataFixture().use { library ->
+                    library.seed()
+
+                    library.change()
+                    library.awaitWrites()
+
+                    val detector = LocalDataDetector(library.database, Dispatchers.IO)
+                    assertThat(detector.hasLocalData(), name = name).isTrue()
+                }
+            }
+        }
 
     @Test
     fun everyOverrideNamesATableOfTheExportedSchema() {
