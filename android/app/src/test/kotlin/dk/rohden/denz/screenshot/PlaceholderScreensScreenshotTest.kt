@@ -35,7 +35,14 @@ class PlaceholderScreensScreenshotTest(
     @Test
     fun planMatchesItsGoldenAndIsAccessible() {
         rule.setContent {
-            MatrixHost { PlanScreen(onManageMuscleGroups = {}, exercisesContent = { ExercisesTab(it) }) }
+            MatrixHost {
+                PlanScreen(
+                    onManageMuscleGroups = {},
+                    onManageEquipment = {},
+                    onManageVariations = {},
+                    exercisesContent = { ExercisesTab(it) },
+                )
+            }
         }
 
         rule.checkAccessibility()

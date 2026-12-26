@@ -38,17 +38,24 @@ private enum class PlanTab(
 @Composable
 fun PlanScreen(
     onManageMuscleGroups: () -> Unit,
+    onManageEquipment: () -> Unit,
+    onManageVariations: () -> Unit,
     exercisesContent: @Composable (PaddingValues) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var selected by rememberSaveable { mutableStateOf(PlanTab.EXERCISES) }
     // Keeps what a tab saved, such as its scroll position, while another tab is shown.
     val tabStates = rememberSaveableStateHolder()
-    val manageMuscleGroups = OverflowAction(stringResource(R.string.plan_manage_muscle_groups), onManageMuscleGroups)
+    val exerciseActions =
+        listOf(
+            OverflowAction(stringResource(R.string.plan_manage_muscle_groups), onManageMuscleGroups),
+            OverflowAction(stringResource(R.string.plan_manage_equipment), onManageEquipment),
+            OverflowAction(stringResource(R.string.plan_manage_variations), onManageVariations),
+        )
     DenzScaffold(
         title = stringResource(R.string.plan_title),
         modifier = modifier,
-        overflowActions = if (selected == PlanTab.EXERCISES) listOf(manageMuscleGroups) else emptyList(),
+        overflowActions = if (selected == PlanTab.EXERCISES) exerciseActions else emptyList(),
     ) { padding ->
         val direction = LocalLayoutDirection.current
         Column(

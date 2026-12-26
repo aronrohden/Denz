@@ -10,13 +10,17 @@ public sealed class SyncTypeRegistryTests
     {
         var types = SyncTypeRegistry.Load().Types.OrderBy(type => type.Code, StringComparer.Ordinal).ToArray();
 
-        Assert.Equal(["muscle_group", "user_preferences", "user_profile"], types.Select(type => type.Code));
-        Assert.Equal([false, true, true], types.Select(type => type.Singleton));
-        Assert.Equal(["name", "recovery_seconds", "archived", "default_key"], types[0].Fields.Select(field => field.Name));
+        Assert.Equal(["equipment", "muscle_group", "user_preferences", "user_profile", "variation"], types.Select(type => type.Code));
+        Assert.Equal([false, false, true, true, false], types.Select(type => type.Singleton));
+        Assert.Equal(
+            ["name", "default_convention", "default_increment_kg", "show_in_name", "archived", "default_key"],
+            types[0].Fields.Select(field => field.Name));
+        Assert.Equal(["name", "recovery_seconds", "archived", "default_key"], types[1].Fields.Select(field => field.Name));
         Assert.Equal(
             [new FieldSpec("weight_unit", FieldKind.Code, false), new FieldSpec("distance_unit", FieldKind.Code, false)],
-            types[1].Fields);
-        Assert.Equal([new FieldSpec("display_name", FieldKind.Text, true, MaxLength: 40)], types[2].Fields);
+            types[2].Fields);
+        Assert.Equal([new FieldSpec("display_name", FieldKind.Text, true, MaxLength: 40)], types[3].Fields);
+        Assert.Equal(["name", "archived", "default_key"], types[4].Fields.Select(field => field.Name));
     }
 
     [Fact]

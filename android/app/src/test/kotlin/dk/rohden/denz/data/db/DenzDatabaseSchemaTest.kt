@@ -30,7 +30,17 @@ class DenzDatabaseSchemaTest {
         assertThat(schemaViolations(schema)).isEmpty()
         assertThat(JSONObject(schema).getJSONObject("database").getInt("version")).isEqualTo(3)
         assertThat(tables)
-            .isEqualTo(setOf("user_profile", "user_preferences", "sync_state", "sync_rejection", "muscle_group"))
+            .isEqualTo(
+                setOf(
+                    "user_profile",
+                    "user_preferences",
+                    "sync_state",
+                    "sync_rejection",
+                    "muscle_group",
+                    "equipment",
+                    "variation",
+                ),
+            )
     }
 
     @Test

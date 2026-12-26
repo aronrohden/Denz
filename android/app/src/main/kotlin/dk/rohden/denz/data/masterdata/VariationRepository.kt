@@ -1,0 +1,88 @@
+package dk.rohden.denz.data.masterdata
+
+import dk.rohden.denz.data.db.DenzDatabase
+import dk.rohden.denz.data.sync.changeField
+import dk.rohden.denz.data.sync.newSyncedMetadata
+import dk.rohden.denz.data.user.LocalUserWriteQueue
+import dk.rohden.denz.domain.exercise.ExistingName
+import dk.rohden.denz.domain.exercise.NameResult
+import dk.rohden.denz.domain.exercise.validateName
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import java.time.Clock
+import javax.inject.Inject
+
+data class Variation(
+    val id: String,
+    val name: String,
+    val archived: Boolean,
+)
+
+/** Writes are queued, so they are finished also when the screen that made them is gone. */
+class VariationRepository
+    @Inject
+    constructor(
+        private val database: DenzDatabase,
+        private val queue: LocalUserWriteQueue,
+        private val clock: Clock,
+    ) {
+        /** Every variation that is not deleted, archived ones included. */
+        fun observe(): Flow<List<Variation>> =
+            database.variationDao().observeLive().map { variations ->
+                variations.map { Variation(it.id, it.name, it.archived) }
+            }
+
+        /**
+         * Renames the variation [id], or adds it when there is none yet. An invalid name is not stored, and a deleted
+         * variation stays deleted.
+         */
+        fun saveName(
+            id: String,
+            name: String,
+        ) = queue.enqueueTransaction(database) {
+            val dao = database.variationDao()
+            val others = dao.findLive().filter { it.id != id }.map { ExistingName(it.name, it.archived) }
+            val valid = validateName(name, others) as? NameResult.Valid ?: return@enqueueTransaction
+            val stored = dao.findByIdIncludingDeleted(id)
+            when {
+                stored == null -> {
+                    dao.insert(listOf(newVariation(id, valid.name)))
+                }
+
+                stored.deletedAt == null -> {
+                    val change =
+                        changeField(stored.metadata(), stored.name, valid.name, stored.nameChangedAt, clock.instant())
+                            ?: return@enqueueTransaction
+                    dao.update(
+                        stored.copy(
+                            name = valid.name,
+                            nameChangedAt = change.changedAt,
+                            updatedAt = change.metadata.updatedAt,
+                            localRevision = change.metadata.localRevision,
+                        ),
+                    )
+                }
+            }
+        }
+
+        private fun newVariation(
+            id: String,
+            name: String,
+        ): VariationEntity {
+            val metadata = newSyncedMetadata(id, clock.instant())
+            return VariationEntity(
+                id = metadata.id,
+                createdAt = metadata.createdAt,
+                updatedAt = metadata.updatedAt,
+                deletedAt = metadata.deletedAt,
+                localRevision = metadata.localRevision,
+                syncedRevision = metadata.syncedRevision,
+                name = name,
+                nameChangedAt = metadata.createdAt,
+                archived = false,
+                archivedChangedAt = metadata.createdAt,
+                defaultKey = null,
+                defaultKeyChangedAt = metadata.createdAt,
+            )
+        }
+    }

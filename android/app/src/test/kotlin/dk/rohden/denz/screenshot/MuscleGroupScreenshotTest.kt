@@ -68,7 +68,7 @@ class MuscleGroupScreenshotTest(
         )
 
         rule.checkAccessibility(
-            exemptingTheSmallFieldTextsFromContrast("Name", string(R.string.muscle_group_error_duplicate)),
+            exemptingTheSmallFieldTextsFromContrast("Name", string(R.string.item_error_duplicate)),
         )
         rule.captureMatrixScreenshot("MuscleGroupEditorError", case)
     }

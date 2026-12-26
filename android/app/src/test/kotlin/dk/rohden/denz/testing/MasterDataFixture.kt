@@ -7,13 +7,20 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import dk.rohden.denz.data.db.DenzDatabase
+import dk.rohden.denz.data.masterdata.EquipmentEntity
+import dk.rohden.denz.data.masterdata.EquipmentRepository
 import dk.rohden.denz.data.masterdata.MuscleGroupEntity
 import dk.rohden.denz.data.masterdata.MuscleGroupRepository
 import dk.rohden.denz.data.masterdata.StarterSet
 import dk.rohden.denz.data.masterdata.StarterSetSeeder
+import dk.rohden.denz.data.masterdata.VariationEntity
+import dk.rohden.denz.data.masterdata.VariationRepository
 import dk.rohden.denz.data.sync.DefaultIds
+import dk.rohden.denz.data.user.LocalUserRepository
 import dk.rohden.denz.data.user.LocalUserWriteQueue
+import dk.rohden.denz.data.user.UserPreferencesRepository
 import dk.rohden.denz.di.IdGenerator
+import dk.rohden.denz.domain.units.WeightUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -39,6 +46,29 @@ class MasterDataFixture : AutoCloseable {
     val clock: Clock = Clock.fixed(NOW, ZoneOffset.UTC)
     val ids = IdGenerator { "group-${generated.incrementAndGet()}" }
     val repository = MuscleGroupRepository(database, queue, clock)
+    val equipmentRepository = EquipmentRepository(database, queue, clock)
+    val variationRepository = VariationRepository(database, queue, clock)
+    val preferences = UserPreferencesRepository(database, LocalUserRepository(database, clock, ids), clock)
+
+    fun useWeightUnit(unit: WeightUnit) = runBlocking(Dispatchers.IO) { preferences.setWeightUnit(unit) }
+
+    fun storedEquipment(): List<EquipmentEntity> = runBlocking(Dispatchers.IO) { database.equipmentDao().findLive() }
+
+    fun equipmentNamed(name: String): EquipmentEntity? = storedEquipment().firstOrNull { it.name == name }
+
+    fun equipmentRow(id: String): EquipmentEntity? =
+        runBlocking(Dispatchers.IO) { database.equipmentDao().findByIdIncludingDeleted(id) }
+
+    fun update(equipment: EquipmentEntity) = runBlocking(Dispatchers.IO) { database.equipmentDao().update(equipment) }
+
+    fun storedVariations(): List<VariationEntity> = runBlocking(Dispatchers.IO) { database.variationDao().findLive() }
+
+    fun variationNamed(name: String): VariationEntity? = storedVariations().firstOrNull { it.name == name }
+
+    fun variationRow(id: String): VariationEntity? =
+        runBlocking(Dispatchers.IO) { database.variationDao().findByIdIncludingDeleted(id) }
+
+    fun update(variation: VariationEntity) = runBlocking(Dispatchers.IO) { database.variationDao().update(variation) }
 
     fun seeder(starterSet: StarterSet = StarterSet()) =
         StarterSetSeeder(context, starterSet, database, dataStore, queue, clock)
@@ -71,6 +101,10 @@ class MasterDataFixture : AutoCloseable {
         val NOW: Instant = Instant.parse("2026-12-20T08:00:00Z")
 
         fun defaultId(slug: String) = DefaultIds.of("muscle_group", "muscle.$slug")
+
+        fun equipmentId(slug: String) = DefaultIds.of("equipment", "equipment.$slug")
+
+        fun variationId(slug: String) = DefaultIds.of("variation", "variation.$slug")
     }
 }
 

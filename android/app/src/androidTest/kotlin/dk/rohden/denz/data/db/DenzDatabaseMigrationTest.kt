@@ -85,6 +85,29 @@ class DenzDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun versionTwoDataSurvivesTheMigrationToTheEquipmentAndVariations() {
+        helper.createDatabase(TEST_DATABASE_NAME, 2).use { database ->
+            database.execSQL(
+                "INSERT INTO user_profile (id, created_at, updated_at, local_revision, synced_revision, " +
+                    "display_name, display_name_changed_at) VALUES ('profile', 1, 2, 3, 2, 'Aron', 2)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(TEST_DATABASE_NAME, 3, true).use { database ->
+            database.query("SELECT display_name FROM user_profile").use { cursor ->
+                assertThat(cursor.moveToFirst()).isTrue()
+                assertThat(cursor.getString(0)).isEqualTo("Aron")
+            }
+            listOf("equipment", "variation").forEach { table ->
+                database.query("SELECT COUNT(*) FROM $table").use { cursor ->
+                    assertThat(cursor.moveToFirst()).isTrue()
+                    assertThat(cursor.getInt(0)).isEqualTo(0)
+                }
+            }
+        }
+    }
+
     private companion object {
         const val TEST_DATABASE_NAME = "migration-test"
     }

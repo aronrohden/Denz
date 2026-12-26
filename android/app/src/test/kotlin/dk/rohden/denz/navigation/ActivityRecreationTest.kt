@@ -92,6 +92,18 @@ class ActivityRecreationTest {
     }
 
     @Test
+    fun rotationKeepsTheSelectedPlanTab() {
+        rule.navigationItem(R.string.plan_title).performClick()
+        rule.planTab(R.string.plan_tab_programs).performClick()
+
+        RuntimeEnvironment.setQualifiers("w891dp-h411dp-land")
+        recreateActivity()
+
+        rule.planTab(R.string.plan_tab_programs).assertIsSelected()
+        rule.onNodeWithText(string(R.string.plan_programs_placeholder)).assertIsDisplayed()
+    }
+
+    @Test
     fun recreationKeepsPlansScrollPosition() {
         rule.navigationItem(R.string.plan_title).performClick()
         rule.planTab(R.string.plan_tab_calendar).performClick()

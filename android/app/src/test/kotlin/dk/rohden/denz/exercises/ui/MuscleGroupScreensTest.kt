@@ -165,7 +165,7 @@ class MuscleGroupScreensTest {
         rule.onNodeWithText(string(R.string.stepper_confirm)).performClick()
     }
 
-    private fun nameField() = rule.onNode(hasSetTextAction() and hasText(string(R.string.muscle_group_name)))
+    private fun nameField() = rule.onNode(hasSetTextAction() and hasText(string(R.string.item_name)))
 
     // The name is stored a short while after typing stops.
     private fun typeName(name: String) {
@@ -294,7 +294,7 @@ class MuscleGroupScreensTest {
 
         typeName("biceps ")
 
-        rule.onNodeWithText(string(R.string.muscle_group_error_duplicate)).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.item_error_duplicate)).assertIsDisplayed()
         assertThat(ownNames()).isEmpty()
         assertThat(checkNotNull(data.storedNamed("Biceps")).localRevision).isEqualTo(1L)
     }
@@ -305,14 +305,14 @@ class MuscleGroupScreensTest {
         addGroup()
 
         typeName("   ")
-        rule.onNodeWithText(string(R.string.muscle_group_error_empty)).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.item_error_empty)).assertIsDisplayed()
         assertThat(ownNames()).isEmpty()
 
         typeName("a".repeat(41))
         rule
             .onNodeWithText(
                 RuntimeEnvironment.getApplication().resources.getQuantityString(
-                    R.plurals.muscle_group_error_too_long,
+                    R.plurals.item_error_too_long,
                     40,
                     40,
                 ),
@@ -328,7 +328,7 @@ class MuscleGroupScreensTest {
         nameField().performTextInput("Serratus\nanterior")
         typeName("Serratus\nanterior")
 
-        rule.onNodeWithText(string(R.string.muscle_group_error_invalid_characters)).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.item_error_invalid_characters)).assertIsDisplayed()
         assertThat(ownNames()).isEmpty()
     }
 

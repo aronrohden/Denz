@@ -25,12 +25,17 @@ import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import dk.rohden.denz.data.device.ThemePreference
 import dk.rohden.denz.data.user.UserPreferences
+import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DarkSurface
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
+import dk.rohden.denz.exercises.ui.EquipmentEditorViewModel
+import dk.rohden.denz.exercises.ui.EquipmentListViewModel
 import dk.rohden.denz.exercises.ui.MuscleGroupEditorViewModel
 import dk.rohden.denz.exercises.ui.MuscleGroupsViewModel
+import dk.rohden.denz.exercises.ui.VariationEditorViewModel
+import dk.rohden.denz.exercises.ui.VariationsViewModel
 import dk.rohden.denz.home.ui.HomeViewModel
 import dk.rohden.denz.navigation.DenzApp
 import dk.rohden.denz.profile.ui.ProfileAccount
@@ -95,7 +100,7 @@ internal fun ComposeContentTestRule.showApp(
         val homeViewModel = rememberHomeViewModel()
         val profileViewModel = rememberProfileViewModel(profileUser, profileAccount)
         val settingsViewModel = rememberSettingsViewModel()
-        // Without master data the muscle group screens ask Hilt, and there is none here.
+        // Without master data the management screens ask Hilt, and there is none here.
         DenzTheme {
             if (masterData == null) {
                 DenzApp(
@@ -105,14 +110,20 @@ internal fun ComposeContentTestRule.showApp(
                     settingsViewModelProvider = { settingsViewModel },
                 )
             } else {
-                DenzApp(
-                    navController = handles.navController,
-                    homeViewModelProvider = { homeViewModel },
-                    profileViewModelProvider = { profileViewModel },
-                    settingsViewModelProvider = { settingsViewModel },
-                    muscleGroupsViewModelProvider = { muscleGroupsViewModel(masterData) },
-                    muscleGroupEditorViewModelProvider = { muscleGroupEditorViewModel(masterData) },
-                )
+                ProvideRegionalSettings {
+                    DenzApp(
+                        navController = handles.navController,
+                        homeViewModelProvider = { homeViewModel },
+                        profileViewModelProvider = { profileViewModel },
+                        settingsViewModelProvider = { settingsViewModel },
+                        muscleGroupsViewModelProvider = { muscleGroupsViewModel(masterData) },
+                        muscleGroupEditorViewModelProvider = { muscleGroupEditorViewModel(masterData) },
+                        equipmentListViewModelProvider = { equipmentListViewModel(masterData) },
+                        equipmentEditorViewModelProvider = { equipmentEditorViewModel(masterData) },
+                        variationsViewModelProvider = { variationsViewModel(masterData) },
+                        variationEditorViewModelProvider = { variationEditorViewModel(masterData) },
+                    )
+                }
             }
         }
     }
@@ -127,6 +138,24 @@ internal fun muscleGroupsViewModel(data: MasterDataFixture): MuscleGroupsViewMod
 @Composable
 internal fun muscleGroupEditorViewModel(data: MasterDataFixture): MuscleGroupEditorViewModel =
     viewModel { MuscleGroupEditorViewModel(data.repository, createSavedStateHandle(), data.ids) }
+
+@Composable
+internal fun equipmentListViewModel(data: MasterDataFixture): EquipmentListViewModel =
+    viewModel { EquipmentListViewModel(data.equipmentRepository, data.preferences) }
+
+@Composable
+internal fun equipmentEditorViewModel(data: MasterDataFixture): EquipmentEditorViewModel =
+    viewModel {
+        EquipmentEditorViewModel(data.equipmentRepository, data.preferences, createSavedStateHandle(), data.ids)
+    }
+
+@Composable
+internal fun variationsViewModel(data: MasterDataFixture): VariationsViewModel =
+    viewModel { VariationsViewModel(data.variationRepository) }
+
+@Composable
+internal fun variationEditorViewModel(data: MasterDataFixture): VariationEditorViewModel =
+    viewModel { VariationEditorViewModel(data.variationRepository, createSavedStateHandle(), data.ids) }
 
 @Composable
 internal fun rememberHomeViewModel(stores: FakeHomeStores = FakeHomeStores(welcomeHandled = true)): HomeViewModel {

@@ -56,6 +56,8 @@ class StarterSetSeederTest {
         StarterSet(
             version = 2,
             muscleGroups = StarterSet().muscleGroups + StarterMuscleGroup("new_item", R.string.muscle_group_add),
+            equipment = StarterSet().equipment,
+            variations = StarterSet().variations,
         )
 
     @After

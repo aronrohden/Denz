@@ -45,35 +45,98 @@ class StarterSetSeeder
         internal suspend fun seed() {
             if ((dataStore.data.first()[VERSION_KEY] ?: 0) >= starterSet.version) return
 
-            database.withTransaction { addMissingMuscleGroups() }
+            database.withTransaction { addMissingItems(clock.instant()) }
             dataStore.edit { it[VERSION_KEY] = starterSet.version }
         }
 
-        private suspend fun addMissingMuscleGroups() {
-            val dao = database.muscleGroupDao()
-            val items = starterSet.muscleGroups.associateBy { DefaultIds.of("muscle_group", it.defaultKey) }
-            val missing = items - dao.findIdsIncludingDeleted(items.keys.toList()).toSet()
-            val now = clock.instant()
-            dao.insert(
-                missing.map { (id, item) ->
-                    MuscleGroupEntity(
-                        id = id,
-                        createdAt = now,
-                        updatedAt = now,
-                        deletedAt = null,
-                        localRevision = 1,
-                        name = context.getString(item.name),
-                        nameChangedAt = Instant.EPOCH,
-                        recoverySeconds = recoverySeconds(DEFAULT_RECOVERY_HOURS),
-                        recoverySecondsChangedAt = Instant.EPOCH,
-                        archived = false,
-                        archivedChangedAt = Instant.EPOCH,
-                        defaultKey = item.defaultKey,
-                        defaultKeyChangedAt = Instant.EPOCH,
-                    )
-                },
+        private suspend fun addMissingItems(now: Instant) {
+            val muscleGroups = database.muscleGroupDao()
+            muscleGroups.insert(
+                missing("muscle_group", starterSet.muscleGroups, muscleGroups::findIdsIncludingDeleted)
+                    .map { (id, item) -> muscleGroup(id, item, now) },
+            )
+            val equipment = database.equipmentDao()
+            equipment.insert(
+                missing("equipment", starterSet.equipment, equipment::findIdsIncludingDeleted)
+                    .map { (id, item) -> equipment(id, item, now) },
+            )
+            val variations = database.variationDao()
+            variations.insert(
+                missing("variation", starterSet.variations, variations::findIdsIncludingDeleted)
+                    .map { (id, item) -> variation(id, item, now) },
             )
         }
+
+        private suspend fun <T : StarterItem> missing(
+            table: String,
+            items: List<T>,
+            storedIds: suspend (List<String>) -> List<String>,
+        ): Map<String, T> {
+            val byId = items.associateBy { DefaultIds.of(table, it.defaultKey) }
+            return byId - storedIds(byId.keys.toList()).toSet()
+        }
+
+        private fun muscleGroup(
+            id: String,
+            item: StarterMuscleGroup,
+            now: Instant,
+        ) = MuscleGroupEntity(
+            id = id,
+            createdAt = now,
+            updatedAt = now,
+            deletedAt = null,
+            localRevision = 1,
+            name = context.getString(item.name),
+            nameChangedAt = Instant.EPOCH,
+            recoverySeconds = recoverySeconds(DEFAULT_RECOVERY_HOURS),
+            recoverySecondsChangedAt = Instant.EPOCH,
+            archived = false,
+            archivedChangedAt = Instant.EPOCH,
+            defaultKey = item.defaultKey,
+            defaultKeyChangedAt = Instant.EPOCH,
+        )
+
+        private fun equipment(
+            id: String,
+            item: StarterEquipment,
+            now: Instant,
+        ) = EquipmentEntity(
+            id = id,
+            createdAt = now,
+            updatedAt = now,
+            deletedAt = null,
+            localRevision = 1,
+            name = context.getString(item.name),
+            nameChangedAt = Instant.EPOCH,
+            defaultConvention = item.convention.code,
+            defaultConventionChangedAt = Instant.EPOCH,
+            defaultIncrementKg = item.incrementKg,
+            defaultIncrementKgChangedAt = Instant.EPOCH,
+            showInName = item.showInName,
+            showInNameChangedAt = Instant.EPOCH,
+            archived = false,
+            archivedChangedAt = Instant.EPOCH,
+            defaultKey = item.defaultKey,
+            defaultKeyChangedAt = Instant.EPOCH,
+        )
+
+        private fun variation(
+            id: String,
+            item: StarterVariation,
+            now: Instant,
+        ) = VariationEntity(
+            id = id,
+            createdAt = now,
+            updatedAt = now,
+            deletedAt = null,
+            localRevision = 1,
+            name = context.getString(item.name),
+            nameChangedAt = Instant.EPOCH,
+            archived = false,
+            archivedChangedAt = Instant.EPOCH,
+            defaultKey = item.defaultKey,
+            defaultKeyChangedAt = Instant.EPOCH,
+        )
 
         internal companion object {
             val VERSION_KEY = intPreferencesKey("starter_set_version")

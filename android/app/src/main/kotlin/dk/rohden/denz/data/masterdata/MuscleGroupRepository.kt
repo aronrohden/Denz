@@ -1,8 +1,6 @@
 package dk.rohden.denz.data.masterdata
 
-import androidx.room.withTransaction
 import dk.rohden.denz.data.db.DenzDatabase
-import dk.rohden.denz.data.sync.SyncedMetadata
 import dk.rohden.denz.data.sync.changeField
 import dk.rohden.denz.data.sync.newSyncedMetadata
 import dk.rohden.denz.data.user.LocalUserWriteQueue
@@ -99,7 +97,7 @@ class MuscleGroupRepository
             )
         }
 
-        private fun write(block: suspend () -> Unit) = queue.enqueue { database.withTransaction { block() } }
+        private fun write(block: suspend () -> Unit) = queue.enqueueTransaction(database, block)
 
         private fun newGroup(
             id: String,
@@ -125,6 +123,3 @@ class MuscleGroupRepository
             )
         }
     }
-
-private fun MuscleGroupEntity.metadata() =
-    SyncedMetadata(id, createdAt, updatedAt, deletedAt, localRevision, syncedRevision)

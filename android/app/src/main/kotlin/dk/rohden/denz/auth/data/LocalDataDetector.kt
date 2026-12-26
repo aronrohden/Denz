@@ -61,6 +61,8 @@ class LocalDataDetector
                     "sync_state" to NEVER,
                     "sync_rejection" to NEVER,
                     "muscle_group" to OWN_CHANGED_OR_DELETED,
+                    "equipment" to OWN_CHANGED_OR_DELETED,
+                    "variation" to OWN_CHANGED_OR_DELETED,
                 )
         }
     }

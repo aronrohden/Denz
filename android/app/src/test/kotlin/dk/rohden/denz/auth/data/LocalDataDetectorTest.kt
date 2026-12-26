@@ -11,7 +11,9 @@ import assertk.assertions.isTrue
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.device.ThemePreference
+import dk.rohden.denz.data.masterdata.EquipmentEntity
 import dk.rohden.denz.data.masterdata.MuscleGroupEntity
+import dk.rohden.denz.data.masterdata.VariationEntity
 import dk.rohden.denz.data.user.LocalUserRepository
 import dk.rohden.denz.data.user.UserPreferencesRepository
 import dk.rohden.denz.di.IdGenerator
@@ -171,6 +173,85 @@ class LocalDataDetectorTest {
             archived = false,
             archivedChangedAt = Instant.EPOCH,
             defaultKey = "muscle.chest",
+            defaultKeyChangedAt = Instant.EPOCH,
+        )
+
+    @Test
+    fun untouchedStarterEquipmentAndVariationsAreNotLocalData() =
+        runBlocking(Dispatchers.IO) {
+            database.equipmentDao().insert(listOf(starterEquipment()))
+            database.variationDao().insert(listOf(starterVariation()))
+
+            assertThat(detector.hasLocalData()).isFalse()
+        }
+
+    @Test
+    fun anEditedArchivedDeletedOrOwnEquipmentTypeIsLocalData() =
+        runBlocking(Dispatchers.IO) {
+            val starter = starterEquipment()
+            database.equipmentDao().insert(listOf(starter))
+            listOf(
+                starter.copy(defaultIncrementKg = 1.0, localRevision = 2),
+                starter.copy(archived = true, localRevision = 2),
+                starter.copy(deletedAt = clock.instant()),
+                starter.copy(defaultKey = null),
+            ).forEach {
+                database.equipmentDao().update(it)
+
+                assertThat(detector.hasLocalData(), name = it.toString()).isTrue()
+            }
+        }
+
+    @Test
+    fun aRenamedArchivedDeletedOrOwnVariationIsLocalData() =
+        runBlocking(Dispatchers.IO) {
+            val starter = starterVariation()
+            database.variationDao().insert(listOf(starter))
+            listOf(
+                starter.copy(name = "Negative", localRevision = 2),
+                starter.copy(archived = true, localRevision = 2),
+                starter.copy(deletedAt = clock.instant()),
+                starter.copy(defaultKey = null),
+            ).forEach {
+                database.variationDao().update(it)
+
+                assertThat(detector.hasLocalData(), name = it.toString()).isTrue()
+            }
+        }
+
+    private fun starterEquipment() =
+        EquipmentEntity(
+            id = "cable",
+            createdAt = clock.instant(),
+            updatedAt = clock.instant(),
+            deletedAt = null,
+            localRevision = 1,
+            name = "Cable",
+            nameChangedAt = Instant.EPOCH,
+            defaultConvention = "stack",
+            defaultConventionChangedAt = Instant.EPOCH,
+            defaultIncrementKg = 5.0,
+            defaultIncrementKgChangedAt = Instant.EPOCH,
+            showInName = true,
+            showInNameChangedAt = Instant.EPOCH,
+            archived = false,
+            archivedChangedAt = Instant.EPOCH,
+            defaultKey = "equipment.cable",
+            defaultKeyChangedAt = Instant.EPOCH,
+        )
+
+    private fun starterVariation() =
+        VariationEntity(
+            id = "eccentric",
+            createdAt = clock.instant(),
+            updatedAt = clock.instant(),
+            deletedAt = null,
+            localRevision = 1,
+            name = "Eccentric",
+            nameChangedAt = Instant.EPOCH,
+            archived = false,
+            archivedChangedAt = Instant.EPOCH,
+            defaultKey = "variation.eccentric",
             defaultKeyChangedAt = Instant.EPOCH,
         )
 

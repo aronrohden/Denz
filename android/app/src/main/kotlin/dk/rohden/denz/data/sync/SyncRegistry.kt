@@ -117,4 +117,33 @@ private val denzTypes =
                     FieldSpec("default_key", FieldKind.TEXT, nullable = true, maxLength = 100),
                 ),
         ),
+        SyncEntityType(
+            code = "equipment",
+            singleton = false,
+            fields =
+                listOf(
+                    FieldSpec("name", FieldKind.TEXT, maxLength = 40),
+                    FieldSpec("default_convention", FieldKind.CODE),
+                    FieldSpec(
+                        "default_increment_kg",
+                        FieldKind.REAL,
+                        nullable = true,
+                        min = BigDecimal(0),
+                        max = BigDecimal(50),
+                    ),
+                    FieldSpec("show_in_name", FieldKind.BOOLEAN),
+                    FieldSpec("archived", FieldKind.BOOLEAN),
+                    FieldSpec("default_key", FieldKind.TEXT, nullable = true, maxLength = 100),
+                ),
+        ),
+        SyncEntityType(
+            code = "variation",
+            singleton = false,
+            fields =
+                listOf(
+                    FieldSpec("name", FieldKind.TEXT, maxLength = 40),
+                    FieldSpec("archived", FieldKind.BOOLEAN),
+                    FieldSpec("default_key", FieldKind.TEXT, nullable = true, maxLength = 100),
+                ),
+        ),
     )

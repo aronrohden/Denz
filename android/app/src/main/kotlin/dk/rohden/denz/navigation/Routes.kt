@@ -29,6 +29,24 @@ data class MuscleGroupEditorRoute(
     val muscleGroupId: String? = null,
 )
 
+/** A null id adds an equipment type. */
+@Serializable
+data class EquipmentEditorRoute(
+    val equipmentId: String? = null,
+)
+
+@Serializable
+data object EquipmentListRoute
+
+@Serializable
+data object VariationsRoute
+
+/** A null id adds a variation. */
+@Serializable
+data class VariationEditorRoute(
+    val variationId: String? = null,
+)
+
 @Serializable
 data object ProfileGraph : TopLevelGraph
 

@@ -21,9 +21,13 @@ import androidx.navigation.toRoute
 import dk.rohden.denz.R
 import dk.rohden.denz.account.ui.AccountDeletionViewModel
 import dk.rohden.denz.designsystem.theme.DenzMotion
+import dk.rohden.denz.exercises.ui.EquipmentEditorViewModel
+import dk.rohden.denz.exercises.ui.EquipmentListViewModel
 import dk.rohden.denz.exercises.ui.ExercisesTab
 import dk.rohden.denz.exercises.ui.MuscleGroupEditorViewModel
 import dk.rohden.denz.exercises.ui.MuscleGroupsViewModel
+import dk.rohden.denz.exercises.ui.VariationEditorViewModel
+import dk.rohden.denz.exercises.ui.VariationsViewModel
 import dk.rohden.denz.home.ui.HomeViewModel
 import dk.rohden.denz.plan.ui.PlanScreen
 import dk.rohden.denz.profile.ui.ProfileViewModel
@@ -51,6 +55,10 @@ fun DenzApp(
     },
     muscleGroupsViewModelProvider: @Composable () -> MuscleGroupsViewModel = { hiltViewModel() },
     muscleGroupEditorViewModelProvider: @Composable () -> MuscleGroupEditorViewModel = { hiltViewModel() },
+    equipmentListViewModelProvider: @Composable () -> EquipmentListViewModel = { hiltViewModel() },
+    equipmentEditorViewModelProvider: @Composable () -> EquipmentEditorViewModel = { hiltViewModel() },
+    variationsViewModelProvider: @Composable () -> VariationsViewModel = { hiltViewModel() },
+    variationEditorViewModelProvider: @Composable () -> VariationEditorViewModel = { hiltViewModel() },
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val selected = backStackEntry?.destination?.topLevelDestination()
@@ -72,7 +80,15 @@ fun DenzApp(
             navigation<HomeGraph>(startDestination = HomeRoute) {
                 composable<HomeRoute> { HomeScreenRoute(viewModel = homeViewModelProvider()) }
             }
-            plan(navController, muscleGroupsViewModelProvider, muscleGroupEditorViewModelProvider)
+            plan(navController) {
+                muscleGroupEditorDestination(
+                    navController,
+                    muscleGroupsViewModelProvider,
+                    muscleGroupEditorViewModelProvider,
+                )
+                equipmentDestinations(navController, equipmentListViewModelProvider, equipmentEditorViewModelProvider)
+                variationDestinations(navController, variationsViewModelProvider, variationEditorViewModelProvider)
+            }
             navigation<ProfileGraph>(startDestination = ProfileRoute) {
                 composable<ProfileRoute> {
                     ProfileScreenRoute(
@@ -89,19 +105,7 @@ fun DenzApp(
                         onOpenLicences = { navController.navigate(LicencesRoute) { launchSingleTop = true } },
                     )
                 }
-                composable<LicencesRoute> {
-                    LicencesScreenRoute(
-                        viewModel = licencesViewModelProvider(),
-                        onNavigateUp = { navController.popBackStack() },
-                        onOpenLicence = { navController.navigate(LicenceRoute(it)) { launchSingleTop = true } },
-                    )
-                }
-                composable<LicenceRoute> { entry ->
-                    LicenceScreenRoute(
-                        viewModel = licenceViewModelProvider(entry.toRoute<LicenceRoute>().identifier),
-                        onNavigateUp = { navController.popBackStack() },
-                    )
-                }
+                licences(navController, licencesViewModelProvider, licenceViewModelProvider)
             }
         }
     }
@@ -109,17 +113,38 @@ fun DenzApp(
 
 private fun NavGraphBuilder.plan(
     navController: NavHostController,
-    muscleGroupsViewModelProvider: @Composable () -> MuscleGroupsViewModel,
-    muscleGroupEditorViewModelProvider: @Composable () -> MuscleGroupEditorViewModel,
+    managementDestinations: NavGraphBuilder.() -> Unit,
 ) {
     navigation<PlanGraph>(startDestination = PlanRoute) {
         composable<PlanRoute> {
             PlanScreen(
                 onManageMuscleGroups = { navController.navigate(MuscleGroupsRoute) { launchSingleTop = true } },
+                onManageEquipment = { navController.navigate(EquipmentListRoute) { launchSingleTop = true } },
+                onManageVariations = { navController.navigate(VariationsRoute) { launchSingleTop = true } },
                 exercisesContent = { ExercisesTab(it) },
             )
         }
-        muscleGroupEditorDestination(navController, muscleGroupsViewModelProvider, muscleGroupEditorViewModelProvider)
+        managementDestinations()
+    }
+}
+
+private fun NavGraphBuilder.licences(
+    navController: NavHostController,
+    listViewModelProvider: @Composable () -> LicencesViewModel,
+    licenceViewModelProvider: @Composable (String) -> LicenceViewModel,
+) {
+    composable<LicencesRoute> {
+        LicencesScreenRoute(
+            viewModel = listViewModelProvider(),
+            onNavigateUp = { navController.popBackStack() },
+            onOpenLicence = { navController.navigate(LicenceRoute(it)) { launchSingleTop = true } },
+        )
+    }
+    composable<LicenceRoute> { entry ->
+        LicenceScreenRoute(
+            viewModel = licenceViewModelProvider(entry.toRoute<LicenceRoute>().identifier),
+            onNavigateUp = { navController.popBackStack() },
+        )
     }
 }
 

@@ -24,6 +24,27 @@
         { "name": "archived", "kind": "boolean", "nullable": false },
         { "name": "default_key", "kind": "text", "nullable": true, "maxLength": 100 }
       ]
+    },
+    {
+      "code": "equipment",
+      "singleton": false,
+      "fields": [
+        { "name": "name", "kind": "text", "nullable": false, "maxLength": 40 },
+        { "name": "default_convention", "kind": "code", "nullable": false },
+        { "name": "default_increment_kg", "kind": "real", "nullable": true, "min": 0, "max": 50 },
+        { "name": "show_in_name", "kind": "boolean", "nullable": false },
+        { "name": "archived", "kind": "boolean", "nullable": false },
+        { "name": "default_key", "kind": "text", "nullable": true, "maxLength": 100 }
+      ]
+    },
+    {
+      "code": "variation",
+      "singleton": false,
+      "fields": [
+        { "name": "name", "kind": "text", "nullable": false, "maxLength": 40 },
+        { "name": "archived", "kind": "boolean", "nullable": false },
+        { "name": "default_key", "kind": "text", "nullable": true, "maxLength": 100 }
+      ]
     }
   ]
 }
