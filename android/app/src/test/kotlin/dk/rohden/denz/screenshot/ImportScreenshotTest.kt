@@ -85,6 +85,7 @@ class ImportScreenshotTest(
                         ImportStage.Done(preview.name, "id"),
                         UndoPrompt(1, R.string.import_done, preview.name),
                     ),
+                "UndoFailed" to ImportUiState(ImportStage.Done(preview.name, "id", undoFailed = true)),
             )
         var uiState by mutableStateOf(ImportUiState())
         rule.setContent { MatrixHost { ProvideRegionalSettings { ImportScreen(uiState, ImportActions()) } } }

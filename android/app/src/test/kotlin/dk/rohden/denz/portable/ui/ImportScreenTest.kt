@@ -211,4 +211,15 @@ class ImportScreenTest {
         rule.onNodeWithText(string(R.string.action_open)).assertDoesNotExist()
         rule.onNodeWithText(string(R.string.action_done)).assertIsDisplayed()
     }
+
+    @Test
+    fun aFailedUndoSaysSoInPlainWords() {
+        show(ImportStage.Done("Landmine Press", "exercise", undoFailed = true))
+
+        rule
+            .onNodeWithText("The import could not be undone. Everything imported is still here.")
+            .assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.action_open)).assertIsEnabled()
+        rule.onNodeWithText("Imported Landmine Press").assertDoesNotExist()
+    }
 }

@@ -50,7 +50,13 @@ class ShareExerciseViewModelTest {
         val viewModel =
             harness.register(
                 "list",
-                ExercisesViewModel(data.exerciseRepository, data.exerciseRepository, SavedStateHandle(), sharing),
+                ExercisesViewModel(
+                    data.exerciseRepository,
+                    data.exerciseRepository,
+                    SavedStateHandle(),
+                    sharing,
+                    data.defaultContent,
+                ),
             )
         lists += viewModel
         collectors.launch { viewModel.uiState.collect {} }

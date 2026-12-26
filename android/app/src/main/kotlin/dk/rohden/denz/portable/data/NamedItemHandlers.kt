@@ -59,12 +59,13 @@ abstract class NamedItemHandler<T : NamedItemV1, E : SyncedRecord>(
     override suspend fun plan(
         file: PortableFileV1,
         planned: Map<String, PlannedRow>,
+        needed: Set<String>,
     ): SectionPlan {
         val stored = live().sortedWith(compareBy({ it.createdAt }, { it.id }))
         val rows = mutableMapOf<String, PlannedRow>()
         val reused = mutableSetOf<String>()
         val new = mutableListOf<Pair<String, T>>()
-        for (item in items(file)) {
+        for (item in items(file).filter { it.ref in needed }) {
             val name = item.name.trim()
             val match =
                 defaults.liveDefault(table, item.defaultKey, ::find)

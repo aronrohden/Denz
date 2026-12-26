@@ -11,12 +11,15 @@ import dk.rohden.denz.domain.units.WeightUnit
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.Clock
+import java.time.Instant
 import javax.inject.Inject
 
 data class UserPreferences(
     val weightUnit: WeightUnit,
     val distanceUnit: DistanceUnit,
     val pbMinRepsDefault: Int = DEFAULT_PB_MIN_REPS,
+    val showDefaultExercises: Boolean = true,
+    val showDefaultPrograms: Boolean = true,
 )
 
 class UserPreferencesRepository
@@ -29,72 +32,54 @@ class UserPreferencesRepository
         fun observe(): Flow<UserPreferences?> =
             database.userPreferencesDao().observeLive().map { it?.toUserPreferences() }
 
-        suspend fun setWeightUnit(weightUnit: WeightUnit) {
-            database.withTransaction {
-                localUserRepository.ensureLocalUserInTransaction()
-                val preferences = checkNotNull(database.userPreferencesDao().findLive())
-                val change =
-                    changeField(
-                        preferences.metadata(),
-                        preferences.weightUnit,
-                        weightUnit.code,
-                        preferences.weightUnitChangedAt,
-                        clock.instant(),
-                    ) ?: return@withTransaction
-
-                database.userPreferencesDao().update(
-                    preferences.copy(
-                        weightUnit = weightUnit.code,
-                        weightUnitChangedAt = change.changedAt,
-                        updatedAt = change.metadata.updatedAt,
-                        localRevision = change.metadata.localRevision,
-                    ),
-                )
+        suspend fun setWeightUnit(weightUnit: WeightUnit) =
+            change(weightUnit.code, { this.weightUnit }, { weightUnitChangedAt }) { value, at ->
+                copy(weightUnit = value, weightUnitChangedAt = at)
             }
-        }
 
-        suspend fun setDistanceUnit(distanceUnit: DistanceUnit) {
-            database.withTransaction {
-                localUserRepository.ensureLocalUserInTransaction()
-                val preferences = checkNotNull(database.userPreferencesDao().findLive())
-                val change =
-                    changeField(
-                        preferences.metadata(),
-                        preferences.distanceUnit,
-                        distanceUnit.code,
-                        preferences.distanceUnitChangedAt,
-                        clock.instant(),
-                    ) ?: return@withTransaction
-
-                database.userPreferencesDao().update(
-                    preferences.copy(
-                        distanceUnit = distanceUnit.code,
-                        distanceUnitChangedAt = change.changedAt,
-                        updatedAt = change.metadata.updatedAt,
-                        localRevision = change.metadata.localRevision,
-                    ),
-                )
+        suspend fun setDistanceUnit(distanceUnit: DistanceUnit) =
+            change(distanceUnit.code, { this.distanceUnit }, { distanceUnitChangedAt }) { value, at ->
+                copy(distanceUnit = value, distanceUnitChangedAt = at)
             }
-        }
 
         suspend fun setPbMinRepsDefault(reps: Int) {
             require(reps in PB_MIN_REPS)
+            change(reps, { pbMinRepsDefault }, { pbMinRepsDefaultChangedAt }) { value, at ->
+                copy(pbMinRepsDefault = value, pbMinRepsDefaultChangedAt = at)
+            }
+        }
+
+        suspend fun setShowDefaultExercises(show: Boolean) =
+            change(show, { showDefaultExercises }, { showDefaultExercisesChangedAt }) { value, at ->
+                copy(showDefaultExercises = value, showDefaultExercisesChangedAt = at)
+            }
+
+        suspend fun setShowDefaultPrograms(show: Boolean) =
+            change(show, { showDefaultPrograms }, { showDefaultProgramsChangedAt }) { value, at ->
+                copy(showDefaultPrograms = value, showDefaultProgramsChangedAt = at)
+            }
+
+        // A value that is already stored changes nothing.
+        private suspend fun <T> change(
+            value: T,
+            stored: UserPreferencesEntity.() -> T,
+            changedAt: UserPreferencesEntity.() -> Instant,
+            apply: UserPreferencesEntity.(T, Instant) -> UserPreferencesEntity,
+        ) {
             database.withTransaction {
                 localUserRepository.ensureLocalUserInTransaction()
                 val preferences = checkNotNull(database.userPreferencesDao().findLive())
                 val change =
                     changeField(
                         preferences.metadata(),
-                        preferences.pbMinRepsDefault,
-                        reps,
-                        preferences.pbMinRepsDefaultChangedAt,
+                        preferences.stored(),
+                        value,
+                        preferences.changedAt(),
                         clock.instant(),
                     ) ?: return@withTransaction
 
                 database.userPreferencesDao().update(
-                    preferences.copy(
-                        pbMinRepsDefault = reps,
-                        pbMinRepsDefaultChangedAt = change.changedAt,
+                    preferences.apply(value, change.changedAt).copy(
                         updatedAt = change.metadata.updatedAt,
                         localRevision = change.metadata.localRevision,
                     ),
@@ -109,7 +94,12 @@ internal fun UserPreferencesEntity.toUserPreferences() =
         weightUnit.toWeightUnit(),
         distanceUnit.toDistanceUnit(),
         pbMinRepsDefault.takeIf { it in PB_MIN_REPS } ?: DEFAULT_PB_MIN_REPS,
+        showDefaultExercises.chosenOrShown(showDefaultExercisesChangedAt),
+        showDefaultPrograms.chosenOrShown(showDefaultProgramsChangedAt),
     )
+
+// A row pulled without the field holds false with no change time, which nobody chose.
+private fun Boolean.chosenOrShown(changedAt: Instant) = this || changedAt == Instant.EPOCH
 
 private fun UserPreferencesEntity.metadata() =
     SyncedMetadata(id, createdAt, updatedAt, deletedAt, localRevision, syncedRevision)

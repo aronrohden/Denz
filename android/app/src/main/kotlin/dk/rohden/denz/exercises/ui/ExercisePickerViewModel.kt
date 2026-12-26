@@ -63,7 +63,7 @@ class ExercisePickerViewModel
 
         val uiState: StateFlow<ExercisesUiState> =
             combine(
-                source.observe().map { indexLibrary(it, perOption = true) },
+                source.observeChoosable().map { indexLibrary(it, perOption = true) },
                 query,
                 filters,
                 created,

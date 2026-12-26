@@ -18,10 +18,20 @@ interface UnitHandler {
     @get:PluralsRes
     val countLabel: Int
 
-    /** [planned] holds the rows of the earlier sections by their references. Writes nothing. */
+    /**
+     * What each item of the section needs when it is added, all by reference. Nothing for an item that is used as the
+     * user has it.
+     */
+    suspend fun needs(file: PortableFileV1): Map<String, List<String>> = emptyMap()
+
+    /**
+     * Plans the items of the section whose reference is in [needed]. [planned] holds the rows of the earlier sections
+     * by their references. Writes nothing.
+     */
     suspend fun plan(
         file: PortableFileV1,
         planned: Map<String, PlannedRow>,
+        needed: Set<String>,
     ): SectionPlan
 
     /** False when the row [id] is deleted or missing. */

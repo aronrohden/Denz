@@ -133,6 +133,27 @@ class ImportViewModelTest {
     }
 
     @Test
+    fun aRejectedUndoSaysSoAndKeepsWhatWasImported() {
+        val viewModel = viewModel()
+        viewModel.await<ImportStage.Preview>()
+        viewModel.import()
+        viewModel.await<ImportStage.Done>()
+        val imported = importedExercises().single()
+        data.database.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER refuse BEFORE UPDATE ON exercise BEGIN SELECT RAISE(ABORT, 'refused'); END",
+        )
+
+        viewModel.undo(checkNotNull(viewModel.uiState.value.undoPrompt).id)
+        harness.awaitTrue { (viewModel.stage as ImportStage.Done).undoFailed }
+
+        assertThat(viewModel.stage)
+            .isEqualTo(ImportStage.Done("Incline Chest Press", imported.id, undoFailed = true))
+        assertThat(viewModel.uiState.value.undoPrompt).isNull()
+        assertThat(importedExercises()).containsExactly(imported)
+        assertThat(serratus().single().deletedAt).isNull()
+    }
+
+    @Test
     fun aDismissedUndoPromptStaysAway() {
         val viewModel = viewModel()
         viewModel.await<ImportStage.Preview>()

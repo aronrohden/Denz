@@ -60,6 +60,7 @@ data class ExercisesUiState(
     val prompts: Prompts = Prompts(),
     /** A finished file that waits for the share sheet. */
     val sharedFile: String? = null,
+    val defaultsHidden: Boolean = false,
 ) {
     val noMatches: Boolean get() = loaded && rows.isEmpty() && (query.isNotBlank() || filters.active)
 }
@@ -83,6 +84,7 @@ internal class ExerciseIndex(
     val muscleChoices: List<Choice>,
     val equipmentChoices: List<Choice>,
     val variationChoices: List<Choice>,
+    val defaultsHidden: Boolean,
 )
 
 private class SortKey(
@@ -128,6 +130,7 @@ internal fun indexLibrary(
         muscleChoices = choices(library.muscleGroups.map { Triple(it.id, it.name, it.archived) }),
         equipmentChoices = choices(library.equipment.map { Triple(it.id, it.name, it.archived) }),
         variationChoices = choices(library.variations.map { Triple(it.id, it.name, it.archived) }),
+        defaultsHidden = !library.showsDefaultExercises,
     )
 }
 
@@ -189,6 +192,7 @@ internal fun ExerciseIndex.matching(
         equipmentChoices = equipment,
         variationChoices = variations,
         rows = exercises.mapNotNull { it.rowIfMatching(words, chosen) },
+        defaultsHidden = defaultsHidden,
     )
 }
 

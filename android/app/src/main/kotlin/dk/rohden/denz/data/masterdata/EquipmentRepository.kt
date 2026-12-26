@@ -52,16 +52,7 @@ class EquipmentRepository
                 used = { database.exerciseOptionDao().countEquipmentUsage(it) > 0 },
                 find = { database.equipmentDao().findByIdIncludingDeleted(it) },
                 update = { database.equipmentDao().update(it) },
-                archive = { archived, now ->
-                    changeField(metadata(), this.archived, archived, archivedChangedAt, now)?.let {
-                        copy(
-                            archived = archived,
-                            archivedChangedAt = it.changedAt,
-                            updatedAt = it.metadata.updatedAt,
-                            localRevision = it.metadata.localRevision,
-                        )
-                    } ?: this
-                },
+                archive = EquipmentEntity::withArchived,
                 withMetadata = EquipmentEntity::withMetadata,
             )
 
@@ -204,6 +195,18 @@ internal fun newEquipment(
         defaultKeyChangedAt = changedAt,
     )
 }
+
+internal fun EquipmentEntity.withArchived(
+    archived: Boolean,
+    now: Instant,
+) = changeField(metadata(), this.archived, archived, archivedChangedAt, now)?.let {
+    copy(
+        archived = archived,
+        archivedChangedAt = it.changedAt,
+        updatedAt = it.metadata.updatedAt,
+        localRevision = it.metadata.localRevision,
+    )
+} ?: this
 
 internal fun EquipmentEntity.withMetadata(metadata: SyncedMetadata) =
     copy(deletedAt = metadata.deletedAt, updatedAt = metadata.updatedAt, localRevision = metadata.localRevision)

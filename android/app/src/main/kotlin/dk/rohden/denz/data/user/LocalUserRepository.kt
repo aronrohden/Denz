@@ -97,6 +97,10 @@ class LocalUserRepository
                     distanceUnitChangedAt = now,
                     pbMinRepsDefault = DEFAULT_PB_MIN_REPS,
                     pbMinRepsDefaultChangedAt = now,
+                    showDefaultExercises = true,
+                    showDefaultExercisesChangedAt = now,
+                    showDefaultPrograms = true,
+                    showDefaultProgramsChangedAt = now,
                 ),
             )
         }

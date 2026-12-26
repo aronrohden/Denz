@@ -132,6 +132,12 @@ class DefaultBundleTest {
     }
 
     @Test
+    fun theProgramsConstantSaysWhetherTheBundleHasAProgram() {
+        assertThat(PortableJson.encode(bundleFile).decodeToString().contains("\"programs\""))
+            .isEqualTo(DEFAULT_CONTENT_HAS_PROGRAMS)
+    }
+
+    @Test
     fun theBundleCoversTheLibrary() {
         assertThat(bundleFile.exercises.size).isBetween(50, 100)
         assertThat(

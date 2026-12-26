@@ -89,7 +89,7 @@ internal class HomeStorage(
     fun settingsViewModel(): SettingsViewModel {
         val themeWrites = ThemeWriteQueue(ioScope)
         val applier = ThemeApplier(device, ioScope, setApplicationNightMode = {}, themeWriteQueue = themeWrites)
-        return SettingsViewModel(edits, device, applier, themeWrites)
+        return SettingsViewModel(edits, device, applier, themeWrites, NoDefaultContentControls)
     }
 
     fun withRoomWritesHeld(whileHeld: () -> Unit) {

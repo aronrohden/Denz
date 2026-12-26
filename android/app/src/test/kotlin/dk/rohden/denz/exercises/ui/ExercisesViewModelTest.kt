@@ -55,7 +55,13 @@ class ExercisesViewModelTest {
         val viewModel =
             harness.register(
                 "list ${viewModels.size}",
-                ExercisesViewModel(data.exerciseRepository, data.exerciseRepository, savedState, data.sharing),
+                ExercisesViewModel(
+                    data.exerciseRepository,
+                    data.exerciseRepository,
+                    savedState,
+                    data.sharing,
+                    data.defaultContent,
+                ),
             )
         viewModels += viewModel
         collectors.launch { viewModel.uiState.collect {} }

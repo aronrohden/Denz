@@ -38,16 +38,7 @@ class VariationRepository
                 used = { database.exerciseUsageDao().countVariationUsage(it) > 0 },
                 find = { database.variationDao().findByIdIncludingDeleted(it) },
                 update = { database.variationDao().update(it) },
-                archive = { archived, now ->
-                    changeField(metadata(), this.archived, archived, archivedChangedAt, now)?.let {
-                        copy(
-                            archived = archived,
-                            archivedChangedAt = it.changedAt,
-                            updatedAt = it.metadata.updatedAt,
-                            localRevision = it.metadata.localRevision,
-                        )
-                    } ?: this
-                },
+                archive = VariationEntity::withArchived,
                 withMetadata = VariationEntity::withMetadata,
             )
 
@@ -114,6 +105,18 @@ internal fun newVariation(
         defaultKeyChangedAt = changedAt,
     )
 }
+
+internal fun VariationEntity.withArchived(
+    archived: Boolean,
+    now: Instant,
+) = changeField(metadata(), this.archived, archived, archivedChangedAt, now)?.let {
+    copy(
+        archived = archived,
+        archivedChangedAt = it.changedAt,
+        updatedAt = it.metadata.updatedAt,
+        localRevision = it.metadata.localRevision,
+    )
+} ?: this
 
 internal fun VariationEntity.withMetadata(metadata: SyncedMetadata) =
     copy(deletedAt = metadata.deletedAt, updatedAt = metadata.updatedAt, localRevision = metadata.localRevision)

@@ -199,10 +199,10 @@ private fun Progress(label: Int) {
 @Composable
 private fun Done(stage: ImportStage.Done) =
     Notice(
-        if (stage.undone) {
-            stringResource(R.string.import_undone)
-        } else {
-            stringResource(R.string.import_done, stage.name)
+        when {
+            stage.undone -> stringResource(R.string.import_undone)
+            stage.undoFailed -> stringResource(R.string.import_undo_failed)
+            else -> stringResource(R.string.import_done, stage.name)
         },
     )
 

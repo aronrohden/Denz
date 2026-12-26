@@ -270,6 +270,7 @@
     <string name="import_saving">Importing</string>
     <string name="import_done">Imported %1$s</string>
     <string name="import_undone">Import undone</string>
+    <string name="import_undo_failed">The import could not be undone. Everything imported is still here.</string>
     <string name="action_open">Open</string>
     <string name="action_done">Done</string>
     <string name="import_save_failed">The import failed. Nothing was saved.</string>
@@ -401,6 +402,16 @@
     <string name="settings_section_planning">Planning</string>
     <string name="settings_pb_min_reps">PB minimum reps (default)</string>
     <string name="settings_pb_min_reps_supporting">1 = any set counts</string>
+    <string name="settings_section_default_content">Default content</string>
+    <string name="settings_show_default_exercises">Show default exercises</string>
+    <string name="settings_show_default_exercises_supporting">In the Exercises list and pickers</string>
+    <string name="settings_show_default_programs">Show default programs</string>
+    <string name="settings_show_default_programs_supporting">Among the programs you can choose</string>
+    <string name="settings_restore_defaults">Restore defaults</string>
+    <string name="settings_restore_defaults_supporting">Shows hidden defaults again</string>
+    <string name="settings_defaults_restored">Defaults restored</string>
+    <string name="exercise_defaults_hidden">Default exercises are hidden</string>
+    <string name="exercise_defaults_show">Show</string>
     <string name="settings_section_about">About</string>
     <string name="settings_weight_unit">Weight unit</string>
     <string name="settings_distance_unit">Distance unit</string>

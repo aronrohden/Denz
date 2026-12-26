@@ -6,6 +6,8 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoMap
 import dagger.multibindings.StringKey
+import dk.rohden.denz.portable.data.DefaultContentControls
+import dk.rohden.denz.portable.data.DefaultContentRepository
 import dk.rohden.denz.portable.data.EquipmentUnitHandler
 import dk.rohden.denz.portable.data.ExerciseShare
 import dk.rohden.denz.portable.data.ExerciseSharing
@@ -19,6 +21,9 @@ import dk.rohden.denz.portable.data.VariationUnitHandler
 abstract class PortableModule {
     @Binds
     abstract fun bindExerciseShare(sharing: ExerciseSharing): ExerciseShare
+
+    @Binds
+    abstract fun bindDefaultContentControls(repository: DefaultContentRepository): DefaultContentControls
 
     @Binds
     @IntoMap

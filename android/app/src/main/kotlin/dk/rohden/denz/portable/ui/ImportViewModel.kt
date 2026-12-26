@@ -73,6 +73,8 @@ sealed interface ImportStage {
         val name: String,
         val exerciseId: String,
         val undone: Boolean = false,
+        /** Storage rejected the undo, so everything imported is still there. */
+        val undoFailed: Boolean = false,
     ) : ImportStage
 
     data class Refused(
@@ -142,6 +144,8 @@ class ImportViewModel
                 if (writer.undo(receipt)) {
                     savedState[UNDONE] = true
                     showDone(receipt)
+                } else {
+                    show(ImportStage.Done(receipt.rootName, receipt.rootId, undoFailed = true))
                 }
             }
         }

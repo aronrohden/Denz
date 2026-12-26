@@ -13,6 +13,7 @@ import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import dk.rohden.denz.auth.data.AccountState
 import dk.rohden.denz.auth.data.LocalDataDetector
+import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.testing.DEFAULT_COUNTS
 import dk.rohden.denz.testing.EMAIL
 import dk.rohden.denz.testing.FakeSyncServer
@@ -37,6 +38,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.time.Instant
 
 /** The default content on two devices, and what it means for signing in. */
 @RunWith(RobolectricTestRunner::class)
@@ -258,6 +260,107 @@ class DefaultContentSyncTest {
             assertThat(tablet.library().exercises.map { it.id }).doesNotContain(exerciseId("crunch"))
             assertThat(tablet.variation(variationId("paused"))).isNull()
             assertThat(tablet.library().exercises.size).isEqualTo(DEFAULT_COUNTS.getValue("exercise") - 1)
+        }
+
+    @Test
+    fun hidingTheDefaultExercisesOnThePhoneHidesThemOnTheTablet() =
+        runTest {
+            phone.seed()
+            tablet.seed()
+            phoneDevice.signIn()
+            tabletDevice.signIn()
+            later()
+
+            phone.defaults.setShowDefaultExercises(false)
+            phone.defaults.setShowDefaultPrograms(false)
+            phone.await()
+            sync(phone, tablet)
+
+            val stored =
+                checkNotNull(
+                    tabletDevice.fixture.database
+                        .userPreferencesDao()
+                        .findLive(),
+                )
+            assertThat(stored.showDefaultExercises).isFalse()
+            assertThat(stored.showDefaultPrograms).isFalse()
+            assertThat(
+                tablet.exercises
+                    .observeChoosable()
+                    .first()
+                    .exercises,
+            ).isEmpty()
+            assertThat(tablet.library().exercises.size).isEqualTo(DEFAULT_COUNTS.getValue("exercise"))
+        }
+
+    @Test
+    fun aValueFromTheMigrationNeverOverridesTheOtherDeviceWhenItSyncsFirst() = migratedValue(migratedFirst = true)
+
+    @Test
+    fun aValueFromTheMigrationNeverOverridesTheOtherDeviceWhenItSyncsLast() = migratedValue(migratedFirst = false)
+
+    private fun migratedValue(migratedFirst: Boolean) =
+        runTest {
+            phoneDevice.signIn()
+            tabletDevice.signIn()
+            later()
+            phone.defaults.setShowDefaultExercises(false)
+            phone.await()
+            // As the database migration leaves the row: shown, never chosen, and here with something to upload.
+            val dao = tabletDevice.fixture.database.userPreferencesDao()
+            val row = checkNotNull(dao.findLive())
+            later()
+            dao.update(
+                row.copy(
+                    showDefaultExercisesChangedAt = Instant.EPOCH,
+                    showDefaultProgramsChangedAt = Instant.EPOCH,
+                    localRevision = row.localRevision + 1,
+                ),
+            )
+            tabletDevice.fixture.preferences.setWeightUnit(WeightUnit.LB)
+
+            if (migratedFirst) sync(tablet, phone, tablet) else sync(phone, tablet, phone)
+
+            listOf(phoneDevice, tabletDevice).forEach {
+                val stored =
+                    checkNotNull(
+                        it.fixture.database
+                            .userPreferencesDao()
+                            .findLive(),
+                    )
+                assertThat(stored.showDefaultExercises).isFalse()
+                assertThat(stored.showDefaultPrograms).isTrue()
+            }
+        }
+
+    @Test
+    fun restoringOnADeviceThatHasNotReceivedADeletionEndsWithItDeletedOnBoth() =
+        runTest {
+            phone.seed()
+            tablet.seed()
+            phoneDevice.signIn()
+            tabletDevice.signIn()
+            later()
+            tablet.exercises.setArchived(exerciseId("crunch"), true)
+            tablet.await()
+            later()
+            assertThat(phone.exercises.delete(exerciseId("crunch"))).isNotNull()
+            later()
+            sync(phone)
+
+            assertThat(tablet.defaults.restore()).isNotNull()
+            assertThat(tablet.exercise(exerciseId("crunch")).archived).isFalse()
+            later()
+            sync(tablet, phone)
+
+            listOf(phone, tablet).forEach {
+                val crunch =
+                    it.device.fixture.database
+                        .exerciseDao()
+                        .findByIdIncludingDeleted(exerciseId("crunch"))
+                assertThat(crunch?.deletedAt).isNotNull()
+                it.assertOneRowPerDefaultItem()
+            }
         }
 
     private suspend fun detector(device: SyncDevice) = LocalDataDetector(device.fixture.database, Dispatchers.IO)

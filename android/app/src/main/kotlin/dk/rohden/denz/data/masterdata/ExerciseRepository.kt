@@ -121,6 +121,7 @@ data class ExerciseLibrary(
     val equipment: List<EquipmentInUse> = emptyList(),
     val pbMinRepsDefault: Int = DEFAULT_PB_MIN_REPS,
     val distanceUnit: DistanceUnit = DistanceUnit.KM,
+    val showsDefaultExercises: Boolean = true,
 )
 
 /** What a new exercise gets beside its movement. */
@@ -147,6 +148,19 @@ data class NewOption(
 
 interface ExerciseLibrarySource {
     fun observe(): Flow<ExerciseLibrary>
+
+    /**
+     * What lists and pickers offer: without the default exercises while the user hides them. What already uses one
+     * finds it through [observe].
+     */
+    fun observeChoosable(): Flow<ExerciseLibrary> =
+        observe().map { library ->
+            if (library.showsDefaultExercises) {
+                library
+            } else {
+                library.copy(exercises = library.exercises.filter { it.defaultKey == null })
+            }
+        }
 }
 
 class ExerciseRepository
@@ -178,6 +192,7 @@ class ExerciseRepository
                 ).copy(
                     distanceUnit =
                         preferences?.distanceUnit ?: defaultUnitsFor(LocaleList.getDefault()[0].country).distanceUnit,
+                    showsDefaultExercises = preferences?.showDefaultExercises ?: true,
                 )
             }
 

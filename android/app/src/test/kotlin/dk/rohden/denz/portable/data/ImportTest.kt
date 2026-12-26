@@ -47,6 +47,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Rule
@@ -110,6 +111,7 @@ private class AfterMuscleGroups(
     override suspend fun plan(
         file: PortableFileV1,
         planned: Map<String, PlannedRow>,
+        needed: Set<String>,
     ): SectionPlan {
         this.planned = planned.keys.toSet()
         return SectionPlan(emptyMap(), emptySet(), listOf("fake-1", "fake-2"), insert = { whenSaving() })
@@ -541,6 +543,87 @@ class ImportTest {
     }
 
     @Test
+    fun whatOnlyAReusedItemNeedsIsNeitherCountedNorSaved() {
+        val chest = exerciseId("chest_press")
+        val before = everything()
+
+        val plan =
+            plan(
+                sharedExercise(
+                    movement = "Chest Press",
+                    defaultKey = "exercise.chest_press",
+                    muscles = listOf(serratus()),
+                    equipment = listOf(barbell("Trap bar", defaultKey = null)),
+                    variations = listOf(VariationV1("v1", null, "Deficit")),
+                ),
+            )
+        val receipt = (write(plan) as ImportResult.Saved).receipt
+
+        assertThat(plan.adds).isEmpty()
+        assertThat(plan.uses).isEqualTo(counts("exercise" to 1))
+        assertThat(receipt.rootId).isEqualTo(chest)
+        // The user's Chest Press keeps its own muscles, equipment and variations.
+        assertThat(everything()).isEqualTo(before)
+    }
+
+    @Test
+    fun aFailedDefaultContentImportLetsTheImportGoAheadWithoutADefaultIdentity() {
+        val chest = exerciseId("chest_press")
+        val file = runBlocking(Dispatchers.IO) { checkNotNull(data.exerciseHandler.export(chest)).file }
+        val fresh = MasterDataFixture()
+        val importer = fresh.importer()
+        val importing =
+            Importing(fresh.database, fresh.queue, fresh.clock, fresh.exerciseRepository, importer, fresh.ids)
+        val database = fresh.database.openHelper.writableDatabase
+        database.execSQL("CREATE TRIGGER refuse BEFORE INSERT ON muscle_group BEGIN SELECT RAISE(ABORT, 'no'); END")
+        val content = accepted(file)
+
+        val plan =
+            runBlocking(Dispatchers.IO) {
+                val planning = async { importing.planner.plan(content) }
+                delay(200)
+                assertThat(planning.isCompleted).isFalse()
+                importer.start()
+                planning.await()
+            }
+        assertThat(runBlocking { importer.firstImportDone.first() }).isFalse()
+        database.execSQL("DROP TRIGGER refuse")
+        val receipt = (write(plan, importing) as ImportResult.Saved).receipt
+
+        val added = checkNotNull(fresh.exerciseRow(receipt.rootId))
+        assertThat(added.id).isNotEqualTo(chest)
+        assertThat(added.movement).isEqualTo("Chest Press")
+        assertThat(added.defaultKey).isNull()
+        assertThat(fresh.exerciseRow(chest)).isNull()
+        assertThat(fresh.stored().mapNotNull { it.defaultKey }).isEmpty()
+        assertThat(fresh.stored().isNotEmpty()).isTrue()
+        assertThat(fresh.storedEquipment().isNotEmpty()).isTrue()
+
+        // As a later start does.
+        fresh.seed()
+
+        assertThat(fresh.exerciseRow(chest)?.defaultKey).isEqualTo("exercise.chest_press")
+        assertThat(fresh.exerciseRow(receipt.rootId)).isEqualTo(added)
+        fresh.close()
+    }
+
+    @Test
+    fun aFailedUndoKeepsEveryImportedItem() {
+        val receipt = import(sharedExercise())
+        val imported = everything()
+        data.database.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER refuse BEFORE UPDATE ON exercise BEGIN SELECT RAISE(ABORT, 'refused'); END",
+        )
+
+        val undone = runBlocking(Dispatchers.IO) { data.importing.writer.undo(receipt) }
+
+        assertThat(undone).isFalse()
+        assertThat(everything()).isEqualTo(imported)
+        assertThat(data.exerciseRow(receipt.rootId)?.deletedAt).isNull()
+        assertThat(groups("Serratus").single().deletedAt).isNull()
+    }
+
+    @Test
     fun undoRemovesWhatTheImportAddedAndNothingElse() {
         val before = everything()
         val receipt = import(sharedExercise())
@@ -558,7 +641,14 @@ class ImportTest {
 
     @Test
     fun anItemThatNothingUsesIsNeitherCountedNorSaved() {
-        val content = accepted(portableResource("hostile/unused-item.denz.json"))
+        // Without its default key the exercise is new here, so that what it refers to is needed.
+        val content =
+            accepted(
+                portableResource("hostile/unused-item.denz.json")
+                    .decodeToString()
+                    .replace(""""defaultKey": "exercise.incline_chest_press",""", "")
+                    .encodeToByteArray(),
+            )
         val neck = data.row(defaultId("neck"))
 
         val plan = runBlocking(Dispatchers.IO) { data.importing.planner.plan(content) }

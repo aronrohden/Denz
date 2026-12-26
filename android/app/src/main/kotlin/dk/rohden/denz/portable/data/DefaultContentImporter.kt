@@ -25,6 +25,9 @@ import dk.rohden.denz.domain.portable.ReadResult
 import dk.rohden.denz.domain.portable.readPortableFile
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -54,6 +57,9 @@ class DefaultContentImporter
         override val firstImportDone: Flow<Boolean>
             get() = dataStore.data.map { (it[VERSION_KEY] ?: 0) > 0 }
 
+        private val failed = MutableStateFlow(false)
+        override val importFailed: StateFlow<Boolean> = failed.asStateFlow()
+
         override suspend fun keys(): Set<String> {
             val file = content() ?: return emptySet()
             val named = file.muscleGroups + file.equipment + file.variations
@@ -74,11 +80,28 @@ class DefaultContentImporter
         }
 
         internal suspend fun import() {
-            if ((dataStore.data.first()[VERSION_KEY] ?: 0) >= bundle.version) return
-            val file = content() ?: return
+            var imported = false
+            try {
+                imported = importNewVersion()
+            } finally {
+                if (!imported) failed.value = true
+            }
+        }
 
-            database.withTransaction { addMissingItems(file, clock.instant()) }
-            dataStore.edit { it[VERSION_KEY] = bundle.version }
+        /** Adds the missing default items. For a caller that is in a transaction. */
+        internal suspend fun addMissing() {
+            content()?.let { addMissingItems(it, clock.instant()) }
+        }
+
+        /** False when the bundle cannot be read. */
+        private suspend fun importNewVersion(): Boolean {
+            val upToDate = (dataStore.data.first()[VERSION_KEY] ?: 0) >= bundle.version
+            val file = if (upToDate) null else content()
+            if (file != null) {
+                database.withTransaction { addMissingItems(file, clock.instant()) }
+                dataStore.edit { it[VERSION_KEY] = bundle.version }
+            }
+            return upToDate || file != null
         }
 
         /** Null when the bundle fails a check, which the build's tests rule out. */

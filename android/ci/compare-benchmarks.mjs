@@ -3,10 +3,12 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const TARGETS = { startupMedianMs: 800, frameOverrunP95Ms: 0, frameDurationP99Ms: 50 };
-const MINIMUM_ITERATIONS = { startup: 10, frames: 5 };
+const MINIMUM_ITERATIONS = { startup: 10, freshStartup: 10, frames: 5 };
 const REGRESSION_THRESHOLD = 0.1;
 // Frame overrun can be negative or near zero, so a relative rule does not apply; the deadline target alone gates it.
 const REGRESSION_METRICS = ['startupMedianMs', 'frameDurationP99Ms'];
+// The cold start of a fresh install has no target, and is compared only once the baseline holds a value for it.
+const BASELINE_OPTIONAL_METRIC = 'freshStartupMedianMs';
 
 // Absolute targets apply to a reference-device run (--targets). The nightly emulator only monitors the trend against the baseline.
 export function compareBenchmarks(benchmarkData, baseline, { checkTargets = false } = {}) {
@@ -19,7 +21,7 @@ export function compareBenchmarks(benchmarkData, baseline, { checkTargets = fals
       measured: measured.iterations[benchmark],
       minimum,
     }));
-  const invalidMeasurements = Object.keys(TARGETS)
+  const invalidMeasurements = [...Object.keys(TARGETS), BASELINE_OPTIONAL_METRIC]
     .filter((metric) => !Number.isFinite(measured[metric]))
     .map((metric) => ({ kind: 'invalid-measurement', metric, measured: measured[metric] }));
   const usable = (metric) => Number.isFinite(measured[metric]);
@@ -30,7 +32,7 @@ export function compareBenchmarks(benchmarkData, baseline, { checkTargets = fals
   const unusableBaselines = REGRESSION_METRICS
     .filter((metric) => baseline !== undefined && !usableBaseline(metric))
     .map((metric) => ({ kind: 'baseline-unusable', metric, baseline: baseline[metric] }));
-  const regressions = REGRESSION_METRICS
+  const regressions = [...REGRESSION_METRICS, BASELINE_OPTIONAL_METRIC]
     .filter((metric) => baseline !== undefined && usable(metric) && usableBaseline(metric))
     .filter((metric) => measured[metric] - baseline[metric] > REGRESSION_THRESHOLD * Math.abs(baseline[metric]))
     .map((metric) => ({ kind: 'regression', metric, measured: measured[metric], baseline: baseline[metric] }));
@@ -43,12 +45,18 @@ export function compareBenchmarks(benchmarkData, baseline, { checkTargets = fals
 
 function measurementsFrom({ benchmarks }) {
   const startup = benchmarkNamed(benchmarks, 'StartupBenchmark');
+  const freshStartup = benchmarkNamed(benchmarks, 'FreshInstallStartupBenchmark');
   const frames = benchmarkNamed(benchmarks, 'FrameTimingBenchmark');
   return {
     startupMedianMs: startup.metrics?.timeToInitialDisplayMs?.median,
     frameOverrunP95Ms: frames.sampledMetrics?.frameOverrunMs?.P95,
     frameDurationP99Ms: frames.sampledMetrics?.frameDurationCpuMs?.P99,
-    iterations: { startup: startup.repeatIterations, frames: frames.repeatIterations },
+    freshStartupMedianMs: freshStartup.metrics?.timeToInitialDisplayMs?.median,
+    iterations: {
+      startup: startup.repeatIterations,
+      freshStartup: freshStartup.repeatIterations,
+      frames: frames.repeatIterations,
+    },
   };
 }
 
@@ -83,8 +91,8 @@ function run() {
   const comparison = compareBenchmarks({ benchmarks }, values['write-baseline'] ? undefined : baseline, { checkTargets: values.targets === true });
 
   if (values['write-baseline']) {
-    const { startupMedianMs, frameOverrunP95Ms, frameDurationP99Ms } = comparison.measured;
-    writeFileSync(values.baseline, `${JSON.stringify({ startupMedianMs, frameOverrunP95Ms, frameDurationP99Ms }, null, 2)}\n`);
+    const { iterations, ...measured } = comparison.measured;
+    writeFileSync(values.baseline, `${JSON.stringify(measured, null, 2)}\n`);
   }
   if (values.output) writeFileSync(values.output, `${JSON.stringify(comparison, null, 2)}\n`);
   console.log(JSON.stringify(comparison, null, 2));

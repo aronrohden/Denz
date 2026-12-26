@@ -136,6 +136,7 @@ class FailedWriteTest {
                         data.exerciseRepository,
                         SavedStateHandle(),
                         data.sharing,
+                        data.defaultContent,
                     ),
                 )
             collectors.launch { viewModel.uiState.collect() }

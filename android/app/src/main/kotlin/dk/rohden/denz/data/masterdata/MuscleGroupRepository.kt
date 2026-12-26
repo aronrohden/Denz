@@ -42,16 +42,7 @@ class MuscleGroupRepository
                 used = { database.exerciseUsageDao().countMuscleUsage(it) > 0 },
                 find = { database.muscleGroupDao().findByIdIncludingDeleted(it) },
                 update = { database.muscleGroupDao().update(it) },
-                archive = { archived, now ->
-                    changeField(metadata(), this.archived, archived, archivedChangedAt, now)?.let {
-                        copy(
-                            archived = archived,
-                            archivedChangedAt = it.changedAt,
-                            updatedAt = it.metadata.updatedAt,
-                            localRevision = it.metadata.localRevision,
-                        )
-                    } ?: this
-                },
+                archive = MuscleGroupEntity::withArchived,
                 withMetadata = MuscleGroupEntity::withMetadata,
             )
 
@@ -151,6 +142,18 @@ internal fun newGroup(
         defaultKeyChangedAt = changedAt,
     )
 }
+
+internal fun MuscleGroupEntity.withArchived(
+    archived: Boolean,
+    now: Instant,
+) = changeField(metadata(), this.archived, archived, archivedChangedAt, now)?.let {
+    copy(
+        archived = archived,
+        archivedChangedAt = it.changedAt,
+        updatedAt = it.metadata.updatedAt,
+        localRevision = it.metadata.localRevision,
+    )
+} ?: this
 
 internal fun MuscleGroupEntity.withMetadata(metadata: SyncedMetadata) =
     copy(deletedAt = metadata.deletedAt, updatedAt = metadata.updatedAt, localRevision = metadata.localRevision)

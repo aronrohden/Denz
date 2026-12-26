@@ -28,6 +28,7 @@ import dk.rohden.denz.domain.exercise.WeightConvention.Known.TOTAL_INCL_BAR
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.portable.data.DefaultBundle
+import dk.rohden.denz.portable.data.DefaultContentRepository
 import dk.rohden.denz.portable.data.ExerciseSharing
 import dk.rohden.denz.portable.data.ExerciseUnitHandler
 import dk.rohden.denz.portable.data.ShareFileStore
@@ -76,6 +77,8 @@ class MasterDataFixture :
     val shareFiles = ShareFileStore(context, clock, Dispatchers.IO, scope)
     val sharing by lazy { ExerciseSharing(queue, exerciseHandler, shareFiles, Dispatchers.Default) }
     val preferences = UserPreferencesRepository(database, LocalUserRepository(database, clock, ids), clock)
+
+    val defaultContent by lazy { DefaultContentRepository(database, queue, importer(), preferences, clock) }
 
     fun useWeightUnit(unit: WeightUnit) = runBlocking(Dispatchers.IO) { preferences.setWeightUnit(unit) }
 

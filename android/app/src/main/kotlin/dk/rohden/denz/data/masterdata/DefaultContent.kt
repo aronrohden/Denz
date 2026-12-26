@@ -7,6 +7,9 @@ interface DefaultContent {
     /** True once default content has been added. */
     val firstImportDone: Flow<Boolean>
 
+    /** True once an attempt to add default content has failed in this process. */
+    val importFailed: Flow<Boolean>
+
     /** The default keys that this app version ships. */
     suspend fun keys(): Set<String>
 

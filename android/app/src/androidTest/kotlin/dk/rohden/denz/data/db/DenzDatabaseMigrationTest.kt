@@ -156,6 +156,37 @@ class DenzDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun theStoredPreferencesShowDefaultContentWhichNobodyChose() {
+        helper.createDatabase(TEST_DATABASE_NAME, 3).use { database ->
+            database.execSQL(
+                "INSERT INTO user_preferences (id, created_at, updated_at, local_revision, synced_revision, " +
+                    "weight_unit, weight_unit_changed_at, distance_unit, distance_unit_changed_at, " +
+                    "pb_min_reps_default, pb_min_reps_default_changed_at) " +
+                    "VALUES ('preferences', 1, 2, 3, 2, 'lb', 2, 'mi', 2, 5, 2)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(TEST_DATABASE_NAME, 4, true).use { database ->
+            database
+                .query(
+                    "SELECT show_default_exercises, show_default_exercises_changed_at, show_default_programs, " +
+                        "show_default_programs_changed_at, weight_unit, pb_min_reps_default, local_revision, " +
+                        "synced_revision FROM user_preferences",
+                ).use { cursor ->
+                    assertThat(cursor.moveToFirst()).isTrue()
+                    assertThat(cursor.getInt(0)).isEqualTo(1)
+                    assertThat(cursor.getLong(1)).isEqualTo(0L)
+                    assertThat(cursor.getInt(2)).isEqualTo(1)
+                    assertThat(cursor.getLong(3)).isEqualTo(0L)
+                    assertThat(cursor.getString(4)).isEqualTo("lb")
+                    assertThat(cursor.getInt(5)).isEqualTo(5)
+                    assertThat(cursor.getLong(6)).isEqualTo(3L)
+                    assertThat(cursor.getLong(7)).isEqualTo(2L)
+                }
+        }
+    }
+
     private companion object {
         const val TEST_DATABASE_NAME = "migration-test"
     }

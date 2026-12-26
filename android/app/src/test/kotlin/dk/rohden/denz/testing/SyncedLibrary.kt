@@ -12,6 +12,7 @@ import dk.rohden.denz.data.masterdata.MuscleGroupRepository
 import dk.rohden.denz.data.masterdata.VariationRepository
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.portable.data.DefaultBundle
+import dk.rohden.denz.portable.data.DefaultContentRepository
 import dk.rohden.denz.sync.data.SyncOutcome
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -35,6 +36,10 @@ internal class SyncedLibrary(
 
     private val defaultContent by lazy {
         defaultContentImporter(context, database, device.fixture.dataStore, queue, device.clock)
+    }
+
+    val defaults by lazy {
+        DefaultContentRepository(database, queue, defaultContent, device.fixture.preferences, device.clock)
     }
 
     val importing by lazy {

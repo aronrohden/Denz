@@ -20,15 +20,10 @@ import dk.rohden.denz.domain.exercise.ExerciseIcon
 import dk.rohden.denz.domain.exercise.ExerciseNames
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
-import dk.rohden.denz.domain.exercise.resolveReferences
 import dk.rohden.denz.domain.portable.ExerciseV1
 import dk.rohden.denz.domain.portable.PortableFileV1
 import dk.rohden.denz.domain.portable.PortableValidator
-import dk.rohden.denz.domain.portable.StoredEquipment
 import dk.rohden.denz.domain.portable.StoredExercise
-import dk.rohden.denz.domain.portable.StoredMuscleGroup
-import dk.rohden.denz.domain.portable.StoredOption
-import dk.rohden.denz.domain.portable.StoredVariation
 import dk.rohden.denz.domain.portable.exerciseShareFile
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -54,17 +49,28 @@ class ExerciseUnitHandler
         override val order = 3
         override val countLabel = R.plurals.import_count_exercise
 
+        override suspend fun needs(file: PortableFileV1): Map<String, List<String>> =
+            file.exercises.associate { item ->
+                val needed =
+                    if (default(item) == null) {
+                        item.muscles + item.variations + item.options.map { it.equipment }
+                    } else {
+                        emptyList()
+                    }
+                item.ref to needed
+            }
+
         override suspend fun plan(
             file: PortableFileV1,
             planned: Map<String, PlannedRow>,
+            needed: Set<String>,
         ): SectionPlan {
             val rows = mutableMapOf<String, PlannedRow>()
             val reused = mutableSetOf<String>()
             val new = mutableListOf<NewExerciseRow>()
             var root: PlannedRoot? = null
-            for (item in file.exercises) {
-                val default =
-                    defaults.liveDefault("exercise", item.defaultKey, database.exerciseDao()::findByIdIncludingDeleted)
+            for (item in file.exercises.filter { it.ref in needed }) {
+                val default = default(item)
                 val shown =
                     if (default != null) {
                         reused += default.id
@@ -83,6 +89,9 @@ class ExerciseUnitHandler
                 root = root,
             )
         }
+
+        private suspend fun default(item: ExerciseV1) =
+            defaults.liveDefault("exercise", item.defaultKey, database.exerciseDao()::findByIdIncludingDeleted)
 
         override suspend fun isLive(id: String): Boolean =
             database.exerciseDao().findByIdIncludingDeleted(id)?.let { it.deletedAt == null } == true
@@ -145,7 +154,7 @@ class ExerciseUnitHandler
 
         /** Null when the exercise is gone, archived or unsupported, or cannot be made into a valid file. */
         suspend fun export(exerciseId: String): ExportedUnit? {
-            val stored = database.withTransaction { read(exerciseId) } ?: return null
+            val stored = database.withTransaction { database.storedExercise(exerciseId) } ?: return null
             return withContext(dispatcher) { build(stored) }
         }
 
@@ -162,72 +171,5 @@ class ExerciseUnitHandler
                     repository.nameWords,
                 )
             return ExportedUnit(name.full, file)
-        }
-
-        private suspend fun read(exerciseId: String): StoredExercise? {
-            val exercise =
-                database
-                    .exerciseDao()
-                    .findByIdIncludingDeleted(exerciseId)
-                    ?.takeIf { it.deletedAt == null && !it.archived }
-                    ?: return null
-            val options = options(exerciseId)
-            val unsupported =
-                TrackingType.fromCode(exercise.trackingType) is TrackingType.Unknown ||
-                    options.any { WeightConvention.fromCode(it.convention) is WeightConvention.Unknown }
-            return if (unsupported) null else stored(exercise, options)
-        }
-
-        /** The live options in the user's order, without those whose equipment type is gone. */
-        private suspend fun options(exerciseId: String): List<StoredOption> {
-            val equipment =
-                database.equipmentDao().findLive().associate {
-                    it.id to
-                        StoredEquipment(
-                            it.id,
-                            it.name,
-                            it.defaultConvention,
-                            it.defaultIncrementKg,
-                            it.showInName,
-                            it.defaultKey,
-                        )
-                }
-            return database
-                .exerciseOptionDao()
-                .findLive()
-                .filter { it.exerciseId == exerciseId && !it.archived }
-                .sortedWith(compareBy({ it.position }, { it.id }))
-                .mapNotNull { option ->
-                    equipment[option.equipmentId]?.let {
-                        StoredOption(it, option.convention, option.pbMinReps, option.pbMinDistanceM, option.defaultKey)
-                    }
-                }
-        }
-
-        private suspend fun stored(
-            exercise: ExerciseEntity,
-            options: List<StoredOption>,
-        ): StoredExercise {
-            val groups =
-                database.muscleGroupDao().findLive().associate {
-                    it.id to StoredMuscleGroup(it.id, it.name, it.recoverySeconds, it.defaultKey)
-                }
-            val variations =
-                database.variationDao().findLive().associate { it.id to StoredVariation(it.id, it.name, it.defaultKey) }
-            return StoredExercise(
-                movement = exercise.movement,
-                variations = resolveReferences(listOf(exercise.variation1Id, exercise.variation2Id), variations),
-                alsoKnownAs = exercise.alsoKnownAs,
-                icon = exercise.icon,
-                trackingType = exercise.trackingType,
-                muscles =
-                    resolveReferences(
-                        listOf(exercise.primaryMuscleId, exercise.secondaryMuscleId, exercise.tertiaryMuscleId),
-                        groups,
-                    ),
-                cooldownSeconds = exercise.cooldownSeconds,
-                defaultKey = exercise.defaultKey,
-                options = options,
-            )
         }
     }

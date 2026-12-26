@@ -4,6 +4,7 @@ import assertk.assertThat
 import assertk.assertions.isBetween
 import assertk.assertions.isEqualTo
 import assertk.assertions.isLessThan
+import dk.rohden.denz.domain.exercise.ExerciseIcon
 import dk.rohden.denz.domain.portable.EquipmentV1
 import dk.rohden.denz.domain.portable.ExerciseV1
 import dk.rohden.denz.domain.portable.OptionV1
@@ -11,6 +12,7 @@ import dk.rohden.denz.domain.portable.PortableFileV1
 import dk.rohden.denz.domain.portable.PortableJson
 import dk.rohden.denz.domain.portable.RootV1
 import dk.rohden.denz.domain.portable.ValidatedContent
+import dk.rohden.denz.testing.Importing
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.accepted
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +21,7 @@ import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.time.Instant
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTime
 import kotlin.time.measureTimedValue
@@ -60,6 +63,33 @@ private fun largeFile(): PortableFileV1 {
     )
 }
 
+/** As a later unit type that needs many exercises: the file's root is a unit of its own that refers to them all. */
+private object AllExercises : UnitHandler {
+    override val order = 4
+    override val countLabel = 0
+
+    override suspend fun needs(file: PortableFileV1) = mapOf("all" to file.exercises.map { it.ref })
+
+    override suspend fun plan(
+        file: PortableFileV1,
+        planned: Map<String, PlannedRow>,
+        needed: Set<String>,
+    ) = SectionPlan(
+        rows = emptyMap(),
+        reused = emptySet(),
+        created = emptyList(),
+        insert = {},
+        root = PlannedRoot("all", "All", 0, ExerciseIcon.REPS_WEIGHT),
+    )
+
+    override suspend fun isLive(id: String) = true
+
+    override suspend fun delete(
+        ids: List<String>,
+        now: Instant,
+    ) = Unit
+}
+
 @RunWith(RobolectricTestRunner::class)
 class ImportTimingTest {
     private val data = MasterDataFixture().apply { seed() }
@@ -84,12 +114,23 @@ class ImportTimingTest {
         assertThat(taken).isLessThan(1.seconds * SLACK)
     }
 
-    // No shared file holds this many exercises that are used yet, so they are planned as if they all were.
+    // No shared file holds this many exercises that are used yet, so a unit that uses them all stands in.
     @Test
     fun aThousandExercisesAreSavedInTime() {
-        val plan = runBlocking(Dispatchers.IO) { data.importing.planner.plan(ValidatedContent(largeFile())) }
+        val importing =
+            Importing(
+                data.database,
+                data.queue,
+                data.clock,
+                data.exerciseRepository,
+                data.importer(),
+                data.ids,
+                mapOf("all" to AllExercises),
+            )
+        val content = ValidatedContent(largeFile().copy(root = RootV1("exercise_block", "all")))
+        val plan = runBlocking(Dispatchers.IO) { importing.planner.plan(content) }
 
-        val taken = measureTime { runBlocking(Dispatchers.IO) { data.importing.writer.write(plan) } }
+        val taken = measureTime { runBlocking(Dispatchers.IO) { importing.writer.write(plan) } }
 
         assertThat(data.storedExercises().count { it.movement.startsWith("Loaded carry") }).isEqualTo(EXERCISES)
         assertThat(taken).isLessThan(2.seconds * SLACK)

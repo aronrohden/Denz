@@ -9,6 +9,7 @@ import dk.rohden.denz.data.masterdata.ExerciseArchiving
 import dk.rohden.denz.data.masterdata.ExerciseLibrarySource
 import dk.rohden.denz.data.masterdata.unlessWriteFails
 import dk.rohden.denz.domain.exercise.capSearchText
+import dk.rohden.denz.portable.data.DefaultContentControls
 import dk.rohden.denz.portable.data.ExerciseShare
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -41,6 +42,7 @@ class ExercisesViewModel
         private val archiving: ExerciseArchiving,
         private val savedState: SavedStateHandle,
         sharing: ExerciseShare,
+        private val defaultContent: DefaultContentControls,
     ) : ViewModel() {
         private val menuFor = MutableStateFlow<String?>(null)
         private val prompts = RemovalPrompts()
@@ -82,7 +84,7 @@ class ExercisesViewModel
             }
 
         val uiState: StateFlow<ExercisesUiState> =
-            combine(source.observe().map { indexLibrary(it) }, query, filters, ::Triple)
+            combine(source.observeChoosable().map { indexLibrary(it) }, query, filters, ::Triple)
                 .mapLatest { (index, query, filters) -> index.matching(query, filters) }
                 .flowOn(Dispatchers.Default)
                 .combine(combine(actionsFor, prompts.state, shares.state, ::Triple)) { list, (target, shown, share) ->
@@ -113,6 +115,8 @@ class ExercisesViewModel
         fun closeActions() {
             menuFor.value = null
         }
+
+        fun showDefaultExercises() = defaultContent.setShowDefaultExercises(true)
 
         /** The finished file has reached the share sheet. */
         fun onShared() = shares.fileHandled()
