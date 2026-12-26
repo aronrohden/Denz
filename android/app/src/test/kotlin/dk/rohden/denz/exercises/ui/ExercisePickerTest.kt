@@ -44,7 +44,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
-import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -63,18 +62,16 @@ internal data object PickerHostRoute
 /** The picker needs neither a network nor a signed-in user: it is shown over the stored library alone. */
 @RunWith(RobolectricTestRunner::class)
 class ExercisePickerTest {
-    @get:Rule
+    @get:Rule(order = 1)
     val rule = createComposeRule()
 
-    private val data = MasterDataFixture()
+    @get:Rule(order = 0)
+    val data = MasterDataFixture()
     private val picked = mutableListOf<ExerciseChoice>()
     private var dismissed = 0
 
     @Before
     fun seed() = data.seed()
-
-    @After
-    fun close() = data.close()
 
     private fun openPicker() {
         rule.setContent {
@@ -178,6 +175,18 @@ class ExercisePickerTest {
             ExerciseChoice(exerciseId("chest_press"), optionId("chest_press", "dumbbell", "per_hand")),
         )
         rule.onNodeWithText(string(R.string.exercise_picker_title)).assertDoesNotExist()
+    }
+
+    @Test
+    fun anotherResultIsReadFromItsStart() {
+        openPicker()
+        search("pull-up")
+        awaitGone(row("Barbell Back Squat"))
+
+        search("")
+
+        await(row("Barbell Back Squat"))
+        rule.onNode(row("Barbell Back Squat")).assertIsDisplayed()
     }
 
     @Test

@@ -32,7 +32,6 @@ import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.screenTitle
 import dk.rohden.denz.testing.showApp
 import dk.rohden.denz.testing.string
-import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -63,16 +62,14 @@ private val DEFAULTS =
 
 @RunWith(RobolectricTestRunner::class)
 class VariationScreensTest {
-    @get:Rule
+    @get:Rule(order = 1)
     val rule = createComposeRule()
 
-    private val data = MasterDataFixture()
+    @get:Rule(order = 0)
+    val data = MasterDataFixture()
 
     @Before
     fun seed() = data.seed()
-
-    @After
-    fun close() = data.close()
 
     private fun openList(): AppHandles {
         val app = rule.showApp(masterData = data)

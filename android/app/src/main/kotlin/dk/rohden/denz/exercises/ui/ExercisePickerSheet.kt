@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -75,6 +76,8 @@ private fun PickerContent(
         query = text
         onQueryChange(text)
     }
+    val listState = rememberLazyListState()
+    StartAtTopOfNewResult(uiState, listState)
     Column(Modifier.fillMaxWidth().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = stringResource(R.string.exercise_picker_title),
@@ -91,7 +94,11 @@ private fun PickerContent(
                 },
             )
         }
-        LazyColumn(Modifier.weight(1f, fill = false), contentPadding = PaddingValues(bottom = 8.dp)) {
+        LazyColumn(
+            Modifier.weight(1f, fill = false),
+            state = listState,
+            contentPadding = PaddingValues(bottom = 8.dp),
+        ) {
             items(uiState.rows, key = { it.optionId ?: it.id }) { row ->
                 ExerciseListRow(row, onClick = { row.optionId?.let { onPick(ExerciseChoice(row.id, it)) } })
             }

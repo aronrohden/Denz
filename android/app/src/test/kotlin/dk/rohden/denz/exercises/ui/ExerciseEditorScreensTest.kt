@@ -35,7 +35,6 @@ import dk.rohden.denz.testing.MasterDataFixture.Companion.variationId
 import dk.rohden.denz.testing.screenTitle
 import dk.rohden.denz.testing.showApp
 import dk.rohden.denz.testing.string
-import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -50,16 +49,14 @@ private const val TIMEOUT_MILLIS = 10_000L
 
 @RunWith(RobolectricTestRunner::class)
 class ExerciseEditorScreensTest {
-    @get:Rule
+    @get:Rule(order = 1)
     val rule = createComposeRule()
 
-    private val data = MasterDataFixture()
+    @get:Rule(order = 0)
+    val data = MasterDataFixture()
 
     @Before
     fun seed() = data.seed()
-
-    @After
-    fun close() = data.close()
 
     private fun openExercises(): AppHandles {
         val app = rule.showApp(masterData = data)

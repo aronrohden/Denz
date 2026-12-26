@@ -36,6 +36,13 @@ class BaselineProfileCoverageTest {
     private companion object {
         val EXPECTED_SCREEN_CLASSES =
             arrayOf(
+                "dk.rohden.denz.exercises.ui.EquipmentEditorScreenKt",
+                "dk.rohden.denz.exercises.ui.EquipmentListScreenKt",
+                "dk.rohden.denz.exercises.ui.ExerciseEditorScreenKt",
+                "dk.rohden.denz.exercises.ui.MuscleGroupEditorScreenKt",
+                "dk.rohden.denz.exercises.ui.MuscleGroupsScreenKt",
+                "dk.rohden.denz.exercises.ui.VariationEditorScreenKt",
+                "dk.rohden.denz.exercises.ui.VariationsScreenKt",
                 "dk.rohden.denz.home.ui.HomeScreenKt",
                 "dk.rohden.denz.plan.ui.PlanScreenKt",
                 "dk.rohden.denz.profile.ui.ProfileScreenKt",

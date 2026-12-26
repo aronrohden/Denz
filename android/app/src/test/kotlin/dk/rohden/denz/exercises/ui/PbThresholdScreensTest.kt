@@ -35,7 +35,6 @@ import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.MasterDataFixture.Companion.optionId
 import dk.rohden.denz.testing.showApp
 import dk.rohden.denz.testing.string
-import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -51,10 +50,11 @@ private const val TIMEOUT_MILLIS = 10_000L
 /** The PB qualifying threshold in the option sheet, and the default in Settings. */
 @RunWith(RobolectricTestRunner::class)
 class PbThresholdScreensTest {
-    @get:Rule
+    @get:Rule(order = 1)
     val rule = createComposeRule()
 
-    private val data = MasterDataFixture()
+    @get:Rule(order = 0)
+    val data = MasterDataFixture()
     private val barbell = optionId("chest_press", "barbell", "total_incl_bar")
     private val dumbbell = optionId("chest_press", "dumbbell", "per_hand")
     private val treadmill = optionId("running", "treadmill", "bodyweight")
@@ -64,9 +64,6 @@ class PbThresholdScreensTest {
         data.seed()
         data.useDistanceUnit(DistanceUnit.KM)
     }
-
-    @After
-    fun close() = data.close()
 
     private fun awaitNode(matcher: SemanticsMatcher) =
         rule.waitUntil(TIMEOUT_MILLIS) { rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }

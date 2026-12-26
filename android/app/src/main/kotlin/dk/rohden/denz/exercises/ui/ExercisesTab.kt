@@ -96,15 +96,7 @@ fun ExercisesTab(
     val listState = rememberLazyListState()
     ShowBarsAtContentTop(listState)
 
-    // Another result is read from its start. Only once its rows are here, or the list would keep its first row in place.
-    val result = uiState.query to uiState.filters
-    var shownResult by remember { mutableStateOf(result) }
-    SideEffect {
-        if (shownResult != result) {
-            shownResult = result
-            listState.requestScrollToItem(0)
-        }
-    }
+    StartAtTopOfNewResult(uiState, listState)
 
     fun search(text: String) {
         query = text
@@ -133,6 +125,22 @@ fun ExercisesTab(
                 rowMenu,
                 Modifier.weight(1f).cappedContentWidth(),
             )
+        }
+    }
+}
+
+// Another result is read from its start. Only once its rows are here, or the list would keep its first row in place.
+@Composable
+internal fun StartAtTopOfNewResult(
+    uiState: ExercisesUiState,
+    listState: LazyListState,
+) {
+    val result = uiState.query to uiState.filters
+    var shownResult by remember { mutableStateOf(result) }
+    SideEffect {
+        if (shownResult != result) {
+            shownResult = result
+            listState.requestScrollToItem(0)
         }
     }
 }

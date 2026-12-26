@@ -35,13 +35,19 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.rules.ExternalResource
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Real master data storage in memory, with a fixed clock and counted ids. */
-class MasterDataFixture : AutoCloseable {
+/**
+ * Real master data storage in memory, with a fixed clock and counted ids. A screen test uses it as a rule outside the
+ * Compose rule, so that the database is closed only after the screen that reads it is gone.
+ */
+class MasterDataFixture :
+    ExternalResource(),
+    AutoCloseable {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     val database: DenzDatabase =
         Room.inMemoryDatabaseBuilder(context, DenzDatabase::class.java).allowMainThreadQueries().build()
@@ -150,6 +156,8 @@ class MasterDataFixture : AutoCloseable {
     fun archive(name: String) = update(checkNotNull(storedNamed(name)).copy(archived = true))
 
     fun delete(name: String) = update(checkNotNull(storedNamed(name)).copy(deletedAt = NOW))
+
+    override fun after() = close()
 
     override fun close() {
         awaitWrites()

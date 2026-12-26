@@ -34,7 +34,6 @@ import dk.rohden.denz.navigation.navigationItem
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.showApp
 import dk.rohden.denz.testing.string
-import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -54,10 +53,11 @@ private const val EXERCISE = "Aaa Press"
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "h900dp")
 class ArchiveScreensTest {
-    @get:Rule
+    @get:Rule(order = 1)
     val rule = createComposeRule()
 
-    private val data = MasterDataFixture()
+    @get:Rule(order = 0)
+    val data = MasterDataFixture()
 
     @Before
     fun seed() {
@@ -67,9 +67,6 @@ class ArchiveScreensTest {
         data.variationRepository.saveName("own_style", VARIATION)
         data.awaitWrites()
     }
-
-    @After
-    fun close() = data.close()
 
     private fun exercise(
         id: String,

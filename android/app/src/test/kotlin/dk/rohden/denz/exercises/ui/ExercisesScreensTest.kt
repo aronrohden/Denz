@@ -41,7 +41,6 @@ import dk.rohden.denz.testing.generatedName
 import dk.rohden.denz.testing.screenTitle
 import dk.rohden.denz.testing.showApp
 import dk.rohden.denz.testing.string
-import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -54,16 +53,14 @@ private const val SCROLLED_INDEX = 4
 
 @RunWith(RobolectricTestRunner::class)
 class ExercisesScreensTest {
-    @get:Rule
+    @get:Rule(order = 1)
     val rule = createComposeRule()
 
-    private val data = MasterDataFixture()
+    @get:Rule(order = 0)
+    val data = MasterDataFixture()
 
     @Before
     fun seed() = data.seed()
-
-    @After
-    fun close() = data.close()
 
     private fun openExercises(setContent: StateRestorationTester? = null): AppHandles {
         val app =
