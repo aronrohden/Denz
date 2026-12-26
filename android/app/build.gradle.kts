@@ -360,6 +360,8 @@ android {
         execution = "ANDROIDX_TEST_ORCHESTRATOR"
         unitTests {
             isIncludeAndroidResources = true
+            // One test JVM per four cores: 4-core CI runners stay at one.
+            all { it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 4).coerceAtLeast(1) }
         }
     }
 }
