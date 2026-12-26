@@ -84,6 +84,27 @@ A shared exercise SHALL include its movement, variations in order, alternate nam
 - **WHEN** it is shared
 - **THEN** the file contains only the two tags shown and their muscle groups
 
+### Requirement: A shared exercise can always be imported
+A file created by Share SHALL pass the import checks of the same app version. When a stored value breaks the rules for entering it in the app, for example because it came from another device or an older version, Share SHALL adjust it in the file only, by shortening, rounding or leaving it out. Share SHALL NOT change the stored data.
+
+#### Scenario: Too many alternate names
+- **GIVEN** an exercise that came from another device with seven alternate names
+- **WHEN** the user shares it and a receiver opens the file
+- **THEN** the file contains the first five alternate names and the receiver sees the preview
+- **AND** the sender's exercise still has all seven
+
+#### Scenario: Name longer than the limit
+- **GIVEN** an exercise whose stored movement has 70 characters
+- **WHEN** the user shares it
+- **THEN** the movement in the file is the first 60 characters, without an added "…"
+- **AND** the file can be imported
+
+#### Scenario: Values off the rules
+- **GIVEN** an exercise with a stored cooldown of 92 s and an equipment type with a stored increment of 0 kg
+- **WHEN** the user shares it
+- **THEN** the file has a cooldown of 90 s and no increment for that equipment type
+- **AND** the file can be imported and the sender's stored values are unchanged
+
 ### Requirement: Exercise blocks are defined in the format
 An exercise block in a file SHALL contain a reference to an exercise in the same file, the planned equipment option, notes, and an ordered list of sets. Each set SHALL be marked warm-up or working, carry the target values its exercise's tracking type records, and MAY carry a cooldown override. Values outside the exercise rules (reps 1 to 1,000, cooldown 0 s to 10 min, assumed) SHALL make the file invalid.
 
@@ -146,6 +167,20 @@ Denz SHALL be offered when the user opens or shares a JSON file from another app
 - **THEN** the import screen says the file is not a Denz file
 - **BUT** nothing is saved
 
+### Requirement: Opening a file leaves an open Denz screen alone
+A file opened from another app SHALL be shown on top of that app and SHALL leave a Denz screen that is already open as it is. The same opened file SHALL NOT start its import again when the screen is recreated.
+
+#### Scenario: Denz is already open
+- **GIVEN** Denz is open with a sign-in in progress
+- **WHEN** the user opens a Denz file from another app
+- **THEN** the import screen is shown on top of that app
+- **AND** the open Denz screen and its sign-in are unchanged
+
+#### Scenario: Import not started again
+- **GIVEN** the user opened a file from another app, imported it and went on to the imported exercise
+- **WHEN** the device rotates or the app is restored after being killed in the background
+- **THEN** the import screen is not opened again
+
 ### Requirement: Import works offline and signed out
 Reading, checking, previewing and saving an import SHALL work with no network and when signed out, exactly as with network. Imported items SHALL be kept on the device and marked for upload after a later sign-in.
 
@@ -170,6 +205,11 @@ Every file SHALL be fully checked before the preview is shown. A file SHALL be r
 #### Scenario: Value out of range
 - **WHEN** a file contains a muscle group with a recovery period of 500 hours
 - **THEN** the file is refused as invalid and nothing is saved
+
+#### Scenario: Minimum distance as in the app
+- **WHEN** a file contains an equipment option with a minimum distance of 1,000 miles, the most the app accepts
+- **THEN** the file passes the check
+- **BUT** a file with a longer minimum distance is refused as invalid
 
 #### Scenario: Unknown field
 - **WHEN** a file with the current `schemaVersion` contains a field the format does not define

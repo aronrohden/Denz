@@ -455,7 +455,14 @@ private val movementAccess = Regex("""\.movement\b""")
 
 // Where the parts of a name may be read; everything else shows the generated name.
 private val packagesThatReadMovements =
-    setOf("$DATA_PACKAGE.masterdata", "$DOMAIN_PACKAGE.exercise", "$ROOT_PACKAGE.exercises.ui")
+    setOf(
+        "$DATA_PACKAGE.masterdata",
+        "$DOMAIN_PACKAGE.exercise",
+        "$DOMAIN_PACKAGE.portable",
+        "$ROOT_PACKAGE.exercises.ui",
+        "$ROOT_PACKAGE.portable.data",
+        "$ROOT_PACKAGE.portable.ui",
+    )
 
 /** One name everywhere: only `ExerciseNames` and the code that gives it the parts read a movement. */
 fun movementViolations(scope: KoScope): List<String> =

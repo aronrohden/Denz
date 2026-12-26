@@ -22,6 +22,7 @@ import dk.rohden.denz.testing.AccountFixture
 import dk.rohden.denz.testing.MasterDataFixture.Companion.defaultId
 import dk.rohden.denz.testing.MasterDataFixture.Companion.equipmentId
 import dk.rohden.denz.testing.MasterDataFixture.Companion.exerciseId
+import dk.rohden.denz.testing.NoSharing
 import dk.rohden.denz.testing.ViewModelHarness
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -88,6 +89,7 @@ class ExerciseLibraryOfflineTest {
                     SavedStateHandle(listOfNotNull(exerciseId?.let { "exerciseId" to it }).toMap()),
                     IdGenerator { "offline-${ids.incrementAndGet()}" },
                     Dispatchers.Default,
+                    NoSharing,
                 ),
             )
         harness.awaitTrue { viewModel.uiState.value.loaded }

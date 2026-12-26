@@ -91,6 +91,7 @@ class LibraryPreparationTest {
                     SavedStateHandle(),
                     data.ids,
                     held,
+                    data.sharing,
                 ),
             )
 

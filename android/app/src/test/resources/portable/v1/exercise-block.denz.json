@@ -1,0 +1,66 @@
+{
+  "format": "denz.share",
+  "schemaVersion": 1,
+  "root": {
+    "type": "exercise_block",
+    "ref": "b1"
+  },
+  "equipment": [
+    {
+      "ref": "q1",
+      "defaultKey": "equipment.barbell",
+      "name": "Barbell",
+      "defaultConvention": "total_incl_bar",
+      "defaultIncrementKg": 2.5,
+      "showInName": true
+    }
+  ],
+  "exercises": [
+    {
+      "ref": "x1",
+      "defaultKey": "exercise.chest_press",
+      "movement": "Chest Press",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q1",
+          "convention": "total_incl_bar"
+        }
+      ]
+    }
+  ],
+  "exerciseBlocks": [
+    {
+      "ref": "b1",
+      "exercise": "x1",
+      "option": 0,
+      "notes": "Pause on the chest.\nKeep the elbows in.",
+      "sets": [
+        {
+          "kind": "warmup",
+          "reps": 10,
+          "weightKg": 40.0
+        },
+        {
+          "kind": "working",
+          "reps": 8,
+          "weightKg": 60.0
+        },
+        {
+          "kind": "working",
+          "reps": 8,
+          "weightKg": 60.0
+        },
+        {
+          "kind": "working",
+          "reps": 8,
+          "weightKg": 60.0,
+          "cooldownSeconds": 120
+        }
+      ]
+    }
+  ]
+}

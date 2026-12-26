@@ -283,6 +283,8 @@
     <string name="action_archive">Archive</string>
     <string name="action_restore">Restore</string>
     <string name="action_delete">Delete</string>
+    <string name="action_share">Share</string>
+    <string name="exercise_share_failed">The exercise could not be shared</string>
     <string name="item_archive">Archive %1$s</string>
     <string name="item_delete_unavailable">In use, so it can\'t be deleted</string>
     <string name="item_delete_refused">It is now in use, so it can\'t be deleted</string>

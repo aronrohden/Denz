@@ -64,6 +64,7 @@ class FailedWriteTest {
                     SavedStateHandle(mapOf("exerciseId" to exerciseId(slug))),
                     data.ids,
                     Dispatchers.Default,
+                    data.sharing,
                 ),
             )
         harness.awaitTrue { viewModel.uiState.value.loaded }
@@ -129,7 +130,12 @@ class FailedWriteTest {
             val viewModel =
                 harness.register(
                     "exercises",
-                    ExercisesViewModel(data.exerciseRepository, data.exerciseRepository, SavedStateHandle()),
+                    ExercisesViewModel(
+                        data.exerciseRepository,
+                        data.exerciseRepository,
+                        SavedStateHandle(),
+                        data.sharing,
+                    ),
                 )
             collectors.launch { viewModel.uiState.collect() }
             harness.awaitTrue { viewModel.uiState.value.loaded }

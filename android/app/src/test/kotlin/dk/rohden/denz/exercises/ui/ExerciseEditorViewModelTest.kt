@@ -53,6 +53,7 @@ class ExerciseEditorViewModelTest {
                     savedState,
                     data.ids,
                     Dispatchers.Default,
+                    data.sharing,
                 ),
             )
         harness.awaitTrue { viewModel.uiState.value.loaded }
@@ -441,6 +442,7 @@ class ExerciseEditorViewModelTest {
                     savedState,
                     data.ids,
                     Dispatchers.Default,
+                    data.sharing,
                 ),
             )
         assertThat(viewModel.uiState.value.loaded).isFalse()

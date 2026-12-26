@@ -29,6 +29,9 @@ import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.exercise.WeightConvention.Known.TOTAL_INCL_BAR
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
+import dk.rohden.denz.portable.data.ExerciseSharing
+import dk.rohden.denz.portable.data.ExerciseUnitHandler
+import dk.rohden.denz.portable.data.ShareFileStore
 import dk.rohden.denz.settings.ui.SettingsPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -69,6 +72,9 @@ class MasterDataFixture :
     val references = FakeExerciseReferences()
     val exerciseRepository = ExerciseRepository(context, database, queue, clock, setOf(references))
     val optionRepository = ExerciseOptionRepository(database, queue, clock, setOf(references))
+    val exerciseHandler = ExerciseUnitHandler(database, exerciseRepository, Dispatchers.Default)
+    val shareFiles = ShareFileStore(context, clock, Dispatchers.IO, scope)
+    val sharing = ExerciseSharing(queue, exerciseHandler, shareFiles, Dispatchers.Default)
     val preferences = UserPreferencesRepository(database, LocalUserRepository(database, clock, ids), clock)
 
     fun useWeightUnit(unit: WeightUnit) = runBlocking(Dispatchers.IO) { preferences.setWeightUnit(unit) }

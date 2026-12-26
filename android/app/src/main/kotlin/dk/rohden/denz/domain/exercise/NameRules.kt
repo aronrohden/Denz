@@ -123,10 +123,10 @@ private fun String.codePointLength(): Int = codePointCount(0, length)
 private fun String.ignoringCase(): String = lowercase(Locale.ROOT)
 
 // Control characters, line and paragraph separators, and halves of a surrogate pair.
-private fun String.hasInvalidCharacter(): Boolean =
-    codePoints().anyMatch { codePoint ->
-        when (Character.getType(codePoint).toByte()) {
-            Character.CONTROL, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR, Character.SURROGATE -> true
-            else -> false
-        }
+private fun String.hasInvalidCharacter(): Boolean = codePoints().anyMatch(::isInvalidNameCodePoint)
+
+internal fun isInvalidNameCodePoint(codePoint: Int): Boolean =
+    when (Character.getType(codePoint).toByte()) {
+        Character.CONTROL, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR, Character.SURROGATE -> true
+        else -> false
     }

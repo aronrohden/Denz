@@ -58,6 +58,8 @@ data class ExercisesUiState(
     /** The row whose menu is open. */
     val actionsFor: ActionsTarget? = null,
     val prompts: Prompts = Prompts(),
+    /** A finished file that waits for the share sheet. */
+    val sharedFile: String? = null,
 ) {
     val noMatches: Boolean get() = loaded && rows.isEmpty() && (query.isNotBlank() || filters.active)
 }

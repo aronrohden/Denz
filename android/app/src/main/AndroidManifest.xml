@@ -52,6 +52,17 @@
             </intent-filter>
         </activity>
 
+        <!-- Hands shared Denz files to the app the user picks, with a read grant for that one file. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.share"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/share_paths" />
+        </provider>
+
         <!-- WorkManager is initialised on demand, by DenzApplication's configuration. -->
         <provider
             android:name="androidx.startup.InitializationProvider"

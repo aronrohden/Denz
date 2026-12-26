@@ -66,9 +66,11 @@ fun ExercisesRoute(
     viewModel: ExercisesViewModel,
     contentPadding: PaddingValues,
     onOpen: (String) -> Unit,
+    onShare: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    HandOverSharedFile(uiState.sharedFile, onShare, viewModel::onShared)
     ExercisesTab(
         uiState = uiState,
         onQueryChange = viewModel::onQueryChange,
@@ -220,7 +222,13 @@ private fun ExerciseList(
                         name = row.name.full,
                         actions =
                             target?.let {
-                                rowMenu.callbacks.rowActions(row.id, row.name.full, row.archived, !it.canDelete)
+                                rowMenu.callbacks.rowActions(
+                                    row.id,
+                                    row.name.full,
+                                    row.archived,
+                                    used = !it.canDelete,
+                                    shareable = !row.archived && !row.unsupported,
+                                )
                             },
                         onOpen = { rowMenu.onOpen(row.id) },
                         onDismiss = rowMenu.onDismiss,

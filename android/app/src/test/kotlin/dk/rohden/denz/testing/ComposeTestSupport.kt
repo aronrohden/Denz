@@ -45,6 +45,7 @@ import dk.rohden.denz.exercises.ui.VariationEditorViewModel
 import dk.rohden.denz.exercises.ui.VariationsViewModel
 import dk.rohden.denz.home.ui.HomeViewModel
 import dk.rohden.denz.navigation.DenzApp
+import dk.rohden.denz.portable.data.ExerciseShare
 import dk.rohden.denz.profile.ui.ProfileAccount
 import dk.rohden.denz.profile.ui.ProfileUser
 import dk.rohden.denz.profile.ui.ProfileViewModel
@@ -110,6 +111,7 @@ internal fun ComposeContentTestRule.showApp(
         val settingsViewModel = rememberSettingsViewModel(settingsPreferences)
         val exercisesSource = masterData?.exerciseRepository ?: EmptyLibrary
         val exercisesArchiving = masterData?.exerciseRepository ?: EmptyLibrary
+        val sharing = masterData?.sharing ?: NoSharing
         // Without master data the management screens ask Hilt, and there is none here.
         DenzTheme {
             if (masterData == null) {
@@ -118,7 +120,7 @@ internal fun ComposeContentTestRule.showApp(
                     homeViewModelProvider = { homeViewModel },
                     profileViewModelProvider = { profileViewModel },
                     settingsViewModelProvider = { settingsViewModel },
-                    exercisesViewModelProvider = { exercisesViewModel(exercisesSource, exercisesArchiving) },
+                    exercisesViewModelProvider = { exercisesViewModel(exercisesSource, exercisesArchiving, sharing) },
                 )
             } else {
                 ProvideRegionalSettings {
@@ -127,7 +129,13 @@ internal fun ComposeContentTestRule.showApp(
                         homeViewModelProvider = { homeViewModel },
                         profileViewModelProvider = { profileViewModel },
                         settingsViewModelProvider = { settingsViewModel },
-                        exercisesViewModelProvider = { exercisesViewModel(exercisesSource, exercisesArchiving) },
+                        exercisesViewModelProvider = {
+                            exercisesViewModel(
+                                exercisesSource,
+                                exercisesArchiving,
+                                sharing,
+                            )
+                        },
                         muscleGroupsViewModelProvider = { muscleGroupsViewModel(masterData) },
                         muscleGroupEditorViewModelProvider = { muscleGroupEditorViewModel(masterData) },
                         equipmentListViewModelProvider = { equipmentListViewModel(masterData) },
@@ -146,6 +154,8 @@ internal fun ComposeContentTestRule.showApp(
 /** For a host of the app that shows Plan and has no master data. */
 @Composable
 internal fun emptyExercisesViewModel(): ExercisesViewModel = exercisesViewModel(EmptyLibrary, EmptyLibrary)
+
+internal val NoSharing = ExerciseShare { null }
 
 private object EmptyLibrary : ExerciseLibrarySource, ExerciseArchiving {
     override fun observe() = flowOf(ExerciseLibrary())
@@ -166,7 +176,8 @@ private object EmptyLibrary : ExerciseLibrarySource, ExerciseArchiving {
 internal fun exercisesViewModel(
     source: ExerciseLibrarySource,
     archiving: ExerciseArchiving,
-): ExercisesViewModel = viewModel { ExercisesViewModel(source, archiving, createSavedStateHandle()) }
+    sharing: ExerciseShare = NoSharing,
+): ExercisesViewModel = viewModel { ExercisesViewModel(source, archiving, createSavedStateHandle(), sharing) }
 
 @Composable
 internal fun exerciseEditorViewModel(data: MasterDataFixture): ExerciseEditorViewModel =
@@ -180,6 +191,7 @@ internal fun exerciseEditorViewModel(data: MasterDataFixture): ExerciseEditorVie
             createSavedStateHandle(),
             data.ids,
             Dispatchers.Default,
+            data.sharing,
         )
     }
 

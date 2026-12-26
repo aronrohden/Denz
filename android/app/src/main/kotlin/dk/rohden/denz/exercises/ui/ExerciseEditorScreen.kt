@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzIconButton
 import dk.rohden.denz.designsystem.DenzIcons
+import dk.rohden.denz.designsystem.OverflowAction
 import dk.rohden.denz.designsystem.SelectOption
 import dk.rohden.denz.domain.exercise.ALTERNATE_NAMES_MAX_CODE_POINTS
 import dk.rohden.denz.domain.exercise.ALTERNATE_NAMES_MAX_COUNT
@@ -55,9 +56,11 @@ fun ExerciseEditorRoute(
     viewModel: ExerciseEditorViewModel,
     onNavigateUp: () -> Unit,
     onMissing: () -> Unit,
+    onShare: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    HandOverSharedFile(uiState.sharedFile, onShare, viewModel::onShared)
     val leave by rememberUpdatedState(onMissing)
     LaunchedEffect(uiState.missing) { if (uiState.missing) leave() }
     ExerciseEditorScreen(
@@ -82,12 +85,13 @@ fun ExerciseEditorRoute(
                 onOptionRemove = { viewModel.removeOption(it) },
                 onOptionArchive = { viewModel.options.removals.archive(it) },
                 onArchiveInstead = { viewModel.options.removals.archiveInstead(it) },
-                onRefusalDismiss = { viewModel.options.removals.refusalHandled(it) },
+                onRefusalDismiss = { viewModel.dismissRefusal(it) },
                 onUndo = { viewModel.options.removals.undo(it) },
                 onUndoPromptDismiss = { viewModel.options.removals.promptHandled(it) },
                 onTrackingTypeChoose = { viewModel.settings.setTrackingType(it) },
                 onIconChoose = { viewModel.settings.setIcon(it) },
                 onCooldownChange = { viewModel.settings.setCooldown(it) },
+                onShare = viewModel::share,
             ),
         onNavigateUp = onNavigateUp,
         modifier = modifier,
@@ -107,11 +111,13 @@ fun ExerciseEditorScreen(
     var more by rememberSaveable { mutableStateOf(false) }
     var pickingEquipment by rememberSaveable { mutableStateOf(false) }
     val title = if (uiState.isNew) R.string.exercise_new_title else R.string.exercise_title
+    val share = OverflowAction(stringResource(R.string.action_share), actions.onShare)
     EditorScreen(
         title = stringResource(title),
         ready = uiState.loaded && !uiState.missing,
         onNavigateUp = onNavigateUp,
         modifier = modifier,
+        overflowActions = if (uiState.shareable) listOf(share) else emptyList(),
         undoPrompt = uiState.undoPrompt,
         onUndo = actions.onUndo,
         onUndoPromptDismiss = actions.onUndoPromptDismiss,

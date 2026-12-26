@@ -1,0 +1,51 @@
+{
+  "format": "denz.share",
+  "schemaVersion": 1,
+  "root": {
+    "type": "exercise",
+    "ref": "x1"
+  },
+  "muscleGroups": [
+    {
+      "ref": "m1",
+      "defaultKey": "muscle.front_delts",
+      "name": "Front delts",
+      "recoverySeconds": 172800
+    },
+    {
+      "ref": "m2",
+      "name": "Serratus",
+      "recoverySeconds": 86400
+    }
+  ],
+  "equipment": [
+    {
+      "ref": "q1",
+      "defaultKey": "equipment.barbell",
+      "name": "Barbell",
+      "defaultConvention": "total_incl_bar",
+      "defaultIncrementKg": 2.5,
+      "showInName": true
+    }
+  ],
+  "exercises": [
+    {
+      "ref": "x1",
+      "movement": "Sled Push",
+      "variations": [],
+      "trackingType": "weight_distance",
+      "muscles": [
+        "m2",
+        "m1"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q1",
+          "convention": "total_incl_bar",
+          "pbMinDistanceM": 1500.0
+        }
+      ]
+    }
+  ]
+}

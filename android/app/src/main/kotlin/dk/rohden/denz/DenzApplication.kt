@@ -9,6 +9,7 @@ import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.device.ThemeApplier
 import dk.rohden.denz.data.masterdata.StarterSetSeeder
 import dk.rohden.denz.data.user.LocalUserInitializer
+import dk.rohden.denz.portable.data.ShareFileStore
 import dk.rohden.denz.sync.data.SyncTriggers
 import javax.inject.Inject
 
@@ -21,6 +22,9 @@ class DenzApplication :
 
     @Inject
     lateinit var starterSetSeeder: StarterSetSeeder
+
+    @Inject
+    lateinit var shareFileStore: ShareFileStore
 
     @Inject
     lateinit var themeApplier: ThemeApplier
@@ -49,5 +53,6 @@ class DenzApplication :
         localUserInitializer.initialize()
         starterSetSeeder.start()
         syncTriggers.start()
+        shareFileStore.start()
     }
 }

@@ -45,6 +45,7 @@ import dk.rohden.denz.domain.exercise.recordsWeight
 import dk.rohden.denz.domain.exercise.resolveReferences
 import dk.rohden.denz.domain.exercise.validateMovement
 import dk.rohden.denz.domain.units.DistanceUnit
+import dk.rohden.denz.portable.data.ExerciseShare
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -107,6 +108,10 @@ data class ExerciseEditorUiState(
     val optionSheet: OptionSheet? = null,
     val undoPrompt: UndoPrompt? = null,
     val refusedPrompt: MessagePrompt? = null,
+    /** A stored, live exercise that this version can read. */
+    val shareable: Boolean = false,
+    /** A finished file that waits for the share sheet. */
+    val sharedFile: String? = null,
 )
 
 @Immutable
@@ -136,6 +141,7 @@ class ExerciseEditorViewModel
         private val savedState: SavedStateHandle,
         idGenerator: IdGenerator,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
+        sharing: ExerciseShare,
     ) : ViewModel() {
         private val openedId: String? = savedState[EXERCISE_ID]
         private val id = savedState.editorId(openedId, idGenerator)
@@ -157,6 +163,7 @@ class ExerciseEditorViewModel
             }
 
         private val words = repository.nameWords
+        private val shares = ShareRequests(sharing, viewModelScope, ::publish)
 
         /** Null until the library is read, so that nothing typed or picked is held against an empty one. */
         private var content: EditorContent? = null
@@ -273,6 +280,19 @@ class ExerciseEditorViewModel
             }
         }
 
+        fun share() {
+            flush()
+            shares.share(id)
+        }
+
+        /** The finished file has reached the share sheet. */
+        fun onShared() = shares.fileHandled()
+
+        fun dismissRefusal(promptId: Long) {
+            options.removals.refusalHandled(promptId)
+            shares.failureHandled(promptId)
+        }
+
         override fun onCleared() = flush()
 
         /** Stores what was typed without waiting for typing to stop. */
@@ -330,7 +350,9 @@ class ExerciseEditorViewModel
                     optionSheet = options.sheet(),
                     trackingLocked = references.exercise,
                     undoPrompt = options.removals.prompts.undo,
-                    refusedPrompt = options.removals.prompts.refused,
+                    refusedPrompt = options.removals.prompts.refused ?: shares.state.value.failed,
+                    shareable = stored != null && !stored.archived && !stored.unsupported,
+                    sharedFile = shares.state.value.file,
                     movement = movementText,
                     movementError = movement.text?.let { (validateMovement(it) as? NameResult.Invalid)?.error },
                     hints = content.hints.hints(namedMovement, chosen.mapTo(mutableSetOf()) { it.id }),

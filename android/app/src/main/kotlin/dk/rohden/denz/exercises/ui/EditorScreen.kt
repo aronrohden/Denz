@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzScaffold
 import dk.rohden.denz.designsystem.MessagePrompt
+import dk.rohden.denz.designsystem.OverflowAction
 import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.designsystem.cappedContentWidth
 import dk.rohden.denz.domain.exercise.NAME_MAX_CODE_POINTS
@@ -50,6 +51,7 @@ internal fun EditorScreen(
     ready: Boolean,
     onNavigateUp: () -> Unit,
     modifier: Modifier = Modifier,
+    overflowActions: List<OverflowAction> = emptyList(),
     undoPrompt: UndoPrompt? = null,
     onUndo: (Long) -> Unit = {},
     onUndoPromptDismiss: (Long) -> Unit = {},
@@ -62,6 +64,7 @@ internal fun EditorScreen(
         title = title,
         modifier = modifier,
         navigationIcon = { NavigateUpButton(onNavigateUp) },
+        overflowActions = overflowActions,
         undoPrompt = undoPrompt,
         onUndo = onUndo,
         onUndoPromptDismiss = onUndoPromptDismiss,

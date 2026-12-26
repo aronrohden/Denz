@@ -59,6 +59,8 @@ data class Exercise(
     val options: List<ExerciseOption>,
     val name: ExerciseName,
     val archivedOptions: List<ArchivedOption> = emptyList(),
+    /** Set on default content only. */
+    val defaultKey: String? = null,
 ) {
     val incomplete: Boolean get() = options.isEmpty()
 

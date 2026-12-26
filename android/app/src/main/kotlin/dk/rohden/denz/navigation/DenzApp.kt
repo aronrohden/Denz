@@ -36,6 +36,7 @@ import dk.rohden.denz.exercises.ui.VariationsViewModel
 import dk.rohden.denz.home.ui.HomeViewModel
 import dk.rohden.denz.plan.ui.PlanPrompts
 import dk.rohden.denz.plan.ui.PlanScreen
+import dk.rohden.denz.portable.ui.rememberShareSheet
 import dk.rohden.denz.profile.ui.ProfileViewModel
 import dk.rohden.denz.settings.ui.LicenceViewModel
 import dk.rohden.denz.settings.ui.LicencesViewModel
@@ -150,6 +151,7 @@ private fun NavGraphBuilder.plan(
                         viewModel = exercises,
                         contentPadding = padding,
                         onOpen = { navController.navigate(ExerciseEditorRoute(it)) { launchSingleTop = true } },
+                        onShare = rememberShareSheet(),
                     )
                 },
             )
