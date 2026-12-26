@@ -1,6 +1,9 @@
 package dk.rohden.denz.exercises.ui
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -230,6 +233,30 @@ class ExercisesScreensTest {
         rule.onNodeWithContentDescription(string(R.string.exercise_search_clear)).performClick()
 
         awaitExercise("Back Squat")
+    }
+
+    // The rows of a search arrive some frames after it was typed.
+    @Test
+    fun anotherResultIsReadFromItsStartWhenItsRowsArriveLater() {
+        val index = indexLibrary(generatedLibrary(50))
+        val none = ExerciseFilters()
+        val names = index.matching("", none).rows.map { it.name.full }
+        var uiState by mutableStateOf(index.matching(names[30], none))
+        rule.setContent { DenzTheme { ExercisesTab(uiState, {}, {}, PaddingValues()) } }
+        exercise(names[30]).assertIsDisplayed()
+
+        uiState = index.matching("", none)
+        rule.waitForIdle()
+
+        assertThat(scrollPosition()).isEqualTo(0f)
+        exercise(names.first()).assertIsDisplayed()
+
+        list().performScrollToIndex(SCROLLED_INDEX)
+        val position = scrollPosition()
+        uiState = uiState.copy(rows = uiState.rows.map { it.copy(incomplete = !it.incomplete) })
+        rule.waitForIdle()
+
+        assertThat(scrollPosition()).isEqualTo(position)
     }
 
     @Test

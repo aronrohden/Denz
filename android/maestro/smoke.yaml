@@ -17,6 +17,80 @@ onFlowComplete:
 - assertVisible: "Placeholder: Home.*"
 - tapOn: "Plan"
 - assertVisible: "Exercises"
+- assertVisible: "Back Squat"
+- tapOn: "Search exercises"
+- inputText: "bench"
+- pressKey: Enter
+- assertVisible: "Incline Chest Press"
+- assertVisible: "Also known as Bench Press"
+- assertNotVisible: "Back Squat"
+- tapOn: "Clear search"
+- assertVisible: "Back Squat"
+- tapOn: "New exercise"
+- assertVisible: "Movement"
+- inputText: "Chest Fly"
+- pressKey: Enter
+- tapOn: "Add variation"
+- assertVisible: "Pick a variation"
+- tapOn: "Incline"
+- assertNotVisible: "Pick a variation"
+- assertVisible: "Remove Incline"
+- assertVisible: "Incline Chest Fly"
+- tapOn: "Add equipment"
+- assertVisible: "Pick equipment"
+- tapOn: "Cable"
+- assertNotVisible: "Pick equipment"
+- assertVisible: "Incline Cable Chest Fly"
+- tapOn: "Add equipment"
+- assertVisible: "Pick equipment"
+- tapOn: "Dumbbell"
+- assertNotVisible: "Pick equipment"
+- assertVisible: "Incline Dumbbell Chest Fly"
+- scrollUntilVisible:
+    element: "More"
+- tapOn: "Primary muscle"
+- assertVisible: "Search muscle groups"
+- tapOn: "Chest"
+- assertNotVisible: "Search muscle groups"
+- assertVisible: "Remove Chest"
+- tapOn: "More"
+- scrollUntilVisible:
+    element: "Secondary muscle"
+    centerElement: true
+- tapOn: "Secondary muscle"
+- assertVisible: "Search muscle groups"
+- tapOn: "Front delts"
+- assertNotVisible: "Search muscle groups"
+- assertVisible: "Remove Front delts"
+- back
+- assertVisible: "New exercise"
+- tapOn: "Search exercises"
+- inputText: "incline fly"
+- pressKey: Enter
+- assertVisible: "Incline Chest Fly"
+- assertVisible: "Chest, Front delts"
+- assertVisible: "Cable, Dumbbell"
+- assertNotVisible: "Incomplete"
+- tapOn: "Clear search"
+- tapOn: "More options"
+- tapOn: "Manage muscle groups"
+- assertVisible: "Muscle groups"
+- tapOn: "Abs, recovery 48 hours"
+- assertVisible: "Used by [0-9]+ exercises"
+- tapOn: "Increase Recovery period"
+- back
+- assertVisible: "Abs, recovery 49 hours"
+- assertVisible: "Adductors, recovery 48 hours"
+- tapOn: "Actions for Adductors"
+- assertVisible: "In use, so it can't be deleted"
+- assertNotVisible: "Delete"
+- tapOn: "Archive"
+- assertVisible: "Adductors archived"
+- assertNotVisible: "Adductors, recovery 48 hours"
+- tapOn: "Undo"
+- assertVisible: "Adductors, recovery 48 hours"
+- assertNotVisible: "Adductors archived"
+- back
 - tapOn: "Gyms"
 - assertVisible: "Gyms arrive in a later version"
 - tapOn: "Profile"
@@ -49,11 +123,25 @@ onFlowComplete:
     checked: true
     containsChild: "Theme, Dark"
 - scrollUntilVisible:
+    element: "Increase PB minimum reps \\(default\\)"
+    centerElement: true
+- assertVisible: "Planning"
+- assertVisible: "1 = any set counts"
+- assertVisible:
+    containsChild: "Decrease PB minimum reps \\(default\\)"
+    enabled: false
+- tapOn: "Increase PB minimum reps \\(default\\)"
+- tapOn: "PB minimum reps \\(default\\)"
+- assertVisible: "2"
+- tapOn: "Cancel"
+- scrollUntilVisible:
     element: "Open-source licences"
 - tapOn: "Open-source licences"
 - assertVisible: "Open-source licences"
 - back
-- assertVisible: "Theme, Dark"
+- scrollUntilVisible:
+    element: "Theme, Dark"
+    direction: UP
 - back
 - assertVisible: "Aron"
 - launchApp
@@ -72,6 +160,24 @@ onFlowComplete:
     checked: true
     containsChild: "Distance unit, mi"
 - tapOn: "Theme, System"
+- scrollUntilVisible:
+    element: "Increase PB minimum reps \\(default\\)"
+    centerElement: true
+- tapOn: "PB minimum reps \\(default\\)"
+- assertVisible: "2"
+- tapOn: "Cancel"
+- back
+- tapOn: "Plan"
+- tapOn: "Search exercises"
+- inputText: "incline fly"
+- pressKey: Enter
+- assertVisible: "Incline Chest Fly"
+- assertVisible: "Chest, Front delts"
+- assertVisible: "Cable, Dumbbell"
+- tapOn: "More options"
+- tapOn: "Manage muscle groups"
+- assertVisible: "Abs, recovery 49 hours"
+- assertVisible: "Adductors, recovery 48 hours"
 - back
 - back
 - assertVisible: "Placeholder: Home.*"

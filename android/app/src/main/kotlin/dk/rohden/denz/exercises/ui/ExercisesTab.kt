@@ -25,8 +25,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -94,28 +96,31 @@ fun ExercisesTab(
     val listState = rememberLazyListState()
     ShowBarsAtContentTop(listState)
 
-    // Another result is read from its start.
-    fun search(text: String) {
-        query = text
-        listState.requestScrollToItem(0)
-        onQueryChange(text)
+    // Another result is read from its start. Only once its rows are here, or the list would keep its first row in place.
+    val result = uiState.query to uiState.filters
+    var shownResult by remember { mutableStateOf(result) }
+    SideEffect {
+        if (shownResult != result) {
+            shownResult = result
+            listState.requestScrollToItem(0)
+        }
     }
 
-    fun filter(filters: ExerciseFilters) {
-        listState.requestScrollToItem(0)
-        onFiltersChange(filters)
+    fun search(text: String) {
+        query = text
+        onQueryChange(text)
     }
     Column(
         modifier.fillMaxSize().consumeWindowInsets(contentPadding).imePadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         SearchField(query, onQueryChange = { search(capSearchText(it)) }, Modifier.cappedContentWidth())
-        ExerciseFilterChips(uiState, ::filter, Modifier.cappedContentWidth())
+        ExerciseFilterChips(uiState, onFiltersChange, Modifier.cappedContentWidth())
         if (uiState.noMatches) {
             NoMatches(
                 onClear = {
                     search("")
-                    filter(ExerciseFilters())
+                    onFiltersChange(ExerciseFilters())
                 },
             )
         } else if (uiState.loaded) {
