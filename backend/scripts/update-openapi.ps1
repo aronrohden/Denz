@@ -401,7 +401,7 @@ if ($MyInvocation.InvocationName -eq '.') { return }
 $func = (Get-Command func -CommandType Application).Source
 $funcVersion = & $func --version 2>$null
 if ($LASTEXITCODE -ne 0 -or $funcVersion -isnot [string] -or $funcVersion -ne '4.17.0') {
-    throw 'OpenAPI generation requires Azure Functions Core Tools 4.17.0 (see AGENTS.md).'
+    throw 'OpenAPI generation requires Azure Functions Core Tools 4.17.0 (see docs/dev/setup.md).'
 }
 $temp = [IO.Directory]::CreateTempSubdirectory('denz-contract-')
 $publishDir = Join-Path $temp.FullName 'app'

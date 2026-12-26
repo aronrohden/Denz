@@ -34,7 +34,7 @@ Principle: most checks run on the JVM in seconds with no emulator. Emulator and 
 ## Agent workflow
 
 1. Ensure every feature and every OpenSpec spec scenario has automated test coverage. Writing a test before the code is fine, but test ordering never blocks work.
-2. Run the local fast loop (commands in `AGENTS.md`) and fix any failures.
+2. Run the local fast loop (commands in `AGENTS.md` and the folder `AGENTS.md` files) and fix any failures.
 3. Open a PR. CI runs all required checks, and branch protection blocks merge until they are green.
 4. The human reviews the PR summary, screenshot diffs and Maestro recordings, not the code.
 

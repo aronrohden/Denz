@@ -1,6 +1,6 @@
 # Azure foundation owner runbook
 
-Run the offline commands in `AGENTS.md` without Azure or GitHub sign-in. Use PowerShell 7.4+ for owner tooling. Run a live operation only under the authority described for it below. Take approvals in the GitHub UI personally. Run the owner commands in a private terminal without trace, debug, transcripts, CI, or redirection of live responses to files. Keep Terraform/ARM authentication and execution overrides unset. Exit `0` means the requested check passed; `1` means incomplete; `2` means confirmed discrepancy. Do not include plans, state, diagnostics, tokens, or settings in PRs. Share the fixed result categories only.
+Run the offline commands in `infra/AGENTS.md` without Azure or GitHub sign-in. Use PowerShell 7.4+ for owner tooling. Run a live operation only under the authority described for it below. Take approvals in the GitHub UI personally. Run the owner commands in a private terminal without trace, debug, transcripts, CI, or redirection of live responses to files. Keep Terraform/ARM authentication and execution overrides unset. Exit `0` means the requested check passed; `1` means incomplete; `2` means confirmed discrepancy. Do not include plans, state, diagnostics, tokens, or settings in PRs. Share the fixed result categories only.
 
 ## GitHub environment and identifiers
 

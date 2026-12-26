@@ -33,7 +33,7 @@ check() {
 commit_files android/App.kt
 start=$(git rev-parse HEAD)
 commit_files README.md AGENTS.md 'docs/foundation/a file.md' .agents/skills/example/SKILL.md \
-  .opencode/commands/example.md opencode.json
+  .opencode/commands/example.md opencode.json android/AGENTS.md
 check "docs and agent instructions" pull_request "$start" HEAD true false
 check "docs push" push "$start" HEAD true false
 

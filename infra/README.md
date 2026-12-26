@@ -1,6 +1,6 @@
 # Infrastructure verification
 
-`infra/` manages dev compute. `infra/bootstrap/` contains owner-managed resource groups, identities, access controls, storage and the customer tenant. `infra/identity/` contains the app registrations in that tenant, planned and applied only by the [owner runbook](owner/README.md#customer-tenant-and-identity). Run the following from the repository root without Azure credentials. Use the pinned tool versions in `AGENTS.md`.
+`infra/` manages dev compute. `infra/bootstrap/` contains owner-managed resource groups, identities, access controls, storage and the customer tenant. `infra/identity/` contains the app registrations in that tenant, planned and applied only by the [owner runbook](owner/README.md#customer-tenant-and-identity). Run the following from the repository root without Azure credentials. Use the pinned tool versions in [`docs/dev/setup.md`](../docs/dev/setup.md).
 
 ```powershell
 terraform -chdir=infra fmt -check -recursive
