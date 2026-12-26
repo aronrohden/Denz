@@ -43,7 +43,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      issues: write
+      issues: write # opens or updates the sync property test alert issue
     steps:
       - name: Open or update the sync property test alert issue
         env:

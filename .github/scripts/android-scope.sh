@@ -38,7 +38,7 @@ while IFS= read -r -d '' path; do
     backend/openapi/*|backend/contracts/*) skip_android=false ;;
     backend/*|infra/*) ;;
     .github/workflows/backend.yml|.github/workflows/backend-nightly.yml|.github/workflows/infra.yml|.github/workflows/deploy-dev.yml) ;;
-    .github/workflows/security.yml|.github/scripts/security.test.sh|.github/dependabot.yml|trivy.yaml) ;;
+    .github/workflows/security.yml|.github/scripts/security.test.sh|.github/dependabot.yml|.github/actionlint.yaml|trivy.yaml) ;;
     # The changes job always exercises the classifier fixture, even when Android is skipped.
     .github/scripts/android-scope.sh|.github/scripts/android-scope.test.sh) ;;
     # Agent instructions, not a build input.

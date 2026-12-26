@@ -82,7 +82,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      id-token: write
+      id-token: write # OIDC sign-in to Azure for the read-only dev plan
     outputs:
       configuration: ${{ steps.configuration.outcome }}
       login: ${{ steps.login.outcome }}
@@ -183,7 +183,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      pull-requests: write
+      pull-requests: write # posts the dev plan result on the pull request
     steps:
       - name: Publish the dev plan result on the pull request
         shell: bash

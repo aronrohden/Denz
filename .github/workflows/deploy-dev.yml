@@ -25,7 +25,7 @@ jobs:
     environment: dev
     permissions:
       contents: read
-      id-token: write
+      id-token: write # OIDC sign-in to Azure for the deployment
     env:
       DEV_RESOURCE_GROUP: rg-denz-dev-swc
       DEV_FUNCTION_APP: func-denz-dev-swc

@@ -1,0 +1,6 @@
+paths:
+  .github/workflows/deploy-dev.yml:
+    ignore:
+      # False positive: actionlint 1.7.12 does not know concurrency `queue`, which GitHub documents and
+      # hosted deploy-dev runs accept. test-deploy-workflow.sh asserts the key. Remove once actionlint knows it.
+      - '^unexpected key "queue" for "concurrency" section\.'

@@ -60,7 +60,8 @@ commit_files infra/bootstrap/storage.tf
 check "infra-only PR" pull_request HEAD~1 HEAD true false
 commit_files .github/workflows/backend.yml .github/workflows/backend-nightly.yml \
   .github/workflows/infra.yml .github/workflows/deploy-dev.yml .github/workflows/security.yml \
-  .github/scripts/security.test.sh .github/dependabot.yml trivy.yaml \
+  .github/scripts/security.test.sh .github/dependabot.yml .github/actionlint.yaml trivy.yaml \
+  backend/contract-tools/package-lock.json \
   .github/scripts/android-scope.sh .github/scripts/android-scope.test.sh
 check "backend and infra CI only" pull_request HEAD~1 HEAD true false
 commit_files openspec/changes/cloud/tasks.md
