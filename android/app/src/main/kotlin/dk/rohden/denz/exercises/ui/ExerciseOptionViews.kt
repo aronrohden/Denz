@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -15,21 +13,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dk.rohden.denz.R
-import dk.rohden.denz.designsystem.DenzBottomSheet
 import dk.rohden.denz.designsystem.DenzIconButton
 import dk.rohden.denz.designsystem.DenzIcons
-import dk.rohden.denz.designsystem.ExplainedOption
-import dk.rohden.denz.designsystem.ExplainedOptions
 import dk.rohden.denz.designsystem.PickerOption
 import dk.rohden.denz.designsystem.SearchPickerSheet
-import dk.rohden.denz.domain.exercise.WeightConvention
+import dk.rohden.denz.domain.exercise.hasPbThreshold
 import dk.rohden.denz.domain.exercise.recordsWeight
 
 /** The equipment options; a tap on one opens its details. */
@@ -52,6 +45,7 @@ internal fun EquipmentOptions(
                 option = it,
                 showConvention = uiState.trackingType.recordsWeight,
                 editable = editable,
+                hasThreshold = uiState.trackingType.hasPbThreshold,
                 onOpen = { actions.onOptionOpen(it.id) },
                 onRemove = { actions.onOptionRemove(it.id) },
                 onArchive = { actions.onOptionArchive(it.id) },
@@ -66,6 +60,7 @@ private fun EditorOptionRow(
     option: EditorOption,
     showConvention: Boolean,
     editable: Boolean,
+    hasThreshold: Boolean,
     onOpen: () -> Unit,
     onRemove: () -> Unit,
     onArchive: () -> Unit,
@@ -73,9 +68,10 @@ private fun EditorOptionRow(
     val label =
         option.qualifier?.let { stringResource(R.string.exercise_option_label, option.equipment, it) }
             ?: option.equipment
-    // Without weight there is nothing to choose.
+    // Without a threshold and a convention that can change, there is nothing to choose.
+    val chooses = hasThreshold || (showConvention && !option.locked)
     val details =
-        if (editable && showConvention && !option.locked) {
+        if (editable && chooses) {
             Modifier.clickable(role = Role.Button, onClick = onOpen)
         } else {
             Modifier.semantics(mergeDescendants = true) {}
@@ -151,55 +147,4 @@ internal fun EquipmentPicker(
         },
         onDismiss = onDismiss,
     )
-}
-
-/** The details of one option: how its weight is entered. */
-@Composable
-internal fun OptionDetails(
-    sheet: OptionSheet,
-    onChoose: (WeightConvention.Known) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    DenzBottomSheet(onDismiss) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-            Text(
-                text = sheet.equipment,
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(horizontal = 24.dp).semantics { heading() },
-            )
-            if (sheet.duplicate) {
-                Text(
-                    text = stringResource(R.string.exercise_option_exists),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier =
-                        Modifier
-                            .padding(horizontal = 24.dp, vertical = 4.dp)
-                            .semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
-            if (sheet.archivedDuplicate) {
-                Text(
-                    text = stringResource(R.string.exercise_option_archived_exists),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier =
-                        Modifier
-                            .padding(horizontal = 24.dp, vertical = 4.dp)
-                            .semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
-            ExplainedOptions(
-                options =
-                    WeightConvention.Known.entries.map {
-                        ExplainedOption(
-                            label = stringResource(it.labelResourceId),
-                            explanation = stringResource(it.explanationResourceId),
-                        )
-                    },
-                selectedIndex = WeightConvention.Known.entries.indexOf(sheet.selected),
-                onSelect = { onChoose(WeightConvention.Known.entries[it]) },
-            )
-        }
-    }
 }

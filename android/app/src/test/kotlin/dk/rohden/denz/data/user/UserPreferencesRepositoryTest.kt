@@ -5,6 +5,7 @@ import android.os.LocaleList
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import assertk.assertFailure
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isTrue
@@ -118,6 +119,52 @@ class UserPreferencesRepositoryTest {
             } finally {
                 database.close()
                 LocaleList.setDefault(previousLocales)
+            }
+        }
+
+    @Test
+    fun thePbMinimumRepsStartsAtOneAndAChangeWorksSignedOutAndStaysToBeUploaded() =
+        runBlocking(Dispatchers.IO) {
+            val database = openInMemoryDatabase()
+            val repositories = repositories(database)
+            try {
+                repositories.localUser.ensureLocalUser()
+                val created = database.userPreferencesDao().findLive()!!
+                assertThat(created.pbMinRepsDefault).isEqualTo(1)
+                assertThat(created.pbMinRepsDefaultChangedAt).isEqualTo(created.createdAt)
+                database.userPreferencesDao().update(created.copy(syncedRevision = created.localRevision))
+
+                repositories.preferences.setPbMinRepsDefault(5)
+
+                val changed = database.userPreferencesDao().findLive()!!
+                assertThat(changed.pbMinRepsDefault).isEqualTo(5)
+                assertThat(changed.pbMinRepsDefaultChangedAt)
+                    .isEqualTo(created.pbMinRepsDefaultChangedAt.plusMillis(1))
+                assertThat(changed.weightUnitChangedAt).isEqualTo(created.weightUnitChangedAt)
+                assertThat(changed.isDirty()).isTrue()
+                assertThat(
+                    repositories.preferences
+                        .observe()
+                        .first()!!
+                        .pbMinRepsDefault,
+                ).isEqualTo(5)
+
+                repositories.preferences.setPbMinRepsDefault(5)
+
+                assertThat(database.userPreferencesDao().findLive()).isEqualTo(changed)
+                assertFailure { repositories.preferences.setPbMinRepsDefault(0) }
+                assertFailure { repositories.preferences.setPbMinRepsDefault(51) }
+                assertThat(database.userPreferencesDao().findLive()).isEqualTo(changed)
+
+                database.userPreferencesDao().update(changed.copy(pbMinRepsDefault = 0))
+                assertThat(
+                    repositories.preferences
+                        .observe()
+                        .first()!!
+                        .pbMinRepsDefault,
+                ).isEqualTo(1)
+            } finally {
+                database.close()
             }
         }
 

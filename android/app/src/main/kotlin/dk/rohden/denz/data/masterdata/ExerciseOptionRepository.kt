@@ -7,8 +7,10 @@ import dk.rohden.denz.data.sync.deleteRecord
 import dk.rohden.denz.data.sync.newSyncedMetadata
 import dk.rohden.denz.data.sync.restoreRecord
 import dk.rohden.denz.data.user.LocalUserWriteQueue
+import dk.rohden.denz.domain.exercise.PB_MIN_REPS
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
+import dk.rohden.denz.domain.exercise.isValidPbDistanceM
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.completeWith
@@ -42,7 +44,7 @@ class ExerciseOptionRepository
             convention: WeightConvention.Known,
         ) = write {
             val row = editable(id)?.takeIf { it.deletedAt == null } ?: return@write
-            if (referred(id)) return@write
+            if (referenceChecks.observeOptionReferenced(id).first()) return@write
             if (database.hasOption(row.exerciseId, row.equipmentId, convention, except = id)) return@write
             val change =
                 changeField(
@@ -62,6 +64,55 @@ class ExerciseOptionRepository
             )
         }
 
+        /** No value follows the global default. */
+        fun setPbMinReps(
+            id: String,
+            reps: Int?,
+        ) {
+            require(reps == null || reps in PB_MIN_REPS)
+            write {
+                val row = editable(id)?.takeIf { it.deletedAt == null } ?: return@write
+                val change =
+                    changeField(row.metadata(), row.pbMinReps, reps, row.pbMinRepsChangedAt, clock.instant())
+                        ?: return@write
+                database.exerciseOptionDao().update(
+                    row.copy(
+                        pbMinReps = reps,
+                        pbMinRepsChangedAt = change.changedAt,
+                        updatedAt = change.metadata.updatedAt,
+                        localRevision = change.metadata.localRevision,
+                    ),
+                )
+            }
+        }
+
+        /** In metres; no value counts any distance. */
+        fun setPbMinDistance(
+            id: String,
+            metres: Double?,
+        ) {
+            require(metres == null || isValidPbDistanceM(metres))
+            write {
+                val row = editable(id)?.takeIf { it.deletedAt == null } ?: return@write
+                val change =
+                    changeField(
+                        row.metadata(),
+                        row.pbMinDistanceM,
+                        metres,
+                        row.pbMinDistanceMChangedAt,
+                        clock.instant(),
+                    ) ?: return@write
+                database.exerciseOptionDao().update(
+                    row.copy(
+                        pbMinDistanceM = metres,
+                        pbMinDistanceMChangedAt = change.changedAt,
+                        updatedAt = change.metadata.updatedAt,
+                        localRevision = change.metadata.localRevision,
+                    ),
+                )
+            }
+        }
+
         /** Deletes the option. The answer is false when a log refers to it, and it therefore stays. */
         fun remove(id: String): Deferred<Boolean> {
             val removed = CompletableDeferred<Boolean>()
@@ -69,7 +120,7 @@ class ExerciseOptionRepository
                 removed.completeWith(
                     runCatching {
                         database.withTransaction {
-                            val kept = referred(id)
+                            val kept = referenceChecks.observeOptionReferenced(id).first()
                             if (!kept) {
                                 editable(id)?.let {
                                     database
@@ -88,7 +139,7 @@ class ExerciseOptionRepository
         fun archive(id: String) =
             write {
                 val row = editable(id)?.takeIf { it.deletedAt == null } ?: return@write
-                setArchived(row, true)
+                database.setOptionArchived(row, true, clock)
             }
 
         /** Brings an archived option back. One that was archived before it was ever stored is added. */
@@ -99,7 +150,9 @@ class ExerciseOptionRepository
             if (database.exerciseOptionDao().findByIdIncludingDeleted(option.id) == null) {
                 insert(exerciseId, option)
             } else {
-                editable(option.id)?.takeIf { it.deletedAt == null }?.let { setArchived(it, false) }
+                editable(
+                    option.id,
+                )?.takeIf { it.deletedAt == null }?.let { database.setOptionArchived(it, false, clock) }
             }
         }
 
@@ -141,7 +194,7 @@ class ExerciseOptionRepository
                 }
             when {
                 archived != null -> {
-                    setArchived(archived, false)
+                    database.setOptionArchived(archived, false, clock)
                 }
 
                 !database.hasOption(exerciseId, option.equipmentId, option.convention, except = option.id) -> {
@@ -149,24 +202,6 @@ class ExerciseOptionRepository
                 }
             }
         }
-
-        private suspend fun setArchived(
-            row: ExerciseEquipmentOptionEntity,
-            archived: Boolean,
-        ) {
-            val change =
-                changeField(row.metadata(), row.archived, archived, row.archivedChangedAt, clock.instant()) ?: return
-            database.exerciseOptionDao().update(
-                row.copy(
-                    archived = archived,
-                    archivedChangedAt = change.changedAt,
-                    updatedAt = change.metadata.updatedAt,
-                    localRevision = change.metadata.localRevision,
-                ),
-            )
-        }
-
-        private suspend fun referred(optionId: String) = referenceChecks.observeOptionReferenced(optionId).first()
 
         private suspend fun editable(id: String): ExerciseEquipmentOptionEntity? =
             database
@@ -176,6 +211,22 @@ class ExerciseOptionRepository
 
         private fun write(block: suspend () -> Unit) = queue.enqueueTransaction(database, block)
     }
+
+private suspend fun DenzDatabase.setOptionArchived(
+    row: ExerciseEquipmentOptionEntity,
+    archived: Boolean,
+    clock: Clock,
+) {
+    val change = changeField(row.metadata(), row.archived, archived, row.archivedChangedAt, clock.instant()) ?: return
+    exerciseOptionDao().update(
+        row.copy(
+            archived = archived,
+            archivedChangedAt = change.changedAt,
+            updatedAt = change.metadata.updatedAt,
+            localRevision = change.metadata.localRevision,
+        ),
+    )
+}
 
 /** Whether the exercise has the pair on an option other than [except]. */
 private suspend fun DenzDatabase.hasOption(
@@ -221,9 +272,9 @@ internal fun newOption(
         conventionChangedAt = now,
         position = option.position,
         positionChangedAt = now,
-        pbMinReps = null,
+        pbMinReps = option.pbMinReps,
         pbMinRepsChangedAt = now,
-        pbMinDistanceM = null,
+        pbMinDistanceM = option.pbMinDistanceM,
         pbMinDistanceMChangedAt = now,
         archived = false,
         archivedChangedAt = now,

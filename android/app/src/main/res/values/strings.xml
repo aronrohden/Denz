@@ -66,6 +66,7 @@
     <string name="stepper_decrease">Decrease %1$s</string>
     <string name="stepper_enter_hours">Hours</string>
     <string name="stepper_confirm">OK</string>
+    <string name="stepper_enter_number">Number</string>
     <string name="stepper_enter_minutes_seconds">Minutes:seconds (m:ss)</string>
     <string name="muscle_abs">Abs</string>
     <string name="muscle_abductors">Abductors</string>
@@ -298,6 +299,21 @@
     <string name="exercise_convention_locked_reason">A log uses this option, so its weight entry cannot change</string>
     <string name="exercise_option_in_use">In use by a log, so it can only be archived</string>
     <string name="exercise_option_archived_exists">An archived option has this. Add the equipment again to bring it back</string>
+    <string name="pb_threshold_title">PB threshold</string>
+    <string name="pb_min_reps">Minimum reps</string>
+    <plurals name="pb_reps">
+        <item quantity="one">%1$d rep</item>
+        <item quantity="other">%1$d reps</item>
+    </plurals>
+    <plurals name="pb_reps_default">
+        <item quantity="one">%1$d rep (default)</item>
+        <item quantity="other">%1$d reps (default)</item>
+    </plurals>
+    <string name="pb_min_distance">Minimum distance</string>
+    <string name="pb_distance_value">%1$s %2$s</string>
+    <string name="pb_any_distance">Any distance</string>
+    <string name="pb_any_distance_default">Any distance (default)</string>
+    <string name="pb_use_default">Use default</string>
     <string name="profile_title">Profile</string>
     <string name="profile_add_name">Add your name</string>
     <string name="profile_edit_name">Edit name</string>
@@ -390,6 +406,9 @@
     <string name="name_editor_error_control_character">Name cannot contain control characters</string>
     <string name="settings_title">Settings</string>
     <string name="settings_section_general">General</string>
+    <string name="settings_section_planning">Planning</string>
+    <string name="settings_pb_min_reps">PB minimum reps (default)</string>
+    <string name="settings_pb_min_reps_supporting">1 = any set counts</string>
     <string name="settings_section_about">About</string>
     <string name="settings_weight_unit">Weight unit</string>
     <string name="settings_distance_unit">Distance unit</string>

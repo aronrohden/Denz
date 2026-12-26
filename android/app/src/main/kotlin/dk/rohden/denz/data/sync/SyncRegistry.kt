@@ -104,7 +104,12 @@ private val denzTypes =
         SyncEntityType(
             code = "user_preferences",
             singleton = true,
-            fields = listOf(FieldSpec("weight_unit", FieldKind.CODE), FieldSpec("distance_unit", FieldKind.CODE)),
+            fields =
+                listOf(
+                    FieldSpec("weight_unit", FieldKind.CODE),
+                    FieldSpec("distance_unit", FieldKind.CODE),
+                    FieldSpec("pb_min_reps_default", FieldKind.INTEGER, min = BigDecimal(1), max = BigDecimal(50)),
+                ),
         ),
         SyncEntityType(
             code = "muscle_group",

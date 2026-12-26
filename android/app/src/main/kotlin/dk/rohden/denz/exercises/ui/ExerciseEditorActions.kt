@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import dk.rohden.denz.domain.exercise.ExerciseIcon
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
+import java.util.Locale
 
 @Immutable
 data class ExerciseEditorActions(
@@ -19,6 +20,9 @@ data class ExerciseEditorActions(
     val onOptionOpen: (String) -> Unit = {},
     val onOptionClose: () -> Unit = {},
     val onConventionChoose: (WeightConvention.Known) -> Unit = {},
+    val onPbMinRepsChange: (Int?) -> Unit = {},
+    val onPbDistanceChange: (String, Locale) -> Unit = { _, _ -> },
+    val onPbDistanceClear: () -> Unit = {},
     val onOptionRemove: (String) -> Unit = {},
     val onOptionArchive: (String) -> Unit = {},
     val onArchiveInstead: (Long) -> Unit = {},

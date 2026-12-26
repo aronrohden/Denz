@@ -93,7 +93,9 @@ class TwoDeviceSyncTest {
                     .theme
             assertThat(theme).isEqualTo(ThemePreference.SYSTEM)
             assertThat(server.rows().map { it.type }.toSet()).isEqualTo(setOf("user_preferences"))
-            assertThat(server.row("user_preferences")!!.fields.keys).isEqualTo(setOf("weight_unit", "distance_unit"))
+            assertThat(
+                server.row("user_preferences")!!.fields.keys,
+            ).isEqualTo(setOf("weight_unit", "distance_unit", "pb_min_reps_default"))
         }
 
     @Test

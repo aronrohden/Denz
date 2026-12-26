@@ -201,16 +201,34 @@ class ExerciseEditorViewModel
                 repository = optionRepository,
                 stored = {
                     stored()?.options.orEmpty().map {
-                        DraftOption(it.id, it.equipmentId, it.convention.code, it.position)
+                        DraftOption(
+                            it.id,
+                            it.equipmentId,
+                            it.convention.code,
+                            it.position,
+                            it.ownPbMinReps,
+                            it.ownPbMinDistanceM,
+                        )
                     }
                 },
                 archived = {
                     stored()?.archivedOptions.orEmpty().map {
-                        DraftOption(it.id, it.equipmentId, it.convention.code, it.position)
+                        DraftOption(
+                            it.id,
+                            it.equipmentId,
+                            it.convention.code,
+                            it.position,
+                            it.ownPbMinReps,
+                            it.ownPbMinDistanceM,
+                        )
                     }
                 },
                 equipment = { equipment },
-                recordsWeight = { settings.trackingType().recordsWeight },
+                trackingType = { settings.trackingType() },
+                pbMinRepsDefault = { library.pbMinRepsDefault },
+                distanceUnit = { library.distanceUnit },
+                referred = { references.optionIds },
+                scope = viewModelScope,
                 changed = ::publish,
             )
 
@@ -260,6 +278,7 @@ class ExerciseEditorViewModel
         fun flush() {
             movement.store()
             alternateNames.store()
+            options.thresholds.store()
         }
 
         private fun stored(): Exercise? = library.exercises.firstOrNull { it.id == id }

@@ -81,6 +81,9 @@ sealed interface TrackingType {
     }
 }
 
+val TrackingType.hasPbThreshold: Boolean
+    get() = this is TrackingType.Known && pbThreshold != PbThresholdKind.NONE
+
 /** Also decides whether weight-entry conventions are shown and have any effect. */
 val TrackingType.recordsWeight: Boolean
     get() = this is TrackingType.Known && metrics.weight

@@ -40,12 +40,14 @@ import dk.rohden.denz.designsystem.DenzIconButton
 import dk.rohden.denz.designsystem.DenzIcons
 import dk.rohden.denz.designsystem.DenzScaffold
 import dk.rohden.denz.designsystem.DistanceUnitChoice
+import dk.rohden.denz.designsystem.IntStepper
 import dk.rohden.denz.designsystem.MessagePrompt
 import dk.rohden.denz.designsystem.PreferenceChoice
 import dk.rohden.denz.designsystem.PreferenceChoiceOption
 import dk.rohden.denz.designsystem.ShowBarsAtContentTop
 import dk.rohden.denz.designsystem.WeightUnitChoice
 import dk.rohden.denz.designsystem.cappedContentWidth
+import dk.rohden.denz.domain.exercise.PB_MIN_REPS
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
 
@@ -63,6 +65,7 @@ fun SettingsRoute(
         onWeightUnitSelect = viewModel::selectWeightUnit,
         onDistanceUnitSelect = viewModel::selectDistanceUnit,
         onThemeSelect = viewModel::selectTheme,
+        onPbMinRepsSelect = viewModel::selectPbMinRepsDefault,
         onOpenLicences = onOpenLicences,
         modifier = modifier,
     )
@@ -76,6 +79,7 @@ fun SettingsScreen(
     onDistanceUnitSelect: (DistanceUnit) -> Unit,
     onThemeSelect: (ThemePreference) -> Unit,
     onOpenLicences: () -> Unit,
+    onPbMinRepsSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -113,6 +117,7 @@ fun SettingsScreen(
                 contentPadding = padding,
             ) {
                 settingsRows(uiState, onWeightUnitSelect, onDistanceUnitSelect, onThemeSelect)
+                planningSection(uiState.pbMinRepsDefault, onPbMinRepsSelect)
                 aboutSection(uiState.versionName, uiState.versionCode, onOpenLicences, openPrivacyPolicy)
             }
         }
@@ -192,6 +197,34 @@ private fun LazyListScope.themeRow(
                     .fillMaxWidth()
                     .testTag(SETTINGS_THEME_ROW_TAG)
                     .padding(horizontal = 24.dp, vertical = 12.dp),
+        )
+    }
+}
+
+private fun LazyListScope.planningSection(
+    pbMinReps: Int,
+    onPbMinRepsSelect: (Int) -> Unit,
+) {
+    item {
+        SettingsSectionTitle(
+            text = stringResource(R.string.settings_section_planning),
+            modifier = Modifier.padding(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 8.dp),
+        )
+    }
+    item {
+        IntStepper(
+            label = stringResource(R.string.settings_pb_min_reps),
+            value = pbMinReps,
+            min = PB_MIN_REPS.first,
+            max = PB_MIN_REPS.last,
+            valueText = pbMinReps.toString(),
+            onValueChange = onPbMinRepsSelect,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .testTag(SETTINGS_PB_MIN_REPS_ROW_TAG)
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
+            supportingText = stringResource(R.string.settings_pb_min_reps_supporting),
         )
     }
 }
@@ -290,3 +323,4 @@ const val SETTINGS_CONTENT_TAG = "settings_content"
 const val SETTINGS_WEIGHT_ROW_TAG = "settings_weight_row"
 const val SETTINGS_DISTANCE_ROW_TAG = "settings_distance_row"
 const val SETTINGS_THEME_ROW_TAG = "settings_theme_row"
+const val SETTINGS_PB_MIN_REPS_ROW_TAG = "settings_pb_min_reps_row"

@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 3,
-    "identityHash": "bb0ca86feebf24ba174817c06724dd63",
+    "identityHash": "d3c94fd2d84dcd949efef6c6a7924e7c",
     "entities": [
       {
         "tableName": "user_profile",
@@ -65,7 +65,7 @@
       },
       {
         "tableName": "user_preferences",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `deleted_at` INTEGER, `local_revision` INTEGER NOT NULL, `synced_revision` INTEGER NOT NULL DEFAULT 0, `weight_unit` TEXT NOT NULL, `weight_unit_changed_at` INTEGER NOT NULL, `distance_unit` TEXT NOT NULL, `distance_unit_changed_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `deleted_at` INTEGER, `local_revision` INTEGER NOT NULL, `synced_revision` INTEGER NOT NULL DEFAULT 0, `weight_unit` TEXT NOT NULL, `weight_unit_changed_at` INTEGER NOT NULL, `distance_unit` TEXT NOT NULL, `distance_unit_changed_at` INTEGER NOT NULL, `pb_min_reps_default` INTEGER NOT NULL DEFAULT 1, `pb_min_reps_default_changed_at` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -126,6 +126,20 @@
             "columnName": "distance_unit_changed_at",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "pbMinRepsDefault",
+            "columnName": "pb_min_reps_default",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "1"
+          },
+          {
+            "fieldPath": "pbMinRepsDefaultChangedAt",
+            "columnName": "pb_min_reps_default_changed_at",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
           }
         ],
         "primaryKey": {
@@ -938,7 +952,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'bb0ca86feebf24ba174817c06724dd63')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'd3c94fd2d84dcd949efef6c6a7924e7c')"
     ]
   }
 }

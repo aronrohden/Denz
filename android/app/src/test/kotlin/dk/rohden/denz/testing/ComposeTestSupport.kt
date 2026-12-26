@@ -99,6 +99,7 @@ internal fun ComposeContentTestRule.showApp(
     profileUser: ProfileUser = FakeProfileUser(),
     profileAccount: ProfileAccount = FakeProfileAccount(),
     masterData: MasterDataFixture? = null,
+    settingsPreferences: SettingsPreferences? = null,
 ): AppHandles {
     val handles = AppHandles()
     setContent {
@@ -106,7 +107,7 @@ internal fun ComposeContentTestRule.showApp(
         handles.navController = rememberNavController()
         val homeViewModel = rememberHomeViewModel()
         val profileViewModel = rememberProfileViewModel(profileUser, profileAccount)
-        val settingsViewModel = rememberSettingsViewModel()
+        val settingsViewModel = rememberSettingsViewModel(settingsPreferences)
         val exercisesSource = masterData?.exerciseRepository ?: EmptyLibrary
         val exercisesArchiving = masterData?.exerciseRepository ?: EmptyLibrary
         // Without master data the management screens ask Hilt, and there is none here.
@@ -232,12 +233,12 @@ internal fun rememberProfileViewModel(
 }
 
 @Composable
-private fun rememberSettingsViewModel(): SettingsViewModel {
+private fun rememberSettingsViewModel(preferences: SettingsPreferences?): SettingsViewModel {
     val scope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Unconfined) }
     val viewModel =
         remember(scope) {
             SettingsViewModel(
-                preferences = TestSettingsPreferences(),
+                preferences = preferences ?: TestSettingsPreferences(),
                 themePreferences = TestThemePreferences(),
                 applicationScope = scope,
                 observationScope = scope,
@@ -260,6 +261,10 @@ private class TestSettingsPreferences : SettingsPreferences {
 
     override suspend fun setDistanceUnit(distanceUnit: DistanceUnit) {
         values.value = values.value!!.copy(distanceUnit = distanceUnit)
+    }
+
+    override suspend fun setPbMinRepsDefault(reps: Int) {
+        values.value = values.value!!.copy(pbMinRepsDefault = reps)
     }
 }
 

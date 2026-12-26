@@ -185,9 +185,14 @@ object SyncMerge {
     private fun FieldSpec.emptyValue(): Any? =
         when {
             nullable -> null
-            kind == FieldKind.INTEGER || kind == FieldKind.INSTANT -> 0L
+
+            // A required number with a lower limit starts there, so that the row can still be sent.
+            kind == FieldKind.INTEGER || kind == FieldKind.INSTANT -> min?.toLong() ?: 0L
+
             kind == FieldKind.REAL -> 0.0
+
             kind == FieldKind.BOOLEAN -> false
+
             else -> ""
         }
 }

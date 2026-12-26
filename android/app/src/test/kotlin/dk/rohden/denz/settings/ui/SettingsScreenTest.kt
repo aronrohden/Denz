@@ -8,13 +8,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -24,6 +29,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.rememberNavController
 import assertk.assertThat
@@ -95,7 +102,60 @@ class SettingsScreenTest {
                 .config[SemanticsProperties.CollectionInfo]
                 .rowCount
 
-        assertThat(settingsItemCount).isEqualTo(8)
+        assertThat(settingsItemCount).isEqualTo(10)
+    }
+
+    @Test
+    fun aPlanningSectionBetweenGeneralAndAboutStartsAtOne() {
+        showSettings()
+
+        val general =
+            rule
+                .onNodeWithText("General")
+                .fetchSemanticsNode()
+                .positionInRoot.y
+        val planning = rule.onNodeWithText("Planning").performScrollTo().assertIsDisplayed()
+        val planningTop = planning.fetchSemanticsNode().positionInRoot.y
+        val pbMinReps = rule.onNodeWithContentDescription("PB minimum reps (default)").performScrollTo()
+        pbMinReps.assert(hasStateDescription("1"))
+        rule.onNodeWithText("1 = any set counts").assertExists()
+        val about =
+            rule
+                .onNodeWithText("About")
+                .performScrollTo()
+                .fetchSemanticsNode()
+                .positionInRoot.y
+        assertThat(general < planningTop).isTrue()
+        assertThat(
+            rule
+                .onNodeWithText("Planning")
+                .fetchSemanticsNode()
+                .positionInRoot.y < about,
+        ).isTrue()
+    }
+
+    @Test
+    fun aTypedPbMinimumRepsOutsideOneToFiftyShowsTheRangeAndIsNotTaken() {
+        // In a tall window Robolectric never gets idle with a text field in a dialog, a plain one included.
+        RuntimeEnvironment.setQualifiers("w320dp-h470dp")
+        showSettings()
+        val pbMinReps = rule.onNodeWithContentDescription("PB minimum reps (default)")
+        rule.onNodeWithTag(SETTINGS_CONTENT_TAG).performScrollToNode(hasTestTag(SETTINGS_PB_MIN_REPS_ROW_TAG))
+        pbMinReps.performClick()
+
+        listOf("0", "51").forEach {
+            rule.onNode(hasSetTextAction()).performTextReplacement(it)
+            rule.onNodeWithText("Enter a value from 1 to 50").assertIsDisplayed()
+            rule.onNodeWithText("OK").assertIsNotEnabled()
+        }
+        rule.onNodeWithText("Cancel").performClick()
+        pbMinReps.assert(hasStateDescription("1"))
+
+        pbMinReps.performClick()
+        rule.onNode(hasSetTextAction()).performTextReplacement("50")
+        rule.onNodeWithText("OK").performClick()
+        pbMinReps.assert(hasStateDescription("50"))
+        rule.onNodeWithContentDescription("Increase PB minimum reps (default)").assertIsNotEnabled()
     }
 
     @Test
@@ -370,6 +430,7 @@ class SettingsScreenTest {
                     onDistanceUnitSelect = {},
                     onThemeSelect = {},
                     onOpenLicences = { openedLicences += 1 },
+                    onPbMinRepsSelect = {},
                 )
             }
         }
@@ -395,6 +456,7 @@ class SettingsScreenTest {
                     onDistanceUnitSelect = { state = state.copy(distanceUnit = it) },
                     onThemeSelect = { state = state.copy(theme = it) },
                     onOpenLicences = {},
+                    onPbMinRepsSelect = { state = state.copy(pbMinRepsDefault = it) },
                 )
             }
         }
@@ -414,6 +476,10 @@ class SettingsScreenTest {
 
         override suspend fun setDistanceUnit(distanceUnit: DistanceUnit) {
             values.value = values.value!!.copy(distanceUnit = distanceUnit)
+        }
+
+        override suspend fun setPbMinRepsDefault(reps: Int) {
+            values.value = values.value!!.copy(pbMinRepsDefault = reps)
         }
     }
 

@@ -149,5 +149,7 @@ class InteractiveThemeTimeoutTest {
         override suspend fun setWeightUnit(weightUnit: WeightUnit) = error("Unexpected weight-unit write")
 
         override suspend fun setDistanceUnit(distanceUnit: DistanceUnit) = error("Unexpected distance-unit write")
+
+        override suspend fun setPbMinRepsDefault(reps: Int) = error("Unexpected PB minimum reps write")
     }
 }

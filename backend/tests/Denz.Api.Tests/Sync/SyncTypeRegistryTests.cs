@@ -23,7 +23,7 @@ public sealed class SyncTypeRegistryTests
             types[2].Fields.Select(field => field.Name));
         Assert.Equal(["name", "recovery_seconds", "archived", "default_key"], types[3].Fields.Select(field => field.Name));
         Assert.Equal(
-            [new FieldSpec("weight_unit", FieldKind.Code, false), new FieldSpec("distance_unit", FieldKind.Code, false)],
+            [new FieldSpec("weight_unit", FieldKind.Code, false), new FieldSpec("distance_unit", FieldKind.Code, false), new FieldSpec("pb_min_reps_default", FieldKind.Integer, false, Min: 1, Max: 50)],
             types[4].Fields);
         Assert.Equal([new FieldSpec("display_name", FieldKind.Text, true, MaxLength: 40)], types[5].Fields);
         Assert.Equal(["name", "archived", "default_key"], types[6].Fields.Select(field => field.Name));

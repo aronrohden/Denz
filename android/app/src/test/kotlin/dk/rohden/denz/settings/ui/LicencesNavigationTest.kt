@@ -186,6 +186,8 @@ class LicencesNavigationTest {
                     override suspend fun setWeightUnit(weightUnit: WeightUnit) = Unit
 
                     override suspend fun setDistanceUnit(distanceUnit: DistanceUnit) = Unit
+
+                    override suspend fun setPbMinRepsDefault(reps: Int) = Unit
                 },
             themePreferences =
                 object : SettingsThemePreferences {

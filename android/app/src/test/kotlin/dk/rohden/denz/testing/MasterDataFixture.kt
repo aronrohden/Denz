@@ -24,13 +24,16 @@ import dk.rohden.denz.data.user.LocalUserRepository
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.data.user.UserPreferencesRepository
 import dk.rohden.denz.di.IdGenerator
+import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
+import dk.rohden.denz.settings.ui.SettingsPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.time.Clock
 import java.time.Instant
@@ -60,6 +63,26 @@ class MasterDataFixture : AutoCloseable {
     val preferences = UserPreferencesRepository(database, LocalUserRepository(database, clock, ids), clock)
 
     fun useWeightUnit(unit: WeightUnit) = runBlocking(Dispatchers.IO) { preferences.setWeightUnit(unit) }
+
+    /** The settings screen's preferences over this storage. */
+    internal val settingsPreferences =
+        object : SettingsPreferences {
+            override fun observe() = preferences.observe()
+
+            override suspend fun setWeightUnit(weightUnit: WeightUnit) = preferences.setWeightUnit(weightUnit)
+
+            override suspend fun setDistanceUnit(distanceUnit: DistanceUnit) = preferences.setDistanceUnit(distanceUnit)
+
+            override suspend fun setPbMinRepsDefault(reps: Int) = preferences.setPbMinRepsDefault(reps)
+        }
+
+    fun useDistanceUnit(unit: DistanceUnit) = runBlocking(Dispatchers.IO) { preferences.setDistanceUnit(unit) }
+
+    fun usePbMinReps(reps: Int) = runBlocking(Dispatchers.IO) { preferences.setPbMinRepsDefault(reps) }
+
+    fun preferencesRow() = runBlocking(Dispatchers.IO) { database.userPreferencesDao().findLive() }
+
+    fun library() = runBlocking(Dispatchers.IO) { exerciseRepository.observe().first() }
 
     fun storedEquipment(): List<EquipmentEntity> = runBlocking(Dispatchers.IO) { database.equipmentDao().findLive() }
 

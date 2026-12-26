@@ -125,7 +125,7 @@ fun DurationStepper(
 
 // The value as screen readers adjust it; a tap opens text entry.
 @Composable
-private fun StepperValue(
+internal fun StepperValue(
     label: String,
     value: Int,
     min: Int,
@@ -192,7 +192,7 @@ private fun StepperValue(
 
 // Steps once on a tap, and again and again while held.
 @Composable
-private fun StepButton(
+internal fun StepButton(
     icon: DenzIcons,
     description: String,
     enabled: Boolean,

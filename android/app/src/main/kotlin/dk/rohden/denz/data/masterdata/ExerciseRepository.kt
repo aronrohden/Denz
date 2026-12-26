@@ -1,18 +1,24 @@
 package dk.rohden.denz.data.masterdata
 
 import android.content.Context
+import android.os.LocaleList
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dk.rohden.denz.R
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.user.LocalUserWriteQueue
+import dk.rohden.denz.data.user.toUserPreferences
 import dk.rohden.denz.domain.exercise.DEFAULT_COOLDOWN_SECONDS
+import dk.rohden.denz.domain.exercise.DEFAULT_PB_MIN_REPS
 import dk.rohden.denz.domain.exercise.ExerciseIcon
 import dk.rohden.denz.domain.exercise.ExerciseName
 import dk.rohden.denz.domain.exercise.NameResult
 import dk.rohden.denz.domain.exercise.NameWords
+import dk.rohden.denz.domain.exercise.PbThreshold
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.exercise.validateMovement
+import dk.rohden.denz.domain.units.DistanceUnit
+import dk.rohden.denz.domain.units.defaultUnitsFor
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -29,6 +35,10 @@ data class ExerciseOption(
     val position: Int,
     val name: ExerciseName,
     val equipmentName: String,
+    /** What a set must reach to count; null when the tracking type has no threshold. */
+    val pbThreshold: PbThreshold? = null,
+    val ownPbMinReps: Int? = null,
+    val ownPbMinDistanceM: Double? = null,
 )
 
 /** An exercise as it is shown: deleted or missing references are already left out. */
@@ -63,6 +73,8 @@ data class ArchivedOption(
     val equipmentId: String,
     val convention: WeightConvention,
     val position: Int,
+    val ownPbMinReps: Int? = null,
+    val ownPbMinDistanceM: Double? = null,
 )
 
 /** What other features refer to; [optionIds] are the options that a log refers to. */
@@ -105,6 +117,8 @@ data class ExerciseLibrary(
     val muscleGroups: List<MuscleGroup> = emptyList(),
     val variations: List<Variation> = emptyList(),
     val equipment: List<EquipmentInUse> = emptyList(),
+    val pbMinRepsDefault: Int = DEFAULT_PB_MIN_REPS,
+    val distanceUnit: DistanceUnit = DistanceUnit.KM,
 )
 
 /** What a new exercise gets beside its movement. */
@@ -124,6 +138,8 @@ data class NewOption(
     val equipmentId: String,
     val convention: WeightConvention,
     val position: Int,
+    val pbMinReps: Int? = null,
+    val pbMinDistanceM: Double? = null,
 )
 
 interface ExerciseLibrarySource {
@@ -146,8 +162,20 @@ class ExerciseRepository
                 database.exerciseOptionDao().observeLive(),
                 database.muscleGroupDao().observeLive(),
                 database.variationDao().observeLive(),
-            ) { exercises, options, muscleGroups, variations ->
-                exerciseLibrary(exercises, options, muscleGroups, variations, nameWords)
+                database.userPreferencesDao().observeLive(),
+            ) { exercises, options, muscleGroups, variations, stored ->
+                val preferences = stored?.toUserPreferences()
+                exerciseLibrary(
+                    exercises,
+                    options,
+                    muscleGroups,
+                    variations,
+                    nameWords,
+                    preferences?.pbMinRepsDefault ?: DEFAULT_PB_MIN_REPS,
+                ).copy(
+                    distanceUnit =
+                        preferences?.distanceUnit ?: defaultUnitsFor(LocaleList.getDefault()[0].country).distanceUnit,
+                )
             }
 
         /**

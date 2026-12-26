@@ -6,7 +6,13 @@ import dk.rohden.denz.data.masterdata.Equipment
 import dk.rohden.denz.data.masterdata.ExerciseOptionRepository
 import dk.rohden.denz.data.masterdata.NewOption
 import dk.rohden.denz.di.IdGenerator
+import dk.rohden.denz.domain.exercise.PbThreshold
+import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
+import dk.rohden.denz.domain.exercise.effectivePbThreshold
+import dk.rohden.denz.domain.exercise.recordsWeight
+import dk.rohden.denz.domain.units.DistanceUnit
+import kotlinx.coroutines.CoroutineScope
 import java.io.Serializable
 
 private const val OPTIONS = "options"
@@ -21,8 +27,11 @@ internal data class DraftOption(
     val equipmentId: String,
     val convention: String,
     val position: Int,
+    val pbMinReps: Int? = null,
+    val pbMinDistanceM: Double? = null,
 ) : Serializable {
-    fun toNewOption() = NewOption(id, equipmentId, WeightConvention.fromCode(convention), position)
+    fun toNewOption() =
+        NewOption(id, equipmentId, WeightConvention.fromCode(convention), position, pbMinReps, pbMinDistanceM)
 
     private companion object {
         private const val serialVersionUID = 1L
@@ -38,6 +47,14 @@ data class OptionSheet(
     val duplicate: Boolean,
     /** The picked convention belongs to an archived option, so nothing was stored either. */
     val archivedDuplicate: Boolean = false,
+    /** Null while the option is still to be added. */
+    val optionId: String? = null,
+    /** Without weight there is no convention to choose. */
+    val showConvention: Boolean = true,
+    /** A log refers to the option. */
+    val conventionLocked: Boolean = false,
+    val threshold: PbThreshold? = null,
+    val distanceUnit: DistanceUnit = DistanceUnit.KM,
 )
 
 /** The exercise's equipment options, in the user's order. */
@@ -50,9 +67,25 @@ class EditorOptions internal constructor(
     private val archived: () -> List<DraftOption>,
     /** Every equipment type that is not deleted. */
     private val equipment: () -> List<Equipment>,
-    private val recordsWeight: () -> Boolean,
+    private val trackingType: () -> TrackingType,
+    private val pbMinRepsDefault: () -> Int,
+    private val distanceUnit: () -> DistanceUnit,
+    /** The options that a log refers to. */
+    private val referred: () -> Set<String>,
+    scope: CoroutineScope,
     private val changed: () -> Unit,
 ) {
+    val thresholds =
+        OptionThresholds(
+            savedState = savedState,
+            repository = repository,
+            scope = scope,
+            opened = ::opened,
+            replace = { option -> set(current().map { if (it.id == option.id) option else it }) },
+            unit = distanceUnit,
+            changed = changed,
+        )
+
     /** Removing and archiving an option, and what can be undone. */
     val removals =
         OptionRemovals(
@@ -72,7 +105,7 @@ class EditorOptions internal constructor(
     }
 
     internal fun sheet(): OptionSheet? {
-        val option = current().firstOrNull { it.id == savedState.get<String>(SHEET_OPTION) }
+        val option = opened()
         val equipmentId = option?.equipmentId ?: savedState[SHEET_EQUIPMENT]
         val type = equipment().firstOrNull { it.id == equipmentId } ?: return null
         return OptionSheet(
@@ -80,8 +113,23 @@ class EditorOptions internal constructor(
             selected = option?.let { WeightConvention.fromCode(it.convention) } ?: type.defaultConvention,
             duplicate = savedState[SHEET_DUPLICATE] ?: false,
             archivedDuplicate = savedState[SHEET_ARCHIVED] ?: false,
+            optionId = option?.id,
+            showConvention = trackingType().recordsWeight,
+            conventionLocked = option != null && option.id in referred(),
+            threshold =
+                option?.let {
+                    effectivePbThreshold(
+                        trackingType(),
+                        it.pbMinReps,
+                        thresholds.distanceMetres(it),
+                        pbMinRepsDefault(),
+                    )
+                },
+            distanceUnit = distanceUnit(),
         )
     }
+
+    private fun opened(): DraftOption? = current().firstOrNull { it.id == savedState.get<String>(SHEET_OPTION) }
 
     /**
      * Adds the type with its default convention, or brings the archived option with that pair back. When the exercise
@@ -92,7 +140,7 @@ class EditorOptions internal constructor(
         val type = equipment().firstOrNull { it.id == equipmentId } ?: return
         if (!current().has(equipmentId, type.defaultConvention)) {
             append(equipmentId, type.defaultConvention)
-        } else if (recordsWeight()) {
+        } else if (trackingType().recordsWeight) {
             show(equipmentId = equipmentId, duplicate = true)
         }
     }
@@ -154,6 +202,7 @@ class EditorOptions internal constructor(
         equipmentId: String? = null,
         duplicate: Boolean = false,
     ) {
+        thresholds.store()
         savedState[SHEET_OPTION] = optionId
         savedState[SHEET_EQUIPMENT] = equipmentId
         savedState[SHEET_DUPLICATE] = duplicate

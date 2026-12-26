@@ -123,6 +123,24 @@ class ExerciseEditorViewModelTest {
     }
 
     @Test
+    fun aThresholdSetBeforeTheExerciseIsStoredIsStoredWithIt() {
+        val viewModel = editor()
+        viewModel.options.add(equipmentId("barbell"))
+        viewModel.options.showDetails(
+            viewModel.uiState.value.options
+                .single()
+                .id,
+        )
+        viewModel.options.thresholds.setMinReps(8)
+
+        viewModel.changeMovement("Landmine Press")
+        harness.settle()
+
+        val option = data.storedOptions().single { it.defaultKey == null }
+        assertThat(option.pbMinReps).isEqualTo(8)
+    }
+
+    @Test
     fun aProcessRestoredAfterTheMovementWasStoredKeepsTheOneExercise() {
         val savedState = SavedStateHandle()
         editor(savedState).changeMovement("Landmine Press")

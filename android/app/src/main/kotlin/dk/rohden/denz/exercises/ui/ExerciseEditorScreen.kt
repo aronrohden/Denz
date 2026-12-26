@@ -76,6 +76,9 @@ fun ExerciseEditorRoute(
                 onOptionOpen = { viewModel.options.showDetails(it) },
                 onOptionClose = { viewModel.options.showDetails(null) },
                 onConventionChoose = { viewModel.options.chooseConvention(it) },
+                onPbMinRepsChange = { viewModel.options.thresholds.setMinReps(it) },
+                onPbDistanceChange = { input, locale -> viewModel.options.thresholds.changeDistance(input, locale) },
+                onPbDistanceClear = { viewModel.options.thresholds.clearDistance() },
                 onOptionRemove = { viewModel.removeOption(it) },
                 onOptionArchive = { viewModel.options.removals.archive(it) },
                 onArchiveInstead = { viewModel.options.removals.archiveInstead(it) },
@@ -143,7 +146,7 @@ fun ExerciseEditorScreen(
     if (pickingEquipment) {
         EquipmentPicker(uiState, actions.onEquipmentAdd) { pickingEquipment = false }
     }
-    uiState.optionSheet?.let { OptionDetails(it, actions.onConventionChoose, actions.onOptionClose) }
+    uiState.optionSheet?.let { OptionDetails(it, actions) }
     pickingMuscle?.let { role ->
         MusclePicker(
             title = stringResource(role.label),

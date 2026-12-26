@@ -10,6 +10,7 @@ import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.exercise.cooldownSeconds
 import dk.rohden.denz.domain.exercise.cutForDisplay
+import dk.rohden.denz.domain.exercise.effectivePbThreshold
 import dk.rohden.denz.domain.exercise.recoveryHours
 import dk.rohden.denz.domain.exercise.resolveReferences
 
@@ -21,6 +22,7 @@ internal fun exerciseLibrary(
     muscleGroups: List<MuscleGroupEntity>,
     variations: List<VariationEntity>,
     words: NameWords,
+    pbMinRepsDefault: Int,
 ): ExerciseLibrary {
     val groups =
         muscleGroups.map {
@@ -43,6 +45,8 @@ internal fun exerciseLibrary(
                     it.option.equipmentId,
                     WeightConvention.fromCode(it.option.convention),
                     it.option.position,
+                    it.option.pbMinReps,
+                    it.option.pbMinDistanceM,
                 )
             }
     val optionsByExercise =
@@ -53,7 +57,7 @@ internal fun exerciseLibrary(
     return ExerciseLibrary(
         exercises =
             exercises.map {
-                exercise(it, optionsByExercise[it.id].orEmpty(), groupsById, variationsById, words)
+                exercise(it, optionsByExercise[it.id].orEmpty(), groupsById, variationsById, words, pbMinRepsDefault)
                     .copy(archivedOptions = archivedByExercise[it.id].orEmpty())
             },
         muscleGroups = groups,
@@ -62,6 +66,7 @@ internal fun exerciseLibrary(
             options
                 .distinctBy { it.option.equipmentId }
                 .map { EquipmentInUse(it.option.equipmentId, it.shownName(), it.equipmentArchived) },
+        pbMinRepsDefault = pbMinRepsDefault,
     )
 }
 
@@ -71,6 +76,7 @@ private fun exercise(
     groups: Map<String, MuscleGroup>,
     variations: Map<String, Variation>,
     words: NameWords,
+    pbMinRepsDefault: Int,
 ): Exercise {
     val trackingType = TrackingType.fromCode(stored.trackingType)
     val chosenVariations = resolveReferences(listOf(stored.variation1Id, stored.variation2Id), variations)
@@ -115,6 +121,15 @@ private fun exercise(
                     position = row.option.position,
                     name = ExerciseNames.name(variationNames, movement, trackingType, words, option, named),
                     equipmentName = option.equipment,
+                    pbThreshold =
+                        effectivePbThreshold(
+                            trackingType,
+                            row.option.pbMinReps,
+                            row.option.pbMinDistanceM,
+                            pbMinRepsDefault,
+                        ),
+                    ownPbMinReps = row.option.pbMinReps,
+                    ownPbMinDistanceM = row.option.pbMinDistanceM,
                 )
             },
         name = ExerciseNames.name(variationNames, movement, trackingType, words),

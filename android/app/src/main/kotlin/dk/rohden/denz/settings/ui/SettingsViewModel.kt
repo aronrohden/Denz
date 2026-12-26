@@ -11,8 +11,10 @@ import dk.rohden.denz.data.device.ThemePreference
 import dk.rohden.denz.data.device.ThemeWriteQueue
 import dk.rohden.denz.data.user.LocalUserEdits
 import dk.rohden.denz.data.user.LocalUserWriteQueue
+import dk.rohden.denz.data.user.PlanningEdits
 import dk.rohden.denz.data.user.UnitEdits
 import dk.rohden.denz.data.user.UserPreferences
+import dk.rohden.denz.domain.exercise.DEFAULT_PB_MIN_REPS
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.WeightUnit
@@ -35,6 +37,7 @@ data class SettingsUiState(
     val theme: ThemePreference = ThemePreference.SYSTEM,
     val versionName: String = BuildConfig.VERSION_NAME,
     val versionCode: Int = BuildConfig.VERSION_CODE,
+    val pbMinRepsDefault: Int = DEFAULT_PB_MIN_REPS,
 )
 
 internal interface SettingsPreferences {
@@ -43,6 +46,8 @@ internal interface SettingsPreferences {
     suspend fun setWeightUnit(weightUnit: WeightUnit)
 
     suspend fun setDistanceUnit(distanceUnit: DistanceUnit)
+
+    suspend fun setPbMinRepsDefault(reps: Int)
 }
 
 internal interface SettingsThemePreferences {
@@ -67,6 +72,7 @@ private class RepositorySettingsThemePreferences(
 @HiltViewModel
 class SettingsViewModel private constructor(
     private val units: UnitEdits,
+    private val planning: PlanningEdits,
     private val themePreferences: SettingsThemePreferences,
     private val themeWriteQueue: ThemeWriteQueue,
     private val initialUnits: UnitDefaults,
@@ -79,14 +85,10 @@ class SettingsViewModel private constructor(
         themeWriteQueue: ThemeWriteQueue = ThemeWriteQueue(applicationScope),
         initialUnits: UnitDefaults = UnitDefaults(WeightUnit.KG, DistanceUnit.KM),
         observationScope: CoroutineScope? = null,
+        queue: LocalUserWriteQueue = LocalUserWriteQueue(applicationScope),
     ) : this(
-        units =
-            UnitEdits(
-                LocalUserWriteQueue(applicationScope),
-                preferences.observe(),
-                preferences::setWeightUnit,
-                preferences::setDistanceUnit,
-            ),
+        units = UnitEdits(queue, preferences.observe(), preferences::setWeightUnit, preferences::setDistanceUnit),
+        planning = PlanningEdits(queue, preferences.observe(), preferences::setPbMinRepsDefault),
         themePreferences = themePreferences,
         themeWriteQueue = themeWriteQueue,
         initialUnits = initialUnits,
@@ -101,6 +103,7 @@ class SettingsViewModel private constructor(
         themeWriteQueue: ThemeWriteQueue,
     ) : this(
         units = edits.units,
+        planning = edits.planning,
         themePreferences = RepositorySettingsThemePreferences(devicePreferencesRepository, themeApplier),
         themeWriteQueue = themeWriteQueue,
         initialUnits = defaultUnitsFor(LocaleList.getDefault()[0].country),
@@ -117,6 +120,9 @@ class SettingsViewModel private constructor(
     init {
         stateScope.launch {
             units.state.collect { publishUnits() }
+        }
+        stateScope.launch {
+            planning.state.collect { publishPlanning() }
         }
         stateScope.launch {
             themePreferences.observeTheme().collect { stored ->
@@ -136,6 +142,18 @@ class SettingsViewModel private constructor(
     fun selectDistanceUnit(distanceUnit: DistanceUnit) {
         units.selectDistance(distanceUnit)
         publishUnits()
+    }
+
+    fun selectPbMinRepsDefault(reps: Int) {
+        planning.selectPbMinReps(reps)
+        publishPlanning()
+    }
+
+    private fun publishPlanning() {
+        synchronized(lock) {
+            val shown = planning.state.value.value
+            mutableUiState.update { it.copy(pbMinRepsDefault = shown ?: DEFAULT_PB_MIN_REPS) }
+        }
     }
 
     private fun publishUnits() {
