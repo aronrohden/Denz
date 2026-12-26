@@ -35,8 +35,8 @@ The user SHALL be able to start a planned session from the Start and Start early
 Starting a planned session SHALL copy into the workout: session, program, phase and day names, every exercise block in order with its exercise, planned equipment option and plan notes, and every set with its kind (warm-up or working), targets and cooldown. Later plan edits SHALL never change a started or past workout, and nothing done in a workout SHALL change the plan.
 
 #### Scenario: Plan edited during a workout
-- **GIVEN** a workout of "Push" started with Bench press 3 × 8 @ 60 kg
-- **WHEN** the user changes Bench press in the plan to 4 × 10 @ 65 kg
+- **GIVEN** a workout of "Push" started with Chest Press 3 × 8 @ 60 kg
+- **WHEN** the user changes Chest Press in the plan to 4 × 10 @ 65 kg
 - **THEN** the active workout still shows 3 sets with targets 8 @ 60 kg
 
 #### Scenario: Plan deleted after a workout
@@ -45,7 +45,7 @@ Starting a planned session SHALL copy into the workout: session, program, phase 
 - **THEN** the past workout still shows "Push", "Strength", its exercises, sets and targets
 
 #### Scenario: Workout changes never reach the plan
-- **GIVEN** an active workout of "Push" with Bench press planned
+- **GIVEN** an active workout of "Push" with Chest Press planned
 - **WHEN** the user swaps equipment, adds an exercise, reorders and skips sets
 - **THEN** the "Push" session in the plan is unchanged
 
@@ -58,8 +58,8 @@ The user SHALL be able to start a quick workout: an empty workout that belongs t
 - **THEN** an active quick workout with no exercises opens on the workout screen
 
 #### Scenario: Quick workout counts for last result
-- **GIVEN** the user logged Bench press (Barbell) 5 × 80 kg in a finished quick workout yesterday
-- **WHEN** the user logs Bench press (Barbell) in today's planned workout
+- **GIVEN** the user logged Barbell Chest Press 5 × 80 kg in a finished quick workout yesterday
+- **WHEN** the user logs Barbell Chest Press in today's planned workout
 - **THEN** the last result shows 5 × 80 kg from the quick workout
 
 #### Scenario: Rename a quick workout
@@ -120,23 +120,23 @@ The workout screen SHALL show "Training at: <gym>", preset to the resolved defau
 - **THEN** the workout uses everything available with default increments and shows no gym error
 
 ### Requirement: Missing equipment suggests a swap
-When the equipment of an exercise's current option is not available at the chosen gym, the exercise card SHALL show a warning pill naming the missing equipment. Tapping it SHALL offer the exercise's allowed options whose equipment is available, in option order with the first marked as suggested, plus Replace exercise and Keep. Nothing SHALL be swapped automatically, and the user SHALL be able to log the original option anyway.
+When the equipment of an exercise's current option is not available at the chosen gym, the exercise card SHALL show a warning pill naming the missing equipment. Tapping it SHALL offer the exercise's allowed options whose equipment is available, in option order with the first marked as suggested, plus Replace with another exercise and Keep. Nothing SHALL be swapped automatically, and the user SHALL be able to log the original option anyway.
 
 #### Scenario: Cable missing at Home
-- **GIVEN** Lat pulldown is planned with Cable and the gym "Home" has no Cable but has Machine
-- **WHEN** the user reaches Lat pulldown at "Home"
+- **GIVEN** Lat Pulldown is planned with Cable and the gym "Home" has no Cable but has Machine
+- **WHEN** the user reaches Lat Pulldown at "Home"
 - **THEN** the card shows a pill "Cable not at Home"
 - **AND** tapping it suggests Machine
 
 #### Scenario: Pick the suggestion
 - **GIVEN** the missing-equipment pill offers Machine
 - **WHEN** the user picks Machine
-- **THEN** Lat pulldown uses the Machine option in this workout only
+- **THEN** Lat Pulldown uses the Machine option in this workout only
 
 #### Scenario: No available alternative
-- **GIVEN** Triceps pushdown allows only Cable and "Home" has no Cable
+- **GIVEN** Triceps Pushdown allows only Cable and "Home" has no Cable
 - **WHEN** the user taps the pill
-- **THEN** only Replace exercise and Keep are offered
+- **THEN** only Replace with another exercise and Keep are offered
 
 #### Scenario: Keep and log anyway
 - **GIVEN** the pill warns that Cable is missing
@@ -147,23 +147,23 @@ When the equipment of an exercise's current option is not available at the chose
 The workout screen SHALL show one primary SET DONE action for the current set. One tap SHALL mark the current set completed with the values shown, record the completion instant and move to the next set. SET DONE SHALL be unavailable, with an inline hint, while a value the exercise's tracking type requires is empty or invalid.
 
 #### Scenario: Log a set with one tap
-- **GIVEN** the current set of Bench press shows 8 reps @ 60 kg
+- **GIVEN** the current set of Chest Press shows 8 reps @ 60 kg
 - **WHEN** the user taps SET DONE
 - **THEN** the set is completed with 8 reps @ 60 kg
-- **AND** the next set of Bench press becomes current
+- **AND** the next set of Chest Press becomes current
 
 #### Scenario: Last set of an exercise
-- **GIVEN** the current set is the last pending set of Bench press and Rows follows
+- **GIVEN** the current set is the last pending set of Chest Press and Rows follows
 - **WHEN** the user taps SET DONE
 - **THEN** Rows becomes the current exercise with its first pending set current
 
 #### Scenario: Required value missing
-- **GIVEN** Bench press is a first-time exercise with empty reps and weight
+- **GIVEN** Chest Press is a first-time exercise with empty reps and weight
 - **WHEN** the current set is shown
 - **THEN** SET DONE is unavailable and a hint asks for reps and weight
 
 #### Scenario: Bodyweight convention needs no weight
-- **GIVEN** Push-up uses the bodyweight convention and the set shows 15 reps
+- **GIVEN** Push-Up uses the bodyweight convention and the set shows 15 reps
 - **WHEN** the user taps SET DONE
 - **THEN** the set is completed with 15 reps and no weight
 
@@ -199,17 +199,17 @@ Each value of a pending set SHALL be prefilled from the first source that has it
 Warm-up sets SHALL use only sources 1, 3 and 5. An exercise shown as "First time" SHALL skip sources 3 and 4.
 
 #### Scenario: Target prefill
-- **GIVEN** Bench press set 1 has the target 8 @ 60 kg
+- **GIVEN** Chest Press set 1 has the target 8 @ 60 kg
 - **WHEN** it becomes current
 - **THEN** it shows 8 reps @ 60 kg
 
 #### Scenario: Changed weight carries forward
-- **GIVEN** Bench press has three working sets with the target 8 @ 60 kg
+- **GIVEN** Chest Press has three working sets with the target 8 @ 60 kg
 - **WHEN** the user changes set 1 to 62,5 kg and taps SET DONE
 - **THEN** sets 2 and 3 show 8 reps @ 62,5 kg
 
 #### Scenario: No target uses last result
-- **GIVEN** a quick workout adds Bench press (Barbell) and last time set 2 was 6 × 70 kg
+- **GIVEN** a quick workout adds Barbell Chest Press and last time set 2 was 6 × 70 kg
 - **WHEN** set 2 becomes current
 - **THEN** it shows 6 reps @ 70 kg
 
@@ -298,12 +298,12 @@ Exercise statuses:
 For the current exercise, each working set SHALL show its plan target (when the workout has one for the current option), the last result for the same set position, and the exercise's PB for the current exercise and equipment option. Missing values SHALL be omitted, never shown as zero. Details SHALL open as a rich tooltip on tap.
 
 #### Scenario: All three shown
-- **GIVEN** Bench press (Barbell) has the target 8 @ 60 kg, last time 8 @ 60 kg and a PB of 70 kg × 5
+- **GIVEN** Barbell Chest Press has the target 8 @ 60 kg, last time 8 @ 60 kg and a PB of 70 kg × 5
 - **WHEN** set 1 is current
 - **THEN** the set shows the target 8 @ 60 kg, last 8 @ 60 kg and PB 70 kg × 5
 
 #### Scenario: No history
-- **GIVEN** the user has never done Bench press (Barbell) and the plan has a target
+- **GIVEN** the user has never done Barbell Chest Press and the plan has a target
 - **WHEN** set 1 is current
 - **THEN** only the target is shown, with a "First time" pill and no last result or PB
 
@@ -311,40 +311,40 @@ For the current exercise, each working set SHALL show its plan target (when the 
 The last result of an exercise and equipment option SHALL be its completed working sets in the most recent finished workout (completed or auto-finished, planned or quick, excluding the current one) that has at least one completed working set of that exercise and option. Set position N SHALL use that workout's Nth completed working set. If it had fewer, it SHALL use its last one (assumed).
 
 #### Scenario: Most recent workout wins
-- **GIVEN** Bench press (Barbell) was 3 × 8 @ 60 kg on Monday and 3 × 8 @ 62,5 kg on Thursday
-- **WHEN** Bench press (Barbell) is logged on Saturday
+- **GIVEN** Barbell Chest Press was 3 × 8 @ 60 kg on Monday and 3 × 8 @ 62,5 kg on Thursday
+- **WHEN** Barbell Chest Press is logged on Saturday
 - **THEN** the last result is 8 @ 62,5 kg for each set
 
 #### Scenario: Other option is separate
-- **GIVEN** Bench press was last done with Dumbbell, and with Barbell a week ago
-- **WHEN** Bench press (Barbell) is logged
+- **GIVEN** Chest Press was last done with Dumbbell, and with Barbell a week ago
+- **WHEN** Barbell Chest Press is logged
 - **THEN** the last result comes from the workout a week ago
 
 #### Scenario: Fewer sets last time
-- **GIVEN** last time Bench press (Barbell) had 2 completed working sets of 8 and 6 reps
+- **GIVEN** last time Barbell Chest Press had 2 completed working sets of 8 and 6 reps
 - **WHEN** set 3 is current today
 - **THEN** its last result shows the 6 reps set
 
 #### Scenario: Skipped-only workout ignored
-- **GIVEN** in the most recent workout every Bench press (Barbell) set was skipped
-- **WHEN** Bench press (Barbell) is logged
+- **GIVEN** in the most recent workout every Barbell Chest Press set was skipped
+- **WHEN** Barbell Chest Press is logged
 - **THEN** the last result comes from the workout before it
 
 ### Requirement: Minimal PB during logging
 Until `records-summary` replaces it (assumed), the PB SHALL be the best completed working set of that exercise and option across finished workouts, excluding the current one and warm-ups. Best per tracking type: Reps × Weight: heaviest weight with reps ≥ the effective PB minimum reps (assisted: least assistance; bodyweight: most reps). Reps: most reps. Duration: longest. Distance and Distance + Duration: longest distance (assumed). Weight + Distance: heaviest at ≥ the minimum distance.
 
 #### Scenario: Minimum reps respected
-- **GIVEN** the effective PB minimum reps for Bench press (Barbell) is 5, with past sets 3 × 90 kg and 5 × 80 kg
+- **GIVEN** the effective PB minimum reps for Barbell Chest Press is 5, with past sets 3 × 90 kg and 5 × 80 kg
 - **WHEN** the PB is shown
 - **THEN** it is 80 kg × 5
 
 #### Scenario: Assisted PB
-- **GIVEN** Pull-up (Machine, assisted) was done with 30 kg and with 20 kg assistance
+- **GIVEN** Assisted Machine Pull-Up was done with 30 kg and with 20 kg assistance
 - **WHEN** the PB is shown
 - **THEN** it is 20 kg assistance
 
 #### Scenario: Warm-ups never count
-- **GIVEN** the heaviest Squat (Barbell) set was a 5 × 120 kg warm-up and the heaviest working set 5 × 100 kg
+- **GIVEN** the heaviest Barbell Squat set was a 5 × 120 kg warm-up and the heaviest working set 5 × 100 kg
 - **WHEN** the PB is shown
 - **THEN** it is 100 kg × 5
 
@@ -352,24 +352,24 @@ Until `records-summary` replaces it (assumed), the PB SHALL be the best complete
 For Reps × Weight exercises with an entered weight, the exercise SHALL show an increase suggestion only when the last result's workout completed every working set of that exercise and option, every target reps was reached, and no later working set was lighter than an earlier one (for assisted: had more assistance). Tapping it SHALL apply it to the pending working sets. Prefill SHALL not change otherwise.
 
 #### Scenario: Suggest the next real step
-- **GIVEN** last time Bench press (Barbell) was 3 × 8 @ 60 kg, all completed with target 8, and the gym's next barbell weight above 60 kg is 62,5 kg
-- **WHEN** Bench press (Barbell) is shown
+- **GIVEN** last time Barbell Chest Press was 3 × 8 @ 60 kg, all completed with target 8, and the gym's next barbell weight above 60 kg is 62,5 kg
+- **WHEN** Barbell Chest Press is shown
 - **THEN** a suggestion "+2,5 kg → 62,5 kg" is shown
 - **AND** the prefilled weight stays 60 kg until the user taps the suggestion
 
 #### Scenario: Apply the suggestion
 - **GIVEN** the suggestion "62,5 kg" is shown and no set is completed yet
 - **WHEN** the user taps it
-- **THEN** every pending working set of Bench press shows 62,5 kg
+- **THEN** every pending working set of Chest Press shows 62,5 kg
 
 #### Scenario: A set was skipped last time
-- **GIVEN** last time one of three Bench press (Barbell) sets was skipped
-- **WHEN** Bench press (Barbell) is shown
+- **GIVEN** last time one of three Barbell Chest Press sets was skipped
+- **WHEN** Barbell Chest Press is shown
 - **THEN** no increase suggestion is shown
 
 #### Scenario: Weight dropped on a later set
-- **GIVEN** last time Bench press (Barbell) was 8 @ 60 kg, 8 @ 60 kg, 8 @ 55 kg
-- **WHEN** Bench press (Barbell) is shown
+- **GIVEN** last time Barbell Chest Press was 8 @ 60 kg, 8 @ 60 kg, 8 @ 55 kg
+- **WHEN** Barbell Chest Press is shown
 - **THEN** no increase suggestion is shown
 
 #### Scenario: Target reps missed
@@ -378,8 +378,8 @@ For Reps × Weight exercises with an entered weight, the exercise SHALL show an 
 - **THEN** no increase suggestion is shown
 
 #### Scenario: Assisted exercise
-- **GIVEN** last time Pull-up (Machine, assisted) was 3 × 8 with 30 kg assistance, completed in full, and the machine steps by 5 kg
-- **WHEN** Pull-up (Machine, assisted) is shown
+- **GIVEN** last time Assisted Machine Pull-Up was 3 × 8 with 30 kg assistance, completed in full, and the machine steps by 5 kg
+- **WHEN** Assisted Machine Pull-Up is shown
 - **THEN** the suggestion is 25 kg assistance
 
 #### Scenario: Fallback increment
@@ -401,12 +401,12 @@ For Reps × Weight exercises with an entered weight, the exercise SHALL show an 
 When the user swaps to an exercise and equipment option combination that has no completed working set in any finished workout, the exercise SHALL show "First time" and its sets SHALL start with empty values, without the old target. A planned combination that was never done SHALL show "First time" but keep its plan targets (assumed).
 
 #### Scenario: Swap to a never-done option
-- **GIVEN** Bench press is planned with Barbell at 8 @ 60 kg and the user never did Bench press (Dumbbell)
+- **GIVEN** Chest Press is planned with Barbell at 8 @ 60 kg and the user never did Dumbbell Chest Press
 - **WHEN** the user switches the equipment to Dumbbell
 - **THEN** the exercise shows "First time" and the sets show empty reps and weight
 
 #### Scenario: Never-done planned exercise
-- **GIVEN** Hip thrust (Barbell) is planned at 10 @ 60 kg and never done
+- **GIVEN** Barbell Hip Thrust is planned at 10 @ 60 kg and never done
 - **WHEN** it becomes current
 - **THEN** it shows "First time" and the sets show 10 @ 60 kg
 
@@ -414,55 +414,74 @@ When the user swaps to an exercise and equipment option combination that has no 
 Tapping a pending exercise SHALL offer Do now. Do now SHALL swap the positions of that exercise and the current exercise in this workout, make it current, and keep every set of both exercises unchanged.
 
 #### Scenario: Machine busy
-- **GIVEN** the order is Bench press (current, no sets done), Rows, Curls
+- **GIVEN** the order is Chest Press (current, no sets done), Rows, Curls
 - **WHEN** the user chooses Do now on Curls
-- **THEN** the order is Curls (current), Rows, Bench press
+- **THEN** the order is Curls (current), Rows, Chest Press
 
 #### Scenario: Current exercise partly done
-- **GIVEN** Bench press is current with 1 of 3 sets completed, and Rows is pending
+- **GIVEN** Chest Press is current with 1 of 3 sets completed, and Rows is pending
 - **WHEN** the user chooses Do now on Rows
-- **THEN** Rows is current, and Bench press keeps its completed set and 2 pending sets
+- **THEN** Rows is current, and Chest Press keeps its completed set and 2 pending sets
 
-### Requirement: Swap equipment with one tap
-Each exercise SHALL show an equipment chip with its current option. Tapping it SHALL offer only the exercise's allowed, non-archived options, each marked available or not at the chosen gym. The chip SHALL be available only until the exercise's first set is completed (assumed). After a switch, target, last result, PB, suggestion and steppers SHALL follow the new option. The plan target SHALL be shown only for the planned option.
+### Requirement: Change only what cannot be done as planned
+The current exercise SHALL show its equipment as plain text in its name, and one quiet Change action. Change SHALL offer other equipment, Replace with another exercise and Skip exercise, for this workout only. Other equipment SHALL list the exercise's other allowed, non-archived options, each marked available or not at the chosen gym. Once a set of the exercise is completed, only Skip SHALL be offered (assumed). Denz SHALL suggest other equipment only when the gym lacks the current one.
+
+#### Scenario: Equipment is not an invitation to swap
+- **WHEN** Barbell Chest Press is current and the gym has a Barbell
+- **THEN** "Barbell" is shown above "Chest Press" as plain text and one Change action is shown
+- **BUT** no other equipment is shown or suggested until the user taps Change
+
+#### Scenario: Change after a completed set
+- **GIVEN** one set of Barbell Chest Press is completed
+- **WHEN** the user taps Change
+- **THEN** only Skip exercise is offered, and a hint explains how to add the exercise again with other equipment
+
+#### Scenario: No other equipment
+- **GIVEN** Triceps Pushdown allows only Cable
+- **WHEN** the user taps Change
+- **THEN** Replace with another exercise and Skip exercise are offered, but no other equipment
+
+### Requirement: Values follow the changed equipment
+After a change of equipment, the name, target, last result, PB, suggestion and steppers SHALL follow the new option. The plan target SHALL be shown only for the planned option. The plan SHALL NOT change.
 
 #### Scenario: Switch to dumbbells
-- **GIVEN** Bench press (Barbell) is current and has history with Dumbbell, last 8 @ 26 kg
-- **WHEN** the user picks Dumbbell on the chip
-- **THEN** the sets show last 8 @ 26 kg per hand, the Dumbbell PB and dumbbell steps
+- **GIVEN** Barbell Chest Press is current and has history with Dumbbell, last 8 @ 26 kg
+- **WHEN** the user taps Change and picks Dumbbell
+- **THEN** the exercise is shown as Dumbbell Chest Press with last 8 @ 26 kg per hand, the Dumbbell PB and dumbbell steps
 - **AND** the Barbell target is no longer shown
-
-#### Scenario: Chip locked after a completed set
-- **GIVEN** one set of Bench press (Barbell) is completed
-- **WHEN** the user taps the equipment chip
-- **THEN** the options are not offered and a hint explains how to add the exercise again with other equipment
+- **AND** the plan still says Barbell
 
 #### Scenario: Switch back to the planned option
-- **GIVEN** the user switched Bench press to Dumbbell and completed no set
-- **WHEN** the user picks Barbell again
+- **GIVEN** the user switched Chest Press to Dumbbell and completed no set
+- **WHEN** the user taps Change and picks Barbell
 - **THEN** the plan targets are shown again
 
 ### Requirement: Replace an exercise
-The user SHALL be able to replace an exercise that has no completed set with another exercise from the library, in this workout only. The replacement SHALL keep the number and kinds of sets without targets (assumed), use the new exercise's first option, and follow the prefill and "First time" rules.
+The user SHALL be able to replace an exercise that has no completed set with another exercise from the library, in this workout only. The user SHALL choose from exercises with their equipment, and the replacement SHALL use the chosen equipment. It SHALL keep the number and kinds of sets without targets (assumed) and follow the prefill and "First time" rules. Choosing the same exercise with other equipment SHALL work as a change of equipment.
 
 #### Scenario: Replace a busy exercise
-- **GIVEN** Lat pulldown has 3 pending working sets
-- **WHEN** the user replaces it with Pull-up
-- **THEN** Pull-up appears in its place with 3 working sets
-- **AND** Lat pulldown is not in the workout
+- **GIVEN** Lat Pulldown has 3 pending working sets
+- **WHEN** the user taps Change, then Replace with another exercise, and picks Assisted Machine Pull-Up
+- **THEN** Assisted Machine Pull-Up appears in its place with 3 working sets
+- **AND** Lat Pulldown is not in the workout
+
+#### Scenario: Same exercise with other equipment
+- **GIVEN** Barbell Chest Press is current with no completed set
+- **WHEN** the user chooses Replace with another exercise and picks Dumbbell Chest Press
+- **THEN** the exercise is changed to its Dumbbell option, and the Barbell targets return if the user changes back
 
 #### Scenario: Replace not offered after a completed set
-- **GIVEN** one set of Lat pulldown is completed
-- **WHEN** the user opens the exercise's actions
-- **THEN** Replace exercise is not offered
+- **GIVEN** one set of Lat Pulldown is completed
+- **WHEN** the user taps Change
+- **THEN** Replace with another exercise is not offered
 
 ### Requirement: Add an exercise mid-workout
-The user SHALL be able to add an exercise from the library to the active workout. It SHALL be added at the end with its first option and 3 empty working sets (assumed), follow the prefill rules, and can be moved like any exercise. A workout SHALL hold at most 40 exercises and an exercise at most 50 sets (assumed). Add actions SHALL be hidden at the limits.
+The user SHALL be able to add an exercise from the library to the active workout. The user SHALL choose it with its equipment. It SHALL be added at the end with 3 empty working sets (assumed), follow the prefill rules, and can be moved like any exercise. A workout SHALL hold at most 40 exercises and an exercise at most 50 sets (assumed). Add actions SHALL be hidden at the limits.
 
 #### Scenario: Add an exercise
-- **GIVEN** an active workout with Bench press and Rows
-- **WHEN** the user adds Face pull
-- **THEN** Face pull appears after Rows with 3 working sets
+- **GIVEN** an active workout with Chest Press and Rows
+- **WHEN** the user adds Cable Face Pull
+- **THEN** Cable Face Pull appears after Rows with 3 working sets
 
 #### Scenario: Limit reached
 - **GIVEN** an active workout with 40 exercises
@@ -473,7 +492,7 @@ The user SHALL be able to add an exercise from the library to the active workout
 The user SHALL be able to add a working set to any exercise of the active workout. The new set SHALL be prefilled from the exercise's last set (assumed).
 
 #### Scenario: One more set
-- **GIVEN** Bench press has 3 completed sets, the last 8 @ 62,5 kg
+- **GIVEN** Chest Press has 3 completed sets, the last 8 @ 62,5 kg
 - **WHEN** the user adds a set
 - **THEN** a fourth pending set with 8 @ 62,5 kg is added and becomes current
 
@@ -494,20 +513,20 @@ The user SHALL be able to skip the current or a pending exercise. Its pending se
 The user SHALL be able to skip a pending set and keep completing the exercise's other sets. While the workout is active, the user SHALL be able to reopen a skipped set, which makes it pending again with its values and makes its exercise current (assumed). After the workout is finished, skipped sets SHALL be changed only in the log detail.
 
 #### Scenario: Skip one set
-- **GIVEN** Bench press has 3 pending working sets
+- **GIVEN** Chest Press has 3 pending working sets
 - **WHEN** the user skips set 3 and completes sets 1 and 2
-- **THEN** Bench press shows partial
+- **THEN** Chest Press shows partial
 
 #### Scenario: Reopen a skipped set
-- **GIVEN** set 3 of Bench press was skipped and Rows is current
+- **GIVEN** set 3 of Chest Press was skipped and Rows is current
 - **WHEN** the user reopens set 3
-- **THEN** set 3 is pending and Bench press is current with set 3 as the current set
+- **THEN** set 3 is pending and Chest Press is current with set 3 as the current set
 
 ### Requirement: Undo the last set
 After SET DONE, an Undo action SHALL be pinned near the primary action until the next SET DONE or the app's standard undo period ends (about 10 s, longer when the system accessibility timeout asks for more), with no confirmation. Undo SHALL return that set to pending with the values it was logged with, and make it the current set again.
 
 #### Scenario: Wrong tap
-- **GIVEN** the user just completed set 2 of Bench press with 8 @ 60 kg
+- **GIVEN** the user just completed set 2 of Chest Press with 8 @ 60 kg
 - **WHEN** the user taps Undo
 - **THEN** set 2 is pending and current again showing 8 @ 60 kg
 
@@ -520,7 +539,7 @@ After SET DONE, an Undo action SHALL be pinned near the primary action until the
 The user SHALL be able to tap a completed set of the active workout and change its values. The set SHALL stay completed. The same input rules as for pending sets SHALL apply.
 
 #### Scenario: Fix reps after the fact
-- **GIVEN** set 1 of Bench press was completed with 8 reps
+- **GIVEN** set 1 of Chest Press was completed with 8 reps
 - **WHEN** the user changes it to 7 reps
 - **THEN** set 1 shows 7 reps and stays completed
 
@@ -545,13 +564,13 @@ The user SHALL be able to add a note to the workout, to each exercise and to eac
 Each exercise SHALL have one machine-settings note per gym (for example "seat position 4"). It SHALL be shown on the exercise card whenever that exercise is logged at that gym, editable there, and kept across workouts. It SHALL be plain text up to 200 characters (assumed). A different gym SHALL show its own note.
 
 #### Scenario: Note comes back next time
-- **GIVEN** the user set the note "seat 4" for Leg press at "Central"
-- **WHEN** Leg press is logged at "Central" a week later
-- **THEN** "seat 4" is shown on Leg press
+- **GIVEN** the user set the note "seat 4" for Leg Press at "Central"
+- **WHEN** Leg Press is logged at "Central" a week later
+- **THEN** "seat 4" is shown on Leg Press
 
 #### Scenario: Other gym
-- **GIVEN** Leg press has the note "seat 4" at "Central" and none at "Home"
-- **WHEN** Leg press is logged at "Home"
+- **GIVEN** Leg Press has the note "seat 4" at "Central" and none at "Home"
+- **WHEN** Leg Press is logged at "Home"
 - **THEN** no machine-settings note is shown and the user can add one for "Home"
 
 ### Requirement: Plate calculator
@@ -677,9 +696,9 @@ An auto-finished workout SHALL show "Auto-finished: N exercises marked skipped �
 Every logging action SHALL be stored on the device as soon as it is made. When the app process is ended during a workout and the app is opened again, the workout SHALL resume exactly where it was: same exercises, order, statuses, current set, typed values, notes, gym and screen.
 
 #### Scenario: App killed mid-set
-- **GIVEN** the user typed 62,5 kg on set 2 of Bench press and the system ended the app
+- **GIVEN** the user typed 62,5 kg on set 2 of Chest Press and the system ended the app
 - **WHEN** the user opens Denz again
-- **THEN** the workout screen shows Bench press set 2 current with 62,5 kg
+- **THEN** the workout screen shows Chest Press set 2 current with 62,5 kg
 
 #### Scenario: Phone restarted
 - **GIVEN** a workout was active when the phone restarted
@@ -691,24 +710,24 @@ For quick workouts and for exercises added to or swapped into a workout (assumed
 
 #### Scenario: Chest trained yesterday
 - **GIVEN** the recovery check is Warn, Chest needs 48 h, and Chest was trained 20 h ago
-- **WHEN** the user adds Bench press to a quick workout
-- **THEN** Bench press shows "Chest 20h/48h" and can be logged
+- **WHEN** the user adds Chest Press to a quick workout
+- **THEN** Chest Press shows "Chest 20h/48h" and can be logged
 
 #### Scenario: Recovery check off
 - **GIVEN** the recovery check is Off
-- **WHEN** the user adds Bench press to a quick workout
+- **WHEN** the user adds Chest Press to a quick workout
 - **THEN** no recovery warning is shown
 
 ### Requirement: Volume uses bodyweight when known
 A workout's volume SHALL be the sum of reps × load of its completed sets with weight-based conventions. Load: entered weight for total, single and stack; twice the entered weight per hand; bodyweight for bodyweight; bodyweight plus entered for weighted; bodyweight minus entered, not below 0, for assisted. Until a bodyweight is known, bodyweight-based sets SHALL count as reps only.
 
 #### Scenario: No bodyweight known
-- **GIVEN** no bodyweight is known and the workout has Bench press 3 × 8 @ 60 kg and Push-up 3 × 15 (bodyweight)
+- **GIVEN** no bodyweight is known and the workout has Chest Press 3 × 8 @ 60 kg and Push-Up 3 × 15 (bodyweight)
 - **WHEN** the log detail is shown
 - **THEN** the volume is 1,440 kg plus 45 bodyweight reps
 
 #### Scenario: Bodyweight known
-- **GIVEN** the bodyweight in effect is 80 kg and Pull-up (assisted) was 1 × 10 with 20 kg assistance
+- **GIVEN** the bodyweight in effect is 80 kg and Assisted Machine Pull-Up was 1 × 10 with 20 kg assistance
 - **WHEN** the volume is shown
 - **THEN** that set adds 600 kg
 
@@ -729,7 +748,7 @@ The log detail SHALL show the workout's name, program and session copy, date and
 In the log detail the user SHALL be able to change set values, switch sets between completed and skipped, add and remove sets, and edit notes. Edits SHALL be stored at once with no Save action, use the same input rules as logging, and offer undo for removals. Edits SHALL never change any plan. Last results, PBs, statuses, volume and the calendar SHALL follow the edited values.
 
 #### Scenario: Correct a typo
-- **GIVEN** a past Bench press set was logged as 600 kg
+- **GIVEN** a past Chest Press set was logged as 600 kg
 - **WHEN** the user changes it to 60 kg in the log detail
 - **THEN** the set shows 60 kg and the PB no longer uses 600 kg
 
@@ -751,9 +770,9 @@ In the log detail the user SHALL be able to change set values, switch sets betwe
 For a finished quick workout, the log detail SHALL offer Save as session. It SHALL create a new draft program (assumed) named after the workout, with one phase, one day and one session. The session SHALL contain the exercises with a completed set, in order, with their options. Completed working sets become working targets, completed warm-ups become warm-ups, and skipped sets are left out. Existing plans SHALL stay unchanged, and an undo prompt and an Open action SHALL be offered.
 
 #### Scenario: Save a hotel workout
-- **GIVEN** a finished quick workout "Hotel gym" with Push-up 3 × 15 and Goblet squat 3 × 12 @ 20 kg
+- **GIVEN** a finished quick workout "Hotel gym" with Push-Up 3 × 15 and Goblet Squat 3 × 12 @ 20 kg
 - **WHEN** the user chooses Save as session
-- **THEN** a draft program "Hotel gym" exists with one session of Push-up 3 × 15 and Goblet squat 3 × 12 @ 20 kg
+- **THEN** a draft program "Hotel gym" exists with one session of Push-Up 3 × 15 and Goblet Squat 3 × 12 @ 20 kg
 
 #### Scenario: Skipped exercise left out
 - **GIVEN** a quick workout where every Plank set was skipped
@@ -810,7 +829,7 @@ Until `home-current` replaces it (assumed), Home SHALL show a workout entry: Res
 #### Scenario: Resume from Home
 - **GIVEN** "Push" is active with Rows current
 - **WHEN** Home is shown
-- **THEN** it shows Resume "Push · Rows"
+- **THEN** it shows Resume "Push · Cable Row"
 
 ### Requirement: Workout progress is available to other features
 Other features SHALL be able to observe the active workout (name, exercises with statuses, current exercise and set, elapsed time, next set's cooldown from the snapshot), be told each time a set is completed or undone, read the time of the latest finished workout, and get the active workout restored from the device when no workout screen is open (for example after process death). Observing SHALL never slow down logging.
@@ -822,8 +841,8 @@ Other features SHALL be able to observe the active workout (name, exercises with
 
 #### Scenario: Set done event
 - **GIVEN** another feature observes the active workout
-- **WHEN** the user completes set 1 of Bench press
-- **THEN** that feature is told set 1 of Bench press was completed, with its cooldown
+- **WHEN** the user completes set 1 of Chest Press
+- **THEN** that feature is told set 1 of Chest Press was completed, with its cooldown
 
 #### Scenario: Latest finished workout time
 - **GIVEN** the latest finished workout ended yesterday at 18:00
@@ -834,14 +853,14 @@ Other features SHALL be able to observe the active workout (name, exercises with
 An exercise or equipment option used by any workout SHALL count as referenced for `exercise-library`. It can then only be archived, not deleted, and its tracking type and the option's convention stay locked. Archived exercises and options SHALL still show in past workouts.
 
 #### Scenario: Delete a logged exercise
-- **GIVEN** Hip thrust was logged once
-- **WHEN** the user tries to delete Hip thrust
+- **GIVEN** Hip Thrust was logged once
+- **WHEN** the user tries to delete Hip Thrust
 - **THEN** only Archive is offered
 
 #### Scenario: Archived exercise in history
-- **GIVEN** Hip thrust is archived
-- **WHEN** the user opens a past workout with Hip thrust
-- **THEN** Hip thrust is shown with its sets
+- **GIVEN** Hip Thrust is archived
+- **WHEN** the user opens a past workout with Hip Thrust
+- **THEN** Hip Thrust is shown with its sets
 
 ### Requirement: Logging works offline and signed out
 Every part of this capability SHALL work without network and without sign-in, and nothing SHALL wait for the network.
@@ -876,7 +895,7 @@ When signed in, workouts with their exercises, sets and notes, and machine-setti
 
 #### Scenario: Same machine note on two devices
 - **GIVEN** both devices are offline
-- **WHEN** the user writes "seat 4" for Leg press at "Central" on the phone and "seat 5" later on the tablet, then both sync
+- **WHEN** the user writes "seat 4" for Leg Press at "Central" on the phone and "seat 5" later on the tablet, then both sync
 - **THEN** both devices show one note "seat 5"
 
 ### Requirement: Stored and synced workout data cannot break logging

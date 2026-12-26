@@ -10,12 +10,12 @@ Gives the lifter an always-correct rest (cooldown) timer between sets: when it r
 When a set of the active workout is completed, a rest timer SHALL start at the completion time. Its duration SHALL be the set's cooldown from the workout (the plan's per-set override, otherwise the exercise's default at start). When the set has none, the exercise's current default SHALL be used, otherwise 90 s. A duration of 0 s SHALL start no timer. Warm-up and working sets SHALL be treated alike.
 
 #### Scenario: Exercise default
-- **GIVEN** Bench press has a cooldown of 90 s and set 1 of 3 is current
+- **GIVEN** Chest Press has a cooldown of 90 s and set 1 of 3 is current
 - **WHEN** the user completes set 1
 - **THEN** a rest timer of 1:30 starts
 
 #### Scenario: Per-set override
-- **GIVEN** the plan overrides set 2 of Bench press with a cooldown of 3:00
+- **GIVEN** the plan overrides set 2 of Chest Press with a cooldown of 3:00
 - **WHEN** the user completes set 2
 - **THEN** a rest timer of 3:00 starts
 
@@ -43,9 +43,9 @@ When a set of the active workout is completed, a rest timer SHALL start at the c
 When the completed set leaves its exercise with no pending sets, a rest timer SHALL start only if the exercise that becomes current shares at least one muscle group with the finished exercise. Primary, secondary and tertiary tags SHALL all count, in any combination. An exercise without muscle tags SHALL share nothing. When no exercise becomes current, no timer SHALL start.
 
 #### Scenario: Shared primary muscle
-- **GIVEN** Bench press (primary Chest, secondary Triceps) has its last set pending and Incline dumbbell press (primary Chest) is next
-- **WHEN** the user completes the last set of Bench press
-- **THEN** a rest timer with Bench press's last set's cooldown starts
+- **GIVEN** Chest Press (primary Chest, secondary Triceps) has its last set pending and Incline Dumbbell Chest Press (primary Chest) is next
+- **WHEN** the user completes the last set of Chest Press
+- **THEN** a rest timer with Chest Press's last set's cooldown starts
 
 #### Scenario: Shared through a tertiary tag
 - **GIVEN** the finished exercise has tertiary Triceps and the next exercise has primary Triceps
@@ -53,8 +53,8 @@ When the completed set leaves its exercise with no pending sets, a rest timer SH
 - **THEN** a rest timer starts
 
 #### Scenario: No shared muscle
-- **GIVEN** Bench press (Chest, Triceps, Front delts) is finishing and Squat (Quads, Glutes, Hamstrings) is next
-- **WHEN** the user completes the last set of Bench press
+- **GIVEN** Chest Press (Chest, Triceps, Front delts) is finishing and Squat (Quads, Glutes, Hamstrings) is next
+- **WHEN** the user completes the last set of Chest Press
 - **THEN** no rest timer starts and the first set of Squat is ready
 
 #### Scenario: Next exercise without tags
@@ -89,12 +89,12 @@ A running rest timer SHALL stop without an end alert when the set that started i
 While a rest timer runs, the workout screen SHALL show a rest panel with a large ring that empties as time passes, the remaining time as minutes and seconds, and a "Next:" line with the coming exercise and set position. Where values are already prefilled, the line SHALL show them. The current set's SET DONE SHALL stay pinned and usable.
 
 #### Scenario: Ring and next preview
-- **GIVEN** set 1 of Bench press was completed and set 2 is prefilled with 8 × 60 kg
+- **GIVEN** set 1 of Chest Press was completed and set 2 is prefilled with 8 × 60 kg
 - **WHEN** the rest timer is running with 1:12 left
-- **THEN** the rest panel shows a ring about one fifth empty, "1:12" and "Next: Bench press · Set 2 of 3 · 8 × 60 kg"
+- **THEN** the rest panel shows a ring about one fifth empty, "1:12" and "Next: Barbell Chest Press · Set 2 of 3 · 8 × 60 kg"
 
 #### Scenario: Next preview follows a jump
-- **GIVEN** a rest timer is running and "Next:" shows Bench press set 2
+- **GIVEN** a rest timer is running and "Next:" shows Chest Press set 2
 - **WHEN** the user jumps to Rows
 - **THEN** the "Next:" line shows Rows' current set and the timer keeps counting
 
@@ -232,7 +232,7 @@ The rest panel SHALL have a TalkBack description with the remaining time and the
 #### Scenario: TalkBack
 - **GIVEN** TalkBack is on
 - **WHEN** a rest timer starts
-- **THEN** "Rest, 1 minute 30 seconds. Next: Bench press, set 2 of 3" is announced once
+- **THEN** "Rest, 1 minute 30 seconds. Next: Barbell Chest Press, set 2 of 3" is announced once
 
 #### Scenario: Large font
 - **GIVEN** font scale is 200% on a phone in landscape

@@ -2,12 +2,12 @@
 
 ## Purpose
 
-Keeps the list of equipment types that exercises can be done with, and for each type the default way a weight is entered and the default weight step, so that exercises, gyms and workout logging read and step weights the same way.
+Keeps the list of equipment types that exercises can be done with, and for each type the default way a weight is entered, the default weight step and whether it is part of exercise names, so that exercises, gyms and workout logging name exercises and read and step weights the same way.
 
 ## ADDED Requirements
 
 ### Requirement: Default equipment types
-On first launch the app SHALL offer, without network or sign-in, the default equipment types Barbell, Dumbbell, Kettlebell, Machine, Cable, Smith machine, EZ bar, Trap bar, Bodyweight, Resistance band, Treadmill, Exercise bike and Rowing machine (assumed list). Bodyweight stands for "no external equipment".
+On first launch the app SHALL offer, without network or sign-in, the default equipment types Barbell, Dumbbell, Kettlebell, Machine, Cable, Smith Machine, EZ Bar, Trap Bar, Bodyweight, Resistance Band, Treadmill, Exercise Bike and Rowing Machine (assumed list). Bodyweight stands for "no external equipment".
 
 #### Scenario: Default list on first launch offline
 - **GIVEN** the app is launched for the first time with no network and the user is signed out
@@ -20,9 +20,9 @@ On first launch the app SHALL offer, without network or sign-in, the default equ
 - **THEN** each default equipment type exists exactly once
 
 #### Scenario: Deleted or edited default stays as the user left it
-- **GIVEN** the user deleted the unused default type Rowing machine and changed Dumbbell's increment to 2.5 kg
+- **GIVEN** the user deleted the unused default type Rowing Machine and changed Dumbbell's increment to 2.5 kg
 - **WHEN** the app is restarted or updated
-- **THEN** Rowing machine is not shown again
+- **THEN** Rowing Machine is not shown again
 - **AND** Dumbbell's increment is still 2.5 kg
 
 ### Requirement: Each equipment type has a default weight-entry convention
@@ -30,9 +30,9 @@ Each equipment type SHALL have a default weight-entry convention, one of: total 
 
 #### Scenario: Default conventions
 - **WHEN** the default equipment types are shown
-- **THEN** Barbell, Smith machine, EZ bar and Trap bar default to total incl. bar
+- **THEN** Barbell, Smith Machine, EZ Bar and Trap Bar default to total incl. bar
 - **AND** Dumbbell defaults to per hand, Kettlebell to single implement (assumed), Machine and Cable to stack
-- **AND** Bodyweight, Treadmill, Exercise bike and Rowing machine default to bodyweight (assumed), and Resistance band to assisted (assumed)
+- **AND** Bodyweight, Treadmill, Exercise Bike and Rowing Machine default to bodyweight (assumed), and Resistance Band to assisted (assumed)
 
 #### Scenario: Pre-fill on an exercise
 - **GIVEN** Dumbbell's default convention is per hand
@@ -46,7 +46,7 @@ Each equipment type SHALL have a default weight-entry convention, one of: total 
 - **BUT** Kettlebell added to another exercise afterwards starts as per hand
 
 ### Requirement: Each equipment type has an optional default increment
-Each equipment type SHALL have an optional default weight increment, the step used when no gym defines a real one. Defaults: Barbell 2.5 kg, Dumbbell 2 kg, Machine 5 kg (brief). Assumed: Cable 5 kg, Kettlebell 4 kg, Smith machine, EZ bar, Trap bar and Bodyweight 2.5 kg; Resistance band, Treadmill, Exercise bike and Rowing machine none.
+Each equipment type SHALL have an optional default weight increment, the step used when no gym defines a real one. Defaults: Barbell 2.5 kg, Dumbbell 2 kg, Machine 5 kg (brief). Assumed: Cable 5 kg, Kettlebell 4 kg, Smith Machine, EZ Bar, Trap Bar and Bodyweight 2.5 kg; Resistance Band, Treadmill, Exercise Bike and Rowing Machine none.
 
 #### Scenario: Default increments
 - **WHEN** the default equipment types are shown in kg
@@ -57,6 +57,23 @@ Each equipment type SHALL have an optional default weight increment, the step us
 - **GIVEN** Cable has an increment of 5 kg
 - **WHEN** the user clears the increment
 - **THEN** Cable shows no increment
+
+### Requirement: Each equipment type states if it is part of exercise names
+Each equipment type SHALL have a "Show in exercise names" setting, on for every type except the defaults Bodyweight and Rowing Machine (assumed). It SHALL only decide whether the type's name is part of generated exercise names (see `exercise-library`). It SHALL NOT hide the equipment on cards, lists or choices. Changing it SHALL change every generated name at once.
+
+#### Scenario: Defaults
+- **WHEN** the default equipment types are shown in their editors
+- **THEN** "Show in exercise names" is off for Bodyweight and Rowing Machine and on for the other 11 types
+
+#### Scenario: New type
+- **WHEN** the user adds the type "Safety squat bar"
+- **THEN** "Show in exercise names" is on
+
+#### Scenario: Turn it off
+- **GIVEN** an exercise is shown as "Treadmill Running"
+- **WHEN** the user turns off "Show in exercise names" for Treadmill
+- **THEN** its full name is "Running"
+- **BUT** a card showing it still shows Treadmill as its equipment
 
 ### Requirement: Increments are entered and shown in the user's weight unit
 The increment SHALL be shown and entered in the user's weight unit, using the region's number format and decimal input. It SHALL be stored in kilograms, so changing the unit never changes the stored step. A valid increment SHALL be more than 0 and at most 50 kg, or the same in lb, with at most 2 fraction digits (assumed).
@@ -92,7 +109,7 @@ The Exercises tab's top-bar overflow SHALL offer "Manage equipment" (assumed). I
 - **THEN** the Exercises tab is shown as the user left it
 
 ### Requirement: User can add equipment types
-The user SHALL be able to add an equipment type with a name, a default convention (pre-set to total incl. bar, assumed) and an optional increment. It SHALL be stored as soon as its name is valid, with no Save button. Leaving before a valid name is entered SHALL store nothing.
+The user SHALL be able to add an equipment type with a name, a default convention (pre-set to total incl. bar, assumed), an optional increment and "Show in exercise names" (on). It SHALL be stored as soon as its name is valid, with no Save button. Leaving before a valid name is entered SHALL store nothing.
 
 #### Scenario: Add a type
 - **GIVEN** Manage equipment is shown
@@ -132,7 +149,7 @@ The equipment editor SHALL show how many of the user's non-deleted exercises hav
 - **THEN** it shows "Used by 4 exercises"
 
 #### Scenario: Unused type
-- **GIVEN** no exercise uses Rowing machine
+- **GIVEN** no exercise uses Rowing Machine
 - **WHEN** the user opens its editor
 - **THEN** it shows "Not used by any exercise"
 
@@ -140,11 +157,11 @@ The equipment editor SHALL show how many of the user's non-deleted exercises hav
 An equipment type used by any non-deleted exercise's equipment option SHALL offer only Archive, not Delete. An archived type SHALL disappear from the list and from new choices, but SHALL stay on the exercises that use it. Archive SHALL take effect at once with an undo snackbar. "Show archived" SHALL list archived types and allow restoring them.
 
 #### Scenario: Archive a used type
-- **GIVEN** Smith machine is used by an exercise
-- **WHEN** the user archives Smith machine
+- **GIVEN** Smith Machine is used by an exercise
+- **WHEN** the user archives Smith Machine
 - **THEN** it is no longer offered when adding equipment to an exercise
 - **AND** an undo snackbar is shown
-- **BUT** the exercise still shows its Smith machine option
+- **BUT** the exercise still shows its Smith Machine option
 
 #### Scenario: Delete not offered while in use
 - **GIVEN** Barbell is used by an exercise
@@ -152,9 +169,9 @@ An equipment type used by any non-deleted exercise's equipment option SHALL offe
 - **THEN** Archive is offered but Delete is not, and a hint says the type is in use
 
 #### Scenario: Restore
-- **GIVEN** Smith machine is archived
+- **GIVEN** Smith Machine is archived
 - **WHEN** the user turns on Show archived and restores it
-- **THEN** Smith machine is listed and offered again
+- **THEN** Smith Machine is listed and offered again
 
 ### Requirement: An unused equipment type can be deleted
 An equipment type not used by any non-deleted exercise SHALL offer Delete as well as Archive. Delete SHALL remove it at once from every list and choice with an undo snackbar, and SHALL keep a deletion record so the deletion can sync.
@@ -170,7 +187,7 @@ An equipment type not used by any non-deleted exercise SHALL offer Delete as wel
 - **THEN** it disappears at once and its deletion is kept for a later upload
 
 ### Requirement: Equipment types sync with the account
-When the user is signed in, equipment types with their names, default conventions, increments, archive state and deletions SHALL sync between the user's devices in the background. Edits to different fields on two devices SHALL both be kept, and a deletion SHALL win over a concurrent edit. Signed out, they SHALL stay on the device only.
+When the user is signed in, equipment types with their names, default conventions, increments, "Show in exercise names", archive state and deletions SHALL sync between the user's devices in the background. Edits to different fields on two devices SHALL both be kept, and a deletion SHALL win over a concurrent edit. Signed out, they SHALL stay on the device only.
 
 #### Scenario: Increment edited on one device
 - **GIVEN** the user is signed in on a phone and a tablet

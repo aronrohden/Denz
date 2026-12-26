@@ -6,7 +6,7 @@
 
 Later changes build on this one: `portable-format` replaces this change's starter set and seeder with its bundled default content (`defaults.denz.json`, `DefaultContentImporter`, its D10) using the same keys, ids and values, and `home-current` maps the default muscle group keys of D5 to body-map regions.
 
-This design reuses all of these by name and does not redefine them. See proposal.md (Why) for motivation, and `specs/muscle-groups`, `specs/equipment` and `specs/exercise-library` for the required behaviour.
+This design reuses all of these by name and does not redefine them. See proposal.md (Why) for motivation, and `specs/muscle-groups`, `specs/equipment`, `specs/variations` and `specs/exercise-library` for the required behaviour.
 
 Constraints that shape the approach:
 - Master data is read by almost every later change (gyms, program editor, recovery validation, workout logging, timers, records, home, progress). It is shared data, not one feature's private data.
@@ -18,9 +18,10 @@ Constraints that shape the approach:
 
 **Goals:**
 - One shared master-data package (D2) and one pure `domain.exercise` vocabulary (tracking types, weight-entry conventions, load and direction rules) that later features import instead of re-interpreting numbers.
-- Four tables that follow the sync-ready entity convention exactly, with no allowlist entries in the schema test (D3).
+- Five tables that follow the sync-ready entity convention exactly, with no allowlist entries in the schema test (D3).
 - Deterministic identities for default content (D4), so seeding, `portable-format`, app updates and sync agree without de-duplication logic.
 - A small seam that later changes plug into to declare references to exercises (D7), with no knowledge of their tables here.
+- One pure function that builds every exercise name from its parts (D18), used by every later feature, so no screen composes or stores a name of its own.
 - Search and filter in memory off the main thread, with results within one frame (D10).
 
 **Non-Goals:**
@@ -53,14 +54,15 @@ Deliberately not added: Paging 3 (the whole list fits in memory, and filtering n
 
 ```
 dk.rohden.denz.domain.exercise     TrackingType, MetricSet, WeightConvention, LoadRules (load, better direction,
-                                   next harder step), PbThresholdKind, name rules, search key normalisation,
+                                   next harder step), PbThresholdKind, name rules, ExerciseNames (D18), search key normalisation,
                                    duration bounds (recovery 0-168 h, cooldown 0-600 s / 5 s)
 dk.rohden.denz.data.sync           (exists) + DefaultIds: deterministic ids for default content (D4)
-dk.rohden.denz.data.masterdata     entities, DAOs, MuscleGroupRepository, EquipmentRepository, ExerciseRepository,
+dk.rohden.denz.data.masterdata     entities, DAOs, MuscleGroupRepository, EquipmentRepository, VariationRepository, ExerciseRepository,
                                    ExerciseReferenceCheck (D7), StarterSet definition + StarterSetSeeder (D5)
 dk.rohden.denz.plan.ui             PlanScreen (tab host), placeholder tab content
-dk.rohden.denz.exercises.ui        Exercises tab, exercise editor, muscle group list/editor, equipment list/editor,
-                                   pickers (muscle, equipment, convention, icon), ExercisePickerSheet (D12)
+dk.rohden.denz.exercises.ui        Exercises tab, exercise editor, muscle group, equipment and variation lists/editors,
+                                   pickers (muscle, equipment, variation, convention, icon), ExercisePickerSheet (D12),
+                                   ExerciseTitle (D18)
 dk.rohden.denz.settings.ui         (exists) + Planning section
 dk.rohden.denz.designsystem        (exists) + DurationStepper, IntStepper (D12)
 ```
@@ -71,7 +73,7 @@ dk.rohden.denz.designsystem        (exists) + DurationStepper, IntStepper (D12)
 
 ### D3. Tables
 
-All four tables **follow the sync-ready entity convention** (local-user-settings D3): the meta columns `id`, `created_at`, `updated_at`, `deleted_at`, `local_revision`, `synced_revision`, and a `<field>_changed_at INTEGER NOT NULL` for every field listed here. Only the tables' own fields are listed.
+All five tables **follow the sync-ready entity convention** (local-user-settings D3): the meta columns `id`, `created_at`, `updated_at`, `deleted_at`, `local_revision`, `synced_revision`, and a `<field>_changed_at INTEGER NOT NULL` for every field listed here. Only the tables' own fields are listed.
 
 | Table | Field | Type | Notes |
 |---|---|---|---|
@@ -82,8 +84,13 @@ All four tables **follow the sync-ready entity convention** (local-user-settings
 | `equipment` | `name` | TEXT NOT NULL | validated (D8) |
 | | `default_convention` | TEXT NOT NULL | `WeightConvention` code |
 | | `default_increment_kg` | REAL (nullable) | canonical kg. `NULL` = no increment |
+| | `show_in_name` | INTEGER NOT NULL (0/1) | default 1. Part of generated names (D18) |
 | | `archived`, `default_key` | as above | |
-| `exercise` | `name` | TEXT NOT NULL | validated (D8) |
+| `variation` | `name` | TEXT NOT NULL | validated (D8) |
+| | `archived`, `default_key` | as above | |
+| `exercise` | `movement` | TEXT NOT NULL | validated (D8). There is no stored exercise name (D18) |
+| | `variation_1_id`, `variation_2_id` | TEXT (nullable), indexed | two separate fields, like the muscle tags. The second only with the first |
+| | `also_known_as` | TEXT (nullable) | alternate names, normalised and joined by ", " (D8). `NULL` = none |
 | | `icon` | TEXT (nullable) | icon code. `NULL` = follow tracking type. Unknown code → tracking type icon |
 | | `tracking_type` | TEXT NOT NULL | `TrackingType` code, preserved when unknown (D9) |
 | | `primary_muscle_id`, `secondary_muscle_id`, `tertiary_muscle_id` | TEXT (nullable), indexed | three separate fields, so per-field merge works per role |
@@ -100,14 +107,14 @@ All four tables **follow the sync-ready entity convention** (local-user-settings
 | `user_preferences` (exists) | `pb_min_reps_default` | INTEGER NOT NULL DEFAULT 1 | new user preference (local-user-settings D5 rule). `_changed_at = 0` for the existing row (local-user-settings D4 rule) |
 
 - Options are a child table, as the convention requires for collections. Deleting an exercise tombstones its live options in the same transaction (convention rule for parents).
-- The "used by", "incomplete", "unsupported" and effective-threshold values are derived and never stored or synced.
+- The exercise names, "used by", "incomplete", "unsupported" and effective-threshold values are derived and never stored or synced.
 - Booleans are INTEGER 0/1 with a Room converter. Enum-like codes are stable lowercase text (D9).
 
-Alternatives considered: a muscle-tag child table (exercise_id, muscle_id, role) was rejected. At most three roles exist, three columns give per-role merge and simpler queries, and the role is the column. Storing durations as INTEGER was rejected to keep the convention's single rule (canonical seconds as REAL).
+Alternatives considered: **the variation on the equipment option** instead of the exercise was rejected. All variations would share one set of muscle tags and one cooldown, although Incline and Close-Grip work different muscles, and an equipment swap could change the variation by accident. **Every combination as its own exercise** (one row per variation, equipment and movement) was rejected: the library grows several times over, tags are entered repeatedly, and an equipment swap loses its link. **Free-text variations** were rejected for the managed table, because renames, reuse and filters need one identity per variation. **A table of movements** above exercises was rejected: nothing needs a movement without an exercise, and equal movements sort together by text. **A stored full name** was rejected, because it would go stale when a part is renamed. A muscle-tag child table (exercise_id, muscle_id, role) was rejected. At most three roles exist, three columns give per-role merge and simpler queries, and the role is the column. Storing durations as INTEGER was rejected to keep the convention's single rule (canonical seconds as REAL).
 
 ### D4. Default content identity
 
-- Every default item has a `default_key`: `muscle.<slug>`, `equipment.<slug>`, `exercise.<slug>`, `option.<exercise-slug>.<equipment-slug>.<convention-code>`. A slug is lowercase snake case (`[a-z0-9_]{1,40}`, words joined by `_`, for example `front_delts`, `smith_machine`, `bench_press`), the same alphabet as the D9 codes. A key is at most 100 characters. The full list of starter keys is in D5 and is binding for `portable-format`'s bundle and `home-current`'s body-map regions.
+- Every default item has a `default_key`: `muscle.<slug>`, `equipment.<slug>`, `variation.<slug>`, `exercise.<slug>`, `option.<exercise-slug>.<equipment-slug>.<convention-code>`. A slug is lowercase snake case (`[a-z0-9_]{1,40}`, words joined by `_`, for example `front_delts`, `smith_machine`, `chest_press`), the same alphabet as the D9 codes. The slug of an exercise with variations starts with their slugs (`incline_chest_press`). A key is at most 100 characters. The full list of starter keys is in D5 and is binding for `portable-format`'s bundle and `home-current`'s body-map regions.
 - Its id is a **name-based UUID v5**: a fixed Denz namespace UUID, and the name `<table>:<default_key>`, written as a lowercase UUID string (sync's `ref` kind). It is computed by `DefaultIds` in `data.sync`. The same default item therefore has the same id on every device, in every app version and in `portable-format`'s bundle.
 - Consequences:
   - Seeding (D5) inserts a default item only if **no row with its id exists, including tombstones**. A deleted default is never brought back, and an edited one is never overwritten.
@@ -151,38 +158,54 @@ Alternatives considered: random ids with de-duplication by `default_key` during 
 | Kettlebell | `equipment.kettlebell` | single implement (assumed) | 4 kg (assumed) |
 | Machine | `equipment.machine` | stack | 5 kg |
 | Cable | `equipment.cable` | stack | 5 kg (assumed) |
-| Smith machine | `equipment.smith_machine` | total incl. bar (assumed) | 2.5 kg (assumed) |
-| EZ bar | `equipment.ez_bar` | total incl. bar | 2.5 kg (assumed) |
-| Trap bar | `equipment.trap_bar` | total incl. bar | 2.5 kg (assumed) |
+| Smith Machine | `equipment.smith_machine` | total incl. bar (assumed) | 2.5 kg (assumed) |
+| EZ Bar | `equipment.ez_bar` | total incl. bar | 2.5 kg (assumed) |
+| Trap Bar | `equipment.trap_bar` | total incl. bar | 2.5 kg (assumed) |
 | Bodyweight | `equipment.bodyweight` | bodyweight | 2.5 kg (assumed, step for weighted/assisted) |
-| Resistance band | `equipment.resistance_band` | assisted (assumed) | none |
+| Resistance Band | `equipment.resistance_band` | assisted (assumed) | none |
 | Treadmill | `equipment.treadmill` | bodyweight (assumed) | none |
-| Exercise bike | `equipment.exercise_bike` | bodyweight (assumed) | none |
-| Rowing machine | `equipment.rowing_machine` | bodyweight (assumed) | none |
+| Exercise Bike | `equipment.exercise_bike` | bodyweight (assumed) | none |
+| Rowing Machine | `equipment.rowing_machine` | bodyweight (assumed) | none |
 
-**Exercises (17, cooldown 90 s, thresholds follow the defaults):** the key is `exercise.<slug>`. Each option's key is `option.<exercise-slug>.<equipment-slug>.<convention-code>`, for example `option.pull_up.bodyweight.weighted` and `option.walking.treadmill.bodyweight`.
+`show_in_name` is 1 for every type except Bodyweight and Rowing Machine (assumed).
 
-| Exercise | Slug | Tracking type | Primary / Secondary / Tertiary | Equipment options (convention) |
+**Variations (12):**
+
+| Name | Key | Name | Key |
+|---|---|---|---|
+| Close-Grip | `variation.close_grip` | Reverse-Grip | `variation.reverse_grip` |
+| Decline | `variation.decline` | Seated | `variation.seated` |
+| Eccentric | `variation.eccentric` | Single-Arm | `variation.single_arm` |
+| Incline | `variation.incline` | Single-Leg | `variation.single_leg` |
+| Neutral-Grip | `variation.neutral_grip` | Standing | `variation.standing` |
+| Paused | `variation.paused` | Wide-Grip | `variation.wide_grip` |
+
+**What is a movement and what is a variation** (binding for default content): two exercises that would still differ with the same equipment and the same variation are separate movements, because they would otherwise share records and history. Overhead Press, Shoulder Press and Military Press are three movements, and so are Back Squat and Front Squat, or Biceps Curl, Hammer Curl and Concentration Curl. A variation makes sense for several movements and reads naturally before the equipment ("Incline Dumbbell Chest Press", but not "Romanian Barbell Deadlift", so Romanian Deadlift is a movement). An alternate name is only another word for the same movement. When in doubt, use a separate movement.
+
+**Exercises (18, cooldown 90 s, thresholds follow the defaults):** the key is `exercise.<slug>`. Each option's key is `option.<exercise-slug>.<equipment-slug>.<convention-code>`, for example `option.pull_up.bodyweight.weighted` and `option.walking.treadmill.bodyweight`.
+
+| Exercise (variation + movement) | Slug | Tracking type | Primary / Secondary / Tertiary | Equipment options (convention) |
 |---|---|---|---|---|
-| Bench press | `bench_press` | Reps × Weight | Chest / Triceps / Front delts | Barbell (total), Dumbbell (per hand), Smith machine (total), Machine (stack) |
-| Back squat | `back_squat` | Reps × Weight | Quads / Glutes / Adductors | Barbell (total), Smith machine (total) |
-| Deadlift | `deadlift` | Reps × Weight | Hamstrings / Glutes / Lower back | Barbell (total), Trap bar (total) |
-| Overhead press | `overhead_press` | Reps × Weight | Front delts / Triceps / Side delts | Barbell (total), Dumbbell (per hand) |
-| Pull-up | `pull_up` | Reps × Weight | Lats / Biceps / Upper back | Bodyweight (bodyweight), Bodyweight (weighted), Machine (assisted), Resistance band (assisted) |
-| Lat pulldown | `lat_pulldown` | Reps × Weight | Lats / Biceps / Rear delts | Cable (stack), Machine (stack) |
-| Biceps curl | `biceps_curl` | Reps × Weight | Biceps / Forearms / – | Dumbbell (per hand), Barbell (total), EZ bar (total), Cable (stack) |
-| Triceps pushdown | `triceps_pushdown` | Reps × Weight | Triceps / – / – | Cable (stack) |
-| Goblet squat | `goblet_squat` | Reps × Weight | Quads / Glutes / – | Dumbbell (single), Kettlebell (single) |
-| Calf raise | `calf_raise` | Reps × Weight | Calves / – / – | Machine (stack), Dumbbell (per hand) |
-| Push-up | `push_up` | Reps × Weight | Chest / Triceps / Front delts | Bodyweight (bodyweight), Bodyweight (weighted) |
+| Chest Press, also known as "Bench Press" | `chest_press` | Reps × Weight | Chest / Triceps / Front delts | Barbell (total), Dumbbell (per hand), Smith Machine (total), Machine (stack) |
+| Incline + Chest Press, also known as "Bench Press" | `incline_chest_press` | Reps × Weight | Chest / Front delts / Triceps | Barbell (total), Dumbbell (per hand), Smith Machine (total) |
+| Back Squat | `back_squat` | Reps × Weight | Quads / Glutes / Adductors | Barbell (total), Smith Machine (total) |
+| Deadlift | `deadlift` | Reps × Weight | Hamstrings / Glutes / Lower back | Barbell (total), Trap Bar (total) |
+| Overhead Press | `overhead_press` | Reps × Weight | Front delts / Triceps / Side delts | Barbell (total), Dumbbell (per hand) |
+| Pull-Up | `pull_up` | Reps × Weight | Lats / Biceps / Upper back | Bodyweight (bodyweight), Bodyweight (weighted), Machine (assisted), Resistance Band (assisted) |
+| Lat Pulldown | `lat_pulldown` | Reps × Weight | Lats / Biceps / Rear delts | Cable (stack), Machine (stack) |
+| Biceps Curl | `biceps_curl` | Reps × Weight | Biceps / Forearms / – | Dumbbell (per hand), Barbell (total), EZ Bar (total), Cable (stack) |
+| Triceps Pushdown | `triceps_pushdown` | Reps × Weight | Triceps / – / – | Cable (stack) |
+| Goblet Squat | `goblet_squat` | Reps × Weight | Quads / Glutes / – | Dumbbell (single), Kettlebell (single) |
+| Calf Raise | `calf_raise` | Reps × Weight | Calves / – / – | Machine (stack), Dumbbell (per hand) |
+| Push-Up | `push_up` | Reps × Weight | Chest / Triceps / Front delts | Bodyweight (bodyweight), Bodyweight (weighted) |
 | Crunch | `crunch` | Reps | Abs / Obliques / – | Bodyweight |
 | Plank | `plank` | Duration | Abs / Obliques / – | Bodyweight |
 | Walking | `walking` | Distance | Calves / Glutes / – | Bodyweight, Treadmill |
 | Running | `running` | Distance + Duration | Quads / Hamstrings / Calves | Bodyweight, Treadmill |
-| Rowing | `rowing` | Distance + Duration | Upper back / Lats / Quads | Rowing machine |
-| Farmer's carry | `farmers_carry` | Weight + Distance | Forearms / Traps / Abs | Dumbbell (per hand), Kettlebell (per hand), Trap bar (total) |
+| Rowing | `rowing` | Distance + Duration | Upper back / Lats / Quads | Rowing Machine |
+| Farmer's Carry | `farmers_carry` | Weight + Distance | Forearms / Traps / Abs | Dumbbell (per hand), Kettlebell (per hand), Trap Bar (total) |
 
-Options of non-weight tracking types store the equipment's default convention, which is hidden and has no effect (D9). The starter set has 37 options.
+Options of non-weight tracking types store the equipment's default convention, which is hidden and has no effect (D9). The starter set has 40 options.
 
 ### D6. Archive and delete
 
@@ -194,6 +217,7 @@ Options of non-weight tracking types store the equipment's default convention, w
 
 - **Muscle group usage**: an SQL count of non-deleted exercises where any of the three tag columns equals the id (indexed columns).
 - **Equipment usage**: an SQL count of distinct non-deleted exercises with a non-deleted option for the type.
+- **Variation usage**: an SQL count of non-deleted exercises where either variation column equals the id (indexed columns).
 - **Exercise and option references from later changes**: `ExerciseReferenceCheck` is a small interface with two reactive questions, "is exercise X referenced by a program or log" and "is option Y referenced by a log". It is contributed through a Hilt multibinding set. The set is empty in this change. `program-editor` and `workout-logging` contribute their checks, and tests contribute fakes. `ExerciseRepository` combines the set to decide archive-only versus delete (D6) and to lock the tracking type and the option convention (spec "Meaning-changing edits are locked once used").
 - Counts and references are exposed as `Flow`s, so "Used by N exercises" updates while an editor is open.
 
@@ -203,8 +227,10 @@ Alternative considered: later changes edit `ExerciseRepository`'s queries to joi
 
 | Value | Rule | Error type |
 |---|---|---|
-| Muscle group / equipment name | trimmed, 1–40 code points, no control characters or line breaks, unique ignoring case (`Locale.ROOT` lower-case after trimming) among non-deleted rows, archived included | empty, too long, invalid characters, duplicate, duplicate-archived |
-| Exercise name | trimmed, 1–60 code points, no control characters. A duplicate is allowed with a hint | empty, too long, invalid characters (+ duplicate hint) |
+| Muscle group / equipment / variation name | trimmed, 1–40 code points, no control characters or line breaks, unique ignoring case (`Locale.ROOT` lower-case after trimming) among non-deleted rows, archived included | empty, too long, invalid characters, duplicate, duplicate-archived |
+| Movement | trimmed, 1–60 code points, no control characters. Allowed with a hint: the same movement and variation set as another live exercise, a movement that is an alternate name of an exercise with the same variation set, or one that starts with the name of a live variation or equipment type (whole words, same folding as search) | empty, too long, invalid characters (+ hints) |
+| Alternate names | split at commas, each trimmed, empty and repeated ones (ignoring case) dropped, at most 5 of 1–60 code points, no control characters, at most 200 code points joined | too many, too long, invalid characters |
+| Variations | distinct ids, the second only with the first. Removing the first shifts the second up | none (UI prevents) |
 | Recovery period | 0–168 whole hours | out of range |
 | Cooldown | 0–600 s in 5 s steps | out of range |
 | Default increment | > 0 and ≤ 50 kg (or the lb equivalent), at most 2 fraction digits in the display unit, parsed with app-shell's strict decimal parser, then converted to kg (`domain.units`) | per parser rejection + out of range |
@@ -215,7 +241,7 @@ Alternative considered: later changes edit `ExerciseRepository`'s queries to joi
 | Option | (equipment, convention) unique among an exercise's non-deleted options | duplicate |
 
 - Error messages are string resources chosen in the UI from the error type (app-shell D14 pattern). Invalid values are never written.
-- Readers do not trust stored or synced data. Tags that point to missing or deleted groups are skipped, repeated tags are de-duplicated, and the tags are compacted into role order for display without writing anything. Options whose exercise or equipment is missing or deleted are hidden. Names longer than the limit (from a sync) are shown as stored and cut with an ellipsis. This is a pure display mapping with unit tests.
+- Readers do not trust stored or synced data. Tags that point to missing or deleted groups are skipped, repeated tags are de-duplicated, and the tags are compacted into role order for display without writing anything. Variations follow the same rule: missing or deleted ones are left out of the name, repeats are de-duplicated and a gap is closed. Options whose exercise or equipment is missing or deleted are hidden. Names longer than the limit (from a sync) are shown as stored and cut with an ellipsis. This is a pure display mapping with unit tests.
 
 ### D9. Tracking types and conventions (`domain.exercise`)
 
@@ -231,27 +257,28 @@ Alternative considered: later changes edit `ExerciseRepository`'s queries to joi
 
 ### D10. Exercises tab data flow, search and filter
 
-- `ExercisesViewModel` is scoped to the Plan root back stack entry, so it survives tab switches. It combines three Room `Flow`s (exercises, options joined with equipment names, muscle groups) into immutable row models on `Dispatchers.Default`. Each row has a precomputed search key (NFD, combining marks removed, `Locale.ROOT` lower case) and a `CollationKey` for the current locale. That is three queries in total, never one per row.
-- Query text and filters live in `SavedStateHandle` (they survive process death). `combine(rows, query, filters)` with `mapLatest` filters on `Dispatchers.Default` and emits `ExercisesUiState`. A substring check on 1,000 precomputed keys takes well under 1 ms, so results land in the next frame. The text field updates from local state immediately and never waits for the filtered list.
+- `ExercisesViewModel` is scoped to the Plan root back stack entry, so it survives tab switches. It combines four Room `Flow`s (exercises, options joined with equipment names, muscle groups, variations) into immutable row models on `Dispatchers.Default`. Each row has precomputed search keys (below) and `CollationKey`s for the movement and the variations in the current locale, and sorts by both. That is four queries in total, never one per row.
+- **Search keys**: folding is NFD, combining marks removed, `Locale.ROOT` lower case, apostrophes removed. A row keeps one key for its name parts (variations, live option equipment names, movement) and one for its alternate names. Each holds the text with hyphens as spaces and with hyphens removed, so "pull up" and "pullup" both match "Pull-Up". The query is folded the same way, split at spaces and hyphens, and every word must be contained in either key. When a word is found only in the alternate names, the row model carries the alternate name to show. `ExerciseSearch` is a pure function in `domain.exercise`, so later lists search the same way.
+- Query text and filters live in `SavedStateHandle` (they survive process death). `combine(rows, query, filters)` with `mapLatest` filters on `Dispatchers.Default` and emits `ExercisesUiState`. A few substring checks on 1,000 precomputed keys take well under 1 ms, so results land in the next frame. The text field updates from local state immediately and never waits for the filtered list.
 - The list is a `LazyColumn` with stable keys (exercise id) and content types. Rows use stable/immutable models and `StatusPill`s for Incomplete, Archived and Unsupported, collapsed with `PillRow`.
-- Filter UI: a row of filter chips under the search field (Muscle, Equipment, Show archived). Muscle and Equipment open a multi-select bottom sheet with their own search. There is a "Clear" action when any filter is active.
+- Filter UI: a row of filter chips under the search field (Muscle, Equipment, Variation, Show archived). The first three open a multi-select bottom sheet with their own search. There is a "Clear" action when any filter is active.
 - Header: the Plan top app bar hides on scroll (app-shell D9). The tab row, search field and filter chips form a pinned header that never scrolls away (assumed).
 
 ### D11. Navigation and Plan tabs
 
 - The Plan graph's start destination becomes `PlanRoute`: a `DenzScaffold` with the title "Plan", a `PrimaryTabRow`, and content for the selected tab. The tab row becomes `PrimaryScrollableTabRow` when the labels do not fit at the current width and font scale. The selected tab is `rememberSaveable` and starts at Exercises (assumed). Tab content is composed only for the selected tab. Each tab's state lives in its ViewModel (D10), so switching tabs keeps it.
-- The top bar's overflow and the `PinnedActionBar` depend on the selected tab. Exercises shows "Manage muscle groups" and "Manage equipment" in the overflow and "New exercise" pinned. Placeholder tabs show neither.
-- New nested destinations in the Plan graph (type-safe routes): `ExerciseEditor(exerciseId: String?)`, `MuscleGroups`, `MuscleGroupEditor(muscleGroupId: String?)`, `EquipmentList`, `EquipmentEditor(equipmentId: String?)`.
+- The top bar's overflow and the `PinnedActionBar` depend on the selected tab. Exercises shows "Manage muscle groups", "Manage equipment" and "Manage variations" in the overflow and "New exercise" pinned. Placeholder tabs show neither.
+- New nested destinations in the Plan graph (type-safe routes): `ExerciseEditor(exerciseId: String?, initialMovement: String?)`, `MuscleGroups`, `MuscleGroupEditor(muscleGroupId: String?)`, `EquipmentList`, `EquipmentEditor(equipmentId: String?)`, `Variations`, `VariationEditor(variationId: String?)`.
 - Direct links: `muscleGroupEditorDestination()` is a `NavGraphBuilder` extension that any graph can include, so `recovery-validation`, `home-current` and `progress-views` add it to their own graph. Back then returns to the linking screen, and the selected top-level destination does not change. When the id no longer resolves, the destination replaces itself with `MuscleGroups`.
 - Transitions, predictive back and insets come from app-shell D6–D10 unchanged.
 
 ### D12. Editors and inputs
 
 - One ViewModel per editor, following the `local-user-settings` D10 pattern. The draft lives in `SavedStateHandle`. Valid field changes are written per field through the repository after a 300 ms debounce (assumed) and flushed on close on the application scope. Writes use the convention's per-field helpers, so unchanged values are no-ops.
-- **Create on first valid name**: the ViewModel takes an id from `IdGenerator` when the editor opens and keeps it in `SavedStateHandle`. It inserts the row on the first valid name and updates it afterwards, so process death never creates a second row.
-- Exercise editor layout (depth layers): a top block with name, tracking type (segmented choice or sheet when it does not fit), Primary muscle and the option list. A "More" expandable section holds Secondary/Tertiary, icon, cooldown and the duplicate-name hint. Each option row shows equipment and convention labels. Tapping a row opens a bottom sheet with the convention choice (each convention with a one-line explanation from resources) and the PB threshold ("Use default" or own value). Removing an option uses the row's remove action with undo. A lock `StatusIcon` with a `DetailPopup` explains locked fields (D7).
-- Pickers are bottom sheets with search: a muscle picker with "Add '<text>'" when no name matches, an equipment picker, and an icon picker (a grid of a fixed set of exercise icons in `DenzIcons`, assumed about 12, each with a description).
-- **`ExercisePickerSheet`** (for later screens; spec "Other screens can pick an exercise"): a reusable bottom sheet in `exercises.ui` that lists live, non-archived exercises with the Exercises tab's row model, search and filter rules (D10), offers "New exercise" (opens `ExerciseEditor(null)` and returns the created id once the name is valid) and returns the chosen exercise id to its caller. No screen in this change opens it. It is tested with a test-only host screen, like `muscleGroupEditorDestination()`. `program-editor`, `workout-logging` and `goals-achievements` open it, and `portable-format` later points its source at the choosable-exercises query.
+- **Create on first valid name** (the movement for exercises): the ViewModel takes an id from `IdGenerator` when the editor opens and keeps it in `SavedStateHandle`. It inserts the row on the first valid name and updates it afterwards, so process death never creates a second row.
+- Exercise editor layout (depth layers): the generated name as the header, updated from the draft, then a top block with movement (with its hints), variations, the option list, tracking type (segmented choice or sheet when it does not fit) and Primary muscle. A "More" expandable section holds alternate names, Secondary/Tertiary, icon and cooldown. Each option row shows the equipment, the convention label and the full name. Tapping a row opens a bottom sheet with the convention choice (each convention with a one-line explanation from resources) and the PB threshold ("Use default" or own value). Removing an option uses the row's remove action with undo. A lock `StatusIcon` with a `DetailPopup` explains locked fields (D7).
+- Pickers are bottom sheets with search: a muscle picker and a variation picker, each with "Add '<text>'" when no name matches, an equipment picker, and an icon picker (a grid of a fixed set of exercise icons in `DenzIcons`, assumed about 12, each with a description).
+- **`ExercisePickerSheet`** (for later screens; specs "Other screens can pick an exercise" and "The picker lists exercises with their equipment"): a reusable bottom sheet in `exercises.ui` that returns an `ExerciseChoice(exerciseId, optionId)`. Exercises are preconfigured with their equipment, so the sheet has one `ExerciseTitle` row per live option of each live, non-archived exercise, and no caller asks for the equipment afterwards (owner decision). It reuses the search and filter rules of D10, with the search key and equipment filter of a row covering only its own option. Exercises without an option are left out. "New exercise" opens `ExerciseEditor(null, <search text>)`. When the editor closes, one option is returned directly, several are shown in the sheet for the user to choose, and none returns to the sheet with nothing chosen. No screen in this change opens it. It is tested with a test-only host screen, like `muscleGroupEditorDestination()`. `program-editor`, `workout-logging` and `goals-achievements` open it, and `portable-format` later points its source at the choosable-exercises query.
 - New `designsystem` components:
   - `DurationStepper`: value text with − / + buttons (48 dp, repeat on hold). Tap opens text entry (hours, or m:ss). Accessibility semantics are those of an adjustable value with range info and increase/decrease actions.
   - `IntStepper`: the same for whole numbers (PB reps).
@@ -265,26 +292,27 @@ Alternative considered: later changes edit `ExerciseRepository`'s queries to joi
 
 ### D14. Sync and sign-in integration
 
-- **Registry entries** (sync D4): four entries are appended to `SyncRegistry` and the same four to `backend/contracts/sync-types.json`. Codes equal the table names. None is a singleton. Limits mirror D8, and the server re-checks them as untrusted input:
+- **Registry entries** (sync D4): five entries are appended to `SyncRegistry` and the same five to `backend/contracts/sync-types.json`. Codes equal the table names. None is a singleton. Limits mirror D8, and the server re-checks them as untrusted input:
 
 | Code | Fields (kind, nullable, limits) |
 |---|---|
 | `muscle_group` | `name` text max 40; `recovery_seconds` real 0–604800; `archived` boolean; `default_key` text nullable max 100 |
-| `equipment` | `name` text max 40; `default_convention` code; `default_increment_kg` real nullable 0–50; `archived` boolean; `default_key` text nullable max 100 |
-| `exercise` | `name` text max 60; `icon` code nullable; `tracking_type` code; `primary_muscle_id`, `secondary_muscle_id`, `tertiary_muscle_id` ref nullable; `cooldown_seconds` real 0–600; `archived` boolean; `default_key` text nullable max 100 |
+| `equipment` | `name` text max 40; `default_convention` code; `default_increment_kg` real nullable 0–50; `show_in_name` boolean; `archived` boolean; `default_key` text nullable max 100 |
+| `variation` | `name` text max 40; `archived` boolean; `default_key` text nullable max 100 |
+| `exercise` | `movement` text max 60; `variation_1_id`, `variation_2_id` ref nullable; `also_known_as` text nullable max 200; `icon` code nullable; `tracking_type` code; `primary_muscle_id`, `secondary_muscle_id`, `tertiary_muscle_id` ref nullable; `cooldown_seconds` real 0–600; `archived` boolean; `default_key` text nullable max 100 |
 | `exercise_equipment_option` | `exercise_id` ref; `equipment_id` ref; `convention` code; `position` integer 0–10000 (assumed); `pb_min_reps` integer nullable 1–50; `pb_min_distance_m` real nullable 0–1609344 (1,000 mi); `archived` boolean; `default_key` text nullable max 100 |
 
 - The existing `user_preferences` entry gains `pb_min_reps_default` integer 1–50 on both sides.
 - Codes (`tracking_type`, conventions, `icon`) use sync's `code` kind, so unknown codes from a newer app version are accepted and preserved, matching D9. Icon codes therefore use the same `[a-z0-9_]` alphabet.
 - sync's machine checks (schema ↔ registry ↔ contract, field and row-size limits) and its generic backend tests cover the new entries. No backend code changes; the contract file changes the registry version, which sync already handles (re-pull, retry of rejected rows).
 - Default ids (D4) travel like any id. Untouched seeded rows are pristine and never uploaded (sync D10); edited, archived or deleted defaults upload normally, and their tombstones reach devices that still hold the untouched copy.
-- Partial arrival: there are no foreign keys, and readers hide dangling references (D8), as sync D11 expects for children. An option that arrives before its exercise stays invisible until the exercise arrives.
-- **Local-data check** (adds to `sign-in`, whose D9 counts every table by default and asks the change that creates automatic rows to add an override): `LocalDataDetector` gains overrides for `muscle_group`, `equipment`, `exercise` and `exercise_equipment_option` that count a row only when `default_key IS NULL OR local_revision > 1 OR deleted_at IS NOT NULL`. An untouched starter set therefore never triggers sign-in's "cloud data and local data" prompt. This is the same criterion `portable-format` D11 states for its default content, so that change finds the overrides already in place. Sign-in's override-existence schema test covers the new entries.
+- Partial arrival: there are no foreign keys, and readers hide dangling references (D8), as sync D11 expects for children. An option that arrives before its exercise stays invisible until the exercise arrives, and a variation that has not arrived is left out of the name until it does.
+- **Local-data check** (adds to `sign-in`, whose D9 counts every table by default and asks the change that creates automatic rows to add an override): `LocalDataDetector` gains overrides for `muscle_group`, `equipment`, `variation`, `exercise` and `exercise_equipment_option` that count a row only when `default_key IS NULL OR local_revision > 1 OR deleted_at IS NOT NULL`. An untouched starter set therefore never triggers sign-in's "cloud data and local data" prompt. This is the same criterion `portable-format` D11 states for its default content, so that change finds the overrides already in place. Sign-in's override-existence schema test covers the new entries.
 - Tests use `sync`'s two-device harness (D18): mapping round-trip tests for every field, per-field merge and delete-wins tests with `FakeSyncServer`, and a two-device default-content test proving one row per default id.
 
 ### D15. Database migration
 
-- `DenzDatabase` version +1 from the version current at apply time (after `sync`): it adds the four tables with indexes and the `user_preferences` column (default 1, `_changed_at` 0). Room auto-migration is used where it covers this, otherwise a manual migration. It is tested with `MigrationTestHelper` from the previous committed schema in `connectedCheck`. The schema convention test covers the new tables with no allowlist entry.
+- `DenzDatabase` version +1 from the version current at apply time (after `sync`): it adds the five tables with indexes and the `user_preferences` column (default 1, `_changed_at` 0). Room auto-migration is used where it covers this, otherwise a manual migration. It is tested with `MigrationTestHelper` from the previous committed schema in `connectedCheck`. The schema convention test covers the new tables with no allowlist entry.
 
 ### D16. Konsist and checks added
 
@@ -294,22 +322,44 @@ Alternative considered: later changes edit `ExerciseRepository`'s queries to joi
 | `exercises.ui` and `plan.ui` never import `data.masterdata` `*Dao`/`*Entity` | no Room in UI |
 | `DefaultIds` is the only caller of name-based UUID creation | one identity rule |
 | Starter set names are string resource ids, not literals | strings in resources |
+| `ExerciseNames` is the only code that joins movement, variation and equipment names (checked by allowing the `movement` property of the exercise models only in `data.masterdata`, `domain.exercise` and `exercises.ui`, and later in `portable-format`'s handlers, assumed) | one name everywhere |
 
 ### D17. Test harness for this change
 
 | Area (spec requirement) | Test type | Runs in |
 |---|---|---|
-| `LoadRules`, tracking types/metrics, threshold kinds and effective threshold, validation rules, search key normalisation, tag compaction and dangling-reference display mapping, `DefaultIds` determinism and version bits | Pure JUnit with da-DK/en-US where formatting is involved | quickCheck |
-| Schema convention on new tables, starter set coverage (every tracking type and convention, every option references a starter muscle/equipment key) | JVM unit tests on the exported schema and the `StarterSet` definition | quickCheck |
+| `LoadRules`, tracking types/metrics, threshold kinds and effective threshold, validation rules and hints, `ExerciseNames` (every order, left-out equipment, weighted/assisted, bracketed conventions, missing parts), `ExerciseSearch`, search key normalisation, tag and variation compaction and dangling-reference display mapping, `DefaultIds` determinism and version bits | Pure JUnit with da-DK/en-US where formatting is involved | quickCheck |
+| Schema convention on new tables, starter set coverage (every tracking type and convention, every tag, option and variation references a starter key, default names in title case, no movement starting with a starter variation or equipment name) | JVM unit tests on the exported schema and the `StarterSet` definition | quickCheck |
 | Repositories: seeding idempotence (restart, update with new items, tombstoned defaults not revived, edited defaults kept, epoch change times), usage counts, archive vs delete in one transaction, delete refused when used, parent delete tombstones options and undo restores them, name uniqueness incl. archived, `ExerciseReferenceCheck` with fake contributions, unknown codes preserved on unrelated edits | Robolectric + in-memory Room + Turbine, fake `Clock`/`IdGenerator` | quickCheck |
 | ViewModels: search/filter combination and saved state, create-on-first-valid-name with process-death restore, debounced writes and flush, undo prompts, Planning setting | JUnit + coroutines-test + Turbine with fake repositories | quickCheck |
-| Screens: Plan tabs (order, placeholders, state, 200%, TalkBack), Exercises list rows and pills, search/filters/empty state, editor depth layers and locks, management screens, steppers' semantics, Settings Planning | Compose UI tests on Robolectric + Roborazzi matrix (light/dark, phone/tablet, 200%) with ATF checks | quickCheck |
-| Sync mapping and merge for the four types and the new preference field; two-device default content; registry ↔ schema ↔ `sync-types.json` checks | `sync`'s registry checks and two-device harness (JVM); sync's generic backend tests over the contract | quickCheck / `dotnet test backend` |
+| Screens: Plan tabs (order, placeholders, state, 200%, TalkBack), Exercises list rows and pills, `ExerciseTitle` (long names, 200%, one TalkBack text), search/filters/empty state, editor depth layers and locks, management screens, steppers' semantics, Settings Planning | Compose UI tests on Robolectric + Roborazzi matrix (light/dark, phone/tablet, 200%) with ATF checks | quickCheck |
+| Sync mapping and merge for the five types and the new preference field; two-device default content; registry ↔ schema ↔ `sync-types.json` checks | `sync`'s registry checks and two-device harness (JVM); sync's generic backend tests over the contract | quickCheck / `dotnet test backend` |
 | `LocalDataDetector` overrides (fresh install with starter set, edited, archived and deleted default, custom item) and the wiper hook (starter set back after a wipe, deleted defaults from the account staying deleted after the pull) | Robolectric + in-memory Room, temp DataStore | quickCheck |
-| `ExercisePickerSheet` (search, archived not offered, create and return, offline) | Compose UI tests with a test-only host | quickCheck |
+| `ExercisePickerSheet` (one row per option, search and equipment filter per row, archived and incomplete not offered, create with one, several and no options, offline) | Compose UI tests with a test-only host | quickCheck |
 | Migration from the previous schema | `MigrationTestHelper` | `connectedCheck` |
-| Journey: offline first launch → Plan → Exercises → search → create exercise with muscles and options → manage muscle groups (recovery change, archive with undo) → Settings Planning | Maestro flow (smoke tag), StrictMode clean | CI `android-device` |
+| Journey: offline first launch → Plan → Exercises → search → create exercise with a variation, muscles and options → manage muscle groups (recovery change, archive with undo) → Settings Planning | Maestro flow (smoke tag), StrictMode clean | CI `android-device` |
 | Frame timing scrolling the Exercises list and typing in search; search latency with 1,000 exercises | Macrobenchmark journey extension (frame timing) and a JVM micro-timing test for filtering 1,000 rows | nightly / quickCheck |
+
+### D18. Exercise names (`ExerciseNames`, `ExerciseTitle`)
+
+```
+variation(s)     equipment        movement
+Incline          Dumbbell         Chest Press     full name   "Incline Dumbbell Chest Press"
+Incline          -                Chest Press     name        "Incline Chest Press"
+-                (Bodyweight)     Pull-Up         full name   "Pull-Up"
+-                Weighted         Pull-Up         full name   "Weighted Pull-Up"
+Seated,
+  Single-Arm     Cable            Row             full name   "Seated Single-Arm Cable Row"
+```
+
+- `ExerciseNames` (pure, `domain.exercise`) takes an exercise's display-mapped parts (D8) and, optionally, one option, and gives an `ExerciseName`: `setup` (the parts before the movement), `movement`, and `full` (one line). The words "Weighted", "Assisted", "pair", "single" and the other convention labels come in from string resources, so the function stays free of Android.
+- Order of `setup`: variation 1, variation 2, "Weighted" or "Assisted" (only when the `MetricSet` has weight), equipment (only when `show_in_name`). When `setup` would name neither equipment nor a qualifier, `setup` still ends with the equipment name, but `full` leaves it out.
+- Bracketed conventions: when two live options of the exercise give the same `full`, each gets its convention label in brackets at the end.
+- Unknown conventions add nothing. An archived equipment type or variation keeps its name.
+- `ExerciseRepository` returns an `ExerciseName` with every exercise and option it gives out. Consumers show it and never store it. Logs, goals and plans keep ids, so a renamed part shows everywhere, including past workouts.
+- `ExerciseTitle` (`exercises.ui`, reusable) renders `setup` above `movement`: `setup` in `titleMedium` and `onSurface`, `movement` one step larger and heavier (assumed styles, exact sizes set with the owner's screenshots). Both wrap and neither is ellipsised. It has no click action, and its merged semantics read `full`. One-line places use `full` with an end ellipsis, which keeps the equipment because it comes before the movement.
+- In the Exercises list no option is chosen, so `setup` holds only the variations and the row lists all equipment names below the movement.
+- The word order is English. Another language needs its own order (Open Questions).
 
 ## Performance
 
@@ -336,7 +386,7 @@ Alternative considered: later changes edit `ExerciseRepository`'s queries to joi
 ## Security
 
 - **Secretless**: confirmed. No new keys, tokens, permissions, network endpoints or CI secrets. Sync uses `sync`'s authenticated, secretless channel unchanged. No exception is requested.
-- **Assets**: master data (exercise, muscle and equipment names and settings). It is user data but not sensitive health data. It is stored in the app-private Room database under the existing at-rest protections (local-user-settings Security), and auto-backup stays off.
+- **Assets**: master data (exercise, muscle, equipment and variation names and settings). It is user data but not sensitive health data. It is stored in the app-private Room database under the existing at-rest protections (local-user-settings Security), and auto-backup stays off.
 - **Trust boundaries**:
   - (1) user input in names, numbers and search;
   - (2) rows read from disk or received through sync, which may come from another app version or be malformed;
@@ -358,7 +408,10 @@ No cost impact. No Azure resource or paid service is added. Untouched default it
 
 - [Deterministic ids for default content deviate from the convention's "random UUID v4" rule] → Limited to rows with a `default_key`, computed in one place (Konsist), and the version bits differ from v4. Recorded as assumed for owner confirmation. Without it, de-duplication would be needed in `sync`, `portable-format` and every referencing feature.
 - [Two devices offline create custom groups with the same name, so after sync two "Serratus" exist despite the uniqueness rule] → Both are shown. Uniqueness is checked only at edit time, so renaming either works. `portable-format`'s match-by-name picks the oldest by `created_at` (noted for that change).
-- [Concurrent edits of different tag roles produce a repeated muscle or a gap] → The display mapping de-duplicates and compacts. The next edit writes a clean set.
+- [Changing the variation of an exercise with history relabels past sets, for example Incline to Decline] → Accepted: the usual reason is correcting a mistake, and locking it would leave wrong names forever. A real change of exercise is a new exercise.
+- [The movement/variation split is a judgement call, so users may model the same exercise in two ways] → The D5 rule guides default content, and hints point out duplicates, alternate names and a variation typed into the movement.
+- [Generated names can get long (two variations and a long equipment name)] → Cards wrap, and one-line places cut only the end. Tested at 200% font.
+- [Concurrent edits of different tag roles or variations produce a repeat or a gap] → The display mapping de-duplicates and compacts. The next edit writes a clean set.
 - [Locking the tracking type depends on later changes contributing reference checks] → The multibinding seam is tested now with fakes. `program-editor` and `workout-logging` must contribute their checks (dependency noted for them).
 - [Clients push the new types before the backend with the new `sync-types.json` is deployed, so the server rejects them] → sync records the rejections and retries them when the server's registry version changes (sync D12). Nothing is lost, and the UI is not affected.
 - [The starter set is interim and `portable-format` replaces it] → Keys, ids and values in D5 are binding for the bundle (portable-format's fixture test). The seeder is reached only from the startup path and the wiper hook (D5), so the swap is local.
@@ -366,7 +419,7 @@ No cost impact. No Azure resource or paid service is added. Untouched default it
 - [Default increments are kg values, so lb users see 5.51 lb steps] → Display rounding only. Gyms define real increments later, and lb-native defaults are an open question.
 - [Starter names are stored in English and do not follow a later language change] → Accepted while English is the only language. Recorded as an open question.
 - [A 1,000-row in-memory model costs memory] → About 1,000 small immutable objects (well under 1 MB). Acceptable. FTS remains possible later without changing behaviour.
-- Trade-off: three tag columns instead of a child table limit an exercise to three muscles. This is intended by the spec (max 3).
+- Trade-off: three tag columns and two variation columns instead of child tables limit an exercise to three muscles and two variations. This is intended by the spec.
 
 ## Migration Plan
 
@@ -380,6 +433,6 @@ No cost impact. No Azure resource or paid service is added. Untouched default it
 - Default-content ids (D4): the owner confirms the deterministic-id exception for default content. If rejected, `portable-format` and `sync` must de-duplicate by `default_key` instead.
 - lb-native default increments (for example 5 lb barbell, 5 lb dumbbell, 10 lb machine) for users whose unit is lb at seeding time.
 - A global "default cooldown for new exercises" setting (the brief lists default cooldown among synced user preferences). Not built here: new exercises start at 90 s.
-- Translating default content names when more languages arrive (for example keep showing a resource name until the user renames the item).
+- Translating default content names when more languages arrive (for example keep showing a resource name until the user renames the item), and the word order of generated names in those languages.
 - The final default Plan tab once Calendar exists (`scheduling-calendar`).
-- Starter set content and the assumed equipment defaults (Kettlebell single 4 kg, Cable 5 kg, Smith/EZ/Trap bar 2.5 kg, Resistance band assisted): the owner reviews them in the PR.
+- Starter set content, the assumed variation list and the assumed equipment defaults (not shown in names: Bodyweight and Rowing Machine; Kettlebell single 4 kg, Cable 5 kg, Smith/EZ/Trap Bar 2.5 kg, Resistance Band assisted): the owner reviews them in the PR.

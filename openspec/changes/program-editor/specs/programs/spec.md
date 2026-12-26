@@ -94,35 +94,35 @@ Each session SHALL have an optional time of day, shown in the region's 12- or 24
 - **THEN** "Run" is shown without a time
 
 ### Requirement: An exercise block plans one exercise with an equipment option
-An exercise block SHALL refer to one exercise and one of that exercise's equipment options (the planned equipment) and MAY have notes of up to 1,000 characters (assumed). A new block SHALL use the exercise's first live equipment option. Changing the exercise SHALL keep the number of sets and keep each set's targets that the new exercise also records.
+An exercise block SHALL refer to one exercise and one of that exercise's equipment options (the planned equipment) and MAY have notes of up to 1,000 characters (assumed). A new block SHALL use the equipment option chosen with the exercise. Changing the exercise SHALL keep the number of sets and keep each set's targets that the new exercise also records.
 
-#### Scenario: Add Bench press
-- **GIVEN** Bench press has the options Barbell and Dumbbell, Barbell first
-- **WHEN** the user adds Bench press to a session
-- **THEN** the new block plans Bench press with Barbell
+#### Scenario: Add Chest Press
+- **GIVEN** Chest Press has the options Barbell and Dumbbell
+- **WHEN** the user adds Dumbbell Chest Press to a session
+- **THEN** the new block plans Chest Press with Dumbbell
 - **AND** it has 3 working sets (assumed default)
 
 #### Scenario: Swap to an exercise with another tracking type
-- **GIVEN** a block plans Bench press with 3 sets of 8 × 60 kg
+- **GIVEN** a block plans Chest Press with 3 sets of 8 × 60 kg
 - **WHEN** the user swaps the exercise to Plank (Duration)
 - **THEN** the block plans Plank with 3 sets with no reps or weight and an empty time target
 
 #### Scenario: Planned option removed later
-- **GIVEN** a block plans Bench press with Dumbbell
-- **WHEN** the Dumbbell option is archived or deleted on Bench press
-- **THEN** the block shows Bench press with its first live option instead
+- **GIVEN** a block plans Chest Press with Dumbbell
+- **WHEN** the Dumbbell option is archived or deleted on Chest Press
+- **THEN** the block shows Chest Press with its first live option instead
 - **BUT** nothing in the stored block changes until the user edits it
 
 ### Requirement: Set targets follow the exercise's tracking type
 Each set SHALL carry only the targets its exercise's tracking type records: Reps × Weight (reps, weight), Reps (reps), Duration (time), Distance (distance), Distance + Duration (distance, time), Weight + Distance (weight, distance). Every target SHALL be optional, so a set can be planned as "8 reps" without a weight. Weight SHALL follow the planned option's weight-entry convention.
 
 #### Scenario: Reps without a weight
-- **GIVEN** a block plans Bench press
+- **GIVEN** a block plans Chest Press
 - **WHEN** the user sets 8 reps and leaves the weight empty
 - **THEN** the set is stored as 8 reps with no weight target
 
 #### Scenario: Assisted pull-up
-- **GIVEN** a block plans Pull-up with the Machine (assisted) option
+- **GIVEN** a block plans Pull-Up with the Machine (assisted) option
 - **WHEN** the user enters 20 kg as the weight target
 - **THEN** the target is stored as 20 kg of assistance
 
@@ -149,13 +149,13 @@ A block SHALL have zero or more warm-up sets and one or more working sets (assum
 Each set SHALL follow its exercise's cooldown by default (90 s unless the exercise says otherwise) and MAY override it with 0 s to 10 min in 5 s steps. Changing the exercise's cooldown later SHALL change every set that follows it and SHALL NOT change overridden sets.
 
 #### Scenario: Longer rest after the heaviest set
-- **GIVEN** Bench press has a cooldown of 90 s and a block has 3 working sets
+- **GIVEN** Chest Press has a cooldown of 90 s and a block has 3 working sets
 - **WHEN** the user overrides the cooldown of set 3 to 3:00
 - **THEN** sets 1 and 2 rest 90 s and set 3 rests 3:00
 
 #### Scenario: Exercise cooldown changes
 - **GIVEN** set 3 overrides its cooldown to 3:00 and sets 1 and 2 follow the exercise
-- **WHEN** the user changes Bench press's cooldown to 2:00
+- **WHEN** the user changes Chest Press's cooldown to 2:00
 - **THEN** sets 1 and 2 rest 2:00 and set 3 still rests 3:00
 
 #### Scenario: Back to the default
@@ -292,8 +292,8 @@ Edits to an active program SHALL apply to its future sessions as soon as possibl
 
 #### Scenario: Next session uses the edit
 - **GIVEN** "Strength" is active and its next session is "Pull" tomorrow
-- **WHEN** the user adds Lat pulldown to "Pull" today
-- **THEN** tomorrow's "Pull" plans Lat pulldown
+- **WHEN** the user adds Lat Pulldown to "Pull" today
+- **THEN** tomorrow's "Pull" plans Lat Pulldown
 
 ### Requirement: A program can be deleted with undo
 A program SHALL be deletable in any state, with all its phases, days, sessions, blocks and sets, using an undo snackbar instead of a confirmation dialog. Undo SHALL bring the whole program back unchanged. Logged workouts SHALL stay.
@@ -313,15 +313,15 @@ A program SHALL be deletable in any state, with all its phases, days, sessions, 
 An exercise that a block of any live program plans (catalogue programs included, assumed) SHALL count as referenced: it SHALL only be archivable, not deletable, and its tracking type SHALL be locked. When no live program plans it any more, the protection from programs SHALL end.
 
 #### Scenario: Used exercise can only be archived
-- **GIVEN** the custom exercise "Landmine press" is planned in "Strength"
+- **GIVEN** the custom exercise "Landmine Press" is planned in "Strength"
 - **WHEN** the user opens its row actions in the Exercises tab
 - **THEN** Archive is offered and Delete is not
 - **AND** its tracking type is shown as locked
 
 #### Scenario: Protection ends with the last block
-- **GIVEN** "Landmine press" is planned only in one block of "Strength" and has no logs
+- **GIVEN** "Landmine Press" is planned only in one block of "Strength" and has no logs
 - **WHEN** the user removes that block
-- **THEN** "Landmine press" can be deleted again
+- **THEN** "Landmine Press" can be deleted again
 
 ### Requirement: Programs carry author credit
 A program SHALL keep the author credit it was imported or copied with. A program the user created blank SHALL have no stored credit. The credit SHALL be shown on the program as "By <name>". It SHALL stay when the user edits the program (assumed).
@@ -337,7 +337,7 @@ A program SHALL keep the author credit it was imported or copied with. A program
 - **THEN** no credit line is shown
 
 ### Requirement: Programs, phases, sessions and exercise blocks can be shared as files
-The user SHALL be able to share a program, a phase, a session or an exercise block as a Denz file through the share sheet, offline. Only a program file SHALL carry a credit: its stored credit, or else the user's display name if set (assumed). Files SHALL contain no logs, ids, times or other personal data, and SHALL carry exercises, equipment and muscle groups they use.
+The user SHALL be able to share a program, a phase, a session or an exercise block as a Denz file through the share sheet, offline. Only a program file SHALL carry a credit: its stored credit, or else the user's display name if set (assumed). Files SHALL contain no logs, ids, times or other personal data, and SHALL carry exercises, equipment, variations and muscle groups they use.
 
 #### Scenario: Share a program offline
 - **GIVEN** the device is offline, the user's display name is "Aron" and "My split" has no stored credit
@@ -360,9 +360,9 @@ Opening a valid program, phase, session or exercise block file SHALL show the im
 
 #### Scenario: Import a program offline
 - **GIVEN** the device is offline and signed out
-- **WHEN** the user opens a program file "Hypertrophy" with 3 phases and 24 sessions using the default Bench press and 2 custom exercises
+- **WHEN** the user opens a program file "Hypertrophy" with 3 phases and 24 sessions using the default Chest Press and 2 custom exercises
 - **THEN** the preview says it adds 3 phases, 24 sessions and 2 new exercises and shows the credit
-- **AND** after Import a draft "Hypertrophy" exists whose Bench press blocks use the user's existing Bench press
+- **AND** after Import a draft "Hypertrophy" exists whose Chest Press blocks use the user's existing Chest Press
 
 #### Scenario: Import into a chosen place
 - **GIVEN** the user is editing the session "Push"

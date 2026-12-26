@@ -10,7 +10,7 @@ Turns a reached goal into a lasting achievement: detects when a goal is met, rec
 A goal SHALL be met by evidence that comes after its creation and, when it has a deadline, before the end of the deadline day: a completed working set of a finished workout for performance goals, a body entry for body goals, the period total for volume goals, and phase or program completion for completion goals. Weekly goals SHALL never produce achievements.
 
 #### Scenario: Earlier sets do not count
-- **GIVEN** a goal "Pull-up (Bodyweight) 20 reps" created at 10:00
+- **GIVEN** a goal "Pull-Up 20 reps" created at 10:00
 - **WHEN** the user edits a workout from last week so a set reads 20 reps
 - **THEN** the goal is not met
 
@@ -28,7 +28,7 @@ A goal SHALL be met by evidence that comes after its creation and, when it has a
 An achievement SHALL be recorded when the evidence becomes final: when the workout containing the qualifying sets is finished (completed or auto-finished), when a qualifying body entry is saved, when a phase or program completes, or when such evidence arrives by sync. Sets of an active or discarded workout SHALL NOT record an achievement. Recording SHALL make the goal achieved.
 
 #### Scenario: Recorded at finish
-- **GIVEN** a goal "Bench press (Barbell) 8RM ≥ 100 kg" and an active workout with a completed 100 kg × 8 set
+- **GIVEN** a goal "Barbell Chest Press 8RM ≥ 100 kg" and an active workout with a completed 100 kg × 8 set
 - **WHEN** the user finishes the workout
 - **THEN** the achievement is recorded and the goal shows "Achieved" with the secondary colour and a check icon
 
@@ -51,7 +51,7 @@ An achievement SHALL be recorded when the evidence becomes final: when the worko
 An achievement SHALL show the goal's title and target, the value reached, the date and time it was achieved, its source (exercise, option, set and session for performance goals; the session that crossed the target for volume goals; the body entry for body goals; the phase or program and the last session for completion goals), how long it took from goal creation ("in 6 weeks"), and a journey chart.
 
 #### Scenario: Performance achievement details
-- **GIVEN** the goal "Bench press (Barbell) 8RM ≥ 100 kg" created on 1 February with baseline 92.5 kg
+- **GIVEN** the goal "Barbell Chest Press 8RM ≥ 100 kg" created on 1 February with baseline 92.5 kg
 - **WHEN** it was achieved with 100 kg × 8 in set 3 of "Push" on 15 March
 - **THEN** the achievement shows "100 kg × 8", "15 Mar", "Push · set 3", "in 6 weeks" and the journey chart
 
@@ -106,7 +106,7 @@ A goal SHALL have at most one achievement. When two devices detect the same achi
 When a completed set in the active workout meets an active performance or volume goal (counting the workout's own earlier sets), the set SHALL show a "Goal reached" badge in the secondary colour with a check icon and text, with one short celebration and haptic per `personal-records`' rules (fresh sets only, never on restore or rotation, instant with "Remove animations"). Undoing or editing the set SHALL remove the badge.
 
 #### Scenario: Badge at SET DONE
-- **GIVEN** an active goal "Bench press (Barbell) 8RM ≥ 100 kg"
+- **GIVEN** an active goal "Barbell Chest Press 8RM ≥ 100 kg"
 - **WHEN** the user taps SET DONE on 100 kg × 8
 - **THEN** the set shows "Goal reached" with a check icon and a short celebration plays once
 
@@ -129,7 +129,7 @@ When a completed set in the active workout meets an active performance or volume
 The workout summary SHALL list the achievements whose source is that workout, as achievements earned in `workout-summary`, each with its title and a check icon. They SHALL take part in the summary's celebration.
 
 #### Scenario: Achievement on the summary
-- **GIVEN** a workout met the goal "Bench press (Barbell) 8RM ≥ 100 kg"
+- **GIVEN** a workout met the goal "Barbell Chest Press 8RM ≥ 100 kg"
 - **WHEN** the summary opens after Finish
 - **THEN** the achievement is listed after the new PBs and the celebration plays
 
@@ -197,12 +197,12 @@ Achievements SHALL NOT appear in shared files, system logs or crash data. Achiev
 - **THEN** the file contains no achievement
 
 ### Requirement: Achievement screens are accessible
-The archive, the achievement detail, badges and the ACHIEVEMENTS entry SHALL meet the app's accessibility baseline: TalkBack descriptions ("Achievement, Bench press 8RM 100 kilograms, 15 March, in 6 weeks"), a polite announcement for "Goal reached", touch targets of at least 48 dp, layouts that hold at 200% font scale, and meaning never shown by colour alone.
+The archive, the achievement detail, badges and the ACHIEVEMENTS entry SHALL meet the app's accessibility baseline: TalkBack descriptions ("Achievement, Barbell Chest Press 8RM 100 kilograms, 15 March, in 6 weeks"), a polite announcement for "Goal reached", touch targets of at least 48 dp, layouts that hold at 200% font scale, and meaning never shown by colour alone.
 
 #### Scenario: Announcement at SET DONE
 - **GIVEN** TalkBack is on
 - **WHEN** a set reaches a goal
-- **THEN** TalkBack announces "Goal reached, Bench press 8RM 100 kilograms"
+- **THEN** TalkBack announces "Goal reached, Barbell Chest Press 8RM 100 kilograms"
 
 ### Requirement: Achievement detection performance
 Detection SHALL never run on the main thread or delay logging. Measurable targets on the reference device (assumed):

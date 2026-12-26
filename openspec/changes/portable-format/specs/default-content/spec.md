@@ -25,7 +25,7 @@ On first launch the app SHALL add the bundled default content in the background,
 - **THEN** startup stays within the app-wide startup target
 
 ### Requirement: Default content covers the library
-The default content SHALL contain the full default muscle group list, the full default equipment list and about 50 to 100 exercises (drafted by the agent, reviewed by the owner). It SHALL cover every tracking type and every weight-entry convention, include every starter item of `exercise-master-data` with the same identity, and pass the same checks as any shared file.
+The default content SHALL contain the full default muscle group, equipment and variation lists and about 50 to 100 exercises (drafted by the agent, reviewed by the owner). It SHALL cover every tracking type and every weight-entry convention, include every starter item of `exercise-master-data` with the same identity, and pass the same checks as any shared file.
 
 #### Scenario: Coverage
 - **WHEN** the default content is inspected
@@ -42,6 +42,27 @@ The default content SHALL contain the full default muscle group list, the full d
 - **WHEN** the bundled default content fails a check, such as a missing reference or a value out of range
 - **THEN** the build's automated checks fail
 
+### Requirement: Default exercises are proper exercises of their own
+Default exercises that would still differ with the same equipment and variation SHALL be separate exercises, named by the movement people use in the gym. A default variation SHALL be used only for a change that makes sense for several movements. An alternate name SHALL be only another word for the same movement.
+
+#### Scenario: Presses
+- **WHEN** the default content is inspected
+- **THEN** Overhead Press, Shoulder Press and Military Press are three exercises
+- **BUT** none of them is an alternate name of another
+
+#### Scenario: Curls
+- **WHEN** the default content is inspected
+- **THEN** Biceps Curl, Hammer Curl and Concentration Curl are three exercises
+- **AND** Concentration Curl with Dumbbell is named "Dumbbell Concentration Curl"
+
+#### Scenario: One word for the same lift
+- **WHEN** the default content is inspected
+- **THEN** Chest Press is also known as "Bench Press" and no exercise has the movement "Bench Press"
+
+#### Scenario: Equipment or variation inside a movement
+- **WHEN** a default movement starts with the name of a default variation or equipment type, such as "Cable Crossover"
+- **THEN** the build's automated checks fail
+
 ### Requirement: Default content later includes a gym and a demo program
 The default content SHALL include the default gym "everything available" once `gyms` enables gym units and the owner's demo program once `program-editor` enables program units and the owner has provided it (assumed). Each SHALL be added like any other default item, and the default content SHALL ship with whatever items exist.
 
@@ -55,8 +76,8 @@ When a newer app version ships default content with new items, the app SHALL add
 
 #### Scenario: New default exercise in an update
 - **GIVEN** a device with the default content of the previous version
-- **WHEN** an update that adds the default exercise "Hip thrust" starts
-- **THEN** "Hip thrust" is added once
+- **WHEN** an update that adds the default exercise "Hip Thrust" starts
+- **THEN** "Hip Thrust" is added once
 
 #### Scenario: Deleted default stays deleted
 - **GIVEN** the user deleted the unused default exercise Crunch
@@ -69,15 +90,15 @@ When a newer app version ships default content with new items, the app SHALL add
 - **THEN** Rowing stays hidden
 
 #### Scenario: Edited default kept
-- **GIVEN** the user changed the default Bench press's cooldown to 3:00
+- **GIVEN** the user changed the default Chest Press's cooldown to 3:00
 - **WHEN** the app is updated
-- **THEN** Bench press's cooldown is still 3:00
+- **THEN** Chest Press's cooldown is still 3:00
 
 ### Requirement: Default items in use can only be hidden
 A default item SHALL follow the same rules as any item: when plans or logs use it, it SHALL offer only Archive, which hides it (in this spec "hidden" means archived), and when nothing uses it, it SHALL also offer Delete, with an undo snackbar for both. Hidden default items SHALL keep working wherever they are used.
 
 #### Scenario: Used default
-- **GIVEN** the default Bench press is used by a program
+- **GIVEN** the default Chest Press is used by a program
 - **WHEN** the user opens its row actions
 - **THEN** Archive is offered but Delete is not, with a hint that it is in use
 
@@ -107,14 +128,14 @@ Settings SHALL show a Default content section (assumed placement: after Planning
 When "Show default exercises" is off, default exercises SHALL be left out of the Exercises list, its search and every exercise picker, and the Exercises tab SHALL show a short note that default exercises are hidden with an action to show them (assumed). Default exercises SHALL keep working wherever plans or logs use them. Turning the setting on SHALL show them again.
 
 #### Scenario: Hide default exercises
-- **GIVEN** the user has the default exercises and one custom exercise "Landmine press"
+- **GIVEN** the user has the default exercises and one custom exercise "Landmine Press"
 - **WHEN** the user turns off "Show default exercises"
-- **THEN** the Exercises tab lists only "Landmine press" and a note that default exercises are hidden
+- **THEN** the Exercises tab lists only "Landmine Press" and a note that default exercises are hidden
 
 #### Scenario: Used exercise still shown in its plan
-- **GIVEN** a program uses the default Bench press and default exercises are hidden
+- **GIVEN** a program uses the default Chest Press and default exercises are hidden
 - **WHEN** the user opens that program
-- **THEN** Bench press is shown in it
+- **THEN** Chest Press is shown in it
 
 #### Scenario: Synced to another device
 - **GIVEN** the user is signed in on a phone and a tablet
@@ -130,13 +151,13 @@ When "Show default programs" is off, default programs SHALL be left out of the p
 - **THEN** the demo program is no longer offered as a choice
 
 ### Requirement: Restore defaults brings default content back
-"Restore defaults" SHALL un-hide every hidden default muscle group, equipment type and exercise, add every default item that was never added, and turn on both show settings, with an undo snackbar. Undo SHALL hide again what it un-hid and return the show settings to their earlier values. Restore SHALL NOT duplicate items or overwrite edits, and SHALL NEVER bring back a default the user deleted on any device of the account.
+"Restore defaults" SHALL un-hide every hidden default muscle group, equipment type, variation and exercise, add every default item that was never added, and turn on both show settings, with an undo snackbar. Undo SHALL hide again what it un-hid and return the show settings to their earlier values. Restore SHALL NOT duplicate items or overwrite edits, and SHALL NEVER bring back a default the user deleted on any device of the account.
 
 #### Scenario: Restore
-- **GIVEN** the user hid the default Rowing, turned off "Show default exercises" and renamed the default Plank to "Front plank"
+- **GIVEN** the user hid the default Rowing, turned off "Show default exercises" and changed the movement of the default Plank to "Front Plank"
 - **WHEN** the user taps "Restore defaults"
 - **THEN** Rowing and all default exercises are shown again
-- **AND** "Front plank" keeps its name and exists once
+- **AND** "Front Plank" keeps its name and exists once
 
 #### Scenario: Deleted default not restored
 - **GIVEN** the user deleted the default Crunch
@@ -173,9 +194,9 @@ Each default item SHALL exist once per account. When two signed-in devices each 
 - **THEN** no default item is uploaded to the cloud
 
 #### Scenario: Edit wins over untouched default
-- **GIVEN** the user changed the default Bench press's cooldown to 3:00 on the phone
+- **GIVEN** the user changed the default Chest Press's cooldown to 3:00 on the phone
 - **WHEN** a freshly installed tablet adds the default content and both sync
-- **THEN** both devices show a 3:00 cooldown for Bench press
+- **THEN** both devices show a 3:00 cooldown for Chest Press
 
 #### Scenario: Delete reaches an untouched copy
 - **GIVEN** the user deleted the default Crunch on the phone and the tablet has the untouched default Crunch
@@ -191,7 +212,7 @@ When the sign-in flow checks whether the device has local data, default items th
 - **THEN** the app treats the device as having no local data
 
 #### Scenario: Edited default
-- **GIVEN** the user changed the default Bench press's cooldown
+- **GIVEN** the user changed the default Chest Press's cooldown
 - **WHEN** the user signs in to an account that has cloud data
 - **THEN** the app treats the device as having local data
 
@@ -209,7 +230,7 @@ After the device's local data is wiped (on sign-out with "wipe local data", or w
 - **THEN** the default exercises are listed
 
 #### Scenario: Use my cloud data
-- **GIVEN** the account has the default Bench press with a 3:00 cooldown and the default Crunch deleted
+- **GIVEN** the account has the default Chest Press with a 3:00 cooldown and the default Crunch deleted
 - **WHEN** the user chooses "Use my cloud data" at sign-in and sync has run
-- **THEN** Bench press shows a 3:00 cooldown
+- **THEN** Chest Press shows a 3:00 cooldown
 - **AND** Crunch is not shown

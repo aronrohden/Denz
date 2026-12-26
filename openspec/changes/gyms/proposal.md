@@ -10,7 +10,7 @@ Denz knows which equipment types exist and the default weight step for each (`ex
 - **Default gym "everything available"**: on first launch, without network or sign-in, a default gym exists in which every equipment type is available, weights step by the equipment type's default increment and barbell plates are unlimited. A novice never has to configure a gym. This gym ships in `portable-format`'s bundled default content and follows its default-content rules: existing installs get it once on update, and a default gym the user edited or deleted is never brought back.
 - **Equipment inventory per gym**: a gym is either "everything available" or has a configured inventory. For each equipment type the inventory records whether it is available and, where it applies:
   - a weight range with a step (for example dumbbells 2–40 kg step 2, machine stack up to 100 kg step 5);
-  - the bar weight for bar equipment (barbell, EZ bar, trap bar, smith machine);
+  - the bar weight for bar equipment (barbell, EZ Bar, trap bar, smith machine);
   - for the gym as a whole, the available plate set (plate weights and how many pairs) or "unlimited" ("enough for Ronnie Coleman").
   Without a configured range, steps fall back to the equipment type's default increment.
 - **Plan > Gyms tab**: replaces the Gyms placeholder created by `exercise-master-data`. It lists the gyms with the default marked and a short inventory summary, has a pinned "New gym" action, and opens a gym editor where equipment is configured under the gym. Changes save automatically, and undo replaces confirmation dialogs.

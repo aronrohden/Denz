@@ -163,12 +163,12 @@ Each training day SHALL list its sessions with name, optional time, block count 
 - **THEN** it is not offered, and "Rest day" is offered instead
 
 ### Requirement: The session screen shows each block as one summary line
-Opening a session SHALL show its blocks in order, each as one line with the exercise, planned equipment and a set summary such as "3 × 8 @ 60 kg", "+1 warm-up", "4 sets · 10/8/8/6 @ 60–70 kg" for customised sets, or "3 × 0:45" for a timed exercise. Weights SHALL be shown in the user's unit and region format.
+Opening a session SHALL show its blocks in order, each with the exercise's full name with its planned equipment and a set summary such as "3 × 8 @ 60 kg", "+1 warm-up", "4 sets · 10/8/8/6 @ 60–70 kg" for customised sets, or "3 × 0:45" for a timed exercise. Weights SHALL be shown in the user's unit and region format.
 
 #### Scenario: Same for all sets
-- **GIVEN** a block plans Bench press with Barbell, 1 warm-up and 3 working sets of 8 × 60 kg
+- **GIVEN** a block plans Chest Press with Barbell, 1 warm-up and 3 working sets of 8 × 60 kg
 - **WHEN** the user opens the session
-- **THEN** the block reads "Bench press · Barbell · 3 × 8 @ 60 kg · +1 warm-up"
+- **THEN** the block reads "Barbell Chest Press" with "3 × 8 @ 60 kg · +1 warm-up"
 
 #### Scenario: Pounds on a da-DK device
 - **GIVEN** the weight unit is lb, the region is da-DK and a block has 3 × 5 @ 102.5 lb
@@ -189,11 +189,11 @@ Tapping the sets, reps or weight in a "same for all sets" summary SHALL edit tha
 - **THEN** the block editor opens instead of inline editing
 
 ### Requirement: Exercises are added with a picker that respects default visibility
-"+ Exercise" on a session SHALL open a searchable exercise picker listing the user's live, non-archived exercises, leaving default exercises out while "Show default exercises" is off. Choosing one SHALL add a block at the end of the session. The picker SHALL offer creating a new custom exercise.
+"+ Exercise" on a session SHALL open the searchable exercise picker of `exercise-library`, which lists exercises with their equipment, leaving default exercises out while "Show default exercises" is off. Choosing one SHALL add a block with that exercise and equipment at the end of the session. The picker SHALL offer creating a new custom exercise.
 
-#### Scenario: Pick Bench press
-- **WHEN** the user taps + Exercise, searches "bench" and picks Bench press
-- **THEN** a Bench press block is added at the end of the session
+#### Scenario: Pick Chest Press
+- **WHEN** the user taps + Exercise, searches "bench" and picks Dumbbell Chest Press
+- **THEN** a block that plans Chest Press with Dumbbell is added at the end of the session
 
 #### Scenario: Default exercises hidden
 - **GIVEN** "Show default exercises" is off
@@ -202,16 +202,16 @@ Tapping the sets, reps or weight in a "same for all sets" summary SHALL edit tha
 - **AND** a note with a "Show" action explains that defaults are hidden
 
 #### Scenario: Create from the picker
-- **WHEN** the user searches "Landmine press", finds nothing and chooses to create it
-- **THEN** the exercise editor opens with that name, and after it closes the new exercise is added as a block
+- **WHEN** the user searches "Landmine Press", finds nothing and chooses to create it
+- **THEN** the exercise editor opens with that movement, and after the user adds Barbell and closes it, Barbell Landmine Press is added as a block
 
 ### Requirement: A block's exercise can be swapped
-Each block SHALL offer Swap exercise, which opens the same picker and replaces the block's exercise in the plan, with undo.
+Each block SHALL offer Swap exercise, which opens the same picker and replaces the block's exercise and planned equipment in the plan, with undo.
 
 #### Scenario: Swap and undo
-- **GIVEN** a block plans Bench press
-- **WHEN** the user swaps it to Dumbbell press and taps Undo
-- **THEN** the block plans Bench press again with its previous sets
+- **GIVEN** a block plans Chest Press
+- **WHEN** the user swaps it to Overhead Press and taps Undo
+- **THEN** the block plans Chest Press again with its previous sets
 
 ### Requirement: Sessions show an estimated duration
 Each session SHALL show an estimated duration, rounded up to whole minutes ("~45 min"), computed from its sets (proposed default, assumed): 40 s per set for reps-based targets, the time target for timed sets, 10 min per km for distance-only sets, plus each set's cooldown except after the session's last set. The estimate SHALL update as the session changes.
@@ -260,12 +260,12 @@ The block editor SHALL show warm-up sets in their own section above working sets
 - **AND** the summary reads "3 × 8 @ 60 kg · +2 warm-up"
 
 ### Requirement: The planned equipment is chosen per block
-The block editor SHALL show the exercise's live equipment options as one-tap choices, with the planned one selected. Changing it SHALL keep the targets and update the weight convention shown.
+The block editor SHALL show the exercise's live equipment options as one-tap choices, with the planned one selected. Changing it SHALL keep the targets and update the name and the weight convention shown.
 
 #### Scenario: Barbell to Dumbbell
-- **GIVEN** a Bench press block plans Barbell with 60 kg
+- **GIVEN** a Chest Press block plans Barbell with 60 kg
 - **WHEN** the user picks Dumbbell
-- **THEN** the block plans Dumbbell with 60 kg shown as per hand
+- **THEN** the block is shown as Dumbbell Chest Press with 60 kg per hand
 
 ### Requirement: Cooldowns can be overridden per set in the editor
 Each working and warm-up set row SHALL show its cooldown, marked when it follows the exercise default, and offer a duration stepper (5 s steps) and "Use exercise default". In "same for all sets" mode one cooldown SHALL apply to all working sets.
@@ -279,7 +279,7 @@ Each working and warm-up set row SHALL show its cooldown, marked when it follows
 Within a session the user SHALL be able to drag blocks into a new order, duplicate a block (inserted after it) and remove a block with undo.
 
 #### Scenario: Remove with undo
-- **WHEN** the user removes the Bench press block and taps Undo
+- **WHEN** the user removes the Chest Press block and taps Undo
 - **THEN** the block is back in its place with its sets
 
 ### Requirement: The program shows which gyms support it
@@ -347,13 +347,13 @@ On windows at least 600 dp wide the editor SHALL show two panes: program structu
 
 #### Scenario: Tab S9 landscape
 - **GIVEN** the app runs on the Tab S9 in landscape
-- **WHEN** the user opens "Strength", taps the session "Push" and taps its Bench press block
-- **THEN** the structure, "Push" and the Bench press editor are shown side by side
+- **WHEN** the user opens "Strength", taps the session "Push" and taps its Chest Press block
+- **THEN** the structure, "Push" and the Chest Press editor are shown side by side
 
 #### Scenario: Rotate keeps the selection
-- **GIVEN** the Tab S9 shows the Bench press editor in the third pane
+- **GIVEN** the Tab S9 shows the Chest Press editor in the third pane
 - **WHEN** the user rotates to portrait
-- **THEN** "Push" is shown in the second pane and the Bench press editor opens over it
+- **THEN** "Push" is shown in the second pane and the Chest Press editor opens over it
 
 ### Requirement: Simple edits come first and detail is one step deeper
 The editor SHALL show the simple layers first: lists of phases, days and sessions with summary lines and inline numbers. Per-set rows, cooldowns, phase gaps and session times SHALL be one tap deeper (block editor, phase settings, session actions). All layers SHALL edit the same plan.

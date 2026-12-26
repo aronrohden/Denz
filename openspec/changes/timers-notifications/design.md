@@ -162,7 +162,7 @@ dk.rohden.denz.workout.ui        (exists) + RestPanel, RestSlot (fills MiniWorko
   - the panel's model is `@Immutable`.
 - **Auto-advance**: when the state clears, the panel leaves with the app-shell small-component motion and the list `animateScrollToItem`s the current set.
 - **Accessibility**:
-  - one merged semantics node "Rest, 1 minute 12 seconds left. Next: Bench press, set 2 of 3";
+  - one merged semantics node "Rest, 1 minute 12 seconds left. Next: Barbell Chest Press, set 2 of 3";
   - a polite `LiveRegion` announcement only on start and end (not per second);
   - the buttons have labels.
 - **`RestSlot`** fills `MiniWorkoutBar`'s cooldown slot with "Rest 0:58" and the same per-second ticker. It is empty when no timer runs.
@@ -217,7 +217,7 @@ dk.rohden.denz.workout.ui        (exists) + RestPanel, RestSlot (fills MiniWorko
   The pure `PinnedCardRules.model(...)` turns these into `PinnedCardModel?` (null = remove the card).
 - **`PinnedCardModel`**:
   - title (workout name);
-  - text: "Bench press · Set 2 of 3", or "Rest · Next: Bench press · Set 2 of 3";
+  - text (full name, exercise-master-data D18): "Barbell Chest Press · Set 2 of 3", or "Rest · Next: Barbell Chest Press · Set 2 of 3";
   - summary: "2 of 6 exercises done, 1 skipped";
   - segments: one per exercise in order, length = set count (min 1), status;
   - progress = resolved sets; the current exercise index for the point;

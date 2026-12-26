@@ -26,7 +26,7 @@
 
 ## 4. All exercises lists every trained exercise and equipment with pinned search and filters, side by side with the chart on tablets
 
-- [ ] 4.1 Deliver the "All exercises has pinned search and filter" requirement: all keys with history, most recently trained first, archived included, pinned accent- and case-insensitive search, muscle group (any role) and equipment filters, the "No exercises match" state with clear, and rows filling in from the newest-first load without moving. Driven by ViewModel tests and Compose/Roborazzi tests including 200%
+- [ ] 4.1 Deliver the "All exercises has pinned search and filter" requirement: all keys with history, most recently trained first, archived included, pinned search through exercise-master-data's `ExerciseSearch` over the full name and alternate names, muscle group (any role) and equipment filters, the "No exercises match" state with clear, and rows filling in from the newest-first load without moving. Driven by ViewModel tests and Compose/Roborazzi tests including 200%
 - [ ] 4.2 Deliver the "Trends adapt to tablets" requirement: list and chart side by side at 840 dp and wider, own screen with back to the list on narrower widths, keeping the selection across resizing and rotation. Verified by Compose tests at phone, tablet and resized widths and tablet screenshots
 - [ ] 4.3 Run `.\gradlew.bat quickCheck` and confirm it passes
 

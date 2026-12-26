@@ -5,7 +5,7 @@
 This change builds on unarchived changes and reuses their decisions by name without redefining them:
 - `app-shell`: `DenzScaffold`, `PinnedActionBar`, `DenzTopAppBar`, `StatusIcon`, `DenzIcons`, `domain.format` with the region-neutral value form (D14), Konsist (D18), `quickCheck` (D19), StrictMode (D21), Maestro smoke flow (D22), benchmarks (D23), and auto-backup off with data-extraction rules that exclude everything (D11).
 - `local-user-settings`: `DenzDatabase`, the **sync-ready entity convention** (D3: ids, `created_at`, `updated_at`, `deleted_at`, `local_revision`/`synced_revision`, `<field>_changed_at`, `stamp(previous, now)`), the user/device preference split (D5), `ensureLocalUser()` (D6), `Clock`/`IdGenerator` and the application scope (D9), and Profile's Data section.
-- `exercise-master-data` D4: default items carry a snake_case `default_key` (for example `exercise.bench_press`) and a name-based UUID v5 from `DefaultIds`, with change times 0. A tombstoned default is never re-inserted.
+- `exercise-master-data` D4: default items carry a snake_case `default_key` (for example `exercise.chest_press`) and a name-based UUID v5 from `DefaultIds`, with change times 0. A tombstoned default is never re-inserted.
 - `gyms` D3: `DefaultIds.derived(kind, parts…)` gives deterministic v5 ids to **derived-id rows** whose identity follows from their parents: `gym_equipment` (gym, equipment) and `gym_plate` (gym, weight in whole grams) in `gyms` D3, `machine_setting_note` (exercise, gym) in `workout-logging` D3, and `achievement` (goal) in `goals-achievements` D8. Such rows are never tombstoned on their own, because a final tombstone could never come back: removal is a field (`gym_equipment.available`, `gym_plate.pairs = 0`), and they are tombstoned only together with their parent.
 - `portable-format`: the reading hardening (D4: bounded read, `PreScanner`, `VersionGate`, strict decode, `PortableError`), `PortableReader` (the only `openInputStream` caller), `ShareFileStore` and the `FileProvider` exposing `cache/share/` (D8), the Profile "Import from file" row, which keeps the Data placeholder line for this change (D9), `DefaultContentImporter.firstImportDone` (D10), and the custom-copy rule for defaults (D6).
 - `sign-in`: `AccountRepository` with `Deciding(prompt)` (D7), the first-sign-in outcomes `AskCloudOrStay`/`AskUseOtherAccountData` with the empty "Export local data first" hook (D8), the conflict `AlertDialog` in Profile whose stacked action list hosts that hook, where back or outside tap counts as "Stay signed out" (D14), and `LocalDataDetector`/`LocalDataWiper` (D9).
@@ -82,7 +82,7 @@ The file is one JSON **array**. Element 0 is the header. Then one element per ro
   {"header": {"format": "denz.backup", "schemaVersion": 1,
               "createdAt": "2026-12-15T09:30:00.000Z", "appVersionName": "1.4.0", "appVersionCode": 140}},
   {"row": {"type": "exercise", "id": "5b0c…", "createdAt": "2024-02-01T18:02:11.412Z", "pristine": true,
-           "fields": {"name": "Bench press", "archived": false, "default_key": "exercise.bench_press", …}}},
+           "fields": {"movement": "Chest Press", "archived": false, "default_key": "exercise.chest_press", …}}},
   {"row": {"type": "user_preferences", "id": "self", "createdAt": "…", "fields": {"weight_unit": "lb", …}}},
   {"deletedDefault": {"type": "exercise", "id": "9e21…"}}
 ]

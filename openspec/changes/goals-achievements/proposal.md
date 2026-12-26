@@ -7,7 +7,7 @@ After `records-summary` and `progress-views`, Denz shows what the user did and h
 ## What Changes
 
 - **Global goals.** Goals belong to the user and are not attached to programs. The user creates, edits and abandons them. Four goal types:
-  - **Performance**: an exercise with an equipment option, a record type and a target. Examples: "Bench press (Barbell) 8RM ≥ 100 kg", "5 km in under 25 min", "20 pull-ups".
+  - **Performance**: an exercise with an equipment option, a record type and a target. Examples: "Barbell Chest Press 8RM ≥ 100 kg", "5 km in under 25 min", "20 pull-ups".
   - **Consistency**: "N sessions per week" (recurring), or "complete a phase" / "complete a program" (one-off).
   - **Body**: a bodyweight, body fat or body measurement target, for example "Bodyweight ≤ 80 kg" or "Waist 85 cm".
   - **Volume**: weight lifted or distance covered in a period, for example "10,000 kg this month" or "100 km running in March".

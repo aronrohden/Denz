@@ -143,9 +143,9 @@ Tapping a future session SHALL open its preview with Start early, Push and Skip.
 The session preview SHALL show the session name, program, phase position, date, time of day if set, estimated duration and one summary line per exercise block, and SHALL NOT allow editing. It SHALL offer opening the session in the program editor (assumed). It SHALL show the session's current plan.
 
 #### Scenario: Preview content
-- **GIVEN** "Push" holds Bench press 3 × 8 @ 60 kg and Overhead press 3 × 10 @ 30 kg
+- **GIVEN** "Push" holds Barbell Chest Press 3 × 8 @ 60 kg and Barbell Overhead Press 3 × 10 @ 30 kg
 - **WHEN** the preview of "Push" is shown
-- **THEN** it shows "Bench press 3 × 8 @ 60 kg" and "Overhead press 3 × 10 @ 30 kg" with the estimated duration
+- **THEN** it shows "Barbell Chest Press 3 × 8 @ 60 kg" and "Barbell Overhead Press 3 × 10 @ 30 kg" with the estimated duration
 
 #### Scenario: Plan edited after opening
 - **GIVEN** the preview of tomorrow's "Push" is open
