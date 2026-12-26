@@ -1,5 +1,7 @@
 # Tasks
 
+> **Check during apply: do agents read the folder instructions?** This is the first change since command and convention notes moved from the root `AGENTS.md` to `android/AGENTS.md`, `backend/AGENTS.md` and `infra/AGENTS.md`, which load only when a file in that folder is read. Before reporting the change done, check in the session history that the main session and the implementers had the notes for the folders they worked in before running commands there. The main session passes paths instead of reading source files, so it is the likeliest to miss them. Report the result, and any missed rule, in the apply report and PR body.
+
 ## 1. Plan shows Calendar | Programs | Exercises | Gyms, and on a first offline launch the user can manage the fine-grained default muscle groups and their recovery periods from the Exercises overflow
 
 - [ ] 1.1 Deliver the pure muscle group rules in `domain.exercise` per design D8/D9: name rules (trim, 1–40 code points, control characters, case-insensitive uniqueness incl. archived) and recovery bounds (0–168 h in whole hours, hours vs days-and-hours display). Driven first by JUnit tests for every rule and error type, including emoji counted as one character
