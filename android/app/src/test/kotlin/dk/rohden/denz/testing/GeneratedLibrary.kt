@@ -32,8 +32,10 @@ private fun generatedExercise(
         variations = emptyList(),
         alternateNames = listOf("Other $index"),
         icon = ExerciseIcon.REPS_WEIGHT,
+        pickedIcon = null,
         trackingType = TrackingType.Known.REPS_WEIGHT,
         muscles = listOf(muscle),
+        cooldownSeconds = 90,
         archived = false,
         options =
             listOf(
@@ -41,6 +43,7 @@ private fun generatedExercise(
                     "option-$index",
                     "barbell",
                     WeightConvention.Known.TOTAL_INCL_BAR,
+                    0,
                     name,
                     "Barbell",
                 ),

@@ -16,8 +16,10 @@ private const val TIMEOUT_MILLIS = 10_000L
 /** View models on a test main dispatcher, over the real storage of [data]. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ViewModelHarness(
-    private val data: MasterDataFixture,
+    private val awaitWrites: () -> Unit,
 ) : AutoCloseable {
+    constructor(data: MasterDataFixture) : this({ data.awaitWrites() })
+
     private val scheduler = TestCoroutineScheduler()
     val store = ViewModelStore()
 
@@ -52,7 +54,7 @@ class ViewModelHarness(
     fun settle() {
         scheduler.advanceTimeBy(DEBOUNCE_MILLIS)
         scheduler.runCurrent()
-        data.awaitWrites()
+        awaitWrites()
     }
 
     override fun close() {

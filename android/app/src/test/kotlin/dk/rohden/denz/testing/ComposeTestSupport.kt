@@ -158,6 +158,7 @@ internal fun exerciseEditorViewModel(data: MasterDataFixture): ExerciseEditorVie
             data.variationRepository,
             data.repository,
             data.equipmentRepository,
+            data.optionRepository,
             createSavedStateHandle(),
             data.ids,
         )

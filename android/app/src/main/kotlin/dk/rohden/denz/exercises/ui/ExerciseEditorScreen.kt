@@ -72,6 +72,16 @@ fun ExerciseEditorRoute(
                 onMuscleChoose = { role, muscleId -> viewModel.muscles.choose(muscleId, role) },
                 onMuscleRemove = { viewModel.muscles.remove(it) },
                 onMuscleAdd = { role, name -> viewModel.muscles.addNew(name, role) },
+                onEquipmentAdd = { viewModel.options.add(it) },
+                onOptionOpen = { viewModel.options.showDetails(it) },
+                onOptionClose = { viewModel.options.showDetails(null) },
+                onConventionChoose = { viewModel.options.chooseConvention(it) },
+                onOptionRemove = { viewModel.options.remove(it) },
+                onUndo = { viewModel.options.undo(it) },
+                onUndoPromptDismiss = { viewModel.options.promptHandled(it) },
+                onTrackingTypeChoose = { viewModel.settings.setTrackingType(it) },
+                onIconChoose = { viewModel.settings.setIcon(it) },
+                onCooldownChange = { viewModel.settings.setCooldown(it) },
             ),
         onNavigateUp = onNavigateUp,
         modifier = modifier,
@@ -89,17 +99,31 @@ fun ExerciseEditorScreen(
     var pickingVariation by rememberSaveable { mutableStateOf(false) }
     var pickingMuscle by rememberSaveable { mutableStateOf<MuscleRole?>(null) }
     var more by rememberSaveable { mutableStateOf(false) }
+    var pickingEquipment by rememberSaveable { mutableStateOf(false) }
     val title = if (uiState.isNew) R.string.exercise_new_title else R.string.exercise_title
-    EditorScreen(stringResource(title), uiState.loaded && !uiState.missing, onNavigateUp, modifier) {
+    EditorScreen(
+        title = stringResource(title),
+        ready = uiState.loaded && !uiState.missing,
+        onNavigateUp = onNavigateUp,
+        modifier = modifier,
+        undoPrompt = uiState.undoPrompt,
+        onUndo = actions.onUndo,
+        onUndoPromptDismiss = actions.onUndoPromptDismiss,
+    ) {
         if (uiState.name.full.isNotEmpty()) ExerciseTitle(uiState.name)
+        EditorPills(uiState)
         MovementField(uiState, actions.onMovementChange)
         Variations(uiState.variations, { pickingVariation = true }, actions.onVariationRemove)
+        EquipmentOptions(uiState, actions) { pickingEquipment = true }
+        TrackingTypeChoice(uiState.trackingType, !uiState.unsupported, actions.onTrackingTypeChoose)
         MuscleField(MuscleRole.PRIMARY, uiState.muscles, { pickingMuscle = it }, actions.onMuscleRemove)
         MoreToggle(more) { more = !more }
         if (more) {
             AlternateNamesField(uiState, actions.onAlternateNamesChange)
             MuscleField(MuscleRole.SECONDARY, uiState.muscles, { pickingMuscle = it }, actions.onMuscleRemove)
             MuscleField(MuscleRole.TERTIARY, uiState.muscles, { pickingMuscle = it }, actions.onMuscleRemove)
+            IconChoice(uiState.icon, actions.onIconChoose)
+            CooldownStepper(uiState.cooldownSeconds, actions.onCooldownChange)
         }
     }
     if (pickingVariation) {
@@ -110,6 +134,10 @@ fun ExerciseEditorScreen(
             onDismiss = { pickingVariation = false },
         )
     }
+    if (pickingEquipment) {
+        EquipmentPicker(uiState, actions.onEquipmentAdd) { pickingEquipment = false }
+    }
+    uiState.optionSheet?.let { OptionDetails(it, actions.onConventionChoose, actions.onOptionClose) }
     pickingMuscle?.let { role ->
         MusclePicker(
             title = stringResource(role.label),
@@ -246,7 +274,7 @@ private fun MuscleField(
 }
 
 @Composable
-private fun RemoveButton(
+internal fun RemoveButton(
     name: String,
     onClick: () -> Unit,
 ) {

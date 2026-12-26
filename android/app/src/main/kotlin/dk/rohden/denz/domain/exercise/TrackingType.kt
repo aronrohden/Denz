@@ -25,6 +25,12 @@ enum class ExerciseIcon(
     DISTANCE("distance"),
     DISTANCE_DURATION("distance_duration"),
     WEIGHT_DISTANCE("weight_distance"),
+    CYCLING("cycling"),
+    ROWING("rowing"),
+    GYMNASTICS("gymnastics"),
+    BODY("body"),
+    STRETCHING("stretching"),
+    KETTLEBELL("kettlebell"),
     ;
 
     companion object {

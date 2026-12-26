@@ -40,6 +40,7 @@ internal fun ExerciseFilterChips(
     uiState: ExercisesUiState,
     onFiltersChange: (ExerciseFilters) -> Unit,
     modifier: Modifier = Modifier,
+    offerArchived: Boolean = true,
 ) {
     var choosing by rememberSaveable { mutableStateOf<FilterKind?>(null) }
     val filters = uiState.filters
@@ -59,11 +60,13 @@ internal fun ExerciseFilterChips(
                 },
             )
         }
-        FilterChip(
-            selected = filters.showArchived,
-            onClick = { onFiltersChange(filters.copy(showArchived = !filters.showArchived)) },
-            label = { Text(stringResource(R.string.exercise_filter_archived)) },
-        )
+        if (offerArchived) {
+            FilterChip(
+                selected = filters.showArchived,
+                onClick = { onFiltersChange(filters.copy(showArchived = !filters.showArchived)) },
+                label = { Text(stringResource(R.string.exercise_filter_archived)) },
+            )
+        }
         if (filters.active) {
             TextButton(onClick = { onFiltersChange(ExerciseFilters()) }) {
                 Text(stringResource(R.string.exercise_filter_clear))

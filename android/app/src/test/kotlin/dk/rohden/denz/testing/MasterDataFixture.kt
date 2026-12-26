@@ -11,6 +11,7 @@ import dk.rohden.denz.data.masterdata.EquipmentEntity
 import dk.rohden.denz.data.masterdata.EquipmentRepository
 import dk.rohden.denz.data.masterdata.ExerciseEntity
 import dk.rohden.denz.data.masterdata.ExerciseEquipmentOptionEntity
+import dk.rohden.denz.data.masterdata.ExerciseOptionRepository
 import dk.rohden.denz.data.masterdata.ExerciseRepository
 import dk.rohden.denz.data.masterdata.MuscleGroupEntity
 import dk.rohden.denz.data.masterdata.MuscleGroupRepository
@@ -52,6 +53,7 @@ class MasterDataFixture : AutoCloseable {
     val equipmentRepository = EquipmentRepository(database, queue, clock)
     val variationRepository = VariationRepository(database, queue, clock)
     val exerciseRepository = ExerciseRepository(context, database, queue, clock)
+    val optionRepository = ExerciseOptionRepository(database, queue, clock)
     val preferences = UserPreferencesRepository(database, LocalUserRepository(database, clock, ids), clock)
 
     fun useWeightUnit(unit: WeightUnit) = runBlocking(Dispatchers.IO) { preferences.setWeightUnit(unit) }
@@ -139,6 +141,12 @@ class MasterDataFixture : AutoCloseable {
         fun variationId(slug: String) = DefaultIds.of("variation", "variation.$slug")
 
         fun exerciseId(slug: String) = DefaultIds.of("exercise", "exercise.$slug")
+
+        fun optionId(
+            exercise: String,
+            equipment: String,
+            convention: String,
+        ) = DefaultIds.of("exercise_equipment_option", "option.$exercise.$equipment.$convention")
     }
 }
 

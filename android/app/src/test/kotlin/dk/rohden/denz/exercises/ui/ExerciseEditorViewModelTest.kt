@@ -2,16 +2,21 @@ package dk.rohden.denz.exercises.ui
 
 import androidx.lifecycle.SavedStateHandle
 import assertk.assertThat
+import assertk.assertions.contains
 import assertk.assertions.containsExactly
 import assertk.assertions.doesNotContain
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNull
 import dk.rohden.denz.domain.exercise.AlternateNamesError
+import dk.rohden.denz.domain.exercise.ExerciseIcon
 import dk.rohden.denz.domain.exercise.NameError
 import dk.rohden.denz.domain.exercise.NamingHint
+import dk.rohden.denz.domain.exercise.TrackingType
+import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.MasterDataFixture.Companion.defaultId
+import dk.rohden.denz.testing.MasterDataFixture.Companion.equipmentId
 import dk.rohden.denz.testing.MasterDataFixture.Companion.exerciseId
 import dk.rohden.denz.testing.MasterDataFixture.Companion.variationId
 import dk.rohden.denz.testing.ViewModelHarness
@@ -41,6 +46,7 @@ class ExerciseEditorViewModelTest {
                     data.variationRepository,
                     data.repository,
                     data.equipmentRepository,
+                    data.optionRepository,
                     savedState,
                     data.ids,
                 ),
@@ -321,5 +327,70 @@ class ExerciseEditorViewModelTest {
     @Test
     fun anExerciseThatDoesNotExistIsReportedMissing() {
         assertThat(editor(SavedStateHandle(mapOf("exerciseId" to "gone"))).uiState.value.missing).isEqualTo(true)
+    }
+
+    private fun ownOptions() = data.storedOptions().filter { it.defaultKey == null }.sortedBy { it.position }
+
+    @Test
+    fun whatIsPickedForANewExerciseSurvivesProcessDeathAndIsStoredWithIt() {
+        val savedState = SavedStateHandle()
+        val viewModel = editor(savedState)
+        viewModel.options.add(equipmentId("barbell"))
+        viewModel.options.add(equipmentId("dumbbell"))
+        viewModel.settings.setTrackingType(TrackingType.Known.WEIGHT_DISTANCE)
+        viewModel.settings.setIcon(ExerciseIcon.KETTLEBELL)
+        viewModel.settings.setCooldown(120)
+        data.awaitWrites()
+        assertThat(ownOptions()).isEmpty()
+
+        val again = editor(restored(savedState))
+        again.changeMovement("Landmine Carry")
+        harness.settle()
+
+        val stored = own().single()
+        assertThat(stored.trackingType).isEqualTo("weight_distance")
+        assertThat(stored.icon).isEqualTo("kettlebell")
+        assertThat(stored.cooldownSeconds).isEqualTo(120.0)
+        assertThat(ownOptions().map { it.convention }).containsExactly("total_incl_bar", "per_hand")
+    }
+
+    @Test
+    fun anOptionRemovedBeforeTheExerciseIsStoredComesBackInItsPlaceWithUndo() {
+        val viewModel = editor()
+        viewModel.options.add(equipmentId("barbell"))
+        viewModel.options.add(equipmentId("dumbbell"))
+        val barbell =
+            viewModel.uiState.value.options
+                .first()
+                .id
+
+        viewModel.options.remove(barbell)
+        viewModel.changeMovement("Landmine Press")
+        harness.settle()
+        viewModel.options.undo(checkNotNull(viewModel.uiState.value.undoPrompt).id)
+        data.awaitWrites()
+
+        assertThat(ownOptions().map { it.equipmentId })
+            .containsExactly(equipmentId("barbell"), equipmentId("dumbbell"))
+    }
+
+    @Test
+    fun aTypeAddedLaterGetsTheChangedDefaultAndOneLeftOutOfNamesIsStillOffered() {
+        data.equipmentRepository.setDefaultConvention(equipmentId("kettlebell"), WeightConvention.Known.PER_HAND)
+        data.equipmentRepository.setShowInName(equipmentId("treadmill"), false)
+        data.awaitWrites()
+        val viewModel = editor()
+
+        viewModel.options.add(equipmentId("kettlebell"))
+
+        assertThat(
+            viewModel.uiState.value.options
+                .single()
+                .convention,
+        ).isEqualTo(WeightConvention.Known.PER_HAND)
+        assertThat(
+            viewModel.uiState.value.equipmentChoices
+                .map { it.id },
+        ).contains(equipmentId("treadmill"))
     }
 }

@@ -20,11 +20,17 @@ apart from the removed `android:tint` attribute and the meaning-based file name.
 | `ic_warning.xml` | `warning` |
 | `ic_archived.xml` | `archive` |
 | `ic_close.xml` | `close` |
+| `ic_exercise_body.xml` | `accessibility_new` |
+| `ic_exercise_cycling.xml` | `directions_bike` |
 | `ic_exercise_distance.xml` | `directions_walk` |
 | `ic_exercise_distance_duration.xml` | `directions_run` |
 | `ic_exercise_duration.xml` | `timer` |
+| `ic_exercise_gymnastics.xml` | `sports_gymnastics` |
+| `ic_exercise_kettlebell.xml` | `weight` |
 | `ic_exercise_reps.xml` | `repeat` |
 | `ic_exercise_reps_weight.xml` | `fitness_center` |
+| `ic_exercise_rowing.xml` | `rowing` |
+| `ic_exercise_stretching.xml` | `self_improvement` |
 | `ic_exercise_weight_distance.xml` | `hiking` |
 | `ic_update_needed.xml` | `system_update` |
 

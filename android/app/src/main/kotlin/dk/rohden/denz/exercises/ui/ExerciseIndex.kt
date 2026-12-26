@@ -3,6 +3,7 @@ package dk.rohden.denz.exercises.ui
 import androidx.compose.runtime.Immutable
 import dk.rohden.denz.data.masterdata.Exercise
 import dk.rohden.denz.data.masterdata.ExerciseLibrary
+import dk.rohden.denz.data.masterdata.ExerciseOption
 import dk.rohden.denz.designsystem.SelectOption
 import dk.rohden.denz.domain.exercise.ExerciseIcon
 import dk.rohden.denz.domain.exercise.ExerciseName
@@ -23,6 +24,8 @@ data class ExerciseRow(
     val archived: Boolean,
     /** The alternate names that the search text was found in, when the name itself did not match. */
     val alsoKnownAs: String? = null,
+    /** Set where each row is one equipment option, as in the picker. */
+    val optionId: String? = null,
 )
 
 /** Several choices within a kind widen it; the kinds narrow each other. */
@@ -89,9 +92,11 @@ private class SortKey(
     }
 }
 
+/** [perOption] gives one entry for each equipment option, covering only that one, and none without an option. */
 internal fun indexLibrary(
     library: ExerciseLibrary,
     collator: Collator = Collator.getInstance(),
+    perOption: Boolean = false,
 ): ExerciseIndex {
     fun choices(all: List<Triple<String, String, Boolean>>) =
         all
@@ -105,26 +110,35 @@ internal fun indexLibrary(
             exercise.id,
         )
     return ExerciseIndex(
-        exercises = library.exercises.sortedBy(::sortKey).map(::indexed),
+        exercises =
+            library.exercises.sortedBy(::sortKey).flatMap { exercise ->
+                if (perOption) exercise.options.map { indexed(exercise, it) } else listOf(indexed(exercise))
+            },
         muscleChoices = choices(library.muscleGroups.map { Triple(it.id, it.name, it.archived) }),
         equipmentChoices = choices(library.equipment.map { Triple(it.id, it.name, it.archived) }),
         variationChoices = choices(library.variations.map { Triple(it.id, it.name, it.archived) }),
     )
 }
 
-private fun indexed(exercise: Exercise): IndexedExercise {
-    val equipment = exercise.options.map { it.equipmentName }.distinct()
+private fun indexed(
+    exercise: Exercise,
+    option: ExerciseOption? = null,
+): IndexedExercise {
+    val options = option?.let(::listOf) ?: exercise.options
+    val equipment = options.map { it.equipmentName }.distinct()
     return IndexedExercise(
         row =
             ExerciseRow(
                 id = exercise.id,
-                name = exercise.name,
+                name = option?.name ?: exercise.name,
                 icon = exercise.icon,
                 muscles = exercise.muscles.map { it.name },
-                equipment = equipment,
+                // An option's name shows its equipment already.
+                equipment = if (option == null) equipment else emptyList(),
                 incomplete = exercise.incomplete,
                 unsupported = exercise.unsupported,
                 archived = exercise.archived,
+                optionId = option?.id,
             ),
         search =
             ExerciseSearch(
@@ -132,7 +146,7 @@ private fun indexed(exercise: Exercise): IndexedExercise {
                 alternateNames = exercise.alternateNames,
             ),
         muscleIds = exercise.muscles.mapTo(mutableSetOf()) { it.id },
-        equipmentIds = exercise.options.mapTo(mutableSetOf()) { it.equipmentId },
+        equipmentIds = options.mapTo(mutableSetOf()) { it.equipmentId },
         variationIds = exercise.variations.mapTo(mutableSetOf()) { it.id },
     )
 }

@@ -3,7 +3,8 @@ package dk.rohden.denz.data.masterdata
 import dk.rohden.denz.data.sync.changeField
 import dk.rohden.denz.data.sync.newSyncedMetadata
 import dk.rohden.denz.domain.exercise.ALTERNATE_NAMES_SEPARATOR
-import dk.rohden.denz.domain.exercise.DEFAULT_COOLDOWN_SECONDS
+import dk.rohden.denz.domain.exercise.COOLDOWN_SECONDS
+import dk.rohden.denz.domain.exercise.ExerciseIcon
 import dk.rohden.denz.domain.exercise.TrackingType
 import java.time.Instant
 
@@ -31,9 +32,9 @@ internal fun newExercise(
         variation2IdChangedAt = now,
         alsoKnownAs = new.alternateNames.joined(),
         alsoKnownAsChangedAt = now,
-        icon = null,
+        icon = new.icon?.code,
         iconChangedAt = now,
-        trackingType = TrackingType.Known.REPS_WEIGHT.code,
+        trackingType = new.trackingType.code,
         trackingTypeChangedAt = now,
         primaryMuscleId = new.muscleIds.getOrNull(0),
         primaryMuscleIdChangedAt = now,
@@ -41,7 +42,7 @@ internal fun newExercise(
         secondaryMuscleIdChangedAt = now,
         tertiaryMuscleId = new.muscleIds.getOrNull(2),
         tertiaryMuscleIdChangedAt = now,
-        cooldownSeconds = DEFAULT_COOLDOWN_SECONDS,
+        cooldownSeconds = new.cooldownSeconds.toDouble(),
         cooldownSecondsChangedAt = now,
         archived = false,
         archivedChangedAt = now,
@@ -87,6 +88,29 @@ internal fun ExerciseEntity.withMuscles(
         changed(tertiaryMuscleId, tertiary, tertiaryMuscleIdChangedAt, now) {
             copy(tertiaryMuscleId = tertiary, tertiaryMuscleIdChangedAt = it)
         }
+    }
+}
+
+internal fun ExerciseEntity.withTrackingType(
+    type: TrackingType.Known,
+    now: Instant,
+) = changed(trackingType, type.code, trackingTypeChangedAt, now) {
+    copy(trackingType = type.code, trackingTypeChangedAt = it)
+}
+
+internal fun ExerciseEntity.withIcon(
+    icon: ExerciseIcon,
+    now: Instant,
+) = changed(this.icon, icon.code, iconChangedAt, now) { copy(icon = icon.code, iconChangedAt = it) }
+
+internal fun ExerciseEntity.withCooldown(
+    seconds: Int,
+    now: Instant,
+): ExerciseEntity {
+    require(seconds in COOLDOWN_SECONDS)
+    val next = seconds.toDouble()
+    return changed(cooldownSeconds, next, cooldownSecondsChangedAt, now) {
+        copy(cooldownSeconds = next, cooldownSecondsChangedAt = it)
     }
 }
 

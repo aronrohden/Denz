@@ -17,6 +17,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,9 +49,18 @@ private const val REPEAT_DELAY_MILLIS = 500L
 private const val REPEAT_INTERVAL_MILLIS = 100L
 private const val MAX_ENTRY_LENGTH = 6
 
+/** How a period is typed: [format] gives the text to start from, and [parse] is null for text it cannot read. */
+@Immutable
+data class DurationEntry(
+    val label: String,
+    val format: (Int) -> String,
+    val parse: (String) -> Int?,
+    val keyboardType: KeyboardType = KeyboardType.Number,
+)
+
 /**
- * A period in whole hours with buttons to step it and, on tapping the value, text entry. Values stay within [min] and
- * [max].
+ * A period with buttons to step it and, on tapping the value, text entry. Values stay within [min] and [max] and move
+ * in [step]s. Without [entry] the period is typed in whole hours.
  * Screen readers see one adjustable value named [label] with the state [spokenValue].
  */
 @Composable
@@ -64,6 +74,8 @@ fun DurationStepper(
     onValueChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
     supportingText: String? = null,
+    step: Int = 1,
+    entry: DurationEntry? = null,
 ) {
     var entering by rememberSaveable { mutableStateOf(false) }
     val change = { next: Int ->
@@ -75,12 +87,13 @@ fun DurationStepper(
     Column(modifier) {
         Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.clearAndSetSemantics {})
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            StepButton(DenzIcons.Remove, decrease, enabled = value > min) { change(value - 1) }
+            StepButton(DenzIcons.Remove, decrease, enabled = value > min) { change(value - step) }
             StepperValue(
                 label = label,
                 value = value,
                 min = min,
                 max = max,
+                step = step,
                 valueText = valueText,
                 supportingText = supportingText,
                 spokenValue = spokenValue,
@@ -88,12 +101,18 @@ fun DurationStepper(
                 onEnter = { entering = true },
                 modifier = Modifier.weight(1f),
             )
-            StepButton(DenzIcons.Add, increase, enabled = value < max) { change(value + 1) }
+            StepButton(DenzIcons.Add, increase, enabled = value < max) { change(value + step) }
         }
     }
     if (entering) {
         EntryDialog(
             title = label,
+            entry =
+                entry ?: DurationEntry(
+                    label = stringResource(R.string.stepper_enter_hours),
+                    format = { it.toString() },
+                    parse = { it.trim().toIntOrNull() },
+                ),
             initial = value,
             onConfirm = {
                 change(it)
@@ -111,6 +130,7 @@ private fun StepperValue(
     value: Int,
     min: Int,
     max: Int,
+    step: Int,
     valueText: String,
     supportingText: String?,
     spokenValue: String,
@@ -129,19 +149,24 @@ private fun StepperValue(
                     contentDescription = label
                     stateDescription = spokenValue
                     progressBarRangeInfo =
-                        ProgressBarRangeInfo(value.toFloat(), min.toFloat()..max.toFloat(), steps = max - min - 1)
+                        ProgressBarRangeInfo(
+                            value.toFloat(),
+                            min.toFloat()..max.toFloat(),
+                            steps =
+                                (max - min) / step - 1,
+                        )
                     setProgress { target ->
-                        onChange(target.roundToInt())
+                        onChange((target / step).roundToInt() * step)
                         true
                     }
                     customActions =
                         listOf(
                             CustomAccessibilityAction(increase) {
-                                onChange(value + 1)
+                                onChange(value + step)
                                 true
                             },
                             CustomAccessibilityAction(decrease) {
-                                onChange(value - 1)
+                                onChange(value - step)
                                 true
                             },
                         )
@@ -204,12 +229,13 @@ private fun StepButton(
 @Composable
 private fun EntryDialog(
     title: String,
+    entry: DurationEntry,
     initial: Int,
     onConfirm: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var text by rememberSaveable { mutableStateOf(initial.toString()) }
-    val entered = text.trim().toIntOrNull()
+    var text by rememberSaveable { mutableStateOf(entry.format(initial)) }
+    val entered = entry.parse(text)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -217,9 +243,9 @@ private fun EntryDialog(
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it.take(MAX_ENTRY_LENGTH) },
-                label = { Text(stringResource(R.string.stepper_enter_hours)) },
+                label = { Text(entry.label) },
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = KeyboardOptions(keyboardType = entry.keyboardType),
             )
         },
         confirmButton = {

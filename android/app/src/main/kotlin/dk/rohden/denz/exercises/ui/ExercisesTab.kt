@@ -1,6 +1,5 @@
 package dk.rohden.denz.exercises.ui
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,11 +42,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzIconButton
 import dk.rohden.denz.designsystem.DenzIcons
-import dk.rohden.denz.designsystem.FitnessMeaning
 import dk.rohden.denz.designsystem.NameTooltip
-import dk.rohden.denz.designsystem.PillDetail
 import dk.rohden.denz.designsystem.PillRow
-import dk.rohden.denz.designsystem.PillSpec
 import dk.rohden.denz.designsystem.ShowBarsAtContentTop
 import dk.rohden.denz.designsystem.cappedContentWidth
 import dk.rohden.denz.domain.exercise.capSearchText
@@ -112,7 +108,7 @@ fun ExercisesTab(
 }
 
 @Composable
-private fun SearchField(
+internal fun SearchField(
     query: String,
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -143,7 +139,7 @@ private fun SearchField(
 }
 
 @Composable
-private fun NoMatches(
+internal fun NoMatches(
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -181,7 +177,7 @@ private fun ExerciseList(
 }
 
 @Composable
-private fun ExerciseListRow(
+internal fun ExerciseListRow(
     row: ExerciseRow,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -226,54 +222,8 @@ private fun ExerciseListRow(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
-            val pills = row.pills()
+            val pills = exercisePills(row.incomplete, row.unsupported, row.archived)
             if (pills.isNotEmpty()) PillRow(pills)
         }
     }
-}
-
-@Composable
-private fun ExerciseRow.pills(): List<PillSpec> =
-    listOfNotNull(
-        if (incomplete) {
-            pill(
-                FitnessMeaning.Missed,
-                DenzIcons.Warning,
-                R.string.exercise_incomplete,
-                R.string.exercise_incomplete_reason,
-            )
-        } else {
-            null
-        },
-        if (unsupported) {
-            pill(
-                FitnessMeaning.Missed,
-                DenzIcons.UpdateNeeded,
-                R.string.exercise_unsupported,
-                R.string.exercise_unsupported_reason,
-            )
-        } else {
-            null
-        },
-        if (archived) {
-            pill(
-                FitnessMeaning.ProgressOnTrack,
-                DenzIcons.Archived,
-                R.string.exercise_archived,
-                R.string.exercise_archived_reason,
-            )
-        } else {
-            null
-        },
-    )
-
-@Composable
-private fun pill(
-    meaning: FitnessMeaning,
-    icon: DenzIcons,
-    @StringRes name: Int,
-    @StringRes reason: Int,
-): PillSpec {
-    val label = stringResource(name)
-    return PillSpec(meaning, icon, label, PillDetail(label, stringResource(reason)), text = label)
 }

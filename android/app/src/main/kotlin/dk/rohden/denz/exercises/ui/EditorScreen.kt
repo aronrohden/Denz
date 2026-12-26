@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzScaffold
+import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.designsystem.cappedContentWidth
 import dk.rohden.denz.domain.exercise.NAME_MAX_CODE_POINTS
 import dk.rohden.denz.domain.exercise.NameError
@@ -48,12 +49,18 @@ internal fun EditorScreen(
     ready: Boolean,
     onNavigateUp: () -> Unit,
     modifier: Modifier = Modifier,
+    undoPrompt: UndoPrompt? = null,
+    onUndo: (Long) -> Unit = {},
+    onUndoPromptDismiss: (Long) -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     DenzScaffold(
         title = title,
         modifier = modifier,
         navigationIcon = { NavigateUpButton(onNavigateUp) },
+        undoPrompt = undoPrompt,
+        onUndo = onUndo,
+        onUndoPromptDismiss = onUndoPromptDismiss,
     ) { padding ->
         Box(Modifier.fillMaxSize()) {
             if (ready) {

@@ -36,12 +36,13 @@ fun ExplainedChoice(
     options: List<ExplainedOption>,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     var choosing by rememberSaveable { mutableStateOf(false) }
     Column(
         modifier
             .fillMaxWidth()
-            .clickable(role = Role.Button) { choosing = true }
+            .clickable(enabled = enabled, role = Role.Button) { choosing = true }
             .heightIn(min = 48.dp),
     ) {
         Text(
@@ -61,18 +62,34 @@ fun ExplainedChoice(
             onDismissRequest = { choosing = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
-            Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
-                options.forEachIndexed { index, option ->
-                    OptionRow(
-                        option = option,
-                        selected = index == selectedIndex,
-                        onClick = {
-                            choosing = false
-                            onSelect(index)
-                        },
-                    )
-                }
-            }
+            ExplainedOptions(
+                options = options,
+                selectedIndex = selectedIndex,
+                onSelect = {
+                    choosing = false
+                    onSelect(it)
+                },
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            )
+        }
+    }
+}
+
+/** One radio button for each option, with its explanation. */
+@Composable
+fun ExplainedOptions(
+    options: List<ExplainedOption>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.selectableGroup()) {
+        options.forEachIndexed { index, option ->
+            OptionRow(
+                option = option,
+                selected = index == selectedIndex,
+                onClick = { onSelect(index) },
+            )
         }
     }
 }

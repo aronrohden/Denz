@@ -1,6 +1,9 @@
 package dk.rohden.denz.exercises.ui
 
 import androidx.compose.runtime.Immutable
+import dk.rohden.denz.domain.exercise.ExerciseIcon
+import dk.rohden.denz.domain.exercise.TrackingType
+import dk.rohden.denz.domain.exercise.WeightConvention
 
 @Immutable
 data class ExerciseEditorActions(
@@ -12,4 +15,14 @@ data class ExerciseEditorActions(
     val onMuscleChoose: (role: Int, muscleId: String) -> Unit = { _, _ -> },
     val onMuscleRemove: (String) -> Unit = {},
     val onMuscleAdd: (role: Int, name: String) -> Unit = { _, _ -> },
+    val onEquipmentAdd: (String) -> Unit = {},
+    val onOptionOpen: (String) -> Unit = {},
+    val onOptionClose: () -> Unit = {},
+    val onConventionChoose: (WeightConvention.Known) -> Unit = {},
+    val onOptionRemove: (String) -> Unit = {},
+    val onUndo: (Long) -> Unit = {},
+    val onUndoPromptDismiss: (Long) -> Unit = {},
+    val onTrackingTypeChoose: (TrackingType.Known) -> Unit = {},
+    val onIconChoose: (ExerciseIcon) -> Unit = {},
+    val onCooldownChange: (Int) -> Unit = {},
 )
