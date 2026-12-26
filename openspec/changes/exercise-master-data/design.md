@@ -212,6 +212,7 @@ Options of non-weight tracking types store the equipment's default convention, w
 - **Archive** sets `archived = 1` (a normal field change with its own change time). Archived rows are excluded from management lists, the Exercises list and every picker unless "Show archived" is on. They stay resolvable by id for existing references, and archived muscle groups keep counting for the exercises tagged with them. **Restore** sets `archived = 0`.
 - **Delete** is the convention's tombstone. The repository decides in the same Room transaction that the item is unused (D7). A delete request for an item that became used in the meantime is refused, and the UI offers Archive instead. This protects against races between screens.
 - Both actions are optimistic, and the screen's UiState carries an app-shell undo prompt. Undo of archive restores `archived = 0`. Undo of delete is the convention's restore (local-user-settings D3), which also restores the options it tombstoned in the same transaction.
+- **Archived options hold their pair** (owner decision): the D8 rule that (equipment, convention) is unique counts archived options too. Adding an archived pair again sets `archived = 0` on the existing row, so its id, PB threshold, position and log references are kept and no second row is created. Changing another option's convention to an archived pair is refused with an inline message, because it would leave two options with one pair.
 
 ### D7. Usage and references
 
@@ -238,7 +239,7 @@ Alternative considered: later changes edit `ExerciseRepository`'s queries to joi
 | PB minimum distance | > 0 and ≤ 1000 km (or mi), at most 3 fraction digits, converted to metres | per parser rejection + out of range |
 | Search text | trimmed, at most 100 characters (input is cut at the cap) | none |
 | Muscle tags | distinct ids, Secondary only with Primary, Tertiary only with Secondary. Removing a role shifts the later ones up | none (UI prevents) |
-| Option | (equipment, convention) unique among an exercise's non-deleted options | duplicate |
+| Option | (equipment, convention) unique among an exercise's non-deleted options, archived included (D6) | duplicate, duplicate-archived |
 
 - Error messages are string resources chosen in the UI from the error type (app-shell D14 pattern). Invalid values are never written.
 - Readers do not trust stored or synced data. Tags that point to missing or deleted groups are skipped, repeated tags are de-duplicated, and the tags are compacted into role order for display without writing anything. Variations follow the same rule: missing or deleted ones are left out of the name, repeats are de-duplicated and a gap is closed. Options whose exercise or equipment is missing or deleted are hidden. Names longer than the limit (from a sync) are shown as stored and cut with an ellipsis. This is a pure display mapping with unit tests.

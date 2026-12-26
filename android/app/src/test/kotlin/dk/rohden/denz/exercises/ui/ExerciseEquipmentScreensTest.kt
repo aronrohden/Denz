@@ -34,6 +34,7 @@ import assertk.assertions.isLessThanOrEqualTo
 import assertk.assertions.isNull
 import dk.rohden.denz.R
 import dk.rohden.denz.data.masterdata.NewEquipment
+import dk.rohden.denz.data.masterdata.NewOption
 import dk.rohden.denz.domain.exercise.ExerciseIcon
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.navigation.navigationItem
@@ -245,6 +246,27 @@ class ExerciseEquipmentScreensTest {
         // Another one can still be picked in the same sheet.
         choose(R.string.convention_stack)
         assertThat(ownOptions().map { it.convention }).containsExactly("per_hand", "stack")
+    }
+
+    @Test
+    fun changingAnOptionToAnArchivedPairShowsAnInlineMessageAndStoresNothing() {
+        data.optionRepository.add(
+            exerciseId("chest_press"),
+            NewOption("single", equipmentId("dumbbell"), WeightConvention.Known.SINGLE, 3),
+        )
+        data.optionRepository.archive("single")
+        data.awaitWrites()
+        val before = data.storedOptions()
+        open("Chest Press")
+
+        tap("Dumbbell Chest Press")
+        choose(R.string.convention_single)
+
+        shown(string(R.string.exercise_option_archived_exists))
+        assertThat(data.storedOptions()).isEqualTo(before)
+        val perHand = checkNotNull(data.optionRow(optionId("chest_press", "dumbbell", "per_hand")))
+        assertThat(perHand.convention).isEqualTo("per_hand")
+        assertThat(checkNotNull(data.optionRow("single")).archived).isEqualTo(true)
     }
 
     @Test
