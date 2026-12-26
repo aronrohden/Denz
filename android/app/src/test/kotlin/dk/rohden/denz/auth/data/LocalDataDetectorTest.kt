@@ -11,12 +11,18 @@ import assertk.assertions.isTrue
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.device.ThemePreference
+import dk.rohden.denz.data.masterdata.EquipmentEntity
+import dk.rohden.denz.data.masterdata.ExerciseEntity
+import dk.rohden.denz.data.masterdata.ExerciseEquipmentOptionEntity
+import dk.rohden.denz.data.masterdata.MuscleGroupEntity
+import dk.rohden.denz.data.masterdata.VariationEntity
 import dk.rohden.denz.data.user.LocalUserRepository
 import dk.rohden.denz.data.user.UserPreferencesRepository
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.sync.data.SyncRejectionEntity
 import dk.rohden.denz.sync.data.SyncStateEntity
+import dk.rohden.denz.testing.MasterDataFixture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -129,6 +135,264 @@ class LocalDataDetectorTest {
             sql.execSQL("INSERT INTO later_feature (id) VALUES ('record')")
 
             assertThat(detector.hasLocalData()).isTrue()
+        }
+
+    @Test
+    fun untouchedStarterMuscleGroupsAreNotLocalData() =
+        runBlocking(Dispatchers.IO) {
+            database.muscleGroupDao().insert(listOf(starterGroup()))
+
+            assertThat(detector.hasLocalData()).isFalse()
+        }
+
+    @Test
+    fun anEditedArchivedOrDeletedStarterGroupAndAnOwnGroupAreLocalData() =
+        runBlocking(Dispatchers.IO) {
+            val starter = starterGroup()
+            database.muscleGroupDao().insert(listOf(starter))
+            listOf(
+                starter.copy(name = "Pectorals", localRevision = 2),
+                starter.copy(archived = true, localRevision = 2),
+                starter.copy(deletedAt = clock.instant()),
+                starter.copy(defaultKey = null),
+            ).forEach {
+                database.muscleGroupDao().update(it)
+
+                assertThat(detector.hasLocalData(), name = it.toString()).isTrue()
+            }
+        }
+
+    private fun starterGroup() =
+        MuscleGroupEntity(
+            id = "chest",
+            createdAt = clock.instant(),
+            updatedAt = clock.instant(),
+            deletedAt = null,
+            localRevision = 1,
+            name = "Chest",
+            nameChangedAt = Instant.EPOCH,
+            recoverySeconds = 172_800.0,
+            recoverySecondsChangedAt = Instant.EPOCH,
+            archived = false,
+            archivedChangedAt = Instant.EPOCH,
+            defaultKey = "muscle.chest",
+            defaultKeyChangedAt = Instant.EPOCH,
+        )
+
+    @Test
+    fun untouchedStarterEquipmentAndVariationsAreNotLocalData() =
+        runBlocking(Dispatchers.IO) {
+            database.equipmentDao().insert(listOf(starterEquipment()))
+            database.variationDao().insert(listOf(starterVariation()))
+
+            assertThat(detector.hasLocalData()).isFalse()
+        }
+
+    @Test
+    fun anEditedArchivedDeletedOrOwnEquipmentTypeIsLocalData() =
+        runBlocking(Dispatchers.IO) {
+            val starter = starterEquipment()
+            database.equipmentDao().insert(listOf(starter))
+            listOf(
+                starter.copy(defaultIncrementKg = 1.0, localRevision = 2),
+                starter.copy(archived = true, localRevision = 2),
+                starter.copy(deletedAt = clock.instant()),
+                starter.copy(defaultKey = null),
+            ).forEach {
+                database.equipmentDao().update(it)
+
+                assertThat(detector.hasLocalData(), name = it.toString()).isTrue()
+            }
+        }
+
+    @Test
+    fun aRenamedArchivedDeletedOrOwnVariationIsLocalData() =
+        runBlocking(Dispatchers.IO) {
+            val starter = starterVariation()
+            database.variationDao().insert(listOf(starter))
+            listOf(
+                starter.copy(name = "Negative", localRevision = 2),
+                starter.copy(archived = true, localRevision = 2),
+                starter.copy(deletedAt = clock.instant()),
+                starter.copy(defaultKey = null),
+            ).forEach {
+                database.variationDao().update(it)
+
+                assertThat(detector.hasLocalData(), name = it.toString()).isTrue()
+            }
+        }
+
+    private fun starterEquipment() =
+        EquipmentEntity(
+            id = "cable",
+            createdAt = clock.instant(),
+            updatedAt = clock.instant(),
+            deletedAt = null,
+            localRevision = 1,
+            name = "Cable",
+            nameChangedAt = Instant.EPOCH,
+            defaultConvention = "stack",
+            defaultConventionChangedAt = Instant.EPOCH,
+            defaultIncrementKg = 5.0,
+            defaultIncrementKgChangedAt = Instant.EPOCH,
+            showInName = true,
+            showInNameChangedAt = Instant.EPOCH,
+            archived = false,
+            archivedChangedAt = Instant.EPOCH,
+            defaultKey = "equipment.cable",
+            defaultKeyChangedAt = Instant.EPOCH,
+        )
+
+    private fun starterVariation() =
+        VariationEntity(
+            id = "eccentric",
+            createdAt = clock.instant(),
+            updatedAt = clock.instant(),
+            deletedAt = null,
+            localRevision = 1,
+            name = "Eccentric",
+            nameChangedAt = Instant.EPOCH,
+            archived = false,
+            archivedChangedAt = Instant.EPOCH,
+            defaultKey = "variation.eccentric",
+            defaultKeyChangedAt = Instant.EPOCH,
+        )
+
+    @Test
+    fun untouchedStarterExercisesAndOptionsAreNotLocalData() =
+        runBlocking(Dispatchers.IO) {
+            database.exerciseDao().insert(listOf(starterExercise()))
+            database.exerciseOptionDao().insert(listOf(starterOption()))
+
+            assertThat(detector.hasLocalData()).isFalse()
+        }
+
+    @Test
+    fun anEditedArchivedDeletedOrOwnExerciseIsLocalData() =
+        runBlocking(Dispatchers.IO) {
+            val starter = starterExercise()
+            database.exerciseDao().insert(listOf(starter))
+            listOf(
+                starter.copy(cooldownSeconds = 180.0, localRevision = 2),
+                starter.copy(archived = true, localRevision = 2),
+                starter.copy(deletedAt = clock.instant()),
+                starter.copy(defaultKey = null),
+            ).forEach {
+                database.exerciseDao().update(it)
+
+                assertThat(detector.hasLocalData(), name = it.toString()).isTrue()
+            }
+        }
+
+    @Test
+    fun anEditedArchivedDeletedOrOwnOptionIsLocalData() =
+        runBlocking(Dispatchers.IO) {
+            val starter = starterOption()
+            database.exerciseOptionDao().insert(listOf(starter))
+            listOf(
+                starter.copy(pbMinReps = 8, localRevision = 2),
+                starter.copy(archived = true, localRevision = 2),
+                starter.copy(deletedAt = clock.instant()),
+                starter.copy(defaultKey = null),
+            ).forEach {
+                database.exerciseOptionDao().update(it)
+
+                assertThat(detector.hasLocalData(), name = it.toString()).isTrue()
+            }
+        }
+
+    private fun starterExercise() =
+        ExerciseEntity(
+            id = "crunch",
+            createdAt = clock.instant(),
+            updatedAt = clock.instant(),
+            deletedAt = null,
+            localRevision = 1,
+            movement = "Crunch",
+            movementChangedAt = Instant.EPOCH,
+            variation1Id = null,
+            variation1IdChangedAt = Instant.EPOCH,
+            variation2Id = null,
+            variation2IdChangedAt = Instant.EPOCH,
+            alsoKnownAs = null,
+            alsoKnownAsChangedAt = Instant.EPOCH,
+            icon = null,
+            iconChangedAt = Instant.EPOCH,
+            trackingType = "reps",
+            trackingTypeChangedAt = Instant.EPOCH,
+            primaryMuscleId = null,
+            primaryMuscleIdChangedAt = Instant.EPOCH,
+            secondaryMuscleId = null,
+            secondaryMuscleIdChangedAt = Instant.EPOCH,
+            tertiaryMuscleId = null,
+            tertiaryMuscleIdChangedAt = Instant.EPOCH,
+            cooldownSeconds = 90.0,
+            cooldownSecondsChangedAt = Instant.EPOCH,
+            archived = false,
+            archivedChangedAt = Instant.EPOCH,
+            defaultKey = "exercise.crunch",
+            defaultKeyChangedAt = Instant.EPOCH,
+        )
+
+    private fun starterOption() =
+        ExerciseEquipmentOptionEntity(
+            id = "crunch-bodyweight",
+            createdAt = clock.instant(),
+            updatedAt = clock.instant(),
+            deletedAt = null,
+            localRevision = 1,
+            exerciseId = "crunch",
+            exerciseIdChangedAt = Instant.EPOCH,
+            equipmentId = "bodyweight",
+            equipmentIdChangedAt = Instant.EPOCH,
+            convention = "bodyweight",
+            conventionChangedAt = Instant.EPOCH,
+            position = 0,
+            positionChangedAt = Instant.EPOCH,
+            pbMinReps = null,
+            pbMinRepsChangedAt = Instant.EPOCH,
+            pbMinDistanceM = null,
+            pbMinDistanceMChangedAt = Instant.EPOCH,
+            archived = false,
+            archivedChangedAt = Instant.EPOCH,
+            defaultKey = "option.crunch.bodyweight.bodyweight",
+            defaultKeyChangedAt = Instant.EPOCH,
+        )
+
+    @Test
+    fun aSeededStarterSetIsNotLocalData() =
+        runBlocking(Dispatchers.IO) {
+            MasterDataFixture().use { library ->
+                library.seed()
+
+                assertThat(LocalDataDetector(library.database, Dispatchers.IO).hasLocalData()).isFalse()
+            }
+        }
+
+    @Test
+    fun anyChangeToTheSeededStarterSetOrAnOwnItemIsLocalData() =
+        runBlocking(Dispatchers.IO) {
+            val changes =
+                mapOf<String, suspend MasterDataFixture.() -> Unit>(
+                    "edited" to { exerciseRepository.setCooldown(MasterDataFixture.exerciseId("chest_press"), 180) },
+                    "archived" to {
+                        equipmentRepository.items.setArchived(MasterDataFixture.equipmentId("cable"), true)
+                    },
+                    "deleted" to { check(repository.items.delete(MasterDataFixture.defaultId("neck"))) },
+                    "own item" to { variationRepository.saveName("own", "Deficit") },
+                )
+
+            changes.forEach { (name, change) ->
+                MasterDataFixture().use { library ->
+                    library.seed()
+
+                    library.change()
+                    library.awaitWrites()
+
+                    val detector = LocalDataDetector(library.database, Dispatchers.IO)
+                    assertThat(detector.hasLocalData(), name = name).isTrue()
+                }
+            }
         }
 
     @Test

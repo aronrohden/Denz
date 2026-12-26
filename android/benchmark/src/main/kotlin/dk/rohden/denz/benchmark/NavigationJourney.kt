@@ -57,15 +57,19 @@ fun MacrobenchmarkScope.signInWithUnsyncedChanges() {
 }
 
 fun MacrobenchmarkScope.navigationAndScrollJourney() {
-    scrollPlaceholderContent()
+    scrollContent()
     openTopLevel("Plan")
-    scrollPlaceholderContent()
+    // A placeholder tab with rows to scroll.
+    click(By.text("Calendar"))
+    scrollContent()
+    exercisesJourney()
+    managementJourney()
     openTopLevel("Profile")
-    retryWhenStale { requireObject(By.desc("Settings")).click() }
+    click(By.desc("Settings"))
     requireObject(By.text("Settings"))
-    scrollToAbout()
-    retryWhenStale { requireObject(By.text("Open-source licences")).click() }
-    retryWhenStale { requireObject(By.text("Apache License 2.0")).click() }
+    scrollDownTo(By.text("About"))
+    click(By.text("Open-source licences"))
+    click(By.text("Apache License 2.0"))
     device.wait(Until.hasObject(By.desc("Navigate up")), UI_TIMEOUT_MS)
     device.pressBack()
     device.waitForIdle()
@@ -76,6 +80,77 @@ fun MacrobenchmarkScope.navigationAndScrollJourney() {
     device.pressBack()
     device.waitForIdle()
     openTopLevel("Home")
+}
+
+// Scrolls and searches the list and opens the editor of a stored and of a new exercise, without changing anything.
+private fun MacrobenchmarkScope.exercisesJourney() {
+    click(By.text("Exercises"))
+    requireObject(By.desc("Back Squat"))
+    scrollContent()
+    click(By.text("Search exercises"))
+    // One key at a time, so that every letter filters the list.
+    "squat".forEach {
+        device.executeShellCommand("input text $it")
+        device.waitForIdle()
+    }
+    check(device.wait(Until.gone(By.desc("Biceps Curl")), UI_TIMEOUT_MS)) { "The search did not filter" }
+    click(By.desc("Back Squat"))
+    // The list is still there, and scrollable, while the editor comes in.
+    check(device.wait(Until.gone(By.desc("Clear search")), UI_TIMEOUT_MS)) { "The editor did not open" }
+    requireObject(By.text("Movement"))
+    device.waitForIdle()
+    openExerciseEditorParts()
+    click(By.desc("Clear search"))
+    requireObject(By.desc("Biceps Curl"))
+    click(By.text("New exercise"))
+    requireObject(By.text("Movement"))
+    navigateUp()
+}
+
+private fun MacrobenchmarkScope.openExerciseEditorParts() {
+    scrollDownTo(By.text("Add equipment"))
+    click(By.text("Add equipment"))
+    requireObject(By.text("Pick equipment"))
+    device.pressBack()
+    check(device.wait(Until.gone(By.text("Pick equipment")), UI_TIMEOUT_MS)) { "The picker stayed open" }
+    scrollDownTo(By.text("More"))
+    click(By.text("More"))
+    scrollContent()
+    navigateUp()
+}
+
+private fun MacrobenchmarkScope.managementJourney() {
+    visitManagementScreen("Manage muscle groups", By.descStartsWith("Abs, recovery"), "Muscle group", scroll = true)
+    visitManagementScreen("Manage equipment", By.text("Barbell"), "Equipment type", scroll = true)
+    // The starter variations fit on the screen.
+    visitManagementScreen("Manage variations", By.text("Close-Grip"), "Variation", scroll = false)
+}
+
+private fun MacrobenchmarkScope.visitManagementScreen(
+    menuItem: String,
+    firstRow: BySelector,
+    editorTitle: String,
+    scroll: Boolean,
+) {
+    click(By.desc("More options"))
+    click(By.text(menuItem))
+    requireObject(firstRow)
+    // The exercise list is still there, and scrollable, while the management list comes in.
+    check(device.wait(Until.gone(By.text("Search exercises")), UI_TIMEOUT_MS)) { "$menuItem did not open" }
+    if (scroll) scrollContent()
+    click(firstRow)
+    requireObject(By.text(editorTitle))
+    navigateUp()
+    // The editor's name field shows the row's text too.
+    check(device.wait(Until.gone(By.text(editorTitle)), UI_TIMEOUT_MS)) { "$editorTitle stayed open" }
+    requireObject(firstRow)
+    navigateUp()
+    requireObject(By.desc("Back Squat"))
+}
+
+private fun MacrobenchmarkScope.navigateUp() {
+    click(By.desc("Navigate up"))
+    device.waitForIdle()
 }
 
 // Needs a signed-in account. Opens the screen and leaves without deleting.
@@ -120,32 +195,33 @@ private fun Bitmap.hasNonBlackPixel(): Boolean =
         }
     }
 
-// Settings is not scrollable when its content fits the window, so About may already be on screen.
-private fun MacrobenchmarkScope.scrollToAbout() {
+// A screen is not scrollable when its content fits the window, so the target may already be on screen.
+private fun MacrobenchmarkScope.scrollDownTo(target: BySelector) {
     repeat(GRID_STEPS) {
-        if (device.hasObject(By.text("About"))) return
-        device.findObject(By.scrollable(true))?.let { list ->
-            list.setGestureMargin(device.displayWidth / 5)
-            list.fling(Direction.DOWN)
-        }
+        if (device.hasObject(target)) return
+        if (device.hasObject(By.scrollable(true))) fling(Direction.DOWN)
         device.waitForIdle()
     }
-    requireObject(By.text("About"))
+    requireObject(target)
 }
 
-private fun MacrobenchmarkScope.scrollPlaceholderContent() {
-    flingPlaceholderContent(Direction.DOWN)
-    flingPlaceholderContent(Direction.UP)
+private fun MacrobenchmarkScope.scrollContent() {
+    fling(Direction.DOWN)
+    fling(Direction.UP)
 }
 
-private fun MacrobenchmarkScope.flingPlaceholderContent(direction: Direction) {
+// The tallest scrollable is the content: the tabs and filter chips scroll sideways.
+private fun MacrobenchmarkScope.fling(direction: Direction) {
     retryWhenStale {
-        val list = requireObject(By.scrollable(true))
+        requireObject(By.scrollable(true))
+        val list = device.findObjects(By.scrollable(true)).maxBy { it.visibleBounds.height() }
         list.setGestureMargin(device.displayWidth / 5)
         list.fling(direction)
     }
     device.waitForIdle()
 }
+
+private fun MacrobenchmarkScope.click(selector: BySelector) = retryWhenStale { requireObject(selector).click() }
 
 private fun MacrobenchmarkScope.requireObject(selector: BySelector): UiObject2 =
     checkNotNull(device.wait(Until.findObject(selector), UI_TIMEOUT_MS)) { "Not found on screen: $selector" }

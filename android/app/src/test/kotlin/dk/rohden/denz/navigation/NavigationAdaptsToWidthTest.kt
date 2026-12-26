@@ -9,7 +9,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -25,6 +25,7 @@ import assertk.assertions.isLessThan
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.testing.SCROLLED_ROW
+import dk.rohden.denz.testing.emptyExercisesViewModel
 import dk.rohden.denz.testing.rememberHomeViewModel
 import dk.rohden.denz.testing.rememberProfileViewModel
 import dk.rohden.denz.testing.showApp
@@ -79,6 +80,7 @@ class NavigationAdaptsToWidthTest {
                     DenzApp(
                         homeViewModelProvider = { rememberHomeViewModel() },
                         profileViewModelProvider = { rememberProfileViewModel() },
+                        exercisesViewModelProvider = { emptyExercisesViewModel() },
                     )
                 }
             }
@@ -123,6 +125,7 @@ class NavigationAdaptsToWidthTest {
                         DenzApp(
                             homeViewModelProvider = { rememberHomeViewModel() },
                             profileViewModelProvider = { rememberProfileViewModel() },
+                            exercisesViewModelProvider = { emptyExercisesViewModel() },
                         )
                     }
                 }
@@ -176,12 +179,14 @@ class NavigationAdaptsToWidthTest {
                     DenzApp(
                         homeViewModelProvider = { rememberHomeViewModel() },
                         profileViewModelProvider = { rememberProfileViewModel() },
+                        exercisesViewModelProvider = { emptyExercisesViewModel() },
                     )
                 }
             }
         }
         rule.navigationItem(R.string.plan_title).performClick()
-        rule.onNode(hasScrollAction()).performScrollToIndex(SCROLLED_ROW)
+        rule.planTab(R.string.plan_tab_calendar).performClick()
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(SCROLLED_ROW)
         assertThat(rule.navigationLayout()).isEqualTo(NavigationLayout.Rail)
 
         rule.runOnIdle { widthDp = 400 }

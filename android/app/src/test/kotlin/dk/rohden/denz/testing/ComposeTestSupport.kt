@@ -18,15 +18,31 @@ import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.IntRect
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import dk.rohden.denz.data.device.ThemePreference
+import dk.rohden.denz.data.masterdata.DeletedExercise
+import dk.rohden.denz.data.masterdata.ExerciseArchiving
+import dk.rohden.denz.data.masterdata.ExerciseLibrary
+import dk.rohden.denz.data.masterdata.ExerciseLibrarySource
+import dk.rohden.denz.data.masterdata.ExerciseReferences
 import dk.rohden.denz.data.user.UserPreferences
+import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DarkSurface
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
+import dk.rohden.denz.exercises.ui.EquipmentEditorViewModel
+import dk.rohden.denz.exercises.ui.EquipmentListViewModel
+import dk.rohden.denz.exercises.ui.ExerciseEditorViewModel
+import dk.rohden.denz.exercises.ui.ExercisesViewModel
+import dk.rohden.denz.exercises.ui.MuscleGroupEditorViewModel
+import dk.rohden.denz.exercises.ui.MuscleGroupsViewModel
+import dk.rohden.denz.exercises.ui.VariationEditorViewModel
+import dk.rohden.denz.exercises.ui.VariationsViewModel
 import dk.rohden.denz.home.ui.HomeViewModel
 import dk.rohden.denz.navigation.DenzApp
 import dk.rohden.denz.profile.ui.ProfileAccount
@@ -82,6 +98,8 @@ internal fun ComposeContentTestRule.showApp(
     setContent: (@Composable () -> Unit) -> Unit = { content -> this.setContent(content) },
     profileUser: ProfileUser = FakeProfileUser(),
     profileAccount: ProfileAccount = FakeProfileAccount(),
+    masterData: MasterDataFixture? = null,
+    settingsPreferences: SettingsPreferences? = null,
 ): AppHandles {
     val handles = AppHandles()
     setContent {
@@ -89,18 +107,108 @@ internal fun ComposeContentTestRule.showApp(
         handles.navController = rememberNavController()
         val homeViewModel = rememberHomeViewModel()
         val profileViewModel = rememberProfileViewModel(profileUser, profileAccount)
-        val settingsViewModel = rememberSettingsViewModel()
+        val settingsViewModel = rememberSettingsViewModel(settingsPreferences)
+        val exercisesSource = masterData?.exerciseRepository ?: EmptyLibrary
+        val exercisesArchiving = masterData?.exerciseRepository ?: EmptyLibrary
+        // Without master data the management screens ask Hilt, and there is none here.
         DenzTheme {
-            DenzApp(
-                navController = handles.navController,
-                homeViewModelProvider = { homeViewModel },
-                profileViewModelProvider = { profileViewModel },
-                settingsViewModelProvider = { settingsViewModel },
-            )
+            if (masterData == null) {
+                DenzApp(
+                    navController = handles.navController,
+                    homeViewModelProvider = { homeViewModel },
+                    profileViewModelProvider = { profileViewModel },
+                    settingsViewModelProvider = { settingsViewModel },
+                    exercisesViewModelProvider = { exercisesViewModel(exercisesSource, exercisesArchiving) },
+                )
+            } else {
+                ProvideRegionalSettings {
+                    DenzApp(
+                        navController = handles.navController,
+                        homeViewModelProvider = { homeViewModel },
+                        profileViewModelProvider = { profileViewModel },
+                        settingsViewModelProvider = { settingsViewModel },
+                        exercisesViewModelProvider = { exercisesViewModel(exercisesSource, exercisesArchiving) },
+                        muscleGroupsViewModelProvider = { muscleGroupsViewModel(masterData) },
+                        muscleGroupEditorViewModelProvider = { muscleGroupEditorViewModel(masterData) },
+                        equipmentListViewModelProvider = { equipmentListViewModel(masterData) },
+                        equipmentEditorViewModelProvider = { equipmentEditorViewModel(masterData) },
+                        variationsViewModelProvider = { variationsViewModel(masterData) },
+                        variationEditorViewModelProvider = { variationEditorViewModel(masterData) },
+                        exerciseEditorViewModelProvider = { exerciseEditorViewModel(masterData) },
+                    )
+                }
+            }
         }
     }
     return handles
 }
+
+/** For a host of the app that shows Plan and has no master data. */
+@Composable
+internal fun emptyExercisesViewModel(): ExercisesViewModel = exercisesViewModel(EmptyLibrary, EmptyLibrary)
+
+private object EmptyLibrary : ExerciseLibrarySource, ExerciseArchiving {
+    override fun observe() = flowOf(ExerciseLibrary())
+
+    override fun observeReferences(id: String) = flowOf(ExerciseReferences())
+
+    override fun setArchived(
+        id: String,
+        archived: Boolean,
+    ) = Unit
+
+    override suspend fun delete(id: String): DeletedExercise? = null
+
+    override fun restore(deleted: DeletedExercise) = Unit
+}
+
+@Composable
+internal fun exercisesViewModel(
+    source: ExerciseLibrarySource,
+    archiving: ExerciseArchiving,
+): ExercisesViewModel = viewModel { ExercisesViewModel(source, archiving, createSavedStateHandle()) }
+
+@Composable
+internal fun exerciseEditorViewModel(data: MasterDataFixture): ExerciseEditorViewModel =
+    viewModel {
+        ExerciseEditorViewModel(
+            data.exerciseRepository,
+            data.variationRepository,
+            data.repository,
+            data.equipmentRepository,
+            data.optionRepository,
+            createSavedStateHandle(),
+            data.ids,
+            Dispatchers.Default,
+        )
+    }
+
+@Composable
+internal fun muscleGroupsViewModel(data: MasterDataFixture): MuscleGroupsViewModel =
+    viewModel { MuscleGroupsViewModel(data.repository, createSavedStateHandle()) }
+
+// The saved state holds the route's arguments, as with Hilt.
+@Composable
+internal fun muscleGroupEditorViewModel(data: MasterDataFixture): MuscleGroupEditorViewModel =
+    viewModel { MuscleGroupEditorViewModel(data.repository, createSavedStateHandle(), data.ids) }
+
+@Composable
+internal fun equipmentListViewModel(data: MasterDataFixture): EquipmentListViewModel =
+    viewModel { EquipmentListViewModel(data.equipmentRepository, data.preferences, createSavedStateHandle()) }
+
+@Composable
+internal fun equipmentEditorViewModel(data: MasterDataFixture): EquipmentEditorViewModel =
+    viewModel {
+        EquipmentEditorViewModel(data.equipmentRepository, data.preferences, createSavedStateHandle(), data.ids)
+    }
+
+@Composable
+internal fun variationsViewModel(data: MasterDataFixture): VariationsViewModel =
+    viewModel { VariationsViewModel(data.variationRepository, createSavedStateHandle()) }
+
+@Composable
+internal fun variationEditorViewModel(data: MasterDataFixture): VariationEditorViewModel =
+    viewModel { VariationEditorViewModel(data.variationRepository, createSavedStateHandle(), data.ids) }
 
 @Composable
 internal fun rememberHomeViewModel(stores: FakeHomeStores = FakeHomeStores(welcomeHandled = true)): HomeViewModel {
@@ -126,12 +234,12 @@ internal fun rememberProfileViewModel(
 }
 
 @Composable
-private fun rememberSettingsViewModel(): SettingsViewModel {
+private fun rememberSettingsViewModel(preferences: SettingsPreferences?): SettingsViewModel {
     val scope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Unconfined) }
     val viewModel =
         remember(scope) {
             SettingsViewModel(
-                preferences = TestSettingsPreferences(),
+                preferences = preferences ?: TestSettingsPreferences(),
                 themePreferences = TestThemePreferences(),
                 applicationScope = scope,
                 observationScope = scope,
@@ -154,6 +262,10 @@ private class TestSettingsPreferences : SettingsPreferences {
 
     override suspend fun setDistanceUnit(distanceUnit: DistanceUnit) {
         values.value = values.value!!.copy(distanceUnit = distanceUnit)
+    }
+
+    override suspend fun setPbMinRepsDefault(reps: Int) {
+        values.value = values.value!!.copy(pbMinRepsDefault = reps)
     }
 }
 

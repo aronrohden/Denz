@@ -2,7 +2,7 @@ package dk.rohden.denz.navigation
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -40,6 +40,7 @@ class DestinationFontScaleTest(
         rule.navigationItem(R.string.plan_title).performClick()
 
         rule.assertTitleAndNavigationReachable(R.string.plan_title)
+        rule.showPlanTab(R.string.plan_tab_calendar).performClick()
         rule.assertLastPlaceholderRowScrollsIntoView()
     }
 
@@ -75,7 +76,7 @@ class DestinationFontScaleTest(
     }
 
     private fun ComposeTestRule.assertLastPlaceholderRowScrollsIntoView() {
-        onNode(hasScrollAction()).performScrollToIndex(LAST_ROW)
+        onNode(hasScrollToIndexAction()).performScrollToIndex(LAST_ROW)
         onNodeWithText(string(R.string.placeholder_row, LAST_ROW)).assertIsDisplayed()
     }
 

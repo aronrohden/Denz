@@ -9,6 +9,8 @@ import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isTrue
 import dk.rohden.denz.data.db.DenzDatabase
+import dk.rohden.denz.data.masterdata.StarterSet
+import dk.rohden.denz.data.masterdata.StarterSetSeeder
 import dk.rohden.denz.data.sync.isDirty
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.units.DistanceUnit
@@ -278,7 +280,9 @@ class LocalUserStorageTest {
                 PreferenceDataStoreFactory.create(scope = applicationScope) {
                     temporaryFolder.newFile("initializer.preferences_pb")
                 }
-            val wiper = LocalDataWiper(queue, database, dataStore, repositories.localUser, Dispatchers.IO)
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val seeder = StarterSetSeeder(context, StarterSet(), database, dataStore, queue, Clock.systemUTC())
+            val wiper = LocalDataWiper(queue, database, dataStore, repositories.localUser, seeder, Dispatchers.IO)
             try {
                 LocalUserInitializer(queue, wiper, repositories.localUser) {}.initialize()
 

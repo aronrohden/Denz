@@ -26,6 +26,8 @@ import dk.rohden.denz.auth.data.LocalDataDetector
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.device.ThemePreference
+import dk.rohden.denz.data.masterdata.StarterSet
+import dk.rohden.denz.data.masterdata.StarterSetSeeder
 import dk.rohden.denz.data.user.LocalDataWiper
 import dk.rohden.denz.data.user.LocalUser
 import dk.rohden.denz.data.user.LocalUserEdits
@@ -129,25 +131,25 @@ internal class HookedDataStore(
         beforeWrite?.invoke(readable.first())
         return replacingTheFile { delegate.updateData(transform) }.also { afterWrite?.invoke(it) }
     }
-
-    // Windows, unlike Android, refuses to replace the file while a reader has it open.
-    private suspend fun replacingTheFile(write: suspend () -> Preferences): Preferences {
-        repeat(RENAME_ATTEMPTS - 1) {
-            try {
-                return write()
-            } catch (refused: IOException) {
-                if (!refused.isRefusedByWindows()) throw refused
-                // On a real dispatcher, so that a test with a virtual clock does not have to advance it.
-                withContext(Dispatchers.IO) { delay(RENAME_RETRY_MILLIS) }
-            }
-        }
-        return write()
-    }
-
-    private fun Throwable.isRefusedByWindows(): Boolean =
-        message?.startsWith("Unable to rename") == true ||
-            generateSequence(this) { it.cause }.any { it is FileNotFoundException }
 }
+
+// Windows, unlike Android, refuses to replace the file while a reader has it open.
+internal suspend fun replacingTheFile(write: suspend () -> Preferences): Preferences {
+    repeat(RENAME_ATTEMPTS - 1) {
+        try {
+            return write()
+        } catch (refused: IOException) {
+            if (!refused.isRefusedByWindows()) throw refused
+            // On a real dispatcher, so that a test with a virtual clock does not have to advance it.
+            withContext(Dispatchers.IO) { delay(RENAME_RETRY_MILLIS) }
+        }
+    }
+    return write()
+}
+
+private fun Throwable.isRefusedByWindows(): Boolean =
+    message?.startsWith("Unable to rename") == true ||
+        generateSequence(this) { it.cause }.any { it is FileNotFoundException }
 
 /** The real repository over file-backed Room and DataStore; only sign-in, the API and the network are fakes. */
 internal class AccountFixture(
@@ -230,7 +232,8 @@ internal class AccountFixture(
         device = DevicePreferencesRepository(dataStore)
         queue = LocalUserWriteQueue(scope)
         edits = LocalUserEdits(localUser, preferences, queue)
-        wiper = LocalDataWiper(queue, database, dataStore, localUser, Dispatchers.IO)
+        val seeder = StarterSetSeeder(context, StarterSet(), database, dataStore, queue, clock)
+        wiper = LocalDataWiper(queue, database, dataStore, localUser, seeder, Dispatchers.IO)
         val linkStore = AccountLinkStore(dataStore, BuildConfig.TENANT_ID, clock)
         val authClient =
             Lazy<AuthClient> {

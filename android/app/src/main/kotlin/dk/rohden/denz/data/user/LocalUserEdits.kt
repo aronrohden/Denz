@@ -23,6 +23,7 @@ class LocalUserEdits
         internal val name = NameEdits(queue, user.observe(), user::setDisplayName)
         internal val units =
             UnitEdits(queue, preferences.observe(), preferences::setWeightUnit, preferences::setDistanceUnit)
+        internal val planning = PlanningEdits(queue, preferences.observe(), preferences::setPbMinRepsDefault)
     }
 
 internal class NameEdits(
@@ -58,6 +59,17 @@ internal class UnitEdits(
         edits.submit(EditField.DISTANCE, { writeDistance(unit) }) { it.copy(distance = unit) }
 }
 
+internal class PlanningEdits(
+    queue: LocalUserWriteQueue,
+    observed: Flow<UserPreferences?>,
+    private val write: suspend (Int) -> Unit,
+) {
+    private val edits = RoomEdits(queue, null, observed.map { it?.pbMinRepsDefault })
+    val state = edits.state
+
+    fun selectPbMinReps(reps: Int) = edits.submit(EditField.PB_MIN_REPS, { write(reps) }) { reps }
+}
+
 // Keep identity so a fast rollback still wakes collectors that last saw the same confirmed value.
 internal class EditState<T>(
     val value: T,
@@ -68,6 +80,7 @@ private enum class EditField {
     NAME,
     WEIGHT,
     DISTANCE,
+    PB_MIN_REPS,
 }
 
 private class RoomEdits<T>(

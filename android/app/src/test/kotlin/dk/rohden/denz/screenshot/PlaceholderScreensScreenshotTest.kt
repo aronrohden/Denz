@@ -1,8 +1,13 @@
 package dk.rohden.denz.screenshot
 
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
 import dk.rohden.denz.auth.data.AccountState
 import dk.rohden.denz.data.user.validateDisplayName
+import dk.rohden.denz.exercises.ui.ExercisesTab
+import dk.rohden.denz.exercises.ui.ExercisesUiState
 import dk.rohden.denz.plan.ui.PlanScreen
 import dk.rohden.denz.profile.ui.ProfileScreen
 import dk.rohden.denz.profile.ui.ProfileUiState
@@ -11,6 +16,8 @@ import dk.rohden.denz.settings.ui.LicenceScreen
 import dk.rohden.denz.settings.ui.LicenceUiState
 import dk.rohden.denz.settings.ui.LicencesScreen
 import dk.rohden.denz.settings.ui.LicencesUiState
+import dk.rohden.denz.settings.ui.SETTINGS_CONTENT_TAG
+import dk.rohden.denz.settings.ui.SETTINGS_PB_MIN_REPS_ROW_TAG
 import dk.rohden.denz.settings.ui.SettingsScreen
 import dk.rohden.denz.settings.ui.SettingsUiState
 import org.junit.Rule
@@ -33,7 +40,17 @@ class PlaceholderScreensScreenshotTest(
 
     @Test
     fun planMatchesItsGoldenAndIsAccessible() {
-        rule.setContent { MatrixHost { PlanScreen() } }
+        rule.setContent {
+            MatrixHost {
+                PlanScreen(
+                    onManageMuscleGroups = {},
+                    onManageEquipment = {},
+                    onManageVariations = {},
+                    onNewExercise = {},
+                    exercisesContent = { ExercisesTab(ExercisesUiState(), {}, {}, it) },
+                )
+            }
+        }
 
         rule.checkAccessibility()
         rule.captureMatrixScreenshot("Plan", case)
@@ -74,12 +91,34 @@ class PlaceholderScreensScreenshotTest(
                     onDistanceUnitSelect = {},
                     onThemeSelect = {},
                     onOpenLicences = {},
+                    onPbMinRepsSelect = {},
                 )
             }
         }
 
         rule.checkAccessibility()
         rule.captureMatrixScreenshot("Settings", case)
+    }
+
+    @Test
+    fun settingsPlanningMatchesItsGoldenAndIsAccessible() {
+        rule.setContent {
+            MatrixHost {
+                SettingsScreen(
+                    uiState = SettingsUiState(versionName = "0.1.0", versionCode = 1),
+                    onNavigateUp = {},
+                    onWeightUnitSelect = {},
+                    onDistanceUnitSelect = {},
+                    onThemeSelect = {},
+                    onOpenLicences = {},
+                    onPbMinRepsSelect = {},
+                )
+            }
+        }
+        rule.onNodeWithTag(SETTINGS_CONTENT_TAG).performScrollToNode(hasTestTag(SETTINGS_PB_MIN_REPS_ROW_TAG))
+
+        rule.checkAccessibility()
+        rule.captureMatrixScreenshot("SettingsPlanning", case)
     }
 
     @Test

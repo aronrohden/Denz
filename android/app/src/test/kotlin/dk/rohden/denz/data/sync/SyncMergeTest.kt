@@ -51,6 +51,13 @@ class SyncMergeTest {
     }
 
     @Test
+    fun aReceivedRowWithoutARequiredNumberGetsTheLowestAllowedOne() {
+        val received = SyncMerge.received(preferences, "id", SyncRow("user_preferences", "self", 100, null, emptyMap()))
+
+        assertThat(received.fields.getValue("pb_min_reps_default")).isEqualTo(SyncField(1L, 0))
+    }
+
+    @Test
     fun aRowNobodyTouchedIsPristine() {
         val untouched = local(createdAt = 100, weight = SyncField("kg", 100), distance = SyncField("km", 0))
 

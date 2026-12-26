@@ -24,7 +24,7 @@ tags:
 - back
 - assertVisible: "Placeholder: Home.*"
 - tapOn: "Plan"
-- assertVisible: "Placeholder: Plan.*"
+- assertVisible: "Exercises"
 - launchApp
 - tapOn: "Profile"
 - assertVisible: "Signed in"

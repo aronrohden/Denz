@@ -1369,3 +1369,119 @@ class ArchitectureSyncRulesTest : ArchitectureRulesTestSupport() {
         assertThat(syncLoggingViolations(scope)).hasSize(2)
     }
 }
+
+class ArchitectureMasterDataRulesTest : ArchitectureRulesTestSupport() {
+    @Test
+    fun aNameBasedIdOutsideDefaultIdsIsCaught() {
+        val scope =
+            scopeOf(
+                "data/masterdata/OwnIds.kt",
+                """
+                package dk.rohden.denz.data.masterdata
+
+                fun idOf(key: String) = UUID.nameUUIDFromBytes(key.toByteArray()).toString()
+                """.trimIndent(),
+            )
+
+        assertThat(nameBasedUuidViolations(scope).single()).contains("OwnIds.kt")
+    }
+
+    @Test
+    fun defaultIdsItselfMayHashNames() {
+        val scope =
+            scopeOf(
+                "data/sync/DefaultIds.kt",
+                """
+                package dk.rohden.denz.data.sync
+
+                val digest = MessageDigest.getInstance("SHA-1")
+                """.trimIndent(),
+            )
+
+        assertThat(nameBasedUuidViolations(scope)).isEmpty()
+    }
+
+    @Test
+    fun aLiteralNameInTheStarterSetIsCaught() {
+        val scope =
+            scopeOf(
+                "data/masterdata/StarterSet.kt",
+                """
+                package dk.rohden.denz.data.masterdata
+
+                val groups = listOf(StarterMuscleGroup("front_delts", "Front delts"))
+                """.trimIndent(),
+            )
+
+        assertThat(starterSetTextViolations(scope).single()).contains("StarterSet.kt")
+    }
+
+    @Test
+    fun slugsAndKeysInTheStarterSetAreAllowed() {
+        val scope =
+            scopeOf(
+                "data/masterdata/StarterSet.kt",
+                """
+                package dk.rohden.denz.data.masterdata
+
+                val key = "muscle.${'$'}slug"
+                val groups = listOf(StarterMuscleGroup("front_delts", R.string.muscle_front_delts))
+                """.trimIndent(),
+            )
+
+        assertThat(starterSetTextViolations(scope)).isEmpty()
+    }
+
+    @Test
+    fun readingAMovementToBuildANameElsewhereIsCaught() {
+        scopeOf(
+            "exercises/ui/ExerciseIndex.kt",
+            """
+            package dk.rohden.denz.exercises.ui
+
+            fun key(exercise: Exercise) = exercise.movement
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "home/ui/HomeViewModel.kt",
+                """
+                package dk.rohden.denz.home.ui
+
+                fun title(exercise: Exercise, equipment: String) = equipment + exercise.movement
+                """.trimIndent(),
+            )
+
+        assertThat(movementViolations(scope).single()).contains("HomeViewModel.kt")
+    }
+
+    @Test
+    fun aMultiLineQueryIsCheckedForTombstonesAndIsNotRawSql() {
+        scopeOf(
+            "data/masterdata/ExerciseEntity.kt",
+            """
+            package dk.rohden.denz.data.masterdata
+
+            @Entity(tableName = "exercise")
+            data class ExerciseEntity(@ColumnInfo(name = "id") val id: String)
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "data/masterdata/ExerciseDao.kt",
+                """
+                package dk.rohden.denz.data.masterdata
+
+                @Query(
+                    ~~~
+                    SELECT * FROM exercise
+                    ~~~,
+                )
+                fun observeAll(): Flow<List<ExerciseEntity>>
+                """.trimIndent().replace("~~~", "\"\"\""),
+            )
+
+        assertThat(syncedQueryViolations(scope).single()).contains("observeAll")
+        assertThat(rawSqlViolations(scope)).isEmpty()
+    }
+}

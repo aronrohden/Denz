@@ -726,6 +726,28 @@ class SettingsUnitPreferencesViewModelTest {
             assertThat(preferences.values.value).isEqualTo(UserPreferences(WeightUnit.LB, DistanceUnit.MI))
             assertThat(preferences.weightWrites).containsExactly(WeightUnit.LB)
         }
+
+    @Test
+    fun aPbMinimumRepsChoiceShowsAtOnceAndIsStored() =
+        runTest {
+            val preferences = FakeSettingsPreferences(UserPreferences(WeightUnit.KG, DistanceUnit.KM))
+            val viewModel =
+                SettingsViewModel(
+                    preferences,
+                    FakeThemePreferences(ThemePreference.SYSTEM),
+                    backgroundScope,
+                    observationScope = backgroundScope,
+                )
+            runCurrent()
+            assertThat(viewModel.uiState.value.pbMinRepsDefault).isEqualTo(1)
+
+            viewModel.selectPbMinRepsDefault(5)
+
+            assertThat(viewModel.uiState.value.pbMinRepsDefault).isEqualTo(5)
+            runCurrent()
+            assertThat(preferences.pbMinRepsWrites).containsExactly(5)
+            assertThat(viewModel.uiState.value.pbMinRepsDefault).isEqualTo(5)
+        }
 }
 
 private class FakeSettingsPreferences(
@@ -734,6 +756,7 @@ private class FakeSettingsPreferences(
     val values = MutableStateFlow<UserPreferences?>(initial)
     val weightWrites = mutableListOf<WeightUnit>()
     val distanceWrites = mutableListOf<DistanceUnit>()
+    val pbMinRepsWrites = mutableListOf<Int>()
     var failNextWeightWrite = false
     var weightWriteGate: CompletableDeferred<Unit>? = null
 
@@ -755,6 +778,11 @@ private class FakeSettingsPreferences(
     override suspend fun setDistanceUnit(distanceUnit: DistanceUnit) {
         distanceWrites += distanceUnit
         values.value = values.value!!.copy(distanceUnit = distanceUnit)
+    }
+
+    override suspend fun setPbMinRepsDefault(reps: Int) {
+        pbMinRepsWrites += reps
+        values.value = values.value!!.copy(pbMinRepsDefault = reps)
     }
 }
 

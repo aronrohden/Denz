@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.device.DevicePreferencesRepository
+import dk.rohden.denz.data.masterdata.StarterSetSeeder
 import dk.rohden.denz.di.IoDispatcher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -42,8 +43,8 @@ internal fun removalRetryDelayMillis(failedAttempts: Int): Long =
     retryDelaysMillis[minOf(failedAttempts, retryDelaysMillis.lastIndex)]
 
 /**
- * Erases every record without tombstones and continues with a new local user. A removal stays at the head of the write
- * queue until it has succeeded, so nothing is stored that it could still erase.
+ * Erases every record without tombstones and continues with a new local user and the starter set. A removal stays at
+ * the head of the write queue until it has succeeded, so nothing is stored that it could still erase.
  */
 @Singleton
 class LocalDataWiper
@@ -53,6 +54,7 @@ class LocalDataWiper
         private val database: DenzDatabase,
         private val dataStore: DataStore<Preferences>,
         private val localUserRepository: LocalUserRepository,
+        private val starterSetSeeder: StarterSetSeeder,
         @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     ) {
         private val mutableRemovalDelayed = MutableStateFlow(false)
@@ -151,6 +153,7 @@ class LocalDataWiper
             return try {
                 withContext(ioDispatcher) { database.clearAllTables() }
                 localUserRepository.ensureLocalUser()
+                starterSetSeeder.seedAgain()
                 dataStore.edit { preferences ->
                     preferences.remove(DevicePreferencesRepository.WELCOME_CARD_HANDLED_KEY)
                     preferences.remove(REMOVAL_PENDING_KEY)

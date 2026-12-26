@@ -29,4 +29,8 @@ data class UserPreferencesEntity(
     val distanceUnit: String,
     @ColumnInfo(name = "distance_unit_changed_at")
     val distanceUnitChangedAt: Instant,
+    @ColumnInfo(name = "pb_min_reps_default", defaultValue = "1")
+    val pbMinRepsDefault: Int,
+    @ColumnInfo(name = "pb_min_reps_default_changed_at", defaultValue = "0")
+    val pbMinRepsDefaultChangedAt: Instant,
 ) : SyncedRecord

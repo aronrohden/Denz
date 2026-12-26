@@ -2,12 +2,16 @@ package dk.rohden.denz.navigation
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextReplacement
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import dk.rohden.denz.MainActivity
@@ -92,9 +96,37 @@ class ActivityRecreationTest {
     }
 
     @Test
+    fun rotationKeepsTheSelectedPlanTab() {
+        rule.navigationItem(R.string.plan_title).performClick()
+        rule.planTab(R.string.plan_tab_programs).performClick()
+
+        RuntimeEnvironment.setQualifiers("w891dp-h411dp-land")
+        recreateActivity()
+
+        rule.planTab(R.string.plan_tab_programs).assertIsSelected()
+        rule.onNodeWithText(string(R.string.plan_programs_placeholder)).assertIsDisplayed()
+    }
+
+    @Test
+    fun rotationKeepsTheExerciseSearchAndFilters() {
+        rule.navigationItem(R.string.plan_title).performClick()
+        rule
+            .onNode(hasSetTextAction() and hasText(string(R.string.exercise_search_label)))
+            .performTextReplacement("press")
+        rule.onNodeWithText(string(R.string.exercise_filter_archived)).performScrollTo().performClick()
+
+        RuntimeEnvironment.setQualifiers("w891dp-h411dp-land")
+        recreateActivity()
+
+        rule.onNode(hasSetTextAction() and hasText("press")).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.exercise_filter_archived)).assertIsSelected()
+    }
+
+    @Test
     fun recreationKeepsPlansScrollPosition() {
         rule.navigationItem(R.string.plan_title).performClick()
-        rule.onNode(hasScrollAction()).performScrollToIndex(SCROLLED_ROW)
+        rule.planTab(R.string.plan_tab_calendar).performClick()
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(SCROLLED_ROW)
         rule.waitForIdle()
 
         RuntimeEnvironment.setQualifiers("w891dp-h411dp-land")

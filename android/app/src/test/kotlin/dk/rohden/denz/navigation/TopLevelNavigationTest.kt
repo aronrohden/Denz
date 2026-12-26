@@ -9,7 +9,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -102,7 +102,8 @@ class TopLevelNavigationTest {
         rule.navigationItem(TopLevelDestination.Plan.label).performClick()
 
         rule.screenTitle(TopLevelDestination.Plan.label).assertIsDisplayed()
-        rule.onNode(hasScrollAction()).performScrollToIndex(PLACEHOLDER_LAST_INDEX)
+        rule.planTab(R.string.plan_tab_calendar).performClick()
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(PLACEHOLDER_LAST_INDEX)
         rule.onNodeWithText(string(R.string.placeholder_row, PLACEHOLDER_LAST_INDEX)).assertIsDisplayed()
     }
 

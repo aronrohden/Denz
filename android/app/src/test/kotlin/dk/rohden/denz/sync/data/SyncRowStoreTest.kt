@@ -64,10 +64,18 @@ class SyncRowStoreTest {
             time,
         )
 
+    private fun storedRow(type: SyncEntityType): LocalRow {
+        val fields = type.fields.associate { it.name to sample(it.kind, 2) }
+        val row = LocalRow(noteId(1), createdAt = 1, deletedAt = null, localRevision = 1, syncedRevision = 0, fields)
+        store.insert(type, row)
+        return row
+    }
+
     @Test
     fun everyRegisteredTypeIsSelectedWhenDirtyAndReadBackAsWritten() {
         types.forEach { type ->
-            val row = checkNotNull(store.findLive(type))
+            // A singleton has its row from the start; other types get one here.
+            val row = store.findLive(type) ?: storedRow(type)
             store.markSynced(type, row.id, row.localRevision)
             assertThat(dirty(type)).isEmpty()
 

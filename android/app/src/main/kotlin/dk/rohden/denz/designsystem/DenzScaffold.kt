@@ -38,6 +38,7 @@ fun DenzScaffold(
     modifier: Modifier = Modifier,
     navigationIcon: @Composable () -> Unit = {},
     actions: List<TopBarAction> = emptyList(),
+    overflowActions: List<OverflowAction> = emptyList(),
     pinnedActions: @Composable () -> Unit = {},
     undoPrompt: UndoPrompt? = null,
     onUndo: (Long) -> Unit = {},
@@ -81,6 +82,7 @@ fun DenzScaffold(
                 scrollBehavior = topBarBehavior,
                 navigationIcon = navigationIcon,
                 actions = actions,
+                overflowActions = overflowActions,
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },

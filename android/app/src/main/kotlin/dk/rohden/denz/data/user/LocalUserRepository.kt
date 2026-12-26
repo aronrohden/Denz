@@ -7,6 +7,7 @@ import dk.rohden.denz.data.sync.SyncedMetadata
 import dk.rohden.denz.data.sync.changeField
 import dk.rohden.denz.data.sync.newSyncedMetadata
 import dk.rohden.denz.di.IdGenerator
+import dk.rohden.denz.domain.exercise.DEFAULT_PB_MIN_REPS
 import dk.rohden.denz.domain.units.defaultUnitsFor
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -94,6 +95,8 @@ class LocalUserRepository
                     weightUnitChangedAt = now,
                     distanceUnit = defaults.distanceUnit.code,
                     distanceUnitChangedAt = now,
+                    pbMinRepsDefault = DEFAULT_PB_MIN_REPS,
+                    pbMinRepsDefaultChangedAt = now,
                 ),
             )
         }

@@ -4,6 +4,8 @@ import androidx.room.withTransaction
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.sync.SyncedMetadata
 import dk.rohden.denz.data.sync.changeField
+import dk.rohden.denz.domain.exercise.DEFAULT_PB_MIN_REPS
+import dk.rohden.denz.domain.exercise.PB_MIN_REPS
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
 import kotlinx.coroutines.flow.Flow
@@ -14,6 +16,7 @@ import javax.inject.Inject
 data class UserPreferences(
     val weightUnit: WeightUnit,
     val distanceUnit: DistanceUnit,
+    val pbMinRepsDefault: Int = DEFAULT_PB_MIN_REPS,
 )
 
 class UserPreferencesRepository
@@ -24,11 +27,7 @@ class UserPreferencesRepository
         private val clock: Clock,
     ) {
         fun observe(): Flow<UserPreferences?> =
-            database.userPreferencesDao().observeLive().map { preferences ->
-                preferences?.let {
-                    UserPreferences(it.weightUnit.toWeightUnit(), it.distanceUnit.toDistanceUnit())
-                }
-            }
+            database.userPreferencesDao().observeLive().map { it?.toUserPreferences() }
 
         suspend fun setWeightUnit(weightUnit: WeightUnit) {
             database.withTransaction {
@@ -77,7 +76,40 @@ class UserPreferencesRepository
                 )
             }
         }
+
+        suspend fun setPbMinRepsDefault(reps: Int) {
+            require(reps in PB_MIN_REPS)
+            database.withTransaction {
+                localUserRepository.ensureLocalUserInTransaction()
+                val preferences = checkNotNull(database.userPreferencesDao().findLive())
+                val change =
+                    changeField(
+                        preferences.metadata(),
+                        preferences.pbMinRepsDefault,
+                        reps,
+                        preferences.pbMinRepsDefaultChangedAt,
+                        clock.instant(),
+                    ) ?: return@withTransaction
+
+                database.userPreferencesDao().update(
+                    preferences.copy(
+                        pbMinRepsDefault = reps,
+                        pbMinRepsDefaultChangedAt = change.changedAt,
+                        updatedAt = change.metadata.updatedAt,
+                        localRevision = change.metadata.localRevision,
+                    ),
+                )
+            }
+        }
     }
+
+/** A stored value that this version cannot use is shown as the default. */
+internal fun UserPreferencesEntity.toUserPreferences() =
+    UserPreferences(
+        weightUnit.toWeightUnit(),
+        distanceUnit.toDistanceUnit(),
+        pbMinRepsDefault.takeIf { it in PB_MIN_REPS } ?: DEFAULT_PB_MIN_REPS,
+    )
 
 private fun UserPreferencesEntity.metadata() =
     SyncedMetadata(id, createdAt, updatedAt, deletedAt, localRevision, syncedRevision)

@@ -27,6 +27,12 @@ data class TopBarAction(
     val onClick: () -> Unit,
 )
 
+/** An entry that is always in the overflow menu. */
+data class OverflowAction(
+    val label: String,
+    val onClick: () -> Unit,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DenzTopAppBar(
@@ -35,6 +41,7 @@ fun DenzTopAppBar(
     modifier: Modifier = Modifier,
     navigationIcon: @Composable () -> Unit = {},
     actions: List<TopBarAction> = emptyList(),
+    overflowActions: List<OverflowAction> = emptyList(),
 ) {
     TopAppBar(
         title = {
@@ -44,14 +51,16 @@ fun DenzTopAppBar(
         navigationIcon = navigationIcon,
         actions = {
             actions.take(VISIBLE_ACTION_SLOTS).forEach { DenzIconButton(it.icon.drawable, it.label, it.onClick) }
-            if (actions.size > VISIBLE_ACTION_SLOTS) OverflowMenu(actions.drop(VISIBLE_ACTION_SLOTS))
+            val overflow =
+                actions.drop(VISIBLE_ACTION_SLOTS).map { OverflowAction(it.label, it.onClick) } + overflowActions
+            if (overflow.isNotEmpty()) OverflowMenu(overflow)
         },
         scrollBehavior = scrollBehavior,
     )
 }
 
 @Composable
-private fun OverflowMenu(actions: List<TopBarAction>) {
+private fun OverflowMenu(actions: List<OverflowAction>) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         DenzIconButton(

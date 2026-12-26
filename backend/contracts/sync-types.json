@@ -12,7 +12,71 @@
       "singleton": true,
       "fields": [
         { "name": "weight_unit", "kind": "code", "nullable": false },
-        { "name": "distance_unit", "kind": "code", "nullable": false }
+        { "name": "distance_unit", "kind": "code", "nullable": false },
+        { "name": "pb_min_reps_default", "kind": "integer", "nullable": false, "min": 1, "max": 50 }
+      ]
+    },
+    {
+      "code": "muscle_group",
+      "singleton": false,
+      "fields": [
+        { "name": "name", "kind": "text", "nullable": false, "maxLength": 40 },
+        { "name": "recovery_seconds", "kind": "real", "nullable": false, "min": 0, "max": 604800 },
+        { "name": "archived", "kind": "boolean", "nullable": false },
+        { "name": "default_key", "kind": "text", "nullable": true, "maxLength": 100 }
+      ]
+    },
+    {
+      "code": "equipment",
+      "singleton": false,
+      "fields": [
+        { "name": "name", "kind": "text", "nullable": false, "maxLength": 40 },
+        { "name": "default_convention", "kind": "code", "nullable": false },
+        { "name": "default_increment_kg", "kind": "real", "nullable": true, "min": 0, "max": 50 },
+        { "name": "show_in_name", "kind": "boolean", "nullable": false },
+        { "name": "archived", "kind": "boolean", "nullable": false },
+        { "name": "default_key", "kind": "text", "nullable": true, "maxLength": 100 }
+      ]
+    },
+    {
+      "code": "variation",
+      "singleton": false,
+      "fields": [
+        { "name": "name", "kind": "text", "nullable": false, "maxLength": 40 },
+        { "name": "archived", "kind": "boolean", "nullable": false },
+        { "name": "default_key", "kind": "text", "nullable": true, "maxLength": 100 }
+      ]
+    },
+    {
+      "code": "exercise",
+      "singleton": false,
+      "fields": [
+        { "name": "movement", "kind": "text", "nullable": false, "maxLength": 60 },
+        { "name": "variation_1_id", "kind": "ref", "nullable": true },
+        { "name": "variation_2_id", "kind": "ref", "nullable": true },
+        { "name": "also_known_as", "kind": "text", "nullable": true, "maxLength": 200 },
+        { "name": "icon", "kind": "code", "nullable": true },
+        { "name": "tracking_type", "kind": "code", "nullable": false },
+        { "name": "primary_muscle_id", "kind": "ref", "nullable": true },
+        { "name": "secondary_muscle_id", "kind": "ref", "nullable": true },
+        { "name": "tertiary_muscle_id", "kind": "ref", "nullable": true },
+        { "name": "cooldown_seconds", "kind": "real", "nullable": false, "min": 0, "max": 600 },
+        { "name": "archived", "kind": "boolean", "nullable": false },
+        { "name": "default_key", "kind": "text", "nullable": true, "maxLength": 100 }
+      ]
+    },
+    {
+      "code": "exercise_equipment_option",
+      "singleton": false,
+      "fields": [
+        { "name": "exercise_id", "kind": "ref", "nullable": false },
+        { "name": "equipment_id", "kind": "ref", "nullable": false },
+        { "name": "convention", "kind": "code", "nullable": false },
+        { "name": "position", "kind": "integer", "nullable": false, "min": 0, "max": 10000 },
+        { "name": "pb_min_reps", "kind": "integer", "nullable": true, "min": 1, "max": 50 },
+        { "name": "pb_min_distance_m", "kind": "real", "nullable": true, "min": 0, "max": 1609344 },
+        { "name": "archived", "kind": "boolean", "nullable": false },
+        { "name": "default_key", "kind": "text", "nullable": true, "maxLength": 100 }
       ]
     }
   ]

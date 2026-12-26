@@ -1,0 +1,65 @@
+package dk.rohden.denz.testing
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+
+private const val DEBOUNCE_MILLIS = 300L
+private const val TIMEOUT_MILLIS = 10_000L
+
+/** View models on a test main dispatcher, over the real storage of [data]. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ViewModelHarness(
+    private val awaitWrites: () -> Unit,
+) : AutoCloseable {
+    constructor(data: MasterDataFixture) : this({ data.awaitWrites() })
+
+    private val scheduler = TestCoroutineScheduler()
+    val store = ViewModelStore()
+
+    init {
+        Dispatchers.setMain(StandardTestDispatcher(scheduler))
+    }
+
+    // Room answers on its own threads, so the main dispatcher is run until the state is there.
+    fun awaitTrue(condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + TIMEOUT_MILLIS
+        scheduler.runCurrent()
+        while (!condition()) {
+            check(System.currentTimeMillis() < deadline) { "Timed out" }
+            Thread.sleep(5)
+            scheduler.runCurrent()
+        }
+    }
+
+    fun <T : ViewModel> register(
+        key: String,
+        viewModel: T,
+    ): T {
+        val factory =
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <V : ViewModel> create(modelClass: Class<V>): V = viewModel as V
+            }
+        return ViewModelProvider(store, factory)[key, viewModel::class.java]
+    }
+
+    /** Lets the debounce pass and waits until the writes are stored. */
+    fun settle() {
+        scheduler.advanceTimeBy(DEBOUNCE_MILLIS)
+        scheduler.runCurrent()
+        awaitWrites()
+    }
+
+    override fun close() {
+        store.clear()
+        scheduler.runCurrent()
+        Dispatchers.resetMain()
+    }
+}

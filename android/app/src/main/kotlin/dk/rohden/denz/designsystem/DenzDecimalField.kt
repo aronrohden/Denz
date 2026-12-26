@@ -18,6 +18,7 @@ import dk.rohden.denz.domain.format.parseDecimal
 import java.math.BigDecimal
 import java.util.Locale
 
+/** With [emptyText], no value is a valid choice, and the text says what it means. */
 @Composable
 fun DenzDecimalField(
     text: String,
@@ -28,19 +29,37 @@ fun DenzDecimalField(
     range: ClosedRange<BigDecimal>,
     maxFractionDigits: Int,
     modifier: Modifier = Modifier,
+    suffix: String? = null,
+    emptyText: String? = null,
 ) {
-    val rejection = (parseDecimal(text, locale, range, maxFractionDigits) as? DecimalParseResult.Rejected)?.reason
+    val empty = emptyText != null && text.isBlank()
+    val result = parseDecimal(text, locale, range, maxFractionDigits)
+    val rejection = (result as? DecimalParseResult.Rejected)?.reason.takeUnless { empty }
     OutlinedTextField(
         value = text,
         onValueChange = { newText ->
             onTextChange(newText)
-            val result = parseDecimal(newText, locale, range, maxFractionDigits)
-            if (result is DecimalParseResult.Valid) onValueCommit(result.value)
+            val parsed = parseDecimal(newText, locale, range, maxFractionDigits)
+            if (parsed is DecimalParseResult.Valid) onValueCommit(parsed.value)
         },
         modifier = modifier,
         textStyle = LocalTextStyle.current.withTabularFigures(),
         label = { Text(label) },
-        supportingText = rejection?.let { { Text(decimalErrorMessage(it, locale, range, maxFractionDigits)) } },
+        supportingText =
+            when {
+                rejection != null -> {
+                    { Text(decimalErrorMessage(rejection, locale, range, maxFractionDigits)) }
+                }
+
+                empty -> {
+                    { Text(checkNotNull(emptyText)) }
+                }
+
+                else -> {
+                    null
+                }
+            },
+        suffix = suffix?.let { { Text(it) } },
         isError = rejection != null,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         singleLine = true,

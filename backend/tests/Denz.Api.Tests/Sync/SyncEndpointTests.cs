@@ -73,7 +73,7 @@ public sealed class SyncEndpointTests(AzuriteFixture azurite)
             FieldKind.Code => "lb",
             FieldKind.Ref => "0f8fad5b-d9cb-469f-a165-70867728950e",
             FieldKind.Integer => 5,
-            FieldKind.Real => 500.0,
+            FieldKind.Real => field.Max ?? 500m,
             FieldKind.Boolean => false,
             _ => 1_800_000_000_000,
         };

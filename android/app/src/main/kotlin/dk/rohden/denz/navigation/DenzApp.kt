@@ -2,9 +2,12 @@ package dk.rohden.denz.navigation
 
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -21,7 +24,17 @@ import androidx.navigation.toRoute
 import dk.rohden.denz.R
 import dk.rohden.denz.account.ui.AccountDeletionViewModel
 import dk.rohden.denz.designsystem.theme.DenzMotion
+import dk.rohden.denz.exercises.ui.EquipmentEditorViewModel
+import dk.rohden.denz.exercises.ui.EquipmentListViewModel
+import dk.rohden.denz.exercises.ui.ExerciseEditorViewModel
+import dk.rohden.denz.exercises.ui.ExercisesRoute
+import dk.rohden.denz.exercises.ui.ExercisesViewModel
+import dk.rohden.denz.exercises.ui.MuscleGroupEditorViewModel
+import dk.rohden.denz.exercises.ui.MuscleGroupsViewModel
+import dk.rohden.denz.exercises.ui.VariationEditorViewModel
+import dk.rohden.denz.exercises.ui.VariationsViewModel
 import dk.rohden.denz.home.ui.HomeViewModel
+import dk.rohden.denz.plan.ui.PlanPrompts
 import dk.rohden.denz.plan.ui.PlanScreen
 import dk.rohden.denz.profile.ui.ProfileViewModel
 import dk.rohden.denz.settings.ui.LicenceViewModel
@@ -46,6 +59,14 @@ fun DenzApp(
     licenceViewModelProvider: @Composable (String) -> LicenceViewModel = { identifier ->
         hiltViewModel<LicenceViewModel, LicenceViewModel.Factory> { it.create(identifier) }
     },
+    exercisesViewModelProvider: @Composable () -> ExercisesViewModel = { hiltViewModel() },
+    muscleGroupsViewModelProvider: @Composable () -> MuscleGroupsViewModel = { hiltViewModel() },
+    muscleGroupEditorViewModelProvider: @Composable () -> MuscleGroupEditorViewModel = { hiltViewModel() },
+    equipmentListViewModelProvider: @Composable () -> EquipmentListViewModel = { hiltViewModel() },
+    equipmentEditorViewModelProvider: @Composable () -> EquipmentEditorViewModel = { hiltViewModel() },
+    variationsViewModelProvider: @Composable () -> VariationsViewModel = { hiltViewModel() },
+    variationEditorViewModelProvider: @Composable () -> VariationEditorViewModel = { hiltViewModel() },
+    exerciseEditorViewModelProvider: @Composable () -> ExerciseEditorViewModel = { hiltViewModel() },
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val selected = backStackEntry?.destination?.topLevelDestination()
@@ -67,8 +88,15 @@ fun DenzApp(
             navigation<HomeGraph>(startDestination = HomeRoute) {
                 composable<HomeRoute> { HomeScreenRoute(viewModel = homeViewModelProvider()) }
             }
-            navigation<PlanGraph>(startDestination = PlanRoute) {
-                composable<PlanRoute> { PlanScreen() }
+            plan(navController, exercisesViewModelProvider) {
+                exerciseEditorDestination(navController, exerciseEditorViewModelProvider)
+                muscleGroupEditorDestination(
+                    navController,
+                    muscleGroupsViewModelProvider,
+                    muscleGroupEditorViewModelProvider,
+                )
+                equipmentDestinations(navController, equipmentListViewModelProvider, equipmentEditorViewModelProvider)
+                variationDestinations(navController, variationsViewModelProvider, variationEditorViewModelProvider)
             }
             navigation<ProfileGraph>(startDestination = ProfileRoute) {
                 composable<ProfileRoute> {
@@ -86,21 +114,67 @@ fun DenzApp(
                         onOpenLicences = { navController.navigate(LicencesRoute) { launchSingleTop = true } },
                     )
                 }
-                composable<LicencesRoute> {
-                    LicencesScreenRoute(
-                        viewModel = licencesViewModelProvider(),
-                        onNavigateUp = { navController.popBackStack() },
-                        onOpenLicence = { navController.navigate(LicenceRoute(it)) { launchSingleTop = true } },
-                    )
-                }
-                composable<LicenceRoute> { entry ->
-                    LicenceScreenRoute(
-                        viewModel = licenceViewModelProvider(entry.toRoute<LicenceRoute>().identifier),
-                        onNavigateUp = { navController.popBackStack() },
-                    )
-                }
+                licences(navController, licencesViewModelProvider, licenceViewModelProvider)
             }
         }
+    }
+}
+
+private fun NavGraphBuilder.plan(
+    navController: NavHostController,
+    exercisesViewModelProvider: @Composable () -> ExercisesViewModel,
+    managementDestinations: NavGraphBuilder.() -> Unit,
+) {
+    navigation<PlanGraph>(startDestination = PlanRoute) {
+        composable<PlanRoute> {
+            val exercises = exercisesViewModelProvider()
+            val exercisesState = exercises.uiState.collectAsStateWithLifecycle()
+            // Only a changed prompt recomposes the screen, not every change of the list.
+            val prompts by remember { derivedStateOf { exercisesState.value.prompts } }
+            PlanScreen(
+                prompts =
+                    PlanPrompts(
+                        undo = prompts.undo,
+                        onUndo = exercises.callbacks.onUndo,
+                        onUndoPromptDismiss = exercises.callbacks.onUndoPromptDismiss,
+                        message = prompts.refused,
+                        onMessageAction = exercises.callbacks.onArchiveInstead,
+                        onMessageDismiss = exercises.callbacks.onRefusalDismiss,
+                    ),
+                onManageMuscleGroups = { navController.navigate(MuscleGroupsRoute) { launchSingleTop = true } },
+                onManageEquipment = { navController.navigate(EquipmentListRoute) { launchSingleTop = true } },
+                onManageVariations = { navController.navigate(VariationsRoute) { launchSingleTop = true } },
+                onNewExercise = { navController.navigate(ExerciseEditorRoute()) { launchSingleTop = true } },
+                exercisesContent = { padding ->
+                    ExercisesRoute(
+                        viewModel = exercises,
+                        contentPadding = padding,
+                        onOpen = { navController.navigate(ExerciseEditorRoute(it)) { launchSingleTop = true } },
+                    )
+                },
+            )
+        }
+        managementDestinations()
+    }
+}
+
+private fun NavGraphBuilder.licences(
+    navController: NavHostController,
+    listViewModelProvider: @Composable () -> LicencesViewModel,
+    licenceViewModelProvider: @Composable (String) -> LicenceViewModel,
+) {
+    composable<LicencesRoute> {
+        LicencesScreenRoute(
+            viewModel = listViewModelProvider(),
+            onNavigateUp = { navController.popBackStack() },
+            onOpenLicence = { navController.navigate(LicenceRoute(it)) { launchSingleTop = true } },
+        )
+    }
+    composable<LicenceRoute> { entry ->
+        LicenceScreenRoute(
+            viewModel = licenceViewModelProvider(entry.toRoute<LicenceRoute>().identifier),
+            onNavigateUp = { navController.popBackStack() },
+        )
     }
 }
 

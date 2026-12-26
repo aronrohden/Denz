@@ -547,7 +547,7 @@ Once an exercise is referenced by a program or a workout log (from later changes
 - **THEN** the change is stored
 
 ### Requirement: An exercise in use can only be archived
-An exercise referenced by a program or a workout log, and an option referenced by a log, SHALL offer only Archive, not Delete (assumed). Unreferenced exercises and options SHALL offer Delete too, kept as a deletion record so it can sync. Archive and Delete SHALL take effect at once with an undo snackbar.
+An exercise referenced by a program or a workout log, and an option referenced by a log, SHALL offer only Archive, not Delete (assumed). Unreferenced exercises and options SHALL offer Delete too, kept as a deletion record so it can sync. Archive and Delete SHALL take effect at once with an undo snackbar. Adding an archived option's equipment and convention again SHALL restore that option with its PB threshold. Another option SHALL NOT be changed to that pair.
 
 #### Scenario: Delete an unused exercise
 - **GIVEN** "Landmine Press" is not referenced by any program or log
@@ -569,6 +569,18 @@ An exercise referenced by a program or a workout log, and an option referenced b
 - **GIVEN** Chest Press is archived
 - **WHEN** the user turns on Show archived and restores it
 - **THEN** it is listed and offered again
+
+#### Scenario: Add an archived option again
+- **GIVEN** an exercise has an archived Dumbbell per hand option with its own threshold of 8 reps
+- **WHEN** the user adds Dumbbell per hand to the exercise
+- **THEN** the archived option is restored with its threshold of 8 reps
+- **BUT** no new option is created
+
+#### Scenario: Change an option to an archived pair
+- **GIVEN** an exercise has a Dumbbell per hand option and an archived Dumbbell single implement option
+- **WHEN** the user sets the per hand option to single implement
+- **THEN** an inline message says an archived option has this and that adding the equipment again brings it back
+- **AND** the option is still per hand
 
 ### Requirement: A starter set of exercises is available on first launch
 On first launch the app SHALL offer, without network or sign-in, a small starter set of exercises (assumed; the full default library arrives with default content in `portable-format`). It SHALL cover every tracking type and every convention. Starter items SHALL be added once, keep one identity on every device, and never be changed back or brought back after the user edits or deletes them.

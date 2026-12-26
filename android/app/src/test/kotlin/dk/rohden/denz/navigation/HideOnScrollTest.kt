@@ -114,7 +114,7 @@ class HideOnScrollTest {
             BarsFixture { padding ->
                 Column(
                     Modifier.testTag(CONTENT_TAG).padding(padding).fillMaxSize(),
-                ) { Text(string(R.string.plan_placeholder)) }
+                ) { Text(string(R.string.plan_gyms_placeholder)) }
             }
         }
         val shownTitleTop = rule.titleTop()
@@ -130,7 +130,7 @@ class HideOnScrollTest {
     fun navigationRailAndPinnedActionsStayFullyVisibleWhileContentScrollsDown() {
         rule.setContent {
             BarsFixture(
-                pinnedActions = { Text(string(R.string.plan_placeholder), Modifier.testTag(PINNED_TAG)) },
+                pinnedActions = { Text(string(R.string.plan_gyms_placeholder), Modifier.testTag(PINNED_TAG)) },
             ) { padding ->
                 LazyColumn(Modifier.testTag(CONTENT_TAG), contentPadding = padding) {
                     items(SCROLLING_ROWS) { Text(string(R.string.placeholder_row, it)) }
@@ -203,6 +203,8 @@ class HideOnScrollTest {
         val app = rule.showApp()
         val shownHomeTitleTop = rule.screenTitle(R.string.home_title).getBoundsInRoot().top
         rule.navigationItem(R.string.plan_title).performClick()
+        // A tab with rows to scroll.
+        rule.planTab(R.string.plan_tab_calendar).performClick()
         rule.onNode(hasScrollAction()).performTouchInput { swipeUp() }
         rule.navigationItem(R.string.plan_title).assertIsNotDisplayed()
         rule.screenTitle(R.string.plan_title).assertIsNotDisplayed()
@@ -258,7 +260,7 @@ class HideOnScrollTest {
                     items(SCROLLING_ROWS) { Text(string(R.string.placeholder_row, it)) }
                     item {
                         Text(
-                            string(R.string.plan_placeholder),
+                            string(R.string.plan_gyms_placeholder),
                             Modifier.testTag(CLICKABLE_TAG).clickable { clicks++ },
                         )
                     }
@@ -309,7 +311,7 @@ class HideOnScrollTest {
     fun tappingThePinnedActionAreaWhileBarsAreHiddenDoesNotShowThem() {
         rule.setContent {
             BarsFixture(
-                pinnedActions = { Text(string(R.string.plan_placeholder), Modifier.testTag(PINNED_TAG)) },
+                pinnedActions = { Text(string(R.string.plan_gyms_placeholder), Modifier.testTag(PINNED_TAG)) },
             ) { padding ->
                 LazyColumn(Modifier.testTag(CONTENT_TAG), contentPadding = padding) {
                     items(SCROLLING_ROWS) { Text(string(R.string.placeholder_row, it)) }
@@ -367,6 +369,8 @@ class HideOnScrollTest {
         val app = rule.showApp()
         rule.navigationItem(R.string.plan_title).performClick()
         rule.screenTitle(R.string.plan_title).assertIsDisplayed()
+        // A tab with rows to scroll.
+        rule.planTab(R.string.plan_tab_calendar).performClick()
         return app
     }
 

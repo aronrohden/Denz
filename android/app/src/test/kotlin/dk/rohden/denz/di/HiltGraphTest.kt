@@ -3,9 +3,11 @@ package dk.rohden.denz.di
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.room.Room
 import assertk.assertThat
+import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNotEqualTo
 import assertk.assertions.isSameInstanceAs
@@ -18,6 +20,7 @@ import dagger.hilt.android.testing.HiltTestApplication
 import dagger.hilt.components.SingletonComponent
 import dagger.hilt.testing.TestInstallIn
 import dk.rohden.denz.data.db.DenzDatabase
+import dk.rohden.denz.data.masterdata.ExerciseReferenceCheck
 import dk.rohden.denz.data.user.LocalUserEdits
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.data.user.UserPreferencesDao
@@ -87,6 +90,17 @@ class HiltGraphTest {
         assertThat(localUserEdits.queue).isSameInstanceAs(localUserWriteQueue)
     }
 
+    @Inject
+    lateinit var referenceChecks: Set<@JvmSuppressWildcards ExerciseReferenceCheck>
+
+    // Later features contribute their checks; nothing refers to exercises yet.
+    @Test
+    fun noFeatureRefersToExercisesYet() {
+        hiltRule.inject()
+
+        assertThat(referenceChecks).isEmpty()
+    }
+
     @After
     fun closeDatabase() {
         // LocalUserEdits collects from Room on this scope, so it must have stopped before the database closes.
@@ -104,6 +118,8 @@ class HiltGraphTest {
         assertThat(idGenerator.newId()).isEqualTo(FAKE_ID)
         assertThat(userProfileDao).isEqualTo(database.userProfileDao())
         assertThat(userPreferencesDao).isEqualTo(database.userPreferencesDao())
+        // The store lives as long as the test JVM, so an earlier app start may have written to it.
+        runBlocking { devicePreferences.edit { it.clear() } }
         assertThat(runBlocking { devicePreferences.data.first() }).isEqualTo(emptyPreferences())
         assertThat(applicationScope.coroutineContext[Job]).isNotEqualTo(null)
         assertThat(ioDispatcher).isEqualTo(Dispatchers.IO)
