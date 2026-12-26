@@ -4,9 +4,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import dk.rohden.denz.R
+import dk.rohden.denz.designsystem.ProvideRegionalSettings
+import dk.rohden.denz.designsystem.UndoPrompt
+import dk.rohden.denz.domain.exercise.ExerciseIcon
 import dk.rohden.denz.domain.portable.InvalidCategory
 import dk.rohden.denz.domain.portable.PortableError
 import dk.rohden.denz.domain.portable.UnitType
+import dk.rohden.denz.portable.data.ItemCount
+import dk.rohden.denz.portable.ui.ImportActions
+import dk.rohden.denz.portable.ui.ImportPreview
 import dk.rohden.denz.portable.ui.ImportScreen
 import dk.rohden.denz.portable.ui.ImportStage
 import dk.rohden.denz.portable.ui.ImportUiState
@@ -41,10 +48,49 @@ class ImportScreenshotTest(
                 "Unsupported" to PortableError.UnsupportedUnit(UnitType.EXERCISE_BLOCK),
             )
         var uiState by mutableStateOf(ImportUiState())
-        rule.setContent { MatrixHost { ImportScreen(uiState, onClose = {}) } }
+        rule.setContent { MatrixHost { ProvideRegionalSettings { ImportScreen(uiState, ImportActions()) } } }
 
         for ((name, error) in refusals) {
             uiState = ImportUiState(ImportStage.Refused(error))
+
+            rule.checkAccessibility()
+            rule.captureMatrixScreenshot("Import$name", case)
+        }
+    }
+
+    @Test
+    fun thePreviewAndTheDoneImportMatchTheirGoldensAndAreAccessible() {
+        val preview =
+            ImportPreview(
+                name = "Incline Dumbbell Chest Press",
+                typeLabel = R.string.import_type_exercise,
+                icon = ExerciseIcon.REPS_WEIGHT,
+                credit = null,
+                adds =
+                    listOf(
+                        ItemCount(R.plurals.import_count_muscle_group, 2),
+                        ItemCount(R.plurals.import_count_exercise, 1),
+                    ),
+                uses =
+                    listOf(
+                        ItemCount(R.plurals.import_count_equipment, 1),
+                        ItemCount(R.plurals.import_count_variation, 1),
+                    ),
+            )
+        val stages =
+            mapOf(
+                "Preview" to ImportUiState(ImportStage.Preview(preview)),
+                "Done" to
+                    ImportUiState(
+                        ImportStage.Done(preview.name, "id"),
+                        UndoPrompt(1, R.string.import_done, preview.name),
+                    ),
+            )
+        var uiState by mutableStateOf(ImportUiState())
+        rule.setContent { MatrixHost { ProvideRegionalSettings { ImportScreen(uiState, ImportActions()) } } }
+
+        for ((name, state) in stages) {
+            uiState = state
 
             rule.checkAccessibility()
             rule.captureMatrixScreenshot("Import$name", case)

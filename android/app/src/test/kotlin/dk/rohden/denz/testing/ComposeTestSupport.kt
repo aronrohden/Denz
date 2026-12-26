@@ -121,7 +121,7 @@ internal fun ComposeContentTestRule.showApp(
             if (masterData == null) {
                 DenzApp(
                     navController = handles.navController,
-                    importViewModelProvider = { importViewModel() },
+                    importViewModelProvider = { importViewModel(checkNotNull(masterData)) },
                     importRequest = request,
                     homeViewModelProvider = { homeViewModel },
                     profileViewModelProvider = { profileViewModel },
@@ -132,7 +132,7 @@ internal fun ComposeContentTestRule.showApp(
                 ProvideRegionalSettings {
                     DenzApp(
                         navController = handles.navController,
-                        importViewModelProvider = { importViewModel() },
+                        importViewModelProvider = { importViewModel(masterData) },
                         importRequest = request,
                         homeViewModelProvider = { homeViewModel },
                         profileViewModelProvider = { profileViewModel },
@@ -160,8 +160,16 @@ internal fun ComposeContentTestRule.showApp(
 }
 
 @Composable
-private fun importViewModel(): ImportViewModel =
-    viewModel { ImportViewModel(portableReader(), importCache(), createSavedStateHandle()) }
+private fun importViewModel(data: MasterDataFixture): ImportViewModel =
+    viewModel {
+        ImportViewModel(
+            portableReader(),
+            importCache(),
+            data.importing.planner,
+            data.importing.writer,
+            createSavedStateHandle(),
+        )
+    }
 
 /** For a host of the app that shows Plan and has no master data. */
 @Composable

@@ -13,7 +13,9 @@ import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.domain.exercise.DEFAULT_COOLDOWN_SECONDS
 import dk.rohden.denz.domain.exercise.DEFAULT_RECOVERY_HOURS
 import dk.rohden.denz.domain.exercise.recoverySeconds
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import java.time.Clock
 import java.time.Instant
 import javax.inject.Inject
@@ -31,7 +33,15 @@ class StarterSetSeeder
         private val dataStore: DataStore<Preferences>,
         private val queue: LocalUserWriteQueue,
         private val clock: Clock,
-    ) {
+    ) : DefaultContent {
+        override val keys: Set<String>
+            get() =
+                with(starterSet) { muscleGroups + equipment + variations + exercises }
+                    .mapTo(mutableSetOf()) { it.defaultKey }
+
+        override val firstImportDone: Flow<Boolean>
+            get() = dataStore.data.map { (it[VERSION_KEY] ?: 0) > 0 }
+
         /** Seeds in the background, in turn with the other writes. */
         fun start() =
             queue.enqueue {

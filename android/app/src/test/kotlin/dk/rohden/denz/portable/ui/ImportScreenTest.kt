@@ -3,19 +3,32 @@ package dk.rohden.denz.portable.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import assertk.assertThat
+import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
 import dk.rohden.denz.R
+import dk.rohden.denz.designsystem.ProvideRegionalSettings
+import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.designsystem.theme.DenzTheme
+import dk.rohden.denz.domain.exercise.ExerciseIcon
 import dk.rohden.denz.domain.portable.InvalidCategory
 import dk.rohden.denz.domain.portable.PortableError
 import dk.rohden.denz.domain.portable.UnitType
+import dk.rohden.denz.portable.data.ItemCount
 import dk.rohden.denz.testing.string
 import org.junit.Rule
 import org.junit.Test
@@ -29,11 +42,41 @@ class ImportScreenTest {
 
     private var uiState by mutableStateOf(ImportUiState())
     private var closed = 0
+    private var imported = 0
+    private val opened = mutableListOf<String>()
+    private val undone = mutableListOf<Long>()
 
-    private fun show(stage: ImportStage) {
-        uiState = ImportUiState(stage)
-        rule.setContent { DenzTheme { ImportScreen(uiState, onClose = { closed++ }) } }
+    private val preview =
+        ImportPreview(
+            name = "Landmine Press",
+            typeLabel = R.string.import_type_exercise,
+            icon = ExerciseIcon.REPS_WEIGHT,
+            credit = null,
+            adds =
+                listOf(
+                    ItemCount(R.plurals.import_count_muscle_group, 1),
+                    ItemCount(R.plurals.import_count_exercise, 1),
+                ),
+            uses = listOf(ItemCount(R.plurals.import_count_equipment, 2)),
+        )
+
+    private fun show(
+        stage: ImportStage,
+        undoPrompt: UndoPrompt? = null,
+    ) {
+        uiState = ImportUiState(stage, undoPrompt)
+        val actions =
+            ImportActions(
+                onClose = { closed++ },
+                onImport = { imported++ },
+                onOpen = { opened += it },
+                onUndo = { undone += it },
+            )
+        rule.setContent { DenzTheme { ProvideRegionalSettings { ImportScreen(uiState, actions) } } }
     }
+
+    // The screen's title says the same.
+    private fun importButton() = rule.onNode(hasText(string(R.string.import_action)) and hasClickAction())
 
     @Test
     fun everyRefusalSaysItsReason() {
@@ -63,6 +106,7 @@ class ImportScreenTest {
                 PortableError.UnsupportedUnit(UnitType.PROGRAM) to
                     "Programs can't be imported in this version of Denz.",
                 PortableError.UnsupportedUnit(UnitType.GYM) to "Gyms can't be imported in this version of Denz.",
+                PortableError.SaveFailed to "The import failed. Nothing was saved.",
             )
         show(ImportStage.Reading())
 
@@ -97,9 +141,74 @@ class ImportScreenTest {
     }
 
     @Test
-    fun textFromAFileIsPlainAndOpensNothing() {
-        show(ImportStage.Accepted("https://example.com/[x](y)"))
+    fun thePreviewCountsWhatIsAddedAndUsedAndOffersImportAndCancel() {
+        show(ImportStage.Preview(preview))
 
-        rule.onNodeWithText("https://example.com/[x](y)").assertIsDisplayed().assertHasNoClickAction()
+        rule.onNodeWithText("Landmine Press").assertIsDisplayed()
+        rule.onNodeWithText("Exercise").assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.import_adds)).assert(isHeading())
+        rule.onNodeWithText("1 muscle group").assertIsDisplayed()
+        rule.onNodeWithText("1 exercise").assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.import_uses)).assert(isHeading())
+        rule.onNodeWithText("2 equipment types").assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.import_content_changed)).assertDoesNotExist()
+        rule.onNodeWithText("By", substring = true).assertDoesNotExist()
+
+        importButton().performClick()
+        rule.onNodeWithText(string(R.string.action_cancel)).performClick()
+
+        assertThat(imported to closed).isEqualTo(1 to 1)
+    }
+
+    @Test
+    fun textFromAFileIsPlainAndOpensNothing() {
+        show(ImportStage.Preview(preview.copy(name = "https://example.com/[x](y)", credit = "https://ana.example")))
+
+        rule.onNodeWithText("https://example.com/[x](y)", substring = true).assertHasNoClickAction()
+        rule.onNodeWithText("By https://ana.example", substring = true).assertHasNoClickAction()
+    }
+
+    @Test
+    fun aPreviewOfChangedDataSaysSo() {
+        show(ImportStage.Preview(preview, contentChanged = true))
+
+        rule.onNodeWithText(string(R.string.import_content_changed)).assertIsDisplayed()
+        importButton().assertIsEnabled()
+    }
+
+    @Test
+    fun whileSavingNothingCanBeImportedOrCancelled() {
+        show(ImportStage.Saving(preview, showsProgress = true))
+
+        rule.onNodeWithText(string(R.string.import_saving)).assertIsDisplayed()
+        importButton().assertIsNotEnabled()
+        rule.onNodeWithText(string(R.string.action_cancel)).assertDoesNotExist()
+    }
+
+    @Test
+    fun aDoneImportCanBeOpenedClosedOrUndone() {
+        show(
+            ImportStage.Done("Landmine Press", "new-id"),
+            UndoPrompt(1, R.string.import_done, "Landmine Press"),
+        )
+
+        rule.onAllNodesWithText("Imported Landmine Press").assertCountEquals(2)
+        rule.onNodeWithText(string(R.string.action_open)).performClick()
+        rule.onNodeWithText(string(R.string.action_done)).performClick()
+        rule.onNodeWithText(string(R.string.action_undo)).performClick()
+        rule.waitForIdle()
+
+        assertThat(opened).containsExactly("new-id")
+        assertThat(closed).isEqualTo(1)
+        assertThat(undone).containsExactly(1L)
+    }
+
+    @Test
+    fun anUndoneImportCanOnlyBeClosed() {
+        show(ImportStage.Done("Landmine Press", "new-id", undone = true))
+
+        rule.onNodeWithText(string(R.string.import_undone)).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.action_open)).assertDoesNotExist()
+        rule.onNodeWithText(string(R.string.action_done)).assertIsDisplayed()
     }
 }

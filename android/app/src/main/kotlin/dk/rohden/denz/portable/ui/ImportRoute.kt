@@ -9,8 +9,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 fun ImportRoute(
     viewModel: ImportViewModel,
     onClose: () -> Unit,
+    onOpen: (exerciseId: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    ImportScreen(uiState = uiState, onClose = onClose, modifier = modifier)
+    ImportScreen(
+        uiState = uiState,
+        actions =
+            ImportActions(
+                onClose = onClose,
+                onImport = viewModel::import,
+                onOpen = onOpen,
+                onUndo = viewModel::undo,
+                onUndoPromptDismiss = viewModel::undoPromptHandled,
+            ),
+        modifier = modifier,
+    )
 }

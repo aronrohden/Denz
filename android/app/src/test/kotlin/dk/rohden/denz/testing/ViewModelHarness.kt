@@ -38,6 +38,9 @@ class ViewModelHarness(
         }
     }
 
+    /** Runs what the main dispatcher has been given. */
+    fun runCurrent() = scheduler.runCurrent()
+
     fun <T : ViewModel> register(
         key: String,
         viewModel: T,

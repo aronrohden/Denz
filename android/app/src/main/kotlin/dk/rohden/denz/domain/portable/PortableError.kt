@@ -29,4 +29,9 @@ sealed interface PortableError {
     data class UnsupportedUnit(
         val type: UnitType,
     ) : PortableError
+
+    data object SaveFailed : PortableError
+
+    /** An item the import was to reuse is gone since the preview. */
+    data object ContentChanged : PortableError
 }

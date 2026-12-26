@@ -120,7 +120,7 @@ fun parseAlternateNames(input: String): AlternateNamesResult {
 
 private fun String.codePointLength(): Int = codePointCount(0, length)
 
-private fun String.ignoringCase(): String = lowercase(Locale.ROOT)
+internal fun String.ignoringCase(): String = lowercase(Locale.ROOT)
 
 // Control characters, line and paragraph separators, and halves of a surrogate pair.
 private fun String.hasInvalidCharacter(): Boolean = codePoints().anyMatch(::isInvalidNameCodePoint)

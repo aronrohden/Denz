@@ -56,30 +56,37 @@ data class CreditV1(
     val authorName: String,
 )
 
+/** An item that is known by its name. */
+interface NamedItemV1 {
+    val ref: String
+    val defaultKey: String?
+    val name: String
+}
+
 @Serializable
 data class MuscleGroupV1(
-    val ref: String,
-    val defaultKey: String? = null,
-    val name: String,
+    override val ref: String,
+    override val defaultKey: String? = null,
+    override val name: String,
     val recoverySeconds: Int,
-)
+) : NamedItemV1
 
 @Serializable
 data class EquipmentV1(
-    val ref: String,
-    val defaultKey: String? = null,
-    val name: String,
+    override val ref: String,
+    override val defaultKey: String? = null,
+    override val name: String,
     val defaultConvention: String,
     val defaultIncrementKg: Double? = null,
     val showInName: Boolean,
-)
+) : NamedItemV1
 
 @Serializable
 data class VariationV1(
-    val ref: String,
-    val defaultKey: String? = null,
-    val name: String,
-)
+    override val ref: String,
+    override val defaultKey: String? = null,
+    override val name: String,
+) : NamedItemV1
 
 @Serializable
 data class ExerciseV1(

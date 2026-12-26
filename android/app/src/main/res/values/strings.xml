@@ -287,7 +287,7 @@
     <string name="exercise_share_failed">The exercise could not be shared</string>
 
     <!-- Import of a Denz file. Messages name what is wrong and never quote the file. -->
-    <string name="import_title">Import</string>
+    <string name="import_title">Import file</string>
     <string name="action_close">Close</string>
     <string name="import_close">Close import</string>
     <string name="action_cancel">Cancel</string>
@@ -309,6 +309,34 @@
     <string name="import_unsupported_routine">Routines can\'t be imported in this version of Denz.</string>
     <string name="import_unsupported_program">Programs can\'t be imported in this version of Denz.</string>
     <string name="import_unsupported_gym">Gyms can\'t be imported in this version of Denz.</string>
+    <string name="import_action">Import</string>
+    <string name="import_adds">Adds</string>
+    <string name="import_uses">Uses what you have</string>
+    <plurals name="import_count_muscle_group">
+        <item quantity="one">%1$s muscle group</item>
+        <item quantity="other">%1$s muscle groups</item>
+    </plurals>
+    <plurals name="import_count_equipment">
+        <item quantity="one">%1$s equipment type</item>
+        <item quantity="other">%1$s equipment types</item>
+    </plurals>
+    <plurals name="import_count_variation">
+        <item quantity="one">%1$s variation</item>
+        <item quantity="other">%1$s variations</item>
+    </plurals>
+    <plurals name="import_count_exercise">
+        <item quantity="one">%1$s exercise</item>
+        <item quantity="other">%1$s exercises</item>
+    </plurals>
+    <string name="import_type_exercise">Exercise</string>
+    <string name="import_credit">By %1$s</string>
+    <string name="import_saving">Importing</string>
+    <string name="import_done">Imported %1$s</string>
+    <string name="import_undone">Import undone</string>
+    <string name="action_open">Open</string>
+    <string name="action_done">Done</string>
+    <string name="import_save_failed">The import failed. Nothing was saved.</string>
+    <string name="import_content_changed">Your data changed while the preview was shown. Check it and import again.</string>
     <string name="item_archive">Archive %1$s</string>
     <string name="item_delete_unavailable">In use, so it can\'t be deleted</string>
     <string name="item_delete_refused">It is now in use, so it can\'t be deleted</string>

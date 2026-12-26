@@ -49,6 +49,7 @@ import dk.rohden.denz.designsystem.NameTooltip
 import dk.rohden.denz.designsystem.PillRow
 import dk.rohden.denz.designsystem.ShowBarsAtContentTop
 import dk.rohden.denz.designsystem.cappedContentWidth
+import dk.rohden.denz.designsystem.denzIcon
 import dk.rohden.denz.domain.exercise.capSearchText
 
 const val EXERCISES_LIST_TAG = "exercises_list"

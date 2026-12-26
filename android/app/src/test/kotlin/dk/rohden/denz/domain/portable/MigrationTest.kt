@@ -11,7 +11,7 @@ import org.junit.Test
  * There is only version 1, so the upgrade of an older file is proven with a made-up version 0 that gave recovery
  * periods in hours.
  */
-class MigrationTest {
+internal object OlderFile {
     @Serializable
     private data class FileV0(
         val format: String,
@@ -28,8 +28,16 @@ class MigrationTest {
         val recoveryHours: Int,
     )
 
-    private val readers =
+    val readers =
         formatReaders + (0 to { bytes: ByteArray -> migrate(PortableJson.decode(bytes, FileV0.serializer())) })
+
+    val bytes =
+        """
+        {"format": "denz.share", "schemaVersion": 0, "root": {"type": "exercise", "ref": "x1"},
+         "muscleGroups": [{"ref": "m1", "name": "Serratus", "recoveryHours": 24}],
+         "exercises": [{"ref": "x1", "movement": "Punch", "variations": [], "trackingType": "reps",
+                        "muscles": ["m1"], "cooldownSeconds": 90, "options": []}]}
+        """.trimIndent().encodeToByteArray()
 
     private fun migrate(old: FileV0) =
         PortableFileV1(
@@ -39,17 +47,13 @@ class MigrationTest {
             muscleGroups = old.muscleGroups.map { MuscleGroupV1(it.ref, null, it.name, it.recoveryHours * 3_600) },
             exercises = old.exercises,
         )
+}
 
-    private val older =
-        """
-        {"format": "denz.share", "schemaVersion": 0, "root": {"type": "exercise", "ref": "x1"},
-         "muscleGroups": [{"ref": "m1", "name": "Serratus", "recoveryHours": 24}],
-         "exercises": [{"ref": "x1", "movement": "Punch", "variations": [], "trackingType": "reps",
-                        "muscles": ["m1"], "cooldownSeconds": 90, "options": []}]}
-        """.trimIndent().encodeToByteArray()
+class MigrationTest {
+    private val older = OlderFile.bytes
 
     private fun read(bytes: ByteArray) =
-        runBlocking { readPortableFile(bytes, setOf(UnitType.EXERCISE), readers = readers) }
+        runBlocking { readPortableFile(bytes, setOf(UnitType.EXERCISE), readers = OlderFile.readers) }
 
     @Test
     fun anOlderFileIsUpgradedAndThenCheckedLikeACurrentOne() {

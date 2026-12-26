@@ -1,6 +1,7 @@
 package dk.rohden.denz.data.masterdata
 
 import dk.rohden.denz.data.db.DenzDatabase
+import dk.rohden.denz.data.sync.SyncedMetadata
 import dk.rohden.denz.data.sync.changeField
 import dk.rohden.denz.data.sync.newSyncedMetadata
 import dk.rohden.denz.data.user.LocalUserWriteQueue
@@ -13,6 +14,7 @@ import dk.rohden.denz.domain.exercise.validateRecoveryHours
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.Clock
+import java.time.Instant
 import javax.inject.Inject
 
 data class MuscleGroup(
@@ -50,9 +52,7 @@ class MuscleGroupRepository
                         )
                     } ?: this
                 },
-                withMetadata = {
-                    copy(deletedAt = it.deletedAt, updatedAt = it.updatedAt, localRevision = it.localRevision)
-                },
+                withMetadata = MuscleGroupEntity::withMetadata,
             )
 
         /** Every group that is not deleted, archived ones included. */
@@ -76,7 +76,7 @@ class MuscleGroupRepository
             val group = dao.findByIdIncludingDeleted(id)
             when {
                 group == null -> {
-                    dao.insert(listOf(newGroup(id, valid.name, newRecoveryHours)))
+                    dao.insert(listOf(newGroup(id, valid.name, newRecoveryHours, clock.instant())))
                 }
 
                 group.deletedAt == null -> {
@@ -123,28 +123,32 @@ class MuscleGroupRepository
         }
 
         private fun write(block: suspend () -> Unit) = queue.enqueueTransaction(database, block)
-
-        private fun newGroup(
-            id: String,
-            name: String,
-            hours: Int,
-        ): MuscleGroupEntity {
-            val metadata = newSyncedMetadata(id, clock.instant())
-            return MuscleGroupEntity(
-                id = metadata.id,
-                createdAt = metadata.createdAt,
-                updatedAt = metadata.updatedAt,
-                deletedAt = metadata.deletedAt,
-                localRevision = metadata.localRevision,
-                syncedRevision = metadata.syncedRevision,
-                name = name,
-                nameChangedAt = metadata.createdAt,
-                recoverySeconds = recoverySeconds(hours),
-                recoverySecondsChangedAt = metadata.createdAt,
-                archived = false,
-                archivedChangedAt = metadata.createdAt,
-                defaultKey = null,
-                defaultKeyChangedAt = metadata.createdAt,
-            )
-        }
     }
+
+internal fun newGroup(
+    id: String,
+    name: String,
+    hours: Int,
+    now: Instant,
+): MuscleGroupEntity {
+    val metadata = newSyncedMetadata(id, now)
+    return MuscleGroupEntity(
+        id = metadata.id,
+        createdAt = metadata.createdAt,
+        updatedAt = metadata.updatedAt,
+        deletedAt = metadata.deletedAt,
+        localRevision = metadata.localRevision,
+        syncedRevision = metadata.syncedRevision,
+        name = name,
+        nameChangedAt = metadata.createdAt,
+        recoverySeconds = recoverySeconds(hours),
+        recoverySecondsChangedAt = metadata.createdAt,
+        archived = false,
+        archivedChangedAt = metadata.createdAt,
+        defaultKey = null,
+        defaultKeyChangedAt = metadata.createdAt,
+    )
+}
+
+internal fun MuscleGroupEntity.withMetadata(metadata: SyncedMetadata) =
+    copy(deletedAt = metadata.deletedAt, updatedAt = metadata.updatedAt, localRevision = metadata.localRevision)

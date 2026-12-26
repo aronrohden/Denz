@@ -41,6 +41,7 @@ import dk.rohden.denz.designsystem.DurationStepper
 import dk.rohden.denz.designsystem.ExplainedChoice
 import dk.rohden.denz.designsystem.ExplainedOption
 import dk.rohden.denz.designsystem.NameTooltip
+import dk.rohden.denz.designsystem.denzIcon
 import dk.rohden.denz.domain.exercise.COOLDOWN_SECONDS
 import dk.rohden.denz.domain.exercise.COOLDOWN_STEP_SECONDS
 import dk.rohden.denz.domain.exercise.ExerciseIcon

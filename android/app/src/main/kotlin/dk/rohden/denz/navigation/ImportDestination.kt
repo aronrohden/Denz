@@ -25,6 +25,11 @@ internal fun NavGraphBuilder.importDestination(
                     navController.popBackStack<ImportRoute>(inclusive = true)
                 }
             },
+            onOpen = {
+                // The editor goes on top of the Exercises list, so that leaving it stays in the app.
+                navController.navigate(PlanGraph) { popUpTo<ImportRoute> { inclusive = true } }
+                navController.navigate(ExerciseEditorRoute(it))
+            },
         )
     }
 }

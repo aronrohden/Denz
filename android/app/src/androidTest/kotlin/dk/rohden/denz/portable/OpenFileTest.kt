@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
@@ -114,6 +115,23 @@ class OpenFileTest {
 
             // Closing the one import leaves nothing of the instance.
             rule.waitUntil(TIMEOUT_MILLIS) { scenario.state == Lifecycle.State.DESTROYED }
+        }
+    }
+
+    @Test
+    fun anImportedAndOpenedExerciseIsNotImportedAgainAfterRecreation() {
+        ActivityScenario.launch<MainActivity>(view()).use { scenario ->
+            waitForTheImport()
+            rule.onNode(hasText(string(R.string.import_action)) and hasClickAction()).performClick()
+            rule.waitUntilAtLeastOneExists(hasText(string(R.string.action_open)), TIMEOUT_MILLIS)
+            rule.onNodeWithText(string(R.string.action_open)).performClick()
+            val editor = isHeading() and hasText(string(R.string.exercise_title))
+            rule.waitUntilAtLeastOneExists(editor, TIMEOUT_MILLIS)
+
+            scenario.recreate()
+
+            rule.waitUntilAtLeastOneExists(editor, TIMEOUT_MILLIS)
+            rule.onNode(isHeading() and hasText(string(R.string.import_title))).assertDoesNotExist()
         }
     }
 

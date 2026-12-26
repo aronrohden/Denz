@@ -72,9 +72,10 @@ class MasterDataFixture :
     val references = FakeExerciseReferences()
     val exerciseRepository = ExerciseRepository(context, database, queue, clock, setOf(references))
     val optionRepository = ExerciseOptionRepository(database, queue, clock, setOf(references))
-    val exerciseHandler = ExerciseUnitHandler(database, exerciseRepository, Dispatchers.Default)
+    val importing by lazy { Importing(database, queue, clock, exerciseRepository, seeder(), ids) }
+    val exerciseHandler by lazy { importing.handlers.getValue("exercise") as ExerciseUnitHandler }
     val shareFiles = ShareFileStore(context, clock, Dispatchers.IO, scope)
-    val sharing = ExerciseSharing(queue, exerciseHandler, shareFiles, Dispatchers.Default)
+    val sharing by lazy { ExerciseSharing(queue, exerciseHandler, shareFiles, Dispatchers.Default) }
     val preferences = UserPreferencesRepository(database, LocalUserRepository(database, clock, ids), clock)
 
     fun useWeightUnit(unit: WeightUnit) = runBlocking(Dispatchers.IO) { preferences.setWeightUnit(unit) }

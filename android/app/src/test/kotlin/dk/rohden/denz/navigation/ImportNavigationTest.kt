@@ -13,7 +13,9 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -24,18 +26,22 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.core.app.ActivityOptionsCompat
 import assertk.assertThat
 import assertk.assertions.containsExactly
+import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isTrue
 import dk.rohden.denz.R
 import dk.rohden.denz.portable.ui.ImportRequest
 import dk.rohden.denz.profile.ui.PROFILE_CONTENT_TAG
+import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.StalledStream
 import dk.rohden.denz.testing.openedFile
+import dk.rohden.denz.testing.ownExerciseFile
 import dk.rohden.denz.testing.portableResource
 import dk.rohden.denz.testing.screenTitle
 import dk.rohden.denz.testing.showApp
 import dk.rohden.denz.testing.string
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,8 +54,15 @@ private const val TIMEOUT_MILLIS = 10_000L
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 class ImportNavigationTest {
-    @get:Rule
+    // Outside the Compose rule, so that the database closes after the screen that reads it.
+    @get:Rule(order = 0)
+    val data = MasterDataFixture()
+
+    @get:Rule(order = 1)
     val rule = createAndroidComposeRule<ComponentActivity>()
+
+    @Before
+    fun seed() = data.seed()
 
     /** Stands for the system file picker: [picked] is what the user chooses in it. */
     private class Picker(
@@ -74,6 +87,7 @@ class ImportNavigationTest {
 
     private fun showAppWith(picker: Picker) =
         rule.showApp(
+            masterData = data,
             setContent = { content ->
                 rule.setContent {
                     CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) { content() }
@@ -83,7 +97,7 @@ class ImportNavigationTest {
 
     private fun openedElsewhere() = openedFile(URI, portableResource("v1/exercise.denz.json"))
 
-    private fun waitForTheFile() = rule.waitUntilAtLeastOneExists(hasText("Chest Press"), TIMEOUT_MILLIS)
+    private fun waitForTheFile() = rule.waitUntilAtLeastOneExists(hasText("Incline Chest Press"), TIMEOUT_MILLIS)
 
     private fun pickFromProfile() {
         rule.navigationItem(R.string.profile_title).performClick()
@@ -152,7 +166,7 @@ class ImportNavigationTest {
     @Test
     fun aFileFromAnotherAppIsAllThatTheScreenHoldsAndClosingFinishesIt() {
         openedElsewhere()
-        val app = rule.showApp(importRequest = { ImportRequest(URI) })
+        val app = rule.showApp(masterData = data, importRequest = { ImportRequest(URI) })
         waitForTheFile()
 
         rule.navigationItems().assertCountEquals(0)
@@ -170,7 +184,7 @@ class ImportNavigationTest {
         openedElsewhere()
         var request: ImportRequest? = ImportRequest(URI)
         val restoration = StateRestorationTester(rule)
-        val app = rule.showApp(setContent = restoration::setContent, importRequest = { request })
+        val app = rule.showApp(setContent = restoration::setContent, masterData = data, importRequest = { request })
         waitForTheFile()
         request = null
 
@@ -184,15 +198,62 @@ class ImportNavigationTest {
     @Test
     fun aRefusedFileIsShownWithItsReason() {
         openedFile(URI, portableResource("hostile/not-denz.json"))
-        rule.showApp(importRequest = { ImportRequest(URI) })
+        rule.showApp(masterData = data, importRequest = { ImportRequest(URI) })
 
         rule.waitUntilAtLeastOneExists(hasText(string(R.string.import_not_denz)), TIMEOUT_MILLIS)
     }
 
     @Test
     fun anIntentWithoutAUsableFileSaysThatItCannotBeOpened() {
-        rule.showApp(importRequest = { ImportRequest(null) })
+        rule.showApp(masterData = data, importRequest = { ImportRequest(null) })
 
         rule.waitUntilAtLeastOneExists(hasText(string(R.string.import_cannot_open)), TIMEOUT_MILLIS)
+    }
+
+    private fun imported() = data.storedExercises().filter { it.movement == "Chest Press" && it.defaultKey == null }
+
+    private fun importAndOpen() {
+        rule.onNode(hasText(string(R.string.import_action)) and hasClickAction()).performClick()
+        rule.waitUntilAtLeastOneExists(hasText(string(R.string.action_open)), TIMEOUT_MILLIS)
+        rule.onNodeWithText(string(R.string.action_open)).performClick()
+    }
+
+    @Test
+    fun cancellingThePreviewSavesNothingAndReturnsToProfile() {
+        openedFile(URI, ownExerciseFile())
+        showAppWith(Picker(Uri.parse(URI)))
+        pickFromProfile()
+        waitForTheFile()
+
+        rule.onNodeWithText(string(R.string.action_cancel)).performClick()
+
+        rule.screenTitle(R.string.profile_title).assertIsDisplayed()
+        data.awaitWrites()
+        assertThat(imported()).isEmpty()
+    }
+
+    @Test
+    fun anImportedExerciseIsOpenedAboveTheExercisesListAndTheImportIsNotReopened() {
+        openedFile(URI, ownExerciseFile())
+        var request: ImportRequest? = ImportRequest(URI)
+        val restoration = StateRestorationTester(rule)
+        val app =
+            rule.showApp(setContent = restoration::setContent, masterData = data, importRequest = { request })
+        waitForTheFile()
+
+        importAndOpen()
+        rule.waitUntilAtLeastOneExists(hasText(string(R.string.exercise_title)), TIMEOUT_MILLIS)
+
+        assertThat(imported().size).isEqualTo(1)
+        rule.runOnIdle { assertThat(app.navController.countInBackStack<ImportRoute>()).isEqualTo(0) }
+        request = null
+        restoration.emulateSavedInstanceStateRestore()
+        rule.waitUntilAtLeastOneExists(hasText(string(R.string.exercise_title)), TIMEOUT_MILLIS)
+        rule.screenTitle(R.string.import_title).assertDoesNotExist()
+        rule.runOnIdle {
+            assertThat(app.navController.countInBackStack<ImportRoute>()).isEqualTo(0)
+            app.backDispatcher.onBackPressed()
+        }
+        rule.waitUntilAtLeastOneExists(isHeading() and hasText(string(R.string.plan_title)), TIMEOUT_MILLIS)
     }
 }

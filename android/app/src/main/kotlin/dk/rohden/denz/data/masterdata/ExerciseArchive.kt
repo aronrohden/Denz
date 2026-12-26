@@ -97,7 +97,7 @@ internal suspend fun DenzDatabase.changeExercise(
     if (changed != row) exerciseDao().update(changed)
 }
 
-private fun ExerciseEntity.withMetadata(metadata: SyncedMetadata) =
+internal fun ExerciseEntity.withMetadata(metadata: SyncedMetadata) =
     copy(deletedAt = metadata.deletedAt, updatedAt = metadata.updatedAt, localRevision = metadata.localRevision)
 
 internal fun ExerciseEquipmentOptionEntity.withMetadata(metadata: SyncedMetadata) =

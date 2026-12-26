@@ -1,6 +1,7 @@
 package dk.rohden.denz.data.masterdata
 
 import dk.rohden.denz.data.db.DenzDatabase
+import dk.rohden.denz.data.sync.SyncedMetadata
 import dk.rohden.denz.data.sync.changeField
 import dk.rohden.denz.data.sync.newSyncedMetadata
 import dk.rohden.denz.data.user.LocalUserWriteQueue
@@ -10,6 +11,7 @@ import dk.rohden.denz.domain.exercise.validateName
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.Clock
+import java.time.Instant
 import javax.inject.Inject
 
 data class Variation(
@@ -46,9 +48,7 @@ class VariationRepository
                         )
                     } ?: this
                 },
-                withMetadata = {
-                    copy(deletedAt = it.deletedAt, updatedAt = it.updatedAt, localRevision = it.localRevision)
-                },
+                withMetadata = VariationEntity::withMetadata,
             )
 
         /** Every variation that is not deleted, archived ones included. */
@@ -71,7 +71,7 @@ class VariationRepository
             val stored = dao.findByIdIncludingDeleted(id)
             when {
                 stored == null -> {
-                    dao.insert(listOf(newVariation(id, valid.name)))
+                    dao.insert(listOf(newVariation(id, valid.name, clock.instant())))
                 }
 
                 stored.deletedAt == null -> {
@@ -89,25 +89,29 @@ class VariationRepository
                 }
             }
         }
-
-        private fun newVariation(
-            id: String,
-            name: String,
-        ): VariationEntity {
-            val metadata = newSyncedMetadata(id, clock.instant())
-            return VariationEntity(
-                id = metadata.id,
-                createdAt = metadata.createdAt,
-                updatedAt = metadata.updatedAt,
-                deletedAt = metadata.deletedAt,
-                localRevision = metadata.localRevision,
-                syncedRevision = metadata.syncedRevision,
-                name = name,
-                nameChangedAt = metadata.createdAt,
-                archived = false,
-                archivedChangedAt = metadata.createdAt,
-                defaultKey = null,
-                defaultKeyChangedAt = metadata.createdAt,
-            )
-        }
     }
+
+internal fun newVariation(
+    id: String,
+    name: String,
+    now: Instant,
+): VariationEntity {
+    val metadata = newSyncedMetadata(id, now)
+    return VariationEntity(
+        id = metadata.id,
+        createdAt = metadata.createdAt,
+        updatedAt = metadata.updatedAt,
+        deletedAt = metadata.deletedAt,
+        localRevision = metadata.localRevision,
+        syncedRevision = metadata.syncedRevision,
+        name = name,
+        nameChangedAt = metadata.createdAt,
+        archived = false,
+        archivedChangedAt = metadata.createdAt,
+        defaultKey = null,
+        defaultKeyChangedAt = metadata.createdAt,
+    )
+}
+
+internal fun VariationEntity.withMetadata(metadata: SyncedMetadata) =
+    copy(deletedAt = metadata.deletedAt, updatedAt = metadata.updatedAt, localRevision = metadata.localRevision)

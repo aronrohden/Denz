@@ -2,6 +2,7 @@ package dk.rohden.denz.data.masterdata
 
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.sync.FieldChange
+import dk.rohden.denz.data.sync.SyncedMetadata
 import dk.rohden.denz.data.sync.changeField
 import dk.rohden.denz.data.sync.newSyncedMetadata
 import dk.rohden.denz.data.user.LocalUserWriteQueue
@@ -61,9 +62,7 @@ class EquipmentRepository
                         )
                     } ?: this
                 },
-                withMetadata = {
-                    copy(deletedAt = it.deletedAt, updatedAt = it.updatedAt, localRevision = it.localRevision)
-                },
+                withMetadata = EquipmentEntity::withMetadata,
             )
 
         /** Every equipment type that is not deleted, archived ones included. */
@@ -96,7 +95,7 @@ class EquipmentRepository
             val stored = dao.findByIdIncludingDeleted(id)
             when {
                 stored == null -> {
-                    dao.insert(listOf(newEquipment(id, valid.name, newValues)))
+                    dao.insert(listOf(newEquipment(id, valid.name, newValues, clock.instant())))
                 }
 
                 stored.deletedAt == null -> {
@@ -173,32 +172,36 @@ class EquipmentRepository
         }
 
         private fun write(block: suspend () -> Unit) = queue.enqueueTransaction(database, block)
-
-        private fun newEquipment(
-            id: String,
-            name: String,
-            values: NewEquipment,
-        ): EquipmentEntity {
-            val metadata = newSyncedMetadata(id, clock.instant())
-            return EquipmentEntity(
-                id = metadata.id,
-                createdAt = metadata.createdAt,
-                updatedAt = metadata.updatedAt,
-                deletedAt = metadata.deletedAt,
-                localRevision = metadata.localRevision,
-                syncedRevision = metadata.syncedRevision,
-                name = name,
-                nameChangedAt = metadata.createdAt,
-                defaultConvention = values.defaultConvention.code,
-                defaultConventionChangedAt = metadata.createdAt,
-                defaultIncrementKg = values.defaultIncrementKg,
-                defaultIncrementKgChangedAt = metadata.createdAt,
-                showInName = values.showInName,
-                showInNameChangedAt = metadata.createdAt,
-                archived = false,
-                archivedChangedAt = metadata.createdAt,
-                defaultKey = null,
-                defaultKeyChangedAt = metadata.createdAt,
-            )
-        }
     }
+
+internal fun newEquipment(
+    id: String,
+    name: String,
+    values: NewEquipment,
+    now: Instant,
+): EquipmentEntity {
+    val metadata = newSyncedMetadata(id, now)
+    return EquipmentEntity(
+        id = metadata.id,
+        createdAt = metadata.createdAt,
+        updatedAt = metadata.updatedAt,
+        deletedAt = metadata.deletedAt,
+        localRevision = metadata.localRevision,
+        syncedRevision = metadata.syncedRevision,
+        name = name,
+        nameChangedAt = metadata.createdAt,
+        defaultConvention = values.defaultConvention.code,
+        defaultConventionChangedAt = metadata.createdAt,
+        defaultIncrementKg = values.defaultIncrementKg,
+        defaultIncrementKgChangedAt = metadata.createdAt,
+        showInName = values.showInName,
+        showInNameChangedAt = metadata.createdAt,
+        archived = false,
+        archivedChangedAt = metadata.createdAt,
+        defaultKey = null,
+        defaultKeyChangedAt = metadata.createdAt,
+    )
+}
+
+internal fun EquipmentEntity.withMetadata(metadata: SyncedMetadata) =
+    copy(deletedAt = metadata.deletedAt, updatedAt = metadata.updatedAt, localRevision = metadata.localRevision)

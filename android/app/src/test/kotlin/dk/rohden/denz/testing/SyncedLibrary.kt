@@ -12,11 +12,13 @@ import dk.rohden.denz.data.masterdata.MuscleGroupRepository
 import dk.rohden.denz.data.masterdata.StarterSet
 import dk.rohden.denz.data.masterdata.StarterSetSeeder
 import dk.rohden.denz.data.masterdata.VariationRepository
+import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.sync.data.SyncOutcome
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.time.Duration
+import java.util.UUID
 
 /** How many starter items each table holds. */
 internal val STARTER_COUNTS =
@@ -42,10 +44,15 @@ internal class SyncedLibrary(
     val exercises = ExerciseRepository(context, database, queue, device.clock, emptySet())
     val options = ExerciseOptionRepository(database, queue, device.clock, emptySet())
 
-    suspend fun seed() =
-        withContext(Dispatchers.IO) {
-            StarterSetSeeder(context, StarterSet(), database, device.fixture.dataStore, queue, device.clock).seed()
-        }
+    private val seeder by lazy {
+        StarterSetSeeder(context, StarterSet(), database, device.fixture.dataStore, queue, device.clock)
+    }
+
+    val importing by lazy {
+        Importing(database, queue, device.clock, exercises, seeder, IdGenerator { UUID.randomUUID().toString() })
+    }
+
+    suspend fun seed() = withContext(Dispatchers.IO) { seeder.seed() }
 
     /** Returns once every write that was queued before is stored. */
     suspend fun await() = device.fixture.drain()
