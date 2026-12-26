@@ -18,6 +18,8 @@ import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.IntRect
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
@@ -27,6 +29,8 @@ import dk.rohden.denz.designsystem.theme.DarkSurface
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
+import dk.rohden.denz.exercises.ui.MuscleGroupEditorViewModel
+import dk.rohden.denz.exercises.ui.MuscleGroupsViewModel
 import dk.rohden.denz.home.ui.HomeViewModel
 import dk.rohden.denz.navigation.DenzApp
 import dk.rohden.denz.profile.ui.ProfileAccount
@@ -82,6 +86,7 @@ internal fun ComposeContentTestRule.showApp(
     setContent: (@Composable () -> Unit) -> Unit = { content -> this.setContent(content) },
     profileUser: ProfileUser = FakeProfileUser(),
     profileAccount: ProfileAccount = FakeProfileAccount(),
+    masterData: MasterDataFixture? = null,
 ): AppHandles {
     val handles = AppHandles()
     setContent {
@@ -90,17 +95,38 @@ internal fun ComposeContentTestRule.showApp(
         val homeViewModel = rememberHomeViewModel()
         val profileViewModel = rememberProfileViewModel(profileUser, profileAccount)
         val settingsViewModel = rememberSettingsViewModel()
+        // Without master data the muscle group screens ask Hilt, and there is none here.
         DenzTheme {
-            DenzApp(
-                navController = handles.navController,
-                homeViewModelProvider = { homeViewModel },
-                profileViewModelProvider = { profileViewModel },
-                settingsViewModelProvider = { settingsViewModel },
-            )
+            if (masterData == null) {
+                DenzApp(
+                    navController = handles.navController,
+                    homeViewModelProvider = { homeViewModel },
+                    profileViewModelProvider = { profileViewModel },
+                    settingsViewModelProvider = { settingsViewModel },
+                )
+            } else {
+                DenzApp(
+                    navController = handles.navController,
+                    homeViewModelProvider = { homeViewModel },
+                    profileViewModelProvider = { profileViewModel },
+                    settingsViewModelProvider = { settingsViewModel },
+                    muscleGroupsViewModelProvider = { muscleGroupsViewModel(masterData) },
+                    muscleGroupEditorViewModelProvider = { muscleGroupEditorViewModel(masterData) },
+                )
+            }
         }
     }
     return handles
 }
+
+@Composable
+internal fun muscleGroupsViewModel(data: MasterDataFixture): MuscleGroupsViewModel =
+    viewModel { MuscleGroupsViewModel(data.repository) }
+
+// The saved state holds the route's arguments, as with Hilt.
+@Composable
+internal fun muscleGroupEditorViewModel(data: MasterDataFixture): MuscleGroupEditorViewModel =
+    viewModel { MuscleGroupEditorViewModel(data.repository, createSavedStateHandle(), data.ids) }
 
 @Composable
 internal fun rememberHomeViewModel(stores: FakeHomeStores = FakeHomeStores(welcomeHandled = true)): HomeViewModel {

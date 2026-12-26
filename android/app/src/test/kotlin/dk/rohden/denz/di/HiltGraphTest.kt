@@ -3,6 +3,7 @@ package dk.rohden.denz.di
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.room.Room
 import assertk.assertThat
@@ -104,6 +105,8 @@ class HiltGraphTest {
         assertThat(idGenerator.newId()).isEqualTo(FAKE_ID)
         assertThat(userProfileDao).isEqualTo(database.userProfileDao())
         assertThat(userPreferencesDao).isEqualTo(database.userPreferencesDao())
+        // The store lives as long as the test JVM, so an earlier app start may have written to it.
+        runBlocking { devicePreferences.edit { it.clear() } }
         assertThat(runBlocking { devicePreferences.data.first() }).isEqualTo(emptyPreferences())
         assertThat(applicationScope.coroutineContext[Job]).isNotEqualTo(null)
         assertThat(ioDispatcher).isEqualTo(Dispatchers.IO)

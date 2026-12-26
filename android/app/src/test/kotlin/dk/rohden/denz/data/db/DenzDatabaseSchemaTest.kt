@@ -23,13 +23,14 @@ import java.io.File
 class DenzDatabaseSchemaTest {
     @Test
     fun committedRoomSchemaFollowsTheSyncReadyConvention() {
-        val schema = File("schemas/dk.rohden.denz.data.db.DenzDatabase/2.json").readText()
+        val schema = File("schemas/dk.rohden.denz.data.db.DenzDatabase/3.json").readText()
         val entities = JSONObject(schema).getJSONObject("database").getJSONArray("entities")
         val tables = (0 until entities.length()).map { entities.getJSONObject(it).getString("tableName") }.toSet()
 
         assertThat(schemaViolations(schema)).isEmpty()
-        assertThat(JSONObject(schema).getJSONObject("database").getInt("version")).isEqualTo(2)
-        assertThat(tables).isEqualTo(setOf("user_profile", "user_preferences", "sync_state", "sync_rejection"))
+        assertThat(JSONObject(schema).getJSONObject("database").getInt("version")).isEqualTo(3)
+        assertThat(tables)
+            .isEqualTo(setOf("user_profile", "user_preferences", "sync_state", "sync_rejection", "muscle_group"))
     }
 
     @Test

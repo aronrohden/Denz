@@ -6,16 +6,17 @@ namespace Denz.Api.Tests.Sync;
 public sealed class SyncTypeRegistryTests
 {
     [Fact]
-    public void RegistersTheProfileAndPreferenceSingletons()
+    public void RegistersTheDeclaredTypes()
     {
         var types = SyncTypeRegistry.Load().Types.OrderBy(type => type.Code, StringComparer.Ordinal).ToArray();
 
-        Assert.Equal(["user_preferences", "user_profile"], types.Select(type => type.Code));
-        Assert.All(types, type => Assert.True(type.Singleton));
+        Assert.Equal(["muscle_group", "user_preferences", "user_profile"], types.Select(type => type.Code));
+        Assert.Equal([false, true, true], types.Select(type => type.Singleton));
+        Assert.Equal(["name", "recovery_seconds", "archived", "default_key"], types[0].Fields.Select(field => field.Name));
         Assert.Equal(
             [new FieldSpec("weight_unit", FieldKind.Code, false), new FieldSpec("distance_unit", FieldKind.Code, false)],
-            types[0].Fields);
-        Assert.Equal([new FieldSpec("display_name", FieldKind.Text, true, MaxLength: 40)], types[1].Fields);
+            types[1].Fields);
+        Assert.Equal([new FieldSpec("display_name", FieldKind.Text, true, MaxLength: 40)], types[2].Fields);
     }
 
     [Fact]

@@ -3,6 +3,7 @@ package dk.rohden.denz.screenshot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dk.rohden.denz.auth.data.AccountState
 import dk.rohden.denz.data.user.validateDisplayName
+import dk.rohden.denz.exercises.ui.ExercisesTab
 import dk.rohden.denz.plan.ui.PlanScreen
 import dk.rohden.denz.profile.ui.ProfileScreen
 import dk.rohden.denz.profile.ui.ProfileUiState
@@ -33,7 +34,9 @@ class PlaceholderScreensScreenshotTest(
 
     @Test
     fun planMatchesItsGoldenAndIsAccessible() {
-        rule.setContent { MatrixHost { PlanScreen() } }
+        rule.setContent {
+            MatrixHost { PlanScreen(onManageMuscleGroups = {}, exercisesContent = { ExercisesTab(it) }) }
+        }
 
         rule.checkAccessibility()
         rule.captureMatrixScreenshot("Plan", case)

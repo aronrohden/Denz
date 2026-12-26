@@ -106,4 +106,15 @@ private val denzTypes =
             singleton = true,
             fields = listOf(FieldSpec("weight_unit", FieldKind.CODE), FieldSpec("distance_unit", FieldKind.CODE)),
         ),
+        SyncEntityType(
+            code = "muscle_group",
+            singleton = false,
+            fields =
+                listOf(
+                    FieldSpec("name", FieldKind.TEXT, maxLength = 40),
+                    FieldSpec("recovery_seconds", FieldKind.REAL, min = BigDecimal(0), max = BigDecimal(604_800)),
+                    FieldSpec("archived", FieldKind.BOOLEAN),
+                    FieldSpec("default_key", FieldKind.TEXT, nullable = true, maxLength = 100),
+                ),
+        ),
     )

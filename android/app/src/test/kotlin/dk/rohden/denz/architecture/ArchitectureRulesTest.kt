@@ -1369,3 +1369,66 @@ class ArchitectureSyncRulesTest : ArchitectureRulesTestSupport() {
         assertThat(syncLoggingViolations(scope)).hasSize(2)
     }
 }
+
+class ArchitectureMasterDataRulesTest : ArchitectureRulesTestSupport() {
+    @Test
+    fun aNameBasedIdOutsideDefaultIdsIsCaught() {
+        val scope =
+            scopeOf(
+                "data/masterdata/OwnIds.kt",
+                """
+                package dk.rohden.denz.data.masterdata
+
+                fun idOf(key: String) = UUID.nameUUIDFromBytes(key.toByteArray()).toString()
+                """.trimIndent(),
+            )
+
+        assertThat(nameBasedUuidViolations(scope).single()).contains("OwnIds.kt")
+    }
+
+    @Test
+    fun defaultIdsItselfMayHashNames() {
+        val scope =
+            scopeOf(
+                "data/sync/DefaultIds.kt",
+                """
+                package dk.rohden.denz.data.sync
+
+                val digest = MessageDigest.getInstance("SHA-1")
+                """.trimIndent(),
+            )
+
+        assertThat(nameBasedUuidViolations(scope)).isEmpty()
+    }
+
+    @Test
+    fun aLiteralNameInTheStarterSetIsCaught() {
+        val scope =
+            scopeOf(
+                "data/masterdata/StarterSet.kt",
+                """
+                package dk.rohden.denz.data.masterdata
+
+                val groups = listOf(StarterMuscleGroup("front_delts", "Front delts"))
+                """.trimIndent(),
+            )
+
+        assertThat(starterSetTextViolations(scope).single()).contains("StarterSet.kt")
+    }
+
+    @Test
+    fun slugsAndKeysInTheStarterSetAreAllowed() {
+        val scope =
+            scopeOf(
+                "data/masterdata/StarterSet.kt",
+                """
+                package dk.rohden.denz.data.masterdata
+
+                val key = "muscle.${'$'}slug"
+                val groups = listOf(StarterMuscleGroup("front_delts", R.string.muscle_front_delts))
+                """.trimIndent(),
+            )
+
+        assertThat(starterSetTextViolations(scope)).isEmpty()
+    }
+}

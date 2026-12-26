@@ -164,7 +164,7 @@ class SignInFlowTest {
         rule.onNodeWithText("Home").performClick()
         rule.onNodeWithText("Placeholder: Home", substring = true).assertExists()
         rule.onNodeWithText("Plan").performClick()
-        rule.onNodeWithText("Placeholder: Plan", substring = true).assertExists()
+        rule.onNodeWithText("Exercises").assertExists()
         rule.onNodeWithText("Profile").performClick()
 
         answer.complete(meResponse(ACCOUNT_ID, hasCloudData = false))
@@ -258,7 +258,7 @@ class SignInFlowTest {
         rule.onNodeWithText("Home").performClick()
         rule.onNodeWithText("Placeholder: Home", substring = true).assertExists()
         rule.onNodeWithText("Plan").performClick()
-        rule.onNodeWithText("Placeholder: Plan", substring = true).assertExists()
+        rule.onNodeWithText("Exercises").assertExists()
         rule.onNodeWithText("Profile").performClick()
         rule.onNodeWithText("Aron").assertExists()
 

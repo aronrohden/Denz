@@ -7,6 +7,7 @@ import dagger.hilt.android.HiltAndroidApp
 import dk.rohden.denz.auth.data.AccountRepository
 import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.device.ThemeApplier
+import dk.rohden.denz.data.masterdata.StarterSetSeeder
 import dk.rohden.denz.data.user.LocalUserInitializer
 import dk.rohden.denz.sync.data.SyncTriggers
 import javax.inject.Inject
@@ -17,6 +18,9 @@ class DenzApplication :
     Configuration.Provider {
     @Inject
     lateinit var localUserInitializer: LocalUserInitializer
+
+    @Inject
+    lateinit var starterSetSeeder: StarterSetSeeder
 
     @Inject
     lateinit var themeApplier: ThemeApplier
@@ -43,6 +47,7 @@ class DenzApplication :
         installStrictMode()
         themeApplier.start()
         localUserInitializer.initialize()
+        starterSetSeeder.start()
         syncTriggers.start()
     }
 }

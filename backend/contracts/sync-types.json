@@ -14,6 +14,16 @@
         { "name": "weight_unit", "kind": "code", "nullable": false },
         { "name": "distance_unit", "kind": "code", "nullable": false }
       ]
+    },
+    {
+      "code": "muscle_group",
+      "singleton": false,
+      "fields": [
+        { "name": "name", "kind": "text", "nullable": false, "maxLength": 40 },
+        { "name": "recovery_seconds", "kind": "real", "nullable": false, "min": 0, "max": 604800 },
+        { "name": "archived", "kind": "boolean", "nullable": false },
+        { "name": "default_key", "kind": "text", "nullable": true, "maxLength": 100 }
+      ]
     }
   ]
 }

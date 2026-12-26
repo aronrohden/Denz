@@ -10,6 +10,9 @@ import javax.inject.Inject
 private const val CHANGED_OR_DELETED = "local_revision > 1 OR deleted_at IS NOT NULL"
 private const val NEVER = "0"
 
+// Default content has a default key; the user's own items have none.
+private const val OWN_CHANGED_OR_DELETED = "default_key IS NULL OR $CHANGED_OR_DELETED"
+
 /**
  * Whether the device holds anything the user created, changed or deleted.
  *
@@ -57,6 +60,7 @@ class LocalDataDetector
                     // Sync's own bookkeeping, not something the user made.
                     "sync_state" to NEVER,
                     "sync_rejection" to NEVER,
+                    "muscle_group" to OWN_CHANGED_OR_DELETED,
                 )
         }
     }

@@ -21,6 +21,9 @@ import androidx.navigation.toRoute
 import dk.rohden.denz.R
 import dk.rohden.denz.account.ui.AccountDeletionViewModel
 import dk.rohden.denz.designsystem.theme.DenzMotion
+import dk.rohden.denz.exercises.ui.ExercisesTab
+import dk.rohden.denz.exercises.ui.MuscleGroupEditorViewModel
+import dk.rohden.denz.exercises.ui.MuscleGroupsViewModel
 import dk.rohden.denz.home.ui.HomeViewModel
 import dk.rohden.denz.plan.ui.PlanScreen
 import dk.rohden.denz.profile.ui.ProfileViewModel
@@ -46,6 +49,8 @@ fun DenzApp(
     licenceViewModelProvider: @Composable (String) -> LicenceViewModel = { identifier ->
         hiltViewModel<LicenceViewModel, LicenceViewModel.Factory> { it.create(identifier) }
     },
+    muscleGroupsViewModelProvider: @Composable () -> MuscleGroupsViewModel = { hiltViewModel() },
+    muscleGroupEditorViewModelProvider: @Composable () -> MuscleGroupEditorViewModel = { hiltViewModel() },
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val selected = backStackEntry?.destination?.topLevelDestination()
@@ -67,9 +72,7 @@ fun DenzApp(
             navigation<HomeGraph>(startDestination = HomeRoute) {
                 composable<HomeRoute> { HomeScreenRoute(viewModel = homeViewModelProvider()) }
             }
-            navigation<PlanGraph>(startDestination = PlanRoute) {
-                composable<PlanRoute> { PlanScreen() }
-            }
+            plan(navController, muscleGroupsViewModelProvider, muscleGroupEditorViewModelProvider)
             navigation<ProfileGraph>(startDestination = ProfileRoute) {
                 composable<ProfileRoute> {
                     ProfileScreenRoute(
@@ -101,6 +104,22 @@ fun DenzApp(
                 }
             }
         }
+    }
+}
+
+private fun NavGraphBuilder.plan(
+    navController: NavHostController,
+    muscleGroupsViewModelProvider: @Composable () -> MuscleGroupsViewModel,
+    muscleGroupEditorViewModelProvider: @Composable () -> MuscleGroupEditorViewModel,
+) {
+    navigation<PlanGraph>(startDestination = PlanRoute) {
+        composable<PlanRoute> {
+            PlanScreen(
+                onManageMuscleGroups = { navController.navigate(MuscleGroupsRoute) { launchSingleTop = true } },
+                exercisesContent = { ExercisesTab(it) },
+            )
+        }
+        muscleGroupEditorDestination(navController, muscleGroupsViewModelProvider, muscleGroupEditorViewModelProvider)
     }
 }
 

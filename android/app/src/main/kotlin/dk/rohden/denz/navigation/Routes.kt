@@ -21,6 +21,15 @@ data object PlanGraph : TopLevelGraph
 data object PlanRoute : TopLevelRoot
 
 @Serializable
+data object MuscleGroupsRoute
+
+/** A null id adds a muscle group. */
+@Serializable
+data class MuscleGroupEditorRoute(
+    val muscleGroupId: String? = null,
+)
+
+@Serializable
 data object ProfileGraph : TopLevelGraph
 
 @Serializable

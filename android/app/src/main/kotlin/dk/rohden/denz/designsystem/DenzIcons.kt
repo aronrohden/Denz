@@ -30,4 +30,6 @@ enum class DenzIcons(
     AccountBusy(R.drawable.ic_account_busy),
     OpenInBrowser(R.drawable.ic_open_in_browser),
     Warning(R.drawable.ic_warning),
+    Add(R.drawable.ic_add),
+    Remove(R.drawable.ic_remove),
 }

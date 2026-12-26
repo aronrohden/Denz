@@ -13,19 +13,44 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.SemanticsNodeInteractionCollection
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
+import dk.rohden.denz.designsystem.DENZ_TAB_ROW_TAG
 import dk.rohden.denz.testing.string
 
-fun SemanticsNodeInteractionsProvider.navigationItems(): SemanticsNodeInteractionCollection = onAllNodes(isSelectable())
+// A screen's own tabs are selectable too, and are not navigation items.
+private val isNavigationItem = isSelectable() and !hasAnyAncestor(hasTestTag(DENZ_TAB_ROW_TAG))
+
+fun SemanticsNodeInteractionsProvider.navigationItems(): SemanticsNodeInteractionCollection =
+    onAllNodes(isNavigationItem)
 
 fun SemanticsNodeInteractionsProvider.navigationItem(
     @StringRes label: Int,
-): SemanticsNodeInteraction = onNode(isSelectable() and hasText(string(label)))
+): SemanticsNodeInteraction = onNode(isNavigationItem and hasText(string(label)))
+
+fun SemanticsNodeInteractionsProvider.planTab(
+    @StringRes label: Int,
+): SemanticsNodeInteraction =
+    onNode(isSelectable() and hasText(string(label)) and hasAnyAncestor(hasTestTag(DENZ_TAB_ROW_TAG)))
+
+/** The tab, scrolled into view when the tab row scrolls. */
+fun SemanticsNodeInteractionsProvider.showPlanTab(
+    @StringRes label: Int,
+): SemanticsNodeInteraction {
+    val scrolls =
+        onAllNodes(
+            hasScrollAction() and hasAnyAncestor(hasTestTag(DENZ_TAB_ROW_TAG)),
+        ).fetchSemanticsNodes().isNotEmpty()
+    return planTab(label).also { if (scrolls) it.performScrollTo() }
+}
 
 inline fun <reified T : Any> NavHostController.countInBackStack(): Int =
     currentBackStack.value.count { it.destination.hasRoute<T>() }

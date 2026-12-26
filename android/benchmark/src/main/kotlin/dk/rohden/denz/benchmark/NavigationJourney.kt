@@ -59,6 +59,8 @@ fun MacrobenchmarkScope.signInWithUnsyncedChanges() {
 fun MacrobenchmarkScope.navigationAndScrollJourney() {
     scrollPlaceholderContent()
     openTopLevel("Plan")
+    // A Plan tab with rows to scroll.
+    retryWhenStale { requireObject(By.text("Calendar")).click() }
     scrollPlaceholderContent()
     openTopLevel("Profile")
     retryWhenStale { requireObject(By.desc("Settings")).click() }

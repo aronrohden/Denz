@@ -54,6 +54,14 @@ private val sqlOnARegisteredTable =
         )
     }
 
+private const val DEFAULT_IDS_FILE = "DefaultIds"
+private const val STARTER_SET_FILE = "StarterSet"
+private val nameBasedUuid = Regex("""\bnameUUIDFromBytes\b|"SHA-?1"""")
+
+// A starter item holds keys and slugs only; its name is a string resource.
+private val stringLiteral = Regex(""""([^"\r\n]*)"""")
+private val slugOrKey = Regex("""[a-z0-9_.]*(\$\w+)?""")
+
 // Sync asks for the account it works for and its tokens.
 private val accountImportsOfSync = listOf("$AUTH_PACKAGE.data.AccountRepository", "$AUTH_PACKAGE.data.AccountState")
 
@@ -207,6 +215,8 @@ fun loggingViolations(scope: KoScope): List<String> =
                     "$ROOT_PACKAGE.home.ui",
                     "$ROOT_PACKAGE.profile.ui",
                     "$ROOT_PACKAGE.settings.ui",
+                    "$ROOT_PACKAGE.plan.ui",
+                    "$ROOT_PACKAGE.exercises.ui",
                 )
         }.filter { file ->
             loggingCall.containsMatchIn(file.text) ||
@@ -426,6 +436,19 @@ fun rawSqlViolations(scope: KoScope): List<String> =
         .filterNot { it.name == ROW_STORE_FILE && it.packageName == "$DATA_PACKAGE.sync" }
         .filter { sqlOnARegisteredTable.containsMatchIn(roomQuery.replace(it.text, "")) }
         .map { "${it.path}: raw SQL on a synced table belongs in data.sync.SyncRowStore" }
+
+/** One identity rule for default content. */
+fun nameBasedUuidViolations(scope: KoScope): List<String> =
+    scope.files
+        .filterNot { it.name == DEFAULT_IDS_FILE && it.packageName == "$DATA_PACKAGE.sync" }
+        .filter { nameBasedUuid.containsMatchIn(it.text) }
+        .map { "${it.path}: only data.sync.DefaultIds creates name-based ids" }
+
+fun starterSetTextViolations(scope: KoScope): List<String> =
+    scope.files
+        .filter { it.name == STARTER_SET_FILE }
+        .filter { file -> stringLiteral.findAll(file.text).any { !slugOrKey.matches(it.groupValues[1]) } }
+        .map { "${it.path}: starter names are string resources, not literals" }
 
 /** Sync handles the user's values and tokens, so it logs nothing. */
 fun syncLoggingViolations(scope: KoScope): List<String> =

@@ -2,7 +2,7 @@ package dk.rohden.denz.navigation
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -28,7 +28,8 @@ class DestinationStateTest {
     fun planKeepsItsScrollPositionAcrossSwitchingToHomeAndBack() {
         rule.showApp()
         rule.navigationItem(R.string.plan_title).performClick()
-        rule.onNode(hasScrollAction()).performScrollToIndex(SCROLLED_ROW)
+        rule.planTab(R.string.plan_tab_calendar).performClick()
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(SCROLLED_ROW)
         rule.waitForIdle()
 
         rule.navigationItem(R.string.home_title).performClick()
@@ -70,7 +71,8 @@ class DestinationStateTest {
         val restoration = StateRestorationTester(rule)
         rule.showApp(restoration::setContent)
         rule.navigationItem(R.string.plan_title).performClick()
-        rule.onNode(hasScrollAction()).performScrollToIndex(SCROLLED_ROW)
+        rule.planTab(R.string.plan_tab_calendar).performClick()
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(SCROLLED_ROW)
         rule.waitForIdle()
 
         restoration.emulateSavedInstanceStateRestore()

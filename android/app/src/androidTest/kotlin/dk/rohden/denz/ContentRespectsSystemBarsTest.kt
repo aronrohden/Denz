@@ -74,6 +74,11 @@ class ContentRespectsSystemBarsTest {
         listOf(R.string.plan_title, R.string.profile_title).forEach { label ->
             rule.onNode(isSelectable() and hasText(string(label))).performClick()
             rule.waitForIdle()
+            // The tab Plan opens on has no rows yet; Calendar has some to scroll.
+            if (label == R.string.plan_title) {
+                rule.onNode(isSelectable() and hasText(string(R.string.plan_tab_calendar))).performClick()
+                rule.waitForIdle()
+            }
             assertScreen()
         }
         rule.onNodeWithContentDescription(string(R.string.action_settings)).performClick()

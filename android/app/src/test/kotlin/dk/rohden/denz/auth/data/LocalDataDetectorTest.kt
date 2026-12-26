@@ -11,6 +11,7 @@ import assertk.assertions.isTrue
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.device.ThemePreference
+import dk.rohden.denz.data.masterdata.MuscleGroupEntity
 import dk.rohden.denz.data.user.LocalUserRepository
 import dk.rohden.denz.data.user.UserPreferencesRepository
 import dk.rohden.denz.di.IdGenerator
@@ -130,6 +131,48 @@ class LocalDataDetectorTest {
 
             assertThat(detector.hasLocalData()).isTrue()
         }
+
+    @Test
+    fun untouchedStarterMuscleGroupsAreNotLocalData() =
+        runBlocking(Dispatchers.IO) {
+            database.muscleGroupDao().insert(listOf(starterGroup()))
+
+            assertThat(detector.hasLocalData()).isFalse()
+        }
+
+    @Test
+    fun anEditedArchivedOrDeletedStarterGroupAndAnOwnGroupAreLocalData() =
+        runBlocking(Dispatchers.IO) {
+            val starter = starterGroup()
+            database.muscleGroupDao().insert(listOf(starter))
+            listOf(
+                starter.copy(name = "Pectorals", localRevision = 2),
+                starter.copy(archived = true, localRevision = 2),
+                starter.copy(deletedAt = clock.instant()),
+                starter.copy(defaultKey = null),
+            ).forEach {
+                database.muscleGroupDao().update(it)
+
+                assertThat(detector.hasLocalData(), name = it.toString()).isTrue()
+            }
+        }
+
+    private fun starterGroup() =
+        MuscleGroupEntity(
+            id = "chest",
+            createdAt = clock.instant(),
+            updatedAt = clock.instant(),
+            deletedAt = null,
+            localRevision = 1,
+            name = "Chest",
+            nameChangedAt = Instant.EPOCH,
+            recoverySeconds = 172_800.0,
+            recoverySecondsChangedAt = Instant.EPOCH,
+            archived = false,
+            archivedChangedAt = Instant.EPOCH,
+            defaultKey = "muscle.chest",
+            defaultKeyChangedAt = Instant.EPOCH,
+        )
 
     @Test
     fun everyOverrideNamesATableOfTheExportedSchema() {
