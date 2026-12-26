@@ -5,11 +5,13 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -57,6 +59,9 @@ class ShareExerciseTest {
     fun shareHandsTheShareSheetAReadableStream() {
         val actions = context.getString(R.string.item_actions, EXERCISE)
         rule.onNodeWithText(context.getString(R.string.plan_title)).performClick()
+        val searchField = hasSetTextAction() and hasText(context.getString(R.string.exercise_search_label))
+        rule.waitUntilAtLeastOneExists(searchField, TIMEOUT_MILLIS)
+        rule.onNode(searchField).performTextReplacement(EXERCISE)
         rule.waitUntilAtLeastOneExists(hasContentDescription(actions), TIMEOUT_MILLIS)
         rule.onNodeWithContentDescription(actions).performClick()
         rule.waitUntilAtLeastOneExists(hasText(context.getString(R.string.action_share)), TIMEOUT_MILLIS)

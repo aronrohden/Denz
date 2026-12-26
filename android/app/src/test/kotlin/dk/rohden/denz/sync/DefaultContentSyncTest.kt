@@ -13,6 +13,7 @@ import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import dk.rohden.denz.auth.data.AccountState
 import dk.rohden.denz.auth.data.LocalDataDetector
+import dk.rohden.denz.testing.DEFAULT_COUNTS
 import dk.rohden.denz.testing.EMAIL
 import dk.rohden.denz.testing.FakeSyncServer
 import dk.rohden.denz.testing.MasterDataFixture.Companion.defaultId
@@ -37,9 +38,9 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** The starter set on two devices, and what it means for signing in. */
+/** The default content on two devices, and what it means for signing in. */
 @RunWith(RobolectricTestRunner::class)
-class StarterSetSyncTest {
+class DefaultContentSyncTest {
     @get:Rule
     val folder = TemporaryFolder()
 
@@ -65,7 +66,7 @@ class StarterSetSyncTest {
     }
 
     @Test
-    fun devicesSeededOfflineEndWithOneRowPerStarterItemAndUploadNothing() =
+    fun devicesSeededOfflineEndWithOneRowPerDefaultItemAndUploadNothing() =
         runTest {
             phone.seed()
             later()
@@ -78,34 +79,34 @@ class StarterSetSyncTest {
             assertThat(server.pushes).isEmpty()
             assertThat(server.rows()).isEmpty()
             listOf(phone, tablet).forEach {
-                it.assertOneRowPerStarterItem()
+                it.assertOneRowPerDefaultItem()
                 assertThat(
                     it.muscleGroups
                         .observe()
                         .first()
                         .size,
-                ).isEqualTo(20)
+                ).isEqualTo(DEFAULT_COUNTS.getValue("muscle_group"))
                 assertThat(
                     it.equipment
                         .observe()
                         .first()
                         .size,
-                ).isEqualTo(13)
+                ).isEqualTo(DEFAULT_COUNTS.getValue("equipment"))
                 assertThat(
                     it.variations
                         .observe()
                         .first()
                         .size,
-                ).isEqualTo(12)
-                assertThat(it.library().exercises.size).isEqualTo(18)
+                ).isEqualTo(DEFAULT_COUNTS.getValue("variation"))
+                assertThat(it.library().exercises.size).isEqualTo(DEFAULT_COUNTS.getValue("exercise"))
             }
         }
 
     @Test
-    fun editedStarterItemsMergeIntoOneWhenTheEditingDeviceSyncsFirst() = editedOnBoth(phoneFirst = true)
+    fun editedDefaultItemsMergeIntoOneWhenTheEditingDeviceSyncsFirst() = editedOnBoth(phoneFirst = true)
 
     @Test
-    fun editedStarterItemsMergeIntoOneWhenTheOtherDeviceSyncsFirst() = editedOnBoth(phoneFirst = false)
+    fun editedDefaultItemsMergeIntoOneWhenTheOtherDeviceSyncsFirst() = editedOnBoth(phoneFirst = false)
 
     private fun editedOnBoth(phoneFirst: Boolean) =
         runTest {
@@ -128,7 +129,7 @@ class StarterSetSyncTest {
             if (phoneFirst) sync(phone, tablet, phone) else sync(tablet, phone, tablet)
 
             listOf(phone, tablet).forEach {
-                it.assertOneRowPerStarterItem()
+                it.assertOneRowPerDefaultItem()
                 assertThat(it.muscleGroup(defaultId("quads"))?.name).isEqualTo("Quadriceps")
                 assertThat(it.muscleGroup(defaultId("quads"))?.recoveryHours).isEqualTo(72)
                 assertThat(it.equipmentType(equipmentId("dumbbell"))?.defaultIncrementKg).isEqualTo(2.5)
@@ -149,7 +150,45 @@ class StarterSetSyncTest {
         }
 
     @Test
-    fun anUntouchedStarterSetDoesNotAskBeforeUsingTheCloudData() =
+    fun anEditOnOneDeviceWinsOverTheUntouchedDefaultOfAFreshInstall() =
+        runTest {
+            phone.seed()
+            phoneDevice.signIn()
+            later()
+            phone.exercises.setCooldown(exerciseId("chest_press"), 180)
+            phone.await()
+            sync(phone)
+
+            later()
+            tablet.seed()
+            tabletDevice.signIn()
+            sync(tablet, phone)
+
+            listOf(phone, tablet).forEach {
+                assertThat(it.exercise(exerciseId("chest_press")).cooldownSeconds).isEqualTo(180)
+                it.assertOneRowPerDefaultItem()
+            }
+        }
+
+    @Test
+    fun aDeletedDefaultIsGoneFromTheDeviceThatHadItUntouched() =
+        runTest {
+            phone.seed()
+            tablet.seed()
+            phoneDevice.signIn()
+            tabletDevice.signIn()
+            later()
+            assertThat(phone.exercises.delete(exerciseId("crunch"))).isNotNull()
+            later()
+
+            sync(phone, tablet)
+
+            assertThat(tablet.library().exercises.map { it.id }).doesNotContain(exerciseId("crunch"))
+            tablet.assertOneRowPerDefaultItem()
+        }
+
+    @Test
+    fun untouchedDefaultContentDoesNotAskBeforeUsingTheCloudData() =
         runTest {
             phone.seed()
             assertThat(detector(phoneDevice).hasLocalData()).isFalse()
@@ -160,7 +199,7 @@ class StarterSetSyncTest {
         }
 
     @Test
-    fun anEditedStarterExerciseIsLocalDataAtSignIn() =
+    fun anEditedDefaultExerciseIsLocalDataAtSignIn() =
         runTest {
             phone.seed()
             later()
@@ -173,20 +212,21 @@ class StarterSetSyncTest {
         }
 
     @Test
-    fun theStarterSetComesBackAfterSigningOutAndRemovingTheData() =
+    fun theDefaultContentComesBackAfterSigningOutAndRemovingTheData() =
         runTest {
             phone.seed()
             phoneDevice.signIn()
             later()
-            assertThat(phone.muscleGroups.items.delete(defaultId("neck"))).isTrue()
+            assertThat(phone.variations.items.delete(variationId("paused"))).isTrue()
+            phoneDevice.fixture.online = false
 
             phoneDevice.fixture.repository.signOut(removeData = true)
             phoneDevice.fixture.awaitState(AccountState.SignedOut)
             phone.await()
 
-            phone.assertOneRowPerStarterItem()
-            assertThat(phone.muscleGroup(defaultId("neck"))).isNotNull()
-            assertThat(phone.library().exercises.size).isEqualTo(18)
+            phone.assertOneRowPerDefaultItem()
+            assertThat(phone.variation(variationId("paused"))).isNotNull()
+            assertThat(phone.library().exercises.size).isEqualTo(DEFAULT_COUNTS.getValue("exercise"))
             assertThat(detector(phoneDevice).hasLocalData()).isFalse()
         }
 
@@ -197,7 +237,7 @@ class StarterSetSyncTest {
             phoneDevice.signIn()
             later()
             assertThat(phone.exercises.delete(exerciseId("crunch"))).isNotNull()
-            assertThat(phone.muscleGroups.items.delete(defaultId("neck"))).isTrue()
+            assertThat(phone.variations.items.delete(variationId("paused"))).isTrue()
             later()
             sync(phone)
             tablet.seed()
@@ -208,22 +248,16 @@ class StarterSetSyncTest {
             tablet.await()
 
             // Offered again by the wipe; the account's deletions have not arrived yet.
-            tablet.assertOneRowPerStarterItem()
-            assertThat(tablet.library().exercises.size).isEqualTo(18)
+            tablet.assertOneRowPerDefaultItem()
+            assertThat(tablet.library().exercises.size).isEqualTo(DEFAULT_COUNTS.getValue("exercise"))
             assertThat(tablet.exercise(exerciseId("chest_press")).cooldownSeconds).isEqualTo(90)
 
             sync(tablet)
 
-            tablet.assertOneRowPerStarterItem()
+            tablet.assertOneRowPerDefaultItem()
             assertThat(tablet.library().exercises.map { it.id }).doesNotContain(exerciseId("crunch"))
-            assertThat(tablet.muscleGroup(defaultId("neck"))).isNull()
-            assertThat(tablet.library().exercises.size).isEqualTo(17)
-            assertThat(
-                tablet.muscleGroups
-                    .observe()
-                    .first()
-                    .size,
-            ).isEqualTo(19)
+            assertThat(tablet.variation(variationId("paused"))).isNull()
+            assertThat(tablet.library().exercises.size).isEqualTo(DEFAULT_COUNTS.getValue("exercise") - 1)
         }
 
     private suspend fun detector(device: SyncDevice) = LocalDataDetector(device.fixture.database, Dispatchers.IO)

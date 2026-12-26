@@ -346,7 +346,7 @@ Every imported item that is not reused SHALL be created as a new item with a new
 - **THEN** a second "Landmine Press" exists, shown with the existing duplicate-name hint
 
 ### Requirement: Default items are reused, not duplicated
-An item in a file that carries a default key known to this app version SHALL be reused when the user still has that default item, live or hidden. When the user deleted that default item, or the key is unknown to this app version, the item SHALL be imported as a new custom item (assumed for exercises; muscle groups, equipment and variations are first matched by name). Deleted defaults SHALL never come back through an import.
+An item in a file that carries a default key known to this app version SHALL be reused when the user still has that default item, live or hidden. When that default item is deleted or missing on the device, or the key is unknown to this app version, the item SHALL be imported as a new custom item (assumed for exercises; muscle groups, equipment and variations are first matched by name). Deleted defaults SHALL never come back through an import.
 
 #### Scenario: Default exercise reused
 - **GIVEN** the user has the default Chest Press
@@ -363,6 +363,24 @@ An item in a file that carries a default key known to this app version SHALL be 
 #### Scenario: Default key unknown to this version
 - **WHEN** a file contains an exercise with a default key this app version does not ship
 - **THEN** the exercise is imported as a custom exercise
+
+### Requirement: Only needed items are added
+An import SHALL add only the root, when it is not reused, and the items that newly added items use. An item in the file that only reused items use SHALL be neither counted nor saved. A reused item SHALL keep its own muscle groups, equipment and variations.
+
+#### Scenario: Reused exercise with a custom muscle group
+- **GIVEN** the user has the default Chest Press and no muscle group "Serratus"
+- **WHEN** the user opens and imports a file whose default Chest Press is tagged with the sender's own "Serratus"
+- **THEN** the preview counts Chest Press as already there and does not mention a muscle group
+- **AND** no "Serratus" is added and the user's Chest Press keeps its own muscle tags
+
+### Requirement: A failed default content import does not block an import
+When a file is opened before the default content has been added for the first time, the import SHALL wait for it. If adding the default content fails, the import SHALL go ahead with the items on the device. A default item that is missing then SHALL be imported by the rules for custom items and SHALL NOT take the default item's identity.
+
+#### Scenario: Default content could not be added
+- **GIVEN** a fresh install where adding the default content failed
+- **WHEN** the user opens a file with the default Chest Press and taps Import in the preview
+- **THEN** Chest Press is added as a custom exercise with the items it uses
+- **AND** the default Chest Press can still be added by a later app start
 
 ### Requirement: Custom muscle groups, equipment and variations are matched by name
 A muscle group, equipment type or variation in a file that is not reused by default key SHALL be matched to the user's existing live or archived item of the same type with the same name, ignoring case and surrounding spaces. When several match, the oldest SHALL be used. Otherwise it SHALL be added as a new item. Exercises SHALL NOT be matched by name (assumed).
@@ -411,13 +429,19 @@ Import SHALL save every item the preview counted, or nothing. If saving fails, t
 - **THEN** after restart either all items of the import exist or none do
 
 ### Requirement: An import can be undone
-After a successful import, an undo snackbar SHALL name what was imported (assumed). Undo SHALL remove every item the import added, and SHALL NOT touch reused or matched items.
+After a successful import, an undo snackbar SHALL name what was imported (assumed). Undo SHALL remove every item the import added, and SHALL NOT touch reused or matched items. If undo fails, the user SHALL see a short error message and every imported item SHALL remain.
 
 #### Scenario: Undo an import
 - **GIVEN** the user imported "Landmine Press" and the new muscle group "Serratus"
 - **WHEN** the user taps Undo in the snackbar
 - **THEN** "Landmine Press" and the imported "Serratus" are gone
 - **BUT** the reused Barbell and Triceps are unchanged
+
+#### Scenario: Undo fails
+- **GIVEN** the user imported "Landmine Press" and the new muscle group "Serratus"
+- **WHEN** the user taps Undo and storage rejects the change
+- **THEN** a short message says the import could not be undone
+- **AND** both "Landmine Press" and "Serratus" are still there
 
 ### Requirement: Imported items sync like any other data
 Imported items SHALL be ordinary user data. When signed in, they SHALL sync to the user's other devices in the background under the same rules as items the user created.

@@ -20,6 +20,7 @@ import dk.rohden.denz.testing.MasterDataFixture.Companion.equipmentId
 import dk.rohden.denz.testing.MasterDataFixture.Companion.exerciseId
 import dk.rohden.denz.testing.MasterDataFixture.Companion.variationId
 import dk.rohden.denz.testing.ViewModelHarness
+import dk.rohden.denz.testing.starterBundle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -34,7 +35,7 @@ import org.robolectric.RobolectricTestRunner
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class ExercisesViewModelTest {
-    private val data = MasterDataFixture().apply { seed() }
+    private val data = MasterDataFixture().apply { seed(starterBundle()) }
     private val harness = ViewModelHarness(data)
     private val collectors = CoroutineScope(Dispatchers.Unconfined)
     private val viewModels = mutableListOf<ExercisesViewModel>()

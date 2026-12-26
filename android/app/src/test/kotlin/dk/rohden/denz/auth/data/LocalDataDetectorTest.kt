@@ -20,9 +20,12 @@ import dk.rohden.denz.data.user.LocalUserRepository
 import dk.rohden.denz.data.user.UserPreferencesRepository
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.units.WeightUnit
+import dk.rohden.denz.portable.data.ImportResult
 import dk.rohden.denz.sync.data.SyncRejectionEntity
 import dk.rohden.denz.sync.data.SyncStateEntity
 import dk.rohden.denz.testing.MasterDataFixture
+import dk.rohden.denz.testing.accepted
+import dk.rohden.denz.testing.ownExerciseFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -360,7 +363,7 @@ class LocalDataDetectorTest {
         )
 
     @Test
-    fun aSeededStarterSetIsNotLocalData() =
+    fun theFullDefaultContentOfAFreshInstallIsNotLocalData() =
         runBlocking(Dispatchers.IO) {
             MasterDataFixture().use { library ->
                 library.seed()
@@ -370,7 +373,7 @@ class LocalDataDetectorTest {
         }
 
     @Test
-    fun anyChangeToTheSeededStarterSetOrAnOwnItemIsLocalData() =
+    fun anyChangeToTheDefaultContentOrAnOwnOrImportedItemIsLocalData() =
         runBlocking(Dispatchers.IO) {
             val changes =
                 mapOf<String, suspend MasterDataFixture.() -> Unit>(
@@ -378,7 +381,14 @@ class LocalDataDetectorTest {
                     "archived" to {
                         equipmentRepository.items.setArchived(MasterDataFixture.equipmentId("cable"), true)
                     },
-                    "deleted" to { check(repository.items.delete(MasterDataFixture.defaultId("neck"))) },
+                    "deleted" to { checkNotNull(exerciseRepository.delete(MasterDataFixture.exerciseId("crunch"))) },
+                    "deleted named item" to {
+                        check(variationRepository.items.delete(MasterDataFixture.variationId("paused")))
+                    },
+                    "imported item" to {
+                        val plan = importing.planner.plan(accepted(ownExerciseFile()))
+                        check(importing.writer.write(plan) is ImportResult.Saved)
+                    },
                     "own item" to { variationRepository.saveName("own", "Deficit") },
                 )
 

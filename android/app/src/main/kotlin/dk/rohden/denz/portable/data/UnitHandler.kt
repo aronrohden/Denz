@@ -67,6 +67,6 @@ internal suspend fun <E : SyncedRecord> DefaultContent.liveDefault(
     find: suspend (String) -> E?,
 ): E? =
     defaultKey
-        ?.takeIf { it in keys }
+        ?.takeIf { it in keys() }
         ?.let { find(DefaultIds.of(table, it)) }
         ?.takeIf { it.deletedAt == null }

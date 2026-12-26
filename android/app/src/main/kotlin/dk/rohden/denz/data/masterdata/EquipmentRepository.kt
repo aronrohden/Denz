@@ -179,6 +179,8 @@ internal fun newEquipment(
     name: String,
     values: NewEquipment,
     now: Instant,
+    changedAt: Instant = now,
+    defaultKey: String? = null,
 ): EquipmentEntity {
     val metadata = newSyncedMetadata(id, now)
     return EquipmentEntity(
@@ -189,17 +191,17 @@ internal fun newEquipment(
         localRevision = metadata.localRevision,
         syncedRevision = metadata.syncedRevision,
         name = name,
-        nameChangedAt = metadata.createdAt,
+        nameChangedAt = changedAt,
         defaultConvention = values.defaultConvention.code,
-        defaultConventionChangedAt = metadata.createdAt,
+        defaultConventionChangedAt = changedAt,
         defaultIncrementKg = values.defaultIncrementKg,
-        defaultIncrementKgChangedAt = metadata.createdAt,
+        defaultIncrementKgChangedAt = changedAt,
         showInName = values.showInName,
-        showInNameChangedAt = metadata.createdAt,
+        showInNameChangedAt = changedAt,
         archived = false,
-        archivedChangedAt = metadata.createdAt,
-        defaultKey = null,
-        defaultKeyChangedAt = metadata.createdAt,
+        archivedChangedAt = changedAt,
+        defaultKey = defaultKey,
+        defaultKeyChangedAt = changedAt,
     )
 }
 

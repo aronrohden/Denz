@@ -151,7 +151,7 @@ class ImportTest {
             data.queue,
             data.clock,
             data.exerciseRepository,
-            data.seeder(),
+            data.importer(),
             data.ids,
             others,
         )
@@ -525,7 +525,7 @@ class ImportTest {
                 data.queue,
                 data.clock,
                 ExerciseRepository(context, database, data.queue, data.clock, emptySet()),
-                data.seeder(),
+                data.importer(),
                 data.ids,
                 // What the files hold in the middle of the transaction is what a kill there leaves behind.
                 mapOf("fake" to AfterMuscleGroups { copyTo(killed) }),

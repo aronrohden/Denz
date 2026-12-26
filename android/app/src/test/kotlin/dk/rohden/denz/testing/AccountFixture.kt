@@ -26,8 +26,6 @@ import dk.rohden.denz.auth.data.LocalDataDetector
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.device.ThemePreference
-import dk.rohden.denz.data.masterdata.StarterSet
-import dk.rohden.denz.data.masterdata.StarterSetSeeder
 import dk.rohden.denz.data.user.LocalDataWiper
 import dk.rohden.denz.data.user.LocalUser
 import dk.rohden.denz.data.user.LocalUserEdits
@@ -232,8 +230,8 @@ internal class AccountFixture(
         device = DevicePreferencesRepository(dataStore)
         queue = LocalUserWriteQueue(scope)
         edits = LocalUserEdits(localUser, preferences, queue)
-        val seeder = StarterSetSeeder(context, StarterSet(), database, dataStore, queue, clock)
-        wiper = LocalDataWiper(queue, database, dataStore, localUser, seeder, Dispatchers.IO)
+        val defaultContent = defaultContentImporter(context, database, dataStore, queue, clock)
+        wiper = LocalDataWiper(queue, database, dataStore, localUser, defaultContent, Dispatchers.IO)
         val linkStore = AccountLinkStore(dataStore, BuildConfig.TENANT_ID, clock)
         val authClient =
             Lazy<AuthClient> {

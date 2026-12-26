@@ -9,13 +9,12 @@ import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isTrue
 import dk.rohden.denz.data.db.DenzDatabase
-import dk.rohden.denz.data.masterdata.StarterSet
-import dk.rohden.denz.data.masterdata.StarterSetSeeder
 import dk.rohden.denz.data.sync.isDirty
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.testing.FakeHomeStores
+import dk.rohden.denz.testing.defaultContentImporter
 import dk.rohden.denz.testing.newHomeViewModel
 import dk.rohden.denz.testing.newTestScope
 import kotlinx.coroutines.CoroutineScope
@@ -281,8 +280,9 @@ class LocalUserStorageTest {
                     temporaryFolder.newFile("initializer.preferences_pb")
                 }
             val context = ApplicationProvider.getApplicationContext<Context>()
-            val seeder = StarterSetSeeder(context, StarterSet(), database, dataStore, queue, Clock.systemUTC())
-            val wiper = LocalDataWiper(queue, database, dataStore, repositories.localUser, seeder, Dispatchers.IO)
+            val defaultContent = defaultContentImporter(context, database, dataStore, queue, Clock.systemUTC())
+            val wiper =
+                LocalDataWiper(queue, database, dataStore, repositories.localUser, defaultContent, Dispatchers.IO)
             try {
                 LocalUserInitializer(queue, wiper, repositories.localUser) {}.initialize()
 

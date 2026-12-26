@@ -13,8 +13,6 @@ import dk.rohden.denz.data.masterdata.EquipmentRepository
 import dk.rohden.denz.data.masterdata.ExerciseOptionRepository
 import dk.rohden.denz.data.masterdata.ExerciseRepository
 import dk.rohden.denz.data.masterdata.MuscleGroupRepository
-import dk.rohden.denz.data.masterdata.StarterSet
-import dk.rohden.denz.data.masterdata.StarterSetSeeder
 import dk.rohden.denz.data.masterdata.VariationRepository
 import dk.rohden.denz.data.sync.isDirty
 import dk.rohden.denz.di.IdGenerator
@@ -24,6 +22,7 @@ import dk.rohden.denz.testing.MasterDataFixture.Companion.equipmentId
 import dk.rohden.denz.testing.MasterDataFixture.Companion.exerciseId
 import dk.rohden.denz.testing.NoSharing
 import dk.rohden.denz.testing.ViewModelHarness
+import dk.rohden.denz.testing.defaultContentImporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -73,7 +72,7 @@ class ExerciseLibraryOfflineTest {
 
     private fun seed() =
         runBlocking(Dispatchers.IO) {
-            StarterSetSeeder(context, StarterSet(), account.database, account.dataStore, account.queue, clock).seed()
+            defaultContentImporter(context, account.database, account.dataStore, account.queue, clock).import()
         }
 
     private fun editor(exerciseId: String? = null): ExerciseEditorViewModel {

@@ -142,6 +142,7 @@ data class NewOption(
     val position: Int,
     val pbMinReps: Int? = null,
     val pbMinDistanceM: Double? = null,
+    val defaultKey: String? = null,
 )
 
 interface ExerciseLibrarySource {

@@ -19,5 +19,6 @@ class BaselineProfileGenerator {
             launchHome()
             navigationAndScrollJourney()
             openAccountDeletion()
+            openImportPreview()
         }
 }

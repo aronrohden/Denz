@@ -55,12 +55,9 @@ private val sqlOnARegisteredTable =
     }
 
 private const val DEFAULT_IDS_FILE = "DefaultIds"
-private const val STARTER_SET_FILE = "StarterSet"
 private val nameBasedUuid = Regex("""\bnameUUIDFromBytes\b|"SHA-?1"""")
 
-// A starter item holds keys and slugs only; its name is a string resource.
-private val stringLiteral = Regex(""""([^"\r\n]*)"""")
-private val slugOrKey = Regex("""[a-z0-9_.]*(\$\w+)?""")
+private val defaultIdsName = Regex("""\bDefaultIds\b""")
 
 // Sync asks for the account it works for and its tokens.
 private val accountImportsOfSync = listOf("$AUTH_PACKAGE.data.AccountRepository", "$AUTH_PACKAGE.data.AccountState")
@@ -446,11 +443,12 @@ fun nameBasedUuidViolations(scope: KoScope): List<String> =
         .filter { nameBasedUuid.containsMatchIn(it.text) }
         .map { "${it.path}: only data.sync.DefaultIds creates name-based ids" }
 
-fun starterSetTextViolations(scope: KoScope): List<String> =
+/** Default ids are given out to default content only, so that nothing else takes a default identity. */
+fun defaultIdsCallerViolations(scope: KoScope): List<String> =
     scope.files
-        .filter { it.name == STARTER_SET_FILE }
-        .filter { file -> stringLiteral.findAll(file.text).any { !slugOrKey.matches(it.groupValues[1]) } }
-        .map { "${it.path}: starter names are string resources, not literals" }
+        .filterNot { it.packageName == "$ROOT_PACKAGE.portable.data" || it.packageName == "$DATA_PACKAGE.sync" }
+        .filter { defaultIdsName.containsMatchIn(it.text) }
+        .map { "${it.path}: only portable.data may use DefaultIds" }
 
 private val movementAccess = Regex("""\.movement\b""")
 

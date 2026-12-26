@@ -9,6 +9,7 @@ import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.exercise.parseAlternateNames
 import dk.rohden.denz.domain.portable.ExerciseV1
+import dk.rohden.denz.domain.portable.OptionV1
 
 /** An exercise of a file that an import adds. */
 internal class NewExerciseRow(
@@ -22,34 +23,44 @@ internal fun newExerciseRow(
     item: ExerciseV1,
     planned: Map<String, PlannedRow>,
     ids: IdGenerator,
-): NewExerciseRow {
-    val alternateNames = parseAlternateNames(item.alsoKnownAs.orEmpty()) as AlternateNamesResult.Valid
-    // Two items of a file can stand for one of the user's, which must then be used once.
-    val options =
-        item.options
-            .distinctBy { planned.getValue(it.equipment).id to it.convention }
-            .mapIndexed { position, option ->
-                NewOption(
-                    id = ids.newId(),
-                    equipmentId = planned.getValue(option.equipment).id,
-                    convention = WeightConvention.fromCode(option.convention) as WeightConvention.Known,
-                    position = position,
-                    pbMinReps = option.pbMinReps,
-                    pbMinDistanceM = option.pbMinDistanceM,
-                )
-            }
-    return NewExerciseRow(
+): NewExerciseRow =
+    NewExerciseRow(
         id = ids.newId(),
         movement = item.movement.trim(),
-        exercise =
-            NewExercise(
-                variationIds = item.variations.map { planned.getValue(it).id }.distinct(),
-                alternateNames = alternateNames.names,
-                muscleIds = item.muscles.map { planned.getValue(it).id }.distinct(),
-                trackingType = TrackingType.fromCode(item.trackingType) as TrackingType.Known,
-                icon = ExerciseIcon.fromCode(item.icon),
-                cooldownSeconds = item.cooldownSeconds,
-                options = options,
-            ),
+        exercise = item.newExercise(idOf = { planned.getValue(it).id }, optionId = { ids.newId() }),
+    )
+
+/**
+ * The values of a checked exercise. [idOf] gives the id of the item behind a reference, and [optionId] that of a new
+ * option. Only the bundled default content gives its options an [optionKey].
+ */
+internal fun ExerciseV1.newExercise(
+    idOf: (String) -> String,
+    optionId: (OptionV1) -> String,
+    optionKey: (OptionV1) -> String? = { null },
+): NewExercise {
+    val alternateNames = parseAlternateNames(alsoKnownAs.orEmpty()) as AlternateNamesResult.Valid
+    return NewExercise(
+        variationIds = variations.map(idOf).distinct(),
+        alternateNames = alternateNames.names,
+        muscleIds = muscles.map(idOf).distinct(),
+        trackingType = TrackingType.fromCode(trackingType) as TrackingType.Known,
+        icon = ExerciseIcon.fromCode(icon),
+        cooldownSeconds = cooldownSeconds,
+        // Two items of a file can stand for one of the user's, which must then be used once.
+        options =
+            options
+                .distinctBy { idOf(it.equipment) to it.convention }
+                .mapIndexed { position, option ->
+                    NewOption(
+                        id = optionId(option),
+                        equipmentId = idOf(option.equipment),
+                        convention = WeightConvention.fromCode(option.convention) as WeightConvention.Known,
+                        position = position,
+                        pbMinReps = option.pbMinReps,
+                        pbMinDistanceM = option.pbMinDistanceM,
+                        defaultKey = optionKey(option),
+                    )
+                },
     )
 }

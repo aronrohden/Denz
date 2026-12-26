@@ -40,7 +40,9 @@ Denz users want to pass a plan or an exercise to a friend, or move it between th
 - `default-content`: the bundled default library and its background first-launch import through the share import path, adding new defaults on app updates without bringing back deleted or hidden ones, Settings > Default content (show or hide default exercises and programs, Restore defaults), hide-versus-delete for default items, keeping untouched defaults out of the sign-in local-data check, and adding the default content again after a local-data wipe.
 
 ### Modified Capabilities
-- None. The related capabilities (`exercise-library`, `muscle-groups`, `equipment`, `app-settings`, `profile`, `authentication`) belong to unarchived changes. This change adds its behaviour in its own capabilities and references them by name.
+- `exercise-library`: the small starter set on first launch becomes the full default library. Its rules for coverage, naming, the 90 s default cooldown, keeping the user's edits and deletions, and not counting as local data now apply to all default exercises.
+
+Other related capabilities (`muscle-groups`, `equipment`, `variations`, `app-settings`, `profile`, `authentication`) keep their requirements. This change adds its behaviour in its own capabilities and references them by name.
 
 ## Impact
 

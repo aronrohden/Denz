@@ -49,7 +49,7 @@ class ArchitectureTest {
                 ::rawSqlViolations,
                 ::syncLoggingViolations,
                 ::nameBasedUuidViolations,
-                ::starterSetTextViolations,
+                ::defaultIdsCallerViolations,
                 ::movementViolations,
                 ::portableJsonViolations,
                 ::portableFileViolations,

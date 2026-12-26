@@ -5,6 +5,7 @@ import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNull
+import dk.rohden.denz.testing.DEFAULT_COUNTS
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.MasterDataFixture.Companion.defaultId
 import dk.rohden.denz.testing.MasterDataFixture.Companion.exerciseId
@@ -150,22 +151,22 @@ class FailedWriteTest {
         }
 
     @Test
-    fun aRejectedSeedIsTriedAgainAtTheNextStart() =
+    fun aRejectedDefaultContentImportIsTriedAgainAtTheNextStart() =
         handled {
             val empty = MasterDataFixture()
             empty.database.openHelper.writableDatabase.execSQL(
                 "CREATE TRIGGER refuse BEFORE INSERT ON exercise BEGIN SELECT RAISE(ABORT, 'refused'); END",
             )
 
-            empty.seeder().start()
+            empty.importer().start()
             empty.awaitWrites()
             assertThat(empty.stored()).containsExactly()
 
             empty.database.openHelper.writableDatabase
                 .execSQL("DROP TRIGGER refuse")
-            empty.seeder().start()
+            empty.importer().start()
             empty.awaitWrites()
-            assertThat(empty.storedExercises().size).isEqualTo(18)
+            assertThat(empty.storedExercises().size).isEqualTo(DEFAULT_COUNTS.getValue("exercise"))
             empty.close()
         }
 }

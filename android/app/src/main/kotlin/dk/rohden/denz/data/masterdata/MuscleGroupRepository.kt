@@ -130,6 +130,8 @@ internal fun newGroup(
     name: String,
     hours: Int,
     now: Instant,
+    changedAt: Instant = now,
+    defaultKey: String? = null,
 ): MuscleGroupEntity {
     val metadata = newSyncedMetadata(id, now)
     return MuscleGroupEntity(
@@ -140,13 +142,13 @@ internal fun newGroup(
         localRevision = metadata.localRevision,
         syncedRevision = metadata.syncedRevision,
         name = name,
-        nameChangedAt = metadata.createdAt,
+        nameChangedAt = changedAt,
         recoverySeconds = recoverySeconds(hours),
-        recoverySecondsChangedAt = metadata.createdAt,
+        recoverySecondsChangedAt = changedAt,
         archived = false,
-        archivedChangedAt = metadata.createdAt,
-        defaultKey = null,
-        defaultKeyChangedAt = metadata.createdAt,
+        archivedChangedAt = changedAt,
+        defaultKey = defaultKey,
+        defaultKeyChangedAt = changedAt,
     )
 }
 

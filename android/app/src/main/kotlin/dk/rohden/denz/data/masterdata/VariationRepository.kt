@@ -95,6 +95,8 @@ internal fun newVariation(
     id: String,
     name: String,
     now: Instant,
+    changedAt: Instant = now,
+    defaultKey: String? = null,
 ): VariationEntity {
     val metadata = newSyncedMetadata(id, now)
     return VariationEntity(
@@ -105,11 +107,11 @@ internal fun newVariation(
         localRevision = metadata.localRevision,
         syncedRevision = metadata.syncedRevision,
         name = name,
-        nameChangedAt = metadata.createdAt,
+        nameChangedAt = changedAt,
         archived = false,
-        archivedChangedAt = metadata.createdAt,
-        defaultKey = null,
-        defaultKeyChangedAt = metadata.createdAt,
+        archivedChangedAt = changedAt,
+        defaultKey = defaultKey,
+        defaultKeyChangedAt = changedAt,
     )
 }
 

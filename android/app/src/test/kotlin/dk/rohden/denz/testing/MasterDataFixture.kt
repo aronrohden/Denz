@@ -17,8 +17,6 @@ import dk.rohden.denz.data.masterdata.MuscleGroupEntity
 import dk.rohden.denz.data.masterdata.MuscleGroupRepository
 import dk.rohden.denz.data.masterdata.NewExercise
 import dk.rohden.denz.data.masterdata.NewOption
-import dk.rohden.denz.data.masterdata.StarterSet
-import dk.rohden.denz.data.masterdata.StarterSetSeeder
 import dk.rohden.denz.data.masterdata.VariationEntity
 import dk.rohden.denz.data.masterdata.VariationRepository
 import dk.rohden.denz.data.sync.DefaultIds
@@ -29,6 +27,7 @@ import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.exercise.WeightConvention.Known.TOTAL_INCL_BAR
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
+import dk.rohden.denz.portable.data.DefaultBundle
 import dk.rohden.denz.portable.data.ExerciseSharing
 import dk.rohden.denz.portable.data.ExerciseUnitHandler
 import dk.rohden.denz.portable.data.ShareFileStore
@@ -72,7 +71,7 @@ class MasterDataFixture :
     val references = FakeExerciseReferences()
     val exerciseRepository = ExerciseRepository(context, database, queue, clock, setOf(references))
     val optionRepository = ExerciseOptionRepository(database, queue, clock, setOf(references))
-    val importing by lazy { Importing(database, queue, clock, exerciseRepository, seeder(), ids) }
+    val importing by lazy { Importing(database, queue, clock, exerciseRepository, importer(), ids) }
     val exerciseHandler by lazy { importing.handlers.getValue("exercise") as ExerciseUnitHandler }
     val shareFiles = ShareFileStore(context, clock, Dispatchers.IO, scope)
     val sharing by lazy { ExerciseSharing(queue, exerciseHandler, shareFiles, Dispatchers.Default) }
@@ -165,10 +164,11 @@ class MasterDataFixture :
         storedOptions().filter { it.exerciseId == id }.forEach { update(it.copy(deletedAt = NOW)) }
     }
 
-    fun seeder(starterSet: StarterSet = StarterSet()) =
-        StarterSetSeeder(context, starterSet, database, dataStore, queue, clock)
+    fun importer(bundle: DefaultBundle = DefaultBundle(context)) =
+        defaultContentImporter(context, database, dataStore, queue, clock, bundle)
 
-    fun seed(starterSet: StarterSet = StarterSet()) = runBlocking(Dispatchers.IO) { seeder(starterSet).seed() }
+    /** Adds the default content, as the first launch does. */
+    fun seed(bundle: DefaultBundle = DefaultBundle(context)) = runBlocking(Dispatchers.IO) { importer(bundle).import() }
 
     /** Returns once every write that was queued before is stored. */
     fun awaitWrites() = runBlocking(Dispatchers.IO) { queue.submit {} }

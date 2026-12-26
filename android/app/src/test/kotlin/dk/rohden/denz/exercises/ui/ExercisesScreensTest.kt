@@ -40,6 +40,7 @@ import dk.rohden.denz.testing.generatedLibrary
 import dk.rohden.denz.testing.generatedName
 import dk.rohden.denz.testing.screenTitle
 import dk.rohden.denz.testing.showApp
+import dk.rohden.denz.testing.starterBundle
 import dk.rohden.denz.testing.string
 import org.junit.Before
 import org.junit.Rule
@@ -60,7 +61,7 @@ class ExercisesScreensTest {
     val data = MasterDataFixture()
 
     @Before
-    fun seed() = data.seed()
+    fun seed() = data.seed(starterBundle())
 
     private fun openExercises(setContent: StateRestorationTester? = null): AppHandles {
         val app =

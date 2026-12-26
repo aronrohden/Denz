@@ -34,6 +34,7 @@ import dk.rohden.denz.testing.MasterDataFixture.Companion.exerciseId
 import dk.rohden.denz.testing.MasterDataFixture.Companion.variationId
 import dk.rohden.denz.testing.screenTitle
 import dk.rohden.denz.testing.showApp
+import dk.rohden.denz.testing.starterBundle
 import dk.rohden.denz.testing.string
 import org.junit.Before
 import org.junit.Rule
@@ -56,7 +57,7 @@ class ExerciseEditorScreensTest {
     val data = MasterDataFixture()
 
     @Before
-    fun seed() = data.seed()
+    fun seed() = data.seed(starterBundle())
 
     private fun openExercises(): AppHandles {
         val app = rule.showApp(masterData = data)

@@ -1402,34 +1402,33 @@ class ArchitectureMasterDataRulesTest : ArchitectureRulesTestSupport() {
     }
 
     @Test
-    fun aLiteralNameInTheStarterSetIsCaught() {
+    fun defaultIdsUsedOutsideDefaultContentIsCaught() {
         val scope =
             scopeOf(
-                "data/masterdata/StarterSet.kt",
+                "exercises/ui/OwnDefault.kt",
                 """
-                package dk.rohden.denz.data.masterdata
+                package dk.rohden.denz.exercises.ui
 
-                val groups = listOf(StarterMuscleGroup("front_delts", "Front delts"))
+                val id = DefaultIds.of("exercise", "exercise.crunch")
                 """.trimIndent(),
             )
 
-        assertThat(starterSetTextViolations(scope).single()).contains("StarterSet.kt")
+        assertThat(defaultIdsCallerViolations(scope).single()).contains("OwnDefault.kt")
     }
 
     @Test
-    fun slugsAndKeysInTheStarterSetAreAllowed() {
+    fun defaultContentMayUseDefaultIds() {
         val scope =
             scopeOf(
-                "data/masterdata/StarterSet.kt",
+                "portable/data/DefaultContentImporter.kt",
                 """
-                package dk.rohden.denz.data.masterdata
+                package dk.rohden.denz.portable.data
 
-                val key = "muscle.${'$'}slug"
-                val groups = listOf(StarterMuscleGroup("front_delts", R.string.muscle_front_delts))
+                val id = DefaultIds.of("exercise", "exercise.crunch")
                 """.trimIndent(),
             )
 
-        assertThat(starterSetTextViolations(scope)).isEmpty()
+        assertThat(defaultIdsCallerViolations(scope)).isEmpty()
     }
 
     @Test
