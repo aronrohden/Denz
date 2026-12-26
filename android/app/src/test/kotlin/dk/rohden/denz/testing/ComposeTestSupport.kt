@@ -46,6 +46,8 @@ import dk.rohden.denz.exercises.ui.VariationsViewModel
 import dk.rohden.denz.home.ui.HomeViewModel
 import dk.rohden.denz.navigation.DenzApp
 import dk.rohden.denz.portable.data.ExerciseShare
+import dk.rohden.denz.portable.ui.ImportRequest
+import dk.rohden.denz.portable.ui.ImportViewModel
 import dk.rohden.denz.profile.ui.ProfileAccount
 import dk.rohden.denz.profile.ui.ProfileUser
 import dk.rohden.denz.profile.ui.ProfileViewModel
@@ -101,6 +103,7 @@ internal fun ComposeContentTestRule.showApp(
     profileAccount: ProfileAccount = FakeProfileAccount(),
     masterData: MasterDataFixture? = null,
     settingsPreferences: SettingsPreferences? = null,
+    importRequest: () -> ImportRequest? = { null },
 ): AppHandles {
     val handles = AppHandles()
     setContent {
@@ -113,10 +116,13 @@ internal fun ComposeContentTestRule.showApp(
         val exercisesArchiving = masterData?.exerciseRepository ?: EmptyLibrary
         val sharing = masterData?.sharing ?: NoSharing
         // Without master data the management screens ask Hilt, and there is none here.
+        val request = importRequest()
         DenzTheme {
             if (masterData == null) {
                 DenzApp(
                     navController = handles.navController,
+                    importViewModelProvider = { importViewModel() },
+                    importRequest = request,
                     homeViewModelProvider = { homeViewModel },
                     profileViewModelProvider = { profileViewModel },
                     settingsViewModelProvider = { settingsViewModel },
@@ -126,6 +132,8 @@ internal fun ComposeContentTestRule.showApp(
                 ProvideRegionalSettings {
                     DenzApp(
                         navController = handles.navController,
+                        importViewModelProvider = { importViewModel() },
+                        importRequest = request,
                         homeViewModelProvider = { homeViewModel },
                         profileViewModelProvider = { profileViewModel },
                         settingsViewModelProvider = { settingsViewModel },
@@ -150,6 +158,10 @@ internal fun ComposeContentTestRule.showApp(
     }
     return handles
 }
+
+@Composable
+private fun importViewModel(): ImportViewModel =
+    viewModel { ImportViewModel(portableReader(), importCache(), createSavedStateHandle()) }
 
 /** For a host of the app that shows Plan and has no master data. */
 @Composable

@@ -1,0 +1,74 @@
+package dk.rohden.denz.domain.portable
+
+import assertk.assertThat
+import assertk.assertions.containsExactly
+import assertk.assertions.isEqualTo
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.Serializable
+import org.junit.Test
+
+/**
+ * There is only version 1, so the upgrade of an older file is proven with a made-up version 0 that gave recovery
+ * periods in hours.
+ */
+class MigrationTest {
+    @Serializable
+    private data class FileV0(
+        val format: String,
+        val schemaVersion: Int,
+        val root: RootV1,
+        val muscleGroups: List<MuscleGroupV0>,
+        val exercises: List<ExerciseV1>,
+    )
+
+    @Serializable
+    private data class MuscleGroupV0(
+        val ref: String,
+        val name: String,
+        val recoveryHours: Int,
+    )
+
+    private val readers =
+        formatReaders + (0 to { bytes: ByteArray -> migrate(PortableJson.decode(bytes, FileV0.serializer())) })
+
+    private fun migrate(old: FileV0) =
+        PortableFileV1(
+            format = old.format,
+            schemaVersion = SCHEMA_VERSION,
+            root = old.root,
+            muscleGroups = old.muscleGroups.map { MuscleGroupV1(it.ref, null, it.name, it.recoveryHours * 3_600) },
+            exercises = old.exercises,
+        )
+
+    private val older =
+        """
+        {"format": "denz.share", "schemaVersion": 0, "root": {"type": "exercise", "ref": "x1"},
+         "muscleGroups": [{"ref": "m1", "name": "Serratus", "recoveryHours": 24}],
+         "exercises": [{"ref": "x1", "movement": "Punch", "variations": [], "trackingType": "reps",
+                        "muscles": ["m1"], "cooldownSeconds": 90, "options": []}]}
+        """.trimIndent().encodeToByteArray()
+
+    private fun read(bytes: ByteArray) =
+        runBlocking { readPortableFile(bytes, setOf(UnitType.EXERCISE), readers = readers) }
+
+    @Test
+    fun anOlderFileIsUpgradedAndThenCheckedLikeACurrentOne() {
+        val file = (read(older) as ReadResult.Accepted).content.file
+
+        assertThat(file.schemaVersion).isEqualTo(SCHEMA_VERSION)
+        assertThat(file.muscleGroups.single().recoverySeconds).isEqualTo(86_400)
+        assertThat(file.exercises.single().movement).isEqualTo("Punch")
+    }
+
+    @Test
+    fun anUpgradedFileStillHasToKeepTheRules() {
+        val broken = older.decodeToString().replace("24}", "500}").encodeToByteArray()
+
+        assertThat(read(broken)).isEqualTo(ReadResult.Refused(PortableError.Invalid(InvalidCategory.RANGE)))
+    }
+
+    @Test
+    fun everyVersionTheAppHasWrittenCanBeRead() {
+        assertThat(formatReaders.keys.sorted()).containsExactly(*(1..SCHEMA_VERSION).toList().toTypedArray())
+    }
+}

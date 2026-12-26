@@ -51,6 +51,10 @@ class ArchitectureTest {
                 ::nameBasedUuidViolations,
                 ::starterSetTextViolations,
                 ::movementViolations,
+                ::portableJsonViolations,
+                ::portableFileViolations,
+                ::streamOpeningViolations,
+                ::portableDtoViolations,
             )
 
         assertThat(rules.flatMap { it(production) }).isEmpty()

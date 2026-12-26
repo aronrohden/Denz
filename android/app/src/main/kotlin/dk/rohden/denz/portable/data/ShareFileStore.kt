@@ -12,13 +12,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.Clock
-import java.time.Duration
 import javax.inject.Inject
 import javax.inject.Singleton
 
 // The one folder the file provider exposes (res/xml/share_paths.xml).
 private const val SHARE_DIRECTORY = "share"
-private val MAX_AGE = Duration.ofHours(24)
 
 /** The files that are handed to other apps. */
 @Singleton
@@ -35,15 +33,7 @@ class ShareFileStore
             scope.launch { removeOld() }
         }
 
-        suspend fun removeOld() =
-            withContext(dispatcher) {
-                val oldest = clock.millis() - MAX_AGE.toMillis()
-                directory()
-                    .listFiles()
-                    .orEmpty()
-                    .filter { it.lastModified() < oldest }
-                    .forEach { it.delete() }
-            }
+        suspend fun removeOld() = withContext(dispatcher) { directory().deleteOldFiles(clock) }
 
         /** The `content` URI of a file called after [name], readable by whoever is granted it. */
         suspend fun write(

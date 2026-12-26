@@ -2,6 +2,10 @@ package dk.rohden.denz.domain.portable
 
 /** What a file may hold. The rules for single values are those of `domain.exercise`. */
 object Limits {
+    const val FILE_BYTES = 1_048_576
+    const val DEPTH = 16
+    const val TOKEN_CHARS = 10_000
+    const val AUTHOR_NAME_CODE_POINTS = 40
     const val ITEMS = 5_000
     const val MUSCLE_GROUPS = 200
     const val EQUIPMENT = 200

@@ -16,6 +16,7 @@ fun ProfileRoute(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     onDeleteAccount: () -> Unit = {},
+    onImportFile: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.RESUMED)
@@ -50,5 +51,6 @@ fun ProfileRoute(
         accountActions = accountActions,
         syncStatus = syncStatus,
         onSyncRetry = viewModel::retrySync,
+        onImportFile = onImportFile,
     )
 }

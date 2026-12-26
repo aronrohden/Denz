@@ -27,6 +27,7 @@ import dk.rohden.denz.testing.MasterDataFixture.Companion.equipmentId
 import dk.rohden.denz.testing.MasterDataFixture.Companion.exerciseId
 import dk.rohden.denz.testing.MasterDataFixture.Companion.variationId
 import dk.rohden.denz.testing.ShadowShareProvider
+import dk.rohden.denz.testing.passesImportChecks
 import dk.rohden.denz.testing.portableResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -62,7 +63,8 @@ class ExerciseSharingTest {
 
     private fun bytes(uri: String): ByteArray = ShadowShareProvider.bytes(context, uri)
 
-    private fun shared(id: String): PortableFileV1 = PortableJson.decode(bytes(checkNotNull(share(id))))
+    private fun shared(id: String): PortableFileV1 =
+        PortableJson.decode(bytes(checkNotNull(share(id)))).also { assertThat(passesImportChecks(it)).isTrue() }
 
     private fun add(
         id: String,

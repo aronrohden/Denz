@@ -36,6 +36,9 @@ import dk.rohden.denz.exercises.ui.VariationsViewModel
 import dk.rohden.denz.home.ui.HomeViewModel
 import dk.rohden.denz.plan.ui.PlanPrompts
 import dk.rohden.denz.plan.ui.PlanScreen
+import dk.rohden.denz.portable.ui.ImportRequest
+import dk.rohden.denz.portable.ui.ImportViewModel
+import dk.rohden.denz.portable.ui.rememberImportPicker
 import dk.rohden.denz.portable.ui.rememberShareSheet
 import dk.rohden.denz.profile.ui.ProfileViewModel
 import dk.rohden.denz.settings.ui.LicenceViewModel
@@ -68,17 +71,22 @@ fun DenzApp(
     variationsViewModelProvider: @Composable () -> VariationsViewModel = { hiltViewModel() },
     variationEditorViewModelProvider: @Composable () -> VariationEditorViewModel = { hiltViewModel() },
     exerciseEditorViewModelProvider: @Composable () -> ExerciseEditorViewModel = { hiltViewModel() },
+    importViewModelProvider: @Composable () -> ImportViewModel = { hiltViewModel() },
+    importRequest: ImportRequest? = null,
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val selected = backStackEntry?.destination?.topLevelDestination()
+    val showsImport = backStackEntry?.destination?.hasRoute<ImportRoute>() ?: (importRequest != null)
     DenzNavigationScaffold(
         selected = selected,
         onSelect = { navController.open(it, selected) },
         badges = syncBadges(syncNeedsAttention),
+        showsNavigation = !showsImport,
     ) {
         NavHost(
             navController = navController,
-            startDestination = HomeGraph,
+            // A screen opened for another app's file holds only its import.
+            startDestination = importRequest?.let { ImportRoute(it.source) } ?: HomeGraph,
             enterTransition = { if (switchesTopLevel()) DenzMotion.TopLevelEnter else DenzMotion.ForwardEnter },
             exitTransition = { if (switchesTopLevel()) DenzMotion.TopLevelExit else DenzMotion.ForwardExit },
             popEnterTransition = { if (switchesTopLevel()) DenzMotion.TopLevelEnter else DenzMotion.BackEnter },
@@ -99,9 +107,13 @@ fun DenzApp(
                 equipmentDestinations(navController, equipmentListViewModelProvider, equipmentEditorViewModelProvider)
                 variationDestinations(navController, variationsViewModelProvider, variationEditorViewModelProvider)
             }
+            importDestination(navController, importViewModelProvider)
             navigation<ProfileGraph>(startDestination = ProfileRoute) {
                 composable<ProfileRoute> {
+                    val importFile =
+                        rememberImportPicker { navController.navigate(ImportRoute(it)) { launchSingleTop = true } }
                     ProfileScreenRoute(
+                        onImportFile = importFile,
                         viewModel = profileViewModelProvider(),
                         onOpenSettings = { navController.navigate(SettingsRoute) { launchSingleTop = true } },
                         onDeleteAccount = { navController.navigate(AccountDeletionRoute) { launchSingleTop = true } },

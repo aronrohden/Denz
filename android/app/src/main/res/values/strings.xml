@@ -285,6 +285,30 @@
     <string name="action_delete">Delete</string>
     <string name="action_share">Share</string>
     <string name="exercise_share_failed">The exercise could not be shared</string>
+
+    <!-- Import of a Denz file. Messages name what is wrong and never quote the file. -->
+    <string name="import_title">Import</string>
+    <string name="action_close">Close</string>
+    <string name="import_close">Close import</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="import_reading">Reading the file</string>
+    <string name="import_refused">Not imported</string>
+    <string name="import_cannot_open">Denz can\'t open this file.</string>
+    <string name="import_too_large">This file is too large to import.</string>
+    <string name="import_not_denz">This is not a Denz file.</string>
+    <string name="import_damaged">This file is damaged or incomplete.</string>
+    <string name="import_newer_version">This file was made with a newer version of Denz. Update the app to import it.</string>
+    <string name="import_invalid_structure">This file is not valid: it does not follow the Denz file format.</string>
+    <string name="import_invalid_reference">This file is not valid: an item refers to something the file does not hold correctly.</string>
+    <string name="import_invalid_code">This file is not valid: it has a value Denz does not know.</string>
+    <string name="import_invalid_range">This file is not valid: a value is out of range.</string>
+    <string name="import_invalid_text">This file is not valid: a name or text in it is not allowed.</string>
+    <string name="import_unsupported_exercise">Exercises can\'t be imported in this version of Denz.</string>
+    <string name="import_unsupported_exercise_block">Exercise blocks can\'t be imported in this version of Denz.</string>
+    <string name="import_unsupported_session">Sessions can\'t be imported in this version of Denz.</string>
+    <string name="import_unsupported_routine">Routines can\'t be imported in this version of Denz.</string>
+    <string name="import_unsupported_program">Programs can\'t be imported in this version of Denz.</string>
+    <string name="import_unsupported_gym">Gyms can\'t be imported in this version of Denz.</string>
     <string name="item_archive">Archive %1$s</string>
     <string name="item_delete_unavailable">In use, so it can\'t be deleted</string>
     <string name="item_delete_refused">It is now in use, so it can\'t be deleted</string>
@@ -397,6 +421,7 @@
     </plurals>
     <string name="sync_error_repeated_failures">Sync has failed several times. Your changes are safe on this device.</string>
     <string name="profile_data_title">Data</string>
+    <string name="profile_import_file">Import from file</string>
     <string name="profile_data_placeholder">Export and backup options will appear here</string>
     <string name="name_editor_label">Name</string>
     <string name="name_editor_counter">%1$d / %2$d</string>

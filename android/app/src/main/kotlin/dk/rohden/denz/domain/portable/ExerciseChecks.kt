@@ -40,7 +40,7 @@ private suspend fun Checks.referringTo(
     targets: List<String>,
     limit: Int,
 ) {
-    check(InvalidCategory.LIMIT, refs.size <= limit)
+    check(InvalidCategory.RANGE, refs.size <= limit)
     check(InvalidCategory.REFERENCE, refs.size == refs.toSet().size && targets.toSet().containsAll(refs))
 }
 
@@ -71,7 +71,8 @@ internal suspend fun Checks.block(
     check(InvalidCategory.REFERENCE, exercise != null)
     check(InvalidCategory.REFERENCE, block.option == null || block.option in exercise?.options.orEmpty().indices)
     check(InvalidCategory.TEXT, block.notes?.let(::isValidNotes) != false)
-    check(InvalidCategory.LIMIT, block.sets.size in 1..Limits.SETS_PER_BLOCK)
+    check(InvalidCategory.RANGE, block.sets.isNotEmpty())
+    check(InvalidCategory.LIMIT, block.sets.size <= Limits.SETS_PER_BLOCK)
     val trackingType = exercise?.let { TrackingType.fromCode(it.trackingType) } as? TrackingType.Known
     block.sets.forEach { set(it, trackingType?.metrics ?: MetricSet()) }
 }

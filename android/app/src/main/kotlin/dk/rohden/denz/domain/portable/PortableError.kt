@@ -1,0 +1,32 @@
+package dk.rohden.denz.domain.portable
+
+/** Which rule of the format a file breaks. */
+enum class InvalidCategory {
+    STRUCTURE,
+    LIMIT,
+    REFERENCE,
+    CODE,
+    RANGE,
+    TEXT,
+}
+
+/** Why a file is refused. Nothing in it comes from the file. */
+sealed interface PortableError {
+    data object CannotOpen : PortableError
+
+    data object TooLarge : PortableError
+
+    data object NotDenz : PortableError
+
+    data object Damaged : PortableError
+
+    data class Invalid(
+        val category: InvalidCategory,
+    ) : PortableError
+
+    data object NewerVersion : PortableError
+
+    data class UnsupportedUnit(
+        val type: UnitType,
+    ) : PortableError
+}

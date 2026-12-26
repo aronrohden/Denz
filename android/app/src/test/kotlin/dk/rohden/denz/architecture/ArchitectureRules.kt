@@ -211,6 +211,7 @@ fun loggingViolations(scope: KoScope): List<String> =
     scope.files
         .filter { file ->
             sharedDataPackage.containsMatchIn(file.packageName) ||
+                file.handlesDenzFiles() ||
                 file.packageName in
                 setOf(
                     "$ROOT_PACKAGE.home.ui",
@@ -480,3 +481,51 @@ fun syncLoggingViolations(scope: KoScope): List<String> =
                 file.text.contains("printStackTrace") ||
                 file.imports.any { it.name == "android.util.Log" || it.name.startsWith("org.slf4j.") }
         }.map { "${it.path}: sync must not log, it could put a value or token in a log" }
+
+private const val PORTABLE_DOMAIN_PACKAGE = "$DOMAIN_PACKAGE.portable"
+private const val PORTABLE_PACKAGE = "$ROOT_PACKAGE.portable"
+private const val PORTABLE_JSON_FILE = "PortableJson"
+private const val PORTABLE_READER_FILE = "PortableReader"
+
+// The only code that writes files, each under a name the app chose.
+private val portableFileStores = setOf("ImportCache", "ShareFileStore")
+private val jsonConfiguration = Regex("""\bJson\s*[({.]""")
+private val fileConstruction = Regex("""\bFile\s*\(|\bFile\.createTempFile\b""")
+private val streamOpening = Regex("""\bopenInputStream\b""")
+private val untypedJson =
+    Regex("""\bJson(Element|Object|Array|Primitive|ContentPolymorphicSerializer|ClassDiscriminator)\b|@Polymorphic\b""")
+
+private fun KoFileDeclaration.handlesDenzFiles(): Boolean =
+    packageName == PORTABLE_DOMAIN_PACKAGE || packageName.startsWith("$PORTABLE_PACKAGE.")
+
+/** One strict configuration reads and writes Denz files. */
+fun portableJsonViolations(scope: KoScope): List<String> =
+    scope.files
+        .filter { it.handlesDenzFiles() && it.name != PORTABLE_JSON_FILE }
+        .filter { jsonConfiguration.containsMatchIn(it.text) }
+        .map { "${it.path}: Denz files are read and written through PortableJson" }
+
+/** No path is ever built from a file or a provider. */
+fun portableFileViolations(scope: KoScope): List<String> =
+    scope.files
+        .filter { it.handlesDenzFiles() && it.name !in portableFileStores }
+        .filter { fileConstruction.containsMatchIn(it.text) }
+        .map { "${it.path}: only ImportCache and ShareFileStore make files" }
+
+/** One bounded reading path for what comes from outside. */
+fun streamOpeningViolations(scope: KoScope): List<String> =
+    scope.files
+        .filterNot { it.name == PORTABLE_READER_FILE && it.packageName == "$PORTABLE_PACKAGE.data" }
+        .filter { streamOpening.containsMatchIn(it.text) }
+        .map { "${it.path}: only PortableReader opens a content stream" }
+
+/** Every value of a file has the one type its field declares. */
+fun portableDtoViolations(scope: KoScope): List<String> {
+    val types =
+        scope.classes(includeNested = true).map { Triple(it.text, it.hasSealedModifier, it.containingFile) } +
+            scope.interfaces(includeNested = true).map { Triple(it.text, it.hasSealedModifier, it.containingFile) }
+    return types
+        .filter { (text, sealed, file) ->
+            file.handlesDenzFiles() && "@Serializable" in text && (sealed || untypedJson.containsMatchIn(text))
+        }.map { (_, _, file) -> "${file.path}: Denz file DTOs have no untyped or polymorphic values" }
+}

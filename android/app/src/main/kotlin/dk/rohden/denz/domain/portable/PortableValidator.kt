@@ -1,14 +1,5 @@
 package dk.rohden.denz.domain.portable
 
-/** Why a file is refused, without anything from the file. */
-enum class InvalidCategory {
-    LIMIT,
-    REFERENCE,
-    CODE,
-    RANGE,
-    TEXT,
-}
-
 private val refPattern = Regex("""[A-Za-z0-9_-]{1,16}""")
 
 /** The rules for the values and references of a shared file. */
@@ -28,14 +19,37 @@ object PortableValidator {
 }
 
 private suspend fun Checks.envelope(file: PortableFileV1) {
-    check(InvalidCategory.CODE, file.format == SHARE_FORMAT && file.schemaVersion == SCHEMA_VERSION)
+    check(InvalidCategory.CODE, file.format == SHARE_FORMAT || file.format == DEFAULTS_FORMAT)
+    check(InvalidCategory.CODE, file.schemaVersion == SCHEMA_VERSION)
+    if (file.format == DEFAULTS_FORMAT) {
+        check(InvalidCategory.STRUCTURE, file.root == null)
+        check(InvalidCategory.RANGE, file.defaultsVersion?.let { it >= 1 } == true)
+    } else {
+        sharedRoot(file)
+    }
+}
+
+private suspend fun Checks.sharedRoot(file: PortableFileV1) {
+    val root = file.root
+    val type = root?.let { UnitType.fromCode(it.type) }
+    check(InvalidCategory.CODE, root == null || type != null)
+    // Only a program carries credit. On any other unit it is ignored.
+    if (type == UnitType.PROGRAM) {
+        check(InvalidCategory.TEXT, file.credit?.let { isValidAuthorName(it.authorName) } != false)
+    }
     val rootRefs =
-        when (file.root?.let { UnitType.fromCode(it.type) }) {
+        when (type) {
             UnitType.EXERCISE -> file.exercises.map { it.ref }
             UnitType.EXERCISE_BLOCK -> file.exerciseBlocks.map { it.ref }
             else -> emptyList()
         }
-    check(InvalidCategory.REFERENCE, file.root?.ref in rootRefs)
+    check(InvalidCategory.REFERENCE, root?.ref in rootRefs)
+}
+
+private fun isValidAuthorName(name: String): Boolean {
+    val trimmed = name.trim()
+    return trimmed.codePointCount(0, trimmed.length) in 1..Limits.AUTHOR_NAME_CODE_POINTS &&
+        name.hasNoRefusedCharacter()
 }
 
 private suspend fun Checks.limits(file: PortableFileV1) {

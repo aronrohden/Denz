@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 // Version 1 of the Denz file format. Fields are written in the order they are declared.
 
 const val SHARE_FORMAT = "denz.share"
+const val DEFAULTS_FORMAT = "denz.defaults"
 const val SCHEMA_VERSION = 1
 
 enum class UnitType(

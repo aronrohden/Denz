@@ -6,6 +6,8 @@ import assertk.assertions.hasSize
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNull
+import assertk.assertions.isTrue
+import dk.rohden.denz.testing.passesImportChecks
 import org.junit.Test
 
 /** What Share does with stored values that the app would not let in. */
@@ -29,7 +31,7 @@ class ExerciseExportTest {
 
     // Every adjusted file has to pass the checks of an import.
     private fun exported(stored: StoredExercise): PortableFileV1 =
-        exerciseShareFile(stored).also { assertThat(PortableValidator.validate(it)).isNull() }
+        exerciseShareFile(stored).also { assertThat(passesImportChecks(it)).isTrue() }
 
     private fun PortableFileV1.exercise() = exercises.single()
 
