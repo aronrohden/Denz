@@ -18,6 +18,15 @@ apart from the removed `android:tint` attribute and the meaning-based file name.
 | `ic_sign_in_again.xml` | `sync_problem` |
 | `ic_account_busy.xml` | `sync` |
 | `ic_warning.xml` | `warning` |
+| `ic_archived.xml` | `archive` |
+| `ic_close.xml` | `close` |
+| `ic_exercise_distance.xml` | `directions_walk` |
+| `ic_exercise_distance_duration.xml` | `directions_run` |
+| `ic_exercise_duration.xml` | `timer` |
+| `ic_exercise_reps.xml` | `repeat` |
+| `ic_exercise_reps_weight.xml` | `fitness_center` |
+| `ic_exercise_weight_distance.xml` | `hiking` |
+| `ic_update_needed.xml` | `system_update` |
 
 Icons added earlier (navigation, `ic_settings`, `ic_navigate_up`, the status and launcher glyphs) come from the same
 set. Screens never reference a drawable directly: every meaning is mapped to its file once, in `DenzIcons`

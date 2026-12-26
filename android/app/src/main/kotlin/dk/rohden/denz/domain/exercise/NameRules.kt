@@ -5,6 +5,9 @@ import java.util.Locale
 /** Code points of a muscle group, equipment or variation name. */
 const val NAME_MAX_CODE_POINTS = 40
 
+/** Code points of a movement and of each alternate name. */
+const val MOVEMENT_MAX_CODE_POINTS = 60
+
 enum class NameError {
     EMPTY,
     TOO_LONG,

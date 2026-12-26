@@ -43,7 +43,7 @@ private val workManagerName = Regex("""\bandroidx\.(?:hilt\.)?work\.[\w.*]+""")
 private val workNamesOfTheApplication = setOf("androidx.work.Configuration", "androidx.hilt.work.HiltWorkerFactory")
 
 private const val ROW_STORE_FILE = "SyncRowStore"
-private val roomQuery = Regex("""@Query\s*\(\s*(?:"{3}[\s\S]*?"{3}|"(?:\\.|[^"\\])*")\s*\)""")
+private val roomQuery = Regex("""@Query\s*\(\s*(?:"{3}[\s\S]*?"{3}|"(?:\\.|[^"\\])*")\s*,?\s*\)""")
 
 // SQL that names a registered table, as a word or through the table name of a registry entry.
 private val sqlOnARegisteredTable =
@@ -80,7 +80,8 @@ private val inferredStateFlow = Regex("""=[^=]*\.(asStateFlow|stateIn)\(""")
 private val inferredMutableFlow = Regex("""=\s*Mutable\w*(<[^(]*>)?\(""")
 private val explicitColumnInfo = Regex("""@ColumnInfo\s*\([^)]*\bname\s*=\s*"[^"]+"[^)]*\)""")
 private val entityTable = Regex("""@Entity\s*\(\s*tableName\s*=\s*"([^"]+)"""")
-private val queryMethod = Regex("""@Query\s*\(\s*"([^"]+)"\s*\)\s*(?:suspend\s+)?fun\s+(\w+)""")
+private val queryMethod =
+    Regex("""@Query\s*\(\s*(?:"{3}([\s\S]*?)"{3}|"([^"]+)")\s*,?\s*\)\s*(?:suspend\s+)?fun\s+(\w+)""")
 private val deletedRowFilter = Regex("""\bdeleted_at\s+IS\s+NULL\b""", RegexOption.IGNORE_CASE)
 private val forbiddenTimeOrIdCall =
     Regex(
@@ -277,8 +278,8 @@ fun syncedQueryViolations(scope: KoScope): List<String> {
 
     return scope.files.flatMap { file ->
         queryMethod.findAll(file.text).mapNotNull { match ->
-            val query = match.groupValues[1]
-            val method = match.groupValues[2]
+            val query = match.groupValues[1] + match.groupValues[2]
+            val method = match.groupValues[3]
             val namesSyncedTable =
                 tableNames.any { table ->
                     Regex("""\b${Regex.escape(table)}\b""").containsMatchIn(query)
@@ -449,6 +450,19 @@ fun starterSetTextViolations(scope: KoScope): List<String> =
         .filter { it.name == STARTER_SET_FILE }
         .filter { file -> stringLiteral.findAll(file.text).any { !slugOrKey.matches(it.groupValues[1]) } }
         .map { "${it.path}: starter names are string resources, not literals" }
+
+private val movementAccess = Regex("""\.movement\b""")
+
+// Where the parts of a name may be read; everything else shows the generated name.
+private val packagesThatReadMovements =
+    setOf("$DATA_PACKAGE.masterdata", "$DOMAIN_PACKAGE.exercise", "$ROOT_PACKAGE.exercises.ui")
+
+/** One name everywhere: only `ExerciseNames` and the code that gives it the parts read a movement. */
+fun movementViolations(scope: KoScope): List<String> =
+    scope.files
+        .filterNot { it.packageName in packagesThatReadMovements }
+        .filter { movementAccess.containsMatchIn(it.text) }
+        .map { "${it.path}: show the generated ExerciseName, never put a name together from the movement" }
 
 /** Sync handles the user's values and tokens, so it logs nothing. */
 fun syncLoggingViolations(scope: KoScope): List<String> =

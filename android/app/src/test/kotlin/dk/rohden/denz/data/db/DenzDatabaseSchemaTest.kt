@@ -39,6 +39,8 @@ class DenzDatabaseSchemaTest {
                     "muscle_group",
                     "equipment",
                     "variation",
+                    "exercise",
+                    "exercise_equipment_option",
                 ),
             )
     }

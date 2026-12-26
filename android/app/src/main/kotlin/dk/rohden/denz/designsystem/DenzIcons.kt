@@ -32,4 +32,13 @@ enum class DenzIcons(
     Warning(R.drawable.ic_warning),
     Add(R.drawable.ic_add),
     Remove(R.drawable.ic_remove),
+    Close(R.drawable.ic_close),
+    Archived(R.drawable.ic_archived),
+    UpdateNeeded(R.drawable.ic_update_needed),
+    ExerciseRepsWeight(R.drawable.ic_exercise_reps_weight),
+    ExerciseReps(R.drawable.ic_exercise_reps),
+    ExerciseDuration(R.drawable.ic_exercise_duration),
+    ExerciseDistance(R.drawable.ic_exercise_distance),
+    ExerciseDistanceDuration(R.drawable.ic_exercise_distance_duration),
+    ExerciseWeightDistance(R.drawable.ic_exercise_weight_distance),
 }

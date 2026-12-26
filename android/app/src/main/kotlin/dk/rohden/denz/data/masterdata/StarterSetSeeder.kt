@@ -10,6 +10,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.sync.DefaultIds
 import dk.rohden.denz.data.user.LocalUserWriteQueue
+import dk.rohden.denz.domain.exercise.DEFAULT_COOLDOWN_SECONDS
 import dk.rohden.denz.domain.exercise.DEFAULT_RECOVERY_HOURS
 import dk.rohden.denz.domain.exercise.recoverySeconds
 import kotlinx.coroutines.flow.first
@@ -65,7 +66,87 @@ class StarterSetSeeder
                 missing("variation", starterSet.variations, variations::findIdsIncludingDeleted)
                     .map { (id, item) -> variation(id, item, now) },
             )
+            val exercises = database.exerciseDao()
+            val options = database.exerciseOptionDao()
+            exercises.insert(
+                missing("exercise", starterSet.exercises, exercises::findIdsIncludingDeleted)
+                    .map { (id, item) -> exercise(id, item, now) },
+            )
+            options.insert(
+                missing(
+                    "exercise_equipment_option",
+                    starterSet.exercises.flatMap { it.options },
+                    options::findIdsIncludingDeleted,
+                ).map { (id, item) -> option(id, item, now) },
+            )
         }
+
+        private fun exercise(
+            id: String,
+            item: StarterExercise,
+            now: Instant,
+        ) = ExerciseEntity(
+            id = id,
+            createdAt = now,
+            updatedAt = now,
+            deletedAt = null,
+            localRevision = 1,
+            movement = context.getString(item.movement),
+            movementChangedAt = Instant.EPOCH,
+            variation1Id = item.variation?.let { DefaultIds.of("variation", "variation.$it") },
+            variation1IdChangedAt = Instant.EPOCH,
+            variation2Id = null,
+            variation2IdChangedAt = Instant.EPOCH,
+            alsoKnownAs = item.alsoKnownAs?.let(context::getString),
+            alsoKnownAsChangedAt = Instant.EPOCH,
+            icon = null,
+            iconChangedAt = Instant.EPOCH,
+            trackingType = item.trackingType.code,
+            trackingTypeChangedAt = Instant.EPOCH,
+            primaryMuscleId = item.muscleId(0),
+            primaryMuscleIdChangedAt = Instant.EPOCH,
+            secondaryMuscleId = item.muscleId(1),
+            secondaryMuscleIdChangedAt = Instant.EPOCH,
+            tertiaryMuscleId = item.muscleId(2),
+            tertiaryMuscleIdChangedAt = Instant.EPOCH,
+            cooldownSeconds = DEFAULT_COOLDOWN_SECONDS,
+            cooldownSecondsChangedAt = Instant.EPOCH,
+            archived = false,
+            archivedChangedAt = Instant.EPOCH,
+            defaultKey = item.defaultKey,
+            defaultKeyChangedAt = Instant.EPOCH,
+        )
+
+        private fun StarterExercise.muscleId(role: Int): String? =
+            muscles.getOrNull(role)?.let { DefaultIds.of("muscle_group", "muscle.$it") }
+
+        private fun option(
+            id: String,
+            item: StarterOption,
+            now: Instant,
+        ) = ExerciseEquipmentOptionEntity(
+            id = id,
+            createdAt = now,
+            updatedAt = now,
+            deletedAt = null,
+            localRevision = 1,
+            exerciseId = DefaultIds.of("exercise", "exercise.${item.exercise}"),
+            exerciseIdChangedAt = Instant.EPOCH,
+            equipmentId = DefaultIds.of("equipment", "equipment.${item.equipment}"),
+            equipmentIdChangedAt = Instant.EPOCH,
+            convention = item.convention.code,
+            conventionChangedAt = Instant.EPOCH,
+            position = item.position,
+            positionChangedAt = Instant.EPOCH,
+            pbMinReps = null,
+            pbMinRepsChangedAt = Instant.EPOCH,
+            pbMinDistanceM = null,
+            pbMinDistanceMChangedAt = Instant.EPOCH,
+            archived = false,
+            archivedChangedAt = Instant.EPOCH,
+            defaultKey = item.defaultKey,
+            defaultKeyChangedAt = Instant.EPOCH,
+        )
 
         private suspend fun <T : StarterItem> missing(
             table: String,

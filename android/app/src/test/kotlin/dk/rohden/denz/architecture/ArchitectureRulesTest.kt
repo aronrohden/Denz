@@ -1431,4 +1431,57 @@ class ArchitectureMasterDataRulesTest : ArchitectureRulesTestSupport() {
 
         assertThat(starterSetTextViolations(scope)).isEmpty()
     }
+
+    @Test
+    fun readingAMovementToBuildANameElsewhereIsCaught() {
+        scopeOf(
+            "exercises/ui/ExerciseIndex.kt",
+            """
+            package dk.rohden.denz.exercises.ui
+
+            fun key(exercise: Exercise) = exercise.movement
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "home/ui/HomeViewModel.kt",
+                """
+                package dk.rohden.denz.home.ui
+
+                fun title(exercise: Exercise, equipment: String) = equipment + exercise.movement
+                """.trimIndent(),
+            )
+
+        assertThat(movementViolations(scope).single()).contains("HomeViewModel.kt")
+    }
+
+    @Test
+    fun aMultiLineQueryIsCheckedForTombstonesAndIsNotRawSql() {
+        scopeOf(
+            "data/masterdata/ExerciseEntity.kt",
+            """
+            package dk.rohden.denz.data.masterdata
+
+            @Entity(tableName = "exercise")
+            data class ExerciseEntity(@ColumnInfo(name = "id") val id: String)
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "data/masterdata/ExerciseDao.kt",
+                """
+                package dk.rohden.denz.data.masterdata
+
+                @Query(
+                    ~~~
+                    SELECT * FROM exercise
+                    ~~~,
+                )
+                fun observeAll(): Flow<List<ExerciseEntity>>
+                """.trimIndent().replace("~~~", "\"\"\""),
+            )
+
+        assertThat(syncedQueryViolations(scope).single()).contains("observeAll")
+        assertThat(rawSqlViolations(scope)).isEmpty()
+    }
 }

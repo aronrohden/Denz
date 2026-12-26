@@ -24,10 +24,14 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import dk.rohden.denz.designsystem.DENZ_TAB_ROW_TAG
+import dk.rohden.denz.exercises.ui.EXERCISE_FILTERS_TAG
 import dk.rohden.denz.testing.string
 
-// A screen's own tabs are selectable too, and are not navigation items.
-private val isNavigationItem = isSelectable() and !hasAnyAncestor(hasTestTag(DENZ_TAB_ROW_TAG))
+// A screen's own tabs and filters are selectable too, and are not navigation items.
+private val isNavigationItem =
+    isSelectable() and
+        !hasAnyAncestor(hasTestTag(DENZ_TAB_ROW_TAG)) and
+        !hasAnyAncestor(hasTestTag(EXERCISE_FILTERS_TAG))
 
 fun SemanticsNodeInteractionsProvider.navigationItems(): SemanticsNodeInteractionCollection =
     onAllNodes(isNavigationItem)

@@ -9,6 +9,9 @@ import androidx.test.core.app.ApplicationProvider
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.masterdata.EquipmentEntity
 import dk.rohden.denz.data.masterdata.EquipmentRepository
+import dk.rohden.denz.data.masterdata.ExerciseEntity
+import dk.rohden.denz.data.masterdata.ExerciseEquipmentOptionEntity
+import dk.rohden.denz.data.masterdata.ExerciseRepository
 import dk.rohden.denz.data.masterdata.MuscleGroupEntity
 import dk.rohden.denz.data.masterdata.MuscleGroupRepository
 import dk.rohden.denz.data.masterdata.StarterSet
@@ -48,6 +51,7 @@ class MasterDataFixture : AutoCloseable {
     val repository = MuscleGroupRepository(database, queue, clock)
     val equipmentRepository = EquipmentRepository(database, queue, clock)
     val variationRepository = VariationRepository(database, queue, clock)
+    val exerciseRepository = ExerciseRepository(context, database)
     val preferences = UserPreferencesRepository(database, LocalUserRepository(database, clock, ids), clock)
 
     fun useWeightUnit(unit: WeightUnit) = runBlocking(Dispatchers.IO) { preferences.setWeightUnit(unit) }
@@ -69,6 +73,34 @@ class MasterDataFixture : AutoCloseable {
         runBlocking(Dispatchers.IO) { database.variationDao().findByIdIncludingDeleted(id) }
 
     fun update(variation: VariationEntity) = runBlocking(Dispatchers.IO) { database.variationDao().update(variation) }
+
+    fun storedExercises(): List<ExerciseEntity> = runBlocking(Dispatchers.IO) { database.exerciseDao().findLive() }
+
+    fun exerciseRow(id: String): ExerciseEntity? =
+        runBlocking(Dispatchers.IO) { database.exerciseDao().findByIdIncludingDeleted(id) }
+
+    fun storedOptions(): List<ExerciseEquipmentOptionEntity> =
+        runBlocking(Dispatchers.IO) { database.exerciseOptionDao().findLive() }
+
+    fun optionRow(id: String): ExerciseEquipmentOptionEntity? =
+        runBlocking(Dispatchers.IO) { database.exerciseOptionDao().findByIdIncludingDeleted(id) }
+
+    fun insert(vararg exercises: ExerciseEntity) =
+        runBlocking(Dispatchers.IO) { database.exerciseDao().insert(exercises.toList()) }
+
+    fun insert(vararg options: ExerciseEquipmentOptionEntity) =
+        runBlocking(Dispatchers.IO) { database.exerciseOptionDao().insert(options.toList()) }
+
+    fun update(exercise: ExerciseEntity) = runBlocking(Dispatchers.IO) { database.exerciseDao().update(exercise) }
+
+    fun update(option: ExerciseEquipmentOptionEntity) =
+        runBlocking(Dispatchers.IO) { database.exerciseOptionDao().update(option) }
+
+    /** As deleting an exercise does: its options go with it. */
+    fun deleteExercise(id: String) {
+        update(checkNotNull(exerciseRow(id)).copy(deletedAt = NOW))
+        storedOptions().filter { it.exerciseId == id }.forEach { update(it.copy(deletedAt = NOW)) }
+    }
 
     fun seeder(starterSet: StarterSet = StarterSet()) =
         StarterSetSeeder(context, starterSet, database, dataStore, queue, clock)
@@ -105,6 +137,8 @@ class MasterDataFixture : AutoCloseable {
         fun equipmentId(slug: String) = DefaultIds.of("equipment", "equipment.$slug")
 
         fun variationId(slug: String) = DefaultIds.of("variation", "variation.$slug")
+
+        fun exerciseId(slug: String) = DefaultIds.of("exercise", "exercise.$slug")
     }
 }
 

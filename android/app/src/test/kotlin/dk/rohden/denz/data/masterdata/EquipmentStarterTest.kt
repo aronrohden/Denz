@@ -59,6 +59,7 @@ class EquipmentStarterTest {
                 StarterSet().equipment +
                     StarterEquipment("new_item", R.string.equipment_add, WeightConvention.Known.STACK, null),
             variations = StarterSet().variations,
+            exercises = StarterSet().exercises,
         )
 
     @After

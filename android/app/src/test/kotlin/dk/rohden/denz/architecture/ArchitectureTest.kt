@@ -50,6 +50,7 @@ class ArchitectureTest {
                 ::syncLoggingViolations,
                 ::nameBasedUuidViolations,
                 ::starterSetTextViolations,
+                ::movementViolations,
             )
 
         assertThat(rules.flatMap { it(production) }).isEmpty()

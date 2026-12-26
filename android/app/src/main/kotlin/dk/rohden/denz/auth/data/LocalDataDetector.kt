@@ -63,6 +63,8 @@ class LocalDataDetector
                     "muscle_group" to OWN_CHANGED_OR_DELETED,
                     "equipment" to OWN_CHANGED_OR_DELETED,
                     "variation" to OWN_CHANGED_OR_DELETED,
+                    "exercise" to OWN_CHANGED_OR_DELETED,
+                    "exercise_equipment_option" to OWN_CHANGED_OR_DELETED,
                 )
         }
     }

@@ -24,6 +24,8 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import dk.rohden.denz.data.device.ThemePreference
+import dk.rohden.denz.data.masterdata.ExerciseLibrary
+import dk.rohden.denz.data.masterdata.ExerciseLibrarySource
 import dk.rohden.denz.data.user.UserPreferences
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DarkSurface
@@ -32,6 +34,7 @@ import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.exercises.ui.EquipmentEditorViewModel
 import dk.rohden.denz.exercises.ui.EquipmentListViewModel
+import dk.rohden.denz.exercises.ui.ExercisesViewModel
 import dk.rohden.denz.exercises.ui.MuscleGroupEditorViewModel
 import dk.rohden.denz.exercises.ui.MuscleGroupsViewModel
 import dk.rohden.denz.exercises.ui.VariationEditorViewModel
@@ -100,6 +103,7 @@ internal fun ComposeContentTestRule.showApp(
         val homeViewModel = rememberHomeViewModel()
         val profileViewModel = rememberProfileViewModel(profileUser, profileAccount)
         val settingsViewModel = rememberSettingsViewModel()
+        val exercisesSource = masterData?.exerciseRepository ?: EmptyLibrary
         // Without master data the management screens ask Hilt, and there is none here.
         DenzTheme {
             if (masterData == null) {
@@ -108,6 +112,7 @@ internal fun ComposeContentTestRule.showApp(
                     homeViewModelProvider = { homeViewModel },
                     profileViewModelProvider = { profileViewModel },
                     settingsViewModelProvider = { settingsViewModel },
+                    exercisesViewModelProvider = { exercisesViewModel(exercisesSource) },
                 )
             } else {
                 ProvideRegionalSettings {
@@ -116,6 +121,7 @@ internal fun ComposeContentTestRule.showApp(
                         homeViewModelProvider = { homeViewModel },
                         profileViewModelProvider = { profileViewModel },
                         settingsViewModelProvider = { settingsViewModel },
+                        exercisesViewModelProvider = { exercisesViewModel(exercisesSource) },
                         muscleGroupsViewModelProvider = { muscleGroupsViewModel(masterData) },
                         muscleGroupEditorViewModelProvider = { muscleGroupEditorViewModel(masterData) },
                         equipmentListViewModelProvider = { equipmentListViewModel(masterData) },
@@ -129,6 +135,18 @@ internal fun ComposeContentTestRule.showApp(
     }
     return handles
 }
+
+/** For a host of the app that shows Plan and has no master data. */
+@Composable
+internal fun emptyExercisesViewModel(): ExercisesViewModel = exercisesViewModel(EmptyLibrary)
+
+private object EmptyLibrary : ExerciseLibrarySource {
+    override fun observe() = flowOf(ExerciseLibrary())
+}
+
+@Composable
+internal fun exercisesViewModel(source: ExerciseLibrarySource): ExercisesViewModel =
+    viewModel { ExercisesViewModel(source, createSavedStateHandle()) }
 
 @Composable
 internal fun muscleGroupsViewModel(data: MasterDataFixture): MuscleGroupsViewModel =

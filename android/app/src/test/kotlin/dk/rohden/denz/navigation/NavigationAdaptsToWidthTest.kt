@@ -25,6 +25,7 @@ import assertk.assertions.isLessThan
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.testing.SCROLLED_ROW
+import dk.rohden.denz.testing.emptyExercisesViewModel
 import dk.rohden.denz.testing.rememberHomeViewModel
 import dk.rohden.denz.testing.rememberProfileViewModel
 import dk.rohden.denz.testing.showApp
@@ -79,6 +80,7 @@ class NavigationAdaptsToWidthTest {
                     DenzApp(
                         homeViewModelProvider = { rememberHomeViewModel() },
                         profileViewModelProvider = { rememberProfileViewModel() },
+                        exercisesViewModelProvider = { emptyExercisesViewModel() },
                     )
                 }
             }
@@ -123,6 +125,7 @@ class NavigationAdaptsToWidthTest {
                         DenzApp(
                             homeViewModelProvider = { rememberHomeViewModel() },
                             profileViewModelProvider = { rememberProfileViewModel() },
+                            exercisesViewModelProvider = { emptyExercisesViewModel() },
                         )
                     }
                 }
@@ -176,6 +179,7 @@ class NavigationAdaptsToWidthTest {
                     DenzApp(
                         homeViewModelProvider = { rememberHomeViewModel() },
                         profileViewModelProvider = { rememberProfileViewModel() },
+                        exercisesViewModelProvider = { emptyExercisesViewModel() },
                     )
                 }
             }

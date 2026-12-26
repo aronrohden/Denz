@@ -47,6 +47,7 @@ class VariationStarterTest {
             muscleGroups = StarterSet().muscleGroups,
             equipment = StarterSet().equipment,
             variations = StarterSet().variations + StarterVariation("new_item", R.string.variation_add),
+            exercises = StarterSet().exercises,
         )
 
     @After

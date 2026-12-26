@@ -203,6 +203,8 @@ class HideOnScrollTest {
         val app = rule.showApp()
         val shownHomeTitleTop = rule.screenTitle(R.string.home_title).getBoundsInRoot().top
         rule.navigationItem(R.string.plan_title).performClick()
+        // A tab with rows to scroll.
+        rule.planTab(R.string.plan_tab_calendar).performClick()
         rule.onNode(hasScrollAction()).performTouchInput { swipeUp() }
         rule.navigationItem(R.string.plan_title).assertIsNotDisplayed()
         rule.screenTitle(R.string.plan_title).assertIsNotDisplayed()

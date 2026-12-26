@@ -12,6 +12,8 @@ import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.device.ThemePreference
 import dk.rohden.denz.data.masterdata.EquipmentEntity
+import dk.rohden.denz.data.masterdata.ExerciseEntity
+import dk.rohden.denz.data.masterdata.ExerciseEquipmentOptionEntity
 import dk.rohden.denz.data.masterdata.MuscleGroupEntity
 import dk.rohden.denz.data.masterdata.VariationEntity
 import dk.rohden.denz.data.user.LocalUserRepository
@@ -252,6 +254,107 @@ class LocalDataDetectorTest {
             archived = false,
             archivedChangedAt = Instant.EPOCH,
             defaultKey = "variation.eccentric",
+            defaultKeyChangedAt = Instant.EPOCH,
+        )
+
+    @Test
+    fun untouchedStarterExercisesAndOptionsAreNotLocalData() =
+        runBlocking(Dispatchers.IO) {
+            database.exerciseDao().insert(listOf(starterExercise()))
+            database.exerciseOptionDao().insert(listOf(starterOption()))
+
+            assertThat(detector.hasLocalData()).isFalse()
+        }
+
+    @Test
+    fun anEditedArchivedDeletedOrOwnExerciseIsLocalData() =
+        runBlocking(Dispatchers.IO) {
+            val starter = starterExercise()
+            database.exerciseDao().insert(listOf(starter))
+            listOf(
+                starter.copy(cooldownSeconds = 180.0, localRevision = 2),
+                starter.copy(archived = true, localRevision = 2),
+                starter.copy(deletedAt = clock.instant()),
+                starter.copy(defaultKey = null),
+            ).forEach {
+                database.exerciseDao().update(it)
+
+                assertThat(detector.hasLocalData(), name = it.toString()).isTrue()
+            }
+        }
+
+    @Test
+    fun anEditedArchivedDeletedOrOwnOptionIsLocalData() =
+        runBlocking(Dispatchers.IO) {
+            val starter = starterOption()
+            database.exerciseOptionDao().insert(listOf(starter))
+            listOf(
+                starter.copy(pbMinReps = 8, localRevision = 2),
+                starter.copy(archived = true, localRevision = 2),
+                starter.copy(deletedAt = clock.instant()),
+                starter.copy(defaultKey = null),
+            ).forEach {
+                database.exerciseOptionDao().update(it)
+
+                assertThat(detector.hasLocalData(), name = it.toString()).isTrue()
+            }
+        }
+
+    private fun starterExercise() =
+        ExerciseEntity(
+            id = "crunch",
+            createdAt = clock.instant(),
+            updatedAt = clock.instant(),
+            deletedAt = null,
+            localRevision = 1,
+            movement = "Crunch",
+            movementChangedAt = Instant.EPOCH,
+            variation1Id = null,
+            variation1IdChangedAt = Instant.EPOCH,
+            variation2Id = null,
+            variation2IdChangedAt = Instant.EPOCH,
+            alsoKnownAs = null,
+            alsoKnownAsChangedAt = Instant.EPOCH,
+            icon = null,
+            iconChangedAt = Instant.EPOCH,
+            trackingType = "reps",
+            trackingTypeChangedAt = Instant.EPOCH,
+            primaryMuscleId = null,
+            primaryMuscleIdChangedAt = Instant.EPOCH,
+            secondaryMuscleId = null,
+            secondaryMuscleIdChangedAt = Instant.EPOCH,
+            tertiaryMuscleId = null,
+            tertiaryMuscleIdChangedAt = Instant.EPOCH,
+            cooldownSeconds = 90.0,
+            cooldownSecondsChangedAt = Instant.EPOCH,
+            archived = false,
+            archivedChangedAt = Instant.EPOCH,
+            defaultKey = "exercise.crunch",
+            defaultKeyChangedAt = Instant.EPOCH,
+        )
+
+    private fun starterOption() =
+        ExerciseEquipmentOptionEntity(
+            id = "crunch-bodyweight",
+            createdAt = clock.instant(),
+            updatedAt = clock.instant(),
+            deletedAt = null,
+            localRevision = 1,
+            exerciseId = "crunch",
+            exerciseIdChangedAt = Instant.EPOCH,
+            equipmentId = "bodyweight",
+            equipmentIdChangedAt = Instant.EPOCH,
+            convention = "bodyweight",
+            conventionChangedAt = Instant.EPOCH,
+            position = 0,
+            positionChangedAt = Instant.EPOCH,
+            pbMinReps = null,
+            pbMinRepsChangedAt = Instant.EPOCH,
+            pbMinDistanceM = null,
+            pbMinDistanceMChangedAt = Instant.EPOCH,
+            archived = false,
+            archivedChangedAt = Instant.EPOCH,
+            defaultKey = "option.crunch.bodyweight.bodyweight",
             defaultKeyChangedAt = Instant.EPOCH,
         )
 

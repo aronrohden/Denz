@@ -10,6 +10,9 @@ val RECOVERY_HOURS = 0..168
 
 const val DEFAULT_RECOVERY_HOURS = 48
 
+/** Rest after a set, in seconds. */
+const val DEFAULT_COOLDOWN_SECONDS = 90.0
+
 enum class RecoveryError {
     OUT_OF_RANGE,
 }

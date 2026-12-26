@@ -23,7 +23,8 @@ import dk.rohden.denz.account.ui.AccountDeletionViewModel
 import dk.rohden.denz.designsystem.theme.DenzMotion
 import dk.rohden.denz.exercises.ui.EquipmentEditorViewModel
 import dk.rohden.denz.exercises.ui.EquipmentListViewModel
-import dk.rohden.denz.exercises.ui.ExercisesTab
+import dk.rohden.denz.exercises.ui.ExercisesRoute
+import dk.rohden.denz.exercises.ui.ExercisesViewModel
 import dk.rohden.denz.exercises.ui.MuscleGroupEditorViewModel
 import dk.rohden.denz.exercises.ui.MuscleGroupsViewModel
 import dk.rohden.denz.exercises.ui.VariationEditorViewModel
@@ -53,6 +54,7 @@ fun DenzApp(
     licenceViewModelProvider: @Composable (String) -> LicenceViewModel = { identifier ->
         hiltViewModel<LicenceViewModel, LicenceViewModel.Factory> { it.create(identifier) }
     },
+    exercisesViewModelProvider: @Composable () -> ExercisesViewModel = { hiltViewModel() },
     muscleGroupsViewModelProvider: @Composable () -> MuscleGroupsViewModel = { hiltViewModel() },
     muscleGroupEditorViewModelProvider: @Composable () -> MuscleGroupEditorViewModel = { hiltViewModel() },
     equipmentListViewModelProvider: @Composable () -> EquipmentListViewModel = { hiltViewModel() },
@@ -80,7 +82,7 @@ fun DenzApp(
             navigation<HomeGraph>(startDestination = HomeRoute) {
                 composable<HomeRoute> { HomeScreenRoute(viewModel = homeViewModelProvider()) }
             }
-            plan(navController) {
+            plan(navController, exercisesViewModelProvider) {
                 muscleGroupEditorDestination(
                     navController,
                     muscleGroupsViewModelProvider,
@@ -113,6 +115,7 @@ fun DenzApp(
 
 private fun NavGraphBuilder.plan(
     navController: NavHostController,
+    exercisesViewModelProvider: @Composable () -> ExercisesViewModel,
     managementDestinations: NavGraphBuilder.() -> Unit,
 ) {
     navigation<PlanGraph>(startDestination = PlanRoute) {
@@ -121,7 +124,7 @@ private fun NavGraphBuilder.plan(
                 onManageMuscleGroups = { navController.navigate(MuscleGroupsRoute) { launchSingleTop = true } },
                 onManageEquipment = { navController.navigate(EquipmentListRoute) { launchSingleTop = true } },
                 onManageVariations = { navController.navigate(VariationsRoute) { launchSingleTop = true } },
-                exercisesContent = { ExercisesTab(it) },
+                exercisesContent = { ExercisesRoute(exercisesViewModelProvider(), it) },
             )
         }
         managementDestinations()

@@ -146,4 +146,50 @@ private val denzTypes =
                     FieldSpec("default_key", FieldKind.TEXT, nullable = true, maxLength = 100),
                 ),
         ),
+        SyncEntityType(
+            code = "exercise",
+            singleton = false,
+            fields =
+                listOf(
+                    FieldSpec("movement", FieldKind.TEXT, maxLength = 60),
+                    FieldSpec("variation_1_id", FieldKind.REF, nullable = true),
+                    FieldSpec("variation_2_id", FieldKind.REF, nullable = true),
+                    FieldSpec("also_known_as", FieldKind.TEXT, nullable = true, maxLength = 200),
+                    FieldSpec("icon", FieldKind.CODE, nullable = true),
+                    FieldSpec("tracking_type", FieldKind.CODE),
+                    FieldSpec("primary_muscle_id", FieldKind.REF, nullable = true),
+                    FieldSpec("secondary_muscle_id", FieldKind.REF, nullable = true),
+                    FieldSpec("tertiary_muscle_id", FieldKind.REF, nullable = true),
+                    FieldSpec("cooldown_seconds", FieldKind.REAL, min = BigDecimal(0), max = BigDecimal(600)),
+                    FieldSpec("archived", FieldKind.BOOLEAN),
+                    FieldSpec("default_key", FieldKind.TEXT, nullable = true, maxLength = 100),
+                ),
+        ),
+        SyncEntityType(
+            code = "exercise_equipment_option",
+            singleton = false,
+            fields =
+                listOf(
+                    FieldSpec("exercise_id", FieldKind.REF),
+                    FieldSpec("equipment_id", FieldKind.REF),
+                    FieldSpec("convention", FieldKind.CODE),
+                    FieldSpec("position", FieldKind.INTEGER, min = BigDecimal(0), max = BigDecimal(10_000)),
+                    FieldSpec(
+                        "pb_min_reps",
+                        FieldKind.INTEGER,
+                        nullable = true,
+                        min = BigDecimal(1),
+                        max = BigDecimal(50),
+                    ),
+                    FieldSpec(
+                        "pb_min_distance_m",
+                        FieldKind.REAL,
+                        nullable = true,
+                        min = BigDecimal(0),
+                        max = BigDecimal(1_609_344),
+                    ),
+                    FieldSpec("archived", FieldKind.BOOLEAN),
+                    FieldSpec("default_key", FieldKind.TEXT, nullable = true, maxLength = 100),
+                ),
+        ),
     )
