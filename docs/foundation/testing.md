@@ -20,7 +20,7 @@ Principle: most checks run on the JVM in seconds with no emulator. Emulator and 
 | IaC static | `terraform fmt -check`, `validate`, tflint (azurerm), Trivy config scan; plan policy, forbidden-resource and user-flow checker fixtures | Runner | Required |
 | IaC tests / plan | `terraform test` with `mock_provider`; redacted dev compute plan via GitHub OIDC posted to PR | Runner + Azure | Required; CI checks the bootstrap and identity roots offline only. Protected dev deployment runs from `main` after the owner approves the `dev` environment in the GitHub UI. |
 | Owner bootstrap verification | `pwsh -NoProfile -File infra/owner/test-owner.ps1` and `terraform -chdir=infra/bootstrap test` after backend-free locked init | Local, isolated fixtures and mock providers | Targeted cases (`-CaseFilter`) while writing, the full suite once after the whole change; independent review of the exact commands before state setup, restore or unlock; the dev apply command and the read-only live checks need none |
-| Security scan | Trivy (vulnerabilities, secrets, IaC misconfig), GitHub dependency review, CodeQL, workflow lint (actionlint, zizmor); detail in `security.md` | Runner | Required (`security-scan`, `dependency-review`, `codeql`); `workflow-lint` runs but is not required |
+| Security scan | Trivy (vulnerabilities, secrets, IaC misconfig), GitHub dependency review, CodeQL, workflow lint (actionlint, zizmor); detail in `security.md` | Runner | Required (`security-scan`, `dependency-review`, `codeql`, `workflow-lint`) |
 | Cloud smoke | Health probe (`backend-nightly`); `deploy-dev` smoke of health and anonymous `/api/me` (401). No Entra test user (it would need a stored password): the owner checks real sign-in on a device | Azure | Nightly; after each deployment |
 
 ## Offline-first and sync scenarios (required test matrix)
@@ -68,6 +68,7 @@ Branch protection lists only the checks that exist. Current list on `main`:
 - `dependency-review`
 - `codeql (actions)`
 - `codeql (csharp)`
+- `workflow-lint`
 - `android-quick`
 - `android-assemble`
 - `android-device`
