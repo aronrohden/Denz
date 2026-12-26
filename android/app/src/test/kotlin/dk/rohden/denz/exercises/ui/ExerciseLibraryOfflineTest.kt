@@ -87,6 +87,7 @@ class ExerciseLibraryOfflineTest {
                     ExerciseOptionRepository(account.database, account.queue, clock, emptySet()),
                     SavedStateHandle(listOfNotNull(exerciseId?.let { "exerciseId" to it }).toMap()),
                     IdGenerator { "offline-${ids.incrementAndGet()}" },
+                    Dispatchers.Default,
                 ),
             )
         harness.awaitTrue { viewModel.uiState.value.loaded }

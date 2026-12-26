@@ -272,12 +272,17 @@ class ExercisesScreensTest {
 
     @Test
     fun theEquipmentAndVariationSheetsFilterToo() {
+        // Incline, but without a dumbbell.
+        data.addChestExercise("incline-fly", "Fly", variation = "incline")
         openExercises()
 
         choose(R.string.exercise_filter_variation, "Incline")
+        awaitGone("Chest Press")
+        exercise("Incline Fly").assertIsDisplayed()
         choose(R.string.exercise_filter_equipment, "Dumbbell")
 
-        awaitGone("Chest Press")
+        awaitGone("Incline Fly")
+        exercise("Chest Press").assertDoesNotExist()
         exercise("Incline Chest Press").assertIsDisplayed()
         rule.onNodeWithText(string(R.string.exercise_filter_clear)).performScrollTo().performClick()
         awaitExercise("Back Squat")

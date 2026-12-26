@@ -15,8 +15,12 @@ import assertk.assertions.isTrue
 import dk.rohden.denz.domain.exercise.NameError
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.MasterDataFixture.Companion.defaultId
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
@@ -261,4 +265,26 @@ class MuscleGroupViewModelTest {
                 cancelAndIgnoreRemainingEvents()
             }
         }
+
+    @Test
+    fun anOverLongSyncedNameIsCutInTheListButNotInTheEditor() {
+        val long = "x".repeat(50)
+        data.update(checkNotNull(data.row(defaultId("neck"))).copy(name = long))
+        val list = register("list", MuscleGroupsViewModel(data.repository, SavedStateHandle()))
+        val collector = CoroutineScope(Dispatchers.Unconfined)
+        collector.launch { list.uiState.collect() }
+        awaitTrue {
+            list.uiState.value.groups
+                .isNotEmpty()
+        }
+
+        assertThat(
+            list.uiState.value.groups
+                .single { it.id == defaultId("neck") }
+                .name,
+        ).isEqualTo("x".repeat(40) + "…")
+        assertThat(editor(opened("neck")).uiState.value.name).isEqualTo(long)
+        assertThat(checkNotNull(data.row(defaultId("neck"))).name).isEqualTo(long)
+        collector.cancel()
+    }
 }

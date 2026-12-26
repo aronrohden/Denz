@@ -15,6 +15,8 @@ import dk.rohden.denz.data.masterdata.ExerciseOptionRepository
 import dk.rohden.denz.data.masterdata.ExerciseRepository
 import dk.rohden.denz.data.masterdata.MuscleGroupEntity
 import dk.rohden.denz.data.masterdata.MuscleGroupRepository
+import dk.rohden.denz.data.masterdata.NewExercise
+import dk.rohden.denz.data.masterdata.NewOption
 import dk.rohden.denz.data.masterdata.StarterSet
 import dk.rohden.denz.data.masterdata.StarterSetSeeder
 import dk.rohden.denz.data.masterdata.VariationEntity
@@ -24,6 +26,7 @@ import dk.rohden.denz.data.user.LocalUserRepository
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.data.user.UserPreferencesRepository
 import dk.rohden.denz.di.IdGenerator
+import dk.rohden.denz.domain.exercise.WeightConvention.Known.TOTAL_INCL_BAR
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.settings.ui.SettingsPreferences
@@ -129,6 +132,25 @@ class MasterDataFixture :
 
     fun update(option: ExerciseEquipmentOptionEntity) =
         runBlocking(Dispatchers.IO) { database.exerciseOptionDao().update(option) }
+
+    /** A chest exercise of the user's own, with one option. */
+    fun addChestExercise(
+        id: String,
+        movement: String,
+        equipment: String = "barbell",
+        variation: String? = null,
+    ) {
+        exerciseRepository.saveMovement(
+            id,
+            movement,
+            NewExercise(
+                variationIds = listOfNotNull(variation?.let(::variationId)),
+                muscleIds = listOf(defaultId("chest")),
+                options = listOf(NewOption("$id-option", equipmentId(equipment), TOTAL_INCL_BAR, 0)),
+            ),
+        )
+        awaitWrites()
+    }
 
     /** As deleting an exercise does: its options go with it. */
     fun deleteExercise(id: String) {

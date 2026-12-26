@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dk.rohden.denz.data.masterdata.MuscleGroup
 import dk.rohden.denz.data.masterdata.MuscleGroupRepository
+import dk.rohden.denz.domain.exercise.NAME_MAX_CODE_POINTS
+import dk.rohden.denz.domain.exercise.cutForDisplay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -35,7 +37,10 @@ class MuscleGroupsViewModel
         val uiState: StateFlow<MuscleGroupsUiState> =
             combine(repository.observe(), actions.state) { groups, list ->
                 MuscleGroupsUiState(
-                    groups.filter { list.showArchived || !it.archived }.sortedByName(MuscleGroup::name),
+                    groups
+                        .filter { list.showArchived || !it.archived }
+                        .sortedByName(MuscleGroup::name)
+                        .map { it.copy(name = it.name.cutForDisplay(NAME_MAX_CODE_POINTS)) },
                     list,
                 )
             }.flowOn(Dispatchers.Default)

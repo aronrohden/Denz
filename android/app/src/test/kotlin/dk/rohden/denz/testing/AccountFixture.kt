@@ -131,25 +131,25 @@ internal class HookedDataStore(
         beforeWrite?.invoke(readable.first())
         return replacingTheFile { delegate.updateData(transform) }.also { afterWrite?.invoke(it) }
     }
-
-    // Windows, unlike Android, refuses to replace the file while a reader has it open.
-    private suspend fun replacingTheFile(write: suspend () -> Preferences): Preferences {
-        repeat(RENAME_ATTEMPTS - 1) {
-            try {
-                return write()
-            } catch (refused: IOException) {
-                if (!refused.isRefusedByWindows()) throw refused
-                // On a real dispatcher, so that a test with a virtual clock does not have to advance it.
-                withContext(Dispatchers.IO) { delay(RENAME_RETRY_MILLIS) }
-            }
-        }
-        return write()
-    }
-
-    private fun Throwable.isRefusedByWindows(): Boolean =
-        message?.startsWith("Unable to rename") == true ||
-            generateSequence(this) { it.cause }.any { it is FileNotFoundException }
 }
+
+// Windows, unlike Android, refuses to replace the file while a reader has it open.
+internal suspend fun replacingTheFile(write: suspend () -> Preferences): Preferences {
+    repeat(RENAME_ATTEMPTS - 1) {
+        try {
+            return write()
+        } catch (refused: IOException) {
+            if (!refused.isRefusedByWindows()) throw refused
+            // On a real dispatcher, so that a test with a virtual clock does not have to advance it.
+            withContext(Dispatchers.IO) { delay(RENAME_RETRY_MILLIS) }
+        }
+    }
+    return write()
+}
+
+private fun Throwable.isRefusedByWindows(): Boolean =
+    message?.startsWith("Unable to rename") == true ||
+        generateSequence(this) { it.cause }.any { it is FileNotFoundException }
 
 /** The real repository over file-backed Room and DataStore; only sign-in, the API and the network are fakes. */
 internal class AccountFixture(

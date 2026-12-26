@@ -25,7 +25,7 @@ class OptionRemovals internal constructor(
 
     internal val prompts: Prompts get() = removal.state.value
 
-    /** Deletes the option. The answer is false when it has to stay, which [refused] then undoes here. */
+    /** Deletes the option. The answer is false when it has to stay, which [stays] then undoes here. */
     fun remove(id: String): Deferred<Boolean>? {
         val name = take(id) ?: return null
         removal.offerUndo(R.string.exercise_option_removed, name) { bringBack { repository.restore(exerciseId, it) } }
@@ -33,9 +33,20 @@ class OptionRemovals internal constructor(
         return repository.remove(id)
     }
 
-    internal fun refused(id: String) {
+    /**
+     * Puts back an option that was not deleted. When the delete was [refused], that is said and archiving offered;
+     * one that could not be stored says nothing.
+     */
+    internal fun stays(
+        id: String,
+        refused: Boolean,
+    ) {
         bringBack {}
-        removal.refuse { archive(id) }
+        if (refused) {
+            removal.refuse { archive(id) }
+        } else {
+            prompts.undo?.let { removal.undoHandled(it.id) }
+        }
         changed()
     }
 

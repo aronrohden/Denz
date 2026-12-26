@@ -19,6 +19,7 @@ import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.user.LocalDataWiper
 import dk.rohden.denz.data.user.LocalUserInitializer
 import dk.rohden.denz.data.user.LocalUserRepository
+import dk.rohden.denz.testing.replacingTheFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -65,7 +66,7 @@ class DelayedRemovalMessageTest {
             database.openHelper.writableDatabase.execSQL(
                 "CREATE TRIGGER refuse BEFORE DELETE ON user_profile BEGIN SELECT RAISE(ABORT, 'refused'); END",
             )
-            devicePreferences.edit { it[LocalDataWiper.REMOVAL_PENDING_KEY] = true }
+            replacingTheFile { devicePreferences.edit { it[LocalDataWiper.REMOVAL_PENDING_KEY] = true } }
         }
     }
 
@@ -77,7 +78,7 @@ class DelayedRemovalMessageTest {
             withTimeout(WAIT_MILLIS) {
                 devicePreferences.data.first { it[LocalDataWiper.REMOVAL_PENDING_KEY] == null }
             }
-            devicePreferences.edit { it.clear() }
+            replacingTheFile { devicePreferences.edit { it.clear() } }
         }
     }
 

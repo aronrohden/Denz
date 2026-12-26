@@ -7,6 +7,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dk.rohden.denz.R
 import dk.rohden.denz.data.masterdata.ExerciseArchiving
 import dk.rohden.denz.data.masterdata.ExerciseLibrarySource
+import dk.rohden.denz.data.masterdata.unlessWriteFails
 import dk.rohden.denz.domain.exercise.capSearchText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -115,11 +116,13 @@ class ExercisesViewModel
             name: String,
         ) {
             viewModelScope.launch {
-                val deleted = archiving.delete(id)
-                if (deleted != null) {
-                    prompts.offerUndo(R.string.item_deleted, name) { archiving.restore(deleted) }
-                } else {
-                    prompts.refuse { archive(id, name) }
+                unlessWriteFails {
+                    val deleted = archiving.delete(id)
+                    if (deleted != null) {
+                        prompts.offerUndo(R.string.item_deleted, name) { archiving.restore(deleted) }
+                    } else {
+                        prompts.refuse { archive(id, name) }
+                    }
                 }
             }
         }

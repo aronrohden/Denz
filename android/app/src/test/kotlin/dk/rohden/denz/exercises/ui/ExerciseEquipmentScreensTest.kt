@@ -7,11 +7,15 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -31,6 +35,7 @@ import assertk.assertions.isNull
 import dk.rohden.denz.R
 import dk.rohden.denz.data.masterdata.NewEquipment
 import dk.rohden.denz.domain.exercise.ExerciseIcon
+import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.navigation.navigationItem
 import dk.rohden.denz.navigation.turnOnTalkBack
 import dk.rohden.denz.testing.AppHandles
@@ -489,6 +494,7 @@ class ExerciseEquipmentScreensTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assert(hasClickAction())
+        assertTheOptionSheetIsReachable()
         rule
             .onNode(
                 hasText(string(R.string.exercise_tracking)) and hasText(string(R.string.exercise_tracking_reps_weight)),
@@ -515,6 +521,42 @@ class ExerciseEquipmentScreensTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assert(spoken(1, 30))
+    }
+
+    private fun assertTheOptionSheetIsReachable() {
+        rule
+            .onNode(hasText("Barbell Chest Press") and hasClickAction())
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle()
+
+        WeightConvention.Known.entries.forEach {
+            val convention =
+                rule.onNode(
+                    hasText(string(it.labelResourceId)) and hasText(string(it.explanationResourceId)) and isRadio,
+                )
+            convention.performScrollTo().assertIsDisplayed().assert(hasClickAction())
+            if (it == WeightConvention.Known.TOTAL_INCL_BAR) {
+                convention.assertIsSelected()
+            } else {
+                convention.assertIsNotSelected()
+            }
+        }
+        shown(string(R.string.pb_threshold_title))
+        rule
+            .onNode(hasContentDescription(string(R.string.pb_min_reps)))
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assert(hasStateDescription("1 rep (default)"))
+        val useDefault = rule.onNode(hasText(string(R.string.pb_use_default)) and hasClickAction())
+        useDefault.performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+        rule
+            .onNodeWithContentDescription(string(R.string.stepper_increase, string(R.string.pb_min_reps)))
+            .performScrollTo()
+            .performClick()
+        rule.waitForIdle()
+        useDefault.performScrollTo().assertIsDisplayed().assertIsEnabled()
+        dismissSheet()
     }
 
     @Test

@@ -33,6 +33,9 @@ apart from the removed `android:tint` attribute and the meaning-based file name.
 | `ic_exercise_stretching.xml` | `self_improvement` |
 | `ic_exercise_weight_distance.xml` | `hiking` |
 | `ic_update_needed.xml` | `system_update` |
+| `ic_add.xml` | `add` |
+| `ic_remove.xml` | `remove` |
+| `ic_locked.xml` | `lock` |
 
 Icons added earlier (navigation, `ic_settings`, `ic_navigate_up`, the status and launcher glyphs) come from the same
 set. Screens never reference a drawable directly: every meaning is mapped to its file once, in `DenzIcons`

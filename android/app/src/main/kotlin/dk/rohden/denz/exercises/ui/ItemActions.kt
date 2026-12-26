@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.SavedStateHandle
 import dk.rohden.denz.R
 import dk.rohden.denz.data.masterdata.ArchivableItems
+import dk.rohden.denz.data.masterdata.unlessWriteFails
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -95,10 +96,10 @@ class ItemActions internal constructor(
         name: String,
     ) {
         scope.launch {
-            if (items.delete(id)) {
-                prompts.offerUndo(R.string.item_deleted, name) { items.restore(id) }
-            } else {
-                prompts.refuse { archive(id, name) }
+            when (unlessWriteFails { items.delete(id) }) {
+                true -> prompts.offerUndo(R.string.item_deleted, name) { items.restore(id) }
+                false -> prompts.refuse { archive(id, name) }
+                null -> Unit
             }
         }
     }

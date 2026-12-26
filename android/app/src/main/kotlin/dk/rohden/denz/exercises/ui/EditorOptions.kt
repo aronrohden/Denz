@@ -6,9 +6,11 @@ import dk.rohden.denz.data.masterdata.Equipment
 import dk.rohden.denz.data.masterdata.ExerciseOptionRepository
 import dk.rohden.denz.data.masterdata.NewOption
 import dk.rohden.denz.di.IdGenerator
+import dk.rohden.denz.domain.exercise.NAME_MAX_CODE_POINTS
 import dk.rohden.denz.domain.exercise.PbThreshold
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
+import dk.rohden.denz.domain.exercise.cutForDisplay
 import dk.rohden.denz.domain.exercise.effectivePbThreshold
 import dk.rohden.denz.domain.exercise.recordsWeight
 import dk.rohden.denz.domain.units.DistanceUnit
@@ -65,8 +67,8 @@ class EditorOptions internal constructor(
     private val repository: ExerciseOptionRepository,
     private val stored: () -> List<DraftOption>,
     private val archived: () -> List<DraftOption>,
-    /** Every equipment type that is not deleted. */
-    private val equipment: () -> List<Equipment>,
+    /** Every equipment type that is not deleted, or null while they are not read. */
+    private val equipment: () -> List<Equipment>?,
     private val trackingType: () -> TrackingType,
     private val pbMinRepsDefault: () -> Int,
     private val distanceUnit: () -> DistanceUnit,
@@ -93,23 +95,29 @@ class EditorOptions internal constructor(
             repository = repository,
             current = ::current,
             set = ::set,
-            typeName = { id -> equipment().firstOrNull { it.id == id }?.name.orEmpty() },
+            typeName = { id -> type(id)?.name?.cutForDisplay(NAME_MAX_CODE_POINTS).orEmpty() },
             changed = changed,
         )
 
     // One of a type that was deleted elsewhere is hidden.
     internal fun current(): List<DraftOption> {
-        val draft = savedState.get<ArrayList<DraftOption>>(OPTIONS) ?: return stored()
-        val known = equipment().mapTo(mutableSetOf()) { it.id }
-        return draft.filter { it.equipmentId in known }
+        val draft = savedState.get<ArrayList<DraftOption>>(OPTIONS)
+        val known = equipment()?.mapTo(mutableSetOf()) { it.id }
+        return when {
+            draft == null -> stored()
+            known == null -> draft
+            else -> draft.filter { it.equipmentId in known }
+        }
     }
+
+    private fun type(equipmentId: String?): Equipment? = equipment()?.firstOrNull { it.id == equipmentId }
 
     internal fun sheet(): OptionSheet? {
         val option = opened()
         val equipmentId = option?.equipmentId ?: savedState[SHEET_EQUIPMENT]
-        val type = equipment().firstOrNull { it.id == equipmentId } ?: return null
+        val type = type(equipmentId) ?: return null
         return OptionSheet(
-            equipment = type.name,
+            equipment = type.name.cutForDisplay(NAME_MAX_CODE_POINTS),
             selected = option?.let { WeightConvention.fromCode(it.convention) } ?: type.defaultConvention,
             duplicate = savedState[SHEET_DUPLICATE] ?: false,
             archivedDuplicate = savedState[SHEET_ARCHIVED] ?: false,
@@ -137,7 +145,7 @@ class EditorOptions internal constructor(
      * nothing is added.
      */
     fun add(equipmentId: String) {
-        val type = equipment().firstOrNull { it.id == equipmentId } ?: return
+        val type = type(equipmentId) ?: return
         if (!current().has(equipmentId, type.defaultConvention)) {
             append(equipmentId, type.defaultConvention)
         } else if (trackingType().recordsWeight) {

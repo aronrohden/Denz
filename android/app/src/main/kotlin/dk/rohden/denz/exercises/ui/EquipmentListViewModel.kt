@@ -8,6 +8,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dk.rohden.denz.data.masterdata.Equipment
 import dk.rohden.denz.data.masterdata.EquipmentRepository
 import dk.rohden.denz.data.user.UserPreferencesRepository
+import dk.rohden.denz.domain.exercise.NAME_MAX_CODE_POINTS
+import dk.rohden.denz.domain.exercise.cutForDisplay
 import dk.rohden.denz.domain.units.WeightUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
@@ -36,7 +38,11 @@ class EquipmentListViewModel
 
         val uiState: StateFlow<EquipmentListUiState> =
             combine(repository.observe(), preferences.observeWeightUnit(), actions.state) { equipment, unit, list ->
-                val shown = equipment.filter { list.showArchived || !it.archived }.sortedByName(Equipment::name)
+                val shown =
+                    equipment
+                        .filter { list.showArchived || !it.archived }
+                        .sortedByName(Equipment::name)
+                        .map { it.copy(name = it.name.cutForDisplay(NAME_MAX_CODE_POINTS)) }
                 EquipmentListUiState(shown, unit, list)
             }.flowOn(Dispatchers.Default)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), EquipmentListUiState())

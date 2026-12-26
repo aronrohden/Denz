@@ -91,6 +91,7 @@ class ArchiveViewModelTest {
                     data.optionRepository,
                     SavedStateHandle(mapOf("exerciseId" to id)),
                     data.ids,
+                    Dispatchers.Default,
                 ),
             )
         harness.awaitTrue { viewModel.uiState.value.loaded }

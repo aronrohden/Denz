@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import assertk.assertThat
 import assertk.assertions.isFalse
+import assertk.assertions.isNotEmpty
 import assertk.assertions.isNotNull
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
@@ -370,6 +371,10 @@ class ArchiveScreensTest {
         openActions(EXERCISE)
         click(R.string.action_restore)
         rule.waitUntil(TIMEOUT_MILLIS) { !exerciseRow().archived }
+        showArchived()
+        awaitListed(EXERCISE)
+        val picker = indexLibrary(data.library(), perOption = true).matching("", ExerciseFilters())
+        assertThat(picker.rows.filter { it.id == "press" }).isNotEmpty()
     }
 
     @Test

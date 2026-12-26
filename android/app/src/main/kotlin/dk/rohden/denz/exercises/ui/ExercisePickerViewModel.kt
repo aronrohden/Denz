@@ -7,8 +7,9 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dk.rohden.denz.data.masterdata.ExerciseLibrarySource
 import dk.rohden.denz.data.user.LocalUserWriteQueue
+import dk.rohden.denz.di.DefaultDispatcher
 import dk.rohden.denz.domain.exercise.capSearchText
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -45,6 +46,7 @@ class ExercisePickerViewModel
         private val source: ExerciseLibrarySource,
         private val queue: LocalUserWriteQueue,
         private val savedState: SavedStateHandle,
+        @DefaultDispatcher private val dispatcher: CoroutineDispatcher,
     ) : ViewModel() {
         private val query = savedState.getStateFlow(QUERY, "")
         private val muscles = savedState.getStateFlow(MUSCLES, arrayListOf<String>())
@@ -72,7 +74,7 @@ class ExercisePickerViewModel
                 } else {
                     all.copy(rows = index.matching("", ExerciseFilters()).rows.filter { it.id == created })
                 }
-            }.flowOn(Dispatchers.Default)
+            }.flowOn(dispatcher)
                 .stateIn(
                     viewModelScope,
                     SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
@@ -104,11 +106,13 @@ class ExercisePickerViewModel
                 val options =
                     source
                         .observe()
+                        .map { library ->
+                            library.exercises
+                                .firstOrNull { it.id == exerciseId && !it.archived }
+                                ?.options
+                                .orEmpty()
+                        }.flowOn(dispatcher)
                         .first()
-                        .exercises
-                        .firstOrNull { it.id == exerciseId && !it.archived }
-                        ?.options
-                        .orEmpty()
                 savedState[CREATED] = exerciseId.takeIf { options.size > 1 }
                 if (options.size == 1) mutableChoice.value = ExerciseChoice(exerciseId, options.single().id)
             }

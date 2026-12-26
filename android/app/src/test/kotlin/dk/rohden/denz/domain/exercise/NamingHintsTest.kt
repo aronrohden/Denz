@@ -16,13 +16,11 @@ class NamingHintsTest {
     private fun hints(
         movement: String,
         variationIds: Set<String> = emptySet(),
-    ) = namingHints(
-        movement,
-        variationIds,
+    ) = HintCandidates(
         others,
         variations = listOf("Incline", "Close-Grip", "Close"),
         equipment = listOf("Dumbbell", "Smith Machine"),
-    )
+    ).hints(movement, variationIds)
 
     @Test
     fun theSameMovementAndVariationsInAnyOrderIsNamed() {

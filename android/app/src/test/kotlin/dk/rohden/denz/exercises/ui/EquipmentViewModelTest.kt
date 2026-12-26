@@ -13,8 +13,12 @@ import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.MasterDataFixture.Companion.equipmentId
 import dk.rohden.denz.testing.ViewModelHarness
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -248,4 +252,30 @@ class EquipmentViewModelTest {
                 cancelAndIgnoreRemainingEvents()
             }
         }
+
+    @Test
+    fun anOverLongSyncedNameIsCutInTheListButNotInTheEditor() {
+        val long = "x".repeat(50)
+        data.update(stored("barbell").copy(name = long))
+        val list =
+            harness.register(
+                "list",
+                EquipmentListViewModel(data.equipmentRepository, data.preferences, SavedStateHandle()),
+            )
+        val collector = CoroutineScope(Dispatchers.Unconfined)
+        collector.launch { list.uiState.collect() }
+        harness.awaitTrue {
+            list.uiState.value.equipment
+                .isNotEmpty()
+        }
+
+        assertThat(
+            list.uiState.value.equipment
+                .single { it.id == equipmentId("barbell") }
+                .name,
+        ).isEqualTo("x".repeat(40) + "…")
+        assertThat(editor(opened("barbell")).uiState.value.name).isEqualTo(long)
+        assertThat(stored("barbell").name).isEqualTo(long)
+        collector.cancel()
+    }
 }

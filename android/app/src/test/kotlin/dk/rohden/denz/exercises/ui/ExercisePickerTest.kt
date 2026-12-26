@@ -91,6 +91,7 @@ class ExercisePickerTest {
                                             data.exerciseRepository,
                                             data.queue,
                                             createSavedStateHandle(),
+                                            Dispatchers.Default,
                                         )
                                     }
                                 },

@@ -8,30 +8,28 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dk.rohden.denz.data.masterdata.Equipment
 import dk.rohden.denz.data.masterdata.EquipmentRepository
 import dk.rohden.denz.data.masterdata.Exercise
-import dk.rohden.denz.data.masterdata.ExerciseLibrary
 import dk.rohden.denz.data.masterdata.ExerciseOptionRepository
-import dk.rohden.denz.data.masterdata.ExerciseReferences
 import dk.rohden.denz.data.masterdata.ExerciseRepository
-import dk.rohden.denz.data.masterdata.MuscleGroup
 import dk.rohden.denz.data.masterdata.MuscleGroupRepository
 import dk.rohden.denz.data.masterdata.NewExercise
-import dk.rohden.denz.data.masterdata.Variation
 import dk.rohden.denz.data.masterdata.VariationRepository
+import dk.rohden.denz.data.masterdata.unlessWriteFails
 import dk.rohden.denz.designsystem.MessagePrompt
 import dk.rohden.denz.designsystem.SelectOption
 import dk.rohden.denz.designsystem.UndoPrompt
+import dk.rohden.denz.di.DefaultDispatcher
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.exercise.ALTERNATE_NAMES_MAX_CODE_POINTS
 import dk.rohden.denz.domain.exercise.ALTERNATE_NAMES_SEPARATOR
 import dk.rohden.denz.domain.exercise.AlternateNamesError
 import dk.rohden.denz.domain.exercise.AlternateNamesResult
 import dk.rohden.denz.domain.exercise.DEFAULT_COOLDOWN_SECONDS
+import dk.rohden.denz.domain.exercise.DEFAULT_PB_MIN_REPS
 import dk.rohden.denz.domain.exercise.DEFAULT_RECOVERY_HOURS
 import dk.rohden.denz.domain.exercise.ExerciseIcon
 import dk.rohden.denz.domain.exercise.ExerciseName
 import dk.rohden.denz.domain.exercise.ExerciseNames
 import dk.rohden.denz.domain.exercise.ExistingName
-import dk.rohden.denz.domain.exercise.HintedExercise
 import dk.rohden.denz.domain.exercise.MOVEMENT_MAX_CODE_POINTS
 import dk.rohden.denz.domain.exercise.NAME_MAX_CODE_POINTS
 import dk.rohden.denz.domain.exercise.NameError
@@ -42,18 +40,18 @@ import dk.rohden.denz.domain.exercise.NamingHint
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.exercise.cutForDisplay
-import dk.rohden.denz.domain.exercise.namingHints
 import dk.rohden.denz.domain.exercise.parseAlternateNames
 import dk.rohden.denz.domain.exercise.recordsWeight
 import dk.rohden.denz.domain.exercise.resolveReferences
 import dk.rohden.denz.domain.exercise.validateMovement
+import dk.rohden.denz.domain.units.DistanceUnit
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -137,6 +135,7 @@ class ExerciseEditorViewModel
         optionRepository: ExerciseOptionRepository,
         private val savedState: SavedStateHandle,
         idGenerator: IdGenerator,
+        @DefaultDispatcher dispatcher: CoroutineDispatcher,
     ) : ViewModel() {
         private val openedId: String? = savedState[EXERCISE_ID]
         private val id = savedState.editorId(openedId, idGenerator)
@@ -158,9 +157,9 @@ class ExerciseEditorViewModel
             }
 
         private val words = repository.nameWords
-        private var library = ExerciseLibrary()
-        private var equipment = emptyList<Equipment>()
-        private var references = ExerciseReferences()
+
+        /** Null until the library is read, so that nothing typed or picked is held against an empty one. */
+        private var content: EditorContent? = null
 
         /** At most two, in the order they were picked. */
         val variations =
@@ -170,7 +169,7 @@ class ExerciseEditorViewModel
                 max = MAX_VARIATIONS,
                 idGenerator = idGenerator,
                 stored = { stored()?.variations?.map { it.id }.orEmpty() },
-                existing = { library.variations.map { it.id } },
+                existing = { content?.variationsById?.keys },
                 add = variationRepository::saveName,
                 save = { repository.setVariations(id, it) },
                 changed = ::publish,
@@ -184,14 +183,14 @@ class ExerciseEditorViewModel
                 max = MAX_MUSCLES,
                 idGenerator = idGenerator,
                 stored = { stored()?.muscles?.map { it.id }.orEmpty() },
-                existing = { library.muscleGroups.map { it.id } },
+                existing = { content?.groupsById?.keys },
                 add = { groupId, name -> muscleGroupRepository.saveName(groupId, name, DEFAULT_RECOVERY_HOURS) },
                 save = { repository.setMuscles(id, it) },
                 changed = ::publish,
             )
 
         val settings =
-            EditorSettings(savedState, id, repository, ::stored, { references.exercise }, ::publish)
+            EditorSettings(savedState, id, repository, ::stored, { content?.references?.exercise == true }, ::publish)
 
         val options =
             EditorOptions(
@@ -223,11 +222,11 @@ class ExerciseEditorViewModel
                         )
                     }
                 },
-                equipment = { equipment },
+                equipment = { content?.equipment },
                 trackingType = { settings.trackingType() },
-                pbMinRepsDefault = { library.pbMinRepsDefault },
-                distanceUnit = { library.distanceUnit },
-                referred = { references.optionIds },
+                pbMinRepsDefault = { content?.library?.pbMinRepsDefault ?: DEFAULT_PB_MIN_REPS },
+                distanceUnit = { content?.library?.distanceUnit ?: DistanceUnit.KM },
+                referred = { content?.references?.optionIds.orEmpty() },
                 scope = viewModelScope,
                 changed = ::publish,
             )
@@ -239,16 +238,15 @@ class ExerciseEditorViewModel
             val initialMovement = savedState.get<String>(INITIAL_MOVEMENT)
             if (openedId == null && initialMovement != null && movement.text == null) movement.set(initialMovement)
             viewModelScope.launch {
-                combine(
-                    repository.observe(),
-                    equipmentRepository.observe(),
-                    repository.observeReferences(id),
-                    ::Triple,
-                ).collect { (library, equipment, references) ->
-                    val restored = !mutableUiState.value.loaded
-                    this@ExerciseEditorViewModel.library = library
-                    this@ExerciseEditorViewModel.equipment = equipment
-                    this@ExerciseEditorViewModel.references = references
+                editorContent(
+                    exerciseId = id,
+                    library = repository.observe(),
+                    equipment = equipmentRepository.observe(),
+                    references = repository.observeReferences(id),
+                    dispatcher = dispatcher,
+                ).collect { prepared ->
+                    val restored = content == null
+                    content = prepared
                     publish()
                     // Drafts that the last process did not get to store.
                     if (restored) flush()
@@ -269,7 +267,10 @@ class ExerciseEditorViewModel
         /** One that came into use meanwhile stays, and archiving it is offered instead. */
         fun removeOption(optionId: String) {
             val removed = options.removals.remove(optionId) ?: return
-            viewModelScope.launch { if (!removed.await()) options.removals.refused(optionId) }
+            viewModelScope.launch {
+                val deleted = unlessWriteFails { removed.await() }
+                if (deleted != true) options.removals.stays(optionId, refused = deleted == false)
+            }
         }
 
         override fun onCleared() = flush()
@@ -281,7 +282,7 @@ class ExerciseEditorViewModel
             options.thresholds.store()
         }
 
-        private fun stored(): Exercise? = library.exercises.firstOrNull { it.id == id }
+        private fun stored(): Exercise? = content?.stored
 
         private fun newExercise() =
             NewExercise(
@@ -296,10 +297,10 @@ class ExerciseEditorViewModel
             )
 
         private fun publish() {
-            val stored = stored()
-            val variationsById = library.variations.associateBy { it.id }
-            val groupsById = library.muscleGroups.associateBy { it.id }
-            val chosen = resolveReferences(variations.ids(), variationsById)
+            val content = content ?: return
+            val stored = content.stored
+            val references = content.references
+            val chosen = resolveReferences(variations.ids(), content.variationsById)
             val movementText = movement.text ?: stored?.movement.orEmpty()
             val namedMovement = movementText.trim().cutForDisplay(MOVEMENT_MAX_CODE_POINTS)
             val trackingType = settings.trackingType()
@@ -315,7 +316,7 @@ class ExerciseEditorViewModel
                     icon = settings.icon(),
                     cooldownSeconds = settings.cooldownSeconds(),
                     options =
-                        editorOptions(options.current(), equipment, words) { option, named ->
+                        editorOptions(options.current(), content.equipment, words) { option, named ->
                             if (namedMovement.isEmpty()) {
                                 ""
                             } else {
@@ -325,24 +326,21 @@ class ExerciseEditorViewModel
                             }
                         }.withoutQualifiers(!trackingType.recordsWeight)
                             .map { it.copy(locked = it.id in references.optionIds) },
-                    equipmentChoices = equipmentChoices(equipment),
+                    equipmentChoices = content.equipmentChoices,
                     optionSheet = options.sheet(),
                     trackingLocked = references.exercise,
                     undoPrompt = options.removals.prompts.undo,
                     refusedPrompt = options.removals.prompts.refused,
                     movement = movementText,
                     movementError = movement.text?.let { (validateMovement(it) as? NameResult.Invalid)?.error },
-                    hints = hints(namedMovement, chosen.mapTo(mutableSetOf()) { it.id }),
+                    hints = content.hints.hints(namedMovement, chosen.mapTo(mutableSetOf()) { it.id }),
                     variations = chosen.map { SelectOption(it.id, it.name) },
-                    variationChoices = variationChoices(library.variations),
-                    variationNames = library.variations.map { ExistingName(it.name, it.archived) },
-                    muscles = resolveReferences(this.muscles.ids(), groupsById).map { SelectOption(it.id, it.name) },
-                    muscleChoices =
-                        library.muscleGroups
-                            .filterNot { it.archived }
-                            .sortedByName(MuscleGroup::name)
-                            .map { SelectOption(it.id, it.name) },
-                    muscleNames = library.muscleGroups.map { ExistingName(it.name, it.archived) },
+                    variationChoices = content.variationChoices,
+                    variationNames = content.variationNames,
+                    muscles =
+                        resolveReferences(muscles.ids(), content.groupsById).map { SelectOption(it.id, it.name) },
+                    muscleChoices = content.muscleChoices,
+                    muscleNames = content.muscleNames,
                     alternateNames =
                         alternateNames.text
                             ?: stored?.alternateNames?.joinToString(ALTERNATE_NAMES_SEPARATOR).orEmpty(),
@@ -352,41 +350,7 @@ class ExerciseEditorViewModel
                         },
                 )
         }
-
-        private fun hints(
-            movement: String,
-            variationIds: Set<String>,
-        ): List<NamingHint> =
-            namingHints(
-                movement = movement,
-                variationIds = variationIds,
-                others =
-                    library.exercises
-                        .filter { it.id != id }
-                        .map { other ->
-                            HintedExercise(
-                                name = other.name.full,
-                                movement = other.movement,
-                                variationIds = other.variations.mapTo(mutableSetOf()) { it.id },
-                                alternateNames = other.alternateNames,
-                            )
-                        },
-                variations = library.variations.map { it.name },
-                equipment = equipment.map { it.name },
-            )
     }
-
-private fun variationChoices(variations: List<Variation>) =
-    variations
-        .filterNot { it.archived }
-        .sortedByName(Variation::name)
-        .map { SelectOption(it.id, it.name) }
-
-private fun equipmentChoices(equipment: List<Equipment>) =
-    equipment
-        .filterNot { it.archived }
-        .sortedByName(Equipment::name)
-        .map { SelectOption(it.id, it.name) }
 
 private fun editorOptions(
     options: List<DraftOption>,
@@ -428,8 +392,8 @@ class ChosenItems internal constructor(
     private val max: Int,
     private val idGenerator: IdGenerator,
     private val stored: () -> List<String>,
-    /** The ids of every item that is not deleted. */
-    private val existing: () -> List<String>,
+    /** The ids of every item that is not deleted, or null while they are not read. */
+    private val existing: () -> Set<String>?,
     private val add: (id: String, name: String) -> Unit,
     private val save: (List<String>) -> Unit,
     private val changed: () -> Unit,
@@ -439,9 +403,13 @@ class ChosenItems internal constructor(
 
     // One that was deleted elsewhere while the editor was open must not take up a place unseen.
     fun ids(): List<String> {
-        val draft = savedState.get<ArrayList<String>>(key) ?: return stored()
-        val known = existing().toSet()
-        return draft.filter { it in known || it in added }
+        val draft = savedState.get<ArrayList<String>>(key)
+        val known = existing()
+        return when {
+            draft == null -> stored()
+            known == null -> draft
+            else -> draft.filter { it in known || it in added }
+        }
     }
 
     /** Puts [id] in [place], or in the first free one. There is no gap before a place. */

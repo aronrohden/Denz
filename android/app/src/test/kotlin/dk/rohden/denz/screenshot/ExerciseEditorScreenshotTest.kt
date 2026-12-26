@@ -1,13 +1,18 @@
 package dk.rohden.denz.screenshot
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziATFAccessibilityCheckOptions
 import com.github.takahirom.roborazzi.RoborazziATFAccessibilityChecker
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.github.takahirom.roborazzi.checkRoboAccessibility
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckPreset
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResultUtils.matchesCheckNames
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResultUtils.matchesElements
@@ -17,11 +22,13 @@ import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.SelectOption
 import dk.rohden.denz.domain.exercise.ExerciseName
+import dk.rohden.denz.domain.exercise.PbThreshold
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.exercises.ui.EditorOption
 import dk.rohden.denz.exercises.ui.ExerciseEditorActions
 import dk.rohden.denz.exercises.ui.ExerciseEditorScreen
 import dk.rohden.denz.exercises.ui.ExerciseEditorUiState
+import dk.rohden.denz.exercises.ui.OptionSheet
 import dk.rohden.denz.testing.string
 import org.hamcrest.Matchers.allOf
 import org.hamcrest.Matchers.anyOf
@@ -36,7 +43,7 @@ private val EDITED =
     ExerciseEditorUiState(
         isNew = false,
         loaded = true,
-        name = ExerciseName("Incline Chest Press", "Incline Chest Press", ""),
+        name = ExerciseName("Incline", "Chest Press", "Incline Chest Press"),
         movement = "Chest Press",
         variations = listOf(SelectOption("incline", "Incline")),
         muscles = listOf(SelectOption("chest", "Chest"), SelectOption("triceps", "Triceps")),
@@ -78,8 +85,30 @@ class ExerciseEditorScreenshotTest(
     fun essentialsMatchTheirGoldenAndAreAccessible() {
         show()
 
+        rule.onNodeWithContentDescription("Incline Chest Press").assertIsDisplayed()
         rule.checkAccessibility(exemptingTheSmallFieldTextsFromContrast())
         rule.captureMatrixScreenshot("ExerciseEditor", case)
+    }
+
+    // The sheet is a window of its own, so it is checked on its own and captured with the screen.
+    @Test
+    fun theOptionSheetMatchesItsGoldenAndIsAccessible() {
+        show(
+            EDITED.copy(
+                optionSheet =
+                    OptionSheet(
+                        equipment = "Barbell",
+                        selected = WeightConvention.Known.TOTAL_INCL_BAR,
+                        duplicate = false,
+                        optionId = "barbell",
+                        threshold = PbThreshold.MinReps(8, followsDefault = false),
+                    ),
+            ),
+        )
+
+        rule.onNodeWithText(string(R.string.pb_threshold_title)).assertExists()
+        rule.onNode(isDialog()).checkRoboAccessibility(roborazziATFAccessibilityCheckOptions = strictAccessibility())
+        captureScreenRoboImage("src/test/screenshots/ExerciseOptionSheet_${case.name}.png")
     }
 
     @Test
@@ -95,11 +124,11 @@ class ExerciseEditorScreenshotTest(
         rule.captureMatrixScreenshot("ExerciseEditorMore", case)
     }
 
-    private fun show() {
+    private fun show(uiState: ExerciseEditorUiState = EDITED) {
         rule.setContent {
             MatrixHost {
                 ProvideRegionalSettings {
-                    ExerciseEditorScreen(EDITED, ExerciseEditorActions(), onNavigateUp = {})
+                    ExerciseEditorScreen(uiState, ExerciseEditorActions(), onNavigateUp = {})
                 }
             }
         }

@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dk.rohden.denz.data.masterdata.Variation
 import dk.rohden.denz.data.masterdata.VariationRepository
+import dk.rohden.denz.domain.exercise.NAME_MAX_CODE_POINTS
+import dk.rohden.denz.domain.exercise.cutForDisplay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -33,7 +35,10 @@ class VariationsViewModel
         val uiState: StateFlow<VariationsUiState> =
             combine(repository.observe(), actions.state) { all, list ->
                 VariationsUiState(
-                    all.filter { list.showArchived || !it.archived }.sortedByName(Variation::name),
+                    all
+                        .filter { list.showArchived || !it.archived }
+                        .sortedByName(Variation::name)
+                        .map { it.copy(name = it.name.cutForDisplay(NAME_MAX_CODE_POINTS)) },
                     list,
                 )
             }.flowOn(Dispatchers.Default)

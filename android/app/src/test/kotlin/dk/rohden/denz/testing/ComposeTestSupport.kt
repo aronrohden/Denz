@@ -179,6 +179,7 @@ internal fun exerciseEditorViewModel(data: MasterDataFixture): ExerciseEditorVie
             data.optionRepository,
             createSavedStateHandle(),
             data.ids,
+            Dispatchers.Default,
         )
     }
 

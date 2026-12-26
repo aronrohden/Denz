@@ -51,6 +51,7 @@ import dk.rohden.denz.testing.MutableClock
 import dk.rohden.denz.testing.OTHER_ACCOUNT_ID
 import dk.rohden.denz.testing.account
 import dk.rohden.denz.testing.meResponse
+import dk.rohden.denz.testing.replacingTheFile
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -137,7 +138,7 @@ class SignInFlowTest {
     // The DataStore lives as long as the test process.
     @After
     fun clearStoredState() {
-        runBlocking(Dispatchers.IO) { devicePreferences.edit { it.clear() } }
+        runBlocking(Dispatchers.IO) { replacingTheFile { devicePreferences.edit { it.clear() } } }
     }
 
     @Test

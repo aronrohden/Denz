@@ -233,6 +233,9 @@ class ExercisesViewModelTest {
 
     @Test
     fun filtersAndSearchNarrowTogether() {
+        // Each is left out by one of the three: no dumbbell, no "press", no chest (Overhead Press).
+        data.addChestExercise("barbell-press", "Floor Press")
+        data.addChestExercise("dumbbell-fly", "Fly", equipment = "dumbbell")
         val viewModel = viewModel()
 
         viewModel.search("press")
@@ -242,6 +245,7 @@ class ExercisesViewModelTest {
             )
 
         assertThat(names).containsExactly("Chest Press", "Incline Chest Press")
+        assertThat(names).containsNone("Floor Press", "Fly", "Overhead Press")
     }
 
     @Test

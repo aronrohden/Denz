@@ -7,6 +7,7 @@ import assertk.assertions.containsExactly
 import assertk.assertions.doesNotContain
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
+import assertk.assertions.isFalse
 import assertk.assertions.isNull
 import dk.rohden.denz.domain.exercise.AlternateNamesError
 import dk.rohden.denz.domain.exercise.ExerciseIcon
@@ -18,8 +19,10 @@ import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.MasterDataFixture.Companion.defaultId
 import dk.rohden.denz.testing.MasterDataFixture.Companion.equipmentId
 import dk.rohden.denz.testing.MasterDataFixture.Companion.exerciseId
+import dk.rohden.denz.testing.MasterDataFixture.Companion.optionId
 import dk.rohden.denz.testing.MasterDataFixture.Companion.variationId
 import dk.rohden.denz.testing.ViewModelHarness
+import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,6 +52,7 @@ class ExerciseEditorViewModelTest {
                     data.optionRepository,
                     savedState,
                     data.ids,
+                    Dispatchers.Default,
                 ),
             )
         harness.awaitTrue { viewModel.uiState.value.loaded }
@@ -410,5 +414,63 @@ class ExerciseEditorViewModelTest {
             viewModel.uiState.value.equipmentChoices
                 .map { it.id },
         ).contains(equipmentId("treadmill"))
+    }
+
+    @Test
+    fun picksAreKeptWhenARestoredEditorClosesBeforeTheLibraryIsRead() {
+        val savedState =
+            SavedStateHandle(
+                mapOf(
+                    "newId" to "restored",
+                    "movement" to "Landmine Press",
+                    "movementUnstored" to true,
+                    "variationIds" to arrayListOf(variationId("incline")),
+                    "muscleIds" to arrayListOf(defaultId("chest")),
+                    "options" to arrayListOf(DraftOption("own", equipmentId("barbell"), "total_incl_bar", 0)),
+                ),
+            )
+        val viewModel =
+            harness.register(
+                "closed",
+                ExerciseEditorViewModel(
+                    data.exerciseRepository,
+                    data.variationRepository,
+                    data.repository,
+                    data.equipmentRepository,
+                    data.optionRepository,
+                    savedState,
+                    data.ids,
+                    Dispatchers.Default,
+                ),
+            )
+        assertThat(viewModel.uiState.value.loaded).isFalse()
+
+        harness.store.clear()
+        data.awaitWrites()
+
+        val stored = checkNotNull(data.exerciseRow("restored"))
+        assertThat(stored.variation1Id).isEqualTo(variationId("incline"))
+        assertThat(stored.primaryMuscleId).isEqualTo(defaultId("chest"))
+        assertThat(data.storedOptions().filter { it.exerciseId == "restored" }.map { it.id }).containsExactly("own")
+    }
+
+    @Test
+    fun anOverLongEquipmentNameIsCutInThePickerAndTheOptionSheetButNotStoredCut() {
+        val long = "x".repeat(50)
+        val shown = "x".repeat(40) + "…"
+        data.update(checkNotNull(data.equipmentRow(equipmentId("barbell"))).copy(name = long))
+        val viewModel = editorOf("chest_press")
+
+        assertThat(
+            viewModel.uiState.value.equipmentChoices
+                .map { it.label },
+        ).contains(shown)
+        assertThat(
+            viewModel.uiState.value.equipmentChoices
+                .map { it.label },
+        ).doesNotContain(long)
+        viewModel.options.showDetails(optionId("chest_press", "barbell", "total_incl_bar"))
+        assertThat(checkNotNull(viewModel.uiState.value.optionSheet).equipment).isEqualTo(shown)
+        assertThat(checkNotNull(data.equipmentRow(equipmentId("barbell"))).name).isEqualTo(long)
     }
 }

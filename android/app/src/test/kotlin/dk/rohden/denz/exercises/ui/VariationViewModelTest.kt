@@ -10,8 +10,12 @@ import dk.rohden.denz.domain.exercise.NameError
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.MasterDataFixture.Companion.variationId
 import dk.rohden.denz.testing.ViewModelHarness
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -140,4 +144,27 @@ class VariationViewModelTest {
                 cancelAndIgnoreRemainingEvents()
             }
         }
+
+    @Test
+    fun anOverLongSyncedNameIsCutInTheListButNotInTheEditor() {
+        val long = "x".repeat(50)
+        data.update(checkNotNull(data.variationRow(variationId("incline"))).copy(name = long))
+        val list = harness.register("list", VariationsViewModel(data.variationRepository, SavedStateHandle()))
+        val collector = CoroutineScope(Dispatchers.Unconfined)
+        collector.launch { list.uiState.collect() }
+        harness.awaitTrue {
+            list.uiState.value.variations
+                .isNotEmpty()
+        }
+
+        assertThat(
+            list.uiState.value.variations
+                .single { it.id == variationId("incline") }
+                .name,
+        ).isEqualTo("x".repeat(40) + "…")
+        val editing = editor(SavedStateHandle(mapOf("variationId" to variationId("incline"))))
+        assertThat(editing.uiState.value.name).isEqualTo(long)
+        assertThat(checkNotNull(data.variationRow(variationId("incline"))).name).isEqualTo(long)
+        collector.cancel()
+    }
 }

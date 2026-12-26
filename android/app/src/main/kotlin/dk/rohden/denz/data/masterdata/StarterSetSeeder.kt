@@ -14,7 +14,6 @@ import dk.rohden.denz.domain.exercise.DEFAULT_COOLDOWN_SECONDS
 import dk.rohden.denz.domain.exercise.DEFAULT_RECOVERY_HOURS
 import dk.rohden.denz.domain.exercise.recoverySeconds
 import kotlinx.coroutines.flow.first
-import java.io.IOException
 import java.time.Clock
 import java.time.Instant
 import javax.inject.Inject
@@ -36,11 +35,8 @@ class StarterSetSeeder
         /** Seeds in the background, in turn with the other writes. */
         fun start() =
             queue.enqueue {
-                try {
-                    seed()
-                } catch (_: IOException) {
-                    // The marker could not be read or stored; the next start tries again.
-                }
+                // When it fails, the next start tries again.
+                unlessWriteFails { seed() }
             }
 
         /** After the local data was erased, starter items included. The marker survives that, so it goes first. */
