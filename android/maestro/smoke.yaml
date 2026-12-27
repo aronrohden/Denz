@@ -92,7 +92,7 @@ onFlowComplete:
 - assertNotVisible: "Adductors archived"
 - back
 - tapOn: "Gyms"
-- assertVisible: "Gyms arrive in a later version"
+- assertVisible: "Actions for My gym"
 - tapOn: "Profile"
 - assertVisible: "Add your name"
 - tapOn: "Add your name"

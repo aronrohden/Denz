@@ -30,7 +30,10 @@ onFlowComplete:
 - assertVisible: "Back Squat.denz.json"
 - tapOn: "Save to device"
 - tapOn: "Show roots"
-- tapOn: "Downloads"
+# By id: the folder's own name behind the open drawer reads the same, and a tap there lands on "Recent".
+- tapOn:
+    id: "android:id/title"
+    text: "Downloads"
 - scrollUntilVisible:
     element: "sled-push.denz.json"
 - assertVisible: "sled-push.denz.json"
@@ -43,7 +46,9 @@ onFlowComplete:
     element: "Import from file"
 - tapOn: "Import from file"
 - tapOn: "Show roots"
-- tapOn: "Downloads"
+- tapOn:
+    id: "android:id/title"
+    text: "Downloads"
 - tapOn: "Back Squat.denz.json"
 - assertVisible: "Import file"
 - assertVisible: "Back Squat"
@@ -54,7 +59,9 @@ onFlowComplete:
 # Import the fixture and undo it.
 - tapOn: "Import from file"
 - tapOn: "Show roots"
-- tapOn: "Downloads"
+- tapOn:
+    id: "android:id/title"
+    text: "Downloads"
 - scrollUntilVisible:
     element: "sled-push.denz.json"
 - tapOn: "sled-push.denz.json"
@@ -80,7 +87,9 @@ onFlowComplete:
 - tapOn: "Profile"
 - tapOn: "Import from file"
 - tapOn: "Show roots"
-- tapOn: "Downloads"
+- tapOn:
+    id: "android:id/title"
+    text: "Downloads"
 - scrollUntilVisible:
     element: "sled-push.denz.json"
 - tapOn: "sled-push.denz.json"
