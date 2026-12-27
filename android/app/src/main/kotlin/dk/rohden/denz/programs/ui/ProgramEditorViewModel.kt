@@ -8,6 +8,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dk.rohden.denz.data.gym.GymSupportReader
 import dk.rohden.denz.data.program.PlanEditing
 import dk.rohden.denz.data.program.PlanSource
+import dk.rohden.denz.data.program.restart
+import dk.rohden.denz.data.program.start
 import dk.rohden.denz.di.DefaultDispatcher
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.exercise.NameResult
@@ -41,6 +43,10 @@ data class ProgramCallbacks(
     val onUndo: (Long) -> Unit = {},
     val onUndoDismiss: (Long) -> Unit = {},
     val onMessageDismiss: (Long) -> Unit = {},
+    val onStart: () -> Unit = {},
+    val onRestart: () -> Unit = {},
+    val onCopy: () -> Unit = {},
+    val onDelete: () -> Unit = {},
     val phases: PhaseCallbacks = PhaseCallbacks(),
     val days: DayCallbacks = DayCallbacks(),
     val sessions: SessionCallbacks = SessionCallbacks(),
@@ -94,8 +100,10 @@ class ProgramEditorViewModel
             ProgramCallbacks(
                 onNameChange = ::changeName,
                 onUndo = ::undo,
-                onUndoDismiss = edits::dismissUndo,
+                onUndoDismiss = { edits.dismiss(it) },
                 onMessageDismiss = ::dismissMessage,
+                onStart = { edits.perform { editing.start(programId) } },
+                onRestart = { edits.perform { editing.restart(programId) } },
                 phases = phases.callbacks,
                 days = days.callbacks,
                 sessions = sessions.callbacks,
@@ -158,7 +166,9 @@ class ProgramEditorViewModel
         /** Stores what is still waiting. The write is finished also when this view model is gone. */
         fun flush() = edits.flush()
 
-        fun dismissMessage(messageId: Long) = edits.dismissMessage(messageId)
+        fun dismissMessage(messageId: Long) {
+            edits.dismiss(messageId)
+        }
 
         override fun onCleared() = flush()
 

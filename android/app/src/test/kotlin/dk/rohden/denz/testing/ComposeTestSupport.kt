@@ -35,6 +35,8 @@ import dk.rohden.denz.data.masterdata.ExerciseArchiving
 import dk.rohden.denz.data.masterdata.ExerciseLibrary
 import dk.rohden.denz.data.masterdata.ExerciseLibrarySource
 import dk.rohden.denz.data.masterdata.ExerciseReferences
+import dk.rohden.denz.data.program.DeletedProgram
+import dk.rohden.denz.data.program.LifecycleChange
 import dk.rohden.denz.data.program.PlanEditing
 import dk.rohden.denz.data.program.PlanSource
 import dk.rohden.denz.data.program.ProgramSummary
@@ -286,6 +288,17 @@ private object NoPlans : PlanSource, PlanEditing {
         programId: String,
         edit: PlanEdit,
     ) = CompletableDeferred(false)
+
+    override fun change(
+        programId: String,
+        change: LifecycleChange,
+    ) = CompletableDeferred(false)
+
+    override fun copy(programId: String) = CompletableDeferred<String?>(null)
+
+    override fun delete(programId: String) = CompletableDeferred<DeletedProgram?>(null)
+
+    override fun restore(deleted: DeletedProgram) = CompletableDeferred(false)
 }
 
 /** For a host of the app that shows Plan and has no master data. */

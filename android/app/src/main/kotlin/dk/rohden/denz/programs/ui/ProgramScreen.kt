@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -16,6 +17,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -32,6 +34,7 @@ import dk.rohden.denz.designsystem.DenzIconButton
 import dk.rohden.denz.designsystem.DenzIcons
 import dk.rohden.denz.designsystem.DenzScaffold
 import dk.rohden.denz.designsystem.OverflowAction
+import dk.rohden.denz.designsystem.PinnedActionBar
 import dk.rohden.denz.designsystem.ReorderableItem
 import dk.rohden.denz.designsystem.ShowBarsAtContentTop
 import dk.rohden.denz.designsystem.UndoPrompt
@@ -48,19 +51,40 @@ private const val GYMS_KEY = "gyms"
 // The name field and the timeline come before the items.
 private const val ITEMS_BEFORE_PHASES = 2
 
+/** Where the program screen leads. Copy and delete are done by the screen below, which is left to show them. */
+data class ProgramNavigation(
+    val onNavigateUp: () -> Unit = {},
+    val onMissing: () -> Unit = {},
+    val onOpenSession: (String) -> Unit = {},
+    val onCopy: () -> Unit = {},
+    val onDelete: () -> Unit = {},
+)
+
 @Composable
 fun ProgramRoute(
     viewModel: ProgramEditorViewModel,
-    onNavigateUp: () -> Unit,
-    onMissing: () -> Unit,
+    navigation: ProgramNavigation,
     modifier: Modifier = Modifier,
-    onOpenSession: (String) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val currentOnMissing by rememberUpdatedState(onMissing)
-    LaunchedEffect(uiState.missing) { if (uiState.missing) currentOnMissing() }
+    val currentNavigation by rememberUpdatedState(navigation)
+    LaunchedEffect(uiState.missing) { if (uiState.missing) currentNavigation.onMissing() }
     DisposableEffect(viewModel) { onDispose { viewModel.flush() } }
-    ProgramScreen(uiState, onNavigateUp, viewModel.callbacks, modifier, onOpenSession)
+    val callbacks =
+        remember(viewModel) {
+            // What is still being typed is part of what is copied or deleted.
+            viewModel.callbacks.copy(
+                onCopy = {
+                    viewModel.flush()
+                    currentNavigation.onCopy()
+                },
+                onDelete = {
+                    viewModel.flush()
+                    currentNavigation.onDelete()
+                },
+            )
+        }
+    ProgramScreen(uiState, navigation.onNavigateUp, callbacks, modifier, navigation.onOpenSession)
 }
 
 /** A program with its phases, or with its days listed directly when it has one phase. */
@@ -82,7 +106,8 @@ fun ProgramScreen(
                 onClick = onNavigateUp,
             )
         },
-        overflowActions = overflowActions(uiState, callbacks.phases),
+        overflowActions = overflowActions(uiState, callbacks),
+        pinnedActions = { uiState.action?.let { LifecycleBar(it, callbacks) } },
         // Under a sheet the offer could not be seen, so it waits until the sheet is closed.
         undoPrompt = uiState.undo?.takeUnless { uiState.sheetShown }?.let { undoPrompt(it) },
         onUndo = callbacks.onUndo,
@@ -184,14 +209,34 @@ private fun LazyListScope.gymItem(gyms: List<GymItem>) {
 @Composable
 private fun overflowActions(
     uiState: ProgramUiState,
-    callbacks: PhaseCallbacks,
+    callbacks: ProgramCallbacks,
 ): List<OverflowAction> {
+    if (!uiState.loaded || uiState.missing) return emptyList()
+    val copy = stringResource(R.string.action_copy)
     val addPhase = stringResource(R.string.program_add_phase)
     val lengthAndGap = stringResource(R.string.program_length_and_gap)
+    val delete = stringResource(R.string.action_delete)
     return listOfNotNull(
-        OverflowAction(addPhase, callbacks.onAdd).takeIf { uiState.canAddPhase },
-        uiState.singlePhaseId?.let { id -> OverflowAction(lengthAndGap) { callbacks.onSettingsOpen(id) } },
+        OverflowAction(copy, callbacks.onCopy),
+        OverflowAction(addPhase, callbacks.phases.onAdd).takeIf { uiState.canAddPhase },
+        uiState.singlePhaseId?.let { id -> OverflowAction(lengthAndGap) { callbacks.phases.onSettingsOpen(id) } },
+        OverflowAction(delete, callbacks.onDelete),
     )
+}
+
+@Composable
+private fun LifecycleBar(
+    action: ProgramAction,
+    callbacks: ProgramCallbacks,
+) {
+    val (label, onClick) =
+        when (action) {
+            ProgramAction.START -> R.string.program_start to callbacks.onStart
+            ProgramAction.RESTART -> R.string.program_restart to callbacks.onRestart
+        }
+    PinnedActionBar {
+        Button(onClick = onClick) { Text(stringResource(label)) }
+    }
 }
 
 @Composable

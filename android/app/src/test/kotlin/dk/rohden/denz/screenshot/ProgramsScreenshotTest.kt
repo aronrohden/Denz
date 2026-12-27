@@ -39,6 +39,7 @@ import dk.rohden.denz.programs.ui.OptionItem
 import dk.rohden.denz.programs.ui.PhaseCallbacks
 import dk.rohden.denz.programs.ui.PhaseSettings
 import dk.rohden.denz.programs.ui.PhaseSettingsContent
+import dk.rohden.denz.programs.ui.ProgramAction
 import dk.rohden.denz.programs.ui.ProgramCallbacks
 import dk.rohden.denz.programs.ui.ProgramGroup
 import dk.rohden.denz.programs.ui.ProgramItem
@@ -130,6 +131,7 @@ class ProgramsScreenshotTest(
                             loaded = true,
                             title = "My split",
                             name = "My split",
+                            action = ProgramAction.START,
                             items =
                                 listOf(
                                     day(

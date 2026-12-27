@@ -1,0 +1,83 @@
+package dk.rohden.denz.programs.ui
+
+import androidx.compose.runtime.Immutable
+import dk.rohden.denz.R
+import dk.rohden.denz.data.program.DeletedProgram
+import dk.rohden.denz.data.program.PlanEditing
+import dk.rohden.denz.designsystem.MessagePrompt
+import dk.rohden.denz.designsystem.UndoPrompt
+import dk.rohden.denz.domain.exercise.cutForDisplay
+import dk.rohden.denz.domain.program.PROGRAM_NAME_MAX_CODE_POINTS
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+// Far above the ids of the other tabs' prompts, whose snackbars share the host.
+private const val FIRST_PROMPT_ID = 1L shl 32
+
+@Immutable
+internal data class ProgramNotices(
+    val undo: UndoPrompt? = null,
+    val message: MessagePrompt? = null,
+)
+
+/** Copy, delete and undo of whole programs. [openCopy] is given the copy that is to be opened. */
+class ProgramListActions internal constructor(
+    private val editing: PlanEditing,
+    private val scope: CoroutineScope,
+    private val openCopy: (String) -> Unit,
+) {
+    private val mutableNotices = MutableStateFlow(ProgramNotices())
+    internal val notices: StateFlow<ProgramNotices> = mutableNotices.asStateFlow()
+
+    private var deleted: DeletedProgram? = null
+    private var lastPromptId = FIRST_PROMPT_ID
+
+    fun copy(programId: String) = copy(programId, open = false)
+
+    /** For a copy made from the program's own screen, which gives way to the copy's. */
+    fun copyAndOpen(programId: String) = copy(programId, open = true)
+
+    fun delete(programId: String) {
+        val deletion = editing.delete(programId)
+        scope.launch {
+            val program = deletion.await() ?: return@launch failed()
+            deleted = program
+            val name = program.name.cutForDisplay(PROGRAM_NAME_MAX_CODE_POINTS)
+            mutableNotices.update { it.copy(undo = UndoPrompt(++lastPromptId, R.string.item_deleted, name)) }
+        }
+    }
+
+    fun undoDelete(promptId: Long) {
+        if (notices.value.undo?.id != promptId) return
+        dismiss(promptId)
+        val restored = editing.restore(deleted ?: return)
+        scope.launch { if (!restored.await()) failed() }
+    }
+
+    /** Closes the undo offer or the message with this id. */
+    fun dismiss(promptId: Long) =
+        mutableNotices.update {
+            ProgramNotices(
+                undo = it.undo?.takeUnless { prompt -> prompt.id == promptId },
+                message = it.message?.takeUnless { message -> message.id == promptId },
+            )
+        }
+
+    private fun copy(
+        programId: String,
+        open: Boolean,
+    ) {
+        val copied = editing.copy(programId)
+        scope.launch {
+            val id = copied.await() ?: return@launch failed()
+            if (open) openCopy(id)
+        }
+    }
+
+    private fun failed() =
+        mutableNotices.update { it.copy(message = MessagePrompt(++lastPromptId, R.string.program_save_failed)) }
+}

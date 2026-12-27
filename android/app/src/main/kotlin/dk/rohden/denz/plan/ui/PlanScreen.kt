@@ -51,6 +51,16 @@ data class PlanPrompts(
     val onMessageDismiss: (Long) -> Unit = {},
 )
 
+private fun PlanTab.shown(
+    exercises: PlanPrompts,
+    gyms: PlanPrompts,
+    programs: PlanPrompts,
+) = when (this) {
+    PlanTab.GYMS -> gyms
+    PlanTab.PROGRAMS -> programs
+    PlanTab.CALENDAR, PlanTab.EXERCISES -> exercises
+}
+
 /** The Plan tabs. The top bar's menu and the pinned action belong to the selected tab. */
 @Composable
 fun PlanScreen(
@@ -66,9 +76,10 @@ fun PlanScreen(
     modifier: Modifier = Modifier,
     prompts: PlanPrompts = PlanPrompts(),
     gymPrompts: PlanPrompts = PlanPrompts(),
+    programPrompts: PlanPrompts = PlanPrompts(),
 ) {
     var selected by rememberSaveable { mutableStateOf(PlanTab.EXERCISES) }
-    val shownPrompts = if (selected == PlanTab.GYMS) gymPrompts else prompts
+    val shownPrompts = selected.shown(prompts, gymPrompts, programPrompts)
     // Keeps what a tab saved, such as its scroll position, while another tab is shown.
     val tabStates = rememberSaveableStateHolder()
     val exerciseActions =

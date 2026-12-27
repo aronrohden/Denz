@@ -6,12 +6,14 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -82,6 +84,21 @@ class ProgramPhaseScreensTest {
         rule.waitUntil(TIMEOUT_MILLIS) { rule.onAllNodes(matcher).fetchSemanticsNodes().isEmpty() }
 
     private fun absent(matcher: SemanticsMatcher) = assertThat(rule.onAllNodes(matcher).fetchSemanticsNodes()).isEmpty()
+
+    // The one Delete of the overflow is the program's, listed among the program's other actions.
+    private fun assertOnlyTheProgramCanBeDeleted() {
+        val offered =
+            rule
+                .onAllNodes(hasClickAction() and hasAnyAncestor(isPopup()))
+                .fetchSemanticsNodes()
+                .map { node -> node.config[SemanticsProperties.Text].joinToString() }
+        assertThat(offered).containsExactly(
+            string(R.string.action_copy),
+            string(R.string.program_add_phase),
+            string(R.string.program_length_and_gap),
+            string(R.string.action_delete),
+        )
+    }
 
     private fun open(
         name: String,
@@ -398,7 +415,7 @@ class ProgramPhaseScreensTest {
         absent(hasContentDescription(string(R.string.item_actions, string(R.string.program_phase, 1))))
         rule.onNodeWithContentDescription(string(R.string.action_more_options)).performClick()
         await(string(R.string.program_length_and_gap))
-        absent(hasText(string(R.string.action_delete)))
+        assertOnlyTheProgramCanBeDeleted()
     }
 
     @Test
@@ -410,7 +427,7 @@ class ProgramPhaseScreensTest {
         absent(hasContentDescription(string(R.string.item_actions, string(R.string.program_phase, 1))))
         rule.onNodeWithContentDescription(string(R.string.action_more_options)).performClick()
         await(string(R.string.program_length_and_gap))
-        absent(hasText(string(R.string.action_delete)))
+        assertOnlyTheProgramCanBeDeleted()
         assertThat(phases().single().days.size).isEqualTo(1)
     }
 

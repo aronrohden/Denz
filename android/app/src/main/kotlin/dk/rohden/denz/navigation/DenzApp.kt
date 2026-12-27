@@ -161,6 +161,7 @@ private fun NavGraphBuilder.plan(
             val gymMessage by remember { derivedStateOf { gymsState.value.message } }
             DeleteFromGymEditor(entry, gyms::delete)
             val programs = programsViewModelProvider()
+            val programPrompts = programPrompts(entry, programs)
             val exercises = exercisesViewModelProvider()
             val exercisesState = exercises.uiState.collectAsStateWithLifecycle()
             // Only a changed prompt recomposes the screen, not every change of the list.
@@ -198,6 +199,7 @@ private fun NavGraphBuilder.plan(
                         onShare = rememberShareSheet(),
                     )
                 },
+                programPrompts = programPrompts,
                 gymPrompts =
                     PlanPrompts(
                         undo = gymUndo,

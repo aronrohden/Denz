@@ -7,6 +7,7 @@ import dk.rohden.denz.domain.program.PlanEdit
 import dk.rohden.denz.domain.program.PlanInvariants
 import dk.rohden.denz.domain.program.Program
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +32,9 @@ internal data class PlanState(
     val undo: Undo? = null,
     val message: MessagePrompt? = null,
 )
+
+private fun PlanState.withSaveFailure(promptId: Long) =
+    copy(message = MessagePrompt(promptId, R.string.program_save_failed))
 
 /** The edits of one program on their way from the screen to storage. */
 internal class PlanEdits(
@@ -106,11 +110,23 @@ internal class PlanEdits(
         store(PlanInvariants.normalise(before, offer.inverse))
     }
 
-    fun dismissUndo(promptId: Long) =
-        mutableState.update { if (it.undo?.prompt?.id == promptId) it.copy(undo = null) else it }
+    /** A change of the program that no edit of its plan shows, such as starting it. */
+    fun perform(write: () -> Deferred<Boolean>) {
+        flush()
+        val written = write()
+        scope.launch {
+            if (!written.await()) mutableState.update { it.withSaveFailure(++lastPromptId) }
+        }
+    }
 
-    fun dismissMessage(messageId: Long) =
-        mutableState.update { if (it.message?.id == messageId) it.copy(message = null) else it }
+    /** Closes the undo offer or the message with this id. */
+    fun dismiss(promptId: Long) =
+        mutableState.update {
+            it.copy(
+                undo = it.undo?.takeUnless { offer -> offer.prompt.id == promptId },
+                message = it.message?.takeUnless { message -> message.id == promptId },
+            )
+        }
 
     private fun store(edit: PlanEdit) {
         mutableState.update { it.copy(overlay = it.overlay.added(edit)) }
@@ -136,10 +152,9 @@ internal class PlanEdits(
     private fun rejected(written: PendingEdit) {
         onRejected(written.edit)
         mutableState.update {
-            it.copy(
+            it.withSaveFailure(++lastPromptId).copy(
                 overlay = it.overlay.dropped(written.sequence),
                 undo = it.undo?.takeUnless { offer -> offer.sequence == written.sequence },
-                message = MessagePrompt(++lastPromptId, R.string.program_save_failed),
             )
         }
     }

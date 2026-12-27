@@ -8,6 +8,7 @@ import dk.rohden.denz.domain.exercise.NameResult
 import dk.rohden.denz.domain.exercise.cutForDisplay
 import dk.rohden.denz.domain.program.Day
 import dk.rohden.denz.domain.program.DurationEstimate
+import dk.rohden.denz.domain.program.Lifecycle
 import dk.rohden.denz.domain.program.PLAN_NAME_MAX_CODE_POINTS
 import dk.rohden.denz.domain.program.PROGRAM_NAME_MAX_CODE_POINTS
 import dk.rohden.denz.domain.program.Phase
@@ -135,6 +136,9 @@ data class PhaseSettings(
     val foreverAllowed: Boolean,
 )
 
+/** The pinned action that the program's lifecycle offers. */
+enum class ProgramAction { START, RESTART }
+
 enum class PlanSubject { PHASE, DAY, SESSION, BLOCK, SET, WARMUP }
 
 /** What the latest structural change did to the [subject] called [name] or [number]. */
@@ -174,6 +178,7 @@ data class ProgramUiState(
     val items: List<ProgramItem> = emptyList(),
     val gyms: List<GymItem> = emptyList(),
     val canAddPhase: Boolean = false,
+    val action: ProgramAction? = null,
     /** The only phase, whose length and gap are settings of the program. */
     val singlePhaseId: String? = null,
     val settings: PhaseSettings? = null,
@@ -204,6 +209,7 @@ internal fun programUiState(
         timeline = program?.timeline().orEmpty(),
         items = program?.items(view.open.orEmpty()).orEmpty(),
         canAddPhase = program != null && canAddPhase(program),
+        action = program?.lifecycle?.action(),
         singlePhaseId = program?.phases?.singleOrNull()?.id,
         settings = program?.settings(view.settingsId, phaseName),
         rename = program?.rename(sheets),
@@ -212,6 +218,13 @@ internal fun programUiState(
         message = state.message,
     )
 }
+
+private fun Lifecycle.action(): ProgramAction? =
+    when (this) {
+        Lifecycle.Known.DRAFT -> ProgramAction.START
+        Lifecycle.Known.COMPLETED -> ProgramAction.RESTART
+        Lifecycle.Known.ACTIVE, is Lifecycle.Unknown -> null
+    }
 
 private val Phase.runDays: Int
     get() = days.size * ((length as? PhaseLength.Repeat)?.count?.coerceAtLeast(1) ?: 1)

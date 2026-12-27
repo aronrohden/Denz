@@ -13,14 +13,19 @@ import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.exercise.NameResult
 import dk.rohden.denz.domain.program.Block
 import dk.rohden.denz.domain.program.Day
+import dk.rohden.denz.domain.program.Lifecycle
 import dk.rohden.denz.domain.program.MAX_BLOCKS_PER_SESSION
 import dk.rohden.denz.domain.program.MAX_DAYS_PER_PHASE
 import dk.rohden.denz.domain.program.MAX_PHASES
 import dk.rohden.denz.domain.program.MAX_SESSIONS_PER_DAY
 import dk.rohden.denz.domain.program.MAX_SETS_PER_BLOCK
+import dk.rohden.denz.domain.program.PROGRAM_NAME_MAX_CODE_POINTS
 import dk.rohden.denz.domain.program.Phase
+import dk.rohden.denz.domain.program.PlanCopier
 import dk.rohden.denz.domain.program.PlanEdit
+import dk.rohden.denz.domain.program.PlanRows
 import dk.rohden.denz.domain.program.PlanSet
+import dk.rohden.denz.domain.program.PlanTreeBuilder
 import dk.rohden.denz.domain.program.Session
 import dk.rohden.denz.domain.program.SetKind
 import dk.rohden.denz.domain.program.TIME_OF_DAY_MINUTES
@@ -51,7 +56,49 @@ interface PlanEditing {
         programId: String,
         edit: PlanEdit,
     ): Deferred<Boolean>
+
+    /** Moves the program on in its lifecycle. False when nothing was stored, as when the change does not fit it. */
+    fun change(
+        programId: String,
+        change: LifecycleChange,
+    ): Deferred<Boolean>
+
+    /**
+     * Adds a draft with everything the program has, under new ids and independent of it. Gives its id, or null when
+     * nothing was stored.
+     */
+    fun copy(programId: String): Deferred<String?>
+
+    /** Deletes the program with everything in it. Null when nothing was deleted. */
+    fun delete(programId: String): Deferred<DeletedProgram?>
+
+    /** Undoes [delete]. False when nothing was brought back. */
+    fun restore(deleted: DeletedProgram): Deferred<Boolean>
 }
+
+enum class LifecycleChange(
+    internal val from: Lifecycle.Known,
+    internal val to: Lifecycle.Known,
+) {
+    START(Lifecycle.Known.DRAFT, Lifecycle.Known.ACTIVE),
+    RESTART(Lifecycle.Known.COMPLETED, Lifecycle.Known.ACTIVE),
+
+    /** The program has run to its end. */
+    COMPLETE(Lifecycle.Known.ACTIVE, Lifecycle.Known.COMPLETED),
+}
+
+fun PlanEditing.start(programId: String) = change(programId, LifecycleChange.START)
+
+fun PlanEditing.restart(programId: String) = change(programId, LifecycleChange.RESTART)
+
+fun PlanEditing.complete(programId: String) = change(programId, LifecycleChange.COMPLETE)
+
+/** A program that was deleted, with the ids of the rows below it that went with it. */
+data class DeletedProgram(
+    val id: String,
+    val name: String,
+    val rowIds: Set<String>,
+)
 
 private fun validName(name: String?): String? =
     name?.let { requireNotNull(validatePlanName(it) as? NameResult.Valid).name.ifEmpty { null } }
@@ -505,6 +552,88 @@ private class BlockWrites(
     }
 }
 
+/** The writes of a program as a whole. */
+private class ProgramWrites(
+    private val database: DenzDatabase,
+    private val rows: PlanRowWrites,
+    private val ids: IdGenerator,
+) {
+    suspend fun createBlank(name: String): String? {
+        val valid = validateProgramName(name) as? NameResult.Valid ?: return null
+        val now = rows.now()
+        val program = newProgram(ids.newId(), valid.name, now)
+        val phase = newPhase(ids.newId(), program.id, position = 0, now)
+        val day = newDay(ids.newId(), program.id, phase.id, position = 0, now)
+        val session = newSession(ids.newId(), program.id, day.id, position = 0, now)
+        database.programDao().insert(program)
+        rows.insert(PlanEntities(listOf(phase), listOf(day), listOf(session)))
+        return program.id
+    }
+
+    suspend fun rename(
+        program: ProgramEntity,
+        name: String,
+    ) {
+        val valid = requireNotNull(validateProgramName(name) as? NameResult.Valid)
+        changeField(program.metadata(), program.name, valid.name, program.nameChangedAt, rows.now())?.let {
+            database.programDao().update(
+                program.withMetadata(it.metadata).copy(name = valid.name, nameChangedAt = it.changedAt),
+            )
+        }
+    }
+
+    /** Also true for a program that is there already, as when an action is tapped twice. */
+    suspend fun move(
+        program: ProgramEntity,
+        change: LifecycleChange,
+    ): Boolean {
+        val to = change.to
+        if (program.lifecycle != change.from.code) return program.lifecycle == to.code
+        changeField(program.metadata(), program.lifecycle, to.code, program.lifecycleChangedAt, rows.now())?.let {
+            database.programDao().update(
+                program.withMetadata(it.metadata).copy(lifecycle = to.code, lifecycleChangedAt = it.changedAt),
+            )
+        }
+        return true
+    }
+
+    suspend fun copy(program: ProgramEntity): String {
+        val dao = rows.dao
+        val stored =
+            PlanRows(
+                program = program.toRow(),
+                phases = dao.livePhases(program.id).map { it.toRow() },
+                days = dao.liveDays(program.id).map { it.toRow() },
+                sessions = dao.liveSessions(program.id).map { it.toRow() },
+                blocks = dao.liveBlocks(program.id).map { it.toRow() },
+                sets = dao.liveSets(program.id).map { it.toRow() },
+            )
+        val tree = checkNotNull(PlanTreeBuilder.build(stored))
+        val name = checkNotNull(PlanCopier.copyName(program.name, PROGRAM_NAME_MAX_CODE_POINTS))
+        val now = rows.now()
+        val copy = newProgram(ids.newId(), name, now).copy(creditName = program.creditName)
+        database.programDao().insert(copy)
+        tree.phases.forEachIndexed { index, phase ->
+            rows.insert(newPhaseRows(copy.id, PlanCopier.copy(phase, ids::newId), index, now))
+        }
+        return copy.id
+    }
+
+    suspend fun delete(program: ProgramEntity): DeletedProgram {
+        val below = rows.dao.rows(program.id).liveSubtree(program.id)
+        rows.delete(below)
+        database.programDao().update(program.withMetadata(deleteRecord(program.metadata(), rows.now())))
+        return DeletedProgram(program.id, program.name, below.ids)
+    }
+
+    suspend fun restore(deleted: DeletedProgram): Boolean {
+        val program = database.programDao().findByIdIncludingDeleted(deleted.id) ?: return false
+        database.programDao().update(program.withMetadata(restoreRecord(program.metadata(), rows.now())))
+        rows.restore(deleted.id, deleted.rowIds)
+        return true
+    }
+}
+
 /** The only writer of the program tables. */
 class PlanWriter
     @Inject
@@ -519,35 +648,47 @@ class PlanWriter
         private val days by lazy { DayWrites(rows) }
         private val sessions by lazy { SessionWrites(rows) }
         private val blocks by lazy { BlockWrites(rows) }
+        private val programs by lazy { ProgramWrites(database, rows, ids) }
 
         override fun createBlank(name: String): Deferred<String?> =
-            enqueue<String?>(failed = null) {
-                val valid = validateProgramName(name) as? NameResult.Valid ?: return@enqueue null
-                val now = clock.instant()
-                val program = newProgram(ids.newId(), valid.name, now)
-                val phase = newPhase(ids.newId(), program.id, position = 0, now)
-                val day = newDay(ids.newId(), program.id, phase.id, position = 0, now)
-                database.programDao().insert(program)
-                database.planDao().insertPhases(listOf(phase))
-                database.planDao().insertDays(listOf(day))
-                database.planDao().insertSessions(
-                    listOf(newSession(ids.newId(), program.id, day.id, position = 0, now)),
-                )
-                program.id
-            }
+            enqueue<String?>(failed = null) { programs.createBlank(name) }
 
         override fun write(
             programId: String,
             edit: PlanEdit,
         ): Deferred<Boolean> =
-            enqueue(failed = false) {
-                val program = database.programDao().findByIdIncludingDeleted(programId)
-                if (program == null || program.deletedAt != null || program.defaultKey != null) {
-                    false
-                } else {
-                    apply(program, edit)
-                    true
-                }
+            onOwnProgram(programId, failed = false) {
+                apply(it, edit)
+                true
+            }
+
+        override fun change(
+            programId: String,
+            change: LifecycleChange,
+        ): Deferred<Boolean> = onOwnProgram(programId, failed = false) { programs.move(it, change) }
+
+        // A catalogue program can be copied, since copying does not write to it.
+        override fun copy(programId: String): Deferred<String?> =
+            enqueue<String?>(failed = null) { live(programId)?.let { programs.copy(it) } }
+
+        override fun delete(programId: String): Deferred<DeletedProgram?> =
+            onOwnProgram<DeletedProgram?>(programId, failed = null) { programs.delete(it) }
+
+        override fun restore(deleted: DeletedProgram): Deferred<Boolean> =
+            enqueue(failed = false) { programs.restore(deleted) }
+
+        private suspend fun live(programId: String): ProgramEntity? =
+            database.programDao().findByIdIncludingDeleted(programId)?.takeIf { it.deletedAt == null }
+
+        /** A write to a program of the user's own, which a catalogue program is not. */
+        private fun <T> onOwnProgram(
+            programId: String,
+            failed: T,
+            write: suspend (ProgramEntity) -> T,
+        ): Deferred<T> =
+            enqueue(failed) {
+                val program = live(programId)
+                if (program == null || program.defaultKey != null) failed else write(program)
             }
 
         // An edit that cannot be stored throws, which leaves nothing of its transaction behind.
@@ -557,7 +698,7 @@ class PlanWriter
         ) {
             when (edit) {
                 is PlanEdit.Batch -> edit.edits.forEach { apply(program, it) }
-                is PlanEdit.SetProgramName -> rename(program, edit.name)
+                is PlanEdit.SetProgramName -> programs.rename(program, edit.name)
                 is PlanEdit.PhaseEdit -> phases.apply(program.id, edit)
                 is PlanEdit.DayEdit -> days.apply(program.id, edit)
                 is PlanEdit.SessionEdit -> sessions.apply(program.id, edit)
@@ -587,23 +728,6 @@ class PlanWriter
                 else -> {
                     rows.orderBlocks(programId, edit.parentId, order)
                 }
-            }
-        }
-
-        private suspend fun rename(
-            program: ProgramEntity,
-            name: String,
-        ) {
-            val valid = requireNotNull(validateProgramName(name) as? NameResult.Valid)
-            changeField(program.metadata(), program.name, valid.name, program.nameChangedAt, clock.instant())?.let {
-                database.programDao().update(
-                    program.copy(
-                        name = valid.name,
-                        nameChangedAt = it.changedAt,
-                        updatedAt = it.metadata.updatedAt,
-                        localRevision = it.metadata.localRevision,
-                    ),
-                )
             }
         }
 

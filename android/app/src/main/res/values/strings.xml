@@ -555,8 +555,11 @@
     <string name="program_rest_day">Rest</string>
     <string name="action_move_up">Move up</string>
     <string name="action_move_down">Move down</string>
+    <string name="action_copy">Copy</string>
     <string name="action_duplicate">Duplicate</string>
     <string name="program_phase">Phase %1$d</string>
+    <string name="program_start">Start</string>
+    <string name="program_restart">Restart</string>
     <string name="program_add_phase">Add phase</string>
     <string name="program_length_and_gap">Length and gap</string>
     <string name="program_phase_settings">Settings</string>

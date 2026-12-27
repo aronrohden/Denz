@@ -5,6 +5,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,22 +42,28 @@ fun Modifier.screenReaderActions(actions: List<OverflowAction>): Modifier =
             }
     }
 
+/** Whether the menu of an item is open, for an item that also opens it in another way. */
+@Stable
+class ItemMenuState {
+    var open by mutableStateOf(false)
+}
+
 /** The overflow button of one item in a list, named [label], with its [actions]. */
 @Composable
 fun ItemMenu(
     label: String,
     actions: List<OverflowAction>,
     modifier: Modifier = Modifier,
+    state: ItemMenuState = remember { ItemMenuState() },
 ) {
-    var open by remember { mutableStateOf(false) }
     Box(modifier) {
-        DenzIconButton(icon = DenzIcons.MoreOptions.drawable, label = label, onClick = { open = true })
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DenzIconButton(icon = DenzIcons.MoreOptions.drawable, label = label, onClick = { state.open = true })
+        DropdownMenu(expanded = state.open, onDismissRequest = { state.open = false }) {
             actions.forEach { action ->
                 DropdownMenuItem(
                     text = { Text(action.label) },
                     onClick = {
-                        open = false
+                        state.open = false
                         action.onClick()
                     },
                 )

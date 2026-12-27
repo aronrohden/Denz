@@ -36,6 +36,9 @@ internal data class PlanEntities(
             sets + other.sets,
         )
 
+    val ids: Set<String>
+        get() = listOf(phases, days, sessions, blocks, sets).flatten().mapTo(mutableSetOf()) { it.id }
+
     fun only(ids: Set<String>) =
         PlanEntities(
             phases.filter { it.id in ids },

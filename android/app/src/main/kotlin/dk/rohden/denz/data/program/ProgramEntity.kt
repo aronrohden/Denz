@@ -3,6 +3,7 @@ package dk.rohden.denz.data.program
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import dk.rohden.denz.data.sync.SyncedMetadata
 import dk.rohden.denz.data.sync.SyncedRecord
 import java.time.Instant
 
@@ -38,3 +39,6 @@ data class ProgramEntity(
     @ColumnInfo(name = "default_key_changed_at")
     val defaultKeyChangedAt: Instant,
 ) : SyncedRecord
+
+internal fun ProgramEntity.withMetadata(metadata: SyncedMetadata) =
+    copy(updatedAt = metadata.updatedAt, deletedAt = metadata.deletedAt, localRevision = metadata.localRevision)

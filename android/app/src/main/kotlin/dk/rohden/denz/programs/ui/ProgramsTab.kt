@@ -1,9 +1,10 @@
 package dk.rohden.denz.programs.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -17,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +34,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzIcons
 import dk.rohden.denz.designsystem.FitnessMeaning
+import dk.rohden.denz.designsystem.ItemMenu
+import dk.rohden.denz.designsystem.ItemMenuState
+import dk.rohden.denz.designsystem.OverflowAction
 import dk.rohden.denz.designsystem.PillDetail
 import dk.rohden.denz.designsystem.ShowBarsAtContentTop
 import dk.rohden.denz.designsystem.StatusPill
@@ -54,7 +59,7 @@ fun ProgramsRoute(
             currentOnOpen(it)
         }
     }
-    ProgramsTab(uiState, contentPadding, onOpen, modifier)
+    ProgramsTab(uiState, contentPadding, onOpen, modifier, viewModel.actions::copy, viewModel.actions::delete)
     uiState.newProgram?.let {
         NewProgramSheet(
             state = it,
@@ -73,6 +78,8 @@ fun ProgramsTab(
     contentPadding: PaddingValues,
     onOpen: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onCopy: (String) -> Unit = {},
+    onDelete: (String) -> Unit = {},
 ) {
     Column(modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         // Neither is composed before the programs are there, so that a restored scroll position is not lost.
@@ -92,7 +99,14 @@ fun ProgramsTab(
                         .padding(24.dp),
             )
         } else {
-            ProgramList(uiState.sections, contentPadding, onOpen, Modifier.weight(1f).cappedContentWidth())
+            ProgramList(
+                sections = uiState.sections,
+                contentPadding = contentPadding,
+                onOpen = onOpen,
+                onCopy = onCopy,
+                onDelete = onDelete,
+                modifier = Modifier.weight(1f).cappedContentWidth(),
+            )
         }
     }
 }
@@ -102,6 +116,8 @@ private fun ProgramList(
     sections: List<ProgramSection>,
     contentPadding: PaddingValues,
     onOpen: (String) -> Unit,
+    onCopy: (String) -> Unit,
+    onDelete: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state = rememberLazyListState()
@@ -110,7 +126,12 @@ private fun ProgramList(
         sections.forEach { section ->
             item(key = section.group.name, contentType = "group") { GroupHeading(section.group) }
             items(section.rows, key = ProgramListRow::id, contentType = { "program" }) { row ->
-                ProgramRowView(row, onClick = { onOpen(row.id) })
+                ProgramRowView(
+                    row = row,
+                    onClick = { onOpen(row.id) },
+                    onCopy = { onCopy(row.id) },
+                    onDelete = { onDelete(row.id) },
+                )
             }
         }
     }
@@ -136,29 +157,46 @@ private fun GroupHeading(group: ProgramGroup) {
 private fun ProgramRowView(
     row: ProgramListRow,
     onClick: () -> Unit,
+    onCopy: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 24.dp, vertical = 12.dp),
-    ) {
-        Text(
-            text = row.name,
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
+    val menu = remember { ItemMenuState() }
+    val actionsLabel = stringResource(R.string.item_actions, row.name)
+    val actions =
+        listOf(
+            OverflowAction(stringResource(R.string.action_copy), onCopy),
+            OverflowAction(stringResource(R.string.action_delete), onDelete),
         )
-        LifecyclePill(row.group)
-        Text(
-            text =
-                if (row.phases > 1) {
-                    pluralStringResource(R.plurals.program_phases, row.phases, row.phases)
-                } else {
-                    pluralStringResource(R.plurals.program_days, row.days, row.days)
-                },
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    Row(modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            Modifier
+                .weight(1f)
+                .combinedClickable(
+                    role = Role.Button,
+                    onLongClickLabel = actionsLabel,
+                    onLongClick = { menu.open = true },
+                    onClick = onClick,
+                ).padding(start = 24.dp, top = 12.dp, bottom = 12.dp),
+        ) {
+            Text(
+                text = row.name,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            LifecyclePill(row.group)
+            Text(
+                text =
+                    if (row.phases > 1) {
+                        pluralStringResource(R.plurals.program_phases, row.phases, row.phases)
+                    } else {
+                        pluralStringResource(R.plurals.program_days, row.days, row.days)
+                    },
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        ItemMenu(actionsLabel, actions, state = menu)
     }
 }
 

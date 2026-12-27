@@ -8,6 +8,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dk.rohden.denz.data.program.PlanEditing
 import dk.rohden.denz.data.program.PlanSource
 import dk.rohden.denz.data.program.ProgramSummary
+import dk.rohden.denz.designsystem.MessagePrompt
+import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.di.DefaultDispatcher
 import dk.rohden.denz.domain.exercise.NameError
 import dk.rohden.denz.domain.exercise.NameResult
@@ -78,6 +80,8 @@ data class ProgramsUiState(
     val newProgram: NewProgramSheetState? = null,
     /** A new program whose editor is to be opened. */
     val openProgramId: String? = null,
+    val undo: UndoPrompt? = null,
+    val message: MessagePrompt? = null,
 )
 
 private data class Creation(
@@ -97,6 +101,10 @@ class ProgramsViewModel
     ) : ViewModel() {
         private val creation = MutableStateFlow(Creation())
 
+        /** What can be done with the programs in the list. */
+        val actions =
+            ProgramListActions(editing, viewModelScope) { copy -> creation.update { it.copy(createdId = copy) } }
+
         private val sheet =
             combine(
                 savedState.getStateFlow<NewProgramStep?>(SHEET, null),
@@ -105,16 +113,24 @@ class ProgramsViewModel
             ) { step, name, confirmed -> step?.let { sheetState(it, name, confirmed) } }
 
         val uiState: StateFlow<ProgramsUiState> =
-            combine(source.observeSummaries().map { it.toSections() }.flowOn(dispatcher), sheet, creation) {
+            combine(
+                source.observeSummaries().map { it.toSections() }.flowOn(dispatcher),
+                sheet,
+                creation,
+                actions.notices,
+            ) {
                 sections,
                 shown,
                 created,
+                notice,
                 ->
                 ProgramsUiState(
                     loaded = true,
                     sections = sections,
                     newProgram = shown?.copy(failed = created.failed),
                     openProgramId = created.createdId,
+                    undo = notice.undo,
+                    message = notice.message,
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), ProgramsUiState())
 
