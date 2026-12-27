@@ -104,7 +104,6 @@ onFlowComplete:
 - assertVisible: "Weight unit"
 - assertVisible: "Distance unit"
 - assertVisible: "Theme"
-- assertVisible: "About"
 - tapOn: "Weight unit, kg"
 - assertVisible:
     checked: true
@@ -136,6 +135,7 @@ onFlowComplete:
 - tapOn: "Cancel"
 - scrollUntilVisible:
     element: "Open-source licences"
+- assertVisible: "About"
 - tapOn: "Open-source licences"
 - assertVisible: "Open-source licences"
 - back
