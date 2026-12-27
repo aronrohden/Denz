@@ -51,12 +51,13 @@ fun ProgramRoute(
     onNavigateUp: () -> Unit,
     onMissing: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenSession: (String) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val currentOnMissing by rememberUpdatedState(onMissing)
     LaunchedEffect(uiState.missing) { if (uiState.missing) currentOnMissing() }
     DisposableEffect(viewModel) { onDispose { viewModel.flush() } }
-    ProgramScreen(uiState, onNavigateUp, viewModel.callbacks, modifier)
+    ProgramScreen(uiState, onNavigateUp, viewModel.callbacks, modifier, onOpenSession)
 }
 
 /** A program with its phases, or with its days listed directly when it has one phase. */
@@ -66,6 +67,7 @@ fun ProgramScreen(
     onNavigateUp: () -> Unit,
     callbacks: ProgramCallbacks,
     modifier: Modifier = Modifier,
+    onOpenSession: (String) -> Unit = {},
 ) {
     DenzScaffold(
         title = uiState.title,
@@ -87,7 +89,8 @@ fun ProgramScreen(
     ) { padding ->
         Box(Modifier.fillMaxSize()) {
             if (!uiState.loaded || uiState.missing) return@Box
-            ProgramList(uiState, callbacks, padding, Modifier.cappedContentWidth().align(Alignment.TopCenter))
+            val list = Modifier.cappedContentWidth().align(Alignment.TopCenter)
+            ProgramList(uiState, callbacks, onOpenSession, padding, list)
         }
     }
     uiState.settings?.let { PhaseSettingsSheet(it, callbacks.phases) }
@@ -102,6 +105,7 @@ private val ProgramUiState.sheetShown: Boolean
 private fun ProgramList(
     uiState: ProgramUiState,
     callbacks: ProgramCallbacks,
+    onOpenSession: (String) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
@@ -152,7 +156,9 @@ private fun ProgramList(
                 }
 
                 is ProgramItem.Day -> {
-                    ReorderableItem(reorder, item.key) { handle -> DayRow(item, callbacks, handleModifier = handle) }
+                    ReorderableItem(reorder, item.key) { handle ->
+                        DayRow(item, callbacks, onOpenSession, handleModifier = handle)
+                    }
                 }
 
                 is ProgramItem.AddDay -> {
@@ -177,12 +183,13 @@ private fun overflowActions(
 }
 
 @Composable
-private fun undoPrompt(undo: PlanUndo): UndoPrompt {
+internal fun undoPrompt(undo: PlanUndo): UndoPrompt {
     val name =
         when (undo.subject) {
             PlanSubject.PHASE -> phaseName(undo.name, undo.number)
             PlanSubject.DAY -> stringResource(R.string.program_day, undo.number)
             PlanSubject.SESSION -> sessionName(undo.name, undo.number)
+            PlanSubject.BLOCK -> undo.name ?: stringResource(R.string.program_missing_exercise)
         }
     return UndoPrompt(undo.id, R.string.program_undo_message, stringResource(undo.message, name, undo.position))
 }

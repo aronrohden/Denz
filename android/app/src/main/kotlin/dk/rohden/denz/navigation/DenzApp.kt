@@ -26,6 +26,7 @@ import dk.rohden.denz.designsystem.theme.DenzMotion
 import dk.rohden.denz.exercises.ui.EquipmentEditorViewModel
 import dk.rohden.denz.exercises.ui.EquipmentListViewModel
 import dk.rohden.denz.exercises.ui.ExerciseEditorViewModel
+import dk.rohden.denz.exercises.ui.ExercisePickerViewModel
 import dk.rohden.denz.exercises.ui.ExercisesRoute
 import dk.rohden.denz.exercises.ui.ExercisesViewModel
 import dk.rohden.denz.exercises.ui.MuscleGroupEditorViewModel
@@ -81,6 +82,7 @@ fun DenzApp(
     importViewModelProvider: @Composable () -> ImportViewModel = { hiltViewModel() },
     programsViewModelProvider: @Composable () -> ProgramsViewModel = { hiltViewModel() },
     programEditorViewModelProvider: @Composable (NavBackStackEntry) -> ProgramEditorViewModel = { hiltViewModel(it) },
+    exercisePickerViewModelProvider: @Composable () -> ExercisePickerViewModel = { hiltViewModel() },
     importRequest: ImportRequest? = null,
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -107,7 +109,7 @@ fun DenzApp(
                 composable<HomeRoute> { HomeScreenRoute(viewModel = homeViewModelProvider()) }
             }
             plan(navController, exercisesViewModelProvider, gymsViewModelProvider, programsViewModelProvider) {
-                programEditorDestination(navController, programEditorViewModelProvider)
+                programEditorDestination(navController, programEditorViewModelProvider, exercisePickerViewModelProvider)
                 exerciseEditorDestination(navController, exerciseEditorViewModelProvider)
                 muscleGroupEditorDestination(
                     navController,

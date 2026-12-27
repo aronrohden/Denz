@@ -6,6 +6,8 @@ import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isTrue
 import dk.rohden.denz.auth.data.AccountState
+import dk.rohden.denz.data.masterdata.ExerciseLibrary
+import dk.rohden.denz.data.masterdata.ExerciseLibrarySource
 import dk.rohden.denz.data.program.PlanWriter
 import dk.rohden.denz.data.program.ProgramRepository
 import dk.rohden.denz.data.sync.isDirty
@@ -13,6 +15,7 @@ import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.testing.AccountFixture
 import dk.rohden.denz.testing.ViewModelHarness
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.runBlocking
@@ -57,7 +60,7 @@ class ProgramsOfflineTest {
             harness.register(
                 "programs",
                 ProgramsViewModel(
-                    ProgramRepository(account.database, Dispatchers.Default),
+                    ProgramRepository(account.database, NoExercises, Dispatchers.Default),
                     PlanWriter(account.database, account.queue, clock, IdGenerator { "p-${ids.incrementAndGet()}" }),
                     SavedStateHandle(),
                     Dispatchers.Default,
@@ -81,4 +84,8 @@ class ProgramsOfflineTest {
         assertThat(stored.isDirty()).isTrue()
         assertThat(account.meApiRequests.get()).isEqualTo(0)
     }
+}
+
+private object NoExercises : ExerciseLibrarySource {
+    override fun observe() = flowOf(ExerciseLibrary())
 }

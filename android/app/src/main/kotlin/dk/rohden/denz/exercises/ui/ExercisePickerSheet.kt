@@ -59,6 +59,7 @@ fun ExercisePickerSheet(
             onFiltersChange = viewModel::onFiltersChange,
             onPick = pick,
             onNewExercise = onNewExercise,
+            onShowDefaults = viewModel::showDefaultExercises,
         )
     }
 }
@@ -70,6 +71,7 @@ private fun PickerContent(
     onFiltersChange: (ExerciseFilters) -> Unit,
     onPick: (ExerciseChoice) -> Unit,
     onNewExercise: (String?) -> Unit,
+    onShowDefaults: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf(uiState.query) }
     val search = { text: String ->
@@ -86,6 +88,7 @@ private fun PickerContent(
         )
         SearchField(query, onQueryChange = { search(capSearchText(it)) }, Modifier.fillMaxWidth())
         ExerciseFilterChips(uiState, onFiltersChange, Modifier.fillMaxWidth(), offerArchived = false)
+        if (uiState.defaultsHidden) DefaultsHiddenNote(onShowDefaults, Modifier.fillMaxWidth())
         if (uiState.noMatches) {
             NoMatches(
                 onClear = {

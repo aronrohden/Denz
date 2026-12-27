@@ -69,6 +69,16 @@ data class ProgramEditorRoute(
 @Serializable
 data object ProgramHomeRoute
 
+@Serializable
+data class SessionEditorRoute(
+    val sessionId: String,
+)
+
+@Serializable
+data class BlockEditorRoute(
+    val blockId: String,
+)
+
 /** The import of the file behind [source]; null stands for a file that cannot be opened. */
 @Serializable
 data class ImportRoute(

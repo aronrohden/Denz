@@ -175,7 +175,7 @@ internal fun newSessionRows(
     return PlanEntities(sessions = listOf(row), blocks = blocks, sets = sets)
 }
 
-private fun newBlock(
+internal fun newBlock(
     block: Block,
     programId: String,
     sessionId: String,
@@ -209,7 +209,7 @@ private fun newBlock(
     )
 }
 
-private fun newSet(
+internal fun newSet(
     set: PlanSet,
     programId: String,
     blockId: String,

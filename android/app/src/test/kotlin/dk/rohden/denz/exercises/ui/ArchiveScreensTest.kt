@@ -33,6 +33,11 @@ import dk.rohden.denz.data.masterdata.NewOption
 import dk.rohden.denz.domain.exercise.WeightConvention.Known
 import dk.rohden.denz.navigation.navigationItem
 import dk.rohden.denz.testing.MasterDataFixture
+import dk.rohden.denz.testing.blockRow
+import dk.rohden.denz.testing.dayRow
+import dk.rohden.denz.testing.phaseRow
+import dk.rohden.denz.testing.programRow
+import dk.rohden.denz.testing.sessionRow
 import dk.rohden.denz.testing.showApp
 import dk.rohden.denz.testing.string
 import org.junit.Before
@@ -336,6 +341,28 @@ class ArchiveScreensTest {
         }
 
     private fun exerciseRow() = checkNotNull(data.exerciseRow("press"))
+
+    @Test
+    fun anExerciseThatAProgramPlansIsArchivedOnlyWithItsTrackingTypeLocked() {
+        exercise("press", EXERCISE, used = false)
+        data.insert(programRow("p", "Strength"))
+        data.insertPhases(phaseRow("ph", "p"))
+        data.insertDays(dayRow("d", "p", "ph"))
+        data.insertSessions(sessionRow("push", "p", "d"))
+        data.insertBlocks(blockRow("b", "p", "push", "press"))
+        openExercises(EXERCISE)
+
+        openActions(EXERCISE)
+        assertArchiveOnly()
+        click(R.string.action_archive)
+        awaitGone(hasContentDescription(EXERCISE))
+        showArchived()
+        awaitListed(EXERCISE)
+        click(hasContentDescription(EXERCISE))
+        await(hasText(string(R.string.exercise_movement)) and hasSetTextAction())
+        await(hasContentDescription(string(R.string.exercise_locked)))
+        rule.onNode(hasText(string(R.string.exercise_tracking))).assertIsNotEnabled()
+    }
 
     @Test
     fun anExerciseThatNothingRefersToIsDeletedFromTheListAndUndone() {

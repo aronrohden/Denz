@@ -5,6 +5,7 @@ import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNull
+import dk.rohden.denz.testing.plannedExercise
 import org.junit.Test
 import kotlin.random.Random
 
@@ -41,7 +42,7 @@ class PlanTreeBuilderTest {
     private fun oneBlock(
         sets: List<SetRow> = emptyList(),
         optionId: String? = null,
-        exercises: List<PlanExercise> = listOf(PlanExercise("exercise", 90.0, listOf("first", "second"))),
+        exercises: List<PlanExercise> = listOf(plannedExercise("exercise", options = listOf("first", "second"))),
     ) = checkNotNull(
         PlanTreeBuilder.build(
             PlanRows(

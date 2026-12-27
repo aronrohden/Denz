@@ -14,9 +14,16 @@ import com.google.android.apps.common.testing.accessibility.framework.checks.Tex
 import com.google.android.apps.common.testing.accessibility.framework.matcher.ElementMatchers.withText
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
+import dk.rohden.denz.domain.exercise.ExerciseName
+import dk.rohden.denz.domain.program.BlockSummary
 import dk.rohden.denz.domain.program.PhaseLength
+import dk.rohden.denz.domain.program.SummaryWeight
+import dk.rohden.denz.domain.program.WeightSuffix
+import dk.rohden.denz.domain.units.WeightUnit
+import dk.rohden.denz.exercises.ui.ExerciseTitle
 import dk.rohden.denz.navigation.showPlanTab
 import dk.rohden.denz.plan.ui.PlanScreen
+import dk.rohden.denz.programs.ui.BlockItem
 import dk.rohden.denz.programs.ui.NewProgramContent
 import dk.rohden.denz.programs.ui.NewProgramSheetState
 import dk.rohden.denz.programs.ui.NewProgramStep
@@ -33,6 +40,9 @@ import dk.rohden.denz.programs.ui.ProgramUiState
 import dk.rohden.denz.programs.ui.ProgramsTab
 import dk.rohden.denz.programs.ui.ProgramsUiState
 import dk.rohden.denz.programs.ui.SessionItem
+import dk.rohden.denz.programs.ui.SessionNavigation
+import dk.rohden.denz.programs.ui.SessionScreen
+import dk.rohden.denz.programs.ui.SessionUiState
 import dk.rohden.denz.programs.ui.TimelinePhase
 import org.hamcrest.Matchers.allOf
 import org.hamcrest.Matchers.anyOf
@@ -193,6 +203,75 @@ class ProgramsScreenshotTest(
         rule.captureMatrixScreenshot("PhaseSettings", case)
     }
 
+    @Test
+    fun sessionMatchesItsGoldenAndIsAccessible() {
+        rule.setContent {
+            MatrixHost {
+                ProvideRegionalSettings {
+                    SessionScreen(
+                        "push",
+                        SessionUiState(
+                            loaded = true,
+                            number = 1,
+                            name = "Push",
+                            timeOfDayMinutes = 420,
+                            estimateMinutes = 45,
+                            blocks =
+                                listOf(
+                                    block(
+                                        "press",
+                                        ExerciseName("Incline Dumbbell", "Chest Press", "Incline Dumbbell Chest Press"),
+                                        BlockSummary(
+                                            sets = 3,
+                                            differ = false,
+                                            warmups = 1,
+                                            reps = "8",
+                                            weight = SummaryWeight("22.5", WeightUnit.KG, WeightSuffix.PER_HAND),
+                                        ),
+                                    ),
+                                    block(
+                                        "squat",
+                                        ExerciseName("Barbell Back", "Squat", "Barbell Back Squat"),
+                                        BlockSummary(
+                                            sets = 4,
+                                            differ = true,
+                                            warmups = 0,
+                                            reps = "10/8/8/6",
+                                            weight = SummaryWeight("60–70", WeightUnit.KG, null),
+                                        ),
+                                        customised = true,
+                                    ),
+                                    block("gone", null, BlockSummary(sets = 3, differ = false, warmups = 0)),
+                                ),
+                            canAddBlock = true,
+                        ),
+                        SessionNavigation(),
+                        ProgramCallbacks(),
+                        exerciseTitle = { ExerciseTitle(it) },
+                    )
+                }
+            }
+        }
+
+        rule.checkAccessibility(exemptingTheSmallFieldTextsFromContrast("+ Exercise"))
+        rule.captureMatrixScreenshot("Session", case)
+    }
+
+    private fun block(
+        id: String,
+        name: ExerciseName?,
+        summary: BlockSummary,
+        customised: Boolean = false,
+    ) = BlockItem(
+        id = id,
+        name = name,
+        summary = summary,
+        customised = customised,
+        canMoveUp = id != "press",
+        canMoveDown = id != "gone",
+        canDuplicate = true,
+    )
+
     private fun day(
         number: Int,
         vararg sessions: SessionItem,
@@ -223,6 +302,7 @@ class ProgramsScreenshotTest(
         name = name,
         timeOfDayMinutes = minutes,
         exercises = exercises,
+        estimateMinutes = 45.takeIf { exercises > 0 },
         canMoveUp = number > 1,
         canMoveDown = !only,
         canDuplicate = true,

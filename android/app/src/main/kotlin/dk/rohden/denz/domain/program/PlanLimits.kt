@@ -25,6 +25,9 @@ fun canAddBlock(session: Session): Boolean = session.blocks.size < MAX_BLOCKS_PE
 
 fun canAddSet(block: Block): Boolean = block.sets.size < MAX_SETS_PER_BLOCK
 
+/** The working sets that fit beside the block's other sets. */
+fun maxWorkingSets(block: Block): Int = MAX_SETS_PER_BLOCK - block.sets.count { it.kind != SetKind.Known.WORKING }
+
 fun canRemoveSet(
     block: Block,
     set: PlanSet,

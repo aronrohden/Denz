@@ -11,14 +11,19 @@ import dk.rohden.denz.di.DefaultDispatcher
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.exercise.NameResult
 import dk.rohden.denz.domain.program.PlanEdit
+import dk.rohden.denz.domain.program.SummaryUnits
 import dk.rohden.denz.domain.program.validateProgramName
+import dk.rohden.denz.domain.units.defaultUnitsFor
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.Locale
 import javax.inject.Inject
 
 /** The route argument of the editor's graph. */
@@ -36,6 +41,7 @@ data class ProgramCallbacks(
     val phases: PhaseCallbacks = PhaseCallbacks(),
     val days: DayCallbacks = DayCallbacks(),
     val sessions: SessionCallbacks = SessionCallbacks(),
+    val blocks: BlockCallbacks = BlockCallbacks(),
 )
 
 /** One view model for the whole editor of a program, so that all its screens share one tree and one order of writes. */
@@ -43,10 +49,10 @@ data class ProgramCallbacks(
 class ProgramEditorViewModel
     @Inject
     constructor(
-        source: PlanSource,
+        private val source: PlanSource,
         editing: PlanEditing,
         savedState: SavedStateHandle,
-        @DefaultDispatcher dispatcher: CoroutineDispatcher,
+        @DefaultDispatcher private val dispatcher: CoroutineDispatcher,
         ids: IdGenerator,
     ) : ViewModel() {
         private val programId: String = checkNotNull(savedState[PROGRAM_ID])
@@ -56,6 +62,14 @@ class ProgramEditorViewModel
 
         private val days = DayActions(edits, ids)
         private val sessions = SessionActions(savedState, edits, ids)
+        private val locale = MutableStateFlow(Locale.getDefault())
+        private val units: StateFlow<SummaryUnits> =
+            combine(locale, source.observeUnits()) { locale, units ->
+                SummaryUnits(locale, units.weightUnit, units.distanceUnit)
+            }.stateIn(viewModelScope, SharingStarted.Eagerly, initialUnits())
+        private val inline = InlineEditing(savedState, edits, { units.value }, ids::newId)
+        private val blocks = BlockActions(edits, inline, source, ids, viewModelScope)
+        private val sessionStates = mutableMapOf<String, StateFlow<SessionUiState>>()
 
         val uiState: StateFlow<ProgramUiState> =
             combine(edits.state, programName.field, phases.name.field, phases.view, sessions.sheets, ::programUiState)
@@ -65,12 +79,13 @@ class ProgramEditorViewModel
         val callbacks =
             ProgramCallbacks(
                 onNameChange = ::changeName,
-                onUndo = edits::undo,
+                onUndo = ::undo,
                 onUndoDismiss = edits::dismissUndo,
                 onMessageDismiss = ::dismissMessage,
                 phases = phases.callbacks,
                 days = days.callbacks,
                 sessions = sessions.callbacks,
+                blocks = blocks.callbacks,
             )
 
         init {
@@ -85,6 +100,7 @@ class ProgramEditorViewModel
                         }
                     }
                     edits.rebase(tree)
+                    if (old == null && tree != null) inline.restore()
                 }
             }
             // Names that the last process did not get to store.
@@ -98,12 +114,34 @@ class ProgramEditorViewModel
 
         fun changeName(input: String) = edits.typed(programName.type(input.take(MAX_RETAINED_PROGRAM_NAME_LENGTH)))
 
+        /** The state of the screen of one session. */
+        fun session(sessionId: String): StateFlow<SessionUiState> =
+            sessionStates.getOrPut(sessionId) {
+                combine(edits.state, inline.view, sessions.sheets, units) { state, view, sheets, units ->
+                    sessionUiState(sessionId, state, view, sheets, units)
+                }.flowOn(dispatcher)
+                    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), SessionUiState())
+            }
+
+        /** The region whose number format the screens read and write. */
+        fun formatIn(shown: Locale) = locale.update { shown }
+
         /** Stores what is still waiting. The write is finished also when this view model is gone. */
         fun flush() = edits.flush()
 
         fun dismissMessage(messageId: Long) = edits.dismissMessage(messageId)
 
         override fun onCleared() = flush()
+
+        private fun undo(promptId: Long) {
+            inline.close()
+            edits.undo(promptId)
+        }
+
+        private fun initialUnits(): SummaryUnits {
+            val defaults = defaultUnitsFor(locale.value.country)
+            return SummaryUnits(locale.value, defaults.weightUnit, defaults.distanceUnit)
+        }
 
         private fun nameEdit(input: String): PlanEdit? =
             (validateProgramName(input) as? NameResult.Valid)?.let { PlanEdit.SetProgramName(it.name) }
@@ -112,6 +150,7 @@ class ProgramEditorViewModel
             programName.written(edit)
             phases.name.written(edit)
             sessions.name.written(edit)
+            inline.written(edit)
         }
 
         private fun rejected(edit: PlanEdit) {

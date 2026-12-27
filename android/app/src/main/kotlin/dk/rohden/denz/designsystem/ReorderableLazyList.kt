@@ -1,8 +1,10 @@
 package dk.rohden.denz.designsystem
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -29,9 +31,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -275,29 +280,51 @@ private suspend fun PointerInputScope.dragToReorder(
     key: String,
     afterLongPress: Boolean,
 ) {
-    val start: (Offset) -> Unit = { state.start(key) }
-    val move: (PointerInputChange, Offset) -> Unit = { change, amount ->
-        change.consume()
-        state.drag(amount.y)
-    }
     try {
         if (afterLongPress) {
-            detectDragGesturesAfterLongPress(
-                onDragStart = start,
-                onDragEnd = { state.drop(key) },
-                onDragCancel = { state.cancel(key) },
-                onDrag = move,
-            )
+            dragAfterLongPress(state, key)
         } else {
             detectDragGestures(
-                onDragStart = start,
+                onDragStart = { state.start(key) },
                 onDragEnd = { state.drop(key) },
                 onDragCancel = { state.cancel(key) },
-                onDrag = move,
+                onDrag = { change: PointerInputChange, amount: Offset ->
+                    change.consume()
+                    state.drag(amount.y)
+                },
             )
         }
     } finally {
         state.cancel(key)
+    }
+}
+
+// The events of a drag are taken before the children see them, so that a child that can be clicked is not clicked
+// when the item is dropped with the finger still on it.
+private suspend fun PointerInputScope.dragAfterLongPress(
+    state: ReorderState,
+    key: String,
+) = awaitEachGesture {
+    val down = awaitFirstDown(requireUnconsumed = false)
+    val held = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+    state.start(key)
+    while (state.draggedKey == key) {
+        val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == held.id }
+        when {
+            change == null || change.isConsumed -> {
+                state.cancel(key)
+            }
+
+            change.changedToUp() -> {
+                change.consume()
+                state.drop(key)
+            }
+
+            else -> {
+                state.drag(change.positionChange().y)
+                change.consume()
+            }
+        }
     }
 }
 

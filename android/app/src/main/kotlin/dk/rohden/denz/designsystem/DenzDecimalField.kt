@@ -75,7 +75,7 @@ fun DenzDecimalField(
 }
 
 @Composable
-private fun decimalErrorMessage(
+internal fun decimalErrorMessage(
     rejection: DecimalRejection,
     locale: Locale,
     range: ClosedRange<BigDecimal>,

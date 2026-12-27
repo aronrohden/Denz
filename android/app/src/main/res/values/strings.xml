@@ -624,4 +624,36 @@
     <string name="program_reorder">Reorder %1$s</string>
     <string name="time_set">Set</string>
     <string name="time_clear">Clear time</string>
+    <string name="program_add_exercise">+ Exercise</string>
+    <string name="program_estimate">~%1$d min</string>
+    <string name="program_missing_exercise">Missing exercise</string>
+    <string name="program_swap_exercise">Swap exercise</string>
+    <string name="program_item_swapped">%1$s swapped</string>
+    <string name="program_item_removed">%1$s removed</string>
+    <string name="program_open_block">Open block editor</string>
+    <string name="program_block_editor">Edit exercise</string>
+    <string name="program_edit_number">Edit</string>
+    <string name="program_number_of">%1$s: %2$s, %3$s</string>
+    <string name="program_add_exercise_to">Add exercise to %1$s</string>
+    <string name="program_sets">Sets</string>
+    <string name="program_reps">Reps</string>
+    <string name="program_weight">Weight</string>
+    <string name="program_weight_in">Weight (%1$s)</string>
+    <string name="program_measure">%1$s %2$s</string>
+    <string name="program_weight_per_hand">%1$s per hand</string>
+    <string name="program_weight_assistance">%1$s assistance</string>
+    <string name="program_times_sign">×</string>
+    <string name="program_at">@</string>
+    <string name="program_dot">·</string>
+    <string name="program_in">in</string>
+    <plurals name="program_set_word">
+        <item quantity="one">set</item>
+        <item quantity="other">sets</item>
+    </plurals>
+    <plurals name="program_warmups">
+        <item quantity="one">+%1$d warm-up</item>
+        <item quantity="other">+%1$d warm-up</item>
+    </plurals>
+    <string name="unit_m">m</string>
+    <string name="action_remove">Remove</string>
 </resources>

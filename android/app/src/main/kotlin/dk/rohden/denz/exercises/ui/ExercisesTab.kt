@@ -137,7 +137,7 @@ fun ExercisesTab(
 }
 
 @Composable
-private fun DefaultsHiddenNote(
+internal fun DefaultsHiddenNote(
     onShow: () -> Unit,
     modifier: Modifier = Modifier,
 ) {

@@ -43,12 +43,15 @@ import dk.rohden.denz.designsystem.theme.DarkSurface
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.program.PlanEdit
+import dk.rohden.denz.domain.program.PlanExercise
 import dk.rohden.denz.domain.program.Program
 import dk.rohden.denz.domain.units.DistanceUnit
+import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.exercises.ui.EquipmentEditorViewModel
 import dk.rohden.denz.exercises.ui.EquipmentListViewModel
 import dk.rohden.denz.exercises.ui.ExerciseEditorViewModel
+import dk.rohden.denz.exercises.ui.ExercisePickerViewModel
 import dk.rohden.denz.exercises.ui.ExercisesViewModel
 import dk.rohden.denz.exercises.ui.MuscleGroupEditorViewModel
 import dk.rohden.denz.exercises.ui.MuscleGroupsViewModel
@@ -161,6 +164,7 @@ internal fun ComposeContentTestRule.showApp(
                         gymsViewModelProvider = { sources.gyms() },
                         programsViewModelProvider = { sources.programs() },
                         programEditorViewModelProvider = { sources.programEditor(it) },
+                        exercisePickerViewModelProvider = { exercisePickerViewModel(masterData) },
                         muscleGroupsViewModelProvider = { muscleGroupsViewModel(masterData) },
                         muscleGroupEditorViewModelProvider = { muscleGroupEditorViewModel(masterData) },
                         equipmentListViewModelProvider = { equipmentListViewModel(masterData) },
@@ -212,6 +216,18 @@ private class AppSources(
 }
 
 @Composable
+private fun exercisePickerViewModel(data: MasterDataFixture): ExercisePickerViewModel =
+    viewModel {
+        ExercisePickerViewModel(
+            data.exerciseRepository,
+            data.queue,
+            createSavedStateHandle(),
+            Dispatchers.Default,
+            data.defaultContent,
+        )
+    }
+
+@Composable
 private fun importViewModel(data: MasterDataFixture): ImportViewModel =
     viewModel {
         ImportViewModel(
@@ -254,6 +270,10 @@ private val NoIds = IdGenerator { "none" }
 
 private object NoPlans : PlanSource, PlanEditing {
     override fun observeSummaries() = flowOf(emptyList<ProgramSummary>())
+
+    override fun observeExercises() = flowOf(emptyList<PlanExercise>())
+
+    override fun observeUnits() = flowOf(UnitDefaults(WeightUnit.KG, DistanceUnit.KM))
 
     override fun observeTree(programId: String) = flowOf<Program?>(null)
 

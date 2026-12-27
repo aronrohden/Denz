@@ -93,6 +93,7 @@ class ExercisePickerTest {
                                             data.queue,
                                             createSavedStateHandle(),
                                             Dispatchers.Default,
+                                            data.defaultContent,
                                         )
                                     }
                                 },

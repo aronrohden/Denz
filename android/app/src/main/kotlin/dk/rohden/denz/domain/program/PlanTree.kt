@@ -1,5 +1,9 @@
 package dk.rohden.denz.domain.program
 
+import dk.rohden.denz.domain.exercise.ExerciseName
+import dk.rohden.denz.domain.exercise.TrackingType
+import dk.rohden.denz.domain.exercise.WeightConvention
+
 /** A program with everything it plans, every list in the order it is shown. */
 data class Program(
     val id: String,
@@ -57,12 +61,35 @@ data class PlanSet(
     val effectiveCooldownSeconds: Double?,
 )
 
-/** What a plan needs to know of an exercise. [optionIds] are its live options in order. */
+/** What a plan needs to know of an exercise. [options] are its live options in order. */
 data class PlanExercise(
     val id: String,
     val cooldownSeconds: Double,
-    val optionIds: List<String>,
+    val options: List<PlanOption>,
+    val trackingType: TrackingType,
+    /** The name without equipment, for an exercise that has no option. */
+    val name: ExerciseName,
 )
+
+data class PlanOption(
+    val id: String,
+    val convention: WeightConvention,
+    /** The name with this equipment. */
+    val name: ExerciseName,
+    /** The equipment's default increment, or null when it has none. */
+    val incrementKg: Double?,
+)
+
+val Block.effectiveOption: PlanOption?
+    get() = exercise?.options?.firstOrNull { it.id == effectiveOptionId }
+
+/** The full name of the exercise with its planned equipment, or null while the exercise is missing. */
+val Block.exerciseName: ExerciseName?
+    get() = effectiveOption?.name ?: exercise?.name
+
+/** The planned option, or the first one when the planned one is gone. */
+fun PlanExercise?.effectiveOptionId(planned: String?): String? =
+    this?.options?.firstOrNull { it.id == planned }?.id ?: this?.options?.firstOrNull()?.id
 
 sealed interface Lifecycle {
     val code: String
@@ -150,14 +177,9 @@ fun Phase.ids(): Set<String> = days.flatMapTo(mutableSetOf(id)) { it.ids() }
 
 fun Day.ids(): Set<String> = sessions.flatMapTo(mutableSetOf(id)) { it.ids() }
 
-fun Session.ids(): Set<String> =
-    buildSet {
-        add(id)
-        blocks.forEach { block ->
-            add(block.id)
-            block.sets.forEach { add(it.id) }
-        }
-    }
+fun Session.ids(): Set<String> = blocks.flatMapTo(mutableSetOf(id)) { it.ids() }
+
+fun Block.ids(): Set<String> = sets.mapTo(mutableSetOf(id)) { it.id }
 
 fun Program.phaseOfDay(dayId: String): Phase? = phases.firstOrNull { phase -> phase.days.any { it.id == dayId } }
 

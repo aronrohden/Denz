@@ -11,15 +11,23 @@ import dk.rohden.denz.data.sync.restoreRecord
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.exercise.NameResult
+import dk.rohden.denz.domain.program.Block
 import dk.rohden.denz.domain.program.Day
+import dk.rohden.denz.domain.program.MAX_BLOCKS_PER_SESSION
 import dk.rohden.denz.domain.program.MAX_DAYS_PER_PHASE
 import dk.rohden.denz.domain.program.MAX_PHASES
 import dk.rohden.denz.domain.program.MAX_SESSIONS_PER_DAY
+import dk.rohden.denz.domain.program.MAX_SETS_PER_BLOCK
 import dk.rohden.denz.domain.program.Phase
 import dk.rohden.denz.domain.program.PlanEdit
+import dk.rohden.denz.domain.program.PlanSet
 import dk.rohden.denz.domain.program.Session
+import dk.rohden.denz.domain.program.SetKind
 import dk.rohden.denz.domain.program.TIME_OF_DAY_MINUTES
+import dk.rohden.denz.domain.program.TargetField
 import dk.rohden.denz.domain.program.ids
+import dk.rohden.denz.domain.program.isStoredReps
+import dk.rohden.denz.domain.program.isStoredWeight
 import dk.rohden.denz.domain.program.validatePlanName
 import dk.rohden.denz.domain.program.validateProgramName
 import kotlinx.coroutines.CompletableDeferred
@@ -114,6 +122,16 @@ private class PlanRowWrites(
         val now = now()
         val days = dao.liveDays(programId).filter { it.phaseId == phaseId }
         update(PlanEntities(days = moved(days, { it.position }, order) { row, at -> row.withPosition(at, now) }))
+    }
+
+    suspend fun orderBlocks(
+        programId: String,
+        sessionId: String,
+        order: (List<String>) -> List<String>,
+    ) {
+        val now = now()
+        val blocks = dao.liveBlocks(programId).filter { it.sessionId == sessionId }
+        update(PlanEntities(blocks = moved(blocks, { it.position }, order) { row, at -> row.withPosition(at, now) }))
     }
 
     suspend fun orderSessions(
@@ -347,6 +365,129 @@ private class SessionWrites(
     }
 }
 
+private class BlockWrites(
+    private val rows: PlanRowWrites,
+) {
+    suspend fun apply(
+        programId: String,
+        edit: PlanEdit.BlockEdit,
+    ) {
+        when (edit) {
+            is PlanEdit.InsertBlock -> insert(programId, edit.sessionId, edit.block, edit.index)
+            is PlanEdit.DeleteBlock -> delete(programId, edit.blockId)
+            is PlanEdit.RestoreBlock -> restore(programId, edit.sessionId, edit.block, edit.index)
+            is PlanEdit.SwapExercise -> swap(programId, edit)
+            is PlanEdit.SetTargets -> setTargets(programId, edit)
+            is PlanEdit.ResizeWorkingSets -> resize(programId, edit.blockId, edit.sets)
+        }
+    }
+
+    private suspend fun insert(
+        programId: String,
+        sessionId: String,
+        block: Block,
+        index: Int,
+    ) {
+        check(rows.dao.liveSessions(programId).any { it.id == sessionId })
+        check(rows.dao.liveBlocks(programId).count { it.sessionId == sessionId } < MAX_BLOCKS_PER_SESSION)
+        val now = rows.now()
+        rows.insert(
+            PlanEntities(
+                blocks = listOf(newBlock(block, programId, sessionId, index, now)),
+                sets = block.sets.mapIndexed { at, set -> newSet(set, programId, block.id, at, now) },
+            ),
+        )
+        rows.orderBlocks(programId, sessionId) { it.placed(block.id, index) }
+    }
+
+    private suspend fun delete(
+        programId: String,
+        blockId: String,
+    ) {
+        check(rows.dao.liveBlocks(programId).any { it.id == blockId })
+        rows.delete(rows.dao.rows(programId).liveSubtree(blockId))
+    }
+
+    private suspend fun restore(
+        programId: String,
+        sessionId: String,
+        block: Block,
+        index: Int,
+    ) {
+        rows.restore(programId, block.ids())
+        rows.orderBlocks(programId, sessionId) { it.placed(block.id, index) }
+    }
+
+    private suspend fun swap(
+        programId: String,
+        edit: PlanEdit.SwapExercise,
+    ) {
+        val block = rows.dao.liveBlocks(programId).single { it.id == edit.blockId }
+        val now = rows.now()
+        val targets = edit.sets.associateBy { it.id }
+        val sets =
+            rows.dao.liveSets(programId).filter { it.blockId == edit.blockId }.mapNotNull { row ->
+                targets[row.id]?.let {
+                    row
+                        .withReps(it.reps, now)
+                        .withWeight(it.weightKg, now)
+                        .withDuration(it.durationSeconds, now)
+                        .withDistance(it.distanceM, now)
+                }
+            }
+        rows.update(PlanEntities(blocks = listOf(block.withExercise(edit.exerciseId, edit.optionId, now)), sets = sets))
+    }
+
+    private suspend fun setTargets(
+        programId: String,
+        edit: PlanEdit.SetTargets,
+    ) {
+        require(edit.values.values.all { it == null || edit.field.accepts(it) })
+        val now = rows.now()
+        val sets =
+            rows.dao.liveSets(programId).filter { it.blockId == edit.blockId && it.id in edit.values }.map { row ->
+                val value = edit.values[row.id]
+                when (edit.field) {
+                    TargetField.REPS -> row.withReps(value?.toInt(), now)
+                    TargetField.WEIGHT -> row.withWeight(value, now)
+                }
+            }
+        rows.update(PlanEntities(sets = sets))
+    }
+
+    // Sets that come back, as when a smaller number was typed on the way to a larger one, are restored.
+    private suspend fun resize(
+        programId: String,
+        blockId: String,
+        working: List<PlanSet>,
+    ) {
+        check(rows.dao.liveBlocks(programId).any { it.id == blockId })
+        val stored = rows.dao.findSetsIncludingDeleted(programId).filter { it.blockId == blockId }
+        val live = stored.filter { it.deletedAt == null }
+        val kept = working.mapTo(mutableSetOf()) { it.id }
+        val others = live.count { it.kind != SetKind.Known.WORKING.code }
+        check(kept.isNotEmpty() && kept.size + others <= MAX_SETS_PER_BLOCK)
+        rows.delete(PlanEntities(sets = live.filter { it.kind == SetKind.Known.WORKING.code && it.id !in kept }))
+        rows.restore(programId, stored.filter { it.deletedAt != null && it.id in kept }.mapTo(mutableSetOf()) { it.id })
+        val now = rows.now()
+        val known = stored.mapTo(mutableSetOf()) { it.id }
+        // Also after the restored sets, which keep the places they had.
+        val places = stored.filter { it.deletedAt == null || it.id in kept }
+        val after = (places.maxOfOrNull { it.position } ?: -1) + 1
+        val added =
+            working.filterNot { it.id in known }.mapIndexed { at, set ->
+                newSet(set, programId, blockId, after + at, now)
+            }
+        rows.insert(PlanEntities(sets = added))
+    }
+}
+
+private fun TargetField.accepts(value: Double): Boolean =
+    when (this) {
+        TargetField.REPS -> value % 1 == 0.0 && isStoredReps(value.toInt())
+        TargetField.WEIGHT -> isStoredWeight(value)
+    }
+
 /** The only writer of the program tables. */
 class PlanWriter
     @Inject
@@ -360,6 +501,7 @@ class PlanWriter
         private val phases by lazy { PhaseWrites(rows) }
         private val days by lazy { DayWrites(rows) }
         private val sessions by lazy { SessionWrites(rows) }
+        private val blocks by lazy { BlockWrites(rows) }
 
         override fun createBlank(name: String): Deferred<String?> =
             enqueue<String?>(failed = null) {
@@ -402,6 +544,7 @@ class PlanWriter
                 is PlanEdit.PhaseEdit -> phases.apply(program.id, edit)
                 is PlanEdit.DayEdit -> days.apply(program.id, edit)
                 is PlanEdit.SessionEdit -> sessions.apply(program.id, edit)
+                is PlanEdit.BlockEdit -> blocks.apply(program.id, edit)
                 is PlanEdit.Reorder -> reorder(program.id, edit)
             }
         }
@@ -420,8 +563,12 @@ class PlanWriter
                     rows.orderDays(programId, edit.parentId, order)
                 }
 
-                else -> {
+                rows.dao.liveSessions(programId).any { it.dayId == edit.parentId } -> {
                     rows.orderSessions(programId, edit.parentId, order)
+                }
+
+                else -> {
+                    rows.orderBlocks(programId, edit.parentId, order)
                 }
             }
         }

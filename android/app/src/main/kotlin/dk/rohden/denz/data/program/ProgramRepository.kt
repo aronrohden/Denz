@@ -1,11 +1,17 @@
 package dk.rohden.denz.data.program
 
+import android.os.LocaleList
 import dk.rohden.denz.data.db.DenzDatabase
+import dk.rohden.denz.data.masterdata.ExerciseLibrarySource
+import dk.rohden.denz.data.user.toUserPreferences
 import dk.rohden.denz.di.DefaultDispatcher
 import dk.rohden.denz.domain.program.Lifecycle
+import dk.rohden.denz.domain.program.PlanExercise
 import dk.rohden.denz.domain.program.PlanRows
 import dk.rohden.denz.domain.program.PlanTreeBuilder
 import dk.rohden.denz.domain.program.Program
+import dk.rohden.denz.domain.units.UnitDefaults
+import dk.rohden.denz.domain.units.defaultUnitsFor
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -29,12 +35,19 @@ interface PlanSource {
 
     /** Null when there is no such program. */
     fun observeTree(programId: String): Flow<Program?>
+
+    /** What plans need of the exercises, also of those that are not offered any more. */
+    fun observeExercises(): Flow<List<PlanExercise>>
+
+    /** The units the user reads and types targets in. */
+    fun observeUnits(): Flow<UnitDefaults>
 }
 
 class ProgramRepository
     @Inject
     constructor(
         private val database: DenzDatabase,
+        private val library: ExerciseLibrarySource,
         @DefaultDispatcher private val dispatcher: CoroutineDispatcher,
     ) : PlanSource {
         override fun observeSummaries(): Flow<List<ProgramSummary>> =
@@ -64,15 +77,30 @@ class ProgramRepository
                         sets = sets.map { it.toRow() },
                     )
                 }
-            val exercises =
-                combine(
-                    database.exerciseDao().observeLive(),
-                    database.exerciseOptionDao().observeLive(),
-                    ::planExercises,
-                )
-            return combine(database.programDao().observeLive(programId), items, exercises) { program, rows, known ->
-                PlanTreeBuilder.build(rows.copy(program = program?.toRow(), exercises = known))
+            val program = database.programDao().observeLive(programId)
+            return combine(program, items, observeExercises()) { stored, rows, exercises ->
+                PlanTreeBuilder.build(rows.copy(program = stored?.toRow(), exercises = exercises))
             }.distinctUntilChanged()
                 .flowOn(dispatcher)
         }
+
+        override fun observeExercises(): Flow<List<PlanExercise>> =
+            combine(library.observe(), database.equipmentDao().observeLive()) { known, equipment ->
+                planExercises(known, equipment.associate { it.id to it.defaultIncrementKg })
+            }.distinctUntilChanged()
+                .flowOn(dispatcher)
+
+        override fun observeUnits(): Flow<UnitDefaults> =
+            database
+                .userPreferencesDao()
+                .observeLive()
+                .map { stored ->
+                    val preferences = stored?.toUserPreferences()
+                    val defaults = defaultUnitsFor(LocaleList.getDefault()[0].country)
+                    UnitDefaults(
+                        preferences?.weightUnit ?: defaults.weightUnit,
+                        preferences?.distanceUnit ?: defaults.distanceUnit,
+                    )
+                }.distinctUntilChanged()
+                .flowOn(dispatcher)
     }

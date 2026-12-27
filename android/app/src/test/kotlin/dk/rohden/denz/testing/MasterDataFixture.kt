@@ -29,9 +29,11 @@ import dk.rohden.denz.data.program.PlanWriter
 import dk.rohden.denz.data.program.ProgramBlockEntity
 import dk.rohden.denz.data.program.ProgramDayEntity
 import dk.rohden.denz.data.program.ProgramEntity
+import dk.rohden.denz.data.program.ProgramExerciseReferenceCheck
 import dk.rohden.denz.data.program.ProgramPhaseEntity
 import dk.rohden.denz.data.program.ProgramRepository
 import dk.rohden.denz.data.program.ProgramSessionEntity
+import dk.rohden.denz.data.program.ProgramSetEntity
 import dk.rohden.denz.data.sync.DefaultIds
 import dk.rohden.denz.data.user.LocalUserRepository
 import dk.rohden.denz.data.user.LocalUserWriteQueue
@@ -84,7 +86,8 @@ class MasterDataFixture :
 
     /** Stands for the features that will refer to exercises; nothing is referred to until a test says so. */
     val references = FakeExerciseReferences()
-    val exerciseRepository = ExerciseRepository(context, database, queue, clock, setOf(references))
+    val exerciseRepository =
+        ExerciseRepository(context, database, queue, clock, setOf(references, ProgramExerciseReferenceCheck(database)))
     val optionRepository = ExerciseOptionRepository(database, queue, clock, setOf(references))
     val importing by lazy { Importing(database, queue, clock, exerciseRepository, importer(), ids) }
     val exerciseHandler by lazy { importing.handlers.getValue("exercise") as ExerciseUnitHandler }
@@ -97,7 +100,7 @@ class MasterDataFixture :
     val defaultContent by lazy { DefaultContentRepository(database, queue, importer(), preferences, clock) }
     val gymRepository = GymRepository(database, preferences, queue, clock)
     val gymInventoryRepository = GymInventoryRepository(database, queue, clock)
-    val programRepository = ProgramRepository(database, Dispatchers.Default)
+    val programRepository = ProgramRepository(database, exerciseRepository, Dispatchers.Default)
     val planWriter = PlanWriter(database, queue, clock, ids)
 
     fun storedPrograms(): List<ProgramEntity> =
@@ -127,6 +130,9 @@ class MasterDataFixture :
 
     fun insertBlocks(vararg rows: ProgramBlockEntity) =
         runBlocking(Dispatchers.IO) { database.planDao().insertBlocks(rows.toList()) }
+
+    fun insertSets(vararg rows: ProgramSetEntity) =
+        runBlocking(Dispatchers.IO) { database.planDao().insertSets(rows.toList()) }
 
     fun useWeightUnit(unit: WeightUnit) = runBlocking(Dispatchers.IO) { preferences.setWeightUnit(unit) }
 

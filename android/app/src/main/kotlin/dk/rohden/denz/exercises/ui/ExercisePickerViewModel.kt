@@ -9,6 +9,7 @@ import dk.rohden.denz.data.masterdata.ExerciseLibrarySource
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.di.DefaultDispatcher
 import dk.rohden.denz.domain.exercise.capSearchText
+import dk.rohden.denz.portable.data.DefaultContentControls
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,6 +48,7 @@ class ExercisePickerViewModel
         private val queue: LocalUserWriteQueue,
         private val savedState: SavedStateHandle,
         @DefaultDispatcher private val dispatcher: CoroutineDispatcher,
+        private val defaultContent: DefaultContentControls,
     ) : ViewModel() {
         private val query = savedState.getStateFlow(QUERY, "")
         private val muscles = savedState.getStateFlow(MUSCLES, arrayListOf<String>())
@@ -97,6 +99,8 @@ class ExercisePickerViewModel
             savedState[EQUIPMENT] = ArrayList(filters.equipmentIds)
             savedState[VARIATIONS] = ArrayList(filters.variationIds)
         }
+
+        fun showDefaultExercises() = defaultContent.setShowDefaultExercises(true)
 
         /** The editor that the picker opened for a new exercise is closed again. */
         fun onCreated(exerciseId: String) {

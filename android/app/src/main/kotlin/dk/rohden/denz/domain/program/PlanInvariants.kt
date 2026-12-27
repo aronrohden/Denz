@@ -11,6 +11,7 @@ object PlanInvariants {
             is PlanEdit.PhaseEdit -> program.allowsPhase(edit)
             is PlanEdit.DayEdit -> program.allowsDay(edit)
             is PlanEdit.SessionEdit -> program.allowsSession(edit)
+            is PlanEdit.BlockEdit -> program.allowsBlock(edit)
             is PlanEdit.Batch, is PlanEdit.Reorder, is PlanEdit.SetProgramName -> true
         }
 
@@ -52,6 +53,29 @@ object PlanInvariants {
             is PlanEdit.DeleteSession -> dayOfSession(edit.sessionId)?.let(::canRemoveSession) == true
             is PlanEdit.SetSessionTime -> edit.minutes?.let { it in TIME_OF_DAY_MINUTES } != false
             is PlanEdit.RestoreSession, is PlanEdit.SetSessionName -> true
+        }
+
+    private fun Program.allowsBlock(edit: PlanEdit.BlockEdit): Boolean =
+        when (edit) {
+            is PlanEdit.InsertBlock -> {
+                session(edit.sessionId)?.let(::canAddBlock) == true
+            }
+
+            is PlanEdit.DeleteBlock -> {
+                block(edit.blockId) != null
+            }
+
+            is PlanEdit.SwapExercise -> {
+                block(edit.blockId) != null
+            }
+
+            is PlanEdit.ResizeWorkingSets -> {
+                block(edit.blockId)?.let { edit.sets.size in 1..maxWorkingSets(it) } == true
+            }
+
+            is PlanEdit.RestoreBlock, is PlanEdit.SetTargets -> {
+                true
+            }
         }
 
     /** [edit] together with the edits it implies, so that only the last phase repeats forever and has no gap. */

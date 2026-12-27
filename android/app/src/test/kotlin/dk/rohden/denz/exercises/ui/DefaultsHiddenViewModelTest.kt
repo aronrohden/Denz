@@ -89,7 +89,13 @@ class DefaultsHiddenViewModelTest {
         val viewModel =
             harness.register(
                 "picker",
-                ExercisePickerViewModel(data.exerciseRepository, data.queue, SavedStateHandle(), Dispatchers.Default),
+                ExercisePickerViewModel(
+                    data.exerciseRepository,
+                    data.queue,
+                    SavedStateHandle(),
+                    Dispatchers.Default,
+                    data.defaultContent,
+                ),
             )
         collectors.launch { viewModel.uiState.collect() }
         harness.awaitTrue { viewModel.uiState.value.loaded }

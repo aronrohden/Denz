@@ -17,8 +17,8 @@ val GAP_DAYS = 0..90
 val SET_TIME_SECONDS = 1..86_400
 val TIME_OF_DAY_MINUTES = 0..1_439
 
-private const val MAX_WEIGHT_KG = 1_000.0
-private const val MAX_DISTANCE_M = 1_000_000.0
+internal const val MAX_WEIGHT_KG = 1_000.0
+internal const val MAX_DISTANCE_M = 1_000_000.0
 private const val WEIGHT_FRACTION_DIGITS = 2
 private const val DISTANCE_FRACTION_DIGITS = 3
 private const val SECONDS_PER_MINUTE = 60
@@ -31,14 +31,14 @@ fun parseReps(
     locale: Locale,
 ): DecimalParseResult = parseDecimal(input, locale, REPS.first.toBigDecimal()..REPS.last.toBigDecimal(), 0)
 
+/** The largest weight that can be entered in [unit]. */
+fun maxWeight(unit: WeightUnit): BigDecimal = unit.fromCanonical(MAX_WEIGHT_KG).roundedDown(WEIGHT_FRACTION_DIGITS)
+
 fun parseWeight(
     input: String,
     unit: WeightUnit,
     locale: Locale,
-): UnitInputResult {
-    val max = unit.fromCanonical(MAX_WEIGHT_KG).roundedDown(WEIGHT_FRACTION_DIGITS)
-    return unit.parseToCanonical(input, locale, BigDecimal.ZERO..max, WEIGHT_FRACTION_DIGITS)
-}
+): UnitInputResult = unit.parseToCanonical(input, locale, BigDecimal.ZERO..maxWeight(unit), WEIGHT_FRACTION_DIGITS)
 
 fun parseDistance(
     input: String,

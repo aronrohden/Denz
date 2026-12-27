@@ -16,6 +16,8 @@ sealed interface PlanEdit {
 
     sealed interface SessionEdit : PlanEdit
 
+    sealed interface BlockEdit : PlanEdit
+
     /** Edits that are stored together or not at all. */
     data class Batch(
         val edits: List<PlanEdit>,
@@ -229,8 +231,118 @@ sealed interface PlanEdit {
             before.session(sessionId)?.let { SetSessionTime(sessionId, it.timeOfDayMinutes) } ?: Batch(emptyList())
     }
 
+    /** A block whose ids are all new, as one that is added or a copy. */
+    data class InsertBlock(
+        val sessionId: String,
+        val block: Block,
+        val index: Int,
+    ) : BlockEdit {
+        override fun apply(program: Program) = program.withBlockAt(sessionId, block, index)
+
+        override fun inverse(before: Program) = DeleteBlock(block.id)
+    }
+
+    data class DeleteBlock(
+        val blockId: String,
+    ) : BlockEdit {
+        override fun apply(program: Program) =
+            program.mapSessions { session -> session.copy(blocks = session.blocks.filter { it.id != blockId }) }
+
+        override fun inverse(before: Program): PlanEdit {
+            val session = before.sessionOfBlock(blockId) ?: return Batch(emptyList())
+            val index = session.blocks.indexOfFirst { it.id == blockId }
+            return RestoreBlock(session.id, session.blocks[index], index)
+        }
+    }
+
+    /** Brings back a deleted block with exactly what it had. */
+    data class RestoreBlock(
+        val sessionId: String,
+        val block: Block,
+        val index: Int,
+    ) : BlockEdit {
+        override fun apply(program: Program) = program.withBlockAt(sessionId, block, index)
+
+        override fun inverse(before: Program) = DeleteBlock(block.id)
+    }
+
+    /** Plans another exercise. [sets] are the block's sets with the targets they have afterwards. */
+    data class SwapExercise(
+        val blockId: String,
+        val exerciseId: String,
+        /** Null while the exercise is missing. */
+        val exercise: PlanExercise?,
+        val optionId: String?,
+        val sets: List<PlanSet>,
+    ) : BlockEdit {
+        override fun apply(program: Program) =
+            program.withBlock(blockId) { block ->
+                val targets = sets.associateBy { it.id }
+                block.copy(
+                    exerciseId = exerciseId,
+                    exercise = exercise,
+                    optionId = optionId,
+                    effectiveOptionId = exercise.effectiveOptionId(optionId),
+                    sets =
+                        block.sets.map { set ->
+                            val target = targets[set.id] ?: return@map set
+                            set.copy(
+                                reps = target.reps,
+                                weightKg = target.weightKg,
+                                durationSeconds = target.durationSeconds,
+                                distanceM = target.distanceM,
+                                effectiveCooldownSeconds = set.cooldownSeconds ?: exercise?.cooldownSeconds,
+                            )
+                        },
+                )
+            }
+
+        override fun inverse(before: Program): PlanEdit =
+            before.block(blockId)?.let { SwapExercise(blockId, it.exerciseId, it.exercise, it.optionId, it.sets) }
+                ?: Batch(emptyList())
+    }
+
+    /** One target of some sets of a block, by set id. */
+    data class SetTargets(
+        val blockId: String,
+        val field: TargetField,
+        val values: Map<String, Double?>,
+    ) : BlockEdit {
+        override fun apply(program: Program) =
+            program.withBlock(blockId) { block ->
+                block.copy(sets = block.sets.map { if (it.id in values) field.set(it, values[it.id]) else it })
+            }
+
+        override fun inverse(before: Program): PlanEdit {
+            val sets =
+                before
+                    .block(blockId)
+                    ?.sets
+                    .orEmpty()
+                    .filter { it.id in values }
+            return SetTargets(blockId, field, sets.associate { it.id to field.get(it) })
+        }
+    }
+
+    /** The working sets that a block has afterwards. Sets that stay keep their targets. */
+    data class ResizeWorkingSets(
+        val blockId: String,
+        val sets: List<PlanSet>,
+    ) : BlockEdit {
+        override fun apply(program: Program) =
+            program.withBlock(blockId) { block ->
+                block.copy(sets = block.sets.filter { it.kind != SetKind.Known.WORKING } + sets)
+            }
+
+        override fun inverse(before: Program): PlanEdit {
+            val sets = before.block(blockId)?.sets.orEmpty()
+            return ResizeWorkingSets(blockId, sets.filter { it.kind == SetKind.Known.WORKING })
+        }
+    }
+
     /**
-     * The new order of the children of [parentId], which are phases, the days of a phase or the sessions of a day.
+     * The new order of the children of [parentId], which are phases, the days of a phase, the sessions of a day or the
+     * blocks of a session.
      * A child that is not named stays after those that are.
      */
     data class Reorder(
@@ -256,7 +368,18 @@ sealed interface PlanEdit {
                                         if (day.id == parentId) {
                                             day.copy(sessions = day.sessions.sortedBy { place(it.id) })
                                         } else {
-                                            day
+                                            day.copy(
+                                                sessions =
+                                                    day.sessions.map { session ->
+                                                        if (session.id == parentId) {
+                                                            session.copy(
+                                                                blocks = session.blocks.sortedBy { place(it.id) },
+                                                            )
+                                                        } else {
+                                                            session
+                                                        }
+                                                    },
+                                            )
                                         }
                                     },
                             )
@@ -275,6 +398,7 @@ sealed interface PlanEdit {
                         ?.days
                         ?.map { it.id }
                         ?: before.day(parentId)?.sessions?.map { it.id }
+                        ?: before.session(parentId)?.blocks?.map { it.id }
                 }
             return Reorder(parentId, children.orEmpty())
         }
@@ -306,7 +430,7 @@ private fun <T> List<T>.placedAt(
     return others.take(place) + item + others.drop(place)
 }
 
-private fun Program.mapDays(change: (Day) -> Day) =
+internal fun Program.mapDays(change: (Day) -> Day) =
     copy(phases = phases.map { phase -> phase.copy(days = phase.days.map(change)) })
 
 private fun Program.withDay(
@@ -330,3 +454,9 @@ private fun Program.withSessionAt(
     session: Session,
     index: Int,
 ) = withDay(dayId) { it.copy(sessions = it.sessions.placedAt(session, index, Session::id)) }
+
+private fun Program.withBlockAt(
+    sessionId: String,
+    block: Block,
+    index: Int,
+) = withSession(sessionId) { it.copy(blocks = it.blocks.placedAt(block, index, Block::id)) }

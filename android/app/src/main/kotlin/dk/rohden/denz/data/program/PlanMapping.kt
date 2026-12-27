@@ -1,11 +1,11 @@
 package dk.rohden.denz.data.program
 
-import dk.rohden.denz.data.masterdata.ExerciseEntity
-import dk.rohden.denz.data.masterdata.OptionWithEquipment
+import dk.rohden.denz.data.masterdata.ExerciseLibrary
 import dk.rohden.denz.domain.program.BlockRow
 import dk.rohden.denz.domain.program.DayRow
 import dk.rohden.denz.domain.program.PhaseRow
 import dk.rohden.denz.domain.program.PlanExercise
+import dk.rohden.denz.domain.program.PlanOption
 import dk.rohden.denz.domain.program.ProgramRow
 import dk.rohden.denz.domain.program.SessionRow
 import dk.rohden.denz.domain.program.SetRow
@@ -23,16 +23,17 @@ internal fun ProgramBlockEntity.toRow() = BlockRow(id, sessionId, position, exer
 internal fun ProgramSetEntity.toRow() =
     SetRow(id, blockId, position, kind, reps, weightKg, durationSeconds, distanceM, cooldownSeconds)
 
-/** The exercises with their options that can be planned, which archived ones cannot. */
+/** What plans need of the exercises in [library]. [increments] are the default increments by equipment id. */
 internal fun planExercises(
-    exercises: List<ExerciseEntity>,
-    options: List<OptionWithEquipment>,
-): List<PlanExercise> {
-    val byExercise =
-        options
-            .map { it.option }
-            .filterNot { it.archived }
-            .sortedWith(compareBy({ it.position }, { it.id }))
-            .groupBy({ it.exerciseId }, { it.id })
-    return exercises.map { PlanExercise(it.id, it.cooldownSeconds, byExercise[it.id].orEmpty()) }
-}
+    library: ExerciseLibrary,
+    increments: Map<String, Double?>,
+): List<PlanExercise> =
+    library.exercises.map { exercise ->
+        PlanExercise(
+            id = exercise.id,
+            cooldownSeconds = exercise.cooldownSeconds.toDouble(),
+            options = exercise.options.map { PlanOption(it.id, it.convention, it.name, increments[it.equipmentId]) },
+            trackingType = exercise.trackingType,
+            name = exercise.name,
+        )
+    }

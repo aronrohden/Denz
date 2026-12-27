@@ -49,6 +49,13 @@ internal class PlanEdits(
     val shown: Program?
         get() = state.value.overlay.shown
 
+    /** The plan without the value that is still being typed. */
+    val settled: Program?
+        get() =
+            state.value.overlay
+                .typed(null)
+                .shown
+
     fun rebase(tree: Program?) = mutableState.update { it.copy(loaded = true, overlay = it.overlay.rebased(tree)) }
 
     /** A value that is being typed, which is stored after a pause. Null when it cannot be stored. */

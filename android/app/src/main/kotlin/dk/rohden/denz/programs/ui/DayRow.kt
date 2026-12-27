@@ -1,5 +1,6 @@
 package dk.rohden.denz.programs.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -35,6 +37,7 @@ private const val SECONDS_PER_MINUTE = 60L
 internal fun DayRow(
     day: ProgramItem.Day,
     callbacks: ProgramCallbacks,
+    onOpenSession: (String) -> Unit,
     modifier: Modifier = Modifier,
     handleModifier: Modifier = Modifier,
 ) {
@@ -43,7 +46,7 @@ internal fun DayRow(
         DayHeading(day, label, callbacks.days) {
             DragHandle(stringResource(R.string.program_reorder, label), handleModifier)
         }
-        day.sessions.forEach { SessionRow(it, day, label, callbacks) }
+        day.sessions.forEach { SessionRow(it, day, label, callbacks, onOpenSession) }
         if (day.canAddSession) {
             val description = stringResource(R.string.program_add_session_to, label)
             TextButton(
@@ -107,12 +110,25 @@ private fun SessionRow(
     day: ProgramItem.Day,
     dayLabel: String,
     callbacks: ProgramCallbacks,
+    onOpenSession: (String) -> Unit,
 ) {
     val name = sessionName(session.name, session.number)
     val moves =
         moveActions(session.canMoveUp, session.canMoveDown, { callbacks.sessions.onMoveUp(session.id) }) {
             callbacks.sessions.onMoveDown(session.id)
         }
+    val label = stringResource(R.string.program_session_of_day, name, dayLabel)
+    val title = timedName(name, session.timeOfDayMinutes)
+    val exercises =
+        if (session.exercises == 0) {
+            stringResource(R.string.program_no_exercises)
+        } else {
+            pluralStringResource(R.plurals.program_exercises, session.exercises, session.exercises)
+        }
+    val estimate = session.estimateMinutes?.let { stringResource(R.string.program_estimate, it) }
+    val details = estimate?.let { stringResource(R.string.program_joined, exercises, it) } ?: exercises
+    // Sessions of different days often look alike, so a screen reader is told the day too.
+    val description = listOf(timedName(label, session.timeOfDayMinutes), details).joinToString()
     Row(
         Modifier.fillMaxWidth().padding(start = 60.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -121,27 +137,22 @@ private fun SessionRow(
             Modifier
                 .weight(1f)
                 .heightIn(min = 48.dp)
-                .semantics(mergeDescendants = true) {}
+                .clickable(role = Role.Button) { onOpenSession(session.id) }
+                .semantics(mergeDescendants = true) { contentDescription = description }
                 .screenReaderActions(moves)
                 .padding(vertical = 4.dp),
         ) {
             Text(
-                text = timedName(name, session.timeOfDayMinutes),
+                text = title,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                text =
-                    if (session.exercises == 0) {
-                        stringResource(R.string.program_no_exercises)
-                    } else {
-                        pluralStringResource(R.plurals.program_exercises, session.exercises, session.exercises)
-                    },
+                text = details,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        val label = stringResource(R.string.program_session_of_day, name, dayLabel)
         ItemMenu(stringResource(R.string.item_actions, label), sessionActions(session, day, moves, callbacks))
     }
 }
@@ -175,16 +186,17 @@ internal fun sessionName(
 private fun timedName(
     name: String,
     minutes: Int?,
-): String {
-    if (minutes == null) return name
+): String = minutes?.let { stringResource(R.string.program_session_timed, name, clockTime(it)) } ?: name
+
+/** [minutes] after midnight as the region shows a time of day. */
+@Composable
+internal fun clockTime(minutes: Int): String {
     val settings = LocalRegionalSettings.current
     // A time of day is the clock reading of the first day of the epoch in no zone.
-    val time =
-        formatTime(
-            Instant.ofEpochSecond(minutes * SECONDS_PER_MINUTE),
-            ZoneOffset.UTC,
-            settings.timePattern,
-            settings.locale,
-        )
-    return stringResource(R.string.program_session_timed, name, time)
+    return formatTime(
+        Instant.ofEpochSecond(minutes * SECONDS_PER_MINUTE),
+        ZoneOffset.UTC,
+        settings.timePattern,
+        settings.locale,
+    )
 }

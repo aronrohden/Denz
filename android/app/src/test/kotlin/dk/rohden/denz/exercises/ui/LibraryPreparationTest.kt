@@ -113,7 +113,10 @@ class LibraryPreparationTest {
                 override fun observe() = flowOf(library.copy(exercises = Watched(listOf(created))))
             }
         val viewModel =
-            harness.register("picker", ExercisePickerViewModel(source, data.queue, SavedStateHandle(), executor))
+            harness.register(
+                "picker",
+                ExercisePickerViewModel(source, data.queue, SavedStateHandle(), executor, data.defaultContent),
+            )
 
         viewModel.onCreated(created.id)
         harness.awaitTrue { viewModel.choice.value != null }

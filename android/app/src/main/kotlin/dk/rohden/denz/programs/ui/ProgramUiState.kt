@@ -7,6 +7,7 @@ import dk.rohden.denz.domain.exercise.NameError
 import dk.rohden.denz.domain.exercise.NameResult
 import dk.rohden.denz.domain.exercise.cutForDisplay
 import dk.rohden.denz.domain.program.Day
+import dk.rohden.denz.domain.program.DurationEstimate
 import dk.rohden.denz.domain.program.PLAN_NAME_MAX_CODE_POINTS
 import dk.rohden.denz.domain.program.PROGRAM_NAME_MAX_CODE_POINTS
 import dk.rohden.denz.domain.program.Phase
@@ -81,6 +82,8 @@ data class SessionItem(
     val name: String?,
     val timeOfDayMinutes: Int?,
     val exercises: Int,
+    /** Null for a session without sets. */
+    val estimateMinutes: Int?,
     val canMoveUp: Boolean,
     val canMoveDown: Boolean,
     val canDuplicate: Boolean,
@@ -132,7 +135,7 @@ data class PhaseSettings(
     val foreverAllowed: Boolean,
 )
 
-enum class PlanSubject { PHASE, DAY, SESSION }
+enum class PlanSubject { PHASE, DAY, SESSION, BLOCK }
 
 /** What the latest structural change did to the [subject] called [name] or [number]. */
 @Immutable
@@ -270,6 +273,7 @@ private fun Day.sessionItems(): List<SessionItem> =
             name = session.name?.shownPlanName(),
             timeOfDayMinutes = session.timeOfDayMinutes?.takeIf { it in TIME_OF_DAY_MINUTES },
             exercises = session.blocks.size,
+            estimateMinutes = DurationEstimate.minutes(session),
             canMoveUp = index > 0,
             canMoveDown = index < sessions.lastIndex,
             canDuplicate = canAddSession(this),
@@ -286,13 +290,6 @@ private fun Program.rename(sheets: SessionSheets): SessionRename? {
         nameError = typed.text?.let { (validatePlanName(it) as? NameResult.Invalid)?.error },
         nameResets = typed.resets,
     )
-}
-
-private fun Program.time(sessionId: String?): SessionTime? {
-    val day = sessionId?.let { dayOfSession(it) } ?: return null
-    val index = day.sessions.indexOfFirst { it.id == sessionId }
-    val session = day.sessions[index]
-    return SessionTime(session.id, index + 1, session.name?.shownPlanName(), session.timeOfDayMinutes)
 }
 
 private fun Program.settings(

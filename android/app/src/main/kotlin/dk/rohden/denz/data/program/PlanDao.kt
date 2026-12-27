@@ -29,6 +29,17 @@ interface PlanDao {
     @Query("SELECT * FROM program_set WHERE program_id = :programId AND deleted_at IS NULL")
     fun observeSets(programId: String): Flow<List<ProgramSetEntity>>
 
+    @Query(
+        """
+        SELECT EXISTS(
+            SELECT 1 FROM program_block AS block
+            INNER JOIN program ON program.id = block.program_id AND program.deleted_at IS NULL
+            WHERE block.exercise_id = :exerciseId AND block.deleted_at IS NULL
+        )
+        """,
+    )
+    fun observeExercisePlanned(exerciseId: String): Flow<Boolean>
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertPhases(phases: List<ProgramPhaseEntity>)
 

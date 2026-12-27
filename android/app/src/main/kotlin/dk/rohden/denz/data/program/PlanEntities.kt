@@ -64,6 +64,12 @@ internal suspend fun PlanDao.liveDays(programId: String) =
 internal suspend fun PlanDao.liveSessions(programId: String) =
     findSessionsIncludingDeleted(programId).filter { it.deletedAt == null }
 
+internal suspend fun PlanDao.liveBlocks(programId: String) =
+    findBlocksIncludingDeleted(programId).filter { it.deletedAt == null }
+
+internal suspend fun PlanDao.liveSets(programId: String) =
+    findSetsIncludingDeleted(programId).filter { it.deletedAt == null }
+
 /** Every row below a program, also the deleted ones. */
 internal suspend fun PlanDao.rows(programId: String) =
     PlanEntities(

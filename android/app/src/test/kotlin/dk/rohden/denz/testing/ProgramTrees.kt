@@ -1,10 +1,15 @@
 package dk.rohden.denz.testing
 
+import dk.rohden.denz.domain.exercise.ExerciseName
+import dk.rohden.denz.domain.exercise.TrackingType
+import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.program.Block
 import dk.rohden.denz.domain.program.Day
 import dk.rohden.denz.domain.program.Lifecycle
 import dk.rohden.denz.domain.program.Phase
 import dk.rohden.denz.domain.program.PhaseLength
+import dk.rohden.denz.domain.program.PlanExercise
+import dk.rohden.denz.domain.program.PlanOption
 import dk.rohden.denz.domain.program.PlanSet
 import dk.rohden.denz.domain.program.Program
 import dk.rohden.denz.domain.program.Session
@@ -71,3 +76,19 @@ fun generatedProgram(random: Random): Program {
         }
     return plannedProgram(*phases.toTypedArray())
 }
+
+/** An exercise named [id] whose options are named after their ids. */
+fun plannedExercise(
+    id: String,
+    cooldownSeconds: Double = 90.0,
+    trackingType: TrackingType = TrackingType.Known.REPS_WEIGHT,
+    options: List<String> = listOf("$id-option"),
+    convention: WeightConvention = WeightConvention.Known.TOTAL_INCL_BAR,
+): PlanExercise =
+    PlanExercise(
+        id = id,
+        cooldownSeconds = cooldownSeconds,
+        options = options.map { PlanOption(it, convention, ExerciseName("", it, it), incrementKg = 2.5) },
+        trackingType = trackingType,
+        name = ExerciseName("", id, id),
+    )

@@ -121,9 +121,7 @@ object PlanTreeBuilder {
         exerciseId = row.exerciseId,
         exercise = exercise,
         optionId = row.optionId,
-        effectiveOptionId =
-            row.optionId?.takeIf { exercise != null && it in exercise.optionIds }
-                ?: exercise?.optionIds?.firstOrNull(),
+        effectiveOptionId = exercise.effectiveOptionId(row.optionId),
         notes = row.notes,
         customised = row.customised,
         sets =
