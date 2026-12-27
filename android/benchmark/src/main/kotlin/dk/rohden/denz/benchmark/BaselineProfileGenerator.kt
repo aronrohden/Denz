@@ -17,6 +17,7 @@ class BaselineProfileGenerator {
             // The start of a signed-in app with a change to sync.
             killProcess()
             launchHome()
+            ensureTwentyGyms()
             navigationAndScrollJourney()
             openAccountDeletion()
             hideAndRestoreDefaults()

@@ -1,6 +1,7 @@
 package dk.rohden.denz.gyms.ui
 
 import android.content.Context
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -59,6 +60,8 @@ class GymsScreensTest {
 
     @get:Rule(order = 1)
     val rule = createComposeRule()
+
+    private val spinner = SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
 
     private fun homeSummary() =
         ApplicationProvider
@@ -155,6 +158,25 @@ class GymsScreensTest {
 
         await("Gym 40")
         assertThat(top("Gym 40")).isEqualTo(before)
+    }
+
+    @Test
+    fun withTwentyGymsTheListIsShownWithoutALoadingSpinner() {
+        data.seed()
+        (10..28).forEach { data.insert(gymRow("g$it", "Gym $it")) }
+        openGyms()
+        await("Gym 10")
+
+        rule.onAllNodes(spinner).assertCountEquals(0)
+        rule.onNodeWithTag(GYMS_LIST_TAG).performScrollToNode(hasText("Gym 28"))
+        rule.onNodeWithText("Gym 28").assertIsDisplayed()
+    }
+
+    @Test
+    fun whileTheGymsAreBeingReadThereIsNoLoadingSpinner() {
+        rule.setContent { GymsTab(GymsUiState(), PaddingValues(), onOpen = {}) }
+
+        rule.onAllNodes(spinner).assertCountEquals(0)
     }
 
     @Test

@@ -70,6 +70,7 @@ class FrameTimingBenchmark {
             setupBlock = {
                 launchHome()
                 requireAppDrawn()
+                ensureTwentyGyms()
             },
         ) {
             navigationAndScrollJourney()
