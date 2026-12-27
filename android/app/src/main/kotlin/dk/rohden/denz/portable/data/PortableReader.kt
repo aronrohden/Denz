@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
@@ -104,7 +105,15 @@ class PortableReader
             opened: AtomicReference<InputStream>,
         ) {
             reading.cancel()
-            opened.get()?.let { stream -> scope.launch(ioDispatcher) { runCatching { stream.close() } } }
+            opened.get()?.let { stream -> scope.launch(ioDispatcher) { closeIgnoringFailure(stream) } }
+        }
+
+        private fun closeIgnoringFailure(stream: InputStream) {
+            try {
+                stream.close()
+            } catch (ignored: IOException) {
+                // The read was given up, so there is nobody left to tell.
+            }
         }
 
         private fun InputStream.readAtMost(
