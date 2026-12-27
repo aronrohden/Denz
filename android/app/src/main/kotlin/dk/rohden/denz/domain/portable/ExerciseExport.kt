@@ -105,7 +105,7 @@ fun exerciseShareFile(exercise: StoredExercise): PortableFileV2 {
             },
         equipment =
             equipmentRefs.map { (dependency, ref) ->
-                equipmentItem(ref, dependency, options.first { it.equipment.id == dependency.item.id })
+                equipmentItem(ref, dependency, options.first { it.equipment.id == dependency.item.id }.convention)
             },
         variations =
             variationRefs.map { (variation, ref) ->
@@ -129,15 +129,15 @@ fun exerciseShareFile(exercise: StoredExercise): PortableFileV2 {
     )
 }
 
-/** An item the exercise uses, under the name the file gives it. */
-private data class Dependency<T>(
+/** An item the shared unit uses, under the name the file gives it. */
+internal data class Dependency<T>(
     val item: T,
     val name: String,
     val defaultKey: String?,
 )
 
 // One without a usable name is left out, and with it what refers to it.
-private fun <T> dependencies(
+internal fun <T> dependencies(
     items: List<T>,
     name: (T) -> String,
     defaultKey: (T) -> String?,
@@ -149,17 +149,17 @@ private fun <T> dependencies(
     }
 
 // The order of the section, which does not depend on the device: by name, then by default key.
-private fun <T> List<Dependency<T>>.referenced(prefix: String): Map<Dependency<T>, String> =
+internal fun <T> List<Dependency<T>>.referenced(prefix: String): Map<Dependency<T>, String> =
     sortedWith(compareBy<Dependency<T>> { it.name }.thenBy { it.defaultKey.orEmpty() })
         .mapIndexed { index, dependency -> dependency to "$prefix${index + 1}" }
         .toMap()
 
-private fun String?.ifValid(prefix: DefaultKeyPrefix): String? = this?.takeIf { isValidDefaultKey(it, prefix) }
+internal fun String?.ifValid(prefix: DefaultKeyPrefix): String? = this?.takeIf { isValidDefaultKey(it, prefix) }
 
-private fun equipmentItem(
+internal fun equipmentItem(
     ref: String,
     equipment: Dependency<StoredEquipment>,
-    firstOption: StoredOption,
+    fallbackConvention: String,
 ): EquipmentV1 {
     val stored = equipment.item
     val known = WeightConvention.fromCode(stored.defaultConvention) is WeightConvention.Known
@@ -167,7 +167,7 @@ private fun equipmentItem(
         ref = ref,
         defaultKey = equipment.defaultKey.ifValid(DefaultKeyPrefix.EQUIPMENT),
         name = equipment.name,
-        defaultConvention = if (known) stored.defaultConvention else firstOption.convention,
+        defaultConvention = if (known) stored.defaultConvention else fallbackConvention,
         defaultIncrementKg = stored.defaultIncrementKg?.takeIf(::isValidIncrementKg),
         showInName = stored.showInName,
     )

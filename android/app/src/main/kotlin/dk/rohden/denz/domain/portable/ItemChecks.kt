@@ -4,6 +4,12 @@ import dk.rohden.denz.domain.exercise.NameResult
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.exercise.isValidIncrementKg
 import dk.rohden.denz.domain.exercise.validateName
+import dk.rohden.denz.domain.gym.MAX_PLATE_WEIGHTS
+import dk.rohden.denz.domain.gym.PLATE_PAIRS
+import dk.rohden.denz.domain.gym.isValidPlateWeightKg
+import dk.rohden.denz.domain.gym.plateGrams
+import dk.rohden.denz.domain.gym.validBarWeightKg
+import dk.rohden.denz.domain.gym.validRange
 
 // The rules for muscle groups, equipment, variations and gyms. Each check that fails yields its category.
 
@@ -48,7 +54,27 @@ internal suspend fun Checks.variation(variation: VariationV1) {
     name(variation.name)
 }
 
-internal suspend fun Checks.gym(gym: GymV2) {
+internal suspend fun Checks.gym(
+    gym: GymV2,
+    equipmentRefs: Set<String>,
+) {
     defaultKey(gym.defaultKey, DefaultKeyPrefix.GYM)
     name(gym.name)
+    check(InvalidCategory.LIMIT, gym.equipment.size <= Limits.EQUIPMENT)
+    val refs = gym.equipment.map { it.equipment }
+    check(InvalidCategory.REFERENCE, refs.size == refs.toSet().size && equipmentRefs.containsAll(refs))
+    gym.equipment.forEach { gymDetail(it) }
+    check(InvalidCategory.LIMIT, gym.plates.size <= MAX_PLATE_WEIGHTS)
+    gym.plates.forEach {
+        check(InvalidCategory.RANGE, isValidPlateWeightKg(it.weightKg) && it.pairs in PLATE_PAIRS)
+    }
+    // Only reached with weights that are in range, which is what gives them a number of grams.
+    val grams = gym.plates.map { plateGrams(it.weightKg) }
+    check(InvalidCategory.RANGE, grams.size == grams.toSet().size)
+}
+
+private suspend fun Checks.gymDetail(entry: GymEquipmentV2) {
+    val noRange = entry.rangeFromKg == null && entry.rangeToKg == null && entry.rangeStepKg == null
+    check(InvalidCategory.RANGE, noRange || validRange(entry.rangeFromKg, entry.rangeToKg, entry.rangeStepKg) != null)
+    check(InvalidCategory.RANGE, entry.barWeightKg == null || validBarWeightKg(entry.barWeightKg) != null)
 }

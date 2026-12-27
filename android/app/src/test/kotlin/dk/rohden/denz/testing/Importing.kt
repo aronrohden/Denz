@@ -1,6 +1,7 @@
 package dk.rohden.denz.testing
 
 import dk.rohden.denz.data.db.DenzDatabase
+import dk.rohden.denz.data.gym.GymUnitHandler
 import dk.rohden.denz.data.masterdata.DefaultContent
 import dk.rohden.denz.data.masterdata.ExerciseRepository
 import dk.rohden.denz.data.user.LocalUserWriteQueue
@@ -38,6 +39,7 @@ class Importing(
             "equipment" to EquipmentUnitHandler(database, defaults, ids),
             "variation" to VariationUnitHandler(database, defaults, ids),
             "exercise" to ExerciseUnitHandler(database, repository, defaults, ids, Dispatchers.Default),
+            "gym" to GymUnitHandler(database, ids, Dispatchers.Default),
         ) + others
     val planner = ImportPlanner(database, handlers, defaults, Dispatchers.IO)
     val writer = ImportWriter(database, queue, handlers, clock)
@@ -45,7 +47,7 @@ class Importing(
 
 /** What the reading pipeline makes of a file that it accepts. */
 fun accepted(bytes: ByteArray): ValidatedContent {
-    val result = runBlocking { readPortableFile(bytes, setOf(UnitType.EXERCISE)) }
+    val result = runBlocking { readPortableFile(bytes, setOf(UnitType.EXERCISE, UnitType.GYM)) }
     return (result as ReadResult.Accepted).content
 }
 

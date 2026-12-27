@@ -15,7 +15,6 @@ import dk.rohden.denz.domain.gym.PLATE_PAIRS
 import dk.rohden.denz.domain.gym.Plate
 import dk.rohden.denz.domain.gym.WeightRange
 import dk.rohden.denz.domain.gym.isValidPlateWeightKg
-import dk.rohden.denz.domain.gym.plateGrams
 import dk.rohden.denz.domain.gym.presentPlates
 import dk.rohden.denz.domain.gym.validBarWeightKg
 import dk.rohden.denz.domain.gym.validRange
@@ -200,7 +199,7 @@ class GymInventoryRepository
             require(isValidPlateWeightKg(weightKg) && (pairs == 0 || pairs in PLATE_PAIRS))
             edit(gymId) { _, now ->
                 val dao = database.gymInventoryDao()
-                val id = DefaultIds.derived("gym_plate", gymId, plateGrams(weightKg).toString())
+                val id = gymPlateId(gymId, weightKg)
                 val stored = dao.findPlatesIncludingDeleted(listOf(id)).singleOrNull()
                 val adds = pairs > 0 && (stored == null || stored.pairs == 0)
                 if (adds && presentPlates(dao.findLivePlates(gymId).map { it.toPlate() }).size >= MAX_PLATE_WEIGHTS) {

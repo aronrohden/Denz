@@ -43,7 +43,9 @@ import dk.rohden.denz.designsystem.cappedContentWidth
 import dk.rohden.denz.designsystem.denzIcon
 import dk.rohden.denz.domain.format.formatNumber
 import dk.rohden.denz.domain.portable.PortableError
+import dk.rohden.denz.portable.data.GymLine
 import dk.rohden.denz.portable.data.ItemCount
+import dk.rohden.denz.portable.data.PreviewLine
 
 /** Everything from the file is shown as plain text. */
 @Composable
@@ -128,7 +130,8 @@ private fun RowScope.Buttons(
 
         is ImportStage.Done -> {
             if (!stage.undone) {
-                OutlinedButton({ actions.onOpen(stage.exerciseId) }) { Text(stringResource(R.string.action_open)) }
+                val open = if (stage.isGym) actions.onOpenGym else actions.onOpen
+                OutlinedButton({ open(stage.rootId) }) { Text(stringResource(R.string.action_open)) }
             }
             Button(actions.onClose) { Text(stringResource(R.string.action_done)) }
         }
@@ -141,15 +144,15 @@ private fun RowScope.Buttons(
 
 private fun LazyListScope.preview(preview: ImportPreview) {
     item { Header(preview) }
-    counts(R.string.import_adds, preview.adds)
-    counts(R.string.import_uses, preview.uses)
+    lines(R.string.import_adds, preview.adds)
+    lines(R.string.import_uses, preview.uses)
 }
 
-private fun LazyListScope.counts(
+private fun LazyListScope.lines(
     title: Int,
-    counts: List<ItemCount>,
+    lines: List<PreviewLine>,
 ) {
-    if (counts.isEmpty()) return
+    if (lines.isEmpty()) return
     item {
         Text(
             text = stringResource(title),
@@ -157,15 +160,30 @@ private fun LazyListScope.counts(
             modifier = Modifier.fillMaxWidth().semantics { heading() },
         )
     }
-    items(counts) {
-        val locale = LocalRegionalSettings.current.locale
+    items(lines) {
         Text(
-            text = pluralStringResource(it.label, it.count, formatNumber(it.count.toBigDecimal(), locale)),
+            text = it.text(),
             style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.fillMaxWidth(),
         )
     }
 }
+
+@Composable
+private fun PreviewLine.text(): String =
+    when (this) {
+        is ItemCount -> {
+            pluralStringResource(label, count, formatted(count))
+        }
+
+        is GymLine -> {
+            equipmentTypes?.let { pluralStringResource(R.plurals.import_adds_gym, it, name, formatted(it)) }
+                ?: stringResource(R.string.import_adds_gym_everything, name)
+        }
+    }
+
+@Composable
+private fun formatted(count: Int): String = formatNumber(count.toBigDecimal(), LocalRegionalSettings.current.locale)
 
 @Composable
 private fun Header(preview: ImportPreview) {
@@ -174,7 +192,9 @@ private fun Header(preview: ImportPreview) {
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(preview.icon.denzIcon.drawable), contentDescription = null, Modifier.size(40.dp))
+        preview.icon?.let {
+            Icon(painterResource(it.denzIcon.drawable), contentDescription = null, Modifier.size(40.dp))
+        }
         Column {
             Text(preview.name, style = MaterialTheme.typography.titleLarge)
             Text(stringResource(preview.typeLabel), style = MaterialTheme.typography.bodyMedium)

@@ -503,7 +503,7 @@ class ImportTest {
         assertThat(fake.planned).containsExactlyInAnyOrder("m1", "m2")
         assertThat(plan.adds).contains(ItemCount(7, 2))
         assertThat(plan.sections.keys.toList())
-            .containsExactly("muscle_group", "fake", "equipment", "variation", "exercise")
+            .containsExactly("muscle_group", "fake", "equipment", "variation", "exercise", "gym")
     }
 
     @Test
@@ -677,7 +677,12 @@ class ImportTest {
             data.importing.handlers
                 .getValue("muscle_group")
                 .countLabel
-        assertThat(plan.adds.single { it.label == muscleGroups }.count).isEqualTo(1)
+        assertThat(
+            plan.adds
+                .filterIsInstance<ItemCount>()
+                .single { it.label == muscleGroups }
+                .count,
+        ).isEqualTo(1)
         assertThat(plan.uses.single { it.label == muscleGroups }.count).isEqualTo(1)
         assertThat(receipt.created.getValue("muscle_group").size).isEqualTo(1)
         assertThat(data.row(defaultId("neck"))).isEqualTo(neck)

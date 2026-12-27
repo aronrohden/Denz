@@ -43,12 +43,14 @@ class ShareFileStore
         suspend fun write(
             name: String,
             bytes: ByteArray,
+            fallbackName: String? = null,
         ): String =
             withContext(dispatcher) {
                 directory().deleteOldFiles(clock)
                 // A folder of its own, so that a later share never changes a file that an app may still be reading.
                 val folder = createTempDirectory(directory().apply { mkdirs() }.toPath()).toFile()
-                val file = File(folder, shareFileName(name))
+                val fileName = fallbackName?.let { shareFileName(name, it) } ?: shareFileName(name)
+                val file = File(folder, fileName)
                 file.writeBytes(bytes)
                 FileProvider.getUriForFile(context, "${context.packageName}.share", file).toString()
             }

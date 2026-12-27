@@ -28,4 +28,23 @@ data class GymV2(
     override val name: String,
     val everythingAvailable: Boolean,
     val platesUnlimited: Boolean,
+    val equipment: List<GymEquipmentV2> = emptyList(),
+    val plates: List<PlateV2> = emptyList(),
 ) : NamedItemV1
+
+/** [equipment] is the reference of an item of the file's equipment. The range is all three values or none. */
+@Serializable
+data class GymEquipmentV2(
+    val equipment: String,
+    val available: Boolean,
+    val rangeFromKg: Double? = null,
+    val rangeToKg: Double? = null,
+    val rangeStepKg: Double? = null,
+    val barWeightKg: Double? = null,
+)
+
+@Serializable
+data class PlateV2(
+    val weightKg: Double,
+    val pairs: Int,
+)

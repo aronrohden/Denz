@@ -10,9 +10,11 @@ import dk.rohden.denz.data.gym.GymEditing
 import dk.rohden.denz.data.gym.GymOverview
 import dk.rohden.denz.data.gym.GymOverviewSource
 import dk.rohden.denz.data.masterdata.unlessWriteFails
+import dk.rohden.denz.designsystem.MessagePrompt
 import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.domain.exercise.NAME_MAX_CODE_POINTS
 import dk.rohden.denz.domain.exercise.cutForDisplay
+import dk.rohden.denz.portable.data.GymShare
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -42,6 +44,14 @@ data class GymsUiState(
     val loaded: Boolean = false,
     val rows: List<GymRow> = emptyList(),
     val undo: UndoPrompt? = null,
+    val message: MessagePrompt? = null,
+    /** A finished file for the share sheet. */
+    val sharedFile: String? = null,
+)
+
+private data class Share(
+    val file: String? = null,
+    val failed: MessagePrompt? = null,
 )
 
 @HiltViewModel
@@ -50,19 +60,43 @@ class GymsViewModel
     constructor(
         source: GymOverviewSource,
         private val gyms: GymEditing,
+        private val sharing: GymShare,
     ) : ViewModel() {
         private val undo = MutableStateFlow<UndoPrompt?>(null)
+        private val share = MutableStateFlow(Share())
         private var deleted: DeletedGym? = null
 
         // Counts down, so that an id is never one of the Exercises tab's, whose snackbar shares the host.
         private var lastPromptId = 0L
 
         val uiState: StateFlow<GymsUiState> =
-            combine(source.observe().map { it.toRows() }.flowOn(Dispatchers.Default), undo) { rows, prompt ->
-                GymsUiState(loaded = true, rows = rows, undo = prompt)
+            combine(source.observe().map { it.toRows() }.flowOn(Dispatchers.Default), undo, share) {
+                rows,
+                prompt,
+                shared,
+                ->
+                GymsUiState(true, rows, prompt, message = shared.failed, sharedFile = shared.file)
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), GymsUiState())
 
         fun setDefault(id: String) = gyms.setDefault(id)
+
+        fun export(id: String) {
+            viewModelScope.launch {
+                val file = unlessWriteFails { sharing.share(id) }
+                share.value =
+                    if (file != null) {
+                        Share(file = file)
+                    } else {
+                        Share(failed = MessagePrompt(--lastPromptId, R.string.gym_export_failed))
+                    }
+            }
+        }
+
+        /** The finished file has reached the share sheet. */
+        fun onShared() = share.update { it.copy(file = null) }
+
+        fun dismissMessage(promptId: Long) =
+            share.update { if (it.failed?.id == promptId) it.copy(failed = null) else it }
 
         fun delete(id: String) {
             viewModelScope.launch {

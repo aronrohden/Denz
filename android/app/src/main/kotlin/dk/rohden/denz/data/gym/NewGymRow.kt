@@ -2,6 +2,7 @@ package dk.rohden.denz.data.gym
 
 import dk.rohden.denz.data.sync.DefaultIds
 import dk.rohden.denz.data.sync.newSyncedMetadata
+import dk.rohden.denz.domain.gym.plateGrams
 import java.time.Instant
 
 internal fun newGym(
@@ -62,6 +63,12 @@ internal fun newGymEquipment(
         barWeightKgChangedAt = now,
     )
 }
+
+/** Plates of the same weight in whole grams are the same row. */
+internal fun gymPlateId(
+    gymId: String,
+    weightKg: Double,
+): String = DefaultIds.derived("gym_plate", gymId, plateGrams(weightKg).toString())
 
 internal fun newGymPlate(
     id: String,

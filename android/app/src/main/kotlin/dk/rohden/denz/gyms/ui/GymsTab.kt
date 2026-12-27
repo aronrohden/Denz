@@ -37,6 +37,7 @@ import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzIconButton
 import dk.rohden.denz.designsystem.DenzIcons
 import dk.rohden.denz.designsystem.FitnessMeaning
+import dk.rohden.denz.designsystem.HandOverSharedFile
 import dk.rohden.denz.designsystem.PillDetail
 import dk.rohden.denz.designsystem.ShowBarsAtContentTop
 import dk.rohden.denz.designsystem.StatusPill
@@ -49,10 +50,12 @@ fun GymsRoute(
     viewModel: GymsViewModel,
     contentPadding: PaddingValues,
     onOpen: (String) -> Unit,
+    onShare: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    GymsTab(uiState, contentPadding, onOpen, modifier, viewModel::setDefault, viewModel::delete)
+    HandOverSharedFile(uiState.sharedFile, onShare, viewModel::onShared)
+    GymsTab(uiState, contentPadding, onOpen, modifier, viewModel::setDefault, viewModel::delete, viewModel::export)
 }
 
 /** The user's gyms. */
@@ -64,6 +67,7 @@ fun GymsTab(
     modifier: Modifier = Modifier,
     onSetDefault: (String) -> Unit = {},
     onDelete: (String) -> Unit = {},
+    onExport: (String) -> Unit = {},
 ) {
     Column(modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         // Neither is composed before the gyms are there, so that a restored scroll position is not lost.
@@ -77,6 +81,7 @@ fun GymsTab(
                 onOpen = onOpen,
                 onSetDefault = onSetDefault,
                 onDelete = onDelete,
+                onExport = onExport,
                 modifier = Modifier.weight(1f).cappedContentWidth(),
             )
         }
@@ -104,6 +109,7 @@ private fun GymList(
     onOpen: (String) -> Unit,
     onSetDefault: (String) -> Unit,
     onDelete: (String) -> Unit,
+    onExport: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state = rememberLazyListState()
@@ -115,6 +121,7 @@ private fun GymList(
                 onClick = { onOpen(row.id) },
                 onSetDefault = { onSetDefault(row.id) },
                 onDelete = { onDelete(row.id) },
+                onExport = { onExport(row.id) },
             )
         }
     }
@@ -126,6 +133,7 @@ private fun GymListRow(
     onClick: () -> Unit,
     onSetDefault: () -> Unit,
     onDelete: () -> Unit,
+    onExport: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -167,6 +175,7 @@ private fun GymListRow(
                 onDismiss = { menuOpen = false },
                 onSetDefault = onSetDefault,
                 onDelete = onDelete,
+                onExport = onExport,
             )
         }
     }
@@ -180,6 +189,7 @@ private fun GymActionsMenu(
     onDismiss: () -> Unit,
     onSetDefault: () -> Unit,
     onDelete: () -> Unit,
+    onExport: () -> Unit,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         @Composable
@@ -194,6 +204,7 @@ private fun GymActionsMenu(
             },
         )
         if (isDefault) {
+            item(R.string.gym_export, onExport)
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.gym_delete_unavailable)) },
                 onClick = {},
@@ -203,6 +214,7 @@ private fun GymActionsMenu(
             )
         } else {
             item(R.string.gym_set_default, onSetDefault)
+            item(R.string.gym_export, onExport)
             item(R.string.action_delete, onDelete)
         }
     }

@@ -12,6 +12,7 @@ import dk.rohden.denz.data.gym.GymEquipmentEntity
 import dk.rohden.denz.data.gym.GymInventoryRepository
 import dk.rohden.denz.data.gym.GymPlateEntity
 import dk.rohden.denz.data.gym.GymRepository
+import dk.rohden.denz.data.gym.GymUnitHandler
 import dk.rohden.denz.data.masterdata.EquipmentEntity
 import dk.rohden.denz.data.masterdata.EquipmentRepository
 import dk.rohden.denz.data.masterdata.ExerciseEntity
@@ -36,6 +37,7 @@ import dk.rohden.denz.portable.data.DefaultBundle
 import dk.rohden.denz.portable.data.DefaultContentRepository
 import dk.rohden.denz.portable.data.ExerciseSharing
 import dk.rohden.denz.portable.data.ExerciseUnitHandler
+import dk.rohden.denz.portable.data.GymSharing
 import dk.rohden.denz.portable.data.ShareFileStore
 import dk.rohden.denz.settings.ui.SettingsPreferences
 import kotlinx.coroutines.CoroutineScope
@@ -82,6 +84,8 @@ class MasterDataFixture :
     val shareFiles = ShareFileStore(context, clock, Dispatchers.IO, scope)
     val sharing by lazy { ExerciseSharing(queue, exerciseHandler, shareFiles, Dispatchers.Default) }
     val preferences = UserPreferencesRepository(database, LocalUserRepository(database, clock, ids), clock)
+    val gymHandler by lazy { importing.handlers.getValue("gym") as GymUnitHandler }
+    val gymSharing by lazy { GymSharing(context, queue, gymHandler, shareFiles, Dispatchers.Default) }
 
     val defaultContent by lazy { DefaultContentRepository(database, queue, importer(), preferences, clock) }
     val gymRepository = GymRepository(database, preferences, queue, clock)

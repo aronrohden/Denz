@@ -9,10 +9,12 @@ import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isNull
+import dk.rohden.denz.R
 import dk.rohden.denz.data.gym.DeletedGym
 import dk.rohden.denz.data.gym.GymEditing
 import dk.rohden.denz.data.gym.GymOverview
 import dk.rohden.denz.data.gym.GymOverviewSource
+import dk.rohden.denz.portable.data.GymShare
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -48,7 +50,8 @@ class GymsViewModelTest {
 
     private val viewModels = mutableListOf<GymsViewModel>()
 
-    private fun viewModel() = GymsViewModel({ gyms }, editing).also { viewModels += it }
+    private fun viewModel(sharing: GymShare = GymShare { null }) =
+        GymsViewModel({ gyms }, editing, sharing).also { viewModels += it }
 
     private fun gym(
         name: String,
@@ -62,6 +65,25 @@ class GymsViewModelTest {
         while (!state.loaded) state = awaitItem()
         return state
     }
+
+    @Test
+    fun aFinishedFileIsHandedOverOnceAndAFailureIsSaid() =
+        runTest {
+            val model = viewModel(sharing = { id -> "content://share/$id".takeIf { id == "home" } })
+
+            model.uiState.test {
+                awaitLoaded()
+                model.export("home")
+                assertThat(awaitItem().sharedFile).isEqualTo("content://share/home")
+                model.onShared()
+                assertThat(awaitItem().sharedFile).isNull()
+                model.export("gone")
+                val message = checkNotNull(awaitItem().message)
+                assertThat(message.message).isEqualTo(R.string.gym_export_failed)
+                model.dismissMessage(message.id)
+                assertThat(awaitItem().message).isNull()
+            }
+        }
 
     @Test
     fun theDefaultGymIsFirstAndTheOthersFollowInTheLanguagesOrder() =

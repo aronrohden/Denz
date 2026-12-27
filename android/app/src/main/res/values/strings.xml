@@ -265,6 +265,12 @@
         <item quantity="other">%1$s exercises</item>
     </plurals>
     <string name="import_type_exercise">Exercise</string>
+    <string name="import_type_gym">Gym</string>
+    <plurals name="import_adds_gym">
+        <item quantity="one">adds gym \'%1$s\' with %2$s equipment type</item>
+        <item quantity="other">adds gym \'%1$s\' with %2$s equipment types</item>
+    </plurals>
+    <string name="import_adds_gym_everything">adds gym \'%1$s\' with everything available</string>
     <string name="import_credit">By %1$s</string>
     <string name="import_saving">Importing</string>
     <string name="import_done">Imported %1$s</string>
@@ -473,6 +479,9 @@
     <string name="gym_none">You have no gyms. Create one to set up its equipment.</string>
     <string name="gym_title">Gym</string>
     <string name="gym_set_default">Set as default</string>
+    <string name="gym_export">Export</string>
+    <string name="gym_export_failed">The gym could not be shared</string>
+    <string name="gym_share_file_name">Denz gym</string>
     <string name="gym_default_switch">Default gym</string>
     <string name="gym_default_locked">To switch this off, make another gym the default instead.</string>
     <string name="gym_delete_unavailable">Make another gym the default first to delete this one.</string>

@@ -7,11 +7,13 @@ import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
+import assertk.assertions.isNotEqualTo
 import assertk.assertions.isNotNull
 import assertk.assertions.isNull
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.domain.exercise.ExerciseIcon
+import dk.rohden.denz.domain.portable.InvalidCategory
 import dk.rohden.denz.domain.portable.PortableError
 import dk.rohden.denz.portable.data.ImportWriter
 import dk.rohden.denz.portable.data.ItemCount
@@ -107,6 +109,43 @@ class ImportViewModelTest {
             )
         assertThat(importedExercises()).isEmpty()
         assertThat(serratus()).isEmpty()
+    }
+
+    @Test
+    fun aGymWithInvalidContentIsRefusedWithAReasonAndNothingIsSaved() {
+        val valid = portableResource("v2/gym-custom-equipment.denz.json").decodeToString()
+        val twentyOnePlates = (1..21).joinToString { """{"weightKg": $it.0, "pairs": 1}""" }
+        val hostile =
+            mapOf(
+                """"rangeFromKg": 40.0, "rangeToKg": 20.0, "rangeStepKg": 2.0""" to
+                    PortableError.Invalid(InvalidCategory.RANGE),
+                """"rangeFromKg": 2.0, "rangeToKg": 40.0, "rangeStepKg": 0.0""" to
+                    PortableError.Invalid(InvalidCategory.RANGE),
+            ).map { (range, error) -> valid.replace(""""barWeightKg": 29.5""", range) to error } +
+                (
+                    valid.replace(
+                        """"barWeightKg": 29.5
+        }
+      ]""",
+                        """"barWeightKg": 29.5
+        }
+      ],
+      "plates": [$twentyOnePlates]""",
+                    ) to PortableError.TooLarge
+                )
+        val equipment = data.storedEquipment()
+
+        for ((index, case) in hostile.withIndex()) {
+            val (text, error) = case
+            assertThat(text).isNotEqualTo(valid)
+            openedFile("$URI$index", text.encodeToByteArray())
+
+            val refused = viewModel(SavedStateHandle(mapOf("source" to "$URI$index"))).await<ImportStage.Refused>()
+
+            assertThat(refused.error).isEqualTo(error)
+        }
+        assertThat(data.storedGyms().map { it.name }).containsExactly("My gym")
+        assertThat(data.storedEquipment()).isEqualTo(equipment)
     }
 
     @Test

@@ -19,6 +19,7 @@ import dk.rohden.denz.domain.gym.validateGymName
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import java.time.Clock
+import java.time.Instant
 import javax.inject.Inject
 
 /** A live gym with what a list says about it. */
@@ -139,22 +140,10 @@ class GymRepository
                     if (gym == null || defaultOf(gyms, chosenId) == DefaultGym.Stored(id)) {
                         null
                     } else {
-                        tombstone(gym)
+                        database.tombstoneGym(gym, clock.instant())
                     }
                 }
             }
-
-        private suspend fun tombstone(gym: GymEntity): DeletedGym {
-            val now = clock.instant()
-            val equipment = database.gymInventoryDao().findLiveEquipment(gym.id)
-            val plates = database.gymInventoryDao().findLivePlates(gym.id)
-            database.gymDao().update(gym.withMetadata(deleteRecord(gym.metadata(), now)))
-            database.gymInventoryDao().updateEquipment(
-                equipment.map { it.withMetadata(deleteRecord(it.metadata(), now)) },
-            )
-            database.gymInventoryDao().updatePlates(plates.map { it.withMetadata(deleteRecord(it.metadata(), now)) })
-            return DeletedGym(gym.id, gym.name, equipment.map { it.id }, plates.map { it.id })
-        }
 
         override fun restore(deleted: DeletedGym) =
             write {
@@ -174,6 +163,19 @@ class GymRepository
 
         private fun write(block: suspend () -> Unit) = queue.enqueueTransaction(database, block)
     }
+
+/** Deletes [gym] with its rows. For a caller that is in a transaction. */
+internal suspend fun DenzDatabase.tombstoneGym(
+    gym: GymEntity,
+    now: Instant,
+): DeletedGym {
+    val equipment = gymInventoryDao().findLiveEquipment(gym.id)
+    val plates = gymInventoryDao().findLivePlates(gym.id)
+    gymDao().update(gym.withMetadata(deleteRecord(gym.metadata(), now)))
+    gymInventoryDao().updateEquipment(equipment.map { it.withMetadata(deleteRecord(it.metadata(), now)) })
+    gymInventoryDao().updatePlates(plates.map { it.withMetadata(deleteRecord(it.metadata(), now)) })
+    return DeletedGym(gym.id, gym.name, equipment.map { it.id }, plates.map { it.id })
+}
 
 internal fun defaultOf(
     gyms: List<GymEntity>,

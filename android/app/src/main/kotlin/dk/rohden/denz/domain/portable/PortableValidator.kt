@@ -15,7 +15,8 @@ object PortableValidator {
             file.variations.forEach { variation(it) }
             file.exercises.forEach { exercise(it, file) }
             file.exerciseBlocks.forEach { block(it, file) }
-            file.gyms.forEach { gym(it) }
+            val equipmentRefs = file.equipment.mapTo(mutableSetOf()) { it.ref }
+            file.gyms.forEach { gym(it, equipmentRefs) }
         }.firstOrNull()
 }
 

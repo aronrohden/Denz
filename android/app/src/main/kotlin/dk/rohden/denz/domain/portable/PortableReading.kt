@@ -58,10 +58,11 @@ private fun PortableFileV2.withoutUnused(): PortableFileV2 {
     val blocks = exerciseBlocks.filter { it.ref == root.ref }
     val usedExercises =
         exercises.filter { exercise -> exercise.ref == root.ref || blocks.any { it.exercise == exercise.ref } }
+    val rootGyms = gyms.filter { it.ref == root.ref }
     val used =
         usedExercises
             .flatMap { exercise -> exercise.muscles + exercise.variations + exercise.options.map { it.equipment } }
-            .toSet()
+            .toSet() + rootGyms.flatMap { gym -> gym.equipment.map { it.equipment } }
     return copy(
         credit = credit.takeIf { root.type == UnitType.PROGRAM.code },
         muscleGroups = muscleGroups.filter { it.ref in used },
@@ -69,6 +70,6 @@ private fun PortableFileV2.withoutUnused(): PortableFileV2 {
         variations = variations.filter { it.ref in used },
         exercises = usedExercises,
         exerciseBlocks = blocks,
-        gyms = gyms.filter { it.ref == root.ref },
+        gyms = rootGyms,
     )
 }

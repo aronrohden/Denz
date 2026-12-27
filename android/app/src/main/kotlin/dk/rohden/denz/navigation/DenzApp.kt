@@ -149,6 +149,7 @@ private fun NavGraphBuilder.plan(
             val gyms = gymsViewModelProvider()
             val gymsState = gyms.uiState.collectAsStateWithLifecycle()
             val gymUndo by remember { derivedStateOf { gymsState.value.undo } }
+            val gymMessage by remember { derivedStateOf { gymsState.value.message } }
             DeleteFromGymEditor(entry, gyms::delete)
             val exercises = exercisesViewModelProvider()
             val exercisesState = exercises.uiState.collectAsStateWithLifecycle()
@@ -182,10 +183,17 @@ private fun NavGraphBuilder.plan(
                         viewModel = gyms,
                         contentPadding = padding,
                         onOpen = { navController.navigate(GymEditorRoute(it)) { launchSingleTop = true } },
+                        onShare = rememberShareSheet(),
                     )
                 },
                 gymPrompts =
-                    PlanPrompts(undo = gymUndo, onUndo = gyms::undoDelete, onUndoPromptDismiss = gyms::dismissUndo),
+                    PlanPrompts(
+                        undo = gymUndo,
+                        onUndo = gyms::undoDelete,
+                        onUndoPromptDismiss = gyms::dismissUndo,
+                        message = gymMessage,
+                        onMessageDismiss = gyms::dismissMessage,
+                    ),
             )
         }
         managementDestinations()

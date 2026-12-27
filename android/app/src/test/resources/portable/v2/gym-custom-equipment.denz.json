@@ -1,0 +1,32 @@
+{
+  "format": "denz.share",
+  "schemaVersion": 2,
+  "root": {
+    "type": "gym",
+    "ref": "g1"
+  },
+  "equipment": [
+    {
+      "ref": "q1",
+      "name": "Safety squat bar",
+      "defaultConvention": "total_incl_bar",
+      "defaultIncrementKg": 2.5,
+      "showInName": true
+    }
+  ],
+  "gyms": [
+    {
+      "ref": "g1",
+      "name": "Garage",
+      "everythingAvailable": false,
+      "platesUnlimited": true,
+      "equipment": [
+        {
+          "equipment": "q1",
+          "available": true,
+          "barWeightKg": 29.5
+        }
+      ]
+    }
+  ]
+}

@@ -55,7 +55,8 @@ data class PlannedRoot(
     val id: String,
     val name: String,
     @StringRes val typeLabel: Int,
-    val icon: ExerciseIcon,
+    /** Null for a unit without an icon of its own. */
+    val icon: ExerciseIcon?,
 )
 
 class SectionPlan(
@@ -68,6 +69,10 @@ class SectionPlan(
     val insert: suspend (now: Instant) -> Unit,
     /** Set by the section that holds the file's root. */
     val root: PlannedRoot? = null,
+    /** What the preview says instead of the number of created items. */
+    val line: PreviewLine? = null,
+    /** False when the user's data changed so that the planned rows can no longer be added as shown. */
+    val stillFits: suspend () -> Boolean = { true },
 )
 
 /** The user's default item with [defaultKey], unless it is deleted or this app version does not ship the key. */

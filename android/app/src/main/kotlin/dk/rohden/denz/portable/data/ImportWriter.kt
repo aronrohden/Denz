@@ -5,6 +5,7 @@ import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.masterdata.unlessWriteFails
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.domain.portable.PortableError
+import dk.rohden.denz.domain.portable.UnitType
 import java.io.Serializable
 import java.time.Clock
 import javax.inject.Inject
@@ -15,6 +16,8 @@ data class ImportReceipt(
     val rootName: String,
     /** The ids of the new rows by unit type code. */
     val created: Map<String, List<String>>,
+    /** The root is a gym, not an exercise. */
+    val isGym: Boolean = false,
 ) : Serializable {
     private companion object {
         const val serialVersionUID = 1L
@@ -60,12 +63,17 @@ class ImportWriter
 
         private suspend fun save(plan: ImportPlan): ImportResult {
             val changed =
-                plan.sections.any { (code, section) -> section.reused.any { !handlers.getValue(code).isLive(it) } }
+                plan.sections.any { (code, section) ->
+                    section.reused.any { !handlers.getValue(code).isLive(it) } || !section.stillFits()
+                }
             if (changed) return ImportResult.Refused(PortableError.ContentChanged)
 
             val now = clock.instant()
             plan.sections.values.forEach { it.insert(now) }
             val created = plan.sections.mapValues { it.value.created }
-            return ImportResult.Saved(ImportReceipt(plan.root.id, plan.root.name, created))
+            val isGym =
+                plan.content.file.root
+                    ?.type == UnitType.GYM.code
+            return ImportResult.Saved(ImportReceipt(plan.root.id, plan.root.name, created, isGym))
         }
     }

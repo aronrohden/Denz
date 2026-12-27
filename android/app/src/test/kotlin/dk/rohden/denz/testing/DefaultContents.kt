@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.gym.GymUnitHandler
 import dk.rohden.denz.data.user.LocalUserWriteQueue
+import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.portable.PortableFileV2
 import dk.rohden.denz.domain.portable.PortableJson
 import dk.rohden.denz.portable.data.DEFAULT_CONTENT_VERSION
@@ -14,6 +15,7 @@ import dk.rohden.denz.portable.data.DefaultContentImporter
 import kotlinx.coroutines.Dispatchers
 import java.io.File
 import java.time.Clock
+import java.util.UUID
 
 /** The bundled default content, as committed. */
 val bundleFile: PortableFileV2 by lazy {
@@ -47,7 +49,10 @@ fun defaultContentImporter(
     queue: LocalUserWriteQueue,
     clock: Clock,
     bundle: DefaultBundle = DefaultBundle(context),
-) = DefaultContentImporter(bundle, database, dataStore, queue, GymUnitHandler(database), clock, Dispatchers.IO)
+) = DefaultContentImporter(bundle, database, dataStore, queue, gymUnitHandler(database), clock, Dispatchers.IO)
+
+private fun gymUnitHandler(database: DenzDatabase) =
+    GymUnitHandler(database, IdGenerator { UUID.randomUUID().toString() }, Dispatchers.Default)
 
 /** Only the starter exercises: what an install from before the full default content holds, and a short list. */
 fun starterBundle() =

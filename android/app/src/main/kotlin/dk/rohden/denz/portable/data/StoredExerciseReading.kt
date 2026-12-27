@@ -1,6 +1,7 @@
 package dk.rohden.denz.portable.data
 
 import dk.rohden.denz.data.db.DenzDatabase
+import dk.rohden.denz.data.masterdata.EquipmentEntity
 import dk.rohden.denz.data.masterdata.ExerciseEntity
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
@@ -25,20 +26,12 @@ internal suspend fun DenzDatabase.storedExercise(exerciseId: String): StoredExer
     return if (unsupported) null else stored(exercise, options)
 }
 
+internal fun EquipmentEntity.toStored() =
+    StoredEquipment(id, name, defaultConvention, defaultIncrementKg, showInName, defaultKey)
+
 /** The live options in the user's order, without those whose equipment type is gone. */
 private suspend fun DenzDatabase.options(exerciseId: String): List<StoredOption> {
-    val equipment =
-        equipmentDao().findLive().associate {
-            it.id to
-                StoredEquipment(
-                    it.id,
-                    it.name,
-                    it.defaultConvention,
-                    it.defaultIncrementKg,
-                    it.showInName,
-                    it.defaultKey,
-                )
-        }
+    val equipment = equipmentDao().findLive().associate { it.id to it.toStored() }
     return exerciseOptionDao()
         .findLive()
         .filter { it.exerciseId == exerciseId && !it.archived }

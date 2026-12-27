@@ -5,12 +5,66 @@
     "type": "gym",
     "ref": "g1"
   },
+  "equipment": [
+    {
+      "ref": "q1",
+      "defaultKey": "equipment.barbell",
+      "name": "Barbell",
+      "defaultConvention": "total_incl_bar",
+      "defaultIncrementKg": 2.5,
+      "showInName": true
+    },
+    {
+      "ref": "q2",
+      "defaultKey": "equipment.cable",
+      "name": "Cable",
+      "defaultConvention": "stack",
+      "defaultIncrementKg": 5.0,
+      "showInName": true
+    },
+    {
+      "ref": "q3",
+      "defaultKey": "equipment.dumbbell",
+      "name": "Dumbbell",
+      "defaultConvention": "per_hand",
+      "defaultIncrementKg": 2.0,
+      "showInName": true
+    }
+  ],
   "gyms": [
     {
       "ref": "g1",
       "name": "Home",
       "everythingAvailable": false,
-      "platesUnlimited": false
+      "platesUnlimited": false,
+      "equipment": [
+        {
+          "equipment": "q1",
+          "available": true,
+          "barWeightKg": 15.0
+        },
+        {
+          "equipment": "q2",
+          "available": false
+        },
+        {
+          "equipment": "q3",
+          "available": true,
+          "rangeFromKg": 2.0,
+          "rangeToKg": 40.0,
+          "rangeStepKg": 2.0
+        }
+      ],
+      "plates": [
+        {
+          "weightKg": 20.0,
+          "pairs": 2
+        },
+        {
+          "weightKg": 1.25,
+          "pairs": 1
+        }
+      ]
     }
   ]
 }

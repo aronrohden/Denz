@@ -54,6 +54,7 @@ import dk.rohden.denz.navigation.DenzApp
 import dk.rohden.denz.portable.data.DefaultContentControls
 import dk.rohden.denz.portable.data.DefaultVisibility
 import dk.rohden.denz.portable.data.ExerciseShare
+import dk.rohden.denz.portable.data.GymShare
 import dk.rohden.denz.portable.data.RestoredDefaults
 import dk.rohden.denz.portable.ui.ImportRequest
 import dk.rohden.denz.portable.ui.ImportViewModel
@@ -158,7 +159,7 @@ internal fun ComposeContentTestRule.showApp(
                                 defaultContent,
                             )
                         },
-                        gymsViewModelProvider = { gymsViewModel(gyms, gymEditing) },
+                        gymsViewModelProvider = { gymsViewModel(gyms, gymEditing, masterData.gymSharing) },
                         muscleGroupsViewModelProvider = { muscleGroupsViewModel(masterData) },
                         muscleGroupEditorViewModelProvider = { muscleGroupEditorViewModel(masterData) },
                         equipmentListViewModelProvider = { equipmentListViewModel(masterData) },
@@ -193,6 +194,8 @@ internal fun emptyExercisesViewModel(): ExercisesViewModel = exercisesViewModel(
 
 internal val NoSharing = ExerciseShare { null }
 
+private val NoGymSharing = GymShare { null }
+
 private object NoGyms : GymOverviewSource, GymEditing {
     override fun observe() = flowOf(emptyList<GymOverview>())
 
@@ -216,7 +219,8 @@ internal fun emptyGymsViewModel(): GymsViewModel = gymsViewModel(NoGyms, NoGyms)
 private fun gymsViewModel(
     source: GymOverviewSource,
     editing: GymEditing,
-): GymsViewModel = viewModel { GymsViewModel(source, editing) }
+    sharing: GymShare = NoGymSharing,
+): GymsViewModel = viewModel { GymsViewModel(source, editing, sharing) }
 
 // The saved state holds the route's arguments, as with Hilt.
 @Composable

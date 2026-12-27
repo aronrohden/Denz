@@ -13,11 +13,20 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
+/** One line of the preview about what an import brings. */
+sealed interface PreviewLine
+
 /** A number of items of one section. */
 data class ItemCount(
     @PluralsRes val label: Int,
     val count: Int,
-)
+) : PreviewLine
+
+/** The gym that is added. [equipmentTypes] is null for one with everything available. */
+data class GymLine(
+    val name: String,
+    val equipmentTypes: Int?,
+) : PreviewLine
 
 /** What an import of [content] will write. */
 class ImportPlan(
@@ -25,7 +34,7 @@ class ImportPlan(
     val root: PlannedRoot,
     /** By unit type code, in the order they are saved. */
     val sections: Map<String, SectionPlan>,
-    val adds: List<ItemCount>,
+    val adds: List<PreviewLine>,
     val uses: List<ItemCount>,
 )
 
@@ -55,17 +64,21 @@ class ImportPlanner
                     code to handler.plan(content.file, rows, needed).also { rows += it.rows }
                 }
 
-            fun counts(count: (SectionPlan) -> Int) =
-                ordered
-                    .map { (code, handler) -> ItemCount(handler.countLabel, count(sections.getValue(code))) }
-                    .filter { it.count > 0 }
+            fun count(
+                handler: UnitHandler,
+                count: Int,
+            ) = ItemCount(handler.countLabel, count).takeIf { count > 0 }
 
             return ImportPlan(
                 content = content,
                 root = checkNotNull(sections.values.firstNotNullOfOrNull { it.root }),
                 sections = sections,
-                adds = counts { it.created.size },
-                uses = counts { it.reused.size },
+                adds =
+                    ordered.mapNotNull { (code, handler) ->
+                        val section = sections.getValue(code)
+                        section.line ?: count(handler, section.created.size)
+                    },
+                uses = ordered.mapNotNull { (code, handler) -> count(handler, sections.getValue(code).reused.size) },
             )
         }
 

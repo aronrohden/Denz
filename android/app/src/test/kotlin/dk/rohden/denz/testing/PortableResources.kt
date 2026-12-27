@@ -9,7 +9,9 @@ import kotlinx.coroutines.runBlocking
 
 /** Whether the checks of an import accept [file]. */
 fun passesImportChecks(file: PortableFileV2): Boolean =
-    runBlocking { readPortableFile(PortableJson.encode(file), setOf(UnitType.EXERCISE)) } is ReadResult.Accepted
+    runBlocking {
+        readPortableFile(PortableJson.encode(file), setOf(UnitType.EXERCISE, UnitType.GYM))
+    } is ReadResult.Accepted
 
 /** The bytes of a committed file under `test/resources/portable`. */
 fun portableResource(path: String): ByteArray =
