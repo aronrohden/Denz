@@ -232,7 +232,7 @@ Every gym weight (ranges, steps, bar weights, plates) SHALL be shown and entered
 - **BUT** the stored values do not change
 
 ### Requirement: A gym can be deleted with undo
-Any gym except the default gym SHALL offer Delete in its row actions and its editor. Delete SHALL remove the gym at once from every list with an undo snackbar and keep a deletion record so it can sync. If another live gym has taken the deleted gym's name (ignoring case) before Undo, the undo SHALL be refused: the deleted gym SHALL stay deleted and a message SHALL say the name is already used. For the default gym, Delete SHALL NOT be offered and a hint SHALL say to make another gym the default first.
+Any gym except the default gym SHALL offer Delete in its row actions and its editor. Delete SHALL remove the gym at once from every list with an undo snackbar and keep a deletion record so it can sync. If another live gym has taken the name (ignoring case), Undo SHALL be refused with a message that the name is already used, and the gym SHALL stay deleted. The default gym SHALL NOT offer Delete, and a hint SHALL say to make another gym the default first.
 
 #### Scenario: Delete and undo
 - **GIVEN** "Central" is not the default gym
@@ -340,7 +340,7 @@ For a gym, a bar equipment type and a target total weight, the app SHALL give th
 - **THEN** the nearest higher total is 20 kg with no plates
 
 ### Requirement: Gym support can be computed for required equipment
-For a set of required equipment types (for example those a program plans to use), the app SHALL give, for every live gym, default first then by name, either "supported" or the missing equipment types sorted by name. It SHALL be information only and never block anything. Bodyweight and gyms with everything available SHALL always count as available. When no live gym exists, the result SHALL be a single supported entry without an id or a name, standing in for the gym with everything available. The result SHALL update when gyms or inventories change.
+For a set of required equipment types (for example those a program plans to use), the app SHALL give, for every live gym, default first then by name, either "supported" or the missing types sorted by name. It SHALL be information only and never block anything. Bodyweight and gyms with everything available SHALL always count as available. With no live gym, the result SHALL be one supported entry without an id or a name. The result SHALL update when gyms or inventories change.
 
 #### Scenario: One gym misses equipment
 - **GIVEN** "Central" has everything available and "Home" has only Dumbbell available
@@ -360,7 +360,7 @@ For a set of required equipment types (for example those a program plans to use)
 #### Scenario: No gyms exist
 - **GIVEN** the user has no live gym
 - **WHEN** support for Barbell and Cable is requested
-- **THEN** the result is one supported entry
+- **THEN** the result is one supported entry, standing in for a gym with everything available
 - **AND** the entry has no id and no name
 
 ### Requirement: A gym can be exported as a file
