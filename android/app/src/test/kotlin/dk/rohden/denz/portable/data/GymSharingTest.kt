@@ -21,7 +21,7 @@ import dk.rohden.denz.data.masterdata.newEquipment
 import dk.rohden.denz.data.sync.DefaultIds
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.portable.PortableError
-import dk.rohden.denz.domain.portable.PortableFileV2
+import dk.rohden.denz.domain.portable.PortableFileV3
 import dk.rohden.denz.domain.portable.PortableJson
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.testing.MasterDataFixture
@@ -65,7 +65,7 @@ class GymSharingTest {
 
     private fun bytes(id: String): ByteArray = ShadowShareProvider.bytes(context, checkNotNull(share(id)))
 
-    private fun shared(id: String): PortableFileV2 =
+    private fun shared(id: String): PortableFileV3 =
         PortableJson.decode(bytes(id)).also { assertThat(passesImportChecks(it)).isTrue() }
 
     private fun plan(bytes: ByteArray): ImportPlan =

@@ -1,6 +1,6 @@
 {
   "format": "denz.share",
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "root": {
     "type": "exercise",
     "ref": "x1"

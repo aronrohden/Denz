@@ -6,6 +6,7 @@ import dk.rohden.denz.designsystem.MessagePrompt
 import dk.rohden.denz.domain.exercise.NameError
 import dk.rohden.denz.domain.exercise.NameResult
 import dk.rohden.denz.domain.exercise.cutForDisplay
+import dk.rohden.denz.domain.portable.Limits
 import dk.rohden.denz.domain.program.Day
 import dk.rohden.denz.domain.program.DurationEstimate
 import dk.rohden.denz.domain.program.Lifecycle
@@ -168,6 +169,9 @@ data class ProgramUiState(
     /** There is no such program. */
     val missing: Boolean = false,
     val title: String = "",
+    val programId: String = "",
+    /** Who the program is by, when it came with a name. */
+    val credit: String? = null,
     /** The name field, which keeps what is typed also while it cannot be stored. */
     val name: String = "",
     val nameError: NameError? = null,
@@ -203,6 +207,12 @@ internal fun programUiState(
         loaded = state.loaded,
         missing = state.loaded && program == null,
         title = title,
+        programId = program?.id.orEmpty(),
+        credit =
+            program
+                ?.creditName
+                ?.takeIf { it.isNotBlank() }
+                ?.cutForDisplay(Limits.AUTHOR_NAME_CODE_POINTS),
         name = programName.text ?: title,
         nameError = programName.text?.let { (validateProgramName(it) as? NameResult.Invalid)?.error },
         nameResets = programName.resets,

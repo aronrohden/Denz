@@ -298,6 +298,8 @@ class ProgramScreensTest {
         pause()
 
         await(string(R.string.program_save_failed))
+        // The message and the stored name can arrive in separate frames.
+        await(nameField and hasText("My split"))
         rule.onNode(nameField and hasText("My split")).assertIsDisplayed()
         assertThat(storedName()).isEqualTo("My split")
     }

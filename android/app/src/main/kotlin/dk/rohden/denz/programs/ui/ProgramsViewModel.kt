@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dk.rohden.denz.data.program.PlanEditing
+import dk.rohden.denz.data.program.PlanShare
 import dk.rohden.denz.data.program.PlanSource
 import dk.rohden.denz.data.program.ProgramSummary
 import dk.rohden.denz.designsystem.MessagePrompt
@@ -82,6 +83,8 @@ data class ProgramsUiState(
     val openProgramId: String? = null,
     val undo: UndoPrompt? = null,
     val message: MessagePrompt? = null,
+    /** A finished file for the share sheet. */
+    val sharedFile: String? = null,
 )
 
 private data class Creation(
@@ -98,12 +101,17 @@ class ProgramsViewModel
         private val editing: PlanEditing,
         private val savedState: SavedStateHandle,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
+        sharing: PlanShare,
     ) : ViewModel() {
         private val creation = MutableStateFlow(Creation())
 
         /** What can be done with the programs in the list. */
         val actions =
-            ProgramListActions(editing, viewModelScope) { copy -> creation.update { it.copy(createdId = copy) } }
+            ProgramListActions(
+                editing,
+                sharing,
+                viewModelScope,
+            ) { copy -> creation.update { it.copy(createdId = copy) } }
 
         private val sheet =
             combine(
@@ -131,6 +139,7 @@ class ProgramsViewModel
                     openProgramId = created.createdId,
                     undo = notice.undo,
                     message = notice.message,
+                    sharedFile = notice.sharedFile,
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), ProgramsUiState())
 

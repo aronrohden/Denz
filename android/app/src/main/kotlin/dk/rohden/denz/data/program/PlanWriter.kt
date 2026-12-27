@@ -21,19 +21,28 @@ import dk.rohden.denz.domain.program.MAX_SESSIONS_PER_DAY
 import dk.rohden.denz.domain.program.MAX_SETS_PER_BLOCK
 import dk.rohden.denz.domain.program.PROGRAM_NAME_MAX_CODE_POINTS
 import dk.rohden.denz.domain.program.Phase
+import dk.rohden.denz.domain.program.PhaseLength
 import dk.rohden.denz.domain.program.PlanCopier
 import dk.rohden.denz.domain.program.PlanEdit
 import dk.rohden.denz.domain.program.PlanRows
 import dk.rohden.denz.domain.program.PlanSet
 import dk.rohden.denz.domain.program.PlanTreeBuilder
+import dk.rohden.denz.domain.program.Program
 import dk.rohden.denz.domain.program.Session
 import dk.rohden.denz.domain.program.SetKind
 import dk.rohden.denz.domain.program.TIME_OF_DAY_MINUTES
 import dk.rohden.denz.domain.program.TargetField
+import dk.rohden.denz.domain.program.canAddBlock
+import dk.rohden.denz.domain.program.canAddPhase
+import dk.rohden.denz.domain.program.canAddSession
+import dk.rohden.denz.domain.program.day
 import dk.rohden.denz.domain.program.ids
+import dk.rohden.denz.domain.program.session
 import dk.rohden.denz.domain.program.validateNotes
 import dk.rohden.denz.domain.program.validatePlanName
 import dk.rohden.denz.domain.program.validateProgramName
+import dk.rohden.denz.portable.data.ImportTarget
+import dk.rohden.denz.portable.data.TargetKind
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import java.time.Clock
@@ -598,17 +607,7 @@ private class ProgramWrites(
     }
 
     suspend fun copy(program: ProgramEntity): String {
-        val dao = rows.dao
-        val stored =
-            PlanRows(
-                program = program.toRow(),
-                phases = dao.livePhases(program.id).map { it.toRow() },
-                days = dao.liveDays(program.id).map { it.toRow() },
-                sessions = dao.liveSessions(program.id).map { it.toRow() },
-                blocks = dao.liveBlocks(program.id).map { it.toRow() },
-                sets = dao.liveSets(program.id).map { it.toRow() },
-            )
-        val tree = checkNotNull(PlanTreeBuilder.build(stored))
+        val tree = checkNotNull(PlanTreeBuilder.build(rows.dao.liveRows(program)))
         val name = checkNotNull(PlanCopier.copyName(program.name, PROGRAM_NAME_MAX_CODE_POINTS))
         val now = rows.now()
         val copy = newProgram(ids.newId(), name, now).copy(creditName = program.creditName)
@@ -633,6 +632,128 @@ private class ProgramWrites(
         return true
     }
 }
+
+/** The plan writes of an import and of its undo. For a caller that is in a transaction. */
+class PlanImports
+    @Inject
+    constructor(
+        private val database: DenzDatabase,
+        private val clock: Clock,
+        ids: IdGenerator,
+    ) {
+        private val rows by lazy { PlanRowWrites(database.planDao(), clock) }
+        private val phases by lazy { PhaseWrites(rows) }
+        private val sessions by lazy { SessionWrites(rows) }
+        private val blocks by lazy { BlockWrites(rows) }
+        private val programs by lazy { ProgramWrites(database, rows, ids) }
+
+        /** The program of [target] while it can take what the target accepts, or else null. */
+        suspend fun place(target: ImportTarget): Program? {
+            val program = programOf(target.kind, target.id)?.let { tree(it) } ?: return null
+            val fits =
+                when (target.kind) {
+                    TargetKind.PROGRAM -> canAddPhase(program)
+                    TargetKind.DAY -> program.day(target.id)?.let { !it.rest && canAddSession(it) } == true
+                    TargetKind.SESSION -> program.session(target.id)?.let(::canAddBlock) == true
+                }
+            return program.takeIf { fits && it.defaultKey == null }
+        }
+
+        suspend fun addProgram(program: Program) {
+            val now = rows.now()
+            database.programDao().insert(
+                newProgram(program.id, program.name, now).copy(creditName = program.creditName),
+            )
+            program.phases.forEachIndexed { index, phase ->
+                rows.insert(newPhaseRows(program.id, phase, index, now))
+            }
+        }
+
+        suspend fun addPhase(
+            programId: String,
+            phase: Phase,
+        ) {
+            val last = checkNotNull(tree(programId)).phases.last()
+            if (last.length == PhaseLength.Forever) {
+                phases.apply(programId, PlanEdit.SetPhaseLength(last.id, PhaseLength.Once))
+            }
+            phases.apply(programId, PlanEdit.InsertPhase(phase, Int.MAX_VALUE))
+        }
+
+        suspend fun addSession(
+            dayId: String,
+            session: Session,
+        ) {
+            val programId = checkNotNull(programOf(TargetKind.DAY, dayId))
+            sessions.apply(programId, PlanEdit.InsertSession(dayId, session, Int.MAX_VALUE))
+        }
+
+        suspend fun addBlock(
+            sessionId: String,
+            block: Block,
+        ) {
+            val programId = checkNotNull(programOf(TargetKind.SESSION, sessionId))
+            blocks.apply(programId, PlanEdit.InsertBlock(sessionId, block, Int.MAX_VALUE))
+        }
+
+        suspend fun isLive(id: String): Boolean =
+            database.programDao().findByIdIncludingDeleted(id)?.let { it.deletedAt == null } == true
+
+        /**
+         * Deletes the programs, phases, sessions or blocks [ids] with everything in them. An id after [FOREVER] is a
+         * phase that repeats forever again when it is the last one once more.
+         */
+        suspend fun remove(ids: List<String>) {
+            val (followed, added) = ids.partition { it.startsWith(FOREVER) }
+            added.forEach { id ->
+                val program = database.programDao().findByIdIncludingDeleted(id)
+                if (program != null) {
+                    if (program.deletedAt == null) programs.delete(program)
+                } else {
+                    database
+                        .planDao()
+                        .findProgramIdIncludingDeleted(
+                            id,
+                        )?.let { rows.delete(rows.dao.rows(it).liveSubtree(id)) }
+                }
+            }
+            followed.forEach { restoreForever(it.removePrefix(FOREVER)) }
+        }
+
+        private suspend fun restoreForever(phaseId: String) {
+            val programId = database.planDao().findProgramIdIncludingDeleted(phaseId) ?: return
+            val last = tree(programId)?.phases?.lastOrNull()
+            if (last?.id == phaseId && last.length == PhaseLength.Once && last.gapDays == 0) {
+                phases.apply(programId, PlanEdit.SetPhaseLength(phaseId, PhaseLength.Forever))
+            }
+        }
+
+        private suspend fun programOf(
+            kind: TargetKind,
+            id: String,
+        ): String? = if (kind == TargetKind.PROGRAM) id else database.planDao().findProgramIdIncludingDeleted(id)
+
+        private suspend fun tree(programId: String): Program? {
+            val program =
+                database.programDao().findByIdIncludingDeleted(programId)?.takeIf { it.deletedAt == null }
+                    ?: return null
+            return PlanTreeBuilder.build(rows.dao.liveRows(program))
+        }
+
+        companion object {
+            const val FOREVER = "forever:"
+        }
+    }
+
+private suspend fun PlanDao.liveRows(program: ProgramEntity) =
+    PlanRows(
+        program = program.toRow(),
+        phases = livePhases(program.id).map { it.toRow() },
+        days = liveDays(program.id).map { it.toRow() },
+        sessions = liveSessions(program.id).map { it.toRow() },
+        blocks = liveBlocks(program.id).map { it.toRow() },
+        sets = liveSets(program.id).map { it.toRow() },
+    )
 
 /** The only writer of the program tables. */
 class PlanWriter

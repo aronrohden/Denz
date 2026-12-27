@@ -8,10 +8,12 @@ import dk.rohden.denz.domain.exercise.ExerciseIcon
 import dk.rohden.denz.domain.portable.EquipmentV1
 import dk.rohden.denz.domain.portable.ExerciseV1
 import dk.rohden.denz.domain.portable.OptionV1
-import dk.rohden.denz.domain.portable.PortableFileV2
+import dk.rohden.denz.domain.portable.PortableFileV3
 import dk.rohden.denz.domain.portable.PortableJson
 import dk.rohden.denz.domain.portable.RootV1
+import dk.rohden.denz.domain.portable.SCHEMA_VERSION
 import dk.rohden.denz.domain.portable.ValidatedContent
+import dk.rohden.denz.portable.data.ImportTarget
 import dk.rohden.denz.testing.Importing
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.accepted
@@ -32,11 +34,11 @@ private const val SLACK = 5
 private const val EXERCISES = 1_000
 
 /** A file just under the size limit; every exercise is one of the user's own with three options. */
-private fun largeFile(): PortableFileV2 {
+private fun largeFile(): PortableFileV3 {
     val alternateNames = (1..5).joinToString(", ") { "A rather long other name number $it" }
-    return PortableFileV2(
+    return PortableFileV3(
         format = "denz.share",
-        schemaVersion = 2,
+        schemaVersion = SCHEMA_VERSION,
         root = RootV1("exercise", "x0"),
         equipment =
             listOf(
@@ -68,12 +70,13 @@ private object AllExercises : UnitHandler {
     override val order = 4
     override val countLabel = 0
 
-    override suspend fun needs(file: PortableFileV2) = mapOf("all" to file.exercises.map { it.ref })
+    override suspend fun needs(file: PortableFileV3) = mapOf("all" to file.exercises.map { it.ref })
 
     override suspend fun plan(
-        file: PortableFileV2,
+        file: PortableFileV3,
         planned: Map<String, PlannedRow>,
         needed: Set<String>,
+        target: ImportTarget?,
     ) = SectionPlan(
         rows = emptyMap(),
         reused = emptySet(),
@@ -125,7 +128,7 @@ class ImportTimingTest {
                 data.exerciseRepository,
                 data.importer(),
                 data.ids,
-                mapOf("all" to AllExercises),
+                mapOf("exercise_block" to AllExercises),
             )
         val content = ValidatedContent(largeFile().copy(root = RootV1("exercise_block", "all")))
         val plan = runBlocking(Dispatchers.IO) { importing.planner.plan(content) }

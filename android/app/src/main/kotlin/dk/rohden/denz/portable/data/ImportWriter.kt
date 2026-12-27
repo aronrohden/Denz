@@ -18,6 +18,8 @@ data class ImportReceipt(
     val created: Map<String, List<String>>,
     /** The root is a gym, not an exercise. */
     val isGym: Boolean = false,
+    /** The root is part of a program, and [rootId] is that program's. */
+    val isProgram: Boolean = false,
 ) : Serializable {
     private companion object {
         const val serialVersionUID = 1L
@@ -71,9 +73,18 @@ class ImportWriter
             val now = clock.instant()
             plan.sections.values.forEach { it.insert(now) }
             val created = plan.sections.mapValues { it.value.created }
-            val isGym =
+            val type =
                 plan.content.file.root
-                    ?.type == UnitType.GYM.code
-            return ImportResult.Saved(ImportReceipt(plan.root.id, plan.root.name, created, isGym))
+                    ?.type
+                    ?.let(UnitType::fromCode)
+            return ImportResult.Saved(
+                ImportReceipt(
+                    rootId = plan.root.id,
+                    rootName = plan.root.name,
+                    created = created,
+                    isGym = type == UnitType.GYM,
+                    isProgram = type != UnitType.GYM && type != UnitType.EXERCISE,
+                ),
+            )
         }
     }

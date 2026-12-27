@@ -36,7 +36,13 @@ class ProgramsViewModelTest {
         val viewModel =
             harness.register(
                 "programs-${models++}",
-                ProgramsViewModel(data.programRepository, data.planWriter, savedState, Dispatchers.Default),
+                ProgramsViewModel(
+                    data.programRepository,
+                    data.planWriter,
+                    savedState,
+                    Dispatchers.Default,
+                    data.planSharing,
+                ),
             )
         viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)
         harness.awaitTrue { viewModel.uiState.value.loaded }

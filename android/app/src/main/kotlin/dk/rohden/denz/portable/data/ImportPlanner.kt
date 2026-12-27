@@ -5,7 +5,7 @@ import androidx.room.withTransaction
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.masterdata.DefaultContent
 import dk.rohden.denz.di.IoDispatcher
-import dk.rohden.denz.domain.portable.PortableFileV2
+import dk.rohden.denz.domain.portable.PortableFileV3
 import dk.rohden.denz.domain.portable.ValidatedContent
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.combine
@@ -50,18 +50,24 @@ class ImportPlanner
          * Waits for the default content first, so that it is reused instead of added again. A failed attempt to add it
          * ends the wait.
          */
-        suspend fun plan(content: ValidatedContent): ImportPlan {
+        suspend fun plan(
+            content: ValidatedContent,
+            target: ImportTarget? = null,
+        ): ImportPlan {
             combine(defaults.firstImportDone, defaults.importFailed, Boolean::or).first { it }
-            return withContext(dispatcher) { database.withTransaction { read(content) } }
+            return withContext(dispatcher) { database.withTransaction { read(content, target) } }
         }
 
-        private suspend fun read(content: ValidatedContent): ImportPlan {
+        private suspend fun read(
+            content: ValidatedContent,
+            target: ImportTarget?,
+        ): ImportPlan {
             val ordered = handlers.entries.sortedBy { it.value.order }
             val needed = needed(content.file)
             val rows = mutableMapOf<String, PlannedRow>()
             val sections =
                 ordered.associate { (code, handler) ->
-                    code to handler.plan(content.file, rows, needed).also { rows += it.rows }
+                    code to handler.plan(content.file, rows, needed, target).also { rows += it.rows }
                 }
 
             fun count(
@@ -74,16 +80,16 @@ class ImportPlanner
                 root = checkNotNull(sections.values.firstNotNullOfOrNull { it.root }),
                 sections = sections,
                 adds =
-                    ordered.mapNotNull { (code, handler) ->
+                    ordered.flatMap { (code, handler) ->
                         val section = sections.getValue(code)
-                        section.line ?: count(handler, section.created.size)
+                        section.lines ?: listOfNotNull(count(handler, section.created.size))
                     },
                 uses = ordered.mapNotNull { (code, handler) -> count(handler, sections.getValue(code).reused.size) },
             )
         }
 
         // The root and what the added items need. What only a reused item refers to is left out.
-        private suspend fun needed(file: PortableFileV2): Set<String> {
+        private suspend fun needed(file: PortableFileV3): Set<String> {
             val needs = mutableMapOf<String, List<String>>()
             handlers.values.forEach { needs += it.needs(file) }
             val needed = mutableSetOf<String>()

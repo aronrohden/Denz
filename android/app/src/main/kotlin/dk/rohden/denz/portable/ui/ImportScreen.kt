@@ -130,7 +130,12 @@ private fun RowScope.Buttons(
 
         is ImportStage.Done -> {
             if (!stage.undone) {
-                val open = if (stage.isGym) actions.onOpenGym else actions.onOpen
+                val open =
+                    when {
+                        stage.isGym -> actions.onOpenGym
+                        stage.isProgram -> actions.onOpenProgram
+                        else -> actions.onOpen
+                    }
                 OutlinedButton({ open(stage.rootId) }) { Text(stringResource(R.string.action_open)) }
             }
             Button(actions.onClose) { Text(stringResource(R.string.action_done)) }

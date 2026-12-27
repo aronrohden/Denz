@@ -7,8 +7,9 @@ import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.gym.GymUnitHandler
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.di.IdGenerator
-import dk.rohden.denz.domain.portable.PortableFileV2
+import dk.rohden.denz.domain.portable.PortableFileV3
 import dk.rohden.denz.domain.portable.PortableJson
+import dk.rohden.denz.domain.portable.formatReaders
 import dk.rohden.denz.portable.data.DEFAULT_CONTENT_VERSION
 import dk.rohden.denz.portable.data.DefaultBundle
 import dk.rohden.denz.portable.data.DefaultContentImporter
@@ -18,8 +19,8 @@ import java.time.Clock
 import java.util.UUID
 
 /** The bundled default content, as committed. */
-val bundleFile: PortableFileV2 by lazy {
-    PortableJson.decode(File("src/main/assets/default_content/defaults.denz.json").readBytes())
+val bundleFile: PortableFileV3 by lazy {
+    formatReaders.getValue(2)(File("src/main/assets/default_content/defaults.denz.json").readBytes())
 }
 
 /** How many default items each table holds. */
@@ -39,7 +40,7 @@ val DEFAULT_COUNTS: Map<String, Int> by lazy {
 /** A bundle of another app version, made from the committed one. */
 fun defaultBundle(
     version: Int = DEFAULT_CONTENT_VERSION,
-    change: PortableFileV2.() -> PortableFileV2 = { this },
+    change: PortableFileV3.() -> PortableFileV3 = { this },
 ) = DefaultBundle(version) { PortableJson.encode(bundleFile.change()) }
 
 fun defaultContentImporter(

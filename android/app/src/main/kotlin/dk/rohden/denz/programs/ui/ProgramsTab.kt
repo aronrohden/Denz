@@ -49,6 +49,7 @@ fun ProgramsRoute(
     viewModel: ProgramsViewModel,
     contentPadding: PaddingValues,
     onOpen: (String) -> Unit,
+    onShare: (file: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -59,7 +60,15 @@ fun ProgramsRoute(
             currentOnOpen(it)
         }
     }
-    ProgramsTab(uiState, contentPadding, onOpen, modifier, viewModel.actions::copy, viewModel.actions::delete)
+    val currentOnShare by rememberUpdatedState(onShare)
+    LaunchedEffect(uiState.sharedFile) {
+        uiState.sharedFile?.let {
+            currentOnShare(it)
+            viewModel.actions.onShared()
+        }
+    }
+    val actions = viewModel.actions
+    ProgramsTab(uiState, contentPadding, onOpen, modifier, actions::copy, actions::delete, actions::share)
     uiState.newProgram?.let {
         NewProgramSheet(
             state = it,
@@ -80,6 +89,7 @@ fun ProgramsTab(
     modifier: Modifier = Modifier,
     onCopy: (String) -> Unit = {},
     onDelete: (String) -> Unit = {},
+    onShare: (String) -> Unit = {},
 ) {
     Column(modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         // Neither is composed before the programs are there, so that a restored scroll position is not lost.
@@ -105,6 +115,7 @@ fun ProgramsTab(
                 onOpen = onOpen,
                 onCopy = onCopy,
                 onDelete = onDelete,
+                onShare = onShare,
                 modifier = Modifier.weight(1f).cappedContentWidth(),
             )
         }
@@ -118,6 +129,7 @@ private fun ProgramList(
     onOpen: (String) -> Unit,
     onCopy: (String) -> Unit,
     onDelete: (String) -> Unit,
+    onShare: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state = rememberLazyListState()
@@ -131,6 +143,7 @@ private fun ProgramList(
                     onClick = { onOpen(row.id) },
                     onCopy = { onCopy(row.id) },
                     onDelete = { onDelete(row.id) },
+                    onShare = { onShare(row.id) },
                 )
             }
         }
@@ -159,12 +172,14 @@ private fun ProgramRowView(
     onClick: () -> Unit,
     onCopy: () -> Unit,
     onDelete: () -> Unit,
+    onShare: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val menu = remember { ItemMenuState() }
     val actionsLabel = stringResource(R.string.item_actions, row.name)
     val actions =
         listOf(
+            OverflowAction(stringResource(R.string.action_share), onShare),
             OverflowAction(stringResource(R.string.action_copy), onCopy),
             OverflowAction(stringResource(R.string.action_delete), onDelete),
         )

@@ -19,6 +19,8 @@ import dk.rohden.denz.exercises.ui.ExercisePickerViewModel
 import dk.rohden.denz.exercises.ui.ExerciseTitle
 import dk.rohden.denz.exercises.ui.labelResourceId
 import dk.rohden.denz.plan.ui.PlanPrompts
+import dk.rohden.denz.portable.ui.rememberImportPicker
+import dk.rohden.denz.portable.ui.rememberShareSheet
 import dk.rohden.denz.programs.ui.ProgramEditorViewModel
 import dk.rohden.denz.programs.ui.ProgramPanes
 import dk.rohden.denz.programs.ui.ProgramPanesNavigation
@@ -69,6 +71,13 @@ internal fun NavGraphBuilder.programEditorDestination(
             }
             var addingTo by rememberSaveable { mutableStateOf<String?>(null) }
             var swapping by rememberSaveable { mutableStateOf<String?>(null) }
+            // Kept while the file picker is open, which the system may show over a destroyed app.
+            var targetKind by rememberSaveable { mutableStateOf<String?>(null) }
+            var targetId by rememberSaveable { mutableStateOf<String?>(null) }
+            val pickFile =
+                rememberImportPicker {
+                    navController.navigate(ImportRoute(it, targetKind, targetId)) { launchSingleTop = true }
+                }
             ProgramPanes(
                 viewModel = viewModel,
                 navigation =
@@ -79,6 +88,13 @@ internal fun NavGraphBuilder.programEditorDestination(
                         onDelete = { closeAsking(DELETED_PROGRAM_ID) },
                         onAddExercise = { addingTo = it },
                         onSwapExercise = { swapping = it },
+                        onAddFromFile = {
+                            viewModel.flush()
+                            targetKind = it.kind.name
+                            targetId = it.id
+                            pickFile()
+                        },
+                        onShare = rememberShareSheet(),
                     ),
                 exerciseTitle = { ExerciseTitle(it) },
                 conventionLabel = { stringResource(it.labelResourceId) },

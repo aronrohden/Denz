@@ -26,11 +26,11 @@ class PortableReadingTest {
 
     private fun errorOf(text: String) = errorOf(text.encodeToByteArray())
 
-    private fun errorOf(file: PortableFileV2) = errorOf(PortableJson.encode(file))
+    private fun errorOf(file: PortableFileV3) = errorOf(PortableJson.encode(file))
 
     private fun hostile(name: String) = portableResource("hostile/$name")
 
-    private fun accepted(bytes: ByteArray): PortableFileV2 = (read(bytes) as ReadResult.Accepted).content.file
+    private fun accepted(bytes: ByteArray): PortableFileV3 = (read(bytes) as ReadResult.Accepted).content.file
 
     private fun changed(
         old: String,
@@ -248,7 +248,7 @@ class PortableReadingTest {
     @Test
     fun aNewerVersionIsRefusedWhateverElseTheFileHolds() {
         assertThat(errorOf(hostile("newer-version.denz.json"))).isEqualTo(PortableError.NewerVersion)
-        assertThat(errorOf("""{"format": "denz.share", "schemaVersion": 3, "holograms": []}"""))
+        assertThat(errorOf("""{"format": "denz.share", "schemaVersion": 4, "holograms": []}"""))
             .isEqualTo(PortableError.NewerVersion)
     }
 
@@ -274,7 +274,7 @@ class PortableReadingTest {
     fun theDefaultContentFormatHasAVersionAndNoRoot() {
         val defaults = exercise.copy(format = DEFAULTS_FORMAT, root = null, defaultsVersion = 1)
 
-        fun readDefaults(file: PortableFileV2) = read(PortableJson.encode(file), DEFAULTS_FORMAT)
+        fun readDefaults(file: PortableFileV3) = read(PortableJson.encode(file), DEFAULTS_FORMAT)
 
         assertThat(readDefaults(defaults)).isInstanceOf<ReadResult.Accepted>()
         assertThat(readDefaults(defaults.copy(defaultsVersion = null)))

@@ -67,6 +67,7 @@ data class SessionNavigation(
     val onAddExercise: () -> Unit = {},
     val onSwapExercise: (String) -> Unit = {},
     val onOpenBlock: (String) -> Unit = {},
+    val onAddFromFile: () -> Unit = {},
 )
 
 @Composable
@@ -179,6 +180,7 @@ private fun BlockList(
                     navigation = navigation,
                     callbacks = callbacks.blocks,
                     exerciseTitle = exerciseTitle,
+                    onShare = { callbacks.onShare(block.id) },
                     handleModifier = handle,
                 )
             }
@@ -188,11 +190,16 @@ private fun BlockList(
                 // The pinned button reads the same, so this one says where it adds.
                 val description =
                     stringResource(R.string.program_add_exercise_to, sessionName(uiState.name, uiState.number))
-                TextButton(
-                    onClick = navigation.onAddExercise,
-                    modifier = Modifier.padding(start = 12.dp).semantics { contentDescription = description },
-                ) {
-                    Text(stringResource(R.string.program_add_exercise))
+                FlowRow(Modifier.padding(start = 12.dp)) {
+                    TextButton(
+                        onClick = navigation.onAddExercise,
+                        modifier = Modifier.semantics { contentDescription = description },
+                    ) {
+                        Text(stringResource(R.string.program_add_exercise))
+                    }
+                    TextButton(onClick = navigation.onAddFromFile) {
+                        Text(stringResource(R.string.program_add_from_file))
+                    }
                 }
             }
         }
@@ -242,6 +249,7 @@ private fun BlockRow(
     navigation: SessionNavigation,
     callbacks: BlockCallbacks,
     exerciseTitle: @Composable (ExerciseName) -> Unit,
+    onShare: () -> Unit,
     modifier: Modifier = Modifier,
     handleModifier: Modifier = Modifier,
 ) {
@@ -253,7 +261,8 @@ private fun BlockRow(
     val swap = OverflowAction(stringResource(R.string.program_swap_exercise)) { navigation.onSwapExercise(block.id) }
     val duplicate = OverflowAction(stringResource(R.string.action_duplicate)) { callbacks.onDuplicate(block.id) }
     val remove = OverflowAction(stringResource(R.string.action_remove)) { callbacks.onRemove(block.id) }
-    val menu = listOfNotNull(swap, duplicate.takeIf { block.canDuplicate }, remove) + moves
+    val share = OverflowAction(stringResource(R.string.action_share), onShare)
+    val menu = listOfNotNull(swap, share, duplicate.takeIf { block.canDuplicate }, remove) + moves
     Column(modifier.fillMaxWidth().padding(top = 8.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             DragHandle(stringResource(R.string.program_reorder, name), handleModifier)

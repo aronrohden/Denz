@@ -31,6 +31,7 @@ import dk.rohden.denz.domain.program.PhaseLength
 internal fun PhaseHeader(
     phase: ProgramItem.PhaseHeader,
     callbacks: PhaseCallbacks,
+    onShare: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val name = phaseName(phase.name, phase.number)
@@ -40,10 +41,11 @@ internal fun PhaseHeader(
         }
     val settings =
         OverflowAction(stringResource(R.string.program_phase_settings)) { callbacks.onSettingsOpen(phase.key) }
+    val share = OverflowAction(stringResource(R.string.action_share)) { onShare(phase.key) }
     val duplicate = OverflowAction(stringResource(R.string.action_duplicate)) { callbacks.onDuplicate(phase.key) }
     val delete = OverflowAction(stringResource(R.string.action_delete)) { callbacks.onDelete(phase.key) }
     val menu =
-        listOf(settings) + moves +
+        listOf(settings, share) + moves +
             listOfNotNull(duplicate.takeIf { phase.canDuplicate }, delete.takeIf { phase.canDelete })
     val state = stringResource(if (phase.open) R.string.program_phase_open else R.string.program_phase_folded)
     Row(

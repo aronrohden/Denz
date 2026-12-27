@@ -16,7 +16,7 @@ import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.portable.DEFAULTS_FORMAT
 import dk.rohden.denz.domain.portable.ExerciseV1
 import dk.rohden.denz.domain.portable.Limits
-import dk.rohden.denz.domain.portable.PortableFileV2
+import dk.rohden.denz.domain.portable.PortableFileV3
 import dk.rohden.denz.domain.portable.PortableJson
 import dk.rohden.denz.domain.portable.ReadResult
 import dk.rohden.denz.domain.portable.readPortableFile
@@ -32,7 +32,7 @@ private val LINKING_WORDS = setOf("a", "an", "and", "of", "on", "the", "to", "wi
 
 private fun String.isTitleCase() = split(' ', '-').filterNot { it in LINKING_WORDS }.all { it.first().isUpperCase() }
 
-private fun PortableFileV2.keysByPrefix() =
+private fun PortableFileV3.keysByPrefix() =
     listOf(
         "muscle" to muscleGroups.map { it.defaultKey },
         "equipment" to equipment.map { it.defaultKey },
@@ -42,7 +42,7 @@ private fun PortableFileV2.keysByPrefix() =
     )
 
 /** What the bundle breaks, beyond what every file must keep. */
-private fun defaultsLint(file: PortableFileV2): List<String> =
+private fun defaultsLint(file: PortableFileV3): List<String> =
     buildList {
         fun rule(
             holds: Boolean,

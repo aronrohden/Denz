@@ -21,7 +21,7 @@ import dk.rohden.denz.domain.exercise.ExerciseNames
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.portable.ExerciseV1
-import dk.rohden.denz.domain.portable.PortableFileV2
+import dk.rohden.denz.domain.portable.PortableFileV3
 import dk.rohden.denz.domain.portable.PortableValidator
 import dk.rohden.denz.domain.portable.StoredExercise
 import dk.rohden.denz.domain.portable.exerciseShareFile
@@ -33,7 +33,7 @@ import javax.inject.Inject
 /** A file to share, and what to call it. */
 data class ExportedUnit(
     val name: String,
-    val file: PortableFileV2,
+    val file: PortableFileV3,
 )
 
 /** Exercises as units of a file. */
@@ -49,7 +49,7 @@ class ExerciseUnitHandler
         override val order = 3
         override val countLabel = R.plurals.import_count_exercise
 
-        override suspend fun needs(file: PortableFileV2): Map<String, List<String>> =
+        override suspend fun needs(file: PortableFileV3): Map<String, List<String>> =
             file.exercises.associate { item ->
                 val needed =
                     if (default(item) == null) {
@@ -61,9 +61,10 @@ class ExerciseUnitHandler
             }
 
         override suspend fun plan(
-            file: PortableFileV2,
+            file: PortableFileV3,
             planned: Map<String, PlannedRow>,
             needed: Set<String>,
+            target: ImportTarget?,
         ): SectionPlan {
             val rows = mutableMapOf<String, PlannedRow>()
             val reused = mutableSetOf<String>()

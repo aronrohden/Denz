@@ -5,8 +5,10 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dk.rohden.denz.R
 import dk.rohden.denz.data.gym.GymSupportReader
 import dk.rohden.denz.data.program.PlanEditing
+import dk.rohden.denz.data.program.PlanShare
 import dk.rohden.denz.data.program.PlanSource
 import dk.rohden.denz.data.program.restart
 import dk.rohden.denz.data.program.start
@@ -17,6 +19,7 @@ import dk.rohden.denz.domain.program.PlanEdit
 import dk.rohden.denz.domain.program.SummaryUnits
 import dk.rohden.denz.domain.program.validateProgramName
 import dk.rohden.denz.domain.units.defaultUnitsFor
+import dk.rohden.denz.portable.data.ImportTarget
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -47,6 +50,9 @@ data class ProgramCallbacks(
     val onRestart: () -> Unit = {},
     val onCopy: () -> Unit = {},
     val onDelete: () -> Unit = {},
+    /** Shares the program, or the phase, session or block with this id. */
+    val onShare: (String) -> Unit = {},
+    val onAddFromFile: (ImportTarget) -> Unit = {},
     val phases: PhaseCallbacks = PhaseCallbacks(),
     val days: DayCallbacks = DayCallbacks(),
     val sessions: SessionCallbacks = SessionCallbacks(),
@@ -65,6 +71,7 @@ class ProgramEditorViewModel
         @DefaultDispatcher private val dispatcher: CoroutineDispatcher,
         ids: IdGenerator,
         gymSupport: GymSupportReader,
+        sharing: PlanShare,
     ) : ViewModel() {
         private val programId: String = checkNotNull(savedState[PROGRAM_ID])
         private val edits = PlanEdits(programId, editing, viewModelScope, ::written, ::rejected)
@@ -88,6 +95,8 @@ class ProgramEditorViewModel
         private val sessionStates = mutableMapOf<String, StateFlow<SessionUiState>>()
         private val blockStates = mutableMapOf<String, StateFlow<BlockEditorUiState>>()
 
+        internal val shares = ShareRequests(programId, sharing, viewModelScope)
+
         val uiState: StateFlow<ProgramUiState> =
             combine(edits.state, programName.field, phases.name.field, phases.view, sessions.sheets, ::programUiState)
                 .combine(
@@ -104,6 +113,8 @@ class ProgramEditorViewModel
                 onMessageDismiss = ::dismissMessage,
                 onStart = { edits.perform { editing.start(programId) } },
                 onRestart = { edits.perform { editing.restart(programId) } },
+                // Storing what is still typed comes first, so that it is part of what is shared.
+                onShare = { item -> edits.perform(R.string.program_share_failed) { shares.share(item) } },
                 phases = phases.callbacks,
                 days = days.callbacks,
                 sessions = sessions.callbacks,

@@ -21,7 +21,7 @@ import dk.rohden.denz.di.IoDispatcher
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.exercise.recoveryHours
 import dk.rohden.denz.domain.portable.DEFAULTS_FORMAT
-import dk.rohden.denz.domain.portable.PortableFileV2
+import dk.rohden.denz.domain.portable.PortableFileV3
 import dk.rohden.denz.domain.portable.ReadResult
 import dk.rohden.denz.domain.portable.readPortableFile
 import kotlinx.coroutines.CoroutineDispatcher
@@ -54,7 +54,7 @@ class DefaultContentImporter
         @IoDispatcher private val dispatcher: CoroutineDispatcher,
     ) : DefaultContent {
         @Volatile
-        private var readContent: PortableFileV2? = null
+        private var readContent: PortableFileV3? = null
 
         override val firstImportDone: Flow<Boolean>
             get() = dataStore.data.map { (it[VERSION_KEY] ?: 0) > 0 }
@@ -107,14 +107,14 @@ class DefaultContentImporter
         }
 
         /** Null when the bundle fails a check, which the build's tests rule out. */
-        private suspend fun content(): PortableFileV2? =
+        private suspend fun content(): PortableFileV3? =
             readContent ?: withContext(dispatcher) {
                 val result = readPortableFile(bundle.bytes(), emptySet(), DEFAULTS_FORMAT)
                 (result as? ReadResult.Accepted)?.content?.file
             }.also { readContent = it }
 
         private suspend fun addMissingItems(
-            file: PortableFileV2,
+            file: PortableFileV3,
             now: Instant,
         ) {
             val muscleIds = ids("muscle_group", file.muscleGroups) { it.ref to it.defaultKey }

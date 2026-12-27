@@ -1,0 +1,224 @@
+{
+  "format": "denz.share",
+  "schemaVersion": 3,
+  "root": {
+    "type": "session",
+    "ref": "s1"
+  },
+  "muscleGroups": [
+    {
+      "ref": "m1",
+      "defaultKey": "muscle.abs",
+      "name": "Abs",
+      "recoverySeconds": 172800
+    },
+    {
+      "ref": "m2",
+      "defaultKey": "muscle.chest",
+      "name": "Chest",
+      "recoverySeconds": 172800
+    },
+    {
+      "ref": "m3",
+      "defaultKey": "muscle.front_delts",
+      "name": "Front delts",
+      "recoverySeconds": 172800
+    },
+    {
+      "ref": "m4",
+      "defaultKey": "muscle.obliques",
+      "name": "Obliques",
+      "recoverySeconds": 172800
+    },
+    {
+      "ref": "m5",
+      "defaultKey": "muscle.triceps",
+      "name": "Triceps",
+      "recoverySeconds": 172800
+    }
+  ],
+  "equipment": [
+    {
+      "ref": "q1",
+      "defaultKey": "equipment.barbell",
+      "name": "Barbell",
+      "defaultConvention": "total_incl_bar",
+      "defaultIncrementKg": 2.5,
+      "showInName": true
+    },
+    {
+      "ref": "q2",
+      "defaultKey": "equipment.bodyweight",
+      "name": "Bodyweight",
+      "defaultConvention": "bodyweight",
+      "defaultIncrementKg": 2.5,
+      "showInName": false
+    },
+    {
+      "ref": "q3",
+      "defaultKey": "equipment.cable",
+      "name": "Cable",
+      "defaultConvention": "stack",
+      "defaultIncrementKg": 5.0,
+      "showInName": true
+    },
+    {
+      "ref": "q4",
+      "defaultKey": "equipment.dumbbell",
+      "name": "Dumbbell",
+      "defaultConvention": "per_hand",
+      "defaultIncrementKg": 2.0,
+      "showInName": true
+    },
+    {
+      "ref": "q5",
+      "defaultKey": "equipment.machine",
+      "name": "Machine",
+      "defaultConvention": "stack",
+      "defaultIncrementKg": 5.0,
+      "showInName": true
+    },
+    {
+      "ref": "q6",
+      "defaultKey": "equipment.smith_machine",
+      "name": "Smith Machine",
+      "defaultConvention": "total_incl_bar",
+      "defaultIncrementKg": 2.5,
+      "showInName": true
+    }
+  ],
+  "exercises": [
+    {
+      "ref": "x1",
+      "defaultKey": "exercise.chest_press",
+      "movement": "Chest Press",
+      "variations": [],
+      "alsoKnownAs": "Bench Press",
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m2",
+        "m5",
+        "m3"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q1",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.chest_press.barbell.total_incl_bar"
+        },
+        {
+          "equipment": "q4",
+          "convention": "per_hand",
+          "defaultKey": "option.chest_press.dumbbell.per_hand"
+        },
+        {
+          "equipment": "q6",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.chest_press.smith_machine.total_incl_bar"
+        },
+        {
+          "equipment": "q5",
+          "convention": "stack",
+          "defaultKey": "option.chest_press.machine.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x2",
+      "defaultKey": "exercise.plank",
+      "movement": "Plank",
+      "variations": [],
+      "trackingType": "duration",
+      "muscles": [
+        "m1",
+        "m4"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q2",
+          "convention": "bodyweight",
+          "defaultKey": "option.plank.bodyweight.bodyweight"
+        }
+      ]
+    },
+    {
+      "ref": "x3",
+      "movement": "Cable Squeeze",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m2"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q3",
+          "convention": "total_incl_bar"
+        }
+      ]
+    }
+  ],
+  "exerciseBlocks": [
+    {
+      "ref": "b1",
+      "exercise": "x1",
+      "option": 1,
+      "notes": "Slowly",
+      "sets": [
+        {
+          "kind": "warmup",
+          "reps": 12,
+          "weightKg": 10.0
+        },
+        {
+          "kind": "working",
+          "reps": 8,
+          "weightKg": 60.0,
+          "cooldownSeconds": 120
+        },
+        {
+          "kind": "working",
+          "reps": 8,
+          "weightKg": 60.0
+        }
+      ]
+    },
+    {
+      "ref": "b2",
+      "exercise": "x2",
+      "option": 0,
+      "sets": [
+        {
+          "kind": "working",
+          "durationSeconds": 45
+        }
+      ]
+    },
+    {
+      "ref": "b3",
+      "exercise": "x3",
+      "option": 0,
+      "sets": [
+        {
+          "kind": "working",
+          "reps": 8,
+          "weightKg": 60.0
+        }
+      ]
+    }
+  ],
+  "sessions": [
+    {
+      "ref": "s1",
+      "name": "Push",
+      "timeOfDayMinutes": 420,
+      "blocks": [
+        "b1",
+        "b2",
+        "b3"
+      ]
+    }
+  ]
+}

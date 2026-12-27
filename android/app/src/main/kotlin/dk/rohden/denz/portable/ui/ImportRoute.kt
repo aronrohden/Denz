@@ -11,6 +11,7 @@ fun ImportRoute(
     onClose: () -> Unit,
     onOpen: (exerciseId: String) -> Unit,
     onOpenGym: (gymId: String) -> Unit,
+    onOpenProgram: (programId: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -22,6 +23,7 @@ fun ImportRoute(
                 onImport = viewModel::import,
                 onOpen = onOpen,
                 onOpenGym = onOpenGym,
+                onOpenProgram = onOpenProgram,
                 onUndo = viewModel::undo,
                 onUndoPromptDismiss = viewModel::undoPromptHandled,
             ),

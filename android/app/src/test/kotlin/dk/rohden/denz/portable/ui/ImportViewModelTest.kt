@@ -15,6 +15,7 @@ import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.domain.exercise.ExerciseIcon
 import dk.rohden.denz.domain.portable.InvalidCategory
 import dk.rohden.denz.domain.portable.PortableError
+import dk.rohden.denz.domain.portable.UnitType
 import dk.rohden.denz.portable.data.ImportWriter
 import dk.rohden.denz.portable.data.ItemCount
 import dk.rohden.denz.testing.MasterDataFixture
@@ -23,6 +24,7 @@ import dk.rohden.denz.testing.StalledStream
 import dk.rohden.denz.testing.ViewModelHarness
 import dk.rohden.denz.testing.cachedImports
 import dk.rohden.denz.testing.importCache
+import dk.rohden.denz.testing.insertSplit
 import dk.rohden.denz.testing.openedFile
 import dk.rohden.denz.testing.ownExerciseFile
 import dk.rohden.denz.testing.portableReader
@@ -335,5 +337,49 @@ class ImportViewModelTest {
         // The provider has still not answered.
         assertThat(cachedImports()).isEmpty()
         stalled.release()
+    }
+
+    @Test
+    fun thePreviewOfAProgramFileSaysWhatItAddsAndWhoItIsBy() {
+        openedFile(URI, portableResource("v3/program.denz.json"))
+
+        val preview = viewModel().await<ImportStage.Preview>().preview
+
+        assertThat(preview.name).isEqualTo("My split")
+        assertThat(preview.typeLabel).isEqualTo(R.string.import_type_program)
+        assertThat(preview.credit).isEqualTo("Aron")
+        assertThat(preview.adds)
+            .containsExactly(
+                ItemCount(R.plurals.import_count_exercise, 1),
+                ItemCount(R.plurals.import_count_phase, 1),
+                ItemCount(R.plurals.import_count_day, 2),
+                ItemCount(R.plurals.import_count_session, 1),
+                ItemCount(R.plurals.import_count_exercise_block, 3),
+            )
+        assertThat(data.storedPrograms()).isEmpty()
+    }
+
+    @Test
+    fun aFileForAPlaceThatIsGoneSaysThatTheContentChanged() {
+        openedFile(URI, portableResource("v3/exercise-block.denz.json"))
+        val savedState = SavedStateHandle(mapOf("source" to URI, "targetKind" to "SESSION", "targetId" to "gone"))
+
+        val refused = viewModel(savedState).await<ImportStage.Refused>()
+
+        assertThat(refused.error).isEqualTo(PortableError.ContentChanged)
+        assertThat(data.storedPrograms()).isEmpty()
+    }
+
+    @Test
+    fun aFileOfAnotherKindThanThePlaceTakesCannotBeAddedThere() {
+        data.insertSplit()
+        openedFile(URI, portableResource("v3/session.denz.json"))
+        val savedState = SavedStateHandle(mapOf("source" to URI, "targetKind" to "SESSION", "targetId" to "push"))
+
+        val refused = viewModel(savedState).await<ImportStage.Refused>()
+
+        assertThat(refused.error)
+            .isEqualTo(PortableError.UnsupportedUnit(UnitType.SESSION, atTarget = true))
+        assertThat(data.storedPrograms().map { it.id }).containsExactly("split")
     }
 }

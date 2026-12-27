@@ -17,8 +17,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 
 /**
- * A name or note that is stored while it is typed. [value] is taken anew when [id] or [resets] change, and typed text
- * is shown at once, without the round trip through the view model.
+ * A name or note that is stored while it is typed. Typed text is shown at once, without the round trip through the view
+ * model, until [id] or [resets] change, after which the field shows [value] again.
  */
 @Composable
 internal fun TypedNameField(
@@ -32,12 +32,14 @@ internal fun TypedNameField(
     multiline: Boolean = false,
 ) {
     val focusManager = LocalFocusManager.current
-    var text by rememberSaveable(id, resets) { mutableStateOf(value) }
+    // Null until something is typed, so that the field follows a stored name that arrives after its reset.
+    var typed by rememberSaveable(id, resets) { mutableStateOf<String?>(null) }
+    val text = typed ?: value
     OutlinedTextField(
         value = text,
         onValueChange = {
             if (it != text) {
-                text = it
+                typed = it
                 onValueChange(it)
             }
         },

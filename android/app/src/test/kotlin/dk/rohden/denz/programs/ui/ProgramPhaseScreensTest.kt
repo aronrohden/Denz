@@ -93,8 +93,10 @@ class ProgramPhaseScreensTest {
                 .fetchSemanticsNodes()
                 .map { node -> node.config[SemanticsProperties.Text].joinToString() }
         assertThat(offered).containsExactly(
+            string(R.string.action_share),
             string(R.string.action_copy),
             string(R.string.program_add_phase),
+            string(R.string.program_add_from_file),
             string(R.string.program_length_and_gap),
             string(R.string.action_delete),
         )

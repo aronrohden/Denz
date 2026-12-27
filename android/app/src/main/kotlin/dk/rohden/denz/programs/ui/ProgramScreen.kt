@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,6 +41,8 @@ import dk.rohden.denz.designsystem.ShowBarsAtContentTop
 import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.designsystem.cappedContentWidth
 import dk.rohden.denz.designsystem.rememberReorderState
+import dk.rohden.denz.portable.data.ImportTarget
+import dk.rohden.denz.portable.data.TargetKind
 
 const val PROGRAM_ITEMS_TAG = "program_items"
 
@@ -47,6 +50,8 @@ private const val NAME_KEY = "name"
 private const val TIMELINE_KEY = "timeline"
 
 private const val GYMS_KEY = "gyms"
+
+private const val CREDIT_KEY = "credit"
 
 // The name field and the timeline come before the items.
 private const val ITEMS_BEFORE_PHASES = 2
@@ -58,6 +63,7 @@ data class ProgramNavigation(
     val onOpenSession: (String) -> Unit = {},
     val onCopy: () -> Unit = {},
     val onDelete: () -> Unit = {},
+    val onAddFromFile: (ImportTarget) -> Unit = {},
 )
 
 @Composable
@@ -83,6 +89,7 @@ fun ProgramRoute(
                     viewModel.flush()
                     currentNavigation.onDelete()
                 },
+                onAddFromFile = { currentNavigation.onAddFromFile(it) },
             )
         }
     val shown = if (showsPrompts) uiState else uiState.copy(undo = null, message = null)
@@ -147,7 +154,7 @@ private fun ProgramList(
         val index =
             uiState.items.indexOfFirst { it is ProgramItem.PhaseHeader && it.key == scrollTo && it.open }
         if (index >= 0) {
-            val before = ITEMS_BEFORE_PHASES + if (uiState.gyms.isEmpty()) 0 else 1
+            val before = ITEMS_BEFORE_PHASES + listOf(uiState.credit != null, uiState.gyms.isNotEmpty()).count { it }
             listState.animateScrollToItem(index + before)
             scrollTo = null
         }
@@ -169,6 +176,7 @@ private fun ProgramList(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
             )
         }
+        creditItem(uiState.credit)
         gymItem(uiState.gyms)
         if (uiState.timeline.isNotEmpty()) {
             item(key = TIMELINE_KEY, contentType = TIMELINE_KEY) {
@@ -184,7 +192,7 @@ private fun ProgramList(
         items(items, key = ProgramItem::key, contentType = { it::class }) { item ->
             when (item) {
                 is ProgramItem.PhaseHeader -> {
-                    PhaseHeader(item, callbacks.phases)
+                    PhaseHeader(item, callbacks.phases, onShare = callbacks.onShare)
                 }
 
                 is ProgramItem.Day -> {
@@ -198,6 +206,18 @@ private fun ProgramList(
                 }
             }
         }
+    }
+}
+
+private fun LazyListScope.creditItem(credit: String?) {
+    if (credit == null) return
+    item(key = CREDIT_KEY, contentType = CREDIT_KEY) {
+        Text(
+            text = stringResource(R.string.import_credit, credit),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 24.dp),
+        )
     }
 }
 
@@ -218,9 +238,15 @@ private fun overflowActions(
     val addPhase = stringResource(R.string.program_add_phase)
     val lengthAndGap = stringResource(R.string.program_length_and_gap)
     val delete = stringResource(R.string.action_delete)
+    val share = stringResource(R.string.action_share)
+    val addFromFile = stringResource(R.string.program_add_from_file)
+    val programId = uiState.programId
     return listOfNotNull(
+        OverflowAction(share) { callbacks.onShare(programId) },
         OverflowAction(copy, callbacks.onCopy),
         OverflowAction(addPhase, callbacks.phases.onAdd).takeIf { uiState.canAddPhase },
+        OverflowAction(addFromFile) { callbacks.onAddFromFile(ImportTarget(TargetKind.PROGRAM, programId)) }
+            .takeIf { uiState.canAddPhase },
         uiState.singlePhaseId?.let { id -> OverflowAction(lengthAndGap) { callbacks.phases.onSettingsOpen(id) } },
         OverflowAction(delete, callbacks.onDelete),
     )

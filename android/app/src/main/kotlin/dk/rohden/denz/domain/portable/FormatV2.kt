@@ -2,9 +2,7 @@ package dk.rohden.denz.domain.portable
 
 import kotlinx.serialization.Serializable
 
-// Version 2 of the Denz file format, the current one. It adds the gyms to version 1, whose items it keeps unchanged.
-
-const val SCHEMA_VERSION = 2
+// Version 2 of the Denz file format. It adds the gyms to version 1, whose items it keeps unchanged.
 
 @Serializable
 data class PortableFileV2(

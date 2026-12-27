@@ -26,6 +26,7 @@ import dk.rohden.denz.data.masterdata.NewExercise
 import dk.rohden.denz.data.masterdata.NewOption
 import dk.rohden.denz.data.masterdata.VariationEntity
 import dk.rohden.denz.data.masterdata.VariationRepository
+import dk.rohden.denz.data.program.PlanSharing
 import dk.rohden.denz.data.program.PlanWriter
 import dk.rohden.denz.data.program.ProgramBlockEntity
 import dk.rohden.denz.data.program.ProgramDayEntity
@@ -103,6 +104,10 @@ class MasterDataFixture :
     val gymInventoryRepository = GymInventoryRepository(database, queue, clock)
     val programRepository = ProgramRepository(database, exerciseRepository, Dispatchers.Default)
     val planWriter = PlanWriter(database, queue, clock, ids)
+    val users = LocalUserRepository(database, clock, ids)
+    val planSharing by lazy {
+        PlanSharing(context, queue, database, programRepository, users, shareFiles, Dispatchers.Default)
+    }
     val gymSupport = GymSupportReader(database, preferences, Dispatchers.Default)
 
     fun storedPrograms(): List<ProgramEntity> =

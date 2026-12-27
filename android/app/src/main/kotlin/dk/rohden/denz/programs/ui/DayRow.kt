@@ -27,6 +27,8 @@ import dk.rohden.denz.designsystem.OverflowAction
 import dk.rohden.denz.designsystem.moveActions
 import dk.rohden.denz.designsystem.screenReaderActions
 import dk.rohden.denz.domain.format.formatTime
+import dk.rohden.denz.portable.data.ImportTarget
+import dk.rohden.denz.portable.data.TargetKind
 import java.time.Instant
 import java.time.ZoneOffset
 
@@ -43,7 +45,8 @@ internal fun DayRow(
 ) {
     val label = stringResource(R.string.program_day, day.number)
     Column(modifier.fillMaxWidth().padding(top = 8.dp)) {
-        DayHeading(day, label, callbacks.days) {
+        val addFromFile = { callbacks.onAddFromFile(ImportTarget(TargetKind.DAY, day.key)) }
+        DayHeading(day, label, callbacks.days, addFromFile) {
             DragHandle(stringResource(R.string.program_reorder, label), handleModifier)
         }
         day.sessions.forEach { SessionRow(it, day, label, callbacks, onOpenSession) }
@@ -64,6 +67,7 @@ private fun DayHeading(
     day: ProgramItem.Day,
     label: String,
     callbacks: DayCallbacks,
+    onAddFromFile: () -> Unit,
     handle: @Composable () -> Unit,
 ) {
     val moves =
@@ -75,9 +79,14 @@ private fun DayHeading(
         OverflowAction(stringResource(R.string.program_make_training_day)) { callbacks.onTraining(day.key) }
     val duplicate = OverflowAction(stringResource(R.string.action_duplicate)) { callbacks.onDuplicate(day.key) }
     val delete = OverflowAction(stringResource(R.string.action_delete)) { callbacks.onDelete(day.key) }
+    val addFromFile = OverflowAction(stringResource(R.string.program_add_from_file), onAddFromFile)
     val menu =
         moves + (if (day.rest) training else rest) +
-            listOfNotNull(duplicate.takeIf { day.canDuplicate }, delete.takeIf { day.canDelete })
+            listOfNotNull(
+                addFromFile.takeIf { day.canAddSession },
+                duplicate.takeIf { day.canDuplicate },
+                delete.takeIf { day.canDelete },
+            )
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         handle()
         Column(
@@ -168,11 +177,12 @@ private fun sessionActions(
     val rename = OverflowAction(stringResource(R.string.program_session_rename)) { sessions.onRenameOpen(session.id) }
     val time = OverflowAction(stringResource(R.string.program_session_set_time)) { sessions.onTimeOpen(session.id) }
     val clear = OverflowAction(stringResource(R.string.time_clear)) { sessions.onTimeChange(session.id, null) }
+    val share = OverflowAction(stringResource(R.string.action_share)) { callbacks.onShare(session.id) }
     val duplicate = OverflowAction(stringResource(R.string.action_duplicate)) { sessions.onDuplicate(session.id) }
     val delete = OverflowAction(stringResource(R.string.action_delete)) { sessions.onDelete(session.id) }
     // The only session cannot be deleted, so what takes its place is offered.
     val rest = OverflowAction(stringResource(R.string.program_make_rest_day)) { callbacks.days.onRest(day.key) }
-    return listOfNotNull(rename, time, clear.takeIf { session.timeOfDayMinutes != null }) + moves +
+    return listOfNotNull(rename, time, clear.takeIf { session.timeOfDayMinutes != null }, share) + moves +
         listOfNotNull(duplicate.takeIf { session.canDuplicate }, if (session.canDelete) delete else rest)
 }
 

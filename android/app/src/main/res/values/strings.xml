@@ -265,6 +265,32 @@
     </plurals>
     <string name="import_type_exercise">Exercise</string>
     <string name="import_type_gym">Gym</string>
+    <string name="import_type_program">Program</string>
+    <string name="import_type_routine">Phase</string>
+    <string name="import_type_session">Session</string>
+    <string name="import_type_exercise_block">Exercise block</string>
+    <string name="import_program_name">Imported program</string>
+    <string name="import_cannot_add_here">This file cannot be added here.</string>
+    <plurals name="import_count_program">
+        <item quantity="one">%1$s program</item>
+        <item quantity="other">%1$s programs</item>
+    </plurals>
+    <plurals name="import_count_phase">
+        <item quantity="one">%1$s phase</item>
+        <item quantity="other">%1$s phases</item>
+    </plurals>
+    <plurals name="import_count_day">
+        <item quantity="one">%1$s day</item>
+        <item quantity="other">%1$s days</item>
+    </plurals>
+    <plurals name="import_count_session">
+        <item quantity="one">%1$s session</item>
+        <item quantity="other">%1$s sessions</item>
+    </plurals>
+    <plurals name="import_count_exercise_block">
+        <item quantity="one">%1$s exercise block</item>
+        <item quantity="other">%1$s exercise blocks</item>
+    </plurals>
     <plurals name="import_count_gym">
         <item quantity="one">%1$s gym</item>
         <item quantity="other">%1$s gyms</item>
@@ -561,6 +587,9 @@
     <string name="program_start">Start</string>
     <string name="program_restart">Restart</string>
     <string name="program_add_phase">Add phase</string>
+    <string name="program_add_from_file">Add from file</string>
+    <string name="program_share_failed">It could not be shared</string>
+    <string name="plan_share_file_name">Denz plan</string>
     <string name="program_length_and_gap">Length and gap</string>
     <string name="program_phase_settings">Settings</string>
     <string name="program_phase_name">Phase name</string>

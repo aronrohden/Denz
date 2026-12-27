@@ -38,7 +38,13 @@ class ProgramLifecycleViewModelTest {
         val viewModel =
             harness.register(
                 "programs-${models++}",
-                ProgramsViewModel(data.programRepository, data.planWriter, SavedStateHandle(), Dispatchers.Default),
+                ProgramsViewModel(
+                    data.programRepository,
+                    data.planWriter,
+                    SavedStateHandle(),
+                    Dispatchers.Default,
+                    data.planSharing,
+                ),
             )
         viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)
         harness.awaitTrue { viewModel.uiState.value.loaded }
@@ -56,6 +62,7 @@ class ProgramLifecycleViewModelTest {
                     Dispatchers.Default,
                     data.ids,
                     data.gymSupport,
+                    data.planSharing,
                 ),
             )
         viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)

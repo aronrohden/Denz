@@ -76,6 +76,7 @@ class BlockEditorViewModelTest {
                     Dispatchers.Default,
                     data.ids,
                     data.gymSupport,
+                    data.planSharing,
                 ),
             ).also { viewModel ->
                 viewModel.formatIn(Locale.US)

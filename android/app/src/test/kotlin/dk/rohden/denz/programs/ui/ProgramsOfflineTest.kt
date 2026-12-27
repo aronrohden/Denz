@@ -8,6 +8,7 @@ import assertk.assertions.isTrue
 import dk.rohden.denz.auth.data.AccountState
 import dk.rohden.denz.data.masterdata.ExerciseLibrary
 import dk.rohden.denz.data.masterdata.ExerciseLibrarySource
+import dk.rohden.denz.data.program.PlanShare
 import dk.rohden.denz.data.program.PlanWriter
 import dk.rohden.denz.data.program.ProgramRepository
 import dk.rohden.denz.data.sync.isDirty
@@ -64,6 +65,7 @@ class ProgramsOfflineTest {
                     PlanWriter(account.database, account.queue, clock, IdGenerator { "p-${ids.incrementAndGet()}" }),
                     SavedStateHandle(),
                     Dispatchers.Default,
+                    PlanShare { _, _ -> null },
                 ),
             )
         viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)

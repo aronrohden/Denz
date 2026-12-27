@@ -1,5 +1,6 @@
 package dk.rohden.denz.programs.ui
 
+import androidx.annotation.StringRes
 import dk.rohden.denz.R
 import dk.rohden.denz.data.program.PlanEditing
 import dk.rohden.denz.designsystem.MessagePrompt
@@ -33,8 +34,12 @@ internal data class PlanState(
     val message: MessagePrompt? = null,
 )
 
-private fun PlanState.withSaveFailure(promptId: Long) =
-    copy(message = MessagePrompt(promptId, R.string.program_save_failed))
+private fun PlanState.withMessage(
+    promptId: Long,
+    @StringRes message: Int,
+) = copy(message = MessagePrompt(promptId, message))
+
+private fun PlanState.withSaveFailure(promptId: Long) = withMessage(promptId, R.string.program_save_failed)
 
 /** The edits of one program on their way from the screen to storage. */
 internal class PlanEdits(
@@ -110,12 +115,18 @@ internal class PlanEdits(
         store(PlanInvariants.normalise(before, offer.inverse))
     }
 
-    /** A change of the program that no edit of its plan shows, such as starting it. */
-    fun perform(write: () -> Deferred<Boolean>) {
+    /**
+     * Something done with the program that no edit of its plan shows, such as starting it. [failure] is said when it
+     * does not succeed.
+     */
+    fun perform(
+        @StringRes failure: Int = R.string.program_save_failed,
+        write: () -> Deferred<Boolean>,
+    ) {
         flush()
         val written = write()
         scope.launch {
-            if (!written.await()) mutableState.update { it.withSaveFailure(++lastPromptId) }
+            if (!written.await()) mutableState.update { it.withMessage(++lastPromptId, failure) }
         }
     }
 

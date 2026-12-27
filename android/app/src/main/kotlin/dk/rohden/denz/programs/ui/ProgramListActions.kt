@@ -1,9 +1,12 @@
 package dk.rohden.denz.programs.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import dk.rohden.denz.R
+import dk.rohden.denz.data.masterdata.unlessWriteFails
 import dk.rohden.denz.data.program.DeletedProgram
 import dk.rohden.denz.data.program.PlanEditing
+import dk.rohden.denz.data.program.PlanShare
 import dk.rohden.denz.designsystem.MessagePrompt
 import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.domain.exercise.cutForDisplay
@@ -22,11 +25,14 @@ private const val FIRST_PROMPT_ID = 1L shl 32
 internal data class ProgramNotices(
     val undo: UndoPrompt? = null,
     val message: MessagePrompt? = null,
+    /** A finished file for the share sheet. */
+    val sharedFile: String? = null,
 )
 
-/** Copy, delete and undo of whole programs. [openCopy] is given the copy that is to be opened. */
+/** Copy, share, delete and undo of whole programs. [openCopy] is given the copy that is to be opened. */
 class ProgramListActions internal constructor(
     private val editing: PlanEditing,
+    private val sharing: PlanShare,
     private val scope: CoroutineScope,
     private val openCopy: (String) -> Unit,
 ) {
@@ -37,6 +43,18 @@ class ProgramListActions internal constructor(
     private var lastPromptId = FIRST_PROMPT_ID
 
     fun copy(programId: String) = copy(programId, open = false)
+
+    fun share(programId: String) {
+        scope.launch {
+            val file =
+                unlessWriteFails { sharing.share(programId, programId) }
+                    ?: return@launch say(R.string.program_share_failed)
+            mutableNotices.update { it.copy(sharedFile = file) }
+        }
+    }
+
+    /** The finished file has reached the share sheet. */
+    fun onShared() = mutableNotices.update { it.copy(sharedFile = null) }
 
     /** For a copy made from the program's own screen, which gives way to the copy's. */
     fun copyAndOpen(programId: String) = copy(programId, open = true)
@@ -61,7 +79,7 @@ class ProgramListActions internal constructor(
     /** Closes the undo offer or the message with this id. */
     fun dismiss(promptId: Long) =
         mutableNotices.update {
-            ProgramNotices(
+            it.copy(
                 undo = it.undo?.takeUnless { prompt -> prompt.id == promptId },
                 message = it.message?.takeUnless { message -> message.id == promptId },
             )
@@ -78,6 +96,9 @@ class ProgramListActions internal constructor(
         }
     }
 
-    private fun failed() =
-        mutableNotices.update { it.copy(message = MessagePrompt(++lastPromptId, R.string.program_save_failed)) }
+    private fun failed() = say(R.string.program_save_failed)
+
+    private fun say(
+        @StringRes message: Int,
+    ) = mutableNotices.update { it.copy(message = MessagePrompt(++lastPromptId, message)) }
 }

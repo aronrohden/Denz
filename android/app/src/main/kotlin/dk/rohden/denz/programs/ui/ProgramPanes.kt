@@ -1,14 +1,20 @@
 package dk.rohden.denz.programs.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.ListDetailExtraPanes
 import dk.rohden.denz.designsystem.OpenPane
 import dk.rohden.denz.domain.exercise.ExerciseName
 import dk.rohden.denz.domain.exercise.WeightConvention
+import dk.rohden.denz.portable.data.ImportTarget
+import dk.rohden.denz.portable.data.TargetKind
 
 const val STRUCTURE_PANE_TAG = "structure_pane"
 const val SESSION_PANE_TAG = "session_pane"
@@ -24,6 +30,9 @@ data class ProgramPanesNavigation(
     val onAddExercise: (String) -> Unit = {},
     /** The block whose exercise is swapped. */
     val onSwapExercise: (String) -> Unit = {},
+    val onAddFromFile: (ImportTarget) -> Unit = {},
+    /** Hands a finished file to the share sheet. */
+    val onShare: (file: String) -> Unit = {},
 )
 
 /** The program, the selected session and the selected block, side by side as far as the window has room. */
@@ -35,6 +44,14 @@ fun ProgramPanes(
     conventionLabel: @Composable (WeightConvention) -> String,
     modifier: Modifier = Modifier,
 ) {
+    val sharedFile by viewModel.shares.file.collectAsStateWithLifecycle()
+    val currentNavigation by rememberUpdatedState(navigation)
+    LaunchedEffect(sharedFile) {
+        sharedFile?.let {
+            currentNavigation.onShare(it)
+            viewModel.shares.onShared()
+        }
+    }
     ListDetailExtraPanes(
         emptyDetail = stringResource(R.string.program_pane_no_session),
         emptyExtra = stringResource(R.string.program_pane_no_block),
@@ -62,6 +79,7 @@ private fun structurePane(
                     onOpenSession = pane.open,
                     onCopy = navigation.onCopy,
                     onDelete = navigation.onDelete,
+                    onAddFromFile = navigation.onAddFromFile,
                 ),
             modifier = Modifier.testTag(STRUCTURE_PANE_TAG),
             showsPrompts = pane.showsPrompts,
@@ -84,6 +102,7 @@ private fun sessionPane(
                     onAddExercise = { navigation.onAddExercise(sessionId) },
                     onSwapExercise = navigation.onSwapExercise,
                     onOpenBlock = pane.open,
+                    onAddFromFile = { navigation.onAddFromFile(ImportTarget(TargetKind.SESSION, sessionId)) },
                 ),
             exerciseTitle = exerciseTitle,
             modifier = Modifier.testTag(SESSION_PANE_TAG),

@@ -12,12 +12,18 @@ import dk.rohden.denz.domain.portable.StoredMuscleGroup
 import dk.rohden.denz.domain.portable.StoredOption
 import dk.rohden.denz.domain.portable.StoredVariation
 
-/** Null when the exercise is gone, archived or unsupported. For a caller that is in a transaction. */
-internal suspend fun DenzDatabase.storedExercise(exerciseId: String): StoredExercise? {
+/**
+ * Null when the exercise is gone or unsupported, or archived and not [withArchived]. For a caller that is in a
+ * transaction.
+ */
+internal suspend fun DenzDatabase.storedExercise(
+    exerciseId: String,
+    withArchived: Boolean = false,
+): StoredExercise? {
     val exercise =
         exerciseDao()
             .findByIdIncludingDeleted(exerciseId)
-            ?.takeIf { it.deletedAt == null && !it.archived }
+            ?.takeIf { it.deletedAt == null && (withArchived || !it.archived) }
             ?: return null
     val options = options(exerciseId)
     val unsupported =
@@ -38,7 +44,14 @@ private suspend fun DenzDatabase.options(exerciseId: String): List<StoredOption>
         .sortedWith(compareBy({ it.position }, { it.id }))
         .mapNotNull { option ->
             equipment[option.equipmentId]?.let {
-                StoredOption(it, option.convention, option.pbMinReps, option.pbMinDistanceM, option.defaultKey)
+                StoredOption(
+                    option.id,
+                    it,
+                    option.convention,
+                    option.pbMinReps,
+                    option.pbMinDistanceM,
+                    option.defaultKey,
+                )
             }
         }
 }

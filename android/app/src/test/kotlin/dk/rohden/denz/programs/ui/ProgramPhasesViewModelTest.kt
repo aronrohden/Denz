@@ -64,6 +64,7 @@ class ProgramPhasesViewModelTest {
                         Dispatchers.Unconfined,
                         data.ids,
                         data.gymSupport,
+                        data.planSharing,
                     )
                 }
             },

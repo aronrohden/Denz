@@ -11,7 +11,7 @@ import dk.rohden.denz.domain.exercise.ignoringCase
 import dk.rohden.denz.domain.gym.BODYWEIGHT_KEY
 import dk.rohden.denz.domain.portable.GymEquipmentV2
 import dk.rohden.denz.domain.portable.GymV2
-import dk.rohden.denz.domain.portable.PortableFileV2
+import dk.rohden.denz.domain.portable.PortableFileV3
 import dk.rohden.denz.domain.portable.PortableValidator
 import dk.rohden.denz.domain.portable.StoredGym
 import dk.rohden.denz.domain.portable.StoredGymEquipment
@@ -19,6 +19,7 @@ import dk.rohden.denz.domain.portable.gymShareFile
 import dk.rohden.denz.domain.portable.takeCodePoints
 import dk.rohden.denz.portable.data.ExportedUnit
 import dk.rohden.denz.portable.data.GymLine
+import dk.rohden.denz.portable.data.ImportTarget
 import dk.rohden.denz.portable.data.PlannedRoot
 import dk.rohden.denz.portable.data.PlannedRow
 import dk.rohden.denz.portable.data.SectionPlan
@@ -40,13 +41,14 @@ class GymUnitHandler
         override val order = 4
         override val countLabel = R.plurals.import_count_gym
 
-        override suspend fun needs(file: PortableFileV2): Map<String, List<String>> =
+        override suspend fun needs(file: PortableFileV3): Map<String, List<String>> =
             file.gyms.associate { gym -> gym.ref to gym.equipment.map { it.equipment } }
 
         override suspend fun plan(
-            file: PortableFileV2,
+            file: PortableFileV3,
             planned: Map<String, PlannedRow>,
             needed: Set<String>,
+            target: ImportTarget?,
         ): SectionPlan {
             // Only the root can be a needed gym, as nothing refers to one.
             val item =
@@ -71,7 +73,7 @@ class GymUnitHandler
                 created = listOf(id),
                 insert = { now -> insert(id, name, item, equipment, now) },
                 root = PlannedRoot(id, name, R.string.import_type_gym, icon = null),
-                line = GymLine(name, availableTypes.takeUnless { item.everythingAvailable }),
+                lines = listOf(GymLine(name, availableTypes.takeUnless { item.everythingAvailable })),
                 stillFits = { name.ignoringCase() !in liveNames() },
             )
         }
@@ -173,7 +175,7 @@ class GymUnitHandler
          * every field. For a caller that is in a transaction.
          */
         suspend fun addMissingDefaults(
-            file: PortableFileV2,
+            file: PortableFileV3,
             now: Instant,
         ) {
             val gyms = database.gymDao()

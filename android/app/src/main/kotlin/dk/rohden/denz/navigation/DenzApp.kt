@@ -189,7 +189,7 @@ private fun NavGraphBuilder.plan(
                     )
                 },
                 onNewProgram = programs::startNewProgram,
-                programsContent = { ProgramsRoute(programs, it, navController::openProgram) },
+                programsContent = { ProgramsRoute(programs, it, navController::openProgram, rememberShareSheet()) },
                 onNewGym = { navController.navigate(GymEditorRoute()) { launchSingleTop = true } },
                 gymsContent = { padding ->
                     GymsRoute(

@@ -29,7 +29,7 @@ data class StoredGym(
  * The file that shares [gym]. Values that break the rules are left out, so that the file can always be imported. An
  * own equipment type that the gym does not have needs no entry, as none means not available.
  */
-fun gymShareFile(gym: StoredGym): PortableFileV2 {
+fun gymShareFile(gym: StoredGym): PortableFileV3 {
     val entries =
         gym.equipment
             .filter { it.equipment.defaultKey != null || it.available }
@@ -42,7 +42,7 @@ fun gymShareFile(gym: StoredGym): PortableFileV2 {
     val entryById = entries.associateBy { it.equipment.id }
     val root = RootV1(UnitType.GYM.code, "g1")
 
-    return PortableFileV2(
+    return PortableFileV3(
         format = SHARE_FORMAT,
         schemaVersion = SCHEMA_VERSION,
         root = root,

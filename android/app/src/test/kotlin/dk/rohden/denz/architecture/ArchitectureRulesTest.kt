@@ -1525,7 +1525,7 @@ class ArchitecturePortableRulesTest : ArchitectureRulesTestSupport() {
                 """
                 package dk.rohden.denz.domain.portable
 
-                fun read(text: String) = Json.decodeFromString<PortableFileV2>(text)
+                fun read(text: String) = Json.decodeFromString<PortableFileV3>(text)
                 """.trimIndent(),
             )
 

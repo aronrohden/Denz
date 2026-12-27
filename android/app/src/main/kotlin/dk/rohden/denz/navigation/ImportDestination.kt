@@ -37,6 +37,7 @@ internal fun NavGraphBuilder.importDestination(
             },
             onOpen = { openInPlan(ExerciseEditorRoute(it)) },
             onOpenGym = { openInPlan(GymEditorRoute(it)) },
+            onOpenProgram = { openInPlan(ProgramEditorRoute(it)) },
         )
     }
 }

@@ -38,6 +38,7 @@ import dk.rohden.denz.data.masterdata.ExerciseReferences
 import dk.rohden.denz.data.program.DeletedProgram
 import dk.rohden.denz.data.program.LifecycleChange
 import dk.rohden.denz.data.program.PlanEditing
+import dk.rohden.denz.data.program.PlanShare
 import dk.rohden.denz.data.program.PlanSource
 import dk.rohden.denz.data.program.ProgramSummary
 import dk.rohden.denz.data.user.UserPreferences
@@ -206,7 +207,12 @@ private class AppSources(
         )
 
     @Composable
-    fun programs() = programsViewModel(data?.programRepository ?: NoPlans, data?.planWriter ?: NoPlans)
+    fun programs() =
+        programsViewModel(
+            data?.programRepository ?: NoPlans,
+            data?.planWriter ?: NoPlans,
+            data?.planSharing ?: NoPlanSharing,
+        )
 
     @Composable
     fun programEditor(graph: NavBackStackEntry) =
@@ -217,6 +223,7 @@ private class AppSources(
             data?.ids ?: NoIds,
             // The editor opens only for a stored program.
             checkNotNull(data).gymSupport,
+            data.planSharing,
         )
 }
 
@@ -271,6 +278,8 @@ private object NoGyms : GymOverviewSource, GymEditing {
 @Composable
 internal fun emptyGymsViewModel(): GymsViewModel = gymsViewModel(NoGyms, NoGyms)
 
+private val NoPlanSharing = PlanShare { _, _ -> null }
+
 private val NoIds = IdGenerator { "none" }
 
 private object NoPlans : PlanSource, PlanEditing {
@@ -303,13 +312,15 @@ private object NoPlans : PlanSource, PlanEditing {
 
 /** For a host of the app that shows Plan and has no master data. */
 @Composable
-internal fun emptyProgramsViewModel(): ProgramsViewModel = programsViewModel(NoPlans, NoPlans)
+internal fun emptyProgramsViewModel(): ProgramsViewModel = programsViewModel(NoPlans, NoPlans, NoPlanSharing)
 
 @Composable
 private fun programsViewModel(
     source: PlanSource,
     editing: PlanEditing,
-): ProgramsViewModel = viewModel { ProgramsViewModel(source, editing, createSavedStateHandle(), Dispatchers.Default) }
+    sharing: PlanShare,
+): ProgramsViewModel =
+    viewModel { ProgramsViewModel(source, editing, createSavedStateHandle(), Dispatchers.Default, sharing) }
 
 // One per editor graph, whose saved state holds the program's id, as with Hilt.
 @Composable
@@ -319,9 +330,10 @@ private fun programEditorViewModel(
     editing: PlanEditing,
     ids: IdGenerator,
     gymSupport: GymSupportReader,
+    sharing: PlanShare,
 ): ProgramEditorViewModel =
     viewModel(graph) {
-        ProgramEditorViewModel(source, editing, createSavedStateHandle(), Dispatchers.Default, ids, gymSupport)
+        ProgramEditorViewModel(source, editing, createSavedStateHandle(), Dispatchers.Default, ids, gymSupport, sharing)
     }
 
 @Composable

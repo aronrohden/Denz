@@ -40,6 +40,17 @@ interface PlanDao {
     )
     fun observeExercisePlanned(exerciseId: String): Flow<Boolean>
 
+    /** The program of a phase, day, session or block, deleted ones included. */
+    @Query(
+        """
+        SELECT program_id FROM program_phase WHERE id = :id
+        UNION SELECT program_id FROM program_day WHERE id = :id
+        UNION SELECT program_id FROM program_session WHERE id = :id
+        UNION SELECT program_id FROM program_block WHERE id = :id
+        """,
+    )
+    suspend fun findProgramIdIncludingDeleted(id: String): String?
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertPhases(phases: List<ProgramPhaseEntity>)
 
