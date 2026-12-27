@@ -76,8 +76,8 @@ When a newer app version ships default content with new items, the app SHALL add
 
 #### Scenario: New default exercise in an update
 - **GIVEN** a device with the default content of the previous version
-- **WHEN** an update that adds the default exercise "Hip Thrust" starts
-- **THEN** "Hip Thrust" is added once
+- **WHEN** an update that adds the default exercise "Box Jump" starts
+- **THEN** "Box Jump" is added once
 
 #### Scenario: Deleted default stays deleted
 - **GIVEN** the user deleted the unused default exercise Crunch
