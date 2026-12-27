@@ -111,6 +111,7 @@ private val denzTypes =
                     FieldSpec("pb_min_reps_default", FieldKind.INTEGER, min = BigDecimal(1), max = BigDecimal(50)),
                     FieldSpec("show_default_exercises", FieldKind.BOOLEAN),
                     FieldSpec("show_default_programs", FieldKind.BOOLEAN),
+                    FieldSpec("default_gym_id", FieldKind.REF, nullable = true),
                 ),
         ),
         SyncEntityType(
@@ -197,6 +198,65 @@ private val denzTypes =
                     ),
                     FieldSpec("archived", FieldKind.BOOLEAN),
                     FieldSpec("default_key", FieldKind.TEXT, nullable = true, maxLength = 100),
+                ),
+        ),
+        SyncEntityType(
+            code = "gym",
+            singleton = false,
+            fields =
+                listOf(
+                    FieldSpec("name", FieldKind.TEXT, maxLength = 40),
+                    FieldSpec("everything_available", FieldKind.BOOLEAN),
+                    FieldSpec("plates_unlimited", FieldKind.BOOLEAN),
+                    FieldSpec("default_key", FieldKind.TEXT, nullable = true, maxLength = 100),
+                ),
+        ),
+        SyncEntityType(
+            code = "gym_equipment",
+            singleton = false,
+            fields =
+                listOf(
+                    FieldSpec("gym_id", FieldKind.REF),
+                    FieldSpec("equipment_id", FieldKind.REF),
+                    FieldSpec("available", FieldKind.BOOLEAN),
+                    FieldSpec(
+                        "range_from_kg",
+                        FieldKind.REAL,
+                        nullable = true,
+                        min = BigDecimal(0),
+                        max = BigDecimal(500),
+                    ),
+                    FieldSpec(
+                        "range_to_kg",
+                        FieldKind.REAL,
+                        nullable = true,
+                        min = BigDecimal(0),
+                        max = BigDecimal(500),
+                    ),
+                    FieldSpec(
+                        "range_step_kg",
+                        FieldKind.REAL,
+                        nullable = true,
+                        min = BigDecimal(0),
+                        max = BigDecimal(50),
+                    ),
+                    FieldSpec(
+                        "bar_weight_kg",
+                        FieldKind.REAL,
+                        nullable = true,
+                        min = BigDecimal(0),
+                        max = BigDecimal(50),
+                    ),
+                ),
+        ),
+        SyncEntityType(
+            code = "gym_plate",
+            singleton = false,
+            fields =
+                listOf(
+                    FieldSpec("gym_id", FieldKind.REF),
+                    FieldSpec("weight_kg", FieldKind.REAL, min = BigDecimal(0), max = BigDecimal(50)),
+                    FieldSpec("pairs", FieldKind.INTEGER, min = BigDecimal(0), max = BigDecimal(20)),
                 ),
         ),
     )

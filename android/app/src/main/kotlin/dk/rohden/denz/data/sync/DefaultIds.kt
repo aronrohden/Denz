@@ -8,10 +8,16 @@ import java.util.UUID
 private val DENZ_NAMESPACE = UUID.fromString("6f1c8a0e-3b7d-4c55-9a21-5d0e6b2f4c91")
 
 /**
- * The ids of default content: a name-based UUID (version 5) of the table and the default key, so the same default item
- * has the same id on every device and in every app version.
+ * The app's name-based UUIDs (version 5), which are the same on every device and in every app version: the ids of
+ * default content, from the table and the default key, and of child rows that devices must share.
  */
 object DefaultIds {
+    /** The id of a child row, from what identifies it, so that two devices adding it write the same row. */
+    fun derived(
+        table: String,
+        vararg parts: String,
+    ): String = of(table, parts.joinToString(":"))
+
     fun of(
         table: String,
         defaultKey: String,

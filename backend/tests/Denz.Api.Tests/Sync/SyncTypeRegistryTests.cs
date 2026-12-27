@@ -10,8 +10,8 @@ public sealed class SyncTypeRegistryTests
     {
         var types = SyncTypeRegistry.Load().Types.OrderBy(type => type.Code, StringComparer.Ordinal).ToArray();
 
-        Assert.Equal(["equipment", "exercise", "exercise_equipment_option", "muscle_group", "user_preferences", "user_profile", "variation"], types.Select(type => type.Code));
-        Assert.Equal([false, false, false, false, true, true, false], types.Select(type => type.Singleton));
+        Assert.Equal(["equipment", "exercise", "exercise_equipment_option", "gym", "gym_equipment", "gym_plate", "muscle_group", "user_preferences", "user_profile", "variation"], types.Select(type => type.Code));
+        Assert.Equal([false, false, false, false, false, false, false, true, true, false], types.Select(type => type.Singleton));
         Assert.Equal(
             ["name", "default_convention", "default_increment_kg", "show_in_name", "archived", "default_key"],
             types[0].Fields.Select(field => field.Name));
@@ -21,12 +21,17 @@ public sealed class SyncTypeRegistryTests
         Assert.Equal(
             ["exercise_id", "equipment_id", "convention", "position", "pb_min_reps", "pb_min_distance_m", "archived", "default_key"],
             types[2].Fields.Select(field => field.Name));
-        Assert.Equal(["name", "recovery_seconds", "archived", "default_key"], types[3].Fields.Select(field => field.Name));
+        Assert.Equal(["name", "everything_available", "plates_unlimited", "default_key"], types[3].Fields.Select(field => field.Name));
         Assert.Equal(
-            [new FieldSpec("weight_unit", FieldKind.Code, false), new FieldSpec("distance_unit", FieldKind.Code, false), new FieldSpec("pb_min_reps_default", FieldKind.Integer, false, Min: 1, Max: 50), new FieldSpec("show_default_exercises", FieldKind.Boolean, false), new FieldSpec("show_default_programs", FieldKind.Boolean, false)],
-            types[4].Fields);
-        Assert.Equal([new FieldSpec("display_name", FieldKind.Text, true, MaxLength: 40)], types[5].Fields);
-        Assert.Equal(["name", "archived", "default_key"], types[6].Fields.Select(field => field.Name));
+            ["gym_id", "equipment_id", "available", "range_from_kg", "range_to_kg", "range_step_kg", "bar_weight_kg"],
+            types[4].Fields.Select(field => field.Name));
+        Assert.Equal(["gym_id", "weight_kg", "pairs"], types[5].Fields.Select(field => field.Name));
+        Assert.Equal(["name", "recovery_seconds", "archived", "default_key"], types[6].Fields.Select(field => field.Name));
+        Assert.Equal(
+            [new FieldSpec("weight_unit", FieldKind.Code, false), new FieldSpec("distance_unit", FieldKind.Code, false), new FieldSpec("pb_min_reps_default", FieldKind.Integer, false, Min: 1, Max: 50), new FieldSpec("show_default_exercises", FieldKind.Boolean, false), new FieldSpec("show_default_programs", FieldKind.Boolean, false), new FieldSpec("default_gym_id", FieldKind.Ref, true)],
+            types[7].Fields);
+        Assert.Equal([new FieldSpec("display_name", FieldKind.Text, true, MaxLength: 40)], types[8].Fields);
+        Assert.Equal(["name", "archived", "default_key"], types[9].Fields.Select(field => field.Name));
     }
 
     [Fact]

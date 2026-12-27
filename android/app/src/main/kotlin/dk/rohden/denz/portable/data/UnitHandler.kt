@@ -6,7 +6,7 @@ import dk.rohden.denz.data.masterdata.DefaultContent
 import dk.rohden.denz.data.sync.DefaultIds
 import dk.rohden.denz.data.sync.SyncedRecord
 import dk.rohden.denz.domain.exercise.ExerciseIcon
-import dk.rohden.denz.domain.portable.PortableFileV1
+import dk.rohden.denz.domain.portable.PortableFileV2
 import java.time.Instant
 
 /** One section of a file: what an import of it adds, and how that is taken back. */
@@ -22,14 +22,14 @@ interface UnitHandler {
      * What each item of the section needs when it is added, all by reference. Nothing for an item that is used as the
      * user has it.
      */
-    suspend fun needs(file: PortableFileV1): Map<String, List<String>> = emptyMap()
+    suspend fun needs(file: PortableFileV2): Map<String, List<String>> = emptyMap()
 
     /**
      * Plans the items of the section whose reference is in [needed]. [planned] holds the rows of the earlier sections
      * by their references. Writes nothing.
      */
     suspend fun plan(
-        file: PortableFileV1,
+        file: PortableFileV2,
         planned: Map<String, PlannedRow>,
         needed: Set<String>,
     ): SectionPlan

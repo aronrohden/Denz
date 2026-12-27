@@ -74,7 +74,6 @@ class PlanTabsTest {
         listOf(
             R.string.plan_tab_calendar to R.string.plan_calendar_placeholder,
             R.string.plan_tab_programs to R.string.plan_programs_placeholder,
-            R.string.plan_tab_gyms to R.string.plan_gyms_placeholder,
         ).forEach { (tab, notice) ->
             rule.planTab(tab).performClick()
 

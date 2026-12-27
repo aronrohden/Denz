@@ -24,6 +24,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import dk.rohden.denz.data.device.ThemePreference
+import dk.rohden.denz.data.gym.GymOverviewSource
 import dk.rohden.denz.data.masterdata.DeletedExercise
 import dk.rohden.denz.data.masterdata.ExerciseArchiving
 import dk.rohden.denz.data.masterdata.ExerciseLibrary
@@ -43,6 +44,7 @@ import dk.rohden.denz.exercises.ui.MuscleGroupEditorViewModel
 import dk.rohden.denz.exercises.ui.MuscleGroupsViewModel
 import dk.rohden.denz.exercises.ui.VariationEditorViewModel
 import dk.rohden.denz.exercises.ui.VariationsViewModel
+import dk.rohden.denz.gyms.ui.GymsViewModel
 import dk.rohden.denz.home.ui.HomeViewModel
 import dk.rohden.denz.navigation.DenzApp
 import dk.rohden.denz.portable.data.DefaultContentControls
@@ -119,6 +121,7 @@ internal fun ComposeContentTestRule.showApp(
         val exercisesArchiving = masterData?.exerciseRepository ?: EmptyLibrary
         val sharing = masterData?.sharing ?: NoSharing
         val defaultContent = masterData?.defaultContent ?: NoDefaultContentControls
+        val gyms = masterData?.gymRepository ?: NoGyms
         // Without master data the management screens ask Hilt, and there is none here.
         val request = importRequest()
         DenzTheme {
@@ -131,6 +134,7 @@ internal fun ComposeContentTestRule.showApp(
                     profileViewModelProvider = { profileViewModel },
                     settingsViewModelProvider = { settingsViewModel },
                     exercisesViewModelProvider = { exercisesViewModel(exercisesSource, exercisesArchiving, sharing) },
+                    gymsViewModelProvider = { gymsViewModel(gyms) },
                 )
             } else {
                 ProvideRegionalSettings {
@@ -149,6 +153,7 @@ internal fun ComposeContentTestRule.showApp(
                                 defaultContent,
                             )
                         },
+                        gymsViewModelProvider = { gymsViewModel(gyms) },
                         muscleGroupsViewModelProvider = { muscleGroupsViewModel(masterData) },
                         muscleGroupEditorViewModelProvider = { muscleGroupEditorViewModel(masterData) },
                         equipmentListViewModelProvider = { equipmentListViewModel(masterData) },
@@ -181,6 +186,11 @@ private fun importViewModel(data: MasterDataFixture): ImportViewModel =
 internal fun emptyExercisesViewModel(): ExercisesViewModel = exercisesViewModel(EmptyLibrary, EmptyLibrary)
 
 internal val NoSharing = ExerciseShare { null }
+
+private val NoGyms = GymOverviewSource { flowOf(emptyList()) }
+
+@Composable
+private fun gymsViewModel(source: GymOverviewSource): GymsViewModel = viewModel { GymsViewModel(source) }
 
 internal object NoDefaultContentControls : DefaultContentControls {
     override fun observeVisibility() = flowOf(DefaultVisibility())

@@ -20,6 +20,8 @@ data class UserPreferences(
     val pbMinRepsDefault: Int = DEFAULT_PB_MIN_REPS,
     val showDefaultExercises: Boolean = true,
     val showDefaultPrograms: Boolean = true,
+    /** The user's choice, which may name a gym that is gone; see DefaultGymResolver. */
+    val defaultGymId: String? = null,
 )
 
 class UserPreferencesRepository
@@ -104,6 +106,7 @@ internal fun UserPreferencesEntity.toUserPreferences() =
         pbMinRepsDefault.takeIf { it in PB_MIN_REPS } ?: DEFAULT_PB_MIN_REPS,
         showDefaultExercises.chosenOrShown(showDefaultExercisesChangedAt),
         showDefaultPrograms.chosenOrShown(showDefaultProgramsChangedAt),
+        defaultGymId,
     )
 
 // A row pulled without the field holds false with no change time, which nobody chose.

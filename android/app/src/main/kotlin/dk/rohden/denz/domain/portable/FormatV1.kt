@@ -6,7 +6,6 @@ import kotlinx.serialization.Serializable
 
 const val SHARE_FORMAT = "denz.share"
 const val DEFAULTS_FORMAT = "denz.defaults"
-const val SCHEMA_VERSION = 1
 
 enum class UnitType(
     val code: String,

@@ -12,6 +12,7 @@ import dk.rohden.denz.domain.units.defaultUnitsFor
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.Clock
+import java.time.Instant
 import javax.inject.Inject
 
 data class LocalUser(
@@ -101,6 +102,8 @@ class LocalUserRepository
                     showDefaultExercisesChangedAt = now,
                     showDefaultPrograms = true,
                     showDefaultProgramsChangedAt = now,
+                    defaultGymId = null,
+                    defaultGymIdChangedAt = Instant.EPOCH,
                 ),
             )
         }

@@ -32,6 +32,8 @@ import dk.rohden.denz.exercises.ui.MuscleGroupEditorViewModel
 import dk.rohden.denz.exercises.ui.MuscleGroupsViewModel
 import dk.rohden.denz.exercises.ui.VariationEditorViewModel
 import dk.rohden.denz.exercises.ui.VariationsViewModel
+import dk.rohden.denz.gyms.ui.GymsRoute
+import dk.rohden.denz.gyms.ui.GymsViewModel
 import dk.rohden.denz.home.ui.HomeViewModel
 import dk.rohden.denz.plan.ui.PlanPrompts
 import dk.rohden.denz.plan.ui.PlanScreen
@@ -70,6 +72,7 @@ fun DenzApp(
     variationsViewModelProvider: @Composable () -> VariationsViewModel = { hiltViewModel() },
     variationEditorViewModelProvider: @Composable () -> VariationEditorViewModel = { hiltViewModel() },
     exerciseEditorViewModelProvider: @Composable () -> ExerciseEditorViewModel = { hiltViewModel() },
+    gymsViewModelProvider: @Composable () -> GymsViewModel = { hiltViewModel() },
     importViewModelProvider: @Composable () -> ImportViewModel = { hiltViewModel() },
     importRequest: ImportRequest? = null,
 ) {
@@ -96,7 +99,7 @@ fun DenzApp(
             navigation<HomeGraph>(startDestination = HomeRoute) {
                 composable<HomeRoute> { HomeScreenRoute(viewModel = homeViewModelProvider()) }
             }
-            plan(navController, exercisesViewModelProvider) {
+            plan(navController, exercisesViewModelProvider, gymsViewModelProvider) {
                 exerciseEditorDestination(navController, exerciseEditorViewModelProvider)
                 muscleGroupEditorDestination(
                     navController,
@@ -135,6 +138,7 @@ fun DenzApp(
 private fun NavGraphBuilder.plan(
     navController: NavHostController,
     exercisesViewModelProvider: @Composable () -> ExercisesViewModel,
+    gymsViewModelProvider: @Composable () -> GymsViewModel,
     managementDestinations: NavGraphBuilder.() -> Unit,
 ) {
     navigation<PlanGraph>(startDestination = PlanRoute) {
@@ -164,6 +168,10 @@ private fun NavGraphBuilder.plan(
                         onOpen = { navController.navigate(ExerciseEditorRoute(it)) { launchSingleTop = true } },
                         onShare = rememberShareSheet(),
                     )
+                },
+                onNewGym = {},
+                gymsContent = { padding ->
+                    GymsRoute(viewModel = gymsViewModelProvider(), contentPadding = padding, onOpen = {})
                 },
             )
         }

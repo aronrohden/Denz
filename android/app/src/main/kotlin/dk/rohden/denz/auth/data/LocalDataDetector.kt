@@ -65,6 +65,7 @@ class LocalDataDetector
                     "variation" to OWN_CHANGED_OR_DELETED,
                     "exercise" to OWN_CHANGED_OR_DELETED,
                     "exercise_equipment_option" to OWN_CHANGED_OR_DELETED,
+                    "gym" to OWN_CHANGED_OR_DELETED,
                 )
         }
     }

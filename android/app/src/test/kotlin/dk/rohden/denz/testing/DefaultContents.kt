@@ -4,8 +4,9 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import dk.rohden.denz.data.db.DenzDatabase
+import dk.rohden.denz.data.gym.GymUnitHandler
 import dk.rohden.denz.data.user.LocalUserWriteQueue
-import dk.rohden.denz.domain.portable.PortableFileV1
+import dk.rohden.denz.domain.portable.PortableFileV2
 import dk.rohden.denz.domain.portable.PortableJson
 import dk.rohden.denz.portable.data.DEFAULT_CONTENT_VERSION
 import dk.rohden.denz.portable.data.DefaultBundle
@@ -15,7 +16,7 @@ import java.io.File
 import java.time.Clock
 
 /** The bundled default content, as committed. */
-val bundleFile: PortableFileV1 by lazy {
+val bundleFile: PortableFileV2 by lazy {
     PortableJson.decode(File("src/main/assets/default_content/defaults.denz.json").readBytes())
 }
 
@@ -28,6 +29,7 @@ val DEFAULT_COUNTS: Map<String, Int> by lazy {
             "variation" to variations.size,
             "exercise" to exercises.size,
             "exercise_equipment_option" to exercises.sumOf { it.options.size },
+            "gym" to gyms.size,
         )
     }
 }
@@ -35,7 +37,7 @@ val DEFAULT_COUNTS: Map<String, Int> by lazy {
 /** A bundle of another app version, made from the committed one. */
 fun defaultBundle(
     version: Int = DEFAULT_CONTENT_VERSION,
-    change: PortableFileV1.() -> PortableFileV1 = { this },
+    change: PortableFileV2.() -> PortableFileV2 = { this },
 ) = DefaultBundle(version) { PortableJson.encode(bundleFile.change()) }
 
 fun defaultContentImporter(
@@ -45,7 +47,7 @@ fun defaultContentImporter(
     queue: LocalUserWriteQueue,
     clock: Clock,
     bundle: DefaultBundle = DefaultBundle(context),
-) = DefaultContentImporter(bundle, database, dataStore, queue, clock, Dispatchers.IO)
+) = DefaultContentImporter(bundle, database, dataStore, queue, GymUnitHandler(database), clock, Dispatchers.IO)
 
 /** Only the starter exercises: what an install from before the full default content holds, and a short list. */
 fun starterBundle() =

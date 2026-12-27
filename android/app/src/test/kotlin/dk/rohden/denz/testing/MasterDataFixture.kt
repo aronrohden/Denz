@@ -7,6 +7,9 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import dk.rohden.denz.data.db.DenzDatabase
+import dk.rohden.denz.data.gym.GymEntity
+import dk.rohden.denz.data.gym.GymEquipmentEntity
+import dk.rohden.denz.data.gym.GymRepository
 import dk.rohden.denz.data.masterdata.EquipmentEntity
 import dk.rohden.denz.data.masterdata.EquipmentRepository
 import dk.rohden.denz.data.masterdata.ExerciseEntity
@@ -79,6 +82,7 @@ class MasterDataFixture :
     val preferences = UserPreferencesRepository(database, LocalUserRepository(database, clock, ids), clock)
 
     val defaultContent by lazy { DefaultContentRepository(database, queue, importer(), preferences, clock) }
+    val gymRepository = GymRepository(database, preferences)
 
     fun useWeightUnit(unit: WeightUnit) = runBlocking(Dispatchers.IO) { preferences.setWeightUnit(unit) }
 
@@ -133,6 +137,15 @@ class MasterDataFixture :
 
     fun insert(vararg exercises: ExerciseEntity) =
         runBlocking(Dispatchers.IO) { database.exerciseDao().insert(exercises.toList()) }
+
+    fun storedGyms(): List<GymEntity> = runBlocking(Dispatchers.IO) { database.gymDao().observeLive().first() }
+
+    fun gymOverviews() = runBlocking(Dispatchers.IO) { gymRepository.observe().first() }
+
+    fun insert(vararg gyms: GymEntity) = runBlocking(Dispatchers.IO) { database.gymDao().insert(gyms.toList()) }
+
+    fun insert(vararg rows: GymEquipmentEntity) =
+        runBlocking(Dispatchers.IO) { database.gymEquipmentDao().insert(rows.toList()) }
 
     fun insert(vararg options: ExerciseEquipmentOptionEntity) =
         runBlocking(Dispatchers.IO) { database.exerciseOptionDao().insert(options.toList()) }

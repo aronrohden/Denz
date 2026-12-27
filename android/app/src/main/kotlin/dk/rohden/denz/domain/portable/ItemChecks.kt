@@ -5,7 +5,7 @@ import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.exercise.isValidIncrementKg
 import dk.rohden.denz.domain.exercise.validateName
 
-// The rules for muscle groups, equipment and variations. Each check that fails yields its category.
+// The rules for muscle groups, equipment, variations and gyms. Each check that fails yields its category.
 
 internal typealias Checks = SequenceScope<InvalidCategory>
 
@@ -46,4 +46,9 @@ internal suspend fun Checks.convention(code: String) =
 internal suspend fun Checks.variation(variation: VariationV1) {
     defaultKey(variation.defaultKey, DefaultKeyPrefix.VARIATION)
     name(variation.name)
+}
+
+internal suspend fun Checks.gym(gym: GymV2) {
+    defaultKey(gym.defaultKey, DefaultKeyPrefix.GYM)
+    name(gym.name)
 }

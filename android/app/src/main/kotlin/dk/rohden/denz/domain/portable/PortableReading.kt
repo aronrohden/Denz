@@ -5,7 +5,7 @@ import kotlinx.coroutines.ensureActive
 
 /** A file that has passed every check, with nothing in it that its root does not use. */
 data class ValidatedContent(
-    val file: PortableFileV1,
+    val file: PortableFileV2,
 )
 
 sealed interface ReadResult {
@@ -23,7 +23,7 @@ suspend fun readPortableFile(
     bytes: ByteArray,
     importable: Set<UnitType>,
     format: String = SHARE_FORMAT,
-    readers: Map<Int, (ByteArray) -> PortableFileV1> = formatReaders,
+    readers: Map<Int, (ByteArray) -> PortableFileV2> = formatReaders,
 ): ReadResult {
     val unscannable = if (bytes.size > Limits.FILE_BYTES) PortableError.TooLarge else PreScanner.scan(bytes)
     if (unscannable != null) return ReadResult.Refused(unscannable)
@@ -35,7 +35,7 @@ suspend fun readPortableFile(
 
 private suspend fun decodeAndValidate(
     bytes: ByteArray,
-    reader: (ByteArray) -> PortableFileV1,
+    reader: (ByteArray) -> PortableFileV2,
 ): ReadResult {
     currentCoroutineContext().ensureActive()
     val file =
@@ -53,7 +53,7 @@ private suspend fun decodeAndValidate(
 }
 
 // What the root does not use is neither counted nor saved. Every item of the default content counts as used.
-private fun PortableFileV1.withoutUnused(): PortableFileV1 {
+private fun PortableFileV2.withoutUnused(): PortableFileV2 {
     val root = root ?: return this
     val blocks = exerciseBlocks.filter { it.ref == root.ref }
     val usedExercises =
@@ -69,5 +69,6 @@ private fun PortableFileV1.withoutUnused(): PortableFileV1 {
         variations = variations.filter { it.ref in used },
         exercises = usedExercises,
         exerciseBlocks = blocks,
+        gyms = gyms.filter { it.ref == root.ref },
     )
 }

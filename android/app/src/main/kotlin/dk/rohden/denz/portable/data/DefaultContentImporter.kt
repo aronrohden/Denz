@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.room.withTransaction
 import dk.rohden.denz.data.db.DenzDatabase
+import dk.rohden.denz.data.gym.GymUnitHandler
 import dk.rohden.denz.data.masterdata.DefaultContent
 import dk.rohden.denz.data.masterdata.NewEquipment
 import dk.rohden.denz.data.masterdata.newEquipment
@@ -20,7 +21,7 @@ import dk.rohden.denz.di.IoDispatcher
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.exercise.recoveryHours
 import dk.rohden.denz.domain.portable.DEFAULTS_FORMAT
-import dk.rohden.denz.domain.portable.PortableFileV1
+import dk.rohden.denz.domain.portable.PortableFileV2
 import dk.rohden.denz.domain.portable.ReadResult
 import dk.rohden.denz.domain.portable.readPortableFile
 import kotlinx.coroutines.CoroutineDispatcher
@@ -48,11 +49,12 @@ class DefaultContentImporter
         private val database: DenzDatabase,
         private val dataStore: DataStore<Preferences>,
         private val queue: LocalUserWriteQueue,
+        private val gyms: GymUnitHandler,
         private val clock: Clock,
         @IoDispatcher private val dispatcher: CoroutineDispatcher,
     ) : DefaultContent {
         @Volatile
-        private var readContent: PortableFileV1? = null
+        private var readContent: PortableFileV2? = null
 
         override val firstImportDone: Flow<Boolean>
             get() = dataStore.data.map { (it[VERSION_KEY] ?: 0) > 0 }
@@ -105,14 +107,14 @@ class DefaultContentImporter
         }
 
         /** Null when the bundle fails a check, which the build's tests rule out. */
-        private suspend fun content(): PortableFileV1? =
+        private suspend fun content(): PortableFileV2? =
             readContent ?: withContext(dispatcher) {
                 val result = readPortableFile(bundle.bytes(), emptySet(), DEFAULTS_FORMAT)
                 (result as? ReadResult.Accepted)?.content?.file
             }.also { readContent = it }
 
         private suspend fun addMissingItems(
-            file: PortableFileV1,
+            file: PortableFileV2,
             now: Instant,
         ) {
             val muscleIds = ids("muscle_group", file.muscleGroups) { it.ref to it.defaultKey }
@@ -174,6 +176,7 @@ class DefaultContentImporter
                     options::findIdsIncludingDeleted,
                 ).map { (_, row) -> newOption(row.first, row.second, now, Instant.EPOCH) },
             )
+            gyms.addMissingDefaults(file, now)
         }
 
         // Every item of the bundle has a key, which the build's tests make sure of.

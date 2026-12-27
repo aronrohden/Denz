@@ -5,7 +5,7 @@ import androidx.room.withTransaction
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.masterdata.DefaultContent
 import dk.rohden.denz.di.IoDispatcher
-import dk.rohden.denz.domain.portable.PortableFileV1
+import dk.rohden.denz.domain.portable.PortableFileV2
 import dk.rohden.denz.domain.portable.ValidatedContent
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.combine
@@ -70,7 +70,7 @@ class ImportPlanner
         }
 
         // The root and what the added items need. What only a reused item refers to is left out.
-        private suspend fun needed(file: PortableFileV1): Set<String> {
+        private suspend fun needed(file: PortableFileV2): Set<String> {
             val needs = mutableMapOf<String, List<String>>()
             handlers.values.forEach { needs += it.needs(file) }
             val needed = mutableSetOf<String>()

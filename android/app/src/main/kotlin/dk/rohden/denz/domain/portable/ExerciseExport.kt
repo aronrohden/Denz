@@ -67,7 +67,7 @@ data class StoredExercise(
  * The file that shares [exercise]. Values that the app would not let in are shortened, rounded or left out, so that
  * the file can always be imported.
  */
-fun exerciseShareFile(exercise: StoredExercise): PortableFileV1 {
+fun exerciseShareFile(exercise: StoredExercise): PortableFileV2 {
     val muscles = dependencies(exercise.muscles, StoredMuscleGroup::name, StoredMuscleGroup::defaultKey)
     val variations = dependencies(exercise.variations, StoredVariation::name, StoredVariation::defaultKey)
     val equipment =
@@ -90,7 +90,7 @@ fun exerciseShareFile(exercise: StoredExercise): PortableFileV1 {
     val equipmentRefById = equipmentRefs.entries.associate { (dependency, ref) -> dependency.item.id to ref }
     val root = RootV1(UnitType.EXERCISE.code, "x1")
 
-    return PortableFileV1(
+    return PortableFileV2(
         format = SHARE_FORMAT,
         schemaVersion = SCHEMA_VERSION,
         root = root,

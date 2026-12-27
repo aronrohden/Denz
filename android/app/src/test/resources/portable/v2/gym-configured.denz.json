@@ -1,0 +1,16 @@
+{
+  "format": "denz.share",
+  "schemaVersion": 2,
+  "root": {
+    "type": "gym",
+    "ref": "g1"
+  },
+  "gyms": [
+    {
+      "ref": "g1",
+      "name": "Home",
+      "everythingAvailable": false,
+      "platesUnlimited": false
+    }
+  ]
+}

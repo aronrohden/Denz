@@ -102,6 +102,7 @@ class TwoDeviceSyncTest {
                     "pb_min_reps_default",
                     "show_default_exercises",
                     "show_default_programs",
+                    "default_gym_id",
                 ),
             )
         }

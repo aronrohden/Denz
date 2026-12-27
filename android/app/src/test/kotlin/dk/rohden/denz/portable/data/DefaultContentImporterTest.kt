@@ -17,7 +17,7 @@ import dk.rohden.denz.data.sync.SyncRowStore
 import dk.rohden.denz.data.sync.isPristine
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
-import dk.rohden.denz.domain.portable.PortableFileV1
+import dk.rohden.denz.domain.portable.PortableFileV2
 import dk.rohden.denz.testing.DEFAULT_COUNTS
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.MasterDataFixture.Companion.equipmentId
@@ -39,7 +39,7 @@ import java.time.Instant
 private val LINKING_WORDS = setOf("a", "an", "and", "of", "on", "the", "to", "with")
 
 /** The bundle of an earlier version, without the exercise [slug]. */
-private fun PortableFileV1.without(slug: String) =
+private fun PortableFileV2.without(slug: String) =
     copy(exercises = exercises.filterNot { it.defaultKey == "exercise.$slug" })
 
 @RunWith(RobolectricTestRunner::class)
@@ -58,6 +58,7 @@ class DefaultContentImporterTest {
             "variation" to data.storedVariations().size,
             "exercise" to data.storedExercises().size,
             "exercise_equipment_option" to data.storedOptions().size,
+            "gym" to data.storedGyms().size,
         )
 
     private fun library() = data.library()
@@ -67,7 +68,7 @@ class DefaultContentImporterTest {
     // The next app version adds Hip Thrust.
     private fun seedPrevious() = data.seed(defaultBundle { without("hip_thrust") })
 
-    private fun seedUpdate() = data.seed(defaultBundle(version = 2))
+    private fun seedUpdate() = data.seed(defaultBundle(version = DEFAULT_CONTENT_VERSION + 1))
 
     @Test
     fun theFirstLaunchAddsEveryDefaultItemInTheBackground() {

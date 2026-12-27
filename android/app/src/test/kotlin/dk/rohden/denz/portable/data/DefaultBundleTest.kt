@@ -10,12 +10,13 @@ import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isInstanceOf
 import assertk.assertions.isLessThan
+import assertk.assertions.isTrue
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.portable.DEFAULTS_FORMAT
 import dk.rohden.denz.domain.portable.ExerciseV1
 import dk.rohden.denz.domain.portable.Limits
-import dk.rohden.denz.domain.portable.PortableFileV1
+import dk.rohden.denz.domain.portable.PortableFileV2
 import dk.rohden.denz.domain.portable.PortableJson
 import dk.rohden.denz.domain.portable.ReadResult
 import dk.rohden.denz.domain.portable.readPortableFile
@@ -31,8 +32,17 @@ private val LINKING_WORDS = setOf("a", "an", "and", "of", "on", "the", "to", "wi
 
 private fun String.isTitleCase() = split(' ', '-').filterNot { it in LINKING_WORDS }.all { it.first().isUpperCase() }
 
+private fun PortableFileV2.keysByPrefix() =
+    listOf(
+        "muscle" to muscleGroups.map { it.defaultKey },
+        "equipment" to equipment.map { it.defaultKey },
+        "variation" to variations.map { it.defaultKey },
+        "exercise" to exercises.map { it.defaultKey },
+        "gym" to gyms.map { it.defaultKey },
+    )
+
 /** What the bundle breaks, beyond what every file must keep. */
-private fun defaultsLint(file: PortableFileV1): List<String> =
+private fun defaultsLint(file: PortableFileV2): List<String> =
     buildList {
         fun rule(
             holds: Boolean,
@@ -40,13 +50,7 @@ private fun defaultsLint(file: PortableFileV1): List<String> =
         ) {
             if (!holds) add(problem)
         }
-        val keyed =
-            listOf(
-                "muscle" to file.muscleGroups.map { it.defaultKey },
-                "equipment" to file.equipment.map { it.defaultKey },
-                "variation" to file.variations.map { it.defaultKey },
-                "exercise" to file.exercises.map { it.defaultKey },
-            )
+        val keyed = file.keysByPrefix()
         keyed.forEach { (prefix, keys) ->
             keys.forEach {
                 val slug = it?.removePrefix("$prefix.")
@@ -64,6 +68,7 @@ private fun defaultsLint(file: PortableFileV1): List<String> =
         val keys = keyed.flatMap { it.second } + file.exercises.flatMap { e -> e.options.map { it.defaultKey } }
         rule(keys.size == keys.toSet().size, "keys are not unique")
 
+        rule(file.gyms.size == 1, "${file.gyms.size} gyms")
         rule(file.exercises.size in 50..100, "${file.exercises.size} exercises")
         rule(
             file.exercises.map { it.trackingType }.toSet() ==
@@ -232,6 +237,27 @@ class DefaultBundleTest {
 
         assertThat(defaultsLint(renamed("Cable Crossover"))).contains("Cable Crossover starts with Cable")
         assertThat(defaultsLint(renamed("Seated Press"))).contains("Seated Press starts with Seated")
+    }
+
+    @Test
+    fun theBundleHasOneDefaultGymWithEverythingAvailable() {
+        val gym = bundleFile.gyms.single()
+
+        assertThat(gym.defaultKey).isEqualTo("gym.default")
+        assertThat(gym.name).isEqualTo("My gym")
+        assertThat(gym.everythingAvailable).isTrue()
+        assertThat(gym.platesUnlimited).isTrue()
+    }
+
+    @Test
+    fun aBundleWithoutExactlyOneGymOrWithAnotherKindOfKeyFailsTheLint() {
+        val gym = bundleFile.gyms.single()
+
+        assertThat(defaultsLint(bundleFile.copy(gyms = emptyList()))).contains("0 gyms")
+        assertThat(defaultsLint(bundleFile.copy(gyms = listOf(gym, gym.copy(ref = "g2", defaultKey = "gym.other")))))
+            .contains("2 gyms")
+        assertThat(defaultsLint(bundleFile.copy(gyms = listOf(gym.copy(defaultKey = "muscle.default")))))
+            .contains("bad gym key muscle.default")
     }
 
     @Test

@@ -41,4 +41,8 @@ data class UserPreferencesEntity(
     val showDefaultPrograms: Boolean,
     @ColumnInfo(name = "show_default_programs_changed_at", defaultValue = "0")
     val showDefaultProgramsChangedAt: Instant,
+    @ColumnInfo(name = "default_gym_id")
+    val defaultGymId: String?,
+    @ColumnInfo(name = "default_gym_id_changed_at", defaultValue = "0")
+    val defaultGymIdChangedAt: Instant,
 ) : SyncedRecord

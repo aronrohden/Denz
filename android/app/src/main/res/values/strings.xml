@@ -36,7 +36,6 @@
     <string name="plan_tab_gyms">Gyms</string>
     <string name="plan_calendar_placeholder">Calendar arrives in a later version</string>
     <string name="plan_programs_placeholder">Programs arrive in a later version</string>
-    <string name="plan_gyms_placeholder">Gyms arrive in a later version</string>
     <string name="plan_manage_muscle_groups">Manage muscle groups</string>
     <string name="plan_manage_equipment">Manage equipment</string>
     <string name="plan_manage_variations">Manage variations</string>
@@ -462,4 +461,14 @@
         <item quantity="one">Use at most %1$d decimal place</item>
         <item quantity="other">Use at most %1$d decimal places</item>
     </plurals>
+
+    <string name="gym_new">New gym</string>
+    <string name="gym_default">Default</string>
+    <string name="gym_default_reason">Used when a workout starts, unless you choose another gym.</string>
+    <string name="gym_everything_available">Everything available</string>
+    <plurals name="gym_equipment_types">
+        <item quantity="one">%1$d equipment type</item>
+        <item quantity="other">%1$d equipment types</item>
+    </plurals>
+    <string name="gym_none">You have no gyms. Create one to set up its equipment.</string>
 </resources>
