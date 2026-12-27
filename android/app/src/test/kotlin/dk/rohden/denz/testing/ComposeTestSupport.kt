@@ -41,6 +41,7 @@ import dk.rohden.denz.data.user.UserPreferences
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DarkSurface
 import dk.rohden.denz.designsystem.theme.DenzTheme
+import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.program.PlanEdit
 import dk.rohden.denz.domain.program.Program
 import dk.rohden.denz.domain.units.DistanceUnit
@@ -202,7 +203,12 @@ private class AppSources(
 
     @Composable
     fun programEditor(graph: NavBackStackEntry) =
-        programEditorViewModel(graph, data?.programRepository ?: NoPlans, data?.planWriter ?: NoPlans)
+        programEditorViewModel(
+            graph,
+            data?.programRepository ?: NoPlans,
+            data?.planWriter ?: NoPlans,
+            data?.ids ?: NoIds,
+        )
 }
 
 @Composable
@@ -244,6 +250,8 @@ private object NoGyms : GymOverviewSource, GymEditing {
 @Composable
 internal fun emptyGymsViewModel(): GymsViewModel = gymsViewModel(NoGyms, NoGyms)
 
+private val NoIds = IdGenerator { "none" }
+
 private object NoPlans : PlanSource, PlanEditing {
     override fun observeSummaries() = flowOf(emptyList<ProgramSummary>())
 
@@ -273,8 +281,11 @@ private fun programEditorViewModel(
     graph: NavBackStackEntry,
     source: PlanSource,
     editing: PlanEditing,
+    ids: IdGenerator,
 ): ProgramEditorViewModel =
-    viewModel(graph) { ProgramEditorViewModel(source, editing, createSavedStateHandle(), Dispatchers.Default) }
+    viewModel(graph) {
+        ProgramEditorViewModel(source, editing, createSavedStateHandle(), Dispatchers.Default, ids)
+    }
 
 @Composable
 private fun gymsViewModel(

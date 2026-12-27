@@ -141,3 +141,22 @@ sealed interface PhaseLength {
             }
     }
 }
+
+/** The phase the user is in, which is the first one until programs are scheduled. */
+fun currentPhase(program: Program): Phase? = program.phases.firstOrNull()
+
+/** The id of the phase and of everything in it. */
+fun Phase.ids(): Set<String> =
+    buildSet {
+        add(id)
+        days.forEach { day ->
+            add(day.id)
+            day.sessions.forEach { session ->
+                add(session.id)
+                session.blocks.forEach { block ->
+                    add(block.id)
+                    block.sets.forEach { add(it.id) }
+                }
+            }
+        }
+    }

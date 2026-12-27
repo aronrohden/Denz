@@ -5,14 +5,21 @@ import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.masterdata.metadata
 import dk.rohden.denz.data.masterdata.unlessWriteFails
 import dk.rohden.denz.data.sync.changeField
+import dk.rohden.denz.data.sync.deleteRecord
+import dk.rohden.denz.data.sync.restoreRecord
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.exercise.NameResult
+import dk.rohden.denz.domain.program.MAX_PHASES
+import dk.rohden.denz.domain.program.Phase
 import dk.rohden.denz.domain.program.PlanEdit
+import dk.rohden.denz.domain.program.ids
+import dk.rohden.denz.domain.program.validatePlanName
 import dk.rohden.denz.domain.program.validateProgramName
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import java.time.Clock
+import java.time.Instant
 import javax.inject.Inject
 
 /**
@@ -32,6 +39,17 @@ interface PlanEditing {
         edit: PlanEdit,
     ): Deferred<Boolean>
 }
+
+private fun validName(name: String?): String? =
+    name?.let { requireNotNull(validatePlanName(it) as? NameResult.Valid).name.ifEmpty { null } }
+
+private fun List<String>.placed(
+    id: String,
+    index: Int,
+): List<String> = (this - id).toMutableList().apply { add(index.coerceIn(0, size), id) }
+
+private suspend fun PlanDao.updateAll(rows: PlanEntities) =
+    update(rows.phases, rows.days, rows.sessions, rows.blocks, rows.sets)
 
 /** The only writer of the program tables. */
 class PlanWriter
@@ -67,17 +85,35 @@ class PlanWriter
                 if (program == null || program.deletedAt != null || program.defaultKey != null) {
                     false
                 } else {
-                    when (edit) {
-                        is PlanEdit.SetProgramName -> rename(program, edit.name)
-                    }
+                    apply(program, edit)
+                    true
                 }
             }
+
+        // An edit that cannot be stored throws, which leaves nothing of its transaction behind.
+        private suspend fun apply(
+            program: ProgramEntity,
+            edit: PlanEdit,
+        ) {
+            val id = program.id
+            when (edit) {
+                is PlanEdit.Batch -> edit.edits.forEach { apply(program, it) }
+                is PlanEdit.SetProgramName -> rename(program, edit.name)
+                is PlanEdit.InsertPhase -> insertPhase(id, edit.phase, edit.index)
+                is PlanEdit.DeletePhase -> deletePhase(id, edit.phaseId)
+                is PlanEdit.RestorePhase -> restorePhase(id, edit.phase, edit.index)
+                is PlanEdit.SetPhaseName -> changePhase(id, edit.phaseId) { withName(validName(edit.name), it) }
+                is PlanEdit.SetPhaseLength -> changePhase(id, edit.phaseId) { withLength(edit.length, it) }
+                is PlanEdit.SetPhaseGap -> changePhase(id, edit.phaseId) { withGapDays(edit.gapDays, it) }
+                is PlanEdit.Reorder -> orderPhases(id) { edit.orderedIds.filter(it::contains) + (it - edit.orderedIds) }
+            }
+        }
 
         private suspend fun rename(
             program: ProgramEntity,
             name: String,
-        ): Boolean {
-            val valid = validateProgramName(name) as? NameResult.Valid ?: return false
+        ) {
+            val valid = requireNotNull(validateProgramName(name) as? NameResult.Valid)
             changeField(program.metadata(), program.name, valid.name, program.nameChangedAt, clock.instant())?.let {
                 database.programDao().update(
                     program.copy(
@@ -88,7 +124,64 @@ class PlanWriter
                     ),
                 )
             }
-            return true
+        }
+
+        private suspend fun insertPhase(
+            programId: String,
+            phase: Phase,
+            index: Int,
+        ) {
+            check(database.planDao().livePhases(programId).size < MAX_PHASES)
+            val rows = newPhaseRows(programId, phase, index, clock.instant())
+            database.planDao().insertPhases(rows.phases)
+            database.planDao().insertDays(rows.days)
+            database.planDao().insertSessions(rows.sessions)
+            database.planDao().insertBlocks(rows.blocks)
+            database.planDao().insertSets(rows.sets)
+            orderPhases(programId) { it.placed(phase.id, index) }
+        }
+
+        private suspend fun deletePhase(
+            programId: String,
+            phaseId: String,
+        ) {
+            check(database.planDao().livePhases(programId).any { it.id != phaseId })
+            val now = clock.instant()
+            val subtree = database.planDao().rows(programId).liveSubtree(phaseId)
+            database.planDao().updateAll(subtree.withMetadata { deleteRecord(it, now) })
+        }
+
+        // Only what the phase had when it was deleted, so that what was deleted before stays deleted.
+        private suspend fun restorePhase(
+            programId: String,
+            phase: Phase,
+            index: Int,
+        ) {
+            val now = clock.instant()
+            val deleted = database.planDao().rows(programId).only(phase.ids())
+            database.planDao().updateAll(deleted.withMetadata { restoreRecord(it, now) })
+            orderPhases(programId) { it.placed(phase.id, index) }
+        }
+
+        private suspend fun changePhase(
+            programId: String,
+            phaseId: String,
+            change: ProgramPhaseEntity.(Instant) -> ProgramPhaseEntity,
+        ) {
+            val phase = database.planDao().livePhases(programId).single { it.id == phaseId }
+            database.planDao().updateAll(PlanEntities(phases = listOf(phase.change(clock.instant()))))
+        }
+
+        private suspend fun orderPhases(
+            programId: String,
+            order: (List<String>) -> List<String>,
+        ) {
+            val phases = database.planDao().livePhases(programId).sortedWith(compareBy({ it.position }, { it.id }))
+            val places = order(phases.map { it.id }).withIndex().associate { it.value to it.index }
+            val now = clock.instant()
+            val placed = phases.map { it to it.withPosition(places.getValue(it.id), now) }
+            val moved = placed.filter { (old, new) -> old != new }.map { it.second }
+            database.planDao().updateAll(PlanEntities(phases = moved))
         }
 
         private fun <T> enqueue(

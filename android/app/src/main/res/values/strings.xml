@@ -553,6 +553,56 @@
     </plurals>
     <string name="program_day">Day %1$d</string>
     <string name="program_rest_day">Rest</string>
+    <string name="action_move_up">Move up</string>
+    <string name="action_move_down">Move down</string>
+    <string name="action_duplicate">Duplicate</string>
+    <string name="program_phase">Phase %1$d</string>
+    <string name="program_add_phase">Add phase</string>
+    <string name="program_length_and_gap">Length and gap</string>
+    <string name="program_phase_settings">Settings</string>
+    <string name="program_phase_name">Phase name</string>
+    <string name="program_phase_open">Open</string>
+    <string name="program_phase_folded">Folded</string>
+    <string name="program_show_phase">Show %1$s</string>
+    <string name="program_length">Length</string>
+    <string name="program_length_once">Once</string>
+    <string name="program_length_once_explanation">Its days run one time</string>
+    <string name="program_length_repeat">Repeat N times</string>
+    <string name="program_length_repeat_explanation">Its days run as many times as you choose</string>
+    <string name="program_length_forever">Repeat forever</string>
+    <string name="program_length_forever_explanation">Its days repeat until you move on</string>
+    <string name="program_length_read_only">A newer version of Denz set this length, so it cannot be changed here.</string>
+    <string name="program_length_unknown">Unknown length</string>
+    <string name="program_repeat_count">Times</string>
+    <plurals name="program_times">
+        <item quantity="one">%1$d time</item>
+        <item quantity="other">%1$d times</item>
+    </plurals>
+    <plurals name="program_repeats_times">
+        <item quantity="one">Repeats %1$d time</item>
+        <item quantity="other">Repeats %1$d times</item>
+    </plurals>
+    <string name="program_repeats_forever">Repeats forever</string>
+    <string name="program_gap">Break after</string>
+    <string name="program_gap_none">No break</string>
+    <plurals name="program_break_days">
+        <item quantity="one">%1$d-day break</item>
+        <item quantity="other">%1$d-day break</item>
+    </plurals>
+    <plurals name="program_training_days">
+        <item quantity="one">%1$d training day</item>
+        <item quantity="other">%1$d training days</item>
+    </plurals>
+    <string name="program_joined">%1$s · %2$s</string>
+    <string name="program_timeline_phase">%1$s, %2$s</string>
+    <string name="program_timeline_current">%1$s, %2$s, current phase</string>
+    <string name="program_timeline_open_ended">%1$s ∞</string>
+    <string name="program_undo_message">%1$s</string>
+    <string name="program_phase_duplicated">%1$s duplicated</string>
+    <string name="program_phase_moved">%1$s moved to position %2$d</string>
+    <string name="program_phase_length_changed">%1$s: length changed</string>
+    <string name="program_length_changed">Length changed</string>
+    <string name="program_phase_forever_ended">%1$s no longer repeats forever</string>
     <string name="program_session">Session %1$d</string>
     <string name="program_no_exercises">No exercises</string>
     <plurals name="program_exercises">

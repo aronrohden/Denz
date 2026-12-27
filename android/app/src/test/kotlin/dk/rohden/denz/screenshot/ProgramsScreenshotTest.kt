@@ -13,11 +13,16 @@ import com.google.android.apps.common.testing.accessibility.framework.Accessibil
 import com.google.android.apps.common.testing.accessibility.framework.checks.TextContrastCheck
 import com.google.android.apps.common.testing.accessibility.framework.matcher.ElementMatchers.withText
 import dk.rohden.denz.R
+import dk.rohden.denz.domain.program.PhaseLength
 import dk.rohden.denz.navigation.showPlanTab
 import dk.rohden.denz.plan.ui.PlanScreen
 import dk.rohden.denz.programs.ui.NewProgramContent
 import dk.rohden.denz.programs.ui.NewProgramSheetState
 import dk.rohden.denz.programs.ui.NewProgramStep
+import dk.rohden.denz.programs.ui.PhaseCallbacks
+import dk.rohden.denz.programs.ui.PhaseSettings
+import dk.rohden.denz.programs.ui.PhaseSettingsContent
+import dk.rohden.denz.programs.ui.ProgramCallbacks
 import dk.rohden.denz.programs.ui.ProgramGroup
 import dk.rohden.denz.programs.ui.ProgramItem
 import dk.rohden.denz.programs.ui.ProgramListRow
@@ -26,6 +31,7 @@ import dk.rohden.denz.programs.ui.ProgramSection
 import dk.rohden.denz.programs.ui.ProgramUiState
 import dk.rohden.denz.programs.ui.ProgramsTab
 import dk.rohden.denz.programs.ui.ProgramsUiState
+import dk.rohden.denz.programs.ui.TimelinePhase
 import org.hamcrest.Matchers.allOf
 import org.hamcrest.Matchers.anyOf
 import org.hamcrest.Matchers.equalTo
@@ -110,8 +116,7 @@ class ProgramsScreenshotTest(
                             ),
                     ),
                     onNavigateUp = {},
-                    onNameChange = {},
-                    onMessageDismiss = {},
+                    callbacks = ProgramCallbacks(),
                 )
             }
         }
@@ -119,6 +124,91 @@ class ProgramsScreenshotTest(
         rule.checkAccessibility(exemptingTheSmallFieldTextsFromContrast("Program name", "My split"))
         rule.captureMatrixScreenshot("Program", case)
     }
+
+    @Test
+    fun phasesMatchTheirGoldenAndAreAccessible() {
+        rule.setContent {
+            MatrixHost {
+                ProgramScreen(
+                    ProgramUiState(
+                        loaded = true,
+                        title = "Strength",
+                        name = "Strength",
+                        timeline =
+                            listOf(
+                                TimelinePhase("base", 1, "Base", PhaseLength.Repeat(4), 28, 7, current = true),
+                                TimelinePhase("build", 2, "Build", PhaseLength.Repeat(3), 21, 0, current = false),
+                                TimelinePhase("peak", 3, "Peak", PhaseLength.Forever, 7, 0, current = false),
+                            ),
+                        items =
+                            listOf(
+                                header("base", 1, "Base", PhaseLength.Repeat(4), 28, 7, open = true),
+                                ProgramItem.Day("d1", 1, rest = false),
+                                ProgramItem.Session("s1", 1, "Push", 4),
+                                header("build", 2, "Build", PhaseLength.Repeat(3), 21, 0, open = false),
+                                header("peak", 3, null, PhaseLength.Forever, 7, 0, open = false),
+                            ),
+                        canAddPhase = true,
+                    ),
+                    onNavigateUp = {},
+                    callbacks = ProgramCallbacks(),
+                )
+            }
+        }
+
+        rule.checkAccessibility(exemptingTheSmallFieldTextsFromContrast("Program name", "Strength"))
+        rule.captureMatrixScreenshot("ProgramPhases", case)
+    }
+
+    @Test
+    fun phaseSettingsMatchTheirGoldenAndAreAccessible() {
+        rule.setContent {
+            MatrixHost {
+                Surface {
+                    PhaseSettingsContent(
+                        PhaseSettings(
+                            phaseId = "peak",
+                            number = 2,
+                            single = false,
+                            name = "Peak",
+                            nameError = null,
+                            nameResets = 0,
+                            length = PhaseLength.Repeat(4),
+                            gapDays = 7,
+                            foreverAllowed = true,
+                        ),
+                        PhaseCallbacks(),
+                    )
+                }
+            }
+        }
+
+        rule.checkAccessibility(exemptingTheSmallFieldTextsFromContrast("Phase name", "Peak"))
+        rule.captureMatrixScreenshot("PhaseSettings", case)
+    }
+
+    private fun header(
+        id: String,
+        number: Int,
+        name: String?,
+        length: PhaseLength,
+        days: Int,
+        gapDays: Int,
+        open: Boolean,
+    ) = ProgramItem.PhaseHeader(
+        key = id,
+        number = number,
+        name = name,
+        length = length,
+        days = days,
+        trainingDays = 5,
+        gapDays = gapDays,
+        open = open,
+        canMoveUp = number > 1,
+        canMoveDown = number < 3,
+        canDuplicate = true,
+        canDelete = true,
+    )
 
     // At 85% and mdpi the thin glyphs of the field's small texts are only anti-aliased pixels, so ATF estimates a
     // lighter colour than the one drawn. ColourContrastTest proves the theme's pairs.

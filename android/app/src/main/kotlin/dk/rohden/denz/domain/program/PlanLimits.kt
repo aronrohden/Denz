@@ -8,6 +8,9 @@ const val MAX_SETS_PER_BLOCK = 50
 
 fun canAddPhase(program: Program): Boolean = program.phases.size < MAX_PHASES
 
+/** A program keeps at least one phase. */
+fun canRemovePhase(program: Program): Boolean = program.phases.size > 1
+
 fun canAddDay(phase: Phase): Boolean = phase.days.size < MAX_DAYS_PER_PHASE
 
 fun canAddSession(day: Day): Boolean = day.sessions.size < MAX_SESSIONS_PER_DAY

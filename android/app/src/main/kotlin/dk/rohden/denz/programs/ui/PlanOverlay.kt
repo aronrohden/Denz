@@ -36,6 +36,10 @@ internal data class PlanOverlay(
         }
     }
 
+    /** An edit that is handed to the writer at once. */
+    fun added(edit: PlanEdit) =
+        copy(pending = pending + PendingEdit(lastSequence + 1, edit, sent = true), lastSequence = lastSequence + 1)
+
     fun sent(sequence: Long) = copy(pending = pending.map { if (it.sequence == sequence) it.copy(sent = true) else it })
 
     // A write that changed nothing is followed by no new tree, so what is already stored leaves at once.

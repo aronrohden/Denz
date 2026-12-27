@@ -4,9 +4,14 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
-/** The rows below a program, read a whole program at a time. Only [PlanWriter] writes. */
+/**
+ * The rows below a program, read a whole program at a time. Only [PlanWriter] writes. One DAO holds them all, so that
+ * the rule on who writes them covers every one, which makes it larger than Detekt would have it.
+ */
+@Suppress("TooManyFunctions")
 @Dao
 interface PlanDao {
     @Query("SELECT * FROM program_phase WHERE program_id = :programId AND deleted_at IS NULL")
@@ -38,4 +43,28 @@ interface PlanDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertSets(sets: List<ProgramSetEntity>)
+
+    @Query("SELECT * FROM program_phase WHERE program_id = :programId")
+    suspend fun findPhasesIncludingDeleted(programId: String): List<ProgramPhaseEntity>
+
+    @Query("SELECT * FROM program_day WHERE program_id = :programId")
+    suspend fun findDaysIncludingDeleted(programId: String): List<ProgramDayEntity>
+
+    @Query("SELECT * FROM program_session WHERE program_id = :programId")
+    suspend fun findSessionsIncludingDeleted(programId: String): List<ProgramSessionEntity>
+
+    @Query("SELECT * FROM program_block WHERE program_id = :programId")
+    suspend fun findBlocksIncludingDeleted(programId: String): List<ProgramBlockEntity>
+
+    @Query("SELECT * FROM program_set WHERE program_id = :programId")
+    suspend fun findSetsIncludingDeleted(programId: String): List<ProgramSetEntity>
+
+    @Update
+    suspend fun update(
+        phases: List<ProgramPhaseEntity>,
+        days: List<ProgramDayEntity>,
+        sessions: List<ProgramSessionEntity>,
+        blocks: List<ProgramBlockEntity>,
+        sets: List<ProgramSetEntity>,
+    )
 }

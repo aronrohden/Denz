@@ -11,7 +11,10 @@ import dk.rohden.denz.domain.program.PROGRAM_NAME_MAX_CODE_POINTS
 internal const val MAX_RETAINED_PROGRAM_NAME_LENGTH = 4 * PROGRAM_NAME_MAX_CODE_POINTS
 
 @Composable
-internal fun programNameError(error: NameError): String =
+internal fun programNameError(
+    error: NameError,
+    maxCodePoints: Int = PROGRAM_NAME_MAX_CODE_POINTS,
+): String =
     when (error) {
         NameError.EMPTY -> {
             stringResource(R.string.program_name_empty)
@@ -20,8 +23,8 @@ internal fun programNameError(error: NameError): String =
         NameError.TOO_LONG -> {
             pluralStringResource(
                 R.plurals.program_name_too_long,
-                PROGRAM_NAME_MAX_CODE_POINTS,
-                PROGRAM_NAME_MAX_CODE_POINTS,
+                maxCodePoints,
+                maxCodePoints,
             )
         }
 

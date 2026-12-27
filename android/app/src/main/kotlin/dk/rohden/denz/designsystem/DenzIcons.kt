@@ -31,6 +31,8 @@ enum class DenzIcons(
     OpenInBrowser(R.drawable.ic_open_in_browser),
     Warning(R.drawable.ic_warning),
     Add(R.drawable.ic_add),
+    Unfold(R.drawable.ic_expand_more),
+    Fold(R.drawable.ic_expand_less),
     Remove(R.drawable.ic_remove),
     Close(R.drawable.ic_close),
     Archived(R.drawable.ic_archived),
