@@ -28,7 +28,7 @@ Each change is applied as its own change and PR, and depends only on changes abo
 | 6 | `fast-dev-infra-apply` (done, archived 2026-12-25) | 5 | Live `-PlanOnly` on a second PC and the drift check from `main` are still to do (task 5.3) |
 | 7 | `account-deletion` (done, archived 2026-12-25) | 3, 4, 5, 6 | Privacy contact email (blocking); identity-removal approach |
 | 8 | `exercise-master-data` (done, archived 2026-12-26) | 2, 5 | Confirm fixed ids for default content; review starter content |
-| 9 | `portable-format` | 8 | - |
+| 9 | `portable-format` (done, archived 2026-12-27) | 8 | - |
 | 10 | `gyms` | 8, 9 | Confirm derived child ids (removal is a field) |
 | 11 | `program-editor` | 8, 9, 10 | Owner checkpoint (build a real program); demo program (non-blocking) |
 | 12 | `recovery-validation` | 8, 11 | - |
