@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-/** What is said after something was archived or deleted, or could not be deleted. */
+/** What is said after something was archived or deleted, or what was refused. */
 @Immutable
 data class Prompts(
     val undo: UndoPrompt? = null,

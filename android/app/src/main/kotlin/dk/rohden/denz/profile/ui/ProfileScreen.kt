@@ -57,6 +57,7 @@ fun ProfileScreen(
     accountActions: AccountActions = AccountActions(),
     syncStatus: SyncStatus = SyncStatus.Hidden,
     onSyncRetry: () -> Unit = {},
+    onImportFile: () -> Unit = {},
 ) {
     var editingName by rememberSaveable { mutableStateOf(false) }
     DenzScaffold(
@@ -97,6 +98,7 @@ fun ProfileScreen(
                 item { SectionTitle(stringResource(R.string.profile_account_sync_title)) }
                 item { AccountSection(uiState.account, accountActions) }
                 item { SectionTitle(stringResource(R.string.profile_data_title)) }
+                item { ImportFileRow(onImportFile) }
                 item { DataPlaceholder() }
             }
         }
@@ -176,6 +178,26 @@ private fun Avatar(initial: String?) {
                 modifier = Modifier.testTag(PROFILE_AVATAR_ICON_TAG),
             )
         }
+    }
+}
+
+@Composable
+private fun ImportFileRow(onClick: () -> Unit) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClick = onClick)
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 24.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painter = painterResource(DenzIcons.ImportFile.drawable), contentDescription = null)
+        Text(
+            text = stringResource(R.string.profile_import_file),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(start = 16.dp),
+        )
     }
 }
 

@@ -24,6 +24,7 @@ import dk.rohden.denz.designsystem.LocalAppMessage
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.navigation.DenzApp
+import dk.rohden.denz.portable.ui.importRequest
 import dk.rohden.denz.sync.data.FirstFrame
 import dk.rohden.denz.sync.data.SyncStatusRepository
 import javax.inject.Inject
@@ -48,6 +49,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         splashScreen.setOnExitAnimationListener(::removeSplashWhenThemeIsReady)
         enableEdgeToEdge()
+        val importRequest = importRequest(intent, savedInstanceState)
         firstFrame.reportAfterFirstDrawOf(window.decorView)
         setContent {
             DenzTheme {
@@ -66,6 +68,7 @@ class MainActivity : ComponentActivity() {
                             DenzApp(
                                 syncNeedsAttention = syncNeedsAttention,
                                 homeViewModelProvider = { hiltViewModel() },
+                                importRequest = importRequest,
                             )
                         }
                     }

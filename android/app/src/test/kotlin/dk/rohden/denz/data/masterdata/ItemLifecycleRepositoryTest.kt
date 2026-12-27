@@ -11,6 +11,7 @@ import assertk.assertions.isTrue
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention.Known
 import dk.rohden.denz.testing.MasterDataFixture
+import dk.rohden.denz.testing.starterBundle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -33,7 +34,7 @@ class ItemLifecycleRepositoryTest {
 
     @Before
     fun seed() {
-        data.seed()
+        data.seed(starterBundle())
         data.repository.saveName(GROUP, "Serratus", 24)
         data.equipmentRepository.saveName(TYPE, "Safety squat bar", NewEquipment(defaultIncrementKg = 2.5))
         data.variationRepository.saveName(VARIATION, "Deficit")
@@ -228,7 +229,7 @@ class ItemLifecycleRepositoryTest {
         val neck = MasterDataFixture.defaultId("neck")
         assertThat(delete(groups, neck)).isTrue()
 
-        data.seed()
+        data.seed(starterBundle())
 
         assertThat(checkNotNull(data.row(neck)).deletedAt).isNotNull()
     }

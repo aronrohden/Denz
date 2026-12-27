@@ -81,7 +81,7 @@ class DestinationFontScaleTest(
     }
 
     companion object {
-        private const val ABOUT_SECTION_ITEM_INDEX = 4
+        private const val ABOUT_SECTION_ITEM_INDEX = 9
         private const val LAST_ROW = 40
         private const val LAST_PROFILE_ITEM = 4
 

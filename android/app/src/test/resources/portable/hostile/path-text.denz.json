@@ -1,0 +1,64 @@
+{
+  "format": "denz.share",
+  "schemaVersion": 1,
+  "root": {
+    "type": "exercise",
+    "ref": "x1"
+  },
+  "muscleGroups": [
+    {
+      "ref": "m1",
+      "defaultKey": "muscle.chest",
+      "name": "Chest",
+      "recoverySeconds": 172800
+    },
+    {
+      "ref": "m2",
+      "name": "Serratus",
+      "recoverySeconds": 86400
+    }
+  ],
+  "equipment": [
+    {
+      "ref": "q1",
+      "defaultKey": "equipment.dumbbell",
+      "name": "Dumbbell",
+      "defaultConvention": "per_hand",
+      "defaultIncrementKg": 2.0,
+      "showInName": true
+    }
+  ],
+  "variations": [
+    {
+      "ref": "v1",
+      "defaultKey": "variation.incline",
+      "name": "Incline"
+    }
+  ],
+  "exercises": [
+    {
+      "ref": "x1",
+      "defaultKey": "exercise.incline_chest_press",
+      "movement": "../../databases/denz.db",
+      "variations": [
+        "v1"
+      ],
+      "alsoKnownAs": "Bench Press",
+      "icon": "kettlebell",
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m1",
+        "m2"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q1",
+          "convention": "per_hand",
+          "pbMinReps": 5,
+          "defaultKey": "option.incline_chest_press.dumbbell.per_hand"
+        }
+      ]
+    }
+  ]
+}

@@ -68,8 +68,27 @@ fun SettingsRoute(
         onPbMinRepsSelect = viewModel::selectPbMinRepsDefault,
         onOpenLicences = onOpenLicences,
         modifier = modifier,
+        defaultContent =
+            DefaultContentActions(
+                onShowExercisesChange = viewModel.defaultContent::showExercises,
+                onShowProgramsChange = viewModel.defaultContent::showPrograms,
+                onRestore = viewModel.defaultContent::restore,
+                onUndo = viewModel.defaultContent::undoRestore,
+                onUndoPromptDismiss = viewModel.defaultContent::restorePromptHandled,
+                onMessageDismiss = viewModel.defaultContent::failureHandled,
+            ),
     )
 }
+
+/** What the Default content section can do. */
+data class DefaultContentActions(
+    val onShowExercisesChange: (Boolean) -> Unit = {},
+    val onShowProgramsChange: (Boolean) -> Unit = {},
+    val onRestore: () -> Unit = {},
+    val onUndo: (Long) -> Unit = {},
+    val onUndoPromptDismiss: (Long) -> Unit = {},
+    val onMessageDismiss: (Long) -> Unit = {},
+)
 
 @Composable
 fun SettingsScreen(
@@ -81,6 +100,7 @@ fun SettingsScreen(
     onOpenLicences: () -> Unit,
     onPbMinRepsSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    defaultContent: DefaultContentActions = DefaultContentActions(),
 ) {
     val context = LocalContext.current
     var noBrowser by rememberSaveable { mutableStateOf(false) }
@@ -101,8 +121,13 @@ fun SettingsScreen(
                 onClick = onNavigateUp,
             )
         },
-        messagePrompt = MessagePrompt(0, R.string.settings_no_browser).takeIf { noBrowser },
-        onMessageDismiss = { noBrowser = false },
+        messagePrompt = uiState.messagePrompt ?: MessagePrompt(0, R.string.settings_no_browser).takeIf { noBrowser },
+        onMessageDismiss = {
+            if (it == 0L) noBrowser = false else defaultContent.onMessageDismiss(it)
+        },
+        undoPrompt = uiState.undoPrompt,
+        onUndo = defaultContent.onUndo,
+        onUndoPromptDismiss = defaultContent.onUndoPromptDismiss,
     ) { padding ->
         Box(Modifier.fillMaxSize()) {
             val listState = rememberLazyListState()
@@ -118,6 +143,7 @@ fun SettingsScreen(
             ) {
                 settingsRows(uiState, onWeightUnitSelect, onDistanceUnitSelect, onThemeSelect)
                 planningSection(uiState.pbMinRepsDefault, onPbMinRepsSelect)
+                defaultContentSection(uiState, defaultContent)
                 aboutSection(uiState.versionName, uiState.versionCode, onOpenLicences, openPrivacyPolicy)
             }
         }
@@ -242,21 +268,21 @@ private fun LazyListScope.aboutSection(
         )
     }
     item {
-        AboutRow(
+        SettingsRow(
             title = stringResource(R.string.settings_version),
             supportingText = stringResource(R.string.settings_version_value, versionName, versionCode),
             modifier = Modifier.semantics(mergeDescendants = true) {},
         )
     }
     item {
-        AboutRow(
+        SettingsRow(
             title = stringResource(R.string.settings_licences),
             modifier = Modifier.clickable(role = Role.Button, onClick = onOpenLicences),
         )
     }
     item {
         // Compose has no link role, so the icon's description and the click label say that this is a link.
-        AboutRow(
+        SettingsRow(
             title = stringResource(R.string.settings_privacy_policy),
             modifier =
                 Modifier.clickable(
@@ -275,7 +301,7 @@ private fun LazyListScope.aboutSection(
 }
 
 @Composable
-private fun AboutRow(
+internal fun SettingsRow(
     title: String,
     modifier: Modifier = Modifier,
     supportingText: String? = null,
@@ -308,7 +334,7 @@ private fun AboutRow(
 }
 
 @Composable
-private fun SettingsSectionTitle(
+internal fun SettingsSectionTitle(
     text: String,
     modifier: Modifier = Modifier,
 ) {

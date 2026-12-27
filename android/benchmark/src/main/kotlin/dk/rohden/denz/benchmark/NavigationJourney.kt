@@ -4,6 +4,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.net.Uri
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -25,6 +26,10 @@ private const val STALE_RETRIES = 3
 // The debounce after an edit and the sync run that follows it.
 private const val SYNC_TIMEOUT_MS = 30_000L
 
+// The first of the default exercises, so on screen whenever the whole list is at its start.
+private const val FIRST_EXERCISE = "Ab Wheel Rollout"
+private const val SAMPLE_FILE_URI = "content://dk.rohden.denz.benchmark.files/landmine-press.denz.json"
+
 fun MacrobenchmarkScope.launchHome() {
     device.wakeUp()
     pressHome()
@@ -37,9 +42,10 @@ fun MacrobenchmarkScope.launchHome() {
  */
 fun MacrobenchmarkScope.signInWithUnsyncedChanges() {
     pressHome()
-    // FakeAuthClient reads the argument from the intent of the activity it signs in from.
+    // FakeAuthClient reads the argument from the intent of the activity it signs in from. Without an action the shell
+    // sends ACTION_VIEW, which opens the import screen.
     startActivityAndWait(
-        Intent()
+        Intent(Intent.ACTION_MAIN)
             .setClassName(TARGET_PACKAGE, "$TARGET_PACKAGE.MainActivity")
             .putExtra("fakeRefuseChanges", true),
     )
@@ -67,7 +73,7 @@ fun MacrobenchmarkScope.navigationAndScrollJourney() {
     openTopLevel("Profile")
     click(By.desc("Settings"))
     requireObject(By.text("Settings"))
-    scrollDownTo(By.text("About"))
+    scrollDownTo(By.text("Open-source licences"))
     click(By.text("Open-source licences"))
     click(By.text("Apache License 2.0"))
     device.wait(Until.hasObject(By.desc("Navigate up")), UI_TIMEOUT_MS)
@@ -85,7 +91,7 @@ fun MacrobenchmarkScope.navigationAndScrollJourney() {
 // Scrolls and searches the list and opens the editor of a stored and of a new exercise, without changing anything.
 private fun MacrobenchmarkScope.exercisesJourney() {
     click(By.text("Exercises"))
-    requireObject(By.desc("Back Squat"))
+    requireObject(By.desc(FIRST_EXERCISE))
     scrollContent()
     click(By.text("Search exercises"))
     // One key at a time, so that every letter filters the list.
@@ -93,7 +99,7 @@ private fun MacrobenchmarkScope.exercisesJourney() {
         device.executeShellCommand("input text $it")
         device.waitForIdle()
     }
-    check(device.wait(Until.gone(By.desc("Biceps Curl")), UI_TIMEOUT_MS)) { "The search did not filter" }
+    check(device.wait(Until.gone(By.desc(FIRST_EXERCISE)), UI_TIMEOUT_MS)) { "The search did not filter" }
     click(By.desc("Back Squat"))
     // The list is still there, and scrollable, while the editor comes in.
     check(device.wait(Until.gone(By.desc("Clear search")), UI_TIMEOUT_MS)) { "The editor did not open" }
@@ -101,7 +107,7 @@ private fun MacrobenchmarkScope.exercisesJourney() {
     device.waitForIdle()
     openExerciseEditorParts()
     click(By.desc("Clear search"))
-    requireObject(By.desc("Biceps Curl"))
+    requireObject(By.desc(FIRST_EXERCISE))
     click(By.text("New exercise"))
     requireObject(By.text("Movement"))
     navigateUp()
@@ -122,7 +128,7 @@ private fun MacrobenchmarkScope.openExerciseEditorParts() {
 private fun MacrobenchmarkScope.managementJourney() {
     visitManagementScreen("Manage muscle groups", By.descStartsWith("Abs, recovery"), "Muscle group", scroll = true)
     visitManagementScreen("Manage equipment", By.text("Barbell"), "Equipment type", scroll = true)
-    // The starter variations fit on the screen.
+    // The default variations fit on the screen.
     visitManagementScreen("Manage variations", By.text("Close-Grip"), "Variation", scroll = false)
 }
 
@@ -145,10 +151,12 @@ private fun MacrobenchmarkScope.visitManagementScreen(
     check(device.wait(Until.gone(By.text(editorTitle)), UI_TIMEOUT_MS)) { "$editorTitle stayed open" }
     requireObject(firstRow)
     navigateUp()
-    requireObject(By.desc("Back Squat"))
+    requireObject(By.desc(FIRST_EXERCISE))
 }
 
 private fun MacrobenchmarkScope.navigateUp() {
+    // A tap can miss while the screen is still coming in.
+    device.waitForIdle()
     click(By.desc("Navigate up"))
     device.waitForIdle()
 }
@@ -161,6 +169,37 @@ fun MacrobenchmarkScope.openAccountDeletion() {
     device.pressBack()
     device.waitForIdle()
     openTopLevel("Home")
+}
+
+// Hides the default exercises and restores them, so it leaves them shown.
+fun MacrobenchmarkScope.hideAndRestoreDefaults() {
+    openTopLevel("Profile")
+    click(By.desc("Settings"))
+    scrollDownTo(By.text("Restore defaults"))
+    click(By.text("Show default exercises"))
+    val hidden = By.checkable(true).checked(false).hasDescendant(By.text("Show default exercises"))
+    check(device.wait(Until.hasObject(hidden), UI_TIMEOUT_MS)) { "The default exercises stayed shown" }
+    click(By.text("Restore defaults"))
+    requireObject(By.text("Defaults restored"))
+    device.pressBack()
+    device.waitForIdle()
+    openTopLevel("Home")
+}
+
+// Opens the preview of a file another app hands over, and leaves without importing.
+fun MacrobenchmarkScope.openImportPreview() {
+    pressHome()
+    // Started from here rather than by the shell, so that the app may see and read this package's file.
+    InstrumentationRegistry.getInstrumentation().context.startActivity(
+        Intent(Intent.ACTION_VIEW)
+            .setClassName(TARGET_PACKAGE, "$TARGET_PACKAGE.MainActivity")
+            .setDataAndType(Uri.parse(SAMPLE_FILE_URI), "application/json")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+    )
+    requireObject(By.text("Landmine Press"))
+    click(By.desc("Close import"))
+    device.waitForIdle()
 }
 
 // A top-level screen shows its label twice: as the top bar title and as the selected navigation item.

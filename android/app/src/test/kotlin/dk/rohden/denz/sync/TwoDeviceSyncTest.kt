@@ -95,7 +95,15 @@ class TwoDeviceSyncTest {
             assertThat(server.rows().map { it.type }.toSet()).isEqualTo(setOf("user_preferences"))
             assertThat(
                 server.row("user_preferences")!!.fields.keys,
-            ).isEqualTo(setOf("weight_unit", "distance_unit", "pb_min_reps_default"))
+            ).isEqualTo(
+                setOf(
+                    "weight_unit",
+                    "distance_unit",
+                    "pb_min_reps_default",
+                    "show_default_exercises",
+                    "show_default_programs",
+                ),
+            )
         }
 
     @Test

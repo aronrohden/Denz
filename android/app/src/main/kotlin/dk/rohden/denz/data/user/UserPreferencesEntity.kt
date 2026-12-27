@@ -33,4 +33,12 @@ data class UserPreferencesEntity(
     val pbMinRepsDefault: Int,
     @ColumnInfo(name = "pb_min_reps_default_changed_at", defaultValue = "0")
     val pbMinRepsDefaultChangedAt: Instant,
+    @ColumnInfo(name = "show_default_exercises", defaultValue = "1")
+    val showDefaultExercises: Boolean,
+    @ColumnInfo(name = "show_default_exercises_changed_at", defaultValue = "0")
+    val showDefaultExercisesChangedAt: Instant,
+    @ColumnInfo(name = "show_default_programs", defaultValue = "1")
+    val showDefaultPrograms: Boolean,
+    @ColumnInfo(name = "show_default_programs_changed_at", defaultValue = "0")
+    val showDefaultProgramsChangedAt: Instant,
 ) : SyncedRecord

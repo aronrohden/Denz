@@ -92,6 +92,7 @@ class ArchiveViewModelTest {
                     SavedStateHandle(mapOf("exerciseId" to id)),
                     data.ids,
                     Dispatchers.Default,
+                    data.sharing,
                 ),
             )
         harness.awaitTrue { viewModel.uiState.value.loaded }
@@ -102,7 +103,13 @@ class ArchiveViewModelTest {
         val viewModel =
             harness.register(
                 "exercises ${viewModels++}",
-                ExercisesViewModel(data.exerciseRepository, data.exerciseRepository, SavedStateHandle()),
+                ExercisesViewModel(
+                    data.exerciseRepository,
+                    data.exerciseRepository,
+                    SavedStateHandle(),
+                    data.sharing,
+                    data.defaultContent,
+                ),
             )
         collect(viewModel.uiState)
         harness.awaitTrue { viewModel.uiState.value.loaded }

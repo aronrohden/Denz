@@ -32,6 +32,29 @@ class StartupBenchmark {
         }
 }
 
+// A class of its own, so that ci/compare-benchmarks.mjs keeps comparing StartupBenchmark against its baseline.
+class FreshInstallStartupBenchmark {
+    @get:Rule
+    val benchmarkRule = MacrobenchmarkRule()
+
+    // The first start imports the whole default content, in the background.
+    @Test
+    fun coldStartOfAFreshInstallToFirstHomeFrame() =
+        benchmarkRule.measureRepeated(
+            packageName = TARGET_PACKAGE,
+            metrics = listOf(StartupTimingMetric()),
+            compilationMode = CompilationMode.Partial(),
+            startupMode = StartupMode.COLD,
+            iterations = STARTUP_ITERATIONS,
+            setupBlock = {
+                pressHome()
+                device.executeShellCommand("pm clear $TARGET_PACKAGE")
+            },
+        ) {
+            startActivityAndWait()
+        }
+}
+
 class FrameTimingBenchmark {
     @get:Rule
     val benchmarkRule = MacrobenchmarkRule()

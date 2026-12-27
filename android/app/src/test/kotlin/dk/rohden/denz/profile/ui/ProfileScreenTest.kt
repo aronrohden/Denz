@@ -218,7 +218,7 @@ class ProfileScreenTest {
     }
 
     @Test
-    fun theDataSectionShowsItsPlaceholderBelowAccountAndSyncWithoutButtonsOrLinks() {
+    fun theDataSectionShowsImportAndItsPlaceholderBelowAccountAndSyncWithoutOtherActions() {
         showProfile(FakeProfileUser(null))
 
         val accountTitle = rule.onNodeWithText("Account & sync").fetchSemanticsNode().boundsInRoot
@@ -238,7 +238,8 @@ class ProfileScreenTest {
                 .filter { it.boundsInRoot.top >= dataTitle.top }
 
         assertThat(dataTitle.top > accountTitle.top).isTrue()
-        assertThat(clickableBelowData).isEmpty()
+        assertThat(clickableBelowData.map { node -> node.config[SemanticsProperties.Text].joinToString { it.text } })
+            .containsExactly("Import from file")
     }
 
     @Test

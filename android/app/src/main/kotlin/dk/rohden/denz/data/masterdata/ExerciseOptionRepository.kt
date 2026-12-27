@@ -255,6 +255,7 @@ internal fun newOption(
     exerciseId: String,
     option: NewOption,
     now: Instant,
+    changedAt: Instant = now,
 ): ExerciseEquipmentOptionEntity {
     val metadata = newSyncedMetadata(option.id, now)
     return ExerciseEquipmentOptionEntity(
@@ -265,20 +266,20 @@ internal fun newOption(
         localRevision = metadata.localRevision,
         syncedRevision = metadata.syncedRevision,
         exerciseId = exerciseId,
-        exerciseIdChangedAt = now,
+        exerciseIdChangedAt = changedAt,
         equipmentId = option.equipmentId,
-        equipmentIdChangedAt = now,
+        equipmentIdChangedAt = changedAt,
         convention = option.convention.code,
-        conventionChangedAt = now,
+        conventionChangedAt = changedAt,
         position = option.position,
-        positionChangedAt = now,
+        positionChangedAt = changedAt,
         pbMinReps = option.pbMinReps,
-        pbMinRepsChangedAt = now,
+        pbMinRepsChangedAt = changedAt,
         pbMinDistanceM = option.pbMinDistanceM,
-        pbMinDistanceMChangedAt = now,
+        pbMinDistanceMChangedAt = changedAt,
         archived = false,
-        archivedChangedAt = now,
-        defaultKey = null,
-        defaultKeyChangedAt = now,
+        archivedChangedAt = changedAt,
+        defaultKey = option.defaultKey,
+        defaultKeyChangedAt = changedAt,
     )
 }

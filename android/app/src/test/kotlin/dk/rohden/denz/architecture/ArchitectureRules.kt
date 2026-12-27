@@ -55,12 +55,9 @@ private val sqlOnARegisteredTable =
     }
 
 private const val DEFAULT_IDS_FILE = "DefaultIds"
-private const val STARTER_SET_FILE = "StarterSet"
 private val nameBasedUuid = Regex("""\bnameUUIDFromBytes\b|"SHA-?1"""")
 
-// A starter item holds keys and slugs only; its name is a string resource.
-private val stringLiteral = Regex(""""([^"\r\n]*)"""")
-private val slugOrKey = Regex("""[a-z0-9_.]*(\$\w+)?""")
+private val defaultIdsName = Regex("""\bDefaultIds\b""")
 
 // Sync asks for the account it works for and its tokens.
 private val accountImportsOfSync = listOf("$AUTH_PACKAGE.data.AccountRepository", "$AUTH_PACKAGE.data.AccountState")
@@ -211,6 +208,7 @@ fun loggingViolations(scope: KoScope): List<String> =
     scope.files
         .filter { file ->
             sharedDataPackage.containsMatchIn(file.packageName) ||
+                file.handlesDenzFiles() ||
                 file.packageName in
                 setOf(
                     "$ROOT_PACKAGE.home.ui",
@@ -445,17 +443,25 @@ fun nameBasedUuidViolations(scope: KoScope): List<String> =
         .filter { nameBasedUuid.containsMatchIn(it.text) }
         .map { "${it.path}: only data.sync.DefaultIds creates name-based ids" }
 
-fun starterSetTextViolations(scope: KoScope): List<String> =
+/** Default ids are given out to default content only, so that nothing else takes a default identity. */
+fun defaultIdsCallerViolations(scope: KoScope): List<String> =
     scope.files
-        .filter { it.name == STARTER_SET_FILE }
-        .filter { file -> stringLiteral.findAll(file.text).any { !slugOrKey.matches(it.groupValues[1]) } }
-        .map { "${it.path}: starter names are string resources, not literals" }
+        .filterNot { it.packageName == "$ROOT_PACKAGE.portable.data" || it.packageName == "$DATA_PACKAGE.sync" }
+        .filter { defaultIdsName.containsMatchIn(it.text) }
+        .map { "${it.path}: only portable.data may use DefaultIds" }
 
 private val movementAccess = Regex("""\.movement\b""")
 
 // Where the parts of a name may be read; everything else shows the generated name.
 private val packagesThatReadMovements =
-    setOf("$DATA_PACKAGE.masterdata", "$DOMAIN_PACKAGE.exercise", "$ROOT_PACKAGE.exercises.ui")
+    setOf(
+        "$DATA_PACKAGE.masterdata",
+        "$DOMAIN_PACKAGE.exercise",
+        "$DOMAIN_PACKAGE.portable",
+        "$ROOT_PACKAGE.exercises.ui",
+        "$ROOT_PACKAGE.portable.data",
+        "$ROOT_PACKAGE.portable.ui",
+    )
 
 /** One name everywhere: only `ExerciseNames` and the code that gives it the parts read a movement. */
 fun movementViolations(scope: KoScope): List<String> =
@@ -473,3 +479,55 @@ fun syncLoggingViolations(scope: KoScope): List<String> =
                 file.text.contains("printStackTrace") ||
                 file.imports.any { it.name == "android.util.Log" || it.name.startsWith("org.slf4j.") }
         }.map { "${it.path}: sync must not log, it could put a value or token in a log" }
+
+private const val PORTABLE_DOMAIN_PACKAGE = "$DOMAIN_PACKAGE.portable"
+private const val PORTABLE_PACKAGE = "$ROOT_PACKAGE.portable"
+private const val PORTABLE_JSON_FILE = "PortableJson"
+private const val PORTABLE_READER_FILE = "PortableReader"
+
+// The share target of the journeys copies a file the app shared, and reads nothing into the app.
+private const val E2E_SHARE_TARGET = "/src/e2e/kotlin/dk/rohden/denz/portable/data/SaveToDeviceActivity.kt"
+
+// The only code that writes files, each under a name the app chose.
+private val portableFileStores = setOf("ImportCache", "ShareFileStore")
+private val jsonConfiguration = Regex("""\bJson\s*[({.]""")
+private val fileConstruction = Regex("""\bFile\s*\(|\bFile\.createTempFile\b""")
+private val streamOpening = Regex("""\bopenInputStream\b""")
+private val untypedJson =
+    Regex("""\bJson(Element|Object|Array|Primitive|ContentPolymorphicSerializer|ClassDiscriminator)\b|@Polymorphic\b""")
+
+private fun KoFileDeclaration.handlesDenzFiles(): Boolean =
+    packageName == PORTABLE_DOMAIN_PACKAGE || packageName.startsWith("$PORTABLE_PACKAGE.")
+
+/** One strict configuration reads and writes Denz files. */
+fun portableJsonViolations(scope: KoScope): List<String> =
+    scope.files
+        .filter { it.handlesDenzFiles() && it.name != PORTABLE_JSON_FILE }
+        .filter { jsonConfiguration.containsMatchIn(it.text) }
+        .map { "${it.path}: Denz files are read and written through PortableJson" }
+
+/** No path is ever built from a file or a provider. */
+fun portableFileViolations(scope: KoScope): List<String> =
+    scope.files
+        .filter { it.handlesDenzFiles() && it.name !in portableFileStores }
+        .filter { fileConstruction.containsMatchIn(it.text) }
+        .map { "${it.path}: only ImportCache and ShareFileStore make files" }
+
+/** One bounded reading path for what comes from outside. */
+fun streamOpeningViolations(scope: KoScope): List<String> =
+    scope.files
+        .filterNot { it.name == PORTABLE_READER_FILE && it.packageName == "$PORTABLE_PACKAGE.data" }
+        .filterNot { it.path.replace('\\', '/').endsWith(E2E_SHARE_TARGET) }
+        .filter { streamOpening.containsMatchIn(it.text) }
+        .map { "${it.path}: only PortableReader opens a content stream" }
+
+/** Every value of a file has the one type its field declares. */
+fun portableDtoViolations(scope: KoScope): List<String> {
+    val types =
+        scope.classes(includeNested = true).map { Triple(it.text, it.hasSealedModifier, it.containingFile) } +
+            scope.interfaces(includeNested = true).map { Triple(it.text, it.hasSealedModifier, it.containingFile) }
+    return types
+        .filter { (text, sealed, file) ->
+            file.handlesDenzFiles() && "@Serializable" in text && (sealed || untypedJson.containsMatchIn(text))
+        }.map { (_, _, file) -> "${file.path}: Denz file DTOs have no untyped or polymorphic values" }
+}

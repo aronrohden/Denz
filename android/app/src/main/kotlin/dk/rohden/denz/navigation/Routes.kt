@@ -54,6 +54,12 @@ data class VariationEditorRoute(
     val variationId: String? = null,
 )
 
+/** The import of the file behind [source]; null stands for a file that cannot be opened. */
+@Serializable
+data class ImportRoute(
+    val source: String? = null,
+)
+
 @Serializable
 data object ProfileGraph : TopLevelGraph
 

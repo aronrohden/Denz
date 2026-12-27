@@ -45,6 +45,12 @@ import dk.rohden.denz.exercises.ui.VariationEditorViewModel
 import dk.rohden.denz.exercises.ui.VariationsViewModel
 import dk.rohden.denz.home.ui.HomeViewModel
 import dk.rohden.denz.navigation.DenzApp
+import dk.rohden.denz.portable.data.DefaultContentControls
+import dk.rohden.denz.portable.data.DefaultVisibility
+import dk.rohden.denz.portable.data.ExerciseShare
+import dk.rohden.denz.portable.data.RestoredDefaults
+import dk.rohden.denz.portable.ui.ImportRequest
+import dk.rohden.denz.portable.ui.ImportViewModel
 import dk.rohden.denz.profile.ui.ProfileAccount
 import dk.rohden.denz.profile.ui.ProfileUser
 import dk.rohden.denz.profile.ui.ProfileViewModel
@@ -100,6 +106,7 @@ internal fun ComposeContentTestRule.showApp(
     profileAccount: ProfileAccount = FakeProfileAccount(),
     masterData: MasterDataFixture? = null,
     settingsPreferences: SettingsPreferences? = null,
+    importRequest: () -> ImportRequest? = { null },
 ): AppHandles {
     val handles = AppHandles()
     setContent {
@@ -107,27 +114,41 @@ internal fun ComposeContentTestRule.showApp(
         handles.navController = rememberNavController()
         val homeViewModel = rememberHomeViewModel()
         val profileViewModel = rememberProfileViewModel(profileUser, profileAccount)
-        val settingsViewModel = rememberSettingsViewModel(settingsPreferences)
+        val settingsViewModel = rememberSettingsViewModel(settingsPreferences, masterData?.defaultContent)
         val exercisesSource = masterData?.exerciseRepository ?: EmptyLibrary
         val exercisesArchiving = masterData?.exerciseRepository ?: EmptyLibrary
+        val sharing = masterData?.sharing ?: NoSharing
+        val defaultContent = masterData?.defaultContent ?: NoDefaultContentControls
         // Without master data the management screens ask Hilt, and there is none here.
+        val request = importRequest()
         DenzTheme {
             if (masterData == null) {
                 DenzApp(
                     navController = handles.navController,
+                    importViewModelProvider = { importViewModel(checkNotNull(masterData)) },
+                    importRequest = request,
                     homeViewModelProvider = { homeViewModel },
                     profileViewModelProvider = { profileViewModel },
                     settingsViewModelProvider = { settingsViewModel },
-                    exercisesViewModelProvider = { exercisesViewModel(exercisesSource, exercisesArchiving) },
+                    exercisesViewModelProvider = { exercisesViewModel(exercisesSource, exercisesArchiving, sharing) },
                 )
             } else {
                 ProvideRegionalSettings {
                     DenzApp(
                         navController = handles.navController,
+                        importViewModelProvider = { importViewModel(masterData) },
+                        importRequest = request,
                         homeViewModelProvider = { homeViewModel },
                         profileViewModelProvider = { profileViewModel },
                         settingsViewModelProvider = { settingsViewModel },
-                        exercisesViewModelProvider = { exercisesViewModel(exercisesSource, exercisesArchiving) },
+                        exercisesViewModelProvider = {
+                            exercisesViewModel(
+                                exercisesSource,
+                                exercisesArchiving,
+                                sharing,
+                                defaultContent,
+                            )
+                        },
                         muscleGroupsViewModelProvider = { muscleGroupsViewModel(masterData) },
                         muscleGroupEditorViewModelProvider = { muscleGroupEditorViewModel(masterData) },
                         equipmentListViewModelProvider = { equipmentListViewModel(masterData) },
@@ -143,9 +164,35 @@ internal fun ComposeContentTestRule.showApp(
     return handles
 }
 
+@Composable
+private fun importViewModel(data: MasterDataFixture): ImportViewModel =
+    viewModel {
+        ImportViewModel(
+            portableReader(),
+            importCache(),
+            data.importing.planner,
+            data.importing.writer,
+            createSavedStateHandle(),
+        )
+    }
+
 /** For a host of the app that shows Plan and has no master data. */
 @Composable
 internal fun emptyExercisesViewModel(): ExercisesViewModel = exercisesViewModel(EmptyLibrary, EmptyLibrary)
+
+internal val NoSharing = ExerciseShare { null }
+
+internal object NoDefaultContentControls : DefaultContentControls {
+    override fun observeVisibility() = flowOf(DefaultVisibility())
+
+    override fun setShowDefaultExercises(show: Boolean) = Unit
+
+    override fun setShowDefaultPrograms(show: Boolean) = Unit
+
+    override suspend fun restore(): RestoredDefaults? = null
+
+    override fun undo(restored: RestoredDefaults) = Unit
+}
 
 private object EmptyLibrary : ExerciseLibrarySource, ExerciseArchiving {
     override fun observe() = flowOf(ExerciseLibrary())
@@ -166,7 +213,10 @@ private object EmptyLibrary : ExerciseLibrarySource, ExerciseArchiving {
 internal fun exercisesViewModel(
     source: ExerciseLibrarySource,
     archiving: ExerciseArchiving,
-): ExercisesViewModel = viewModel { ExercisesViewModel(source, archiving, createSavedStateHandle()) }
+    sharing: ExerciseShare = NoSharing,
+    defaultContent: DefaultContentControls = NoDefaultContentControls,
+): ExercisesViewModel =
+    viewModel { ExercisesViewModel(source, archiving, createSavedStateHandle(), sharing, defaultContent) }
 
 @Composable
 internal fun exerciseEditorViewModel(data: MasterDataFixture): ExerciseEditorViewModel =
@@ -180,6 +230,7 @@ internal fun exerciseEditorViewModel(data: MasterDataFixture): ExerciseEditorVie
             createSavedStateHandle(),
             data.ids,
             Dispatchers.Default,
+            data.sharing,
         )
     }
 
@@ -234,7 +285,10 @@ internal fun rememberProfileViewModel(
 }
 
 @Composable
-private fun rememberSettingsViewModel(preferences: SettingsPreferences?): SettingsViewModel {
+private fun rememberSettingsViewModel(
+    preferences: SettingsPreferences?,
+    defaultContent: DefaultContentControls?,
+): SettingsViewModel {
     val scope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Unconfined) }
     val viewModel =
         remember(scope) {
@@ -243,6 +297,7 @@ private fun rememberSettingsViewModel(preferences: SettingsPreferences?): Settin
                 themePreferences = TestThemePreferences(),
                 applicationScope = scope,
                 observationScope = scope,
+                defaultContent = defaultContent,
             )
         }
     DisposableEffect(scope) {

@@ -39,6 +39,7 @@ import dk.rohden.denz.testing.MasterDataFixture.Companion.equipmentId
 import dk.rohden.denz.testing.MasterDataFixture.Companion.exerciseId
 import dk.rohden.denz.testing.MasterDataFixture.Companion.optionId
 import dk.rohden.denz.testing.exerciseEditorViewModel
+import dk.rohden.denz.testing.starterBundle
 import dk.rohden.denz.testing.string
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -71,7 +72,7 @@ class ExercisePickerTest {
     private var dismissed = 0
 
     @Before
-    fun seed() = data.seed()
+    fun seed() = data.seed(starterBundle())
 
     private fun openPicker() {
         rule.setContent {

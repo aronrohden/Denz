@@ -8,7 +8,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.device.DevicePreferencesRepository
-import dk.rohden.denz.data.masterdata.StarterSetSeeder
+import dk.rohden.denz.data.masterdata.DefaultContent
 import dk.rohden.denz.di.IoDispatcher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -42,9 +42,15 @@ private val retryDelaysMillis = listOf(1_000L, 2_000L, 5_000L, 10_000L)
 internal fun removalRetryDelayMillis(failedAttempts: Int): Long =
     retryDelaysMillis[minOf(failedAttempts, retryDelaysMillis.lastIndex)]
 
+/** Files with the user's data that are kept outside the database. */
+fun interface LocalFiles {
+    /** Throws when a file remains. */
+    suspend fun clear()
+}
+
 /**
- * Erases every record without tombstones and continues with a new local user and the starter set. A removal stays at
- * the head of the write queue until it has succeeded, so nothing is stored that it could still erase.
+ * Erases every record without tombstones and continues with a new local user and the default content. A removal stays
+ * at the head of the write queue until it has succeeded, so nothing is stored that it could still erase.
  */
 @Singleton
 class LocalDataWiper
@@ -54,8 +60,9 @@ class LocalDataWiper
         private val database: DenzDatabase,
         private val dataStore: DataStore<Preferences>,
         private val localUserRepository: LocalUserRepository,
-        private val starterSetSeeder: StarterSetSeeder,
+        private val defaultContent: DefaultContent,
         @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+        private val localFiles: LocalFiles,
     ) {
         private val mutableRemovalDelayed = MutableStateFlow(false)
         private val delayReported = AtomicBoolean()
@@ -152,8 +159,9 @@ class LocalDataWiper
             var wasDelayed = false
             return try {
                 withContext(ioDispatcher) { database.clearAllTables() }
+                localFiles.clear()
                 localUserRepository.ensureLocalUser()
-                starterSetSeeder.seedAgain()
+                defaultContent.importAgain()
                 dataStore.edit { preferences ->
                     preferences.remove(DevicePreferencesRepository.WELCOME_CARD_HANDLED_KEY)
                     preferences.remove(REMOVAL_PENDING_KEY)

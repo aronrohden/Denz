@@ -59,6 +59,8 @@ data class Exercise(
     val options: List<ExerciseOption>,
     val name: ExerciseName,
     val archivedOptions: List<ArchivedOption> = emptyList(),
+    /** Set on default content only. */
+    val defaultKey: String? = null,
 ) {
     val incomplete: Boolean get() = options.isEmpty()
 
@@ -119,6 +121,7 @@ data class ExerciseLibrary(
     val equipment: List<EquipmentInUse> = emptyList(),
     val pbMinRepsDefault: Int = DEFAULT_PB_MIN_REPS,
     val distanceUnit: DistanceUnit = DistanceUnit.KM,
+    val showsDefaultExercises: Boolean = true,
 )
 
 /** What a new exercise gets beside its movement. */
@@ -140,10 +143,30 @@ data class NewOption(
     val position: Int,
     val pbMinReps: Int? = null,
     val pbMinDistanceM: Double? = null,
+    val defaultKey: String? = null,
 )
 
 interface ExerciseLibrarySource {
     fun observe(): Flow<ExerciseLibrary>
+
+    /**
+     * What lists and pickers offer: without the default exercises while the user hides them. What already uses one
+     * finds it through [observe].
+     */
+    fun observeChoosable(): Flow<ExerciseLibrary> =
+        observe().map { library ->
+            if (library.showsDefaultExercises) library else library.withoutDefaults()
+        }
+}
+
+// Equipment that only the hidden exercises use is not offered as a filter either.
+private fun ExerciseLibrary.withoutDefaults(): ExerciseLibrary {
+    val own = exercises.filter { it.defaultKey == null }
+    val used =
+        own.flatMapTo(mutableSetOf()) { exercise ->
+            exercise.options.map { it.equipmentId } + exercise.archivedOptions.map { it.equipmentId }
+        }
+    return copy(exercises = own, equipment = equipment.filter { it.id in used })
 }
 
 class ExerciseRepository
@@ -175,6 +198,7 @@ class ExerciseRepository
                 ).copy(
                     distanceUnit =
                         preferences?.distanceUnit ?: defaultUnitsFor(LocaleList.getDefault()[0].country).distanceUnit,
+                    showsDefaultExercises = preferences?.showDefaultExercises ?: true,
                 )
             }
 

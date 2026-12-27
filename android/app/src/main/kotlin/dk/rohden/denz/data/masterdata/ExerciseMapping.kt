@@ -136,6 +136,7 @@ private fun exercise(
                 )
             },
         name = ExerciseNames.name(variationNames, movement, trackingType, words),
+        defaultKey = stored.defaultKey,
     )
 }
 

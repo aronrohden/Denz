@@ -24,7 +24,7 @@ import dk.rohden.denz.data.user.LocalDataWiper
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.testing.ACCOUNT_ID
-import dk.rohden.denz.testing.STARTER_COUNTS
+import dk.rohden.denz.testing.DEFAULT_COUNTS
 import dk.rohden.denz.testing.meResponse
 import dk.rohden.denz.testing.noteId
 import dk.rohden.denz.testing.noteType
@@ -513,11 +513,11 @@ class SyncSchedulingTest : SyncSchedulingHarness() {
                     .find(),
             ).isNull()
             assertThat(phone.name()).isNull()
-            // Only new rows: the new local user's two and the starter set, none written since.
+            // Only new rows: the new local user's two and the default content, none written since.
             val dirty = dirtyRows()
             assertThat(dirty.map { it.revision }.distinct()).containsExactly(1L)
             assertThat(dirty.groupingBy { it.type }.eachCount())
-                .isEqualTo(STARTER_COUNTS + mapOf("user_profile" to 1, "user_preferences" to 1))
+                .isEqualTo(DEFAULT_COUNTS + mapOf("user_profile" to 1, "user_preferences" to 1))
         }
 
     @Test

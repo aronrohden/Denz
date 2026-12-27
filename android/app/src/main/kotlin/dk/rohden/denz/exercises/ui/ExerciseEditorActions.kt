@@ -32,4 +32,5 @@ data class ExerciseEditorActions(
     val onTrackingTypeChoose: (TrackingType.Known) -> Unit = {},
     val onIconChoose: (ExerciseIcon) -> Unit = {},
     val onCooldownChange: (Int) -> Unit = {},
+    val onShare: () -> Unit = {},
 )

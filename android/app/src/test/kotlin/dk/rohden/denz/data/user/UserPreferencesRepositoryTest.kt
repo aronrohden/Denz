@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import assertk.assertFailure
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import assertk.assertions.isFalse
 import assertk.assertions.isTrue
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.device.DevicePreferences
@@ -163,6 +164,48 @@ class UserPreferencesRepositoryTest {
                         .first()!!
                         .pbMinRepsDefault,
                 ).isEqualTo(1)
+            } finally {
+                database.close()
+            }
+        }
+
+    @Test
+    fun theDefaultContentIsShownUntilTheUserHidesItAndAChangeStaysToBeUploaded() =
+        runBlocking(Dispatchers.IO) {
+            val database = openInMemoryDatabase()
+            val repositories = repositories(database)
+
+            suspend fun observed() = repositories.preferences.observe().first()!!
+            try {
+                repositories.localUser.ensureLocalUser()
+                val created = database.userPreferencesDao().findLive()!!
+                assertThat(observed().showDefaultExercises).isTrue()
+                assertThat(observed().showDefaultPrograms).isTrue()
+                database.userPreferencesDao().update(created.copy(syncedRevision = created.localRevision))
+
+                repositories.preferences.setShowDefaultExercises(false)
+                repositories.preferences.setShowDefaultPrograms(false)
+
+                val changed = database.userPreferencesDao().findLive()!!
+                assertThat(changed.showDefaultExercises).isFalse()
+                assertThat(changed.showDefaultExercisesChangedAt)
+                    .isEqualTo(created.showDefaultExercisesChangedAt.plusMillis(1))
+                assertThat(changed.showDefaultPrograms).isFalse()
+                assertThat(changed.showDefaultProgramsChangedAt)
+                    .isEqualTo(created.showDefaultProgramsChangedAt.plusMillis(1))
+                assertThat(changed.isDirty()).isTrue()
+                assertThat(observed().showDefaultExercises).isFalse()
+                assertThat(observed().showDefaultPrograms).isFalse()
+
+                // As pulled from a row that was sent without the fields.
+                database.userPreferencesDao().update(
+                    changed.copy(
+                        showDefaultExercisesChangedAt = Instant.EPOCH,
+                        showDefaultProgramsChangedAt = Instant.EPOCH,
+                    ),
+                )
+                assertThat(observed().showDefaultExercises).isTrue()
+                assertThat(observed().showDefaultPrograms).isTrue()
             } finally {
                 database.close()
             }

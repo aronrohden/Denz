@@ -25,6 +25,7 @@ import dk.rohden.denz.testing.MutableClock
 import dk.rohden.denz.testing.SyncDevice
 import dk.rohden.denz.testing.SyncedLibrary
 import dk.rohden.denz.testing.later
+import dk.rohden.denz.testing.starterBundle
 import dk.rohden.denz.testing.syncAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -474,7 +475,7 @@ class MasterDataSyncTest {
         change: suspend SyncedLibrary.() -> Unit,
         arrived: suspend SyncedLibrary.() -> Unit,
     ) = runTest {
-        phone.seed()
+        phone.seed(starterBundle())
         later()
 
         phone.change()
@@ -484,7 +485,7 @@ class MasterDataSyncTest {
         assertThat(server.requests).isEmpty()
 
         phoneDevice.signIn()
-        tablet.seed()
+        tablet.seed(starterBundle())
         tabletDevice.signIn()
         sync(phone, tablet)
 
@@ -511,8 +512,8 @@ class MasterDataSyncTest {
     ) = store.find(checkNotNull(registry.find(type)), id)
 
     private suspend fun seedAndSignIn() {
-        phone.seed()
-        tablet.seed()
+        phone.seed(starterBundle())
+        tablet.seed(starterBundle())
         phoneDevice.signIn()
         tabletDevice.signIn()
         sync(phone, tablet)

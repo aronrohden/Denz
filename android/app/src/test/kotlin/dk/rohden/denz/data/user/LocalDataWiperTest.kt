@@ -21,12 +21,14 @@ import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.device.DevicePreferences
 import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.device.ThemePreference
-import dk.rohden.denz.data.masterdata.StarterSet
-import dk.rohden.denz.data.masterdata.StarterSetSeeder
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
-import dk.rohden.denz.testing.STARTER_COUNTS
+import dk.rohden.denz.portable.data.PortableCaches
+import dk.rohden.denz.portable.data.ShareFileStore
+import dk.rohden.denz.testing.DEFAULT_COUNTS
+import dk.rohden.denz.testing.defaultContentImporter
+import dk.rohden.denz.testing.importCache
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -107,8 +109,9 @@ class LocalDataWiperTest {
         queue = LocalUserWriteQueue(scope)
         edits = LocalUserEdits(localUser, preferences, queue)
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val seeder = StarterSetSeeder(context, StarterSet(), database, dataStore, queue, clock)
-        wiper = LocalDataWiper(queue, database, dataStore, localUser, seeder, Dispatchers.IO)
+        val defaultContent = defaultContentImporter(context, database, dataStore, queue, clock)
+        val caches = PortableCaches(ShareFileStore(context, clock, Dispatchers.IO, scope), importCache(clock = clock))
+        wiper = LocalDataWiper(queue, database, dataStore, localUser, defaultContent, Dispatchers.IO, caches)
     }
 
     @After
@@ -129,6 +132,24 @@ class LocalDataWiperTest {
             assertThat(device.observe().first()).isEqualTo(DevicePreferences(ThemePreference.DARK, false))
             assertThat(stored()[ACCOUNT_KEY]).isEqualTo("stored")
             assertThat(removalPending()).isFalse()
+        }
+
+    @Test
+    fun removalTakesTheSharedAndTheOpenedFilesWithIt() =
+        test {
+            storeUserData()
+            val cache = ApplicationProvider.getApplicationContext<Context>().cacheDir
+            val files =
+                listOf("share/folder/Squat.denz.json", "import/opened.json").map { path ->
+                    File(cache, path).apply {
+                        parentFile?.mkdirs()
+                        writeText("{}")
+                    }
+                }
+
+            wiper.wipe { }
+
+            assertThat(files.map { it.exists() }).containsExactly(false, false)
         }
 
     @Test
@@ -507,12 +528,12 @@ class LocalDataWiperTest {
         assertThat(preferences.observe().first()).isEqualTo(UserPreferences(WeightUnit.KG, DistanceUnit.KM))
         assertThat(rowCount("user_profile")).isEqualTo(1)
         assertThat(rowCount("user_preferences")).isEqualTo(1)
-        assertStarterSet()
+        assertDefaultContent()
     }
 
-    // A removal takes the starter set too, and it is offered again.
-    private fun assertStarterSet() {
-        STARTER_COUNTS.forEach { (table, count) -> assertThat(rowCount(table), name = table).isEqualTo(count) }
+    // A removal takes the default content too, and it is offered again.
+    private fun assertDefaultContent() {
+        DEFAULT_COUNTS.forEach { (table, count) -> assertThat(rowCount(table), name = table).isEqualTo(count) }
     }
 
     private suspend fun stored(): Preferences = dataStore.data.first()

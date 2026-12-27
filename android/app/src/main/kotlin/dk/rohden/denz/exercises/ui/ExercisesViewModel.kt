@@ -9,6 +9,8 @@ import dk.rohden.denz.data.masterdata.ExerciseArchiving
 import dk.rohden.denz.data.masterdata.ExerciseLibrarySource
 import dk.rohden.denz.data.masterdata.unlessWriteFails
 import dk.rohden.denz.domain.exercise.capSearchText
+import dk.rohden.denz.portable.data.DefaultContentControls
+import dk.rohden.denz.portable.data.ExerciseShare
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,9 +41,12 @@ class ExercisesViewModel
         source: ExerciseLibrarySource,
         private val archiving: ExerciseArchiving,
         private val savedState: SavedStateHandle,
+        sharing: ExerciseShare,
+        private val defaultContent: DefaultContentControls,
     ) : ViewModel() {
         private val menuFor = MutableStateFlow<String?>(null)
         private val prompts = RemovalPrompts()
+        private val shares = ShareRequests(sharing, viewModelScope)
 
         private val actionsFor =
             menuFor.flatMapLatest { id ->
@@ -60,7 +65,11 @@ class ExercisesViewModel
                 onUndo = prompts::undo,
                 onUndoPromptDismiss = { prompts.undoHandled(it) },
                 onArchiveInstead = prompts::archiveInstead,
-                onRefusalDismiss = { prompts.refusalHandled(it) },
+                onRefusalDismiss = {
+                    prompts.refusalHandled(it)
+                    shares.failureHandled(it)
+                },
+                onShare = shares::share,
             )
 
         private val query = savedState.getStateFlow(QUERY, "")
@@ -75,11 +84,15 @@ class ExercisesViewModel
             }
 
         val uiState: StateFlow<ExercisesUiState> =
-            combine(source.observe().map { indexLibrary(it) }, query, filters, ::Triple)
+            combine(source.observeChoosable().map { indexLibrary(it) }, query, filters, ::Triple)
                 .mapLatest { (index, query, filters) -> index.matching(query, filters) }
                 .flowOn(Dispatchers.Default)
-                .combine(combine(actionsFor, prompts.state, ::Pair)) { list, (target, shown) ->
-                    list.copy(actionsFor = target, prompts = shown)
+                .combine(combine(actionsFor, prompts.state, shares.state, ::Triple)) { list, (target, shown, share) ->
+                    list.copy(
+                        actionsFor = target,
+                        prompts = shown.copy(refused = shown.refused ?: share.failed),
+                        sharedFile = share.file,
+                    )
                 }.stateIn(
                     viewModelScope,
                     SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
@@ -102,6 +115,11 @@ class ExercisesViewModel
         fun closeActions() {
             menuFor.value = null
         }
+
+        fun showDefaultExercises() = defaultContent.setShowDefaultExercises(true)
+
+        /** The finished file has reached the share sheet. */
+        fun onShared() = shares.fileHandled()
 
         private fun archive(
             id: String,

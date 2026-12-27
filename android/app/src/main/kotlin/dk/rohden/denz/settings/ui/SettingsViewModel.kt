@@ -14,11 +14,15 @@ import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.data.user.PlanningEdits
 import dk.rohden.denz.data.user.UnitEdits
 import dk.rohden.denz.data.user.UserPreferences
+import dk.rohden.denz.designsystem.MessagePrompt
+import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.domain.exercise.DEFAULT_PB_MIN_REPS
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.domain.units.defaultUnitsFor
+import dk.rohden.denz.portable.data.DEFAULT_CONTENT_HAS_PROGRAMS
+import dk.rohden.denz.portable.data.DefaultContentControls
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -38,6 +42,13 @@ data class SettingsUiState(
     val versionName: String = BuildConfig.VERSION_NAME,
     val versionCode: Int = BuildConfig.VERSION_CODE,
     val pbMinRepsDefault: Int = DEFAULT_PB_MIN_REPS,
+    val showDefaultExercises: Boolean = true,
+    val showDefaultPrograms: Boolean = true,
+    val offersDefaultPrograms: Boolean = DEFAULT_CONTENT_HAS_PROGRAMS,
+    /** Set after a restore, while it can be taken back. */
+    val undoPrompt: UndoPrompt? = null,
+    /** Set when a restore failed. */
+    val messagePrompt: MessagePrompt? = null,
 )
 
 internal interface SettingsPreferences {
@@ -77,6 +88,7 @@ class SettingsViewModel private constructor(
     private val themeWriteQueue: ThemeWriteQueue,
     private val initialUnits: UnitDefaults,
     observationScope: CoroutineScope? = null,
+    defaultContentControls: DefaultContentControls? = null,
 ) : ViewModel() {
     internal constructor(
         preferences: SettingsPreferences,
@@ -86,6 +98,7 @@ class SettingsViewModel private constructor(
         initialUnits: UnitDefaults = UnitDefaults(WeightUnit.KG, DistanceUnit.KM),
         observationScope: CoroutineScope? = null,
         queue: LocalUserWriteQueue = LocalUserWriteQueue(applicationScope),
+        defaultContent: DefaultContentControls? = null,
     ) : this(
         units = UnitEdits(queue, preferences.observe(), preferences::setWeightUnit, preferences::setDistanceUnit),
         planning = PlanningEdits(queue, preferences.observe(), preferences::setPbMinRepsDefault),
@@ -93,6 +106,7 @@ class SettingsViewModel private constructor(
         themeWriteQueue = themeWriteQueue,
         initialUnits = initialUnits,
         observationScope = observationScope,
+        defaultContentControls = defaultContent,
     )
 
     @Inject
@@ -101,12 +115,14 @@ class SettingsViewModel private constructor(
         devicePreferencesRepository: DevicePreferencesRepository,
         themeApplier: ThemeApplier,
         themeWriteQueue: ThemeWriteQueue,
+        defaultContent: DefaultContentControls,
     ) : this(
         units = edits.units,
         planning = edits.planning,
         themePreferences = RepositorySettingsThemePreferences(devicePreferencesRepository, themeApplier),
         themeWriteQueue = themeWriteQueue,
         initialUnits = defaultUnitsFor(LocaleList.getDefault()[0].country),
+        defaultContentControls = defaultContent,
     )
 
     private val mutableUiState = MutableStateFlow(SettingsUiState(initialUnits.weightUnit, initialUnits.distanceUnit))
@@ -116,6 +132,8 @@ class SettingsViewModel private constructor(
     private val lock = Any()
     private var pendingTheme: ThemePreference? = null
     private var themeSelectionVersion = 0L
+
+    val defaultContent = DefaultContentRequests(defaultContentControls, stateScope, mutableUiState)
 
     init {
         stateScope.launch {

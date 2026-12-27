@@ -1402,34 +1402,33 @@ class ArchitectureMasterDataRulesTest : ArchitectureRulesTestSupport() {
     }
 
     @Test
-    fun aLiteralNameInTheStarterSetIsCaught() {
+    fun defaultIdsUsedOutsideDefaultContentIsCaught() {
         val scope =
             scopeOf(
-                "data/masterdata/StarterSet.kt",
+                "exercises/ui/OwnDefault.kt",
                 """
-                package dk.rohden.denz.data.masterdata
+                package dk.rohden.denz.exercises.ui
 
-                val groups = listOf(StarterMuscleGroup("front_delts", "Front delts"))
+                val id = DefaultIds.of("exercise", "exercise.crunch")
                 """.trimIndent(),
             )
 
-        assertThat(starterSetTextViolations(scope).single()).contains("StarterSet.kt")
+        assertThat(defaultIdsCallerViolations(scope).single()).contains("OwnDefault.kt")
     }
 
     @Test
-    fun slugsAndKeysInTheStarterSetAreAllowed() {
+    fun defaultContentMayUseDefaultIds() {
         val scope =
             scopeOf(
-                "data/masterdata/StarterSet.kt",
+                "portable/data/DefaultContentImporter.kt",
                 """
-                package dk.rohden.denz.data.masterdata
+                package dk.rohden.denz.portable.data
 
-                val key = "muscle.${'$'}slug"
-                val groups = listOf(StarterMuscleGroup("front_delts", R.string.muscle_front_delts))
+                val id = DefaultIds.of("exercise", "exercise.crunch")
                 """.trimIndent(),
             )
 
-        assertThat(starterSetTextViolations(scope)).isEmpty()
+        assertThat(defaultIdsCallerViolations(scope)).isEmpty()
     }
 
     @Test
@@ -1483,5 +1482,181 @@ class ArchitectureMasterDataRulesTest : ArchitectureRulesTestSupport() {
 
         assertThat(syncedQueryViolations(scope).single()).contains("observeAll")
         assertThat(rawSqlViolations(scope)).isEmpty()
+    }
+}
+
+class ArchitecturePortableRulesTest : ArchitectureRulesTestSupport() {
+    @Test
+    fun androidInTheFileFormatIsCaught() {
+        val scope =
+            scopeOf(
+                "domain/portable/UriCheck.kt",
+                """
+                package dk.rohden.denz.domain.portable
+
+                import android.net.Uri
+                """.trimIndent(),
+            )
+
+        assertThat(domainPurityViolations(scope).single()).contains("UriCheck.kt")
+    }
+
+    @Test
+    fun aSecondJsonConfigurationForDenzFilesIsCaught() {
+        scopeOf(
+            "domain/portable/PortableJson.kt",
+            """
+            package dk.rohden.denz.domain.portable
+
+            val strict = Json { }
+            """.trimIndent(),
+        )
+        scopeOf(
+            "portable/data/Lenient.kt",
+            """
+            package dk.rohden.denz.portable.data
+
+            val lenient = Json { isLenient = true }
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "domain/portable/Defaults.kt",
+                """
+                package dk.rohden.denz.domain.portable
+
+                fun read(text: String) = Json.decodeFromString<PortableFileV1>(text)
+                """.trimIndent(),
+            )
+
+        val violations = portableJsonViolations(scope)
+
+        assertThat(violations).hasSize(2)
+        assertThat(violations.joinToString()).doesNotContain("PortableJson.kt")
+    }
+
+    @Test
+    fun aFileMadeOutsideTheFileStoresIsCaught() {
+        scopeOf(
+            "portable/data/ImportCache.kt",
+            """
+            package dk.rohden.denz.portable.data
+
+            fun file(name: String) = File(directory, name)
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "portable/data/PortableReader.kt",
+                """
+                package dk.rohden.denz.portable.data
+
+                fun file(path: String) = File(path)
+                """.trimIndent(),
+            )
+
+        assertThat(portableFileViolations(scope).single()).contains("PortableReader.kt")
+    }
+
+    @Test
+    fun aContentStreamOpenedOutsideTheReaderIsCaught() {
+        scopeOf(
+            "portable/data/PortableReader.kt",
+            """
+            package dk.rohden.denz.portable.data
+
+            fun read(uri: Uri) = resolver.openInputStream(uri)
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "profile/data/Avatar.kt",
+                """
+                package dk.rohden.denz.profile.data
+
+                fun read(uri: Uri) = resolver.openInputStream(uri)
+                """.trimIndent(),
+            )
+
+        assertThat(streamOpeningViolations(scope).single()).contains("Avatar.kt")
+    }
+
+    @Test
+    fun onlyTheShareTargetOfTheE2eSourcesMayOpenAContentStreamToo() {
+        val source =
+            """
+            package dk.rohden.denz.portable.data
+
+            fun copy(uri: Uri) = resolver.openInputStream(uri)
+            """.trimIndent()
+        val directory = "kotlin/dk/rohden/denz/portable/data"
+        scopeOf("src/e2e/$directory/SaveToDeviceActivity.kt", source)
+        scopeOf("src/e2e/$directory/OtherActivity.kt", source)
+        val scope = scopeOf("src/main/$directory/SaveToDeviceActivity.kt", source)
+
+        val violations = streamOpeningViolations(scope).map { it.replace('\\', '/') }
+        assertThat(violations).hasSize(2)
+        assertThat(violations.single { "/src/e2e/" in it }).contains("OtherActivity.kt")
+        assertThat(violations.single { "/src/main/" in it }).contains("SaveToDeviceActivity.kt")
+    }
+
+    @Test
+    fun loggingWhereDenzFilesAreHandledIsCaught() {
+        scopeOf(
+            "domain/portable/PreScanner.kt",
+            """
+            package dk.rohden.denz.domain.portable
+
+            fun report(text: String) = println(text)
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "portable/ui/ImportViewModel.kt",
+                """
+                package dk.rohden.denz.portable.ui
+
+                import android.util.Log
+                """.trimIndent(),
+            )
+
+        assertThat(loggingViolations(scope)).hasSize(2)
+    }
+
+    @Test
+    fun untypedAndPolymorphicValuesInFileDtosAreCaught() {
+        scopeOf(
+            "domain/portable/Extra.kt",
+            """
+            package dk.rohden.denz.domain.portable
+
+            @Serializable
+            data class ExtraV1(val extra: JsonElement)
+            """.trimIndent(),
+        )
+        scopeOf(
+            "domain/portable/Unit.kt",
+            """
+            package dk.rohden.denz.domain.portable
+
+            @Serializable
+            sealed interface UnitV1
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "domain/portable/Plain.kt",
+                """
+                package dk.rohden.denz.domain.portable
+
+                @Serializable
+                data class PlainV1(val name: String)
+                """.trimIndent(),
+            )
+
+        val violations = portableDtoViolations(scope)
+
+        assertThat(violations).hasSize(2)
+        assertThat(violations.joinToString()).doesNotContain("Plain.kt")
     }
 }

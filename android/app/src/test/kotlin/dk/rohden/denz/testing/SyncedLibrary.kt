@@ -9,24 +9,16 @@ import dk.rohden.denz.data.masterdata.EquipmentRepository
 import dk.rohden.denz.data.masterdata.ExerciseOptionRepository
 import dk.rohden.denz.data.masterdata.ExerciseRepository
 import dk.rohden.denz.data.masterdata.MuscleGroupRepository
-import dk.rohden.denz.data.masterdata.StarterSet
-import dk.rohden.denz.data.masterdata.StarterSetSeeder
 import dk.rohden.denz.data.masterdata.VariationRepository
+import dk.rohden.denz.di.IdGenerator
+import dk.rohden.denz.portable.data.DefaultBundle
+import dk.rohden.denz.portable.data.DefaultContentRepository
 import dk.rohden.denz.sync.data.SyncOutcome
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.time.Duration
-
-/** How many starter items each table holds. */
-internal val STARTER_COUNTS =
-    mapOf(
-        "muscle_group" to 20,
-        "equipment" to 13,
-        "variation" to 12,
-        "exercise" to 18,
-        "exercise_equipment_option" to 40,
-    )
+import java.util.UUID
 
 /** The master data of one device of the two-device harness, through the repositories the screens use. */
 internal class SyncedLibrary(
@@ -42,9 +34,31 @@ internal class SyncedLibrary(
     val exercises = ExerciseRepository(context, database, queue, device.clock, emptySet())
     val options = ExerciseOptionRepository(database, queue, device.clock, emptySet())
 
-    suspend fun seed() =
+    private val defaultContent by lazy {
+        defaultContentImporter(context, database, device.fixture.dataStore, queue, device.clock)
+    }
+
+    val defaults by lazy {
+        DefaultContentRepository(database, queue, defaultContent, device.fixture.preferences, device.clock)
+    }
+
+    val importing by lazy {
+        Importing(
+            database,
+            queue,
+            device.clock,
+            exercises,
+            defaultContent,
+            IdGenerator { UUID.randomUUID().toString() },
+        )
+    }
+
+    suspend fun seed() = withContext(Dispatchers.IO) { defaultContent.import() }
+
+    /** As an install of another version of the default content, such as [starterBundle]. */
+    suspend fun seed(bundle: DefaultBundle) =
         withContext(Dispatchers.IO) {
-            StarterSetSeeder(context, StarterSet(), database, device.fixture.dataStore, queue, device.clock).seed()
+            defaultContentImporter(context, database, device.fixture.dataStore, queue, device.clock, bundle).import()
         }
 
     /** Returns once every write that was queued before is stored. */
@@ -66,8 +80,8 @@ internal class SyncedLibrary(
             .query("SELECT default_key FROM $table WHERE default_key IS NOT NULL ORDER BY default_key")
             .use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getString(0)) } }
 
-    fun assertOneRowPerStarterItem() {
-        STARTER_COUNTS.forEach { (table, count) ->
+    fun assertOneRowPerDefaultItem() {
+        DEFAULT_COUNTS.forEach { (table, count) ->
             val keys = defaultKeys(table)
             assertThat(keys.size, name = table).isEqualTo(count)
             assertThat(keys.distinct(), name = table).isEqualTo(keys)

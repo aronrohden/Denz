@@ -13,7 +13,9 @@
       "fields": [
         { "name": "weight_unit", "kind": "code", "nullable": false },
         { "name": "distance_unit", "kind": "code", "nullable": false },
-        { "name": "pb_min_reps_default", "kind": "integer", "nullable": false, "min": 1, "max": 50 }
+        { "name": "pb_min_reps_default", "kind": "integer", "nullable": false, "min": 1, "max": 50 },
+        { "name": "show_default_exercises", "kind": "boolean", "nullable": false },
+        { "name": "show_default_programs", "kind": "boolean", "nullable": false }
       ]
     },
     {

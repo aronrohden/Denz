@@ -14,6 +14,7 @@ import dk.rohden.denz.exercises.ui.ExerciseChoice
 import dk.rohden.denz.exercises.ui.ExerciseEditorViewModel
 import dk.rohden.denz.exercises.ui.ExercisePickerSheet
 import dk.rohden.denz.exercises.ui.ExercisePickerViewModel
+import dk.rohden.denz.portable.ui.rememberShareSheet
 import dk.rohden.denz.exercises.ui.ExerciseEditorRoute as ExerciseEditorScreenRoute
 
 /** Where the screen below a closed editor finds the id that the new exercise got. */
@@ -31,6 +32,7 @@ internal fun NavGraphBuilder.exerciseEditorDestination(
             viewModel = viewModel,
             onNavigateUp = { navController.popBackStack() },
             onMissing = { navController.popBackStack(entry.destination.id, inclusive = true) },
+            onShare = rememberShareSheet(),
         )
     }
 }

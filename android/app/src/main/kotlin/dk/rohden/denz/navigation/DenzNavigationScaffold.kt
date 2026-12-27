@@ -36,15 +36,10 @@ fun DenzNavigationScaffold(
     onSelect: (TopLevelDestination) -> Unit,
     modifier: Modifier = Modifier,
     badges: Map<TopLevelDestination, String> = emptyMap(),
+    showsNavigation: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val windowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
-    val layoutType =
-        if (windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)) {
-            NavigationSuiteType.NavigationRail
-        } else {
-            NavigationSuiteType.NavigationBar
-        }
+    val layoutType = currentWindowAdaptiveInfoV2().windowSizeClass.navigationType(showsNavigation)
     val scaffoldState = rememberNavigationSuiteScaffoldState()
     val movableContent = remember(content) { movableContentOf(content) }
     val bottomBar = rememberBottomBarControl(scaffoldState, layoutType == NavigationSuiteType.NavigationBar)
@@ -94,6 +89,13 @@ fun DenzNavigationScaffold(
         }
     }
 }
+
+private fun WindowSizeClass.navigationType(shown: Boolean): NavigationSuiteType =
+    when {
+        !shown -> NavigationSuiteType.None
+        isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND) -> NavigationSuiteType.NavigationRail
+        else -> NavigationSuiteType.NavigationBar
+    }
 
 @Composable
 private fun rememberBottomBarControl(

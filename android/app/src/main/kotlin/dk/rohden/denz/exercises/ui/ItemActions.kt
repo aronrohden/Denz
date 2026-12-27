@@ -31,6 +31,8 @@ data class ItemCallbacks(
     val onUndoPromptDismiss: (Long) -> Unit = {},
     val onArchiveInstead: (Long) -> Unit = {},
     val onRefusalDismiss: (Long) -> Unit = {},
+    /** Null where the items cannot be shared. */
+    val onShare: ((String) -> Unit)? = null,
 )
 
 /** What the menu of one row offers. Delete is left out, with the reason, while the item is in use. */
@@ -40,6 +42,7 @@ internal data class RowActions(
     val onArchive: () -> Unit,
     val onRestore: () -> Unit,
     val onDelete: () -> Unit,
+    val onShare: (() -> Unit)? = null,
 )
 
 internal fun ItemCallbacks.rowActions(
@@ -47,12 +50,14 @@ internal fun ItemCallbacks.rowActions(
     name: String,
     archived: Boolean,
     used: Boolean,
+    shareable: Boolean = false,
 ) = RowActions(
     archived = archived,
     canDelete = !used,
     onArchive = { onArchive(id, name) },
     onRestore = { onRestore(id) },
     onDelete = { onDelete(id, name) },
+    onShare = onShare?.takeIf { shareable }?.let { share -> { share(id) } },
 )
 
 /** Archive, restore, delete and undo for one management list. */

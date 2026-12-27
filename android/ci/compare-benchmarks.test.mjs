@@ -15,6 +15,8 @@ const benchmarkData = ({
   frameOverrunP95Ms = -10,
   frameDurationP99Ms = 8,
   frameIterations = 5,
+  freshStartupMedianMs = 600,
+  freshStartupIterations = 10,
 } = {}) => ({
   benchmarks: [
     {
@@ -22,6 +24,13 @@ const benchmarkData = ({
       className: 'dk.rohden.denz.benchmark.StartupBenchmark',
       repeatIterations: startupIterations,
       metrics: { timeToInitialDisplayMs: { median: startupMedianMs } },
+      sampledMetrics: {},
+    },
+    {
+      name: 'coldStartOfAFreshInstallToFirstHomeFrame',
+      className: 'dk.rohden.denz.benchmark.FreshInstallStartupBenchmark',
+      repeatIterations: freshStartupIterations,
+      metrics: { timeToInitialDisplayMs: { median: freshStartupMedianMs } },
       sampledMetrics: {},
     },
     {
@@ -37,7 +46,7 @@ const benchmarkData = ({
   ],
 });
 
-const baseline = { startupMedianMs: 300, frameOverrunP95Ms: -10, frameDurationP99Ms: 8 };
+const baseline = { startupMedianMs: 300, frameOverrunP95Ms: -10, frameDurationP99Ms: 8, freshStartupMedianMs: 600 };
 const targets = { checkTargets: true };
 
 test('does not check absolute targets by default, so the nightly emulator only monitors the trend', () => {
@@ -136,7 +145,7 @@ test('fails when a measurement is not a finite number instead of passing silentl
 });
 test('fails with a clear failure when a metric is missing from the results instead of a TypeError', () => {
   const data = benchmarkData();
-  delete data.benchmarks[1].sampledMetrics.frameOverrunMs;
+  delete data.benchmarks[2].sampledMetrics.frameOverrunMs;
   delete data.benchmarks[0].metrics;
 
   const { failures } = compareBenchmarks(data, baseline);
@@ -181,6 +190,34 @@ test('does not need a frame overrun baseline, because that metric is gated by it
 
   assert.deepEqual(failures, []);
 });
+test('reports a regression when the fresh install cold start is more than 10% slower than its baseline', () => {
+  const { failures } = compareBenchmarks(benchmarkData({ freshStartupMedianMs: 661 }), baseline);
+
+  assert.deepEqual(failures, [
+    { kind: 'regression', metric: 'freshStartupMedianMs', measured: 661, baseline: 600 },
+  ]);
+});
+
+test('does not fail while the baseline holds no fresh install cold start yet', () => {
+  const { freshStartupMedianMs, ...older } = baseline;
+
+  const { failures } = compareBenchmarks(benchmarkData({ freshStartupMedianMs: 5000 }), older, targets);
+
+  assert.deepEqual(failures, []);
+});
+
+test('fails when the fresh install cold start measured nothing or ran too few iterations', () => {
+  const data = benchmarkData({ freshStartupIterations: 9 });
+  delete data.benchmarks[1].metrics;
+
+  const { failures } = compareBenchmarks(data, baseline);
+
+  assert.deepEqual(failures, [
+    { kind: 'invalid-measurement', metric: 'freshStartupMedianMs', measured: undefined },
+    { kind: 'iterations', benchmark: 'freshStartup', measured: 9, minimum: 10 },
+  ]);
+});
+
 const workspaces = [];
 afterEach(() => workspaces.splice(0).forEach((directory) => rmSync(directory, { recursive: true, force: true })));
 

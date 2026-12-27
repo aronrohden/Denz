@@ -27,7 +27,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-private const val SETTINGS_ABOUT_ITEM_INDEX = 4
+private const val SETTINGS_ABOUT_ITEM_INDEX = 9
 private const val SETTINGS_WEIGHT_ITEM_INDEX = 1
 
 @RunWith(RobolectricTestRunner::class)

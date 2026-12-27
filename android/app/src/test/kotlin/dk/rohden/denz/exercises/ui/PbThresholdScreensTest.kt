@@ -34,6 +34,7 @@ import dk.rohden.denz.testing.AppHandles
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.MasterDataFixture.Companion.optionId
 import dk.rohden.denz.testing.showApp
+import dk.rohden.denz.testing.starterBundle
 import dk.rohden.denz.testing.string
 import org.junit.Before
 import org.junit.Rule
@@ -61,7 +62,7 @@ class PbThresholdScreensTest {
 
     @Before
     fun seed() {
-        data.seed()
+        data.seed(starterBundle())
         data.useDistanceUnit(DistanceUnit.KM)
     }
 

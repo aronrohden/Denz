@@ -109,6 +109,8 @@ private val denzTypes =
                     FieldSpec("weight_unit", FieldKind.CODE),
                     FieldSpec("distance_unit", FieldKind.CODE),
                     FieldSpec("pb_min_reps_default", FieldKind.INTEGER, min = BigDecimal(1), max = BigDecimal(50)),
+                    FieldSpec("show_default_exercises", FieldKind.BOOLEAN),
+                    FieldSpec("show_default_programs", FieldKind.BOOLEAN),
                 ),
         ),
         SyncEntityType(

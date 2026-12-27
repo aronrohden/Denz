@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
@@ -20,6 +21,8 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -102,7 +105,7 @@ class SettingsScreenTest {
                 .config[SemanticsProperties.CollectionInfo]
                 .rowCount
 
-        assertThat(settingsItemCount).isEqualTo(10)
+        assertThat(settingsItemCount).isEqualTo(13)
     }
 
     @Test
@@ -184,7 +187,7 @@ class SettingsScreenTest {
             rule.onNodeWithContentDescription("Settings").performClick()
 
             rule.onNodeWithText("General").assertIsDisplayed()
-            rule.onNodeWithText("About").assertIsDisplayed()
+            rule.scrollToRow("About").assertIsDisplayed()
         } finally {
             scope.cancel()
         }
@@ -358,8 +361,7 @@ class SettingsScreenTest {
         showSettings()
 
         rule
-            .onNodeWithText("Privacy policy")
-            .performScrollTo()
+            .scrollToRow("Privacy policy")
             .assertIsDisplayed()
             .assertIsEnabled()
             .assertHasClickAction()
@@ -371,7 +373,7 @@ class SettingsScreenTest {
     fun talkBackAnnouncesThePrivacyPolicyEntryAsALinkThatOpensInTheBrowser() {
         showSettings()
 
-        val privacy = rule.onNodeWithText("Privacy policy").performScrollTo().fetchSemanticsNode()
+        val privacy = rule.scrollToRow("Privacy policy").fetchSemanticsNode()
 
         assertThat(privacy.config[SemanticsProperties.ContentDescription]).containsExactly("Link, opens in browser")
         assertThat(privacy.config[SemanticsActions.OnClick].label).isEqualTo("open in browser")
@@ -382,7 +384,7 @@ class SettingsScreenTest {
     fun tappingThePrivacyPolicyEntryOpensThePageInTheBrowser() {
         showSettings()
 
-        rule.onNodeWithText("Privacy policy").performScrollTo().performClick()
+        rule.scrollToRow("Privacy policy").performClick()
 
         val intent = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
         assertThat(intent.action).isEqualTo(Intent.ACTION_VIEW)
@@ -397,7 +399,7 @@ class SettingsScreenTest {
         shadowOf(application.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(null)
         showSettings()
 
-        rule.onNodeWithText("Privacy policy").performScrollTo().performClick()
+        rule.scrollToRow("Privacy policy").performClick()
 
         assertThat(shadowOf(application).nextStartedActivity.dataString).isEqualTo(BuildConfig.PRIVACY_POLICY_URL)
         rule
@@ -412,10 +414,10 @@ class SettingsScreenTest {
         shadowOf(RuntimeEnvironment.getApplication()).checkActivities(true)
         showSettings()
 
-        rule.onNodeWithText("Privacy policy").performScrollTo().performClick()
+        rule.scrollToRow("Privacy policy").performClick()
 
         rule.onNodeWithText("No browser available").assertIsDisplayed()
-        rule.onNodeWithText("Privacy policy").assertIsDisplayed()
+        rule.scrollToRow("Privacy policy").assertIsDisplayed()
     }
 
     @Test
@@ -436,13 +438,18 @@ class SettingsScreenTest {
         }
 
         rule
-            .onNodeWithText("Open-source licences")
-            .performScrollTo()
+            .scrollToRow("Open-source licences")
             .assertIsEnabled()
             .assertHasClickAction()
             .performClick()
 
         assertThat(openedLicences).isEqualTo(1)
+    }
+
+    // A row further down the list is not there until the list is scrolled to it.
+    private fun ComposeContentTestRule.scrollToRow(text: String): SemanticsNodeInteraction {
+        onNodeWithTag(SETTINGS_CONTENT_TAG).performScrollToNode(hasText(text))
+        return onNodeWithText(text)
     }
 
     private fun showSettings() {

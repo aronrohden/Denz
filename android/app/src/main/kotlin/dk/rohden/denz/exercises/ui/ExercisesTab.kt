@@ -49,6 +49,7 @@ import dk.rohden.denz.designsystem.NameTooltip
 import dk.rohden.denz.designsystem.PillRow
 import dk.rohden.denz.designsystem.ShowBarsAtContentTop
 import dk.rohden.denz.designsystem.cappedContentWidth
+import dk.rohden.denz.designsystem.denzIcon
 import dk.rohden.denz.domain.exercise.capSearchText
 
 const val EXERCISES_LIST_TAG = "exercises_list"
@@ -66,9 +67,11 @@ fun ExercisesRoute(
     viewModel: ExercisesViewModel,
     contentPadding: PaddingValues,
     onOpen: (String) -> Unit,
+    onShare: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    HandOverSharedFile(uiState.sharedFile, onShare, viewModel::onShared)
     ExercisesTab(
         uiState = uiState,
         onQueryChange = viewModel::onQueryChange,
@@ -77,6 +80,7 @@ fun ExercisesRoute(
         modifier = modifier,
         onOpen = onOpen,
         rowMenu = RowMenu(viewModel::openActions, viewModel::closeActions, viewModel.callbacks),
+        onShowDefaults = viewModel::showDefaultExercises,
     )
 }
 
@@ -90,6 +94,7 @@ fun ExercisesTab(
     modifier: Modifier = Modifier,
     onOpen: (String) -> Unit = {},
     rowMenu: RowMenu = RowMenu(),
+    onShowDefaults: () -> Unit = {},
 ) {
     // The field shows what is typed at once; the list follows.
     var query by rememberSaveable { mutableStateOf(uiState.query) }
@@ -108,6 +113,7 @@ fun ExercisesTab(
     ) {
         SearchField(query, onQueryChange = { search(capSearchText(it)) }, Modifier.cappedContentWidth())
         ExerciseFilterChips(uiState, onFiltersChange, Modifier.cappedContentWidth())
+        if (uiState.defaultsHidden) DefaultsHiddenNote(onShowDefaults, Modifier.cappedContentWidth())
         if (uiState.noMatches) {
             NoMatches(
                 onClear = {
@@ -129,18 +135,34 @@ fun ExercisesTab(
     }
 }
 
+@Composable
+private fun DefaultsHiddenNote(
+    onShow: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier.padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = stringResource(R.string.exercise_defaults_hidden),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onShow) { Text(stringResource(R.string.exercise_defaults_show)) }
+    }
+}
+
 // Another result is read from its start. Only once its rows are here, or the list would keep its first row in place.
 @Composable
 internal fun StartAtTopOfNewResult(
     uiState: ExercisesUiState,
     listState: LazyListState,
 ) {
-    val result = uiState.query to uiState.filters
-    var shownResult by remember { mutableStateOf(result) }
+    val result = Triple(uiState.query, uiState.filters, uiState.defaultsHidden)
+    var shownResult by remember { mutableStateOf<Any?>(null) }
     SideEffect {
-        if (shownResult != result) {
+        if (uiState.loaded && shownResult != result) {
+            if (shownResult != null) listState.requestScrollToItem(0)
             shownResult = result
-            listState.requestScrollToItem(0)
         }
     }
 }
@@ -220,7 +242,13 @@ private fun ExerciseList(
                         name = row.name.full,
                         actions =
                             target?.let {
-                                rowMenu.callbacks.rowActions(row.id, row.name.full, row.archived, !it.canDelete)
+                                rowMenu.callbacks.rowActions(
+                                    row.id,
+                                    row.name.full,
+                                    row.archived,
+                                    used = !it.canDelete,
+                                    shareable = !row.archived && !row.unsupported,
+                                )
                             },
                         onOpen = { rowMenu.onOpen(row.id) },
                         onDismiss = rowMenu.onDismiss,

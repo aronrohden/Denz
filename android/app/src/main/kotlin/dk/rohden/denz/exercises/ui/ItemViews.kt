@@ -55,6 +55,7 @@ internal fun RowActionsMenu(
                     onClick()
                 },
             )
+            actions.onShare?.let { item(R.string.action_share, it) }
             if (actions.archived) {
                 item(R.string.action_restore, actions.onRestore)
             } else {

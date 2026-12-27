@@ -1,0 +1,2453 @@
+{
+  "format": "denz.defaults",
+  "schemaVersion": 1,
+  "defaultsVersion": 1,
+  "muscleGroups": [
+    {
+      "ref": "m1",
+      "defaultKey": "muscle.abs",
+      "name": "Abs",
+      "recoverySeconds": 172800
+    },
+    {
+      "ref": "m2",
+      "defaultKey": "muscle.abductors",
+      "name": "Abductors",
+      "recoverySeconds": 172800
+    },
+    {
+      "ref": "m3",
+      "defaultKey": "muscle.adductors",
+      "name": "Adductors",
+      "recoverySeconds": 172800
+    },
+    {
+      "ref": "m4",
+      "defaultKey": "muscle.biceps",
+      "name": "Biceps",
+      "recoverySeconds": 172800
+    },
+    {
+      "ref": "m5",
+      "defaultKey": "muscle.calves",
+      "name": "Calves",
+      "recoverySeconds": 172800
+    },
+    {
+      "ref": "m6",
+      "defaultKey": "muscle.chest",
+      "name": "Chest",
+      "recoverySeconds": 172800
+    },
+    {
+      "ref": "m7",
+      "defaultKey": "muscle.forearms",
+      "name": "Forearms",
+      "recoverySeconds": 172800
+    },
+    {
+      "ref": "m8",
+      "defaultKey": "muscle.front_delts",
+      "name": "Front delts",
+      "recoverySeconds": 172800
+    },
+    {
+      "ref": "m9",
+      "defaultKey": "muscle.glutes",
+      "name": "Glutes",
+      "recoverySeconds": 172800
+    },
+    {
+      "ref": "m10",
+      "defaultKey": "muscle.hamstrings",
+      "name": "Hamstrings",
+      "recoverySeconds": 172800
+    },
+    {
+      "ref": "m11",
+      "defaultKey": "muscle.lats",
+      "name": "Lats",
+      "recoverySeconds": 172800
+    },
+    {
+      "ref": "m12",
+      "defaultKey": "muscle.lower_back",
+      "name": "Lower back",
+      "recoverySeconds": 172800
+    },
+    {
+      "ref": "m13",
+      "defaultKey": "muscle.neck",
+      "name": "Neck",
+      "recoverySeconds": 172800
+    },
+    {
+      "ref": "m14",
+      "defaultKey": "muscle.obliques",
+      "name": "Obliques",
+      "recoverySeconds": 172800
+    },
+    {
+      "ref": "m15",
+      "defaultKey": "muscle.quads",
+      "name": "Quads",
+      "recoverySeconds": 172800
+    },
+    {
+      "ref": "m16",
+      "defaultKey": "muscle.rear_delts",
+      "name": "Rear delts",
+      "recoverySeconds": 172800
+    },
+    {
+      "ref": "m17",
+      "defaultKey": "muscle.side_delts",
+      "name": "Side delts",
+      "recoverySeconds": 172800
+    },
+    {
+      "ref": "m18",
+      "defaultKey": "muscle.traps",
+      "name": "Traps",
+      "recoverySeconds": 172800
+    },
+    {
+      "ref": "m19",
+      "defaultKey": "muscle.triceps",
+      "name": "Triceps",
+      "recoverySeconds": 172800
+    },
+    {
+      "ref": "m20",
+      "defaultKey": "muscle.upper_back",
+      "name": "Upper back",
+      "recoverySeconds": 172800
+    }
+  ],
+  "equipment": [
+    {
+      "ref": "q1",
+      "defaultKey": "equipment.barbell",
+      "name": "Barbell",
+      "defaultConvention": "total_incl_bar",
+      "defaultIncrementKg": 2.5,
+      "showInName": true
+    },
+    {
+      "ref": "q2",
+      "defaultKey": "equipment.dumbbell",
+      "name": "Dumbbell",
+      "defaultConvention": "per_hand",
+      "defaultIncrementKg": 2.0,
+      "showInName": true
+    },
+    {
+      "ref": "q3",
+      "defaultKey": "equipment.kettlebell",
+      "name": "Kettlebell",
+      "defaultConvention": "single",
+      "defaultIncrementKg": 4.0,
+      "showInName": true
+    },
+    {
+      "ref": "q4",
+      "defaultKey": "equipment.machine",
+      "name": "Machine",
+      "defaultConvention": "stack",
+      "defaultIncrementKg": 5.0,
+      "showInName": true
+    },
+    {
+      "ref": "q5",
+      "defaultKey": "equipment.cable",
+      "name": "Cable",
+      "defaultConvention": "stack",
+      "defaultIncrementKg": 5.0,
+      "showInName": true
+    },
+    {
+      "ref": "q6",
+      "defaultKey": "equipment.smith_machine",
+      "name": "Smith Machine",
+      "defaultConvention": "total_incl_bar",
+      "defaultIncrementKg": 2.5,
+      "showInName": true
+    },
+    {
+      "ref": "q7",
+      "defaultKey": "equipment.ez_bar",
+      "name": "EZ Bar",
+      "defaultConvention": "total_incl_bar",
+      "defaultIncrementKg": 2.5,
+      "showInName": true
+    },
+    {
+      "ref": "q8",
+      "defaultKey": "equipment.trap_bar",
+      "name": "Trap Bar",
+      "defaultConvention": "total_incl_bar",
+      "defaultIncrementKg": 2.5,
+      "showInName": true
+    },
+    {
+      "ref": "q9",
+      "defaultKey": "equipment.bodyweight",
+      "name": "Bodyweight",
+      "defaultConvention": "bodyweight",
+      "defaultIncrementKg": 2.5,
+      "showInName": false
+    },
+    {
+      "ref": "q10",
+      "defaultKey": "equipment.resistance_band",
+      "name": "Resistance Band",
+      "defaultConvention": "assisted",
+      "showInName": true
+    },
+    {
+      "ref": "q11",
+      "defaultKey": "equipment.treadmill",
+      "name": "Treadmill",
+      "defaultConvention": "bodyweight",
+      "showInName": true
+    },
+    {
+      "ref": "q12",
+      "defaultKey": "equipment.exercise_bike",
+      "name": "Exercise Bike",
+      "defaultConvention": "bodyweight",
+      "showInName": true
+    },
+    {
+      "ref": "q13",
+      "defaultKey": "equipment.rowing_machine",
+      "name": "Rowing Machine",
+      "defaultConvention": "bodyweight",
+      "showInName": false
+    }
+  ],
+  "variations": [
+    {
+      "ref": "v1",
+      "defaultKey": "variation.close_grip",
+      "name": "Close-Grip"
+    },
+    {
+      "ref": "v2",
+      "defaultKey": "variation.decline",
+      "name": "Decline"
+    },
+    {
+      "ref": "v3",
+      "defaultKey": "variation.eccentric",
+      "name": "Eccentric"
+    },
+    {
+      "ref": "v4",
+      "defaultKey": "variation.incline",
+      "name": "Incline"
+    },
+    {
+      "ref": "v5",
+      "defaultKey": "variation.neutral_grip",
+      "name": "Neutral-Grip"
+    },
+    {
+      "ref": "v6",
+      "defaultKey": "variation.paused",
+      "name": "Paused"
+    },
+    {
+      "ref": "v7",
+      "defaultKey": "variation.reverse_grip",
+      "name": "Reverse-Grip"
+    },
+    {
+      "ref": "v8",
+      "defaultKey": "variation.seated",
+      "name": "Seated"
+    },
+    {
+      "ref": "v9",
+      "defaultKey": "variation.single_arm",
+      "name": "Single-Arm"
+    },
+    {
+      "ref": "v10",
+      "defaultKey": "variation.single_leg",
+      "name": "Single-Leg"
+    },
+    {
+      "ref": "v11",
+      "defaultKey": "variation.standing",
+      "name": "Standing"
+    },
+    {
+      "ref": "v12",
+      "defaultKey": "variation.wide_grip",
+      "name": "Wide-Grip"
+    }
+  ],
+  "exercises": [
+    {
+      "ref": "x1",
+      "defaultKey": "exercise.chest_press",
+      "movement": "Chest Press",
+      "variations": [],
+      "alsoKnownAs": "Bench Press",
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m6",
+        "m19",
+        "m8"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q1",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.chest_press.barbell.total_incl_bar"
+        },
+        {
+          "equipment": "q2",
+          "convention": "per_hand",
+          "defaultKey": "option.chest_press.dumbbell.per_hand"
+        },
+        {
+          "equipment": "q6",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.chest_press.smith_machine.total_incl_bar"
+        },
+        {
+          "equipment": "q4",
+          "convention": "stack",
+          "defaultKey": "option.chest_press.machine.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x2",
+      "defaultKey": "exercise.incline_chest_press",
+      "movement": "Chest Press",
+      "variations": [
+        "v4"
+      ],
+      "alsoKnownAs": "Bench Press",
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m6",
+        "m8",
+        "m19"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q1",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.incline_chest_press.barbell.total_incl_bar"
+        },
+        {
+          "equipment": "q2",
+          "convention": "per_hand",
+          "defaultKey": "option.incline_chest_press.dumbbell.per_hand"
+        },
+        {
+          "equipment": "q6",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.incline_chest_press.smith_machine.total_incl_bar"
+        }
+      ]
+    },
+    {
+      "ref": "x3",
+      "defaultKey": "exercise.decline_chest_press",
+      "movement": "Chest Press",
+      "variations": [
+        "v2"
+      ],
+      "alsoKnownAs": "Bench Press",
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m6",
+        "m19",
+        "m8"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q1",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.decline_chest_press.barbell.total_incl_bar"
+        },
+        {
+          "equipment": "q2",
+          "convention": "per_hand",
+          "defaultKey": "option.decline_chest_press.dumbbell.per_hand"
+        },
+        {
+          "equipment": "q6",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.decline_chest_press.smith_machine.total_incl_bar"
+        }
+      ]
+    },
+    {
+      "ref": "x4",
+      "defaultKey": "exercise.close_grip_chest_press",
+      "movement": "Chest Press",
+      "variations": [
+        "v1"
+      ],
+      "alsoKnownAs": "Bench Press",
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m19",
+        "m6",
+        "m8"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q1",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.close_grip_chest_press.barbell.total_incl_bar"
+        },
+        {
+          "equipment": "q6",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.close_grip_chest_press.smith_machine.total_incl_bar"
+        }
+      ]
+    },
+    {
+      "ref": "x5",
+      "defaultKey": "exercise.chest_fly",
+      "movement": "Chest Fly",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m6",
+        "m8"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q2",
+          "convention": "per_hand",
+          "defaultKey": "option.chest_fly.dumbbell.per_hand"
+        },
+        {
+          "equipment": "q5",
+          "convention": "stack",
+          "defaultKey": "option.chest_fly.cable.stack"
+        },
+        {
+          "equipment": "q4",
+          "convention": "stack",
+          "defaultKey": "option.chest_fly.machine.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x6",
+      "defaultKey": "exercise.push_up",
+      "movement": "Push-Up",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m6",
+        "m19",
+        "m8"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q9",
+          "convention": "bodyweight",
+          "defaultKey": "option.push_up.bodyweight.bodyweight"
+        },
+        {
+          "equipment": "q9",
+          "convention": "weighted",
+          "defaultKey": "option.push_up.bodyweight.weighted"
+        }
+      ]
+    },
+    {
+      "ref": "x7",
+      "defaultKey": "exercise.dip",
+      "movement": "Dip",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m19",
+        "m6",
+        "m8"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q9",
+          "convention": "bodyweight",
+          "defaultKey": "option.dip.bodyweight.bodyweight"
+        },
+        {
+          "equipment": "q9",
+          "convention": "weighted",
+          "defaultKey": "option.dip.bodyweight.weighted"
+        },
+        {
+          "equipment": "q4",
+          "convention": "assisted",
+          "defaultKey": "option.dip.machine.assisted"
+        }
+      ]
+    },
+    {
+      "ref": "x8",
+      "defaultKey": "exercise.pullover",
+      "movement": "Pullover",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m11",
+        "m6"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q2",
+          "convention": "single",
+          "defaultKey": "option.pullover.dumbbell.single"
+        },
+        {
+          "equipment": "q5",
+          "convention": "stack",
+          "defaultKey": "option.pullover.cable.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x9",
+      "defaultKey": "exercise.overhead_press",
+      "movement": "Overhead Press",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m8",
+        "m19",
+        "m17"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q1",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.overhead_press.barbell.total_incl_bar"
+        },
+        {
+          "equipment": "q2",
+          "convention": "per_hand",
+          "defaultKey": "option.overhead_press.dumbbell.per_hand"
+        }
+      ]
+    },
+    {
+      "ref": "x10",
+      "defaultKey": "exercise.shoulder_press",
+      "movement": "Shoulder Press",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m8",
+        "m17",
+        "m19"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q2",
+          "convention": "per_hand",
+          "defaultKey": "option.shoulder_press.dumbbell.per_hand"
+        },
+        {
+          "equipment": "q4",
+          "convention": "stack",
+          "defaultKey": "option.shoulder_press.machine.stack"
+        },
+        {
+          "equipment": "q6",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.shoulder_press.smith_machine.total_incl_bar"
+        }
+      ]
+    },
+    {
+      "ref": "x11",
+      "defaultKey": "exercise.military_press",
+      "movement": "Military Press",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m8",
+        "m19",
+        "m17"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q1",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.military_press.barbell.total_incl_bar"
+        }
+      ]
+    },
+    {
+      "ref": "x12",
+      "defaultKey": "exercise.arnold_press",
+      "movement": "Arnold Press",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m8",
+        "m17",
+        "m19"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q2",
+          "convention": "per_hand",
+          "defaultKey": "option.arnold_press.dumbbell.per_hand"
+        }
+      ]
+    },
+    {
+      "ref": "x13",
+      "defaultKey": "exercise.lateral_raise",
+      "movement": "Lateral Raise",
+      "variations": [],
+      "alsoKnownAs": "Side Raise",
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m17"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q2",
+          "convention": "per_hand",
+          "defaultKey": "option.lateral_raise.dumbbell.per_hand"
+        },
+        {
+          "equipment": "q5",
+          "convention": "stack",
+          "defaultKey": "option.lateral_raise.cable.stack"
+        },
+        {
+          "equipment": "q4",
+          "convention": "stack",
+          "defaultKey": "option.lateral_raise.machine.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x14",
+      "defaultKey": "exercise.front_raise",
+      "movement": "Front Raise",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m8"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q2",
+          "convention": "per_hand",
+          "defaultKey": "option.front_raise.dumbbell.per_hand"
+        },
+        {
+          "equipment": "q5",
+          "convention": "stack",
+          "defaultKey": "option.front_raise.cable.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x15",
+      "defaultKey": "exercise.reverse_fly",
+      "movement": "Reverse Fly",
+      "variations": [],
+      "alsoKnownAs": "Rear Delt Fly",
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m16",
+        "m20"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q2",
+          "convention": "per_hand",
+          "defaultKey": "option.reverse_fly.dumbbell.per_hand"
+        },
+        {
+          "equipment": "q5",
+          "convention": "stack",
+          "defaultKey": "option.reverse_fly.cable.stack"
+        },
+        {
+          "equipment": "q4",
+          "convention": "stack",
+          "defaultKey": "option.reverse_fly.machine.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x16",
+      "defaultKey": "exercise.face_pull",
+      "movement": "Face Pull",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m16",
+        "m20",
+        "m18"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q5",
+          "convention": "stack",
+          "defaultKey": "option.face_pull.cable.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x17",
+      "defaultKey": "exercise.upright_row",
+      "movement": "Upright Row",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m17",
+        "m18",
+        "m4"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q1",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.upright_row.barbell.total_incl_bar"
+        },
+        {
+          "equipment": "q7",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.upright_row.ez_bar.total_incl_bar"
+        },
+        {
+          "equipment": "q2",
+          "convention": "per_hand",
+          "defaultKey": "option.upright_row.dumbbell.per_hand"
+        },
+        {
+          "equipment": "q5",
+          "convention": "stack",
+          "defaultKey": "option.upright_row.cable.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x18",
+      "defaultKey": "exercise.shrug",
+      "movement": "Shrug",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m18",
+        "m7"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q1",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.shrug.barbell.total_incl_bar"
+        },
+        {
+          "equipment": "q2",
+          "convention": "per_hand",
+          "defaultKey": "option.shrug.dumbbell.per_hand"
+        },
+        {
+          "equipment": "q8",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.shrug.trap_bar.total_incl_bar"
+        },
+        {
+          "equipment": "q6",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.shrug.smith_machine.total_incl_bar"
+        }
+      ]
+    },
+    {
+      "ref": "x19",
+      "defaultKey": "exercise.pull_up",
+      "movement": "Pull-Up",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m11",
+        "m4",
+        "m20"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q9",
+          "convention": "bodyweight",
+          "defaultKey": "option.pull_up.bodyweight.bodyweight"
+        },
+        {
+          "equipment": "q9",
+          "convention": "weighted",
+          "defaultKey": "option.pull_up.bodyweight.weighted"
+        },
+        {
+          "equipment": "q4",
+          "convention": "assisted",
+          "defaultKey": "option.pull_up.machine.assisted"
+        },
+        {
+          "equipment": "q10",
+          "convention": "assisted",
+          "defaultKey": "option.pull_up.resistance_band.assisted"
+        }
+      ]
+    },
+    {
+      "ref": "x20",
+      "defaultKey": "exercise.chin_up",
+      "movement": "Chin-Up",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m11",
+        "m4",
+        "m20"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q9",
+          "convention": "bodyweight",
+          "defaultKey": "option.chin_up.bodyweight.bodyweight"
+        },
+        {
+          "equipment": "q9",
+          "convention": "weighted",
+          "defaultKey": "option.chin_up.bodyweight.weighted"
+        },
+        {
+          "equipment": "q4",
+          "convention": "assisted",
+          "defaultKey": "option.chin_up.machine.assisted"
+        },
+        {
+          "equipment": "q10",
+          "convention": "assisted",
+          "defaultKey": "option.chin_up.resistance_band.assisted"
+        }
+      ]
+    },
+    {
+      "ref": "x21",
+      "defaultKey": "exercise.lat_pulldown",
+      "movement": "Lat Pulldown",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m11",
+        "m4",
+        "m16"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q5",
+          "convention": "stack",
+          "defaultKey": "option.lat_pulldown.cable.stack"
+        },
+        {
+          "equipment": "q4",
+          "convention": "stack",
+          "defaultKey": "option.lat_pulldown.machine.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x22",
+      "defaultKey": "exercise.close_grip_lat_pulldown",
+      "movement": "Lat Pulldown",
+      "variations": [
+        "v1"
+      ],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m11",
+        "m4",
+        "m20"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q5",
+          "convention": "stack",
+          "defaultKey": "option.close_grip_lat_pulldown.cable.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x23",
+      "defaultKey": "exercise.straight_arm_pulldown",
+      "movement": "Straight-Arm Pulldown",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m11"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q5",
+          "convention": "stack",
+          "defaultKey": "option.straight_arm_pulldown.cable.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x24",
+      "defaultKey": "exercise.row",
+      "movement": "Row",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m20",
+        "m11",
+        "m4"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q1",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.row.barbell.total_incl_bar"
+        },
+        {
+          "equipment": "q2",
+          "convention": "per_hand",
+          "defaultKey": "option.row.dumbbell.per_hand"
+        },
+        {
+          "equipment": "q6",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.row.smith_machine.total_incl_bar"
+        },
+        {
+          "equipment": "q4",
+          "convention": "stack",
+          "defaultKey": "option.row.machine.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x25",
+      "defaultKey": "exercise.seated_row",
+      "movement": "Row",
+      "variations": [
+        "v8"
+      ],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m20",
+        "m11",
+        "m4"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q5",
+          "convention": "stack",
+          "defaultKey": "option.seated_row.cable.stack"
+        },
+        {
+          "equipment": "q4",
+          "convention": "stack",
+          "defaultKey": "option.seated_row.machine.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x26",
+      "defaultKey": "exercise.single_arm_row",
+      "movement": "Row",
+      "variations": [
+        "v9"
+      ],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m11",
+        "m20",
+        "m4"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q2",
+          "convention": "single",
+          "defaultKey": "option.single_arm_row.dumbbell.single"
+        },
+        {
+          "equipment": "q5",
+          "convention": "stack",
+          "defaultKey": "option.single_arm_row.cable.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x27",
+      "defaultKey": "exercise.t_bar_row",
+      "movement": "T-Bar Row",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m20",
+        "m11",
+        "m4"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q4",
+          "convention": "stack",
+          "defaultKey": "option.t_bar_row.machine.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x28",
+      "defaultKey": "exercise.inverted_row",
+      "movement": "Inverted Row",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m20",
+        "m11",
+        "m4"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q9",
+          "convention": "bodyweight",
+          "defaultKey": "option.inverted_row.bodyweight.bodyweight"
+        },
+        {
+          "equipment": "q9",
+          "convention": "weighted",
+          "defaultKey": "option.inverted_row.bodyweight.weighted"
+        }
+      ]
+    },
+    {
+      "ref": "x29",
+      "defaultKey": "exercise.back_extension",
+      "movement": "Back Extension",
+      "variations": [],
+      "alsoKnownAs": "Hyperextension",
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m12",
+        "m9",
+        "m10"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q9",
+          "convention": "bodyweight",
+          "defaultKey": "option.back_extension.bodyweight.bodyweight"
+        },
+        {
+          "equipment": "q9",
+          "convention": "weighted",
+          "defaultKey": "option.back_extension.bodyweight.weighted"
+        },
+        {
+          "equipment": "q4",
+          "convention": "stack",
+          "defaultKey": "option.back_extension.machine.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x30",
+      "defaultKey": "exercise.deadlift",
+      "movement": "Deadlift",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m10",
+        "m9",
+        "m12"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q1",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.deadlift.barbell.total_incl_bar"
+        },
+        {
+          "equipment": "q8",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.deadlift.trap_bar.total_incl_bar"
+        }
+      ]
+    },
+    {
+      "ref": "x31",
+      "defaultKey": "exercise.romanian_deadlift",
+      "movement": "Romanian Deadlift",
+      "variations": [],
+      "alsoKnownAs": "RDL",
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m10",
+        "m9",
+        "m12"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q1",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.romanian_deadlift.barbell.total_incl_bar"
+        },
+        {
+          "equipment": "q2",
+          "convention": "per_hand",
+          "defaultKey": "option.romanian_deadlift.dumbbell.per_hand"
+        },
+        {
+          "equipment": "q6",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.romanian_deadlift.smith_machine.total_incl_bar"
+        }
+      ]
+    },
+    {
+      "ref": "x32",
+      "defaultKey": "exercise.sumo_deadlift",
+      "movement": "Sumo Deadlift",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m9",
+        "m10",
+        "m3"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q1",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.sumo_deadlift.barbell.total_incl_bar"
+        }
+      ]
+    },
+    {
+      "ref": "x33",
+      "defaultKey": "exercise.good_morning",
+      "movement": "Good Morning",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m10",
+        "m12",
+        "m9"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q1",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.good_morning.barbell.total_incl_bar"
+        },
+        {
+          "equipment": "q6",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.good_morning.smith_machine.total_incl_bar"
+        }
+      ]
+    },
+    {
+      "ref": "x34",
+      "defaultKey": "exercise.biceps_curl",
+      "movement": "Biceps Curl",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m4",
+        "m7"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q2",
+          "convention": "per_hand",
+          "defaultKey": "option.biceps_curl.dumbbell.per_hand"
+        },
+        {
+          "equipment": "q1",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.biceps_curl.barbell.total_incl_bar"
+        },
+        {
+          "equipment": "q7",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.biceps_curl.ez_bar.total_incl_bar"
+        },
+        {
+          "equipment": "q5",
+          "convention": "stack",
+          "defaultKey": "option.biceps_curl.cable.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x35",
+      "defaultKey": "exercise.incline_biceps_curl",
+      "movement": "Biceps Curl",
+      "variations": [
+        "v4"
+      ],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m4",
+        "m7"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q2",
+          "convention": "per_hand",
+          "defaultKey": "option.incline_biceps_curl.dumbbell.per_hand"
+        }
+      ]
+    },
+    {
+      "ref": "x36",
+      "defaultKey": "exercise.reverse_grip_biceps_curl",
+      "movement": "Biceps Curl",
+      "variations": [
+        "v7"
+      ],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m7",
+        "m4"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q1",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.reverse_grip_biceps_curl.barbell.total_incl_bar"
+        },
+        {
+          "equipment": "q7",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.reverse_grip_biceps_curl.ez_bar.total_incl_bar"
+        },
+        {
+          "equipment": "q5",
+          "convention": "stack",
+          "defaultKey": "option.reverse_grip_biceps_curl.cable.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x37",
+      "defaultKey": "exercise.hammer_curl",
+      "movement": "Hammer Curl",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m4",
+        "m7"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q2",
+          "convention": "per_hand",
+          "defaultKey": "option.hammer_curl.dumbbell.per_hand"
+        },
+        {
+          "equipment": "q5",
+          "convention": "stack",
+          "defaultKey": "option.hammer_curl.cable.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x38",
+      "defaultKey": "exercise.concentration_curl",
+      "movement": "Concentration Curl",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m4"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q2",
+          "convention": "single",
+          "defaultKey": "option.concentration_curl.dumbbell.single"
+        }
+      ]
+    },
+    {
+      "ref": "x39",
+      "defaultKey": "exercise.preacher_curl",
+      "movement": "Preacher Curl",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m4",
+        "m7"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q7",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.preacher_curl.ez_bar.total_incl_bar"
+        },
+        {
+          "equipment": "q1",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.preacher_curl.barbell.total_incl_bar"
+        },
+        {
+          "equipment": "q2",
+          "convention": "single",
+          "defaultKey": "option.preacher_curl.dumbbell.single"
+        },
+        {
+          "equipment": "q4",
+          "convention": "stack",
+          "defaultKey": "option.preacher_curl.machine.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x40",
+      "defaultKey": "exercise.wrist_curl",
+      "movement": "Wrist Curl",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m7"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q1",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.wrist_curl.barbell.total_incl_bar"
+        },
+        {
+          "equipment": "q2",
+          "convention": "per_hand",
+          "defaultKey": "option.wrist_curl.dumbbell.per_hand"
+        }
+      ]
+    },
+    {
+      "ref": "x41",
+      "defaultKey": "exercise.triceps_pushdown",
+      "movement": "Triceps Pushdown",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m19"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q5",
+          "convention": "stack",
+          "defaultKey": "option.triceps_pushdown.cable.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x42",
+      "defaultKey": "exercise.triceps_extension",
+      "movement": "Triceps Extension",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m19"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q2",
+          "convention": "single",
+          "defaultKey": "option.triceps_extension.dumbbell.single"
+        },
+        {
+          "equipment": "q5",
+          "convention": "stack",
+          "defaultKey": "option.triceps_extension.cable.stack"
+        },
+        {
+          "equipment": "q7",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.triceps_extension.ez_bar.total_incl_bar"
+        },
+        {
+          "equipment": "q4",
+          "convention": "stack",
+          "defaultKey": "option.triceps_extension.machine.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x43",
+      "defaultKey": "exercise.skull_crusher",
+      "movement": "Skull Crusher",
+      "variations": [],
+      "alsoKnownAs": "Lying Triceps Extension",
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m19"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q7",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.skull_crusher.ez_bar.total_incl_bar"
+        },
+        {
+          "equipment": "q1",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.skull_crusher.barbell.total_incl_bar"
+        },
+        {
+          "equipment": "q2",
+          "convention": "per_hand",
+          "defaultKey": "option.skull_crusher.dumbbell.per_hand"
+        }
+      ]
+    },
+    {
+      "ref": "x44",
+      "defaultKey": "exercise.triceps_kickback",
+      "movement": "Triceps Kickback",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m19"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q2",
+          "convention": "single",
+          "defaultKey": "option.triceps_kickback.dumbbell.single"
+        },
+        {
+          "equipment": "q5",
+          "convention": "stack",
+          "defaultKey": "option.triceps_kickback.cable.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x45",
+      "defaultKey": "exercise.back_squat",
+      "movement": "Back Squat",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m15",
+        "m9",
+        "m3"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q1",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.back_squat.barbell.total_incl_bar"
+        },
+        {
+          "equipment": "q6",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.back_squat.smith_machine.total_incl_bar"
+        }
+      ]
+    },
+    {
+      "ref": "x46",
+      "defaultKey": "exercise.front_squat",
+      "movement": "Front Squat",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m15",
+        "m9",
+        "m20"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q1",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.front_squat.barbell.total_incl_bar"
+        },
+        {
+          "equipment": "q6",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.front_squat.smith_machine.total_incl_bar"
+        }
+      ]
+    },
+    {
+      "ref": "x47",
+      "defaultKey": "exercise.goblet_squat",
+      "movement": "Goblet Squat",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m15",
+        "m9"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q2",
+          "convention": "single",
+          "defaultKey": "option.goblet_squat.dumbbell.single"
+        },
+        {
+          "equipment": "q3",
+          "convention": "single",
+          "defaultKey": "option.goblet_squat.kettlebell.single"
+        }
+      ]
+    },
+    {
+      "ref": "x48",
+      "defaultKey": "exercise.hack_squat",
+      "movement": "Hack Squat",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m15",
+        "m9"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q4",
+          "convention": "stack",
+          "defaultKey": "option.hack_squat.machine.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x49",
+      "defaultKey": "exercise.bulgarian_split_squat",
+      "movement": "Bulgarian Split Squat",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m15",
+        "m9",
+        "m3"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q9",
+          "convention": "bodyweight",
+          "defaultKey": "option.bulgarian_split_squat.bodyweight.bodyweight"
+        },
+        {
+          "equipment": "q2",
+          "convention": "per_hand",
+          "defaultKey": "option.bulgarian_split_squat.dumbbell.per_hand"
+        },
+        {
+          "equipment": "q6",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.bulgarian_split_squat.smith_machine.total_incl_bar"
+        }
+      ]
+    },
+    {
+      "ref": "x50",
+      "defaultKey": "exercise.leg_press",
+      "movement": "Leg Press",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m15",
+        "m9",
+        "m3"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q4",
+          "convention": "stack",
+          "defaultKey": "option.leg_press.machine.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x51",
+      "defaultKey": "exercise.single_leg_leg_press",
+      "movement": "Leg Press",
+      "variations": [
+        "v10"
+      ],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m15",
+        "m9"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q4",
+          "convention": "stack",
+          "defaultKey": "option.single_leg_leg_press.machine.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x52",
+      "defaultKey": "exercise.leg_extension",
+      "movement": "Leg Extension",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m15"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q4",
+          "convention": "stack",
+          "defaultKey": "option.leg_extension.machine.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x53",
+      "defaultKey": "exercise.leg_curl",
+      "movement": "Leg Curl",
+      "variations": [],
+      "alsoKnownAs": "Hamstring Curl",
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m10"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q4",
+          "convention": "stack",
+          "defaultKey": "option.leg_curl.machine.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x54",
+      "defaultKey": "exercise.seated_leg_curl",
+      "movement": "Leg Curl",
+      "variations": [
+        "v8"
+      ],
+      "alsoKnownAs": "Hamstring Curl",
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m10",
+        "m5"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q4",
+          "convention": "stack",
+          "defaultKey": "option.seated_leg_curl.machine.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x55",
+      "defaultKey": "exercise.nordic_curl",
+      "movement": "Nordic Curl",
+      "variations": [],
+      "trackingType": "reps",
+      "muscles": [
+        "m10"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q9",
+          "convention": "bodyweight",
+          "defaultKey": "option.nordic_curl.bodyweight.bodyweight"
+        }
+      ]
+    },
+    {
+      "ref": "x56",
+      "defaultKey": "exercise.lunge",
+      "movement": "Lunge",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m15",
+        "m9",
+        "m3"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q9",
+          "convention": "bodyweight",
+          "defaultKey": "option.lunge.bodyweight.bodyweight"
+        },
+        {
+          "equipment": "q2",
+          "convention": "per_hand",
+          "defaultKey": "option.lunge.dumbbell.per_hand"
+        },
+        {
+          "equipment": "q1",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.lunge.barbell.total_incl_bar"
+        },
+        {
+          "equipment": "q6",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.lunge.smith_machine.total_incl_bar"
+        }
+      ]
+    },
+    {
+      "ref": "x57",
+      "defaultKey": "exercise.walking_lunge",
+      "movement": "Walking Lunge",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m15",
+        "m9",
+        "m10"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q9",
+          "convention": "bodyweight",
+          "defaultKey": "option.walking_lunge.bodyweight.bodyweight"
+        },
+        {
+          "equipment": "q2",
+          "convention": "per_hand",
+          "defaultKey": "option.walking_lunge.dumbbell.per_hand"
+        }
+      ]
+    },
+    {
+      "ref": "x58",
+      "defaultKey": "exercise.step_up",
+      "movement": "Step-Up",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m15",
+        "m9"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q9",
+          "convention": "bodyweight",
+          "defaultKey": "option.step_up.bodyweight.bodyweight"
+        },
+        {
+          "equipment": "q2",
+          "convention": "per_hand",
+          "defaultKey": "option.step_up.dumbbell.per_hand"
+        }
+      ]
+    },
+    {
+      "ref": "x59",
+      "defaultKey": "exercise.hip_thrust",
+      "movement": "Hip Thrust",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m9",
+        "m10"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q1",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.hip_thrust.barbell.total_incl_bar"
+        },
+        {
+          "equipment": "q6",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.hip_thrust.smith_machine.total_incl_bar"
+        },
+        {
+          "equipment": "q4",
+          "convention": "stack",
+          "defaultKey": "option.hip_thrust.machine.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x60",
+      "defaultKey": "exercise.glute_bridge",
+      "movement": "Glute Bridge",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m9",
+        "m10"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q9",
+          "convention": "bodyweight",
+          "defaultKey": "option.glute_bridge.bodyweight.bodyweight"
+        },
+        {
+          "equipment": "q1",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.glute_bridge.barbell.total_incl_bar"
+        }
+      ]
+    },
+    {
+      "ref": "x61",
+      "defaultKey": "exercise.glute_kickback",
+      "movement": "Glute Kickback",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m9",
+        "m10"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q5",
+          "convention": "stack",
+          "defaultKey": "option.glute_kickback.cable.stack"
+        },
+        {
+          "equipment": "q4",
+          "convention": "stack",
+          "defaultKey": "option.glute_kickback.machine.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x62",
+      "defaultKey": "exercise.hip_abduction",
+      "movement": "Hip Abduction",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m2",
+        "m9"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q4",
+          "convention": "stack",
+          "defaultKey": "option.hip_abduction.machine.stack"
+        },
+        {
+          "equipment": "q5",
+          "convention": "stack",
+          "defaultKey": "option.hip_abduction.cable.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x63",
+      "defaultKey": "exercise.hip_adduction",
+      "movement": "Hip Adduction",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m3"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q4",
+          "convention": "stack",
+          "defaultKey": "option.hip_adduction.machine.stack"
+        },
+        {
+          "equipment": "q5",
+          "convention": "stack",
+          "defaultKey": "option.hip_adduction.cable.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x64",
+      "defaultKey": "exercise.swing",
+      "movement": "Swing",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m9",
+        "m10",
+        "m12"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q3",
+          "convention": "single",
+          "defaultKey": "option.swing.kettlebell.single"
+        }
+      ]
+    },
+    {
+      "ref": "x65",
+      "defaultKey": "exercise.thruster",
+      "movement": "Thruster",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m15",
+        "m8",
+        "m9"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q1",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.thruster.barbell.total_incl_bar"
+        },
+        {
+          "equipment": "q2",
+          "convention": "per_hand",
+          "defaultKey": "option.thruster.dumbbell.per_hand"
+        }
+      ]
+    },
+    {
+      "ref": "x66",
+      "defaultKey": "exercise.calf_raise",
+      "movement": "Calf Raise",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m5"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q4",
+          "convention": "stack",
+          "defaultKey": "option.calf_raise.machine.stack"
+        },
+        {
+          "equipment": "q2",
+          "convention": "per_hand",
+          "defaultKey": "option.calf_raise.dumbbell.per_hand"
+        }
+      ]
+    },
+    {
+      "ref": "x67",
+      "defaultKey": "exercise.seated_calf_raise",
+      "movement": "Calf Raise",
+      "variations": [
+        "v8"
+      ],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m5"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q4",
+          "convention": "stack",
+          "defaultKey": "option.seated_calf_raise.machine.stack"
+        },
+        {
+          "equipment": "q2",
+          "convention": "single",
+          "defaultKey": "option.seated_calf_raise.dumbbell.single"
+        }
+      ]
+    },
+    {
+      "ref": "x68",
+      "defaultKey": "exercise.crunch",
+      "movement": "Crunch",
+      "variations": [],
+      "trackingType": "reps",
+      "muscles": [
+        "m1",
+        "m14"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q9",
+          "convention": "bodyweight",
+          "defaultKey": "option.crunch.bodyweight.bodyweight"
+        }
+      ]
+    },
+    {
+      "ref": "x69",
+      "defaultKey": "exercise.kneeling_crunch",
+      "movement": "Kneeling Crunch",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m1",
+        "m14"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q5",
+          "convention": "stack",
+          "defaultKey": "option.kneeling_crunch.cable.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x70",
+      "defaultKey": "exercise.sit_up",
+      "movement": "Sit-Up",
+      "variations": [],
+      "trackingType": "reps",
+      "muscles": [
+        "m1"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q9",
+          "convention": "bodyweight",
+          "defaultKey": "option.sit_up.bodyweight.bodyweight"
+        }
+      ]
+    },
+    {
+      "ref": "x71",
+      "defaultKey": "exercise.hanging_leg_raise",
+      "movement": "Hanging Leg Raise",
+      "variations": [],
+      "trackingType": "reps",
+      "muscles": [
+        "m1",
+        "m14",
+        "m7"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q9",
+          "convention": "bodyweight",
+          "defaultKey": "option.hanging_leg_raise.bodyweight.bodyweight"
+        }
+      ]
+    },
+    {
+      "ref": "x72",
+      "defaultKey": "exercise.ab_wheel_rollout",
+      "movement": "Ab Wheel Rollout",
+      "variations": [],
+      "trackingType": "reps",
+      "muscles": [
+        "m1",
+        "m11"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q9",
+          "convention": "bodyweight",
+          "defaultKey": "option.ab_wheel_rollout.bodyweight.bodyweight"
+        }
+      ]
+    },
+    {
+      "ref": "x73",
+      "defaultKey": "exercise.russian_twist",
+      "movement": "Russian Twist",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m14",
+        "m1"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q2",
+          "convention": "single",
+          "defaultKey": "option.russian_twist.dumbbell.single"
+        },
+        {
+          "equipment": "q3",
+          "convention": "single",
+          "defaultKey": "option.russian_twist.kettlebell.single"
+        }
+      ]
+    },
+    {
+      "ref": "x74",
+      "defaultKey": "exercise.wood_chop",
+      "movement": "Wood Chop",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m14",
+        "m1"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q5",
+          "convention": "stack",
+          "defaultKey": "option.wood_chop.cable.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x75",
+      "defaultKey": "exercise.pallof_press",
+      "movement": "Pallof Press",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m14",
+        "m1"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q5",
+          "convention": "stack",
+          "defaultKey": "option.pallof_press.cable.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x76",
+      "defaultKey": "exercise.plank",
+      "movement": "Plank",
+      "variations": [],
+      "trackingType": "duration",
+      "muscles": [
+        "m1",
+        "m14"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q9",
+          "convention": "bodyweight",
+          "defaultKey": "option.plank.bodyweight.bodyweight"
+        }
+      ]
+    },
+    {
+      "ref": "x77",
+      "defaultKey": "exercise.side_plank",
+      "movement": "Side Plank",
+      "variations": [],
+      "trackingType": "duration",
+      "muscles": [
+        "m14",
+        "m1"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q9",
+          "convention": "bodyweight",
+          "defaultKey": "option.side_plank.bodyweight.bodyweight"
+        }
+      ]
+    },
+    {
+      "ref": "x78",
+      "defaultKey": "exercise.dead_hang",
+      "movement": "Dead Hang",
+      "variations": [],
+      "trackingType": "duration",
+      "muscles": [
+        "m7",
+        "m11"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q9",
+          "convention": "bodyweight",
+          "defaultKey": "option.dead_hang.bodyweight.bodyweight"
+        }
+      ]
+    },
+    {
+      "ref": "x79",
+      "defaultKey": "exercise.wall_sit",
+      "movement": "Wall Sit",
+      "variations": [],
+      "trackingType": "duration",
+      "muscles": [
+        "m15",
+        "m9"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q9",
+          "convention": "bodyweight",
+          "defaultKey": "option.wall_sit.bodyweight.bodyweight"
+        }
+      ]
+    },
+    {
+      "ref": "x80",
+      "defaultKey": "exercise.neck_curl",
+      "movement": "Neck Curl",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m13"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q2",
+          "convention": "single",
+          "defaultKey": "option.neck_curl.dumbbell.single"
+        }
+      ]
+    },
+    {
+      "ref": "x81",
+      "defaultKey": "exercise.neck_extension",
+      "movement": "Neck Extension",
+      "variations": [],
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m13",
+        "m18"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q2",
+          "convention": "single",
+          "defaultKey": "option.neck_extension.dumbbell.single"
+        },
+        {
+          "equipment": "q4",
+          "convention": "stack",
+          "defaultKey": "option.neck_extension.machine.stack"
+        }
+      ]
+    },
+    {
+      "ref": "x82",
+      "defaultKey": "exercise.walking",
+      "movement": "Walking",
+      "variations": [],
+      "trackingType": "distance",
+      "muscles": [
+        "m5",
+        "m9"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q9",
+          "convention": "bodyweight",
+          "defaultKey": "option.walking.bodyweight.bodyweight"
+        },
+        {
+          "equipment": "q11",
+          "convention": "bodyweight",
+          "defaultKey": "option.walking.treadmill.bodyweight"
+        }
+      ]
+    },
+    {
+      "ref": "x83",
+      "defaultKey": "exercise.running",
+      "movement": "Running",
+      "variations": [],
+      "trackingType": "distance_duration",
+      "muscles": [
+        "m15",
+        "m10",
+        "m5"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q9",
+          "convention": "bodyweight",
+          "defaultKey": "option.running.bodyweight.bodyweight"
+        },
+        {
+          "equipment": "q11",
+          "convention": "bodyweight",
+          "defaultKey": "option.running.treadmill.bodyweight"
+        }
+      ]
+    },
+    {
+      "ref": "x84",
+      "defaultKey": "exercise.cycling",
+      "movement": "Cycling",
+      "variations": [],
+      "alsoKnownAs": "Biking",
+      "trackingType": "distance_duration",
+      "muscles": [
+        "m15",
+        "m10",
+        "m5"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q9",
+          "convention": "bodyweight",
+          "defaultKey": "option.cycling.bodyweight.bodyweight"
+        },
+        {
+          "equipment": "q12",
+          "convention": "bodyweight",
+          "defaultKey": "option.cycling.exercise_bike.bodyweight"
+        }
+      ]
+    },
+    {
+      "ref": "x85",
+      "defaultKey": "exercise.rowing",
+      "movement": "Rowing",
+      "variations": [],
+      "trackingType": "distance_duration",
+      "muscles": [
+        "m20",
+        "m11",
+        "m15"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q13",
+          "convention": "bodyweight",
+          "defaultKey": "option.rowing.rowing_machine.bodyweight"
+        }
+      ]
+    },
+    {
+      "ref": "x86",
+      "defaultKey": "exercise.farmers_carry",
+      "movement": "Farmer's Carry",
+      "variations": [],
+      "trackingType": "weight_distance",
+      "muscles": [
+        "m7",
+        "m18",
+        "m1"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q2",
+          "convention": "per_hand",
+          "defaultKey": "option.farmers_carry.dumbbell.per_hand"
+        },
+        {
+          "equipment": "q3",
+          "convention": "per_hand",
+          "defaultKey": "option.farmers_carry.kettlebell.per_hand"
+        },
+        {
+          "equipment": "q8",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.farmers_carry.trap_bar.total_incl_bar"
+        }
+      ]
+    },
+    {
+      "ref": "x87",
+      "defaultKey": "exercise.suitcase_carry",
+      "movement": "Suitcase Carry",
+      "variations": [],
+      "trackingType": "weight_distance",
+      "muscles": [
+        "m14",
+        "m7",
+        "m18"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q2",
+          "convention": "single",
+          "defaultKey": "option.suitcase_carry.dumbbell.single"
+        },
+        {
+          "equipment": "q3",
+          "convention": "single",
+          "defaultKey": "option.suitcase_carry.kettlebell.single"
+        }
+      ]
+    }
+  ]
+}
