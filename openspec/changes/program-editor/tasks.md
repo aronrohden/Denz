@@ -55,8 +55,8 @@
 
 ## 7. On tablets the user edits program structure, session and block side by side in two or three panes
 
-- [ ] 7.1 Deliver the "Tablets show the plan in panes" requirement per design D12: `ListDetailPaneScaffold` with structure, session and block panes, 1/2/3 panes at below 600, from 600 and from 1,200 dp, saved selection across rotation, back closing the rightmost detail first with predictive back, and the phone flow one pane at a time. Driven by Compose tests at 411, 600, 840 and 1,280 dp and Roborazzi screenshots
-- [ ] 7.2 Deliver the "The editor is accessible" requirement across all editor screens: TalkBack descriptions for icons, pills, timeline, drag handles and steppers, 48 dp targets, 200% font without clipped actions, status never by colour alone. Verified by ATF-checked screenshots in the full matrix and Compose tests asserting pinned actions are displayed at 200%
+- [x] 7.1 Deliver the "Tablets show the plan in panes" requirement per design D12: `ListDetailPaneScaffold` with structure, session and block panes, 1/2/3 panes at below 600, from 600 and from 1,200 dp, saved selection across rotation, back closing the rightmost detail first with predictive back, and the phone flow one pane at a time. Driven by Compose tests at 411, 600, 840 and 1,280 dp and Roborazzi screenshots
+- [x] 7.2 Deliver the "The editor is accessible" requirement across all editor screens: TalkBack descriptions for icons, pills, timeline, drag handles and steppers, 48 dp targets, 200% font without clipped actions, status never by colour alone. Verified by ATF-checked screenshots in the full matrix and Compose tests asserting pinned actions are displayed at 200%
 - [ ] 7.3 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 8. The user shares a program, phase, session or exercise block as a file and imports plan files with a preview, offline, while older files keep importing
