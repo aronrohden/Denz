@@ -35,8 +35,8 @@
 
 ## 5. For any set of required equipment, every gym reports whether it is supported or which equipment is missing
 
-- [ ] 5.1 Deliver `supportFor` in `domain.gym` per design D8 and the "Gym support can be computed for required equipment" requirement: default-first then name order, missing types sorted by name, everything-available gyms and Bodyweight always available, deleted or unknown required ids ignored, archived types counted, and an empty set supported everywhere. Driven first by JUnit tests for each scenario
-- [ ] 5.2 Deliver `GymSupportReader` in `data.gym`: a reactive result that updates when gyms, inventories, equipment or the default choice change, computed off the main thread, plus the support part of the "Gyms stay fast" requirement (20 gyms × 50 equipment types within one frame). Driven by Robolectric tests with Turbine and a JVM micro-timing test
+- [x] 5.1 Deliver `supportFor` in `domain.gym` per design D8 and the "Gym support can be computed for required equipment" requirement: default-first then name order, missing types sorted by name, everything-available gyms and Bodyweight always available, deleted or unknown required ids ignored, archived types counted, and an empty set supported everywhere. Driven first by JUnit tests for each scenario
+- [x] 5.2 Deliver `GymSupportReader` in `data.gym`: a reactive result that updates when gyms, inventories, equipment or the default choice change, computed off the main thread, plus the support part of the "Gyms stay fast" requirement (20 gyms × 50 equipment types within one frame). Driven by Robolectric tests with Turbine and a JVM micro-timing test
 - [ ] 5.3 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 6. The user can export a gym as a file and import a gym from a file with a preview, offline

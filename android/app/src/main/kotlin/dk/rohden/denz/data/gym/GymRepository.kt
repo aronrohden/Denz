@@ -11,6 +11,7 @@ import dk.rohden.denz.data.sync.restoreRecord
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.data.user.UserPreferencesRepository
 import dk.rohden.denz.domain.exercise.NameResult
+import dk.rohden.denz.domain.gym.BODYWEIGHT_KEY
 import dk.rohden.denz.domain.gym.DefaultGym
 import dk.rohden.denz.domain.gym.DefaultGymResolver
 import dk.rohden.denz.domain.gym.GymCandidate
@@ -75,11 +76,13 @@ class GymRepository
         override fun observe(): Flow<List<GymOverview>> =
             combine(
                 database.gymDao().observeLive(),
-                database.gymInventoryDao().observeAvailableCounts(),
+                database.gymInventoryDao().observeAvailableEquipment(),
+                database.equipmentDao().observeLive(),
                 preferences.observe(),
-            ) { gyms, counts, stored ->
+            ) { gyms, rows, types, stored ->
                 val default = defaultOf(gyms, stored?.defaultGymId)
-                val typesByGym = counts.associate { it.gymId to it.types }
+                val counted = types.filter { it.defaultKey != BODYWEIGHT_KEY }.map { it.id }.toSet()
+                val typesByGym = rows.filter { it.equipmentId in counted }.groupingBy { it.gymId }.eachCount()
                 gyms.map {
                     GymOverview(
                         id = it.id,

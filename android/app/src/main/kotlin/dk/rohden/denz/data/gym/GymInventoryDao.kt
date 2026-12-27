@@ -1,6 +1,5 @@
 package dk.rohden.denz.data.gym
 
-import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -8,26 +7,11 @@ import androidx.room.Query
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
-data class GymEquipmentCount(
-    @ColumnInfo(name = "gym_id")
-    val gymId: String,
-    @ColumnInfo(name = "types")
-    val types: Int,
-)
-
 /** The equipment and plate rows of the gyms. */
 @Dao
 interface GymInventoryDao {
-    /** The available equipment types of each gym, without Bodyweight, which every gym has. */
-    @Query(
-        """
-        SELECT g.gym_id, COUNT(*) AS types FROM gym_equipment g
-        JOIN equipment e ON e.id = g.equipment_id AND e.deleted_at IS NULL
-        WHERE g.deleted_at IS NULL AND g.available = 1 AND e.default_key IS NOT 'equipment.bodyweight'
-        GROUP BY g.gym_id
-        """,
-    )
-    fun observeAvailableCounts(): Flow<List<GymEquipmentCount>>
+    @Query("SELECT * FROM gym_equipment WHERE available = 1 AND deleted_at IS NULL")
+    fun observeAvailableEquipment(): Flow<List<GymEquipmentEntity>>
 
     @Query("SELECT * FROM gym_equipment WHERE gym_id = :gymId AND deleted_at IS NULL")
     fun observeLiveEquipment(gymId: String): Flow<List<GymEquipmentEntity>>

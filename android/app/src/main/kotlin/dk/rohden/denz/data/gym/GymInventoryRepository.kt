@@ -9,6 +9,7 @@ import dk.rohden.denz.data.sync.FieldChange
 import dk.rohden.denz.data.sync.changeField
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.domain.exercise.WeightConvention
+import dk.rohden.denz.domain.gym.BODYWEIGHT_KEY
 import dk.rohden.denz.domain.gym.MAX_PLATE_WEIGHTS
 import dk.rohden.denz.domain.gym.PLATE_PAIRS
 import dk.rohden.denz.domain.gym.Plate
@@ -23,8 +24,6 @@ import kotlinx.coroutines.flow.combine
 import java.time.Clock
 import java.time.Instant
 import javax.inject.Inject
-
-internal const val BODYWEIGHT_KEY = "equipment.bodyweight"
 
 /** An equipment type as one gym has it. Stored values that break the rules are absent. */
 data class GymEquipment(

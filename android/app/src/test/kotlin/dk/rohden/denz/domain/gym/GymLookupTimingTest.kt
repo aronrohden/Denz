@@ -16,6 +16,7 @@ private const val RUNS = 21
 // Design Performance: a query under 1 ms and a plate table under 10 ms. The median leaves out pauses of the machine.
 private val QUERIES_BOUND = QUERIES.milliseconds
 private val TABLE_BOUND = 10.milliseconds
+private val FRAME = 16.milliseconds
 
 // A hostile set is only bounded, not fast; it is built in the background.
 private val HOSTILE_BOUND = 5.seconds
@@ -66,6 +67,20 @@ class GymLookupTimingTest {
             println("Plate table, $set: $time")
             assertThat(time).isLessThan(TABLE_BOUND)
         }
+    }
+
+    @Test
+    fun supportForTwentyGymsAndFiftyTypesIsReadyWithinOneFrame() {
+        val equipment = (1..50).map { SupportEquipment("type-$it", "Equipment type ${51 - it}", null) }
+        val gyms = (1..20).map { SupportGym("gym-$it", "Gym ${21 - it}", it == 7, everythingAvailable = false) }
+        val required = equipment.map { it.id }.toSet()
+        val everyOther = required.filterIndexed { i, _ -> i % 2 == 0 }.toSet()
+        val inventories = gyms.associate { it.id to everyOther }
+
+        val time = median { supportFor(required, gyms, inventories, equipment) }
+
+        println("Support, ${gyms.size} gyms and ${equipment.size} types: $time")
+        assertThat(time).isLessThan(FRAME)
     }
 
     @Test

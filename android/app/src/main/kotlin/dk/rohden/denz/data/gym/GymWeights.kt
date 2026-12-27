@@ -6,6 +6,7 @@ import dk.rohden.denz.data.user.UserPreferencesRepository
 import dk.rohden.denz.data.user.observeWeightUnit
 import dk.rohden.denz.di.DefaultDispatcher
 import dk.rohden.denz.domain.exercise.WeightConvention
+import dk.rohden.denz.domain.gym.BODYWEIGHT_KEY
 import dk.rohden.denz.domain.gym.DefaultGym
 import dk.rohden.denz.domain.gym.WeightProfile
 import dk.rohden.denz.domain.gym.WeightSetup
