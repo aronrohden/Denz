@@ -1,0 +1,118 @@
+appId: dk.rohden.denz
+name: Share and import journey
+tags:
+  - smoke
+onFlowComplete:
+  - stopRecording
+  - setAirplaneMode: disabled
+---
+# Needs fixtures/sled-push.denz.json in the device's Download folder, and no "Back Squat.denz.json" there.
+- setAirplaneMode: enabled
+- launchApp:
+    clearState: true
+- startRecording: share-and-import
+- tapOn: "Later"
+- tapOn: "Plan"
+- assertVisible: "Ab Wheel Rollout"
+- assertVisible: "Back Squat"
+- tapOn: "Search exercises"
+- inputText: "sled push"
+- pressKey: Enter
+- assertVisible: "No exercises match"
+- tapOn: "Clear search"
+
+# Share to the device's files. "Save to device" is the e2e build's own share target.
+- tapOn: "Search exercises"
+- inputText: "back squat"
+- pressKey: Enter
+- tapOn: "Actions for Back Squat"
+- tapOn: "Share"
+- assertVisible: "Back Squat.denz.json"
+- tapOn: "Save to device"
+- tapOn: "Show roots"
+- tapOn: "Downloads"
+- assertVisible: "sled-push.denz.json"
+- tapOn: "(?i)save"
+- assertVisible: "Actions for Back Squat"
+
+# The saved file opens in the import preview. Closing it saves nothing.
+- tapOn: "Profile"
+- scrollUntilVisible:
+    element: "Import from file"
+- tapOn: "Import from file"
+- tapOn: "Show roots"
+- tapOn: "Downloads"
+- tapOn: "Back Squat.denz.json"
+- assertVisible: "Import file"
+- assertVisible: "Back Squat"
+- assertVisible: "1 exercise"
+- tapOn: "Close import"
+- assertNotVisible: "Import file"
+
+# Import the fixture and undo it.
+- tapOn: "Import from file"
+- tapOn: "Show roots"
+- tapOn: "Downloads"
+- tapOn: "sled-push.denz.json"
+- assertVisible: "Import file"
+- assertVisible: "Sled Push"
+- assertVisible: "Adds"
+- assertVisible: "1 exercise"
+- assertVisible: "Uses what you have"
+- assertVisible: "1 equipment type"
+- tapOn: "Import"
+- assertVisible: "Imported Sled Push"
+- tapOn: "Undo"
+- assertVisible: "Import undone"
+- tapOn: "Done"
+- tapOn: "Plan"
+- tapOn: "Clear search"
+- tapOn: "Search exercises"
+- inputText: "sled push"
+- pressKey: Enter
+- assertVisible: "No exercises match"
+
+# Import it again and keep it, so that hiding the defaults has something to leave.
+- tapOn: "Profile"
+- tapOn: "Import from file"
+- tapOn: "Show roots"
+- tapOn: "Downloads"
+- tapOn: "sled-push.denz.json"
+- assertVisible: "Adds"
+- tapOn: "Import"
+- assertVisible: "Imported Sled Push"
+- tapOn: "Done"
+
+# Hide the default exercises, then bring them back.
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Restore defaults"
+    centerElement: true
+- assertVisible:
+    checked: true
+    containsChild: "Show default exercises"
+- tapOn: "Show default exercises"
+- assertNotVisible:
+    checked: true
+    containsChild: "Show default exercises"
+- assertVisible: "Show default exercises"
+- back
+- tapOn: "Plan"
+- tapOn: "Clear search"
+- assertVisible: "Default exercises are hidden"
+- assertVisible: "Sled Push"
+- assertNotVisible: "Back Squat"
+- tapOn: "Profile"
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Restore defaults"
+    centerElement: true
+- tapOn: "Restore defaults"
+- assertVisible: "Defaults restored"
+- assertVisible:
+    checked: true
+    containsChild: "Show default exercises"
+- back
+- tapOn: "Plan"
+- assertVisible: "Back Squat"
+- assertNotVisible: "Default exercises are hidden"

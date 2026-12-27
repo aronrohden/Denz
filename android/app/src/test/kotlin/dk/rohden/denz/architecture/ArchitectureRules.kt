@@ -485,6 +485,9 @@ private const val PORTABLE_PACKAGE = "$ROOT_PACKAGE.portable"
 private const val PORTABLE_JSON_FILE = "PortableJson"
 private const val PORTABLE_READER_FILE = "PortableReader"
 
+// The share target of the journeys copies a file the app shared, and reads nothing into the app.
+private const val E2E_SHARE_TARGET = "/src/e2e/kotlin/dk/rohden/denz/portable/data/SaveToDeviceActivity.kt"
+
 // The only code that writes files, each under a name the app chose.
 private val portableFileStores = setOf("ImportCache", "ShareFileStore")
 private val jsonConfiguration = Regex("""\bJson\s*[({.]""")
@@ -514,6 +517,7 @@ fun portableFileViolations(scope: KoScope): List<String> =
 fun streamOpeningViolations(scope: KoScope): List<String> =
     scope.files
         .filterNot { it.name == PORTABLE_READER_FILE && it.packageName == "$PORTABLE_PACKAGE.data" }
+        .filterNot { it.path.replace('\\', '/').endsWith(E2E_SHARE_TARGET) }
         .filter { streamOpening.containsMatchIn(it.text) }
         .map { "${it.path}: only PortableReader opens a content stream" }
 

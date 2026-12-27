@@ -1582,6 +1582,25 @@ class ArchitecturePortableRulesTest : ArchitectureRulesTestSupport() {
     }
 
     @Test
+    fun onlyTheShareTargetOfTheE2eSourcesMayOpenAContentStreamToo() {
+        val source =
+            """
+            package dk.rohden.denz.portable.data
+
+            fun copy(uri: Uri) = resolver.openInputStream(uri)
+            """.trimIndent()
+        val directory = "kotlin/dk/rohden/denz/portable/data"
+        scopeOf("src/e2e/$directory/SaveToDeviceActivity.kt", source)
+        scopeOf("src/e2e/$directory/OtherActivity.kt", source)
+        val scope = scopeOf("src/main/$directory/SaveToDeviceActivity.kt", source)
+
+        val violations = streamOpeningViolations(scope).map { it.replace('\\', '/') }
+        assertThat(violations).hasSize(2)
+        assertThat(violations.single { "/src/e2e/" in it }).contains("OtherActivity.kt")
+        assertThat(violations.single { "/src/main/" in it }).contains("SaveToDeviceActivity.kt")
+    }
+
+    @Test
     fun loggingWhereDenzFilesAreHandledIsCaught() {
         scopeOf(
             "domain/portable/PreScanner.kt",

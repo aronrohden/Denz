@@ -42,9 +42,10 @@ fun MacrobenchmarkScope.launchHome() {
  */
 fun MacrobenchmarkScope.signInWithUnsyncedChanges() {
     pressHome()
-    // FakeAuthClient reads the argument from the intent of the activity it signs in from.
+    // FakeAuthClient reads the argument from the intent of the activity it signs in from. Without an action the shell
+    // sends ACTION_VIEW, which opens the import screen.
     startActivityAndWait(
-        Intent()
+        Intent(Intent.ACTION_MAIN)
             .setClassName(TARGET_PACKAGE, "$TARGET_PACKAGE.MainActivity")
             .putExtra("fakeRefuseChanges", true),
     )
@@ -72,7 +73,7 @@ fun MacrobenchmarkScope.navigationAndScrollJourney() {
     openTopLevel("Profile")
     click(By.desc("Settings"))
     requireObject(By.text("Settings"))
-    scrollDownTo(By.text("About"))
+    scrollDownTo(By.text("Open-source licences"))
     click(By.text("Open-source licences"))
     click(By.text("Apache License 2.0"))
     device.wait(Until.hasObject(By.desc("Navigate up")), UI_TIMEOUT_MS)
@@ -154,6 +155,8 @@ private fun MacrobenchmarkScope.visitManagementScreen(
 }
 
 private fun MacrobenchmarkScope.navigateUp() {
+    // A tap can miss while the screen is still coming in.
+    device.waitForIdle()
     click(By.desc("Navigate up"))
     device.waitForIdle()
 }
@@ -163,6 +166,21 @@ fun MacrobenchmarkScope.openAccountDeletion() {
     openTopLevel("Profile")
     retryWhenStale { requireObject(By.text("Delete account")).click() }
     requireObject(By.textStartsWith("I understand that my account"))
+    device.pressBack()
+    device.waitForIdle()
+    openTopLevel("Home")
+}
+
+// Hides the default exercises and restores them, so it leaves them shown.
+fun MacrobenchmarkScope.hideAndRestoreDefaults() {
+    openTopLevel("Profile")
+    click(By.desc("Settings"))
+    scrollDownTo(By.text("Restore defaults"))
+    click(By.text("Show default exercises"))
+    val hidden = By.checkable(true).checked(false).hasDescendant(By.text("Show default exercises"))
+    check(device.wait(Until.hasObject(hidden), UI_TIMEOUT_MS)) { "The default exercises stayed shown" }
+    click(By.text("Restore defaults"))
+    requireObject(By.text("Defaults restored"))
     device.pressBack()
     device.waitForIdle()
     openTopLevel("Home")

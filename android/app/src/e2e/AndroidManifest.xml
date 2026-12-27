@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application>
+        <!-- Exported so that the share sheet offers it. Only in the e2e build, which nobody but the journeys installs. -->
+        <activity
+            android:name=".portable.data.SaveToDeviceActivity"
+            android:exported="true"
+            android:label="Save to device"
+            tools:ignore="HardcodedText">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/json" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>
