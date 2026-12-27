@@ -63,6 +63,7 @@ class ProgramPhasesViewModelTest {
                         savedState,
                         Dispatchers.Unconfined,
                         data.ids,
+                        data.gymSupport,
                     )
                 }
             },

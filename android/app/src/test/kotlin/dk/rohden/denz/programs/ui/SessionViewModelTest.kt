@@ -65,6 +65,7 @@ class SessionViewModelTest {
                     savedState,
                     Dispatchers.Default,
                     data.ids,
+                    data.gymSupport,
                 ),
             )
         viewModel.formatIn(Locale.US)

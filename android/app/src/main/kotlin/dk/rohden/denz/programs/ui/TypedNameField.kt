@@ -17,8 +17,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 
 /**
- * A name that is stored while it is typed. [value] is taken anew when [id] or [resets] change, and typed text is shown
- * at once, without the round trip through the view model.
+ * A name or note that is stored while it is typed. [value] is taken anew when [id] or [resets] change, and typed text
+ * is shown at once, without the round trip through the view model.
  */
 @Composable
 internal fun TypedNameField(
@@ -29,6 +29,7 @@ internal fun TypedNameField(
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     id: String = "",
+    multiline: Boolean = false,
 ) {
     val focusManager = LocalFocusManager.current
     var text by rememberSaveable(id, resets) { mutableStateOf(value) }
@@ -44,9 +45,12 @@ internal fun TypedNameField(
         label = { Text(stringResource(label)) },
         isError = error != null,
         supportingText = error?.let { { Text(it) } },
-        singleLine = true,
+        singleLine = !multiline,
         keyboardOptions =
-            KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+            KeyboardOptions(
+                capitalization = KeyboardCapitalization.Sentences,
+                imeAction = if (multiline) ImeAction.Default else ImeAction.Done,
+            ),
         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
     )
 }

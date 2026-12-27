@@ -32,7 +32,17 @@ internal fun planExercises(
         PlanExercise(
             id = exercise.id,
             cooldownSeconds = exercise.cooldownSeconds.toDouble(),
-            options = exercise.options.map { PlanOption(it.id, it.convention, it.name, increments[it.equipmentId]) },
+            options =
+                exercise.options.map {
+                    PlanOption(
+                        id = it.id,
+                        convention = it.convention,
+                        name = it.name,
+                        incrementKg = increments[it.equipmentId],
+                        equipmentId = it.equipmentId,
+                        equipment = it.equipmentName,
+                    )
+                },
             trackingType = exercise.trackingType,
             name = exercise.name,
         )

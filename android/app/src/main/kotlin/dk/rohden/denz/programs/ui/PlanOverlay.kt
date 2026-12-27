@@ -42,10 +42,11 @@ internal data class PlanOverlay(
 
     fun sent(sequence: Long) = copy(pending = pending.map { if (it.sequence == sequence) it.copy(sent = true) else it })
 
-    // A write that changed nothing is followed by no new tree, so what is already stored leaves at once.
+    // Writes that changed nothing are followed by no new tree, so what is already stored leaves at once.
     fun committed(sequence: Long): PlanOverlay {
-        val written = pending.firstOrNull { it.sequence == sequence } ?: return this
-        return if (stored != null && written.edit.apply(stored) == stored) {
+        val upTo = pending.filter { it.sequence <= sequence }
+        if (upTo.lastOrNull()?.sequence != sequence) return this
+        return if (stored != null && upTo.fold(stored) { shown, next -> next.edit.apply(shown) } == stored) {
             copy(pending = pending.filter { it.sequence > sequence })
         } else {
             copy(pending = pending.map { if (it.sequence == sequence) it.copy(committed = true) else it })

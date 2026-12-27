@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
@@ -41,6 +42,8 @@ const val PROGRAM_ITEMS_TAG = "program_items"
 
 private const val NAME_KEY = "name"
 private const val TIMELINE_KEY = "timeline"
+
+private const val GYMS_KEY = "gyms"
 
 // The name field and the timeline come before the items.
 private const val ITEMS_BEFORE_PHASES = 2
@@ -117,7 +120,8 @@ private fun ProgramList(
         val index =
             uiState.items.indexOfFirst { it is ProgramItem.PhaseHeader && it.key == scrollTo && it.open }
         if (index >= 0) {
-            listState.animateScrollToItem(index + ITEMS_BEFORE_PHASES)
+            val before = ITEMS_BEFORE_PHASES + if (uiState.gyms.isEmpty()) 0 else 1
+            listState.animateScrollToItem(index + before)
             scrollTo = null
         }
     }
@@ -138,6 +142,7 @@ private fun ProgramList(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
             )
         }
+        gymItem(uiState.gyms)
         if (uiState.timeline.isNotEmpty()) {
             item(key = TIMELINE_KEY, contentType = TIMELINE_KEY) {
                 PhaseTimeline(
@@ -169,6 +174,13 @@ private fun ProgramList(
     }
 }
 
+private fun LazyListScope.gymItem(gyms: List<GymItem>) {
+    if (gyms.isEmpty()) return
+    item(key = GYMS_KEY, contentType = GYMS_KEY) {
+        GymSupportRow(gyms, Modifier.padding(horizontal = 24.dp))
+    }
+}
+
 @Composable
 private fun overflowActions(
     uiState: ProgramUiState,
@@ -190,6 +202,8 @@ internal fun undoPrompt(undo: PlanUndo): UndoPrompt {
             PlanSubject.DAY -> stringResource(R.string.program_day, undo.number)
             PlanSubject.SESSION -> sessionName(undo.name, undo.number)
             PlanSubject.BLOCK -> undo.name ?: stringResource(R.string.program_missing_exercise)
+            PlanSubject.SET -> stringResource(R.string.program_set_number, undo.number)
+            PlanSubject.WARMUP -> stringResource(R.string.program_warmup_number, undo.number)
         }
     return UndoPrompt(undo.id, R.string.program_undo_message, stringResource(undo.message, name, undo.position))
 }

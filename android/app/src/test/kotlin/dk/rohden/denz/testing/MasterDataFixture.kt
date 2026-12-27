@@ -12,6 +12,7 @@ import dk.rohden.denz.data.gym.GymEquipmentEntity
 import dk.rohden.denz.data.gym.GymInventoryRepository
 import dk.rohden.denz.data.gym.GymPlateEntity
 import dk.rohden.denz.data.gym.GymRepository
+import dk.rohden.denz.data.gym.GymSupportReader
 import dk.rohden.denz.data.gym.GymUnitHandler
 import dk.rohden.denz.data.masterdata.EquipmentEntity
 import dk.rohden.denz.data.masterdata.EquipmentRepository
@@ -102,6 +103,7 @@ class MasterDataFixture :
     val gymInventoryRepository = GymInventoryRepository(database, queue, clock)
     val programRepository = ProgramRepository(database, exerciseRepository, Dispatchers.Default)
     val planWriter = PlanWriter(database, queue, clock, ids)
+    val gymSupport = GymSupportReader(database, preferences, Dispatchers.Default)
 
     fun storedPrograms(): List<ProgramEntity> =
         runBlocking(Dispatchers.IO) {

@@ -101,10 +101,10 @@ class PlanWriterBlockTest {
         assertThat(write(PlanEdit.SetTargets(block.id, TargetField.REPS, all))).isTrue()
         val before = blocks().single().sets
 
-        assertThat(write(PlanEdit.ResizeWorkingSets(block.id, before.take(1)))).isTrue()
+        assertThat(write(PlanEdit.ResizeSets(block.id, before.take(1)))).isTrue()
         assertThat(blocks().single().sets.size).isEqualTo(1)
         val added = before + before.last().copy(id = "extra")
-        assertThat(write(PlanEdit.ResizeWorkingSets(block.id, added))).isTrue()
+        assertThat(write(PlanEdit.ResizeSets(block.id, added))).isTrue()
 
         val sets = blocks().single().sets
         assertThat(sets.map { it.id }).isEqualTo(added.map { it.id })

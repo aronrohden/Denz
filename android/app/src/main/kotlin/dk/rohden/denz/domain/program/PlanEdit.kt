@@ -310,7 +310,16 @@ sealed interface PlanEdit {
     ) : BlockEdit {
         override fun apply(program: Program) =
             program.withBlock(blockId) { block ->
-                block.copy(sets = block.sets.map { if (it.id in values) field.set(it, values[it.id]) else it })
+                block.copy(
+                    sets =
+                        block.sets.map {
+                            if (it.id !in values) return@map it
+                            val set = field.set(it, values[it.id])
+                            set.copy(
+                                effectiveCooldownSeconds = set.cooldownSeconds ?: block.exercise?.cooldownSeconds,
+                            )
+                        },
+                )
             }
 
         override fun inverse(before: Program): PlanEdit {
@@ -324,20 +333,43 @@ sealed interface PlanEdit {
         }
     }
 
-    /** The working sets that a block has afterwards. Sets that stay keep their targets. */
-    data class ResizeWorkingSets(
+    /** The sets of one [kind] that a block has afterwards. Sets that stay keep their targets. */
+    data class ResizeSets(
         val blockId: String,
         val sets: List<PlanSet>,
+        val kind: SetKind = SetKind.Known.WORKING,
     ) : BlockEdit {
         override fun apply(program: Program) =
             program.withBlock(blockId) { block ->
-                block.copy(sets = block.sets.filter { it.kind != SetKind.Known.WORKING } + sets)
+                val all = block.sets.filter { it.kind != kind } + sets
+                block.copy(sets = all.sortedBy { it.kind != SetKind.Known.WARMUP })
             }
 
         override fun inverse(before: Program): PlanEdit {
             val sets = before.block(blockId)?.sets.orEmpty()
-            return ResizeWorkingSets(blockId, sets.filter { it.kind == SetKind.Known.WORKING })
+            return ResizeSets(blockId, sets.filter { it.kind == kind }, kind)
         }
+    }
+
+    /** Whether the block's sets are edited one by one. */
+    data class SetCustomised(
+        val blockId: String,
+        val customised: Boolean,
+    ) : BlockEdit {
+        override fun apply(program: Program) = program.withBlock(blockId) { it.copy(customised = customised) }
+
+        override fun inverse(before: Program) =
+            before.block(blockId)?.let { SetCustomised(blockId, it.customised) } ?: Batch(emptyList())
+    }
+
+    data class SetNotes(
+        val blockId: String,
+        val notes: String?,
+    ) : BlockEdit {
+        override fun apply(program: Program) = program.withBlock(blockId) { it.copy(notes = notes) }
+
+        override fun inverse(before: Program) =
+            before.block(blockId)?.let { SetNotes(blockId, it.notes) } ?: Batch(emptyList())
     }
 
     /**

@@ -45,6 +45,7 @@ internal class BlockActions(
     private val source: PlanSource,
     private val ids: IdGenerator,
     private val scope: CoroutineScope,
+    private val closeEditing: () -> Unit,
 ) {
     val callbacks =
         BlockCallbacks(
@@ -88,7 +89,7 @@ internal class BlockActions(
         exerciseId: String,
         change: (PlanExercise) -> Unit,
     ) {
-        inline.close()
+        closeEditing()
         scope.launch {
             source
                 .observeExercises()

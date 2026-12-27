@@ -12,6 +12,7 @@ import dk.rohden.denz.domain.program.REPS
 import dk.rohden.denz.domain.program.SetKind
 import dk.rohden.denz.domain.program.SummaryUnits
 import dk.rohden.denz.domain.program.TargetField
+import dk.rohden.denz.domain.program.WEIGHT_FRACTION_DIGITS
 import dk.rohden.denz.domain.program.block
 import dk.rohden.denz.domain.program.effectiveOption
 import dk.rohden.denz.domain.program.maxWeight
@@ -31,7 +32,6 @@ private const val FIELD = "inlineField"
 private const val TEXT = "inlineText"
 private const val UNSTORED = "inlineUnstored"
 private const val MAX_RETAINED_LENGTH = 40
-private const val WEIGHT_DIGITS = 2
 private const val DEFAULT_INCREMENT_KG = 2.5
 private const val DEFAULT_INCREMENT_LB = 5
 
@@ -90,17 +90,18 @@ internal fun inlineRule(
                         WeightUnit.KG -> DEFAULT_INCREMENT_KG
                         WeightUnit.LB -> DEFAULT_INCREMENT_LB.toDouble()
                     }
-            InlineRule(BigDecimal.ZERO, maxWeight(units.weight), WEIGHT_DIGITS, step.rounded())
+            InlineRule(BigDecimal.ZERO, maxWeight(units.weight), WEIGHT_FRACTION_DIGITS, step.rounded())
         }
     }
 
-private fun Double.rounded(): BigDecimal = BigDecimal.valueOf(this).setScale(WEIGHT_DIGITS, RoundingMode.HALF_UP)
+internal fun Double.rounded(fractionDigits: Int = WEIGHT_FRACTION_DIGITS): BigDecimal =
+    BigDecimal.valueOf(this).setScale(fractionDigits, RoundingMode.HALF_UP)
 
 /** A number as it is typed, without grouping, which the parser refuses. */
-private fun BigDecimal.typed(locale: Locale): String =
+internal fun BigDecimal.typed(locale: Locale): String =
     stripTrailingZeros().toPlainString().replace('.', DecimalFormatSymbols.getInstance(locale).decimalSeparator)
 
-private val Block.workingSets: List<PlanSet>
+internal val Block.workingSets: List<PlanSet>
     get() = sets.filter { it.kind == SetKind.Known.WORKING }
 
 /** The editing of one number on a summary line, which is kept over process death until it is stored. */
@@ -185,8 +186,8 @@ internal class InlineEditing(
         val view = view.value ?: return
         val mine = edit(view) ?: return
         val holds =
-            if (mine is PlanEdit.ResizeWorkingSets) {
-                edit is PlanEdit.ResizeWorkingSets && edit.blockId == mine.blockId && edit.sets.size == mine.sets.size
+            if (mine is PlanEdit.ResizeSets) {
+                edit is PlanEdit.ResizeSets && edit.blockId == mine.blockId && edit.sets.size == mine.sets.size
             } else {
                 edit == mine
             }
@@ -240,7 +241,8 @@ private fun targets(
     value: Double,
 ) = PlanEdit.SetTargets(block.id, field, block.workingSets.associate { it.id to value })
 
-private fun resize(
+/** The block with [count] working sets. Added sets copy the last one. */
+internal fun resize(
     block: Block,
     count: Int,
     newId: () -> String,
@@ -248,6 +250,6 @@ private fun resize(
     val working = block.workingSets
     return working.lastOrNull()?.let { last ->
         val added = List((count - working.size).coerceAtLeast(0)) { last.copy(id = newId()) }
-        PlanEdit.ResizeWorkingSets(block.id, working.take(count) + added)
+        PlanEdit.ResizeSets(block.id, working.take(count) + added)
     }
 }

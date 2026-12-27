@@ -135,7 +135,7 @@ data class PhaseSettings(
     val foreverAllowed: Boolean,
 )
 
-enum class PlanSubject { PHASE, DAY, SESSION, BLOCK }
+enum class PlanSubject { PHASE, DAY, SESSION, BLOCK, SET, WARMUP }
 
 /** What the latest structural change did to the [subject] called [name] or [number]. */
 @Immutable
@@ -147,6 +147,15 @@ data class PlanUndo(
     /** Where a moved item is now. */
     val position: Int = 0,
     val id: Long = 0,
+)
+
+/** Whether one gym has the equipment the program plans. */
+@Immutable
+data class GymItem(
+    val id: String,
+    val name: String,
+    /** The names of the equipment it lacks. Empty when it has all of it. */
+    val missing: List<String>,
 )
 
 @Immutable
@@ -163,6 +172,7 @@ data class ProgramUiState(
     /** Empty for a program with one phase, which shows no phase layer. */
     val timeline: List<TimelinePhase> = emptyList(),
     val items: List<ProgramItem> = emptyList(),
+    val gyms: List<GymItem> = emptyList(),
     val canAddPhase: Boolean = false,
     /** The only phase, whose length and gap are settings of the program. */
     val singlePhaseId: String? = null,

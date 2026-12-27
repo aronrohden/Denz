@@ -19,8 +19,8 @@ val TIME_OF_DAY_MINUTES = 0..1_439
 
 internal const val MAX_WEIGHT_KG = 1_000.0
 internal const val MAX_DISTANCE_M = 1_000_000.0
-private const val WEIGHT_FRACTION_DIGITS = 2
-private const val DISTANCE_FRACTION_DIGITS = 3
+const val WEIGHT_FRACTION_DIGITS = 2
+const val DISTANCE_FRACTION_DIGITS = 3
 private const val SECONDS_PER_MINUTE = 60
 
 private val HOURS_MINUTES_SECONDS = Regex("""(\d{1,2}):([0-5]\d):([0-5]\d)""")
@@ -40,15 +40,18 @@ fun parseWeight(
     locale: Locale,
 ): UnitInputResult = unit.parseToCanonical(input, locale, BigDecimal.ZERO..maxWeight(unit), WEIGHT_FRACTION_DIGITS)
 
+/** The smallest distance that can be entered, in either unit. */
+val MIN_DISTANCE: BigDecimal = BigDecimal.ONE.movePointLeft(DISTANCE_FRACTION_DIGITS)
+
+/** The longest distance that can be entered in [unit]. */
+fun maxDistance(unit: DistanceUnit): BigDecimal =
+    unit.fromCanonical(MAX_DISTANCE_M).roundedDown(DISTANCE_FRACTION_DIGITS)
+
 fun parseDistance(
     input: String,
     unit: DistanceUnit,
     locale: Locale,
-): UnitInputResult {
-    val min = BigDecimal.ONE.movePointLeft(DISTANCE_FRACTION_DIGITS)
-    val max = unit.fromCanonical(MAX_DISTANCE_M).roundedDown(DISTANCE_FRACTION_DIGITS)
-    return unit.parseToCanonical(input, locale, min..max, DISTANCE_FRACTION_DIGITS)
-}
+): UnitInputResult = unit.parseToCanonical(input, locale, MIN_DISTANCE..maxDistance(unit), DISTANCE_FRACTION_DIGITS)
 
 /** The seconds of a typed "m:ss" or "h:mm:ss", or null when it is something else or out of range. */
 fun parseSetTime(text: String): Int? {

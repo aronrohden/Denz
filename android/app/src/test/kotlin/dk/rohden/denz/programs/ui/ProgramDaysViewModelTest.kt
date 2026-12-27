@@ -57,6 +57,7 @@ class ProgramDaysViewModelTest {
                     savedState,
                     Dispatchers.Default,
                     data.ids,
+                    data.gymSupport,
                 ),
             )
         viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)

@@ -25,6 +25,27 @@ internal fun ProgramBlockEntity.withExercise(
     } ?: exercise
 }
 
+internal fun ProgramBlockEntity.withCustomised(
+    customised: Boolean,
+    now: Instant,
+) = changeField(metadata(), this.customised, customised, customisedChangedAt, now)?.let {
+    withMetadata(it.metadata).copy(customised = customised, customisedChangedAt = it.changedAt)
+} ?: this
+
+internal fun ProgramBlockEntity.withNotes(
+    notes: String?,
+    now: Instant,
+) = changeField(metadata(), this.notes, notes, notesChangedAt, now)?.let {
+    withMetadata(it.metadata).copy(notes = notes, notesChangedAt = it.changedAt)
+} ?: this
+
+internal fun ProgramSetEntity.withCooldown(
+    seconds: Double?,
+    now: Instant,
+) = changeField(metadata(), cooldownSeconds, seconds, cooldownSecondsChangedAt, now)?.let {
+    withMetadata(it.metadata).copy(cooldownSeconds = seconds, cooldownSecondsChangedAt = it.changedAt)
+} ?: this
+
 internal fun ProgramSetEntity.withReps(
     reps: Int?,
     now: Instant,

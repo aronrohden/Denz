@@ -78,6 +78,8 @@ data class PlanOption(
     val name: ExerciseName,
     /** The equipment's default increment, or null when it has none. */
     val incrementKg: Double?,
+    val equipmentId: String = "",
+    val equipment: String = "",
 )
 
 val Block.effectiveOption: PlanOption?

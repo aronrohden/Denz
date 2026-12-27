@@ -62,6 +62,17 @@ class PlanOverlayTest {
     }
 
     @Test
+    fun anUnchangingWriteKeepsTheEarlierOnesThatStorageDoesNotShowYet() {
+        val renamed = sentRename(PlanOverlay().rebased(program("Old")), "New")
+        val unchanging = renamed.typed(PlanEdit.SetNotes("b", "Slow"))
+        val both = unchanging.sent(2)
+
+        val committed = both.committed(1).committed(2)
+
+        assertThat(committed.shown?.name).isEqualTo("New")
+    }
+
+    @Test
     fun aDroppedEditShowsTheStoredValueAgain() {
         val overlay = sentRename(PlanOverlay().rebased(program("Old")), "New")
 

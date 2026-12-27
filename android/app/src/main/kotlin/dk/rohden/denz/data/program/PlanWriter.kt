@@ -26,8 +26,7 @@ import dk.rohden.denz.domain.program.SetKind
 import dk.rohden.denz.domain.program.TIME_OF_DAY_MINUTES
 import dk.rohden.denz.domain.program.TargetField
 import dk.rohden.denz.domain.program.ids
-import dk.rohden.denz.domain.program.isStoredReps
-import dk.rohden.denz.domain.program.isStoredWeight
+import dk.rohden.denz.domain.program.validateNotes
 import dk.rohden.denz.domain.program.validatePlanName
 import dk.rohden.denz.domain.program.validateProgramName
 import kotlinx.coroutines.CompletableDeferred
@@ -378,8 +377,27 @@ private class BlockWrites(
             is PlanEdit.RestoreBlock -> restore(programId, edit.sessionId, edit.block, edit.index)
             is PlanEdit.SwapExercise -> swap(programId, edit)
             is PlanEdit.SetTargets -> setTargets(programId, edit)
-            is PlanEdit.ResizeWorkingSets -> resize(programId, edit.blockId, edit.sets)
+            is PlanEdit.ResizeSets -> resize(programId, edit.blockId, edit.kind, edit.sets)
+            is PlanEdit.SetCustomised -> change(programId, edit.blockId) { withCustomised(edit.customised, it) }
+            is PlanEdit.SetNotes -> setNotes(programId, edit)
         }
+    }
+
+    private suspend fun setNotes(
+        programId: String,
+        edit: PlanEdit.SetNotes,
+    ) {
+        require(edit.notes == null || validateNotes(edit.notes) is NameResult.Valid)
+        change(programId, edit.blockId) { withNotes(edit.notes, it) }
+    }
+
+    private suspend fun change(
+        programId: String,
+        blockId: String,
+        change: ProgramBlockEntity.(Instant) -> ProgramBlockEntity,
+    ) {
+        val block = rows.dao.liveBlocks(programId).single { it.id == blockId }
+        rows.update(PlanEntities(blocks = listOf(block.change(rows.now()))))
     }
 
     private suspend fun insert(
@@ -442,7 +460,7 @@ private class BlockWrites(
         programId: String,
         edit: PlanEdit.SetTargets,
     ) {
-        require(edit.values.values.all { it == null || edit.field.accepts(it) })
+        require(edit.values.values.all(edit.field::accepts))
         val now = rows.now()
         val sets =
             rows.dao.liveSets(programId).filter { it.blockId == edit.blockId && it.id in edit.values }.map { row ->
@@ -450,6 +468,9 @@ private class BlockWrites(
                 when (edit.field) {
                     TargetField.REPS -> row.withReps(value?.toInt(), now)
                     TargetField.WEIGHT -> row.withWeight(value, now)
+                    TargetField.DISTANCE -> row.withDistance(value, now)
+                    TargetField.DURATION -> row.withDuration(value, now)
+                    TargetField.COOLDOWN -> row.withCooldown(value, now)
                 }
             }
         rows.update(PlanEntities(sets = sets))
@@ -459,15 +480,17 @@ private class BlockWrites(
     private suspend fun resize(
         programId: String,
         blockId: String,
-        working: List<PlanSet>,
+        kind: SetKind,
+        sets: List<PlanSet>,
     ) {
         check(rows.dao.liveBlocks(programId).any { it.id == blockId })
         val stored = rows.dao.findSetsIncludingDeleted(programId).filter { it.blockId == blockId }
         val live = stored.filter { it.deletedAt == null }
-        val kept = working.mapTo(mutableSetOf()) { it.id }
-        val others = live.count { it.kind != SetKind.Known.WORKING.code }
-        check(kept.isNotEmpty() && kept.size + others <= MAX_SETS_PER_BLOCK)
-        rows.delete(PlanEntities(sets = live.filter { it.kind == SetKind.Known.WORKING.code && it.id !in kept }))
+        val kept = sets.mapTo(mutableSetOf()) { it.id }
+        val others = live.count { it.kind != kind.code }
+        check(kind != SetKind.Known.WORKING || kept.isNotEmpty())
+        check(kept.size + others <= MAX_SETS_PER_BLOCK)
+        rows.delete(PlanEntities(sets = live.filter { it.kind == kind.code && it.id !in kept }))
         rows.restore(programId, stored.filter { it.deletedAt != null && it.id in kept }.mapTo(mutableSetOf()) { it.id })
         val now = rows.now()
         val known = stored.mapTo(mutableSetOf()) { it.id }
@@ -475,18 +498,12 @@ private class BlockWrites(
         val places = stored.filter { it.deletedAt == null || it.id in kept }
         val after = (places.maxOfOrNull { it.position } ?: -1) + 1
         val added =
-            working.filterNot { it.id in known }.mapIndexed { at, set ->
+            sets.filterNot { it.id in known }.mapIndexed { at, set ->
                 newSet(set, programId, blockId, after + at, now)
             }
         rows.insert(PlanEntities(sets = added))
     }
 }
-
-private fun TargetField.accepts(value: Double): Boolean =
-    when (this) {
-        TargetField.REPS -> value % 1 == 0.0 && isStoredReps(value.toInt())
-        TargetField.WEIGHT -> isStoredWeight(value)
-    }
 
 /** The only writer of the program tables. */
 class PlanWriter

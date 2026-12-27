@@ -29,6 +29,7 @@ import dk.rohden.denz.data.gym.DeletedGym
 import dk.rohden.denz.data.gym.GymEditing
 import dk.rohden.denz.data.gym.GymOverview
 import dk.rohden.denz.data.gym.GymOverviewSource
+import dk.rohden.denz.data.gym.GymSupportReader
 import dk.rohden.denz.data.masterdata.DeletedExercise
 import dk.rohden.denz.data.masterdata.ExerciseArchiving
 import dk.rohden.denz.data.masterdata.ExerciseLibrary
@@ -212,6 +213,8 @@ private class AppSources(
             data?.programRepository ?: NoPlans,
             data?.planWriter ?: NoPlans,
             data?.ids ?: NoIds,
+            // The editor opens only for a stored program.
+            checkNotNull(data).gymSupport,
         )
 }
 
@@ -302,9 +305,10 @@ private fun programEditorViewModel(
     source: PlanSource,
     editing: PlanEditing,
     ids: IdGenerator,
+    gymSupport: GymSupportReader,
 ): ProgramEditorViewModel =
     viewModel(graph) {
-        ProgramEditorViewModel(source, editing, createSavedStateHandle(), Dispatchers.Default, ids)
+        ProgramEditorViewModel(source, editing, createSavedStateHandle(), Dispatchers.Default, ids, gymSupport)
     }
 
 @Composable

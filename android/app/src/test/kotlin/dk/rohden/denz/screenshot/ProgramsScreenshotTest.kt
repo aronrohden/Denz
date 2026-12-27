@@ -1,6 +1,7 @@
 package dk.rohden.denz.screenshot
 
 import androidx.compose.material3.Surface
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.performSemanticsAction
@@ -15,18 +16,26 @@ import com.google.android.apps.common.testing.accessibility.framework.matcher.El
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.domain.exercise.ExerciseName
+import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.program.BlockSummary
 import dk.rohden.denz.domain.program.PhaseLength
 import dk.rohden.denz.domain.program.SummaryWeight
+import dk.rohden.denz.domain.program.TargetField
 import dk.rohden.denz.domain.program.WeightSuffix
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.exercises.ui.ExerciseTitle
+import dk.rohden.denz.exercises.ui.labelResourceId
 import dk.rohden.denz.navigation.showPlanTab
 import dk.rohden.denz.plan.ui.PlanScreen
+import dk.rohden.denz.programs.ui.BlockEditorNavigation
+import dk.rohden.denz.programs.ui.BlockEditorScreen
+import dk.rohden.denz.programs.ui.BlockEditorUiState
 import dk.rohden.denz.programs.ui.BlockItem
+import dk.rohden.denz.programs.ui.GymItem
 import dk.rohden.denz.programs.ui.NewProgramContent
 import dk.rohden.denz.programs.ui.NewProgramSheetState
 import dk.rohden.denz.programs.ui.NewProgramStep
+import dk.rohden.denz.programs.ui.OptionItem
 import dk.rohden.denz.programs.ui.PhaseCallbacks
 import dk.rohden.denz.programs.ui.PhaseSettings
 import dk.rohden.denz.programs.ui.PhaseSettingsContent
@@ -43,6 +52,8 @@ import dk.rohden.denz.programs.ui.SessionItem
 import dk.rohden.denz.programs.ui.SessionNavigation
 import dk.rohden.denz.programs.ui.SessionScreen
 import dk.rohden.denz.programs.ui.SessionUiState
+import dk.rohden.denz.programs.ui.SetRowItem
+import dk.rohden.denz.programs.ui.TargetItem
 import dk.rohden.denz.programs.ui.TimelinePhase
 import org.hamcrest.Matchers.allOf
 import org.hamcrest.Matchers.anyOf
@@ -256,6 +267,121 @@ class ProgramsScreenshotTest(
         rule.checkAccessibility(exemptingTheSmallFieldTextsFromContrast("+ Exercise"))
         rule.captureMatrixScreenshot("Session", case)
     }
+
+    @Test
+    fun blockEditorWithOneRowForAllSetsMatchesItsGoldenAndIsAccessible() {
+        showBlockEditor(
+            blockEditorState(
+                warmups = listOf(setRow("w", 1, "10", "20", warmup = true)),
+                shared = setRow(null, 0, "8", "22.5"),
+                notes = "Slow on the way down",
+            ),
+        )
+
+        rule.checkAccessibility(exemptingTheSmallFieldTextsFromContrast(*editorFieldTexts("10", "20", "8", "22.5")))
+        rule.captureMatrixScreenshot("BlockEditor", case)
+    }
+
+    @Test
+    fun customisedBlockEditorMatchesItsGoldenAndIsAccessible() {
+        showBlockEditor(
+            blockEditorState(
+                working = listOf(setRow("a", 1, "10", "20"), setRow("b", 2, "8", "22.5", followsExercise = false)),
+            ),
+        )
+
+        // "Add set" lies at the edge of the smallest screen, where it is only half drawn.
+        val texts = editorFieldTexts("10", "20", "8", "22.5", "Add set")
+        rule.checkAccessibility(exemptingTheSmallFieldTextsFromContrast(*texts))
+        rule.captureMatrixScreenshot("BlockEditorCustomised", case)
+    }
+
+    @Test
+    fun gymSupportMatchesItsGoldenAndIsAccessible() {
+        rule.setContent {
+            MatrixHost {
+                ProgramScreen(
+                    ProgramUiState(
+                        loaded = true,
+                        title = "My split",
+                        name = "My split",
+                        gyms =
+                            listOf(
+                                GymItem("c", "Central", emptyList()),
+                                GymItem("h", "Home", listOf("Barbell", "Cable")),
+                            ),
+                        items = listOf(day(1, session("s1", 1, "Push", null, 4, only = true))),
+                    ),
+                    onNavigateUp = {},
+                    callbacks = ProgramCallbacks(),
+                )
+            }
+        }
+
+        rule.checkAccessibility(exemptingTheSmallFieldTextsFromContrast("Program name", "My split"))
+        rule.captureMatrixScreenshot("ProgramGymSupport", case)
+    }
+
+    private fun editorFieldTexts(vararg values: String) =
+        arrayOf("Notes", "Reps", "Weight per hand (kg)", "Slow on the way down", *values)
+
+    private fun showBlockEditor(uiState: BlockEditorUiState) {
+        rule.setContent {
+            MatrixHost {
+                ProvideRegionalSettings {
+                    BlockEditorScreen(
+                        uiState,
+                        BlockEditorNavigation(),
+                        ProgramCallbacks(),
+                        exerciseTitle = { ExerciseTitle(it) },
+                        conventionLabel = { stringResource(it.labelResourceId) },
+                    )
+                }
+            }
+        }
+    }
+
+    private fun blockEditorState(
+        warmups: List<SetRowItem> = emptyList(),
+        shared: SetRowItem? = null,
+        working: List<SetRowItem> = emptyList(),
+        notes: String = "",
+    ) = BlockEditorUiState(
+        loaded = true,
+        blockId = "press",
+        name = ExerciseName("Incline Dumbbell", "Chest Press", "Incline Dumbbell Chest Press"),
+        options =
+            listOf(
+                OptionItem("barbell", "Barbell", WeightConvention.Known.TOTAL_INCL_BAR, selected = false),
+                OptionItem("dumbbell", "Dumbbell", WeightConvention.Known.PER_HAND, selected = true),
+            ),
+        convention = WeightConvention.Known.PER_HAND,
+        notes = notes,
+        customised = shared == null,
+        warmups = warmups,
+        shared = shared,
+        working = working,
+        setCount = maxOf(working.size, 3),
+        maxSetCount = 49,
+        canAddSet = true,
+    )
+
+    private fun setRow(
+        id: String?,
+        number: Int,
+        reps: String,
+        weight: String,
+        warmup: Boolean = false,
+        followsExercise: Boolean = true,
+    ) = SetRowItem(
+        setId = id,
+        number = number,
+        warmup = warmup,
+        targets = listOf(TargetItem(TargetField.REPS, reps, null), TargetItem(TargetField.WEIGHT, weight, null)),
+        cooldownSeconds = if (followsExercise) 90 else 180,
+        followsExercise = followsExercise,
+        canRemove = id != null,
+    )
 
     private fun block(
         id: String,

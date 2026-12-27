@@ -69,11 +69,12 @@ object PlanInvariants {
                 block(edit.blockId) != null
             }
 
-            is PlanEdit.ResizeWorkingSets -> {
-                block(edit.blockId)?.let { edit.sets.size in 1..maxWorkingSets(it) } == true
+            is PlanEdit.ResizeSets -> {
+                val fewest = if (edit.kind == SetKind.Known.WORKING) 1 else 0
+                block(edit.blockId)?.let { edit.sets.size in fewest..maxSets(it, edit.kind) } == true
             }
 
-            is PlanEdit.RestoreBlock, is PlanEdit.SetTargets -> {
+            is PlanEdit.RestoreBlock, is PlanEdit.SetTargets, is PlanEdit.SetCustomised, is PlanEdit.SetNotes -> {
                 true
             }
         }
