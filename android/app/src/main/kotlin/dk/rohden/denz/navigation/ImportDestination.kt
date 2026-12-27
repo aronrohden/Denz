@@ -26,8 +26,13 @@ internal fun NavGraphBuilder.importDestination(
                 }
             },
             onOpen = {
-                // The editor goes on top of the Exercises list, so that leaving it stays in the app.
-                navController.navigate(PlanGraph) { popUpTo<ImportRoute> { inclusive = true } }
+                // Home is the base that tab switches return to, and is missing when another app opened the file.
+                if (navController.previousBackStackEntry == null) {
+                    navController.navigate(HomeGraph) { popUpTo<ImportRoute> { inclusive = true } }
+                }
+                // The editor goes on top of the Exercises list, so that leaving it stays in the app. Profile is left
+                // out, or its tab would bring the editor back.
+                navController.navigate(PlanGraph) { popUpTo<HomeRoute>() }
                 navController.navigate(ExerciseEditorRoute(it))
             },
         )

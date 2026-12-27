@@ -1,5 +1,7 @@
 package dk.rohden.denz.portable.data
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
@@ -12,6 +14,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.File
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -46,5 +49,34 @@ class ImportCacheTest {
             cache.removeOld()
 
             assertThat(cachedImports().map { it.name }).containsExactly(fresh.name)
+        }
+
+    @Test
+    fun writingAlsoRemovesTheFilesOlderThanADay() =
+        runBlocking {
+            cache.write(byteArrayOf(1))
+            val old = cachedImports().single()
+            old.setLastModified(now.minus(Duration.ofHours(25)).toEpochMilli())
+
+            val name = cache.write(byteArrayOf(2))
+
+            assertThat(cachedImports().map { it.name }).containsExactly(name)
+        }
+
+    @Test
+    fun aNameThatTheAppDidNotChooseIsNeitherReadNorDeleted() =
+        runBlocking {
+            cache.write(byteArrayOf(1))
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val database = context.getDatabasePath("denz.db")
+            database.parentFile?.mkdirs()
+            database.writeText("data")
+            val name = "../../databases/denz.db"
+            assertThat(File(context.cacheDir, "import/$name").canonicalFile).isEqualTo(database.canonicalFile)
+
+            assertThat(cache.read(name)).isNull()
+            cache.delete(name)
+
+            assertThat(database.readText()).isEqualTo("data")
         }
 }

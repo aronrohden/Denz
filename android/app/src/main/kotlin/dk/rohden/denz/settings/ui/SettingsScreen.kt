@@ -75,6 +75,7 @@ fun SettingsRoute(
                 onRestore = viewModel.defaultContent::restore,
                 onUndo = viewModel.defaultContent::undoRestore,
                 onUndoPromptDismiss = viewModel.defaultContent::restorePromptHandled,
+                onMessageDismiss = viewModel.defaultContent::failureHandled,
             ),
     )
 }
@@ -86,6 +87,7 @@ data class DefaultContentActions(
     val onRestore: () -> Unit = {},
     val onUndo: (Long) -> Unit = {},
     val onUndoPromptDismiss: (Long) -> Unit = {},
+    val onMessageDismiss: (Long) -> Unit = {},
 )
 
 @Composable
@@ -119,8 +121,10 @@ fun SettingsScreen(
                 onClick = onNavigateUp,
             )
         },
-        messagePrompt = MessagePrompt(0, R.string.settings_no_browser).takeIf { noBrowser },
-        onMessageDismiss = { noBrowser = false },
+        messagePrompt = uiState.messagePrompt ?: MessagePrompt(0, R.string.settings_no_browser).takeIf { noBrowser },
+        onMessageDismiss = {
+            if (it == 0L) noBrowser = false else defaultContent.onMessageDismiss(it)
+        },
         undoPrompt = uiState.undoPrompt,
         onUndo = defaultContent.onUndo,
         onUndoPromptDismiss = defaultContent.onUndoPromptDismiss,

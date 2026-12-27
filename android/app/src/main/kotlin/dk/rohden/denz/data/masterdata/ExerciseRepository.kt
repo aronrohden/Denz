@@ -155,12 +155,18 @@ interface ExerciseLibrarySource {
      */
     fun observeChoosable(): Flow<ExerciseLibrary> =
         observe().map { library ->
-            if (library.showsDefaultExercises) {
-                library
-            } else {
-                library.copy(exercises = library.exercises.filter { it.defaultKey == null })
-            }
+            if (library.showsDefaultExercises) library else library.withoutDefaults()
         }
+}
+
+// Equipment that only the hidden exercises use is not offered as a filter either.
+private fun ExerciseLibrary.withoutDefaults(): ExerciseLibrary {
+    val own = exercises.filter { it.defaultKey == null }
+    val used =
+        own.flatMapTo(mutableSetOf()) { exercise ->
+            exercise.options.map { it.equipmentId } + exercise.archivedOptions.map { it.equipmentId }
+        }
+    return copy(exercises = own, equipment = equipment.filter { it.id in used })
 }
 
 class ExerciseRepository

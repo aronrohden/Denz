@@ -17,6 +17,9 @@ import javax.inject.Singleton
 
 private const val IMPORT_DIRECTORY = "import"
 
+// The form of the names that write() gives. A name can come back from saved state, so no other is used.
+private val cacheName = Regex("""[A-Za-z0-9-]+\.json""")
+
 /** The read bytes of opened files, so that an import can be shown again without the permission to read its source. */
 @Singleton
 class ImportCache
@@ -39,8 +42,9 @@ class ImportCache
         suspend fun write(bytes: ByteArray): String? =
             withContext(dispatcher) {
                 val name = "${ids.newId()}.json"
+                directory().deleteOldFiles(clock)
                 try {
-                    file(name).apply { parentFile?.mkdirs() }.writeBytes(bytes)
+                    File(directory().apply { mkdirs() }, name).writeBytes(bytes)
                     name
                 } catch (_: IOException) {
                     null
@@ -48,14 +52,17 @@ class ImportCache
             }
 
         suspend fun read(name: String): ByteArray? =
-            withContext(dispatcher) { file(name).takeIf { it.isFile }?.readBytes() }
+            withContext(dispatcher) { file(name)?.takeIf { it.isFile }?.readBytes() }
 
         /** In the background, so that it also happens when the screen that asks for it is gone. */
         fun delete(name: String) {
-            scope.launch(dispatcher) { file(name).delete() }
+            scope.launch(dispatcher) { file(name)?.delete() }
         }
+
+        /** Removes every kept file. */
+        suspend fun clear() = withContext(dispatcher) { directory().deleteAll() }
 
         private fun directory() = File(context.cacheDir, IMPORT_DIRECTORY)
 
-        private fun file(name: String) = File(directory(), name)
+        private fun file(name: String) = name.takeIf(cacheName::matches)?.let { File(directory(), it) }
     }

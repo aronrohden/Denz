@@ -24,8 +24,11 @@ import dk.rohden.denz.data.device.ThemePreference
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
+import dk.rohden.denz.portable.data.PortableCaches
+import dk.rohden.denz.portable.data.ShareFileStore
 import dk.rohden.denz.testing.DEFAULT_COUNTS
 import dk.rohden.denz.testing.defaultContentImporter
+import dk.rohden.denz.testing.importCache
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -107,7 +110,8 @@ class LocalDataWiperTest {
         edits = LocalUserEdits(localUser, preferences, queue)
         val context = ApplicationProvider.getApplicationContext<Context>()
         val defaultContent = defaultContentImporter(context, database, dataStore, queue, clock)
-        wiper = LocalDataWiper(queue, database, dataStore, localUser, defaultContent, Dispatchers.IO)
+        val caches = PortableCaches(ShareFileStore(context, clock, Dispatchers.IO, scope), importCache(clock = clock))
+        wiper = LocalDataWiper(queue, database, dataStore, localUser, defaultContent, Dispatchers.IO, caches)
     }
 
     @After
@@ -128,6 +132,24 @@ class LocalDataWiperTest {
             assertThat(device.observe().first()).isEqualTo(DevicePreferences(ThemePreference.DARK, false))
             assertThat(stored()[ACCOUNT_KEY]).isEqualTo("stored")
             assertThat(removalPending()).isFalse()
+        }
+
+    @Test
+    fun removalTakesTheSharedAndTheOpenedFilesWithIt() =
+        test {
+            storeUserData()
+            val cache = ApplicationProvider.getApplicationContext<Context>().cacheDir
+            val files =
+                listOf("share/folder/Squat.denz.json", "import/opened.json").map { path ->
+                    File(cache, path).apply {
+                        parentFile?.mkdirs()
+                        writeText("{}")
+                    }
+                }
+
+            wiper.wipe { }
+
+            assertThat(files.map { it.exists() }).containsExactly(false, false)
         }
 
     @Test

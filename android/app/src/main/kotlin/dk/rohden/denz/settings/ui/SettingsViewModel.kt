@@ -14,6 +14,7 @@ import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.data.user.PlanningEdits
 import dk.rohden.denz.data.user.UnitEdits
 import dk.rohden.denz.data.user.UserPreferences
+import dk.rohden.denz.designsystem.MessagePrompt
 import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.domain.exercise.DEFAULT_PB_MIN_REPS
 import dk.rohden.denz.domain.units.DistanceUnit
@@ -46,6 +47,8 @@ data class SettingsUiState(
     val offersDefaultPrograms: Boolean = DEFAULT_CONTENT_HAS_PROGRAMS,
     /** Set after a restore, while it can be taken back. */
     val undoPrompt: UndoPrompt? = null,
+    /** Set when a restore failed. */
+    val messagePrompt: MessagePrompt? = null,
 )
 
 internal interface SettingsPreferences {

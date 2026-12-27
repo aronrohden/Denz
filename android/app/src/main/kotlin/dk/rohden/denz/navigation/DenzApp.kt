@@ -12,7 +12,6 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -225,13 +224,23 @@ private fun NavHostController.open(
     destination: TopLevelDestination,
     selected: TopLevelDestination?,
 ) {
-    if (destination == selected) {
-        popBackStack(destination.root, inclusive = false)
-    } else {
-        navigate(destination.graph) {
-            popUpTo(graph.findStartDestination().id) { saveState = true }
-            launchSingleTop = true
-            restoreState = true
+    when (destination) {
+        selected -> {
+            popBackStack(destination.root, inclusive = false)
+        }
+
+        // Home is the base of the stack, not the graph's start, which is the import when another app opened the file.
+        // It is popped to, as restoring it would bring back what was saved when popping to it.
+        TopLevelDestination.Home -> {
+            popBackStack<HomeRoute>(inclusive = false, saveState = true)
+        }
+
+        else -> {
+            navigate(destination.graph) {
+                popUpTo<HomeRoute> { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
         }
     }
 }

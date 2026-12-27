@@ -68,7 +68,7 @@ jobs:
             echo '### Nightly benchmark measurements (CI emulator, trend only)'
             echo '| Metric | Measured | Baseline |'
             echo '|---|---|---|'
-            node -e "const c=require('./build/benchmark-comparison.json'),b=require('./benchmark/baseline.json');for(const m of ['startupMedianMs','frameOverrunP95Ms','frameDurationP99Ms'])console.log('\| '+m+' \| '+c.measured[m].toFixed(1)+' \| '+b[m].toFixed(1)+' \|')"
+            node -e "const c=require('./build/benchmark-comparison.json'),b=require('./benchmark/baseline.json');f=v=>Number.isFinite(v)?v.toFixed(1):'n/a';for(const m of ['startupMedianMs','freshStartupMedianMs','frameOverrunP95Ms','frameDurationP99Ms'])console.log('\| '+m+' \| '+f(c.measured[m])+' \| '+f(b[m])+' \|')"
             echo
             echo "Alerts raised (regressions over 10%, invalid results): $(node -e "console.log(require('./build/benchmark-comparison.json').failures.length)")"
           } >> "$GITHUB_STEP_SUMMARY"

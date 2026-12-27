@@ -2,19 +2,29 @@ package dk.rohden.denz.portable.data
 
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import assertk.assertions.isInstanceOf
 import assertk.assertions.isLessThan
 import assertk.assertions.isLessThanOrEqualTo
+import assertk.assertions.isTrue
 import dk.rohden.denz.domain.portable.Limits
 import dk.rohden.denz.domain.portable.PortableError
+import dk.rohden.denz.domain.portable.ReadResult
 import dk.rohden.denz.testing.StalledStream
 import dk.rohden.denz.testing.openedFile
+import dk.rohden.denz.testing.ownExerciseFile
 import dk.rohden.denz.testing.portableReader
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.InputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.measureTimedValue
 
 private const val URI = "content://files/shared.denz.json"
@@ -87,5 +97,51 @@ class PortableReaderTest {
 
             assertThat((result as FileBytes.Refused).error).isEqualTo(PortableError.CannotOpen)
             stalled.release()
+        }
+
+    @Test
+    fun aReadThatIsGivenUpHasItsStreamClosed() =
+        runTest {
+            val stalled = StalledStream()
+            openedFile(URI) { stalled }
+            val result = async { reader.read(URI) }
+            runCurrent()
+            assertThat(stalled.reading.await(5, TimeUnit.SECONDS)).isTrue()
+
+            assertThat((result.await() as FileBytes.Refused).error).isEqualTo(PortableError.CannotOpen)
+
+            assertThat(stalled.closed.await(5, TimeUnit.SECONDS)).isTrue()
+        }
+
+    // Closing does not free these, as with a provider that hangs for good.
+    @Test
+    fun providersThatNeverAnswerHoldOnlyAFewThreads() =
+        runTest {
+            val release = CountDownLatch(1)
+            val reading = AtomicInteger()
+            openedFile(URI) {
+                object : InputStream() {
+                    override fun read(): Int {
+                        reading.incrementAndGet()
+                        release.await()
+                        return -1
+                    }
+                }
+            }
+
+            val results = List(10) { async { reader.read(URI) } }.awaitAll()
+
+            assertThat(reading.get()).isLessThanOrEqualTo(4)
+            results.forEach { assertThat((it as FileBytes.Refused).error).isEqualTo(PortableError.CannotOpen) }
+            release.countDown()
+        }
+
+    @Test
+    fun onlyAUnitWithAHandlerIsImportable(): Unit =
+        runBlocking {
+            val file = ownExerciseFile()
+
+            assertThat(reader.check(file)).isInstanceOf<ReadResult.Accepted>()
+            assertThat(portableReader(units = setOf("muscle_group")).check(file)).isInstanceOf<ReadResult.Refused>()
         }
 }

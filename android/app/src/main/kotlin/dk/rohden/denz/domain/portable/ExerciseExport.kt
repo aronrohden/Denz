@@ -10,11 +10,11 @@ import dk.rohden.denz.domain.exercise.MOVEMENT_MAX_CODE_POINTS
 import dk.rohden.denz.domain.exercise.NAME_MAX_CODE_POINTS
 import dk.rohden.denz.domain.exercise.PB_MIN_REPS
 import dk.rohden.denz.domain.exercise.WeightConvention
+import dk.rohden.denz.domain.exercise.ignoringCase
 import dk.rohden.denz.domain.exercise.isValidIncrementKg
 import dk.rohden.denz.domain.exercise.isValidPbDistanceM
 import dk.rohden.denz.domain.exercise.recoveryHours
 import dk.rohden.denz.domain.exercise.recoverySeconds
-import java.util.Locale
 import kotlin.math.roundToInt
 
 // The values of an exercise as they are stored, with what is deleted or missing already left out. The ids only tell
@@ -190,7 +190,7 @@ private fun alternateNames(stored: String?): String? =
         .orEmpty()
         .map { cleanedName(it, MOVEMENT_MAX_CODE_POINTS) }
         .filter { it.isNotEmpty() }
-        .distinctBy { it.lowercase(Locale.ROOT) }
+        .distinctBy { it.ignoringCase() }
         .take(ALTERNATE_NAMES_MAX_COUNT)
         .runningReduce { joined, name -> joined + ALTERNATE_NAMES_SEPARATOR + name }
         .lastOrNull { it.codePointCount(0, it.length) <= ALTERNATE_NAMES_MAX_CODE_POINTS }

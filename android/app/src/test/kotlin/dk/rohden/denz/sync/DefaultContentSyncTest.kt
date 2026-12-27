@@ -8,12 +8,16 @@ import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isInstanceOf
+import assertk.assertions.isNotEqualTo
 import assertk.assertions.isNotNull
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import dk.rohden.denz.auth.data.AccountState
 import dk.rohden.denz.auth.data.LocalDataDetector
+import dk.rohden.denz.data.sync.SyncField
+import dk.rohden.denz.data.sync.SyncRow
 import dk.rohden.denz.domain.units.WeightUnit
+import dk.rohden.denz.portable.data.DefaultVisibility
 import dk.rohden.denz.testing.DEFAULT_COUNTS
 import dk.rohden.denz.testing.EMAIL
 import dk.rohden.denz.testing.FakeSyncServer
@@ -291,6 +295,48 @@ class DefaultContentSyncTest {
                     .exercises,
             ).isEmpty()
             assertThat(tablet.library().exercises.size).isEqualTo(DEFAULT_COUNTS.getValue("exercise"))
+        }
+
+    @Test
+    fun theDefaultsCanBeHiddenOnARowPulledFromAnOlderVersionWithoutTheFields() =
+        runTest {
+            server.store(
+                SyncRow(
+                    type = "user_preferences",
+                    id = "self",
+                    createdAt = serverClock.millis(),
+                    deletedAt = null,
+                    fields = mapOf("weight_unit" to SyncField("lb", serverClock.millis())),
+                ),
+            )
+            val dao = tabletDevice.fixture.database.userPreferencesDao()
+            tabletDevice.signIn()
+            // A device that has no preferences row takes the pulled one as it is.
+            tabletDevice.fixture.database.openHelper.writableDatabase
+                .execSQL("DELETE FROM user_preferences")
+            later()
+            sync(tablet)
+            val pulled = checkNotNull(dao.findLive())
+            assertThat(pulled.showDefaultExercises).isFalse()
+            assertThat(pulled.showDefaultExercisesChangedAt).isEqualTo(Instant.EPOCH)
+
+            tablet.defaults.setShowDefaultExercises(false)
+            tablet.defaults.setShowDefaultPrograms(false)
+            tablet.await()
+
+            val stored = checkNotNull(dao.findLive())
+            assertThat(stored.showDefaultExercisesChangedAt).isNotEqualTo(Instant.EPOCH)
+            assertThat(stored.showDefaultProgramsChangedAt).isNotEqualTo(Instant.EPOCH)
+            assertThat(tablet.defaults.observeVisibility().first()).isEqualTo(DefaultVisibility(false, false))
+            later()
+            sync(tablet)
+            assertThat(
+                server
+                    .row("user_preferences")!!
+                    .fields
+                    .getValue("show_default_exercises")
+                    .v,
+            ).isEqualTo(false)
         }
 
     @Test

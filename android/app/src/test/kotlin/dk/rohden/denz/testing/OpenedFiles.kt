@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.portable.data.ImportCache
 import dk.rohden.denz.portable.data.PortableReader
+import dk.rohden.denz.portable.data.UnitHandler
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +17,7 @@ import java.io.InputStream
 import java.time.Clock
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
+import javax.inject.Provider
 
 private val context: Context get() = ApplicationProvider.getApplicationContext()
 
@@ -30,22 +32,41 @@ fun openedFile(
     bytes: ByteArray,
 ) = openedFile(uri) { bytes.inputStream() }
 
-/** A provider that answers only once [release] is called. */
+/** A provider that answers only once [release] is called, or the stream is closed. */
 class StalledStream : InputStream() {
     private val released = CountDownLatch(1)
+
+    /** Counted down once a read waits. */
+    val reading = CountDownLatch(1)
+
+    /** Counted down once the stream is closed. */
+    val closed = CountDownLatch(1)
 
     fun release() = released.countDown()
 
     override fun read(): Int {
+        reading.countDown()
         released.await()
         return -1
+    }
+
+    override fun close() {
+        closed.countDown()
+        release()
     }
 }
 
 fun portableReader(
     io: CoroutineDispatcher = Dispatchers.IO,
     default: CoroutineDispatcher = Dispatchers.Default,
-) = PortableReader(context, io, default, CoroutineScope(SupervisorJob()))
+    units: Set<String> = setOf("exercise"),
+) = PortableReader(
+    context,
+    io,
+    default,
+    CoroutineScope(SupervisorJob()),
+    units.associateWith { Provider<UnitHandler> { error("Only the codes are read") } },
+)
 
 fun importCache(
     dispatcher: CoroutineDispatcher = Dispatchers.IO,

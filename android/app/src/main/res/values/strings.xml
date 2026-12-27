@@ -410,6 +410,7 @@
     <string name="settings_restore_defaults">Restore defaults</string>
     <string name="settings_restore_defaults_supporting">Shows hidden defaults again</string>
     <string name="settings_defaults_restored">Defaults restored</string>
+    <string name="settings_restore_failed">The defaults could not be restored. Nothing was changed.</string>
     <string name="exercise_defaults_hidden">Default exercises are hidden</string>
     <string name="exercise_defaults_show">Show</string>
     <string name="settings_section_about">About</string>

@@ -8,6 +8,8 @@ import assertk.assertions.doesNotContain
 import assertk.assertions.endsWith
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
+import assertk.assertions.isFalse
+import assertk.assertions.isNotEqualTo
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import dk.rohden.denz.data.masterdata.NewExercise
@@ -264,7 +266,7 @@ class ExerciseSharingTest {
 
         val uri = checkNotNull(share("row"))
 
-        assertThat(shareDirectory.list().orEmpty().toList()).containsExactly("Row _ Pull_ 90°_.denz.json")
+        assertThat(sharedNames()).containsExactly("Row _ Pull_ 90°_.denz.json")
         assertThat(
             PortableJson
                 .decode(bytes(uri))
@@ -273,6 +275,42 @@ class ExerciseSharingTest {
                 .movement,
         ).isEqualTo("Row / Pull: 90°?")
     }
+
+    @Test
+    fun aLaterShareOfTheSameNameLeavesTheEarlierFileAsItWas() {
+        add("first", "Row", NewExercise())
+        add("second", "Row", NewExercise(cooldownSeconds = 30))
+
+        val earlier = checkNotNull(share("first"))
+        val before = bytes(earlier).decodeToString()
+        val later = checkNotNull(share("second"))
+
+        assertThat(later).isNotEqualTo(earlier)
+        assertThat(bytes(earlier).decodeToString()).isEqualTo(before)
+        assertThat(sharedNames()).containsExactly("Row.denz.json", "Row.denz.json")
+    }
+
+    @Test
+    fun sharingAlsoRemovesTheFilesOlderThanADay() {
+        add("old", "Old Row", NewExercise())
+        add("new", "New Row", NewExercise())
+        checkNotNull(share("old"))
+        val folder = shareDirectory.listFiles().orEmpty().single()
+        val dayOld = MasterDataFixture.NOW.minus(Duration.ofHours(24)).toEpochMilli()
+        assertThat(folder.setLastModified(dayOld - 1_000)).isTrue()
+
+        checkNotNull(share("new"))
+
+        assertThat(sharedNames()).containsExactly("New Row.denz.json")
+        assertThat(folder.exists()).isFalse()
+    }
+
+    private fun sharedNames() =
+        shareDirectory
+            .walk()
+            .filter { it.isFile }
+            .map { it.name }
+            .toList()
 
     @Test
     fun nothingPersonalIsInTheFile() {

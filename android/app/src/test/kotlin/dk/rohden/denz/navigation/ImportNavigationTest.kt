@@ -33,6 +33,7 @@ import assertk.assertions.isTrue
 import dk.rohden.denz.R
 import dk.rohden.denz.portable.ui.ImportRequest
 import dk.rohden.denz.profile.ui.PROFILE_CONTENT_TAG
+import dk.rohden.denz.testing.AppHandles
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.StalledStream
 import dk.rohden.denz.testing.openedFile
@@ -230,6 +231,67 @@ class ImportNavigationTest {
         rule.screenTitle(R.string.profile_title).assertIsDisplayed()
         data.awaitWrites()
         assertThat(imported()).isEmpty()
+    }
+
+    private fun switchTabs(app: AppHandles) {
+        val tabs = listOf(R.string.profile_title, R.string.home_title, R.string.plan_title)
+        repeat(3) {
+            tabs.forEach { tab ->
+                rule.navigationItem(tab).performClick()
+                rule.navigationItem(tab).assertIsSelected()
+                rule.runOnIdle {
+                    assertThat(app.navController.countInBackStack<HomeRoute>()).isEqualTo(1)
+                    assertThat(app.navController.countInBackStack<ProfileRoute>())
+                        .isEqualTo(if (tab == R.string.profile_title) 1 else 0)
+                    assertThat(app.navController.countInBackStack<PlanRoute>())
+                        .isEqualTo(if (tab == R.string.plan_title) 1 else 0)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun tabsDoNotStackUpAfterAnImportFromAnotherAppIsOpened() {
+        openedFile(URI, ownExerciseFile())
+        val app = rule.showApp(masterData = data, importRequest = { ImportRequest(URI) })
+        waitForTheFile()
+        importAndOpen()
+        rule.waitUntilAtLeastOneExists(hasText(string(R.string.exercise_title)), TIMEOUT_MILLIS)
+
+        switchTabs(app)
+    }
+
+    @Test
+    fun tabsDoNotStackUpWhenTheOpenedImportIsRestored() {
+        openedFile(URI, ownExerciseFile())
+        var request: ImportRequest? = ImportRequest(URI)
+        val restoration = StateRestorationTester(rule)
+        val app =
+            rule.showApp(setContent = restoration::setContent, masterData = data, importRequest = { request })
+        waitForTheFile()
+        importAndOpen()
+        rule.waitUntilAtLeastOneExists(hasText(string(R.string.exercise_title)), TIMEOUT_MILLIS)
+        request = null
+
+        restoration.emulateSavedInstanceStateRestore()
+        rule.waitUntilAtLeastOneExists(hasText(string(R.string.exercise_title)), TIMEOUT_MILLIS)
+
+        switchTabs(app)
+    }
+
+    @Test
+    fun theProfileTabShowsProfileAfterAPickedImportIsOpened() {
+        openedFile(URI, ownExerciseFile())
+        val app = showAppWith(Picker(Uri.parse(URI)))
+        pickFromProfile()
+        waitForTheFile()
+        importAndOpen()
+        rule.waitUntilAtLeastOneExists(hasText(string(R.string.exercise_title)), TIMEOUT_MILLIS)
+
+        rule.navigationItem(R.string.profile_title).performClick()
+
+        rule.screenTitle(R.string.profile_title).assertIsDisplayed()
+        switchTabs(app)
     }
 
     @Test

@@ -109,6 +109,25 @@ class DefaultContentSettingsViewModelTest {
     }
 
     @Test
+    fun aRestoreThatStorageRefusesIsSaidToHaveFailed() {
+        data.exerciseRepository.setArchived(exerciseId("rowing"), true)
+        data.awaitWrites()
+        data.database.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER refuse BEFORE UPDATE ON exercise BEGIN SELECT RAISE(ABORT, 'no'); END",
+        )
+
+        viewModel.defaultContent.restore()
+        harness.awaitTrue { state.messagePrompt != null }
+
+        val message = checkNotNull(state.messagePrompt)
+        assertThat(message.message).isEqualTo(R.string.settings_restore_failed)
+        assertThat(state.undoPrompt).isNull()
+        assertThat(rowingArchived()).isEqualTo(true)
+        viewModel.defaultContent.failureHandled(message.id)
+        assertThat(state.messagePrompt).isNull()
+    }
+
+    @Test
     fun aDismissedRestorePromptKeepsTheRestore() {
         data.exerciseRepository.setArchived(exerciseId("rowing"), true)
         viewModel.defaultContent.restore()

@@ -304,7 +304,8 @@ class HomeScreenTest {
             val queue = LocalUserWriteQueue(applicationScope)
             val context = ApplicationProvider.getApplicationContext<Context>()
             val defaultContent = defaultContentImporter(context, database, dataStore, queue, clock)
-            val wiper = LocalDataWiper(queue, database, dataStore, localUserRepository, defaultContent, Dispatchers.IO)
+            val wiper =
+                LocalDataWiper(queue, database, dataStore, localUserRepository, defaultContent, Dispatchers.IO) {}
             LocalUserInitializer(queue, wiper, localUserRepository) {}.initialize()
         }
 

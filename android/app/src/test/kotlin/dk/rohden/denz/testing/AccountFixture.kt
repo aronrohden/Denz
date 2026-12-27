@@ -231,7 +231,7 @@ internal class AccountFixture(
         queue = LocalUserWriteQueue(scope)
         edits = LocalUserEdits(localUser, preferences, queue)
         val defaultContent = defaultContentImporter(context, database, dataStore, queue, clock)
-        wiper = LocalDataWiper(queue, database, dataStore, localUser, defaultContent, Dispatchers.IO)
+        wiper = LocalDataWiper(queue, database, dataStore, localUser, defaultContent, Dispatchers.IO) {}
         val linkStore = AccountLinkStore(dataStore, BuildConfig.TENANT_ID, clock)
         val authClient =
             Lazy<AuthClient> {

@@ -267,6 +267,25 @@ class DefaultContentImporterTest {
     }
 
     @Test
+    fun aLaterSuccessClearsTheFailure() {
+        data.database.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER refuse BEFORE INSERT ON exercise_equipment_option BEGIN SELECT RAISE(ABORT, 'no'); END",
+        )
+        val importer = data.importer()
+        importer.start()
+        data.awaitWrites()
+        assertThat(importer.importFailed.value).isTrue()
+
+        data.database.openHelper.writableDatabase
+            .execSQL("DROP TRIGGER refuse")
+        importer.start()
+        data.awaitWrites()
+
+        assertThat(importer.importFailed.value).isFalse()
+        assertThat(storedCounts()).isEqualTo(DEFAULT_COUNTS)
+    }
+
+    @Test
     fun theKeysAreThoseOfTheBundle() =
         runBlocking {
             val keys = data.importer().keys()

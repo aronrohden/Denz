@@ -31,6 +31,8 @@ onFlowComplete:
 - tapOn: "Save to device"
 - tapOn: "Show roots"
 - tapOn: "Downloads"
+- scrollUntilVisible:
+    element: "sled-push.denz.json"
 - assertVisible: "sled-push.denz.json"
 - tapOn: "(?i)save"
 - assertVisible: "Actions for Back Squat"
@@ -53,6 +55,8 @@ onFlowComplete:
 - tapOn: "Import from file"
 - tapOn: "Show roots"
 - tapOn: "Downloads"
+- scrollUntilVisible:
+    element: "sled-push.denz.json"
 - tapOn: "sled-push.denz.json"
 - assertVisible: "Import file"
 - assertVisible: "Sled Push"
@@ -77,6 +81,8 @@ onFlowComplete:
 - tapOn: "Import from file"
 - tapOn: "Show roots"
 - tapOn: "Downloads"
+- scrollUntilVisible:
+    element: "sled-push.denz.json"
 - tapOn: "sled-push.denz.json"
 - assertVisible: "Adds"
 - tapOn: "Import"

@@ -282,7 +282,7 @@ class LocalUserStorageTest {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val defaultContent = defaultContentImporter(context, database, dataStore, queue, Clock.systemUTC())
             val wiper =
-                LocalDataWiper(queue, database, dataStore, repositories.localUser, defaultContent, Dispatchers.IO)
+                LocalDataWiper(queue, database, dataStore, repositories.localUser, defaultContent, Dispatchers.IO) {}
             try {
                 LocalUserInitializer(queue, wiper, repositories.localUser) {}.initialize()
 

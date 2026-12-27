@@ -70,6 +70,10 @@ class DefaultsHiddenViewModelTest {
                 .map { it.id },
         ).containsExactly("landmine")
         assertThat(viewModel.uiState.value.defaultsHidden).isTrue()
+        assertThat(
+            viewModel.uiState.value.equipmentChoices
+                .map { it.label },
+        ).containsExactly("Barbell")
 
         viewModel.onQueryChange("squat")
         harness.awaitTrue { viewModel.uiState.value.noMatches }
@@ -94,5 +98,9 @@ class DefaultsHiddenViewModelTest {
             viewModel.uiState.value.rows
                 .map { it.id },
         ).containsExactly("landmine")
+        assertThat(
+            viewModel.uiState.value.equipmentChoices
+                .map { it.label },
+        ).containsExactly("Barbell")
     }
 }

@@ -28,7 +28,7 @@ import javax.inject.Inject
 
 /**
  * Muscle groups, equipment types and variations: the user's default item with the same key is used, otherwise the
- * oldest item with the same name, and otherwise a new one is added.
+ * oldest item with the same name, and otherwise a new one is added, once for all items of the file with that name.
  */
 abstract class NamedItemHandler<T : NamedItemV1, E : SyncedRecord>(
     private val table: String,
@@ -70,10 +70,14 @@ abstract class NamedItemHandler<T : NamedItemV1, E : SyncedRecord>(
             val match =
                 defaults.liveDefault(table, item.defaultKey, ::find)
                     ?: stored.firstOrNull { nameOf(it).trim().ignoringCase() == name.ignoringCase() }
+            val twin =
+                new.firstOrNull { (_, other) -> other.name.trim().ignoringCase() == name.ignoringCase() }
             rows[item.ref] =
                 if (match != null) {
                     reused += match.id
                     PlannedRow(match.id, nameOf(match))
+                } else if (twin != null) {
+                    PlannedRow(twin.first, twin.second.name.trim())
                 } else {
                     val id = ids.newId()
                     new += id to item

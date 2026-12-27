@@ -22,6 +22,7 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isTrue
 import dk.rohden.denz.R
 import dk.rohden.denz.data.masterdata.NewExercise
+import dk.rohden.denz.designsystem.MessagePrompt
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.navigation.navigationItem
 import dk.rohden.denz.testing.FIRST_DEFAULT_EXERCISE
@@ -150,6 +151,14 @@ class DefaultContentSettingsTest {
         scrollTo("Restore defaults")
         rule.onNodeWithText("Restore defaults").assertIsDisplayed()
         rule.onNodeWithText("Shows hidden defaults again").assertIsDisplayed()
+    }
+
+    @Test
+    fun aFailedRestoreIsSaidOnTheScreen() {
+        uiState = SettingsUiState(messagePrompt = MessagePrompt(-1, R.string.settings_restore_failed))
+        showScreen()
+
+        rule.onNodeWithText(string(R.string.settings_restore_failed)).assertIsDisplayed()
     }
 
     private fun openSettings() {

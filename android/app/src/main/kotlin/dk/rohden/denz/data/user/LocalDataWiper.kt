@@ -42,6 +42,12 @@ private val retryDelaysMillis = listOf(1_000L, 2_000L, 5_000L, 10_000L)
 internal fun removalRetryDelayMillis(failedAttempts: Int): Long =
     retryDelaysMillis[minOf(failedAttempts, retryDelaysMillis.lastIndex)]
 
+/** Files with the user's data that are kept outside the database. */
+fun interface LocalFiles {
+    /** Throws when a file remains. */
+    suspend fun clear()
+}
+
 /**
  * Erases every record without tombstones and continues with a new local user and the default content. A removal stays
  * at the head of the write queue until it has succeeded, so nothing is stored that it could still erase.
@@ -56,6 +62,7 @@ class LocalDataWiper
         private val localUserRepository: LocalUserRepository,
         private val defaultContent: DefaultContent,
         @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+        private val localFiles: LocalFiles,
     ) {
         private val mutableRemovalDelayed = MutableStateFlow(false)
         private val delayReported = AtomicBoolean()
@@ -152,6 +159,7 @@ class LocalDataWiper
             var wasDelayed = false
             return try {
                 withContext(ioDispatcher) { database.clearAllTables() }
+                localFiles.clear()
                 localUserRepository.ensureLocalUser()
                 defaultContent.importAgain()
                 dataStore.edit { preferences ->

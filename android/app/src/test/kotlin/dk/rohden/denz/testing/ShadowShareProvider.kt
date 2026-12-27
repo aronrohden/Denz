@@ -9,7 +9,7 @@ import java.io.File
 
 /**
  * `FileProvider` compares paths with `/` and so refuses every file on Windows. This gives the URI it would give for a
- * file in `cache/share`; the instrumented `ShareExerciseTest` covers the real provider. Use it with
+ * file in a folder of `cache/share`; the instrumented `ShareExerciseTest` covers the real provider. Use it with
  * `@Config(shadows = [ShadowShareProvider::class], instrumentedPackages = ["androidx.core.content"])`.
  */
 @Implements(FileProvider::class)
@@ -21,12 +21,14 @@ object ShadowShareProvider {
         authority: String,
         file: File,
     ): Uri {
-        check(file.parentFile == File(context.cacheDir, "share")) { "Only cache/share is shared: $file" }
+        val folder = checkNotNull(file.parentFile)
+        check(folder.parentFile == File(context.cacheDir, "share")) { "Only cache/share is shared: $file" }
         return Uri
             .Builder()
             .scheme("content")
             .authority(authority)
             .appendPath("share")
+            .appendPath(folder.name)
             .appendPath(file.name)
             .build()
     }
@@ -35,5 +37,5 @@ object ShadowShareProvider {
     fun bytes(
         context: Context,
         uri: String,
-    ): ByteArray = File(context.cacheDir, "share/${checkNotNull(Uri.parse(uri).lastPathSegment)}").readBytes()
+    ): ByteArray = File(context.cacheDir, checkNotNull(Uri.parse(uri).path)).readBytes()
 }

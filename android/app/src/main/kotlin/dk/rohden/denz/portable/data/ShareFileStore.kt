@@ -14,6 +14,7 @@ import java.io.File
 import java.time.Clock
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.io.path.createTempDirectory
 
 // The one folder the file provider exposes (res/xml/share_paths.xml).
 private const val SHARE_DIRECTORY = "share"
@@ -35,13 +36,19 @@ class ShareFileStore
 
         suspend fun removeOld() = withContext(dispatcher) { directory().deleteOldFiles(clock) }
 
+        /** Removes every shared file. */
+        suspend fun clear() = withContext(dispatcher) { directory().deleteAll() }
+
         /** The `content` URI of a file called after [name], readable by whoever is granted it. */
         suspend fun write(
             name: String,
             bytes: ByteArray,
         ): String =
             withContext(dispatcher) {
-                val file = File(directory().apply { mkdirs() }, shareFileName(name))
+                directory().deleteOldFiles(clock)
+                // A folder of its own, so that a later share never changes a file that an app may still be reading.
+                val folder = createTempDirectory(directory().apply { mkdirs() }.toPath()).toFile()
+                val file = File(folder, shareFileName(name))
                 file.writeBytes(bytes)
                 FileProvider.getUriForFile(context, "${context.packageName}.share", file).toString()
             }

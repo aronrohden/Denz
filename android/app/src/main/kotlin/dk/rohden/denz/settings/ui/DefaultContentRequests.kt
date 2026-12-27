@@ -1,6 +1,7 @@
 package dk.rohden.denz.settings.ui
 
 import dk.rohden.denz.R
+import dk.rohden.denz.designsystem.MessagePrompt
 import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.portable.data.DefaultContentControls
 import dk.rohden.denz.portable.data.RestoredDefaults
@@ -17,6 +18,9 @@ class DefaultContentRequests internal constructor(
 ) {
     private var restored: RestoredDefaults? = null
     private var restores = 0L
+
+    // Counts down, so that it never meets the id of the screen's other message.
+    private var lastFailureId = 0L
 
     init {
         scope.launch {
@@ -39,7 +43,13 @@ class DefaultContentRequests internal constructor(
     fun restore() {
         val controls = content ?: return
         scope.launch {
-            restored = controls.restore() ?: return@launch
+            val done = controls.restore()
+            if (done == null) {
+                val failure = MessagePrompt(--lastFailureId, R.string.settings_restore_failed)
+                state.update { it.copy(messagePrompt = failure) }
+                return@launch
+            }
+            restored = done
             restores += 1
             val prompt = UndoPrompt(restores, R.string.settings_defaults_restored, "")
             state.update { it.copy(undoPrompt = prompt) }
@@ -51,6 +61,9 @@ class DefaultContentRequests internal constructor(
         content?.undo(taken)
         restorePromptHandled(promptId)
     }
+
+    fun failureHandled(promptId: Long) =
+        state.update { if (it.messagePrompt?.id == promptId) it.copy(messagePrompt = null) else it }
 
     fun restorePromptHandled(promptId: Long) =
         state.update { if (it.undoPrompt?.id == promptId) it.copy(undoPrompt = null) else it }

@@ -147,6 +147,25 @@ class ImportTest {
 
     private fun import(file: PortableFileV1): ImportReceipt = (write(plan(file)) as ImportResult.Saved).receipt
 
+    @Test
+    fun newItemsOfOneFileWithTheSameNameAreAddedOnce() {
+        val muscles = listOf(serratus(), serratus(name = "serratus ").copy(ref = "m3"))
+
+        val plan = plan(sharedExercise(muscles = muscles))
+        write(plan)
+
+        assertThat(
+            plan.sections
+                .getValue("muscle_group")
+                .created.size,
+        ).isEqualTo(1)
+        val stored = data.stored().filter { it.name.trim().equals("serratus", ignoreCase = true) }.single()
+        assertThat(stored.name).isEqualTo("Serratus")
+        val exercise = data.storedExercises().single { it.movement == "Landmine Press" }
+        assertThat(exercise.primaryMuscleId).isEqualTo(stored.id)
+        assertThat(exercise.secondaryMuscleId).isNull()
+    }
+
     private fun importing(others: Map<String, UnitHandler>) =
         Importing(
             data.database,

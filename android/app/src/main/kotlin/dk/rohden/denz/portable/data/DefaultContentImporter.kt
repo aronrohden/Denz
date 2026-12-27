@@ -84,7 +84,7 @@ class DefaultContentImporter
             try {
                 imported = importNewVersion()
             } finally {
-                if (!imported) failed.value = true
+                failed.value = !imported
             }
         }
 

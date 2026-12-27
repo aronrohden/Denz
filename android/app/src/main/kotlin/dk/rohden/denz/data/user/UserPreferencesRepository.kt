@@ -50,12 +50,20 @@ class UserPreferencesRepository
         }
 
         suspend fun setShowDefaultExercises(show: Boolean) =
-            change(show, { showDefaultExercises }, { showDefaultExercisesChangedAt }) { value, at ->
+            change(
+                show,
+                { showDefaultExercises.chosenOrShown(showDefaultExercisesChangedAt) },
+                { showDefaultExercisesChangedAt },
+            ) { value, at ->
                 copy(showDefaultExercises = value, showDefaultExercisesChangedAt = at)
             }
 
         suspend fun setShowDefaultPrograms(show: Boolean) =
-            change(show, { showDefaultPrograms }, { showDefaultProgramsChangedAt }) { value, at ->
+            change(
+                show,
+                { showDefaultPrograms.chosenOrShown(showDefaultProgramsChangedAt) },
+                { showDefaultProgramsChangedAt },
+            ) { value, at ->
                 copy(showDefaultPrograms = value, showDefaultProgramsChangedAt = at)
             }
 
