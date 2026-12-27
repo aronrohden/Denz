@@ -9,6 +9,9 @@ const val MAX_PLATE_KG = 50.0
 const val MAX_PLATE_WEIGHTS = 20
 val PLATE_PAIRS = 1..20
 
+// Just under 0.01 lb, the smallest step that can be entered; a smaller one would give millions of weights.
+internal const val SMALLEST_STEP_KG = 0.004
+
 private const val GRAMS_PER_KILOGRAM = 1000
 private const val DEFAULT_BAR_KG = 20.0
 private const val EZ_BAR_KG = 10.0
@@ -41,7 +44,8 @@ fun validRange(
     val valid =
         fromKg.isAboveZeroUpTo(MAX_RANGE_KG) &&
             toKg.isAboveZeroUpTo(MAX_RANGE_KG) &&
-            stepKg.isAboveZeroUpTo(MAX_STEP_KG) &&
+            stepKg >= SMALLEST_STEP_KG &&
+            stepKg <= MAX_STEP_KG &&
             fromKg <= toKg
     return if (valid) WeightRange(fromKg, toKg, stepKg) else null
 }

@@ -24,7 +24,7 @@ import java.time.Clock
 import java.time.Instant
 import javax.inject.Inject
 
-private const val BODYWEIGHT_KEY = "equipment.bodyweight"
+internal const val BODYWEIGHT_KEY = "equipment.bodyweight"
 
 /** An equipment type as one gym has it. Stored values that break the rules are absent. */
 data class GymEquipment(
@@ -267,7 +267,7 @@ private fun equipmentAt(
         }
 }
 
-private fun GymPlateEntity.toPlate() = Plate(weightKg, pairs)
+internal fun GymPlateEntity.toPlate() = Plate(weightKg, pairs)
 
 private fun <T> GymEntity.change(
     previous: T,

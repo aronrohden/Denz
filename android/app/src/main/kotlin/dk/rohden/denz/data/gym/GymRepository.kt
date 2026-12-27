@@ -169,13 +169,13 @@ class GymRepository
                 )
             }
 
-        private fun defaultOf(
-            gyms: List<GymEntity>,
-            chosenId: String?,
-        ): DefaultGym = DefaultGymResolver.resolve(gyms.map { GymCandidate(it.id, it.createdAt) }, chosenId)
-
         private fun write(block: suspend () -> Unit) = queue.enqueueTransaction(database, block)
     }
+
+internal fun defaultOf(
+    gyms: List<GymEntity>,
+    chosenId: String?,
+): DefaultGym = DefaultGymResolver.resolve(gyms.map { GymCandidate(it.id, it.createdAt) }, chosenId)
 
 private fun GymEntity.withMetadata(metadata: SyncedMetadata) =
     copy(deletedAt = metadata.deletedAt, updatedAt = metadata.updatedAt, localRevision = metadata.localRevision)
