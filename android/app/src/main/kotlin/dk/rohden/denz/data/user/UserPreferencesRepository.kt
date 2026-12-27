@@ -69,6 +69,11 @@ class UserPreferencesRepository
                 copy(showDefaultPrograms = value, showDefaultProgramsChangedAt = at)
             }
 
+        suspend fun setDefaultGymId(gymId: String) =
+            change(gymId, { defaultGymId }, { defaultGymIdChangedAt }) { value, at ->
+                copy(defaultGymId = value, defaultGymIdChangedAt = at)
+            }
+
         // A value that is already stored changes nothing.
         private suspend fun <T> change(
             value: T,

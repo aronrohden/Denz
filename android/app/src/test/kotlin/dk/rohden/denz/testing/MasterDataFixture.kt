@@ -9,6 +9,7 @@ import androidx.test.core.app.ApplicationProvider
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.gym.GymEntity
 import dk.rohden.denz.data.gym.GymEquipmentEntity
+import dk.rohden.denz.data.gym.GymPlateEntity
 import dk.rohden.denz.data.gym.GymRepository
 import dk.rohden.denz.data.masterdata.EquipmentEntity
 import dk.rohden.denz.data.masterdata.EquipmentRepository
@@ -82,7 +83,7 @@ class MasterDataFixture :
     val preferences = UserPreferencesRepository(database, LocalUserRepository(database, clock, ids), clock)
 
     val defaultContent by lazy { DefaultContentRepository(database, queue, importer(), preferences, clock) }
-    val gymRepository = GymRepository(database, preferences)
+    val gymRepository = GymRepository(database, preferences, queue, clock)
 
     fun useWeightUnit(unit: WeightUnit) = runBlocking(Dispatchers.IO) { preferences.setWeightUnit(unit) }
 
@@ -145,7 +146,18 @@ class MasterDataFixture :
     fun insert(vararg gyms: GymEntity) = runBlocking(Dispatchers.IO) { database.gymDao().insert(gyms.toList()) }
 
     fun insert(vararg rows: GymEquipmentEntity) =
-        runBlocking(Dispatchers.IO) { database.gymEquipmentDao().insert(rows.toList()) }
+        runBlocking(Dispatchers.IO) { database.gymInventoryDao().insertEquipment(rows.toList()) }
+
+    fun insert(vararg rows: GymPlateEntity) =
+        runBlocking(Dispatchers.IO) { database.gymInventoryDao().insertPlates(rows.toList()) }
+
+    fun gymRow(id: String): GymEntity? = runBlocking(Dispatchers.IO) { database.gymDao().findByIdIncludingDeleted(id) }
+
+    fun gymEquipmentRows(vararg ids: String): List<GymEquipmentEntity> =
+        runBlocking(Dispatchers.IO) { database.gymInventoryDao().findEquipmentIncludingDeleted(ids.toList()) }
+
+    fun gymPlateRows(vararg ids: String): List<GymPlateEntity> =
+        runBlocking(Dispatchers.IO) { database.gymInventoryDao().findPlatesIncludingDeleted(ids.toList()) }
 
     fun insert(vararg options: ExerciseEquipmentOptionEntity) =
         runBlocking(Dispatchers.IO) { database.exerciseOptionDao().insert(options.toList()) }

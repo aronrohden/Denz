@@ -1,15 +1,21 @@
 package dk.rohden.denz.gyms.ui
 
+import androidx.lifecycle.viewModelScope
 import app.cash.turbine.ReceiveTurbine
 import app.cash.turbine.test
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
+import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
+import assertk.assertions.isNull
+import dk.rohden.denz.data.gym.DeletedGym
+import dk.rohden.denz.data.gym.GymEditing
 import dk.rohden.denz.data.gym.GymOverview
 import dk.rohden.denz.data.gym.GymOverviewSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -33,11 +39,16 @@ class GymsViewModelTest {
 
     @After
     fun tearDown() {
+        viewModels.forEach { it.viewModelScope.cancel() }
         Dispatchers.resetMain()
         Locale.setDefault(locale)
     }
 
-    private fun viewModel() = GymsViewModel(GymOverviewSource { gyms })
+    private val editing = FakeGymEditing()
+
+    private val viewModels = mutableListOf<GymsViewModel>()
+
+    private fun viewModel() = GymsViewModel({ gyms }, editing).also { viewModels += it }
 
     private fun gym(
         name: String,
@@ -90,4 +101,94 @@ class GymsViewModelTest {
                 assertThat(awaitItem().rows.map { it.name }).containsExactly("My gym")
             }
         }
+
+    @Test
+    fun aNewDefaultMovesToTheTopAtOnce() =
+        runTest {
+            gyms.value = listOf(gym("My gym", isDefault = true), gym("Home"))
+            val viewModel = viewModel()
+
+            viewModel.uiState.test {
+                awaitLoaded()
+
+                viewModel.setDefault("Home")
+                gyms.value = listOf(gym("My gym"), gym("Home", isDefault = true))
+
+                assertThat(awaitItem().rows.map { it.name }).containsExactly("Home", "My gym")
+                assertThat(editing.defaults).containsExactly("Home")
+            }
+        }
+
+    @Test
+    fun deletingOffersAnUndoThatRestoresTheGym() =
+        runTest {
+            editing.deletable = DeletedGym("c", "Central", listOf("e"), listOf("p"))
+            val viewModel = viewModel()
+
+            viewModel.uiState.test {
+                awaitLoaded()
+
+                viewModel.delete("c")
+                val prompt = checkNotNull(awaitItem().undo)
+                assertThat(prompt.subject).isEqualTo("Central")
+                viewModel.undoDelete(prompt.id)
+
+                assertThat(awaitItem().undo).isNull()
+                assertThat(editing.restored).containsExactly(editing.deletable)
+            }
+        }
+
+    @Test
+    fun aDismissedUndoRestoresNothing() =
+        runTest {
+            editing.deletable = DeletedGym("c", "Central", emptyList(), emptyList())
+            val viewModel = viewModel()
+
+            viewModel.uiState.test {
+                awaitLoaded()
+                viewModel.delete("c")
+                val prompt = checkNotNull(awaitItem().undo)
+
+                viewModel.dismissUndo(prompt.id)
+
+                assertThat(awaitItem().undo).isNull()
+                viewModel.undoDelete(prompt.id)
+                assertThat(editing.restored).isEmpty()
+            }
+        }
+
+    @Test
+    fun aRefusedDeleteOffersNoUndo() =
+        runTest {
+            val viewModel = viewModel()
+
+            viewModel.uiState.test {
+                assertThat(awaitLoaded().undo).isNull()
+
+                viewModel.delete("c")
+
+                expectNoEvents()
+            }
+        }
+}
+
+private class FakeGymEditing : GymEditing {
+    val defaults = mutableListOf<String>()
+    val restored = mutableListOf<DeletedGym?>()
+    var deletable: DeletedGym? = null
+
+    override fun saveName(
+        id: String,
+        name: String,
+    ) = Unit
+
+    override fun setDefault(id: String) {
+        defaults += id
+    }
+
+    override suspend fun delete(id: String) = deletable
+
+    override fun restore(deleted: DeletedGym) {
+        restored += deleted
+    }
 }

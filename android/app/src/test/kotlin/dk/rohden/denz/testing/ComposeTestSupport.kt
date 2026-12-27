@@ -24,6 +24,9 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import dk.rohden.denz.data.device.ThemePreference
+import dk.rohden.denz.data.gym.DeletedGym
+import dk.rohden.denz.data.gym.GymEditing
+import dk.rohden.denz.data.gym.GymOverview
 import dk.rohden.denz.data.gym.GymOverviewSource
 import dk.rohden.denz.data.masterdata.DeletedExercise
 import dk.rohden.denz.data.masterdata.ExerciseArchiving
@@ -44,6 +47,7 @@ import dk.rohden.denz.exercises.ui.MuscleGroupEditorViewModel
 import dk.rohden.denz.exercises.ui.MuscleGroupsViewModel
 import dk.rohden.denz.exercises.ui.VariationEditorViewModel
 import dk.rohden.denz.exercises.ui.VariationsViewModel
+import dk.rohden.denz.gyms.ui.GymEditorViewModel
 import dk.rohden.denz.gyms.ui.GymsViewModel
 import dk.rohden.denz.home.ui.HomeViewModel
 import dk.rohden.denz.navigation.DenzApp
@@ -122,6 +126,7 @@ internal fun ComposeContentTestRule.showApp(
         val sharing = masterData?.sharing ?: NoSharing
         val defaultContent = masterData?.defaultContent ?: NoDefaultContentControls
         val gyms = masterData?.gymRepository ?: NoGyms
+        val gymEditing = masterData?.gymRepository ?: NoGyms
         // Without master data the management screens ask Hilt, and there is none here.
         val request = importRequest()
         DenzTheme {
@@ -134,7 +139,7 @@ internal fun ComposeContentTestRule.showApp(
                     profileViewModelProvider = { profileViewModel },
                     settingsViewModelProvider = { settingsViewModel },
                     exercisesViewModelProvider = { exercisesViewModel(exercisesSource, exercisesArchiving, sharing) },
-                    gymsViewModelProvider = { gymsViewModel(gyms) },
+                    gymsViewModelProvider = { gymsViewModel(gyms, gymEditing) },
                 )
             } else {
                 ProvideRegionalSettings {
@@ -153,7 +158,7 @@ internal fun ComposeContentTestRule.showApp(
                                 defaultContent,
                             )
                         },
-                        gymsViewModelProvider = { gymsViewModel(gyms) },
+                        gymsViewModelProvider = { gymsViewModel(gyms, gymEditing) },
                         muscleGroupsViewModelProvider = { muscleGroupsViewModel(masterData) },
                         muscleGroupEditorViewModelProvider = { muscleGroupEditorViewModel(masterData) },
                         equipmentListViewModelProvider = { equipmentListViewModel(masterData) },
@@ -161,6 +166,7 @@ internal fun ComposeContentTestRule.showApp(
                         variationsViewModelProvider = { variationsViewModel(masterData) },
                         variationEditorViewModelProvider = { variationEditorViewModel(masterData) },
                         exerciseEditorViewModelProvider = { exerciseEditorViewModel(masterData) },
+                        gymEditorViewModelProvider = { gymEditorViewModel(masterData) },
                     )
                 }
             }
@@ -187,10 +193,35 @@ internal fun emptyExercisesViewModel(): ExercisesViewModel = exercisesViewModel(
 
 internal val NoSharing = ExerciseShare { null }
 
-private val NoGyms = GymOverviewSource { flowOf(emptyList()) }
+private object NoGyms : GymOverviewSource, GymEditing {
+    override fun observe() = flowOf(emptyList<GymOverview>())
+
+    override fun saveName(
+        id: String,
+        name: String,
+    ) = Unit
+
+    override fun setDefault(id: String) = Unit
+
+    override suspend fun delete(id: String): DeletedGym? = null
+
+    override fun restore(deleted: DeletedGym) = Unit
+}
+
+/** For a host of the app that shows Plan and has no master data. */
+@Composable
+internal fun emptyGymsViewModel(): GymsViewModel = gymsViewModel(NoGyms, NoGyms)
 
 @Composable
-private fun gymsViewModel(source: GymOverviewSource): GymsViewModel = viewModel { GymsViewModel(source) }
+private fun gymsViewModel(
+    source: GymOverviewSource,
+    editing: GymEditing,
+): GymsViewModel = viewModel { GymsViewModel(source, editing) }
+
+// The saved state holds the route's arguments, as with Hilt.
+@Composable
+private fun gymEditorViewModel(data: MasterDataFixture): GymEditorViewModel =
+    viewModel { GymEditorViewModel(data.gymRepository, data.gymRepository, createSavedStateHandle(), data.ids) }
 
 internal object NoDefaultContentControls : DefaultContentControls {
     override fun observeVisibility() = flowOf(DefaultVisibility())

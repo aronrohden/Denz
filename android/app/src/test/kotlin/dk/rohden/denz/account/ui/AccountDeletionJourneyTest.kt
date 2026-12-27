@@ -34,6 +34,7 @@ import dk.rohden.denz.testing.FakeDeletionApi
 import dk.rohden.denz.testing.FakeProfileUser
 import dk.rohden.denz.testing.deletion
 import dk.rohden.denz.testing.emptyExercisesViewModel
+import dk.rohden.denz.testing.emptyGymsViewModel
 import dk.rohden.denz.testing.rememberHomeViewModel
 import dk.rohden.denz.testing.runDeletionWorker
 import dk.rohden.denz.testing.screenTitle
@@ -206,6 +207,7 @@ class AccountDeletionJourneyTest {
                     homeViewModelProvider = { home },
                     profileViewModelProvider = { profile },
                     exercisesViewModelProvider = { emptyExercisesViewModel() },
+                    gymsViewModelProvider = { emptyGymsViewModel() },
                     accountDeletionViewModelProvider = {
                         viewModel {
                             AccountDeletionViewModel(

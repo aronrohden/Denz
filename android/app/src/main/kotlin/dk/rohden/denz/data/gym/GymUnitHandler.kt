@@ -2,8 +2,6 @@ package dk.rohden.denz.data.gym
 
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.sync.DefaultIds
-import dk.rohden.denz.data.sync.newSyncedMetadata
-import dk.rohden.denz.domain.portable.GymV2
 import dk.rohden.denz.domain.portable.PortableFileV2
 import java.time.Instant
 import javax.inject.Inject
@@ -25,30 +23,18 @@ class GymUnitHandler
             val gyms = database.gymDao()
             val byId = file.gyms.associateBy { DefaultIds.of("gym", checkNotNull(it.defaultKey)) }
             val missing = byId - gyms.findIdsIncludingDeleted(byId.keys.toList()).toSet()
-            gyms.insert(missing.map { (id, item) -> newDefaultGym(id, item, now) })
+            gyms.insert(
+                missing.map { (id, item) ->
+                    newGym(
+                        id = id,
+                        name = item.name,
+                        now = now,
+                        changedAt = Instant.EPOCH,
+                        everythingAvailable = item.everythingAvailable,
+                        platesUnlimited = item.platesUnlimited,
+                        defaultKey = item.defaultKey,
+                    )
+                },
+            )
         }
     }
-
-private fun newDefaultGym(
-    id: String,
-    item: GymV2,
-    now: Instant,
-): GymEntity {
-    val metadata = newSyncedMetadata(id, now)
-    return GymEntity(
-        id = metadata.id,
-        createdAt = metadata.createdAt,
-        updatedAt = metadata.updatedAt,
-        deletedAt = metadata.deletedAt,
-        localRevision = metadata.localRevision,
-        syncedRevision = metadata.syncedRevision,
-        name = item.name,
-        nameChangedAt = Instant.EPOCH,
-        everythingAvailable = item.everythingAvailable,
-        everythingAvailableChangedAt = Instant.EPOCH,
-        platesUnlimited = item.platesUnlimited,
-        platesUnlimitedChangedAt = Instant.EPOCH,
-        defaultKey = item.defaultKey,
-        defaultKeyChangedAt = Instant.EPOCH,
-    )
-}

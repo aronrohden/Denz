@@ -63,8 +63,10 @@ fun PlanScreen(
     gymsContent: @Composable (PaddingValues) -> Unit,
     modifier: Modifier = Modifier,
     prompts: PlanPrompts = PlanPrompts(),
+    gymPrompts: PlanPrompts = PlanPrompts(),
 ) {
     var selected by rememberSaveable { mutableStateOf(PlanTab.EXERCISES) }
+    val shownPrompts = if (selected == PlanTab.GYMS) gymPrompts else prompts
     // Keeps what a tab saved, such as its scroll position, while another tab is shown.
     val tabStates = rememberSaveableStateHolder()
     val exerciseActions =
@@ -77,19 +79,13 @@ fun PlanScreen(
         title = stringResource(R.string.plan_title),
         modifier = modifier,
         overflowActions = if (selected == PlanTab.EXERCISES) exerciseActions else emptyList(),
-        undoPrompt = prompts.undo,
-        onUndo = prompts.onUndo,
-        onUndoPromptDismiss = prompts.onUndoPromptDismiss,
-        messagePrompt = prompts.message,
-        onMessageAction = prompts.onMessageAction,
-        onMessageDismiss = prompts.onMessageDismiss,
-        pinnedActions = {
-            when (selected) {
-                PlanTab.EXERCISES -> NewItemBar(R.string.exercise_new, onNewExercise)
-                PlanTab.GYMS -> NewItemBar(R.string.gym_new, onNewGym)
-                PlanTab.CALENDAR, PlanTab.PROGRAMS -> Unit
-            }
-        },
+        undoPrompt = shownPrompts.undo,
+        onUndo = shownPrompts.onUndo,
+        onUndoPromptDismiss = shownPrompts.onUndoPromptDismiss,
+        messagePrompt = shownPrompts.message,
+        onMessageAction = shownPrompts.onMessageAction,
+        onMessageDismiss = shownPrompts.onMessageDismiss,
+        pinnedActions = { PinnedAction(selected, onNewExercise, onNewGym) },
     ) { padding ->
         val direction = LocalLayoutDirection.current
         Column(
@@ -124,6 +120,19 @@ fun PlanScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PinnedAction(
+    tab: PlanTab,
+    onNewExercise: () -> Unit,
+    onNewGym: () -> Unit,
+) {
+    when (tab) {
+        PlanTab.EXERCISES -> NewItemBar(R.string.exercise_new, onNewExercise)
+        PlanTab.GYMS -> NewItemBar(R.string.gym_new, onNewGym)
+        PlanTab.CALENDAR, PlanTab.PROGRAMS -> Unit
     }
 }
 

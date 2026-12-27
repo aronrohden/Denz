@@ -471,4 +471,9 @@
         <item quantity="other">%1$d equipment types</item>
     </plurals>
     <string name="gym_none">You have no gyms. Create one to set up its equipment.</string>
+    <string name="gym_title">Gym</string>
+    <string name="gym_set_default">Set as default</string>
+    <string name="gym_default_switch">Default gym</string>
+    <string name="gym_default_locked">To switch this off, make another gym the default instead.</string>
+    <string name="gym_delete_unavailable">Make another gym the default first to delete this one.</string>
 </resources>

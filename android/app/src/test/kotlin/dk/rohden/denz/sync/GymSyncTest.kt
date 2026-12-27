@@ -6,6 +6,7 @@ import assertk.assertions.isEqualTo
 import dk.rohden.denz.data.gym.GymOverview
 import dk.rohden.denz.data.gym.GymRepository
 import dk.rohden.denz.data.user.LocalUserRepository
+import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.data.user.UserPreferencesRepository
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.testing.FakeSyncServer
@@ -15,6 +16,8 @@ import dk.rohden.denz.testing.SyncedLibrary
 import dk.rohden.denz.testing.gymRow
 import dk.rohden.denz.testing.later
 import dk.rohden.denz.testing.syncAll
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -51,7 +54,9 @@ class GymSyncTest {
     private suspend fun SyncDevice.gyms(): List<GymOverview> {
         val database = fixture.database
         val users = LocalUserRepository(database, clock, IdGenerator { UUID.randomUUID().toString() })
-        return GymRepository(database, UserPreferencesRepository(database, users, clock)).observe().first()
+        val preferences = UserPreferencesRepository(database, users, clock)
+        val queue = LocalUserWriteQueue(CoroutineScope(Dispatchers.Unconfined))
+        return GymRepository(database, preferences, queue, clock).observe().first()
     }
 
     private suspend fun SyncDevice.storedChoice() =

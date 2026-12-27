@@ -6,8 +6,8 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import dk.rohden.denz.data.gym.GymDao
 import dk.rohden.denz.data.gym.GymEntity
-import dk.rohden.denz.data.gym.GymEquipmentDao
 import dk.rohden.denz.data.gym.GymEquipmentEntity
+import dk.rohden.denz.data.gym.GymInventoryDao
 import dk.rohden.denz.data.gym.GymPlateEntity
 import dk.rohden.denz.data.masterdata.EquipmentDao
 import dk.rohden.denz.data.masterdata.EquipmentEntity
@@ -74,7 +74,7 @@ abstract class DenzDatabase : RoomDatabase() {
 
     abstract fun gymDao(): GymDao
 
-    abstract fun gymEquipmentDao(): GymEquipmentDao
+    abstract fun gymInventoryDao(): GymInventoryDao
 
     companion object {
         const val FILE_NAME = "denz.db"

@@ -4,6 +4,7 @@ import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import dk.rohden.denz.data.gym.GymEditing
 import dk.rohden.denz.data.gym.GymOverviewSource
 import dk.rohden.denz.data.gym.GymRepository
 
@@ -12,4 +13,7 @@ import dk.rohden.denz.data.gym.GymRepository
 abstract class GymModule {
     @Binds
     abstract fun bindGymOverviewSource(repository: GymRepository): GymOverviewSource
+
+    @Binds
+    abstract fun bindGymEditing(repository: GymRepository): GymEditing
 }
