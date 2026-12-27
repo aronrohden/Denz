@@ -146,17 +146,24 @@ sealed interface PhaseLength {
 fun currentPhase(program: Program): Phase? = program.phases.firstOrNull()
 
 /** The id of the phase and of everything in it. */
-fun Phase.ids(): Set<String> =
+fun Phase.ids(): Set<String> = days.flatMapTo(mutableSetOf(id)) { it.ids() }
+
+fun Day.ids(): Set<String> = sessions.flatMapTo(mutableSetOf(id)) { it.ids() }
+
+fun Session.ids(): Set<String> =
     buildSet {
         add(id)
-        days.forEach { day ->
-            add(day.id)
-            day.sessions.forEach { session ->
-                add(session.id)
-                session.blocks.forEach { block ->
-                    add(block.id)
-                    block.sets.forEach { add(it.id) }
-                }
-            }
+        blocks.forEach { block ->
+            add(block.id)
+            block.sets.forEach { add(it.id) }
         }
     }
+
+fun Program.phaseOfDay(dayId: String): Phase? = phases.firstOrNull { phase -> phase.days.any { it.id == dayId } }
+
+fun Program.day(dayId: String): Day? = phaseOfDay(dayId)?.days?.first { it.id == dayId }
+
+fun Program.dayOfSession(sessionId: String): Day? =
+    phases.firstNotNullOfOrNull { phase -> phase.days.firstOrNull { day -> day.sessions.any { it.id == sessionId } } }
+
+fun Program.session(sessionId: String): Session? = dayOfSession(sessionId)?.sessions?.first { it.id == sessionId }

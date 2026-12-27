@@ -34,6 +34,8 @@ data class ProgramCallbacks(
     val onUndoDismiss: (Long) -> Unit = {},
     val onMessageDismiss: (Long) -> Unit = {},
     val phases: PhaseCallbacks = PhaseCallbacks(),
+    val days: DayCallbacks = DayCallbacks(),
+    val sessions: SessionCallbacks = SessionCallbacks(),
 )
 
 /** One view model for the whole editor of a program, so that all its screens share one tree and one order of writes. */
@@ -52,8 +54,11 @@ class ProgramEditorViewModel
         private val programName = TypedName(savedState, NAME, ::nameEdit)
         private val phases = PhaseActions(savedState, edits, ids)
 
+        private val days = DayActions(edits, ids)
+        private val sessions = SessionActions(savedState, edits, ids)
+
         val uiState: StateFlow<ProgramUiState> =
-            combine(edits.state, programName.field, phases.name.field, phases.view, ::programUiState)
+            combine(edits.state, programName.field, phases.name.field, phases.view, sessions.sheets, ::programUiState)
                 .flowOn(dispatcher)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), ProgramUiState())
 
@@ -64,6 +69,8 @@ class ProgramEditorViewModel
                 onUndoDismiss = edits::dismissUndo,
                 onMessageDismiss = ::dismissMessage,
                 phases = phases.callbacks,
+                days = days.callbacks,
+                sessions = sessions.callbacks,
             )
 
         init {
@@ -72,6 +79,7 @@ class ProgramEditorViewModel
                     val old = edits.state.value.overlay.stored
                     if (tree != null) {
                         phases.follow(old, tree)
+                        sessions.follow(old, tree)
                         if (old != null && old.name != tree.name) {
                             programName.follow(PlanEdit.SetProgramName(tree.name))
                         }
@@ -80,7 +88,7 @@ class ProgramEditorViewModel
                 }
             }
             // Names that the last process did not get to store.
-            listOf(programName, phases.name).forEach { typed ->
+            listOf(programName, phases.name, sessions.name).forEach { typed ->
                 typed.unstoredEdit()?.let {
                     edits.typed(it)
                     edits.flush()
@@ -103,10 +111,12 @@ class ProgramEditorViewModel
         private fun written(edit: PlanEdit) {
             programName.written(edit)
             phases.name.written(edit)
+            sessions.name.written(edit)
         }
 
         private fun rejected(edit: PlanEdit) {
             programName.rejected(edit)
             phases.name.rejected(edit)
+            sessions.name.rejected(edit)
         }
     }

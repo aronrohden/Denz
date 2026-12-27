@@ -63,8 +63,8 @@ class ProgramEditorViewModelTest {
 
         assertThat(uiState.title).isEqualTo("Split")
         assertThat(uiState.items.map { it::class })
-            .containsExactly(ProgramItem.Day::class, ProgramItem.Session::class)
-        assertThat((uiState.items.last() as ProgramItem.Session).exercises).isEqualTo(0)
+            .containsExactly(ProgramItem.Day::class, ProgramItem.AddDay::class)
+        assertThat((uiState.items.first() as ProgramItem.Day).sessions.single().exercises).isEqualTo(0)
     }
 
     @Test

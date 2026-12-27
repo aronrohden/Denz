@@ -1,7 +1,6 @@
 package dk.rohden.denz.programs.ui
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,8 +8,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -22,9 +21,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -33,9 +31,11 @@ import dk.rohden.denz.designsystem.DenzIconButton
 import dk.rohden.denz.designsystem.DenzIcons
 import dk.rohden.denz.designsystem.DenzScaffold
 import dk.rohden.denz.designsystem.OverflowAction
+import dk.rohden.denz.designsystem.ReorderableItem
 import dk.rohden.denz.designsystem.ShowBarsAtContentTop
 import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.designsystem.cappedContentWidth
+import dk.rohden.denz.designsystem.rememberReorderState
 
 const val PROGRAM_ITEMS_TAG = "program_items"
 
@@ -79,7 +79,7 @@ fun ProgramScreen(
         },
         overflowActions = overflowActions(uiState, callbacks.phases),
         // Under a sheet the offer could not be seen, so it waits until the sheet is closed.
-        undoPrompt = uiState.undo?.takeIf { uiState.settings == null }?.let { undoPrompt(it) },
+        undoPrompt = uiState.undo?.takeUnless { uiState.sheetShown }?.let { undoPrompt(it) },
         onUndo = callbacks.onUndo,
         onUndoPromptDismiss = callbacks.onUndoDismiss,
         messagePrompt = uiState.message,
@@ -91,7 +91,12 @@ fun ProgramScreen(
         }
     }
     uiState.settings?.let { PhaseSettingsSheet(it, callbacks.phases) }
+    uiState.rename?.let { SessionRenameSheet(it, callbacks.sessions) }
+    uiState.time?.let { SessionTimeSheet(it, callbacks.sessions) }
 }
+
+private val ProgramUiState.sheetShown: Boolean
+    get() = settings != null || rename != null || time != null
 
 @Composable
 private fun ProgramList(
@@ -112,6 +117,8 @@ private fun ProgramList(
             scrollTo = null
         }
     }
+    val reorder = rememberReorderState(listState, callbacks.days.onReorder)
+    val items = reorder.ordered(uiState.items, ProgramItem::key) { (it as? ProgramItem.Day)?.phaseId }
     LazyColumn(
         modifier = modifier.testTag(PROGRAM_ITEMS_TAG),
         state = listState,
@@ -138,11 +145,19 @@ private fun ProgramList(
                 )
             }
         }
-        items(uiState.items, key = ProgramItem::key, contentType = { it::class }) {
-            when (it) {
-                is ProgramItem.PhaseHeader -> PhaseHeader(it, callbacks.phases)
-                is ProgramItem.Day -> DayHeading(it)
-                is ProgramItem.Session -> SessionRow(it)
+        items(items, key = ProgramItem::key, contentType = { it::class }) { item ->
+            when (item) {
+                is ProgramItem.PhaseHeader -> {
+                    PhaseHeader(item, callbacks.phases)
+                }
+
+                is ProgramItem.Day -> {
+                    ReorderableItem(reorder, item.key) { handle -> DayRow(item, callbacks, handleModifier = handle) }
+                }
+
+                is ProgramItem.AddDay -> {
+                    AddDayRow(item, callbacks.days)
+                }
             }
         }
     }
@@ -162,8 +177,13 @@ private fun overflowActions(
 }
 
 @Composable
-private fun undoPrompt(undo: PhaseUndo): UndoPrompt {
-    val name = phaseName(undo.name, undo.number)
+private fun undoPrompt(undo: PlanUndo): UndoPrompt {
+    val name =
+        when (undo.subject) {
+            PlanSubject.PHASE -> phaseName(undo.name, undo.number)
+            PlanSubject.DAY -> stringResource(R.string.program_day, undo.number)
+            PlanSubject.SESSION -> sessionName(undo.name, undo.number)
+        }
     return UndoPrompt(undo.id, R.string.program_undo_message, stringResource(undo.message, name, undo.position))
 }
 
@@ -174,43 +194,19 @@ internal fun phaseName(
 ): String = name ?: stringResource(R.string.program_phase, number)
 
 @Composable
-private fun DayHeading(day: ProgramItem.Day) {
-    Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 4.dp)) {
-        Text(
-            text = stringResource(R.string.program_day, day.number),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.semantics { heading() },
-        )
-        if (day.rest) {
-            Text(
-                text = stringResource(R.string.program_rest_day),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun SessionRow(session: ProgramItem.Session) {
-    Column(
-        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 24.dp, vertical = 8.dp),
+private fun AddDayRow(
+    row: ProgramItem.AddDay,
+    callbacks: DayCallbacks,
+) {
+    val description =
+        row.phaseNumber?.let { stringResource(R.string.program_add_day_to, phaseName(row.phaseName, it)) }
+    TextButton(
+        onClick = { callbacks.onAdd(row.phaseId) },
+        modifier =
+            Modifier
+                .padding(start = 12.dp, top = 8.dp)
+                .semantics { description?.let { contentDescription = it } },
     ) {
-        Text(
-            text = session.name ?: stringResource(R.string.program_session, session.number),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text =
-                if (session.exercises == 0) {
-                    stringResource(R.string.program_no_exercises)
-                } else {
-                    pluralStringResource(R.plurals.program_exercises, session.exercises, session.exercises)
-                },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Text(stringResource(R.string.program_add_day))
     }
 }

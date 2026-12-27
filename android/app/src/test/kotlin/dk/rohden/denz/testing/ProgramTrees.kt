@@ -29,7 +29,7 @@ fun plannedPhase(
 
 fun plannedDay(id: String): Day = Day(id, rest = false, sessions = listOf(plannedSession("$id-s")))
 
-private fun plannedSession(id: String) = Session(id, "Push", 420, listOf(plannedBlock("$id-b")))
+fun plannedSession(id: String) = Session(id, "Push", 420, listOf(plannedBlock("$id-b")))
 
 private fun plannedBlock(id: String) =
     Block(

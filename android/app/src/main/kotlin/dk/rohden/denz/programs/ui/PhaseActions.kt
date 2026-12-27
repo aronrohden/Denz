@@ -128,13 +128,10 @@ internal class PhaseActions(
         by: Int,
     ) {
         val program = edits.shown ?: return
-        val order = program.phases.map { it.id }.toMutableList()
-        val from = order.indexOf(phaseId)
-        val to = from + by
-        if (from < 0 || to !in order.indices) return
-        order.add(to, order.removeAt(from))
+        val order = program.phases.map { it.id }.movedBy(phaseId, by) ?: return
         edits.change(PlanEdit.Reorder(program.id, order)) {
-            undoOf(program, program.phases[from], R.string.program_phase_moved, position = to + 1)
+            val phase = program.phases.first { it.id == phaseId }
+            undoOf(program, phase, R.string.program_item_moved, position = order.indexOf(phaseId) + 1)
         }
     }
 
@@ -147,7 +144,7 @@ internal class PhaseActions(
                 .copy(phase, ids::newId)
                 .copy(name = PlanCopier.copyName(phase.name, PLAN_NAME_MAX_CODE_POINTS))
         edits.change(PlanEdit.InsertPhase(copy, index + 1)) {
-            undoOf(program, phase, R.string.program_phase_duplicated)
+            undoOf(program, phase, R.string.program_item_duplicated)
         }
     }
 
@@ -175,8 +172,9 @@ internal class PhaseActions(
         phase: Phase,
         @StringRes message: Int,
         position: Int = 0,
-    ) = PhaseUndo(
+    ) = PlanUndo(
         message = message,
+        subject = PlanSubject.PHASE,
         name = phase.name?.shownPlanName(),
         number = program.phases.indexOf(phase) + 1,
         position = position,

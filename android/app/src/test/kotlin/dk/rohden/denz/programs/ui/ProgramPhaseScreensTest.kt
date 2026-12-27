@@ -242,7 +242,7 @@ class ProgramPhaseScreensTest {
 
         menu("Peak", R.string.action_move_up)
 
-        undoOffered(string(R.string.program_phase_moved, "Peak", 2))
+        undoOffered(string(R.string.program_item_moved, "Peak", 2))
         assertThat(phases().map { it.name }).containsExactly("Base", "Peak", "Build")
         assertThat(phases()[1].length).isEqualTo(PhaseLength.Once)
     }
@@ -494,7 +494,7 @@ class ProgramPhaseScreensTest {
 
         menu("Base", R.string.action_duplicate)
 
-        undoOffered(string(R.string.program_phase_duplicated, "Base"))
+        undoOffered(string(R.string.program_item_duplicated, "Base"))
         assertThat(phases().map { it.name }).containsExactly("Base", "Base (copy)", "Build", "Peak")
         assertThat(phases()[1].days.size).isEqualTo(7)
     }
@@ -526,7 +526,7 @@ class ProgramPhaseScreensTest {
 
         menu("Base", R.string.action_duplicate)
 
-        undoOffered(string(R.string.program_phase_duplicated, "Base"))
+        undoOffered(string(R.string.program_item_duplicated, "Base"))
         absent(hasText(string(R.string.item_deleted, "Build")))
 
         rule.mainClock.advanceTimeBy(SNACKBAR_GONE_MILLIS)
@@ -542,7 +542,7 @@ class ProgramPhaseScreensTest {
         open("Strength")
 
         menu("Base", R.string.action_move_down)
-        undoOffered(string(R.string.program_phase_moved, "Base", 2))
+        undoOffered(string(R.string.program_item_moved, "Base", 2))
         assertThat(phases().map { it.name }).containsExactly("Build", "Base", "Peak")
 
         showItem(header("Base"))
@@ -551,7 +551,7 @@ class ProgramPhaseScreensTest {
             .containsExactly(string(R.string.action_move_up), string(R.string.action_move_down))
         rule.runOnUiThread { actions.first().action() }
 
-        undoOffered(string(R.string.program_phase_moved, "Base", 1))
+        undoOffered(string(R.string.program_item_moved, "Base", 1))
         assertThat(phases().map { it.name }).containsExactly("Base", "Build", "Peak")
     }
 }

@@ -19,7 +19,7 @@ private const val DEBOUNCE_MILLIS = 300L
 
 /** The offer to take the latest structural change back. */
 internal data class Undo(
-    val prompt: PhaseUndo,
+    val prompt: PlanUndo,
     val inverse: PlanEdit,
     /** The change it takes back. */
     val sequence: Long,
@@ -77,7 +77,7 @@ internal class PlanEdits(
      */
     fun change(
         edit: PlanEdit,
-        prompt: (implied: Boolean) -> PhaseUndo? = { null },
+        prompt: (implied: Boolean) -> PlanUndo? = { null },
     ) {
         flush()
         val before = shown ?: return

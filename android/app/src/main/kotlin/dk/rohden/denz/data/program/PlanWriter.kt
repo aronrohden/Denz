@@ -4,15 +4,21 @@ import androidx.room.withTransaction
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.masterdata.metadata
 import dk.rohden.denz.data.masterdata.unlessWriteFails
+import dk.rohden.denz.data.sync.SyncedRecord
 import dk.rohden.denz.data.sync.changeField
 import dk.rohden.denz.data.sync.deleteRecord
 import dk.rohden.denz.data.sync.restoreRecord
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.exercise.NameResult
+import dk.rohden.denz.domain.program.Day
+import dk.rohden.denz.domain.program.MAX_DAYS_PER_PHASE
 import dk.rohden.denz.domain.program.MAX_PHASES
+import dk.rohden.denz.domain.program.MAX_SESSIONS_PER_DAY
 import dk.rohden.denz.domain.program.Phase
 import dk.rohden.denz.domain.program.PlanEdit
+import dk.rohden.denz.domain.program.Session
+import dk.rohden.denz.domain.program.TIME_OF_DAY_MINUTES
 import dk.rohden.denz.domain.program.ids
 import dk.rohden.denz.domain.program.validatePlanName
 import dk.rohden.denz.domain.program.validateProgramName
@@ -48,8 +54,298 @@ private fun List<String>.placed(
     index: Int,
 ): List<String> = (this - id).toMutableList().apply { add(index.coerceIn(0, size), id) }
 
-private suspend fun PlanDao.updateAll(rows: PlanEntities) =
-    update(rows.phases, rows.days, rows.sessions, rows.blocks, rows.sets)
+/** The rows of [rows] that have to change for them to be in the order that [order] gives their ids. */
+private fun <T : SyncedRecord> moved(
+    rows: List<T>,
+    position: (T) -> Int,
+    order: (List<String>) -> List<String>,
+    place: (T, Int) -> T,
+): List<T> {
+    val sorted = rows.sortedWith(compareBy<T> { position(it) }.thenBy { it.id })
+    val places = order(sorted.map { it.id }).withIndex().associate { it.value to it.index }
+    return sorted.mapNotNull { row -> place(row, places.getValue(row.id)).takeIf { it != row } }
+}
+
+/** What the writes of phases, days and sessions have in common. */
+private class PlanRowWrites(
+    val dao: PlanDao,
+    private val clock: Clock,
+) {
+    fun now(): Instant = clock.instant()
+
+    suspend fun insert(rows: PlanEntities) {
+        dao.insertPhases(rows.phases)
+        dao.insertDays(rows.days)
+        dao.insertSessions(rows.sessions)
+        dao.insertBlocks(rows.blocks)
+        dao.insertSets(rows.sets)
+    }
+
+    suspend fun update(rows: PlanEntities) = dao.update(rows.phases, rows.days, rows.sessions, rows.blocks, rows.sets)
+
+    suspend fun delete(rows: PlanEntities) {
+        val now = now()
+        update(rows.withMetadata { deleteRecord(it, now) })
+    }
+
+    // Only what was there when it was deleted, so that what was deleted before stays deleted.
+    suspend fun restore(
+        programId: String,
+        ids: Set<String>,
+    ) {
+        val now = now()
+        update(dao.rows(programId).only(ids).withMetadata { restoreRecord(it, now) })
+    }
+
+    suspend fun orderPhases(
+        programId: String,
+        order: (List<String>) -> List<String>,
+    ) {
+        val now = now()
+        val rows = moved(dao.livePhases(programId), { it.position }, order) { row, at -> row.withPosition(at, now) }
+        update(PlanEntities(phases = rows))
+    }
+
+    suspend fun orderDays(
+        programId: String,
+        phaseId: String,
+        order: (List<String>) -> List<String>,
+    ) {
+        val now = now()
+        val days = dao.liveDays(programId).filter { it.phaseId == phaseId }
+        update(PlanEntities(days = moved(days, { it.position }, order) { row, at -> row.withPosition(at, now) }))
+    }
+
+    suspend fun orderSessions(
+        programId: String,
+        dayId: String,
+        order: (List<String>) -> List<String>,
+    ) {
+        val now = now()
+        val sessions = dao.liveSessions(programId).filter { it.dayId == dayId }
+        val rows = moved(sessions, { it.position }, order) { row, at -> row.withPosition(at, now) }
+        update(PlanEntities(sessions = rows))
+    }
+}
+
+private class PhaseWrites(
+    private val rows: PlanRowWrites,
+) {
+    suspend fun apply(
+        programId: String,
+        edit: PlanEdit.PhaseEdit,
+    ) {
+        when (edit) {
+            is PlanEdit.InsertPhase -> insert(programId, edit.phase, edit.index)
+            is PlanEdit.DeletePhase -> delete(programId, edit.phaseId)
+            is PlanEdit.RestorePhase -> restore(programId, edit.phase, edit.index)
+            is PlanEdit.SetPhaseName -> change(programId, edit.phaseId) { withName(validName(edit.name), it) }
+            is PlanEdit.SetPhaseLength -> change(programId, edit.phaseId) { withLength(edit.length, it) }
+            is PlanEdit.SetPhaseGap -> change(programId, edit.phaseId) { withGapDays(edit.gapDays, it) }
+        }
+    }
+
+    private suspend fun insert(
+        programId: String,
+        phase: Phase,
+        index: Int,
+    ) {
+        check(rows.dao.livePhases(programId).size < MAX_PHASES)
+        rows.insert(newPhaseRows(programId, phase, index, rows.now()))
+        rows.orderPhases(programId) { it.placed(phase.id, index) }
+    }
+
+    private suspend fun delete(
+        programId: String,
+        phaseId: String,
+    ) {
+        check(rows.dao.livePhases(programId).any { it.id != phaseId })
+        rows.delete(rows.dao.rows(programId).liveSubtree(phaseId))
+    }
+
+    private suspend fun restore(
+        programId: String,
+        phase: Phase,
+        index: Int,
+    ) {
+        rows.restore(programId, phase.ids())
+        rows.orderPhases(programId) { it.placed(phase.id, index) }
+    }
+
+    private suspend fun change(
+        programId: String,
+        phaseId: String,
+        change: ProgramPhaseEntity.(Instant) -> ProgramPhaseEntity,
+    ) {
+        val phase = rows.dao.livePhases(programId).single { it.id == phaseId }
+        rows.update(PlanEntities(phases = listOf(phase.change(rows.now()))))
+    }
+}
+
+private class DayWrites(
+    private val rows: PlanRowWrites,
+) {
+    suspend fun apply(
+        programId: String,
+        edit: PlanEdit.DayEdit,
+    ) {
+        when (edit) {
+            is PlanEdit.InsertDay -> insert(programId, edit.phaseId, edit.day, edit.index)
+            is PlanEdit.DeleteDay -> delete(programId, edit.dayId)
+            is PlanEdit.RestoreDay -> restore(programId, edit.phaseId, edit.day, edit.index)
+            is PlanEdit.MakeRest -> makeRest(programId, edit.dayId)
+            is PlanEdit.EndRest -> endRest(programId, edit.dayId, edit.sessions)
+            is PlanEdit.MakeTraining -> makeTraining(programId, edit.dayId, edit.session)
+        }
+    }
+
+    private suspend fun insert(
+        programId: String,
+        phaseId: String,
+        day: Day,
+        index: Int,
+    ) {
+        check(rows.dao.livePhases(programId).any { it.id == phaseId })
+        check(rows.dao.liveDays(programId).count { it.phaseId == phaseId } < MAX_DAYS_PER_PHASE)
+        rows.insert(newDayRows(programId, phaseId, day, index, rows.now()))
+        rows.orderDays(programId, phaseId) { it.placed(day.id, index) }
+    }
+
+    private suspend fun delete(
+        programId: String,
+        dayId: String,
+    ) {
+        val days = rows.dao.liveDays(programId)
+        val phaseId = days.single { it.id == dayId }.phaseId
+        check(days.any { it.phaseId == phaseId && it.id != dayId })
+        rows.delete(rows.dao.rows(programId).liveSubtree(dayId))
+    }
+
+    private suspend fun restore(
+        programId: String,
+        phaseId: String,
+        day: Day,
+        index: Int,
+    ) {
+        rows.restore(programId, day.ids())
+        rows.orderDays(programId, phaseId) { it.placed(day.id, index) }
+    }
+
+    private suspend fun makeRest(
+        programId: String,
+        dayId: String,
+    ) {
+        rows.delete(
+            rows.dao
+                .rows(programId)
+                .liveSubtree(dayId)
+                .copy(days = emptyList()),
+        )
+        setRest(programId, dayId, rest = true)
+    }
+
+    private suspend fun endRest(
+        programId: String,
+        dayId: String,
+        sessions: List<Session>,
+    ) {
+        rows.restore(programId, sessions.flatMapTo(mutableSetOf()) { it.ids() })
+        setRest(programId, dayId, rest = false)
+    }
+
+    private suspend fun makeTraining(
+        programId: String,
+        dayId: String,
+        session: Session,
+    ) {
+        setRest(programId, dayId, rest = false)
+        if (rows.dao.liveSessions(programId).none { it.dayId == dayId }) {
+            rows.insert(newSessionRows(programId, dayId, session, position = 0, rows.now()))
+        }
+    }
+
+    private suspend fun setRest(
+        programId: String,
+        dayId: String,
+        rest: Boolean,
+    ) {
+        val day = rows.dao.liveDays(programId).single { it.id == dayId }
+        rows.update(PlanEntities(days = listOf(day.withRest(rest, rows.now()))))
+    }
+}
+
+private class SessionWrites(
+    private val rows: PlanRowWrites,
+) {
+    suspend fun apply(
+        programId: String,
+        edit: PlanEdit.SessionEdit,
+    ) {
+        when (edit) {
+            is PlanEdit.InsertSession -> {
+                insert(programId, edit.dayId, edit.session, edit.index)
+            }
+
+            is PlanEdit.DeleteSession -> {
+                delete(programId, edit.sessionId)
+            }
+
+            is PlanEdit.RestoreSession -> {
+                restore(programId, edit.dayId, edit.session, edit.index)
+            }
+
+            is PlanEdit.SetSessionName -> {
+                change(programId, edit.sessionId) { withName(validName(edit.name), it) }
+            }
+
+            is PlanEdit.SetSessionTime -> {
+                require(edit.minutes == null || edit.minutes in TIME_OF_DAY_MINUTES)
+                change(programId, edit.sessionId) { withTimeOfDay(edit.minutes, it) }
+            }
+        }
+    }
+
+    private suspend fun insert(
+        programId: String,
+        dayId: String,
+        session: Session,
+        index: Int,
+    ) {
+        check(rows.dao.liveDays(programId).any { it.id == dayId && !it.rest })
+        check(rows.dao.liveSessions(programId).count { it.dayId == dayId } < MAX_SESSIONS_PER_DAY)
+        rows.insert(newSessionRows(programId, dayId, session, index, rows.now()))
+        rows.orderSessions(programId, dayId) { it.placed(session.id, index) }
+    }
+
+    private suspend fun delete(
+        programId: String,
+        sessionId: String,
+    ) {
+        val sessions = rows.dao.liveSessions(programId)
+        val dayId = sessions.single { it.id == sessionId }.dayId
+        check(sessions.any { it.dayId == dayId && it.id != sessionId })
+        rows.delete(rows.dao.rows(programId).liveSubtree(sessionId))
+    }
+
+    private suspend fun restore(
+        programId: String,
+        dayId: String,
+        session: Session,
+        index: Int,
+    ) {
+        rows.restore(programId, session.ids())
+        rows.orderSessions(programId, dayId) { it.placed(session.id, index) }
+    }
+
+    private suspend fun change(
+        programId: String,
+        sessionId: String,
+        change: ProgramSessionEntity.(Instant) -> ProgramSessionEntity,
+    ) {
+        val session = rows.dao.liveSessions(programId).single { it.id == sessionId }
+        rows.update(PlanEntities(sessions = listOf(session.change(rows.now()))))
+    }
+}
 
 /** The only writer of the program tables. */
 class PlanWriter
@@ -60,6 +356,11 @@ class PlanWriter
         private val clock: Clock,
         private val ids: IdGenerator,
     ) : PlanEditing {
+        private val rows by lazy { PlanRowWrites(database.planDao(), clock) }
+        private val phases by lazy { PhaseWrites(rows) }
+        private val days by lazy { DayWrites(rows) }
+        private val sessions by lazy { SessionWrites(rows) }
+
         override fun createBlank(name: String): Deferred<String?> =
             enqueue<String?>(failed = null) {
                 val valid = validateProgramName(name) as? NameResult.Valid ?: return@enqueue null
@@ -95,17 +396,33 @@ class PlanWriter
             program: ProgramEntity,
             edit: PlanEdit,
         ) {
-            val id = program.id
             when (edit) {
                 is PlanEdit.Batch -> edit.edits.forEach { apply(program, it) }
                 is PlanEdit.SetProgramName -> rename(program, edit.name)
-                is PlanEdit.InsertPhase -> insertPhase(id, edit.phase, edit.index)
-                is PlanEdit.DeletePhase -> deletePhase(id, edit.phaseId)
-                is PlanEdit.RestorePhase -> restorePhase(id, edit.phase, edit.index)
-                is PlanEdit.SetPhaseName -> changePhase(id, edit.phaseId) { withName(validName(edit.name), it) }
-                is PlanEdit.SetPhaseLength -> changePhase(id, edit.phaseId) { withLength(edit.length, it) }
-                is PlanEdit.SetPhaseGap -> changePhase(id, edit.phaseId) { withGapDays(edit.gapDays, it) }
-                is PlanEdit.Reorder -> orderPhases(id) { edit.orderedIds.filter(it::contains) + (it - edit.orderedIds) }
+                is PlanEdit.PhaseEdit -> phases.apply(program.id, edit)
+                is PlanEdit.DayEdit -> days.apply(program.id, edit)
+                is PlanEdit.SessionEdit -> sessions.apply(program.id, edit)
+                is PlanEdit.Reorder -> reorder(program.id, edit)
+            }
+        }
+
+        private suspend fun reorder(
+            programId: String,
+            edit: PlanEdit.Reorder,
+        ) {
+            val order = { ids: List<String> -> edit.orderedIds.filter(ids::contains) + (ids - edit.orderedIds.toSet()) }
+            when {
+                edit.parentId == programId -> {
+                    rows.orderPhases(programId, order)
+                }
+
+                rows.dao.liveDays(programId).any { it.phaseId == edit.parentId } -> {
+                    rows.orderDays(programId, edit.parentId, order)
+                }
+
+                else -> {
+                    rows.orderSessions(programId, edit.parentId, order)
+                }
             }
         }
 
@@ -124,64 +441,6 @@ class PlanWriter
                     ),
                 )
             }
-        }
-
-        private suspend fun insertPhase(
-            programId: String,
-            phase: Phase,
-            index: Int,
-        ) {
-            check(database.planDao().livePhases(programId).size < MAX_PHASES)
-            val rows = newPhaseRows(programId, phase, index, clock.instant())
-            database.planDao().insertPhases(rows.phases)
-            database.planDao().insertDays(rows.days)
-            database.planDao().insertSessions(rows.sessions)
-            database.planDao().insertBlocks(rows.blocks)
-            database.planDao().insertSets(rows.sets)
-            orderPhases(programId) { it.placed(phase.id, index) }
-        }
-
-        private suspend fun deletePhase(
-            programId: String,
-            phaseId: String,
-        ) {
-            check(database.planDao().livePhases(programId).any { it.id != phaseId })
-            val now = clock.instant()
-            val subtree = database.planDao().rows(programId).liveSubtree(phaseId)
-            database.planDao().updateAll(subtree.withMetadata { deleteRecord(it, now) })
-        }
-
-        // Only what the phase had when it was deleted, so that what was deleted before stays deleted.
-        private suspend fun restorePhase(
-            programId: String,
-            phase: Phase,
-            index: Int,
-        ) {
-            val now = clock.instant()
-            val deleted = database.planDao().rows(programId).only(phase.ids())
-            database.planDao().updateAll(deleted.withMetadata { restoreRecord(it, now) })
-            orderPhases(programId) { it.placed(phase.id, index) }
-        }
-
-        private suspend fun changePhase(
-            programId: String,
-            phaseId: String,
-            change: ProgramPhaseEntity.(Instant) -> ProgramPhaseEntity,
-        ) {
-            val phase = database.planDao().livePhases(programId).single { it.id == phaseId }
-            database.planDao().updateAll(PlanEntities(phases = listOf(phase.change(clock.instant()))))
-        }
-
-        private suspend fun orderPhases(
-            programId: String,
-            order: (List<String>) -> List<String>,
-        ) {
-            val phases = database.planDao().livePhases(programId).sortedWith(compareBy({ it.position }, { it.id }))
-            val places = order(phases.map { it.id }).withIndex().associate { it.value to it.index }
-            val now = clock.instant()
-            val placed = phases.map { it to it.withPosition(places.getValue(it.id), now) }
-            val moved = placed.filter { (old, new) -> old != new }.map { it.second }
-            database.planDao().updateAll(PlanEntities(phases = moved))
         }
 
         private fun <T> enqueue(

@@ -13,6 +13,12 @@ fun canRemovePhase(program: Program): Boolean = program.phases.size > 1
 
 fun canAddDay(phase: Phase): Boolean = phase.days.size < MAX_DAYS_PER_PHASE
 
+/** A phase keeps at least one day. */
+fun canRemoveDay(phase: Phase): Boolean = phase.days.size > 1
+
+/** A training day keeps at least one session. */
+fun canRemoveSession(day: Day): Boolean = day.sessions.size > 1
+
 fun canAddSession(day: Day): Boolean = day.sessions.size < MAX_SESSIONS_PER_DAY
 
 fun canAddBlock(session: Session): Boolean = session.blocks.size < MAX_BLOCKS_PER_SESSION

@@ -598,8 +598,8 @@
     <string name="program_timeline_current">%1$s, %2$s, current phase</string>
     <string name="program_timeline_open_ended">%1$s ∞</string>
     <string name="program_undo_message">%1$s</string>
-    <string name="program_phase_duplicated">%1$s duplicated</string>
-    <string name="program_phase_moved">%1$s moved to position %2$d</string>
+    <string name="program_item_duplicated">%1$s duplicated</string>
+    <string name="program_item_moved">%1$s moved to position %2$d</string>
     <string name="program_phase_length_changed">%1$s: length changed</string>
     <string name="program_length_changed">Length changed</string>
     <string name="program_phase_forever_ended">%1$s no longer repeats forever</string>
@@ -609,4 +609,19 @@
         <item quantity="one">%1$d exercise</item>
         <item quantity="other">%1$d exercises</item>
     </plurals>
+    <string name="program_made_rest_day">%1$s is now a rest day</string>
+    <string name="program_make_rest_day">Rest day</string>
+    <string name="program_make_training_day">Training day</string>
+    <string name="program_add_day">Add day</string>
+    <string name="program_add_day_to">Add day to %1$s</string>
+    <string name="program_add_session">Add session</string>
+    <string name="program_add_session_to">Add session to %1$s</string>
+    <string name="program_session_of_day">%1$s, %2$s</string>
+    <string name="program_session_timed">%1$s %2$s</string>
+    <string name="program_session_name">Session name</string>
+    <string name="program_session_rename">Rename</string>
+    <string name="program_session_set_time">Set time</string>
+    <string name="program_reorder">Reorder %1$s</string>
+    <string name="time_set">Set</string>
+    <string name="time_clear">Clear time</string>
 </resources>

@@ -10,6 +10,12 @@ sealed interface PlanEdit {
     /** What takes this edit back, from the plan it is applied to. */
     fun inverse(before: Program): PlanEdit
 
+    sealed interface PhaseEdit : PlanEdit
+
+    sealed interface DayEdit : PlanEdit
+
+    sealed interface SessionEdit : PlanEdit
+
     /** Edits that are stored together or not at all. */
     data class Batch(
         val edits: List<PlanEdit>,
@@ -40,7 +46,7 @@ sealed interface PlanEdit {
     data class InsertPhase(
         val phase: Phase,
         val index: Int,
-    ) : PlanEdit {
+    ) : PhaseEdit {
         override fun apply(program: Program) = program.withPhaseAt(phase, index)
 
         override fun inverse(before: Program) = DeletePhase(phase.id)
@@ -49,7 +55,7 @@ sealed interface PlanEdit {
     /** Takes the phase away with everything in it. */
     data class DeletePhase(
         val phaseId: String,
-    ) : PlanEdit {
+    ) : PhaseEdit {
         override fun apply(program: Program) = program.copy(phases = program.phases.filter { it.id != phaseId })
 
         override fun inverse(before: Program): PlanEdit {
@@ -62,7 +68,7 @@ sealed interface PlanEdit {
     data class RestorePhase(
         val phase: Phase,
         val index: Int,
-    ) : PlanEdit {
+    ) : PhaseEdit {
         override fun apply(program: Program) = program.withPhaseAt(phase, index)
 
         override fun inverse(before: Program) = DeletePhase(phase.id)
@@ -72,7 +78,7 @@ sealed interface PlanEdit {
         val phaseId: String,
         /** Null shows the number. */
         val name: String?,
-    ) : PlanEdit {
+    ) : PhaseEdit {
         override fun apply(program: Program) = program.withPhase(phaseId) { it.copy(name = name) }
 
         override fun inverse(before: Program) = before.inverseForPhase(phaseId) { SetPhaseName(phaseId, it.name) }
@@ -81,7 +87,7 @@ sealed interface PlanEdit {
     data class SetPhaseLength(
         val phaseId: String,
         val length: PhaseLength,
-    ) : PlanEdit {
+    ) : PhaseEdit {
         override fun apply(program: Program) = program.withPhase(phaseId) { it.copy(length = length) }
 
         override fun inverse(before: Program) = before.inverseForPhase(phaseId) { SetPhaseLength(phaseId, it.length) }
@@ -90,35 +96,195 @@ sealed interface PlanEdit {
     data class SetPhaseGap(
         val phaseId: String,
         val gapDays: Int,
-    ) : PlanEdit {
+    ) : PhaseEdit {
         override fun apply(program: Program) = program.withPhase(phaseId) { it.copy(gapDays = gapDays) }
 
         override fun inverse(before: Program) = before.inverseForPhase(phaseId) { SetPhaseGap(phaseId, it.gapDays) }
     }
 
-    /** The new order of the children of [parentId]. A child that is not named stays after those that are. */
+    /** A day whose ids are all new, as one that is added or a copy. */
+    data class InsertDay(
+        val phaseId: String,
+        val day: Day,
+        val index: Int,
+    ) : DayEdit {
+        override fun apply(program: Program) = program.withDayAt(phaseId, day, index)
+
+        override fun inverse(before: Program) = DeleteDay(day.id)
+    }
+
+    data class DeleteDay(
+        val dayId: String,
+    ) : DayEdit {
+        override fun apply(program: Program) =
+            program.copy(
+                phases = program.phases.map { phase -> phase.copy(days = phase.days.filter { it.id != dayId }) },
+            )
+
+        override fun inverse(before: Program): PlanEdit {
+            val phase = before.phaseOfDay(dayId) ?: return Batch(emptyList())
+            val index = phase.days.indexOfFirst { it.id == dayId }
+            return RestoreDay(phase.id, phase.days[index], index)
+        }
+    }
+
+    /** Brings back a deleted day with exactly what it had. */
+    data class RestoreDay(
+        val phaseId: String,
+        val day: Day,
+        val index: Int,
+    ) : DayEdit {
+        override fun apply(program: Program) = program.withDayAt(phaseId, day, index)
+
+        override fun inverse(before: Program) = DeleteDay(day.id)
+    }
+
+    /** Makes a day a rest day, which takes its sessions away. */
+    data class MakeRest(
+        val dayId: String,
+    ) : DayEdit {
+        override fun apply(program: Program) = program.withDay(dayId) { it.copy(rest = true, sessions = emptyList()) }
+
+        override fun inverse(before: Program): PlanEdit =
+            before.day(dayId)?.let { EndRest(dayId, it.sessions) } ?: Batch(emptyList())
+    }
+
+    /** Takes a rest day back with exactly the sessions it had. */
+    data class EndRest(
+        val dayId: String,
+        val sessions: List<Session>,
+    ) : DayEdit {
+        override fun apply(program: Program) = program.withDay(dayId) { it.copy(rest = false, sessions = sessions) }
+
+        override fun inverse(before: Program) = MakeRest(dayId)
+    }
+
+    /** Turns a rest day into a training day, which gets [session] when it has none. */
+    data class MakeTraining(
+        val dayId: String,
+        val session: Session,
+    ) : DayEdit {
+        override fun apply(program: Program) =
+            program.withDay(dayId) {
+                if (it.rest) it.copy(rest = false, sessions = it.sessions.ifEmpty { listOf(session) }) else it
+            }
+
+        override fun inverse(before: Program) = MakeRest(dayId)
+    }
+
+    /** A session whose ids are all new, as one that is added or a copy. */
+    data class InsertSession(
+        val dayId: String,
+        val session: Session,
+        val index: Int,
+    ) : SessionEdit {
+        override fun apply(program: Program) = program.withSessionAt(dayId, session, index)
+
+        override fun inverse(before: Program) = DeleteSession(session.id)
+    }
+
+    data class DeleteSession(
+        val sessionId: String,
+    ) : SessionEdit {
+        override fun apply(program: Program) =
+            program.mapDays { day -> day.copy(sessions = day.sessions.filter { it.id != sessionId }) }
+
+        override fun inverse(before: Program): PlanEdit {
+            val day = before.dayOfSession(sessionId) ?: return Batch(emptyList())
+            val index = day.sessions.indexOfFirst { it.id == sessionId }
+            return RestoreSession(day.id, day.sessions[index], index)
+        }
+    }
+
+    /** Brings back a deleted session with exactly what it had. */
+    data class RestoreSession(
+        val dayId: String,
+        val session: Session,
+        val index: Int,
+    ) : SessionEdit {
+        override fun apply(program: Program) = program.withSessionAt(dayId, session, index)
+
+        override fun inverse(before: Program) = DeleteSession(session.id)
+    }
+
+    data class SetSessionName(
+        val sessionId: String,
+        /** Null shows the number. */
+        val name: String?,
+    ) : SessionEdit {
+        override fun apply(program: Program) = program.withSession(sessionId) { it.copy(name = name) }
+
+        override fun inverse(before: Program) =
+            before.session(sessionId)?.let { SetSessionName(sessionId, it.name) } ?: Batch(emptyList())
+    }
+
+    data class SetSessionTime(
+        val sessionId: String,
+        /** Minutes after midnight. Null has no time. */
+        val minutes: Int?,
+    ) : SessionEdit {
+        override fun apply(program: Program) = program.withSession(sessionId) { it.copy(timeOfDayMinutes = minutes) }
+
+        override fun inverse(before: Program) =
+            before.session(sessionId)?.let { SetSessionTime(sessionId, it.timeOfDayMinutes) } ?: Batch(emptyList())
+    }
+
+    /**
+     * The new order of the children of [parentId], which are phases, the days of a phase or the sessions of a day.
+     * A child that is not named stays after those that are.
+     */
     data class Reorder(
         val parentId: String,
         val orderedIds: List<String>,
     ) : PlanEdit {
         override fun apply(program: Program): Program {
-            if (parentId != program.id) return program
             val places = orderedIds.withIndex().associate { it.value to it.index }
-            return program.copy(phases = program.phases.sortedBy { places[it.id] ?: places.size })
+
+            fun place(id: String) = places[id] ?: places.size
+
+            return if (parentId == program.id) {
+                program.copy(phases = program.phases.sortedBy { place(it.id) })
+            } else {
+                program.copy(
+                    phases =
+                        program.phases.map { phase ->
+                            val days =
+                                if (phase.id == parentId) phase.days.sortedBy { place(it.id) } else phase.days
+                            phase.copy(
+                                days =
+                                    days.map { day ->
+                                        if (day.id == parentId) {
+                                            day.copy(sessions = day.sessions.sortedBy { place(it.id) })
+                                        } else {
+                                            day
+                                        }
+                                    },
+                            )
+                        },
+                )
+            }
         }
 
-        override fun inverse(before: Program) = Reorder(parentId, before.phases.map { it.id })
+        override fun inverse(before: Program): PlanEdit {
+            val children =
+                if (parentId == before.id) {
+                    before.phases.map { it.id }
+                } else {
+                    before.phases
+                        .firstOrNull { it.id == parentId }
+                        ?.days
+                        ?.map { it.id }
+                        ?: before.day(parentId)?.sessions?.map { it.id }
+                }
+            return Reorder(parentId, children.orEmpty())
+        }
     }
 }
 
 private fun Program.withPhaseAt(
     phase: Phase,
     index: Int,
-): Program {
-    val others = phases.filter { it.id != phase.id }
-    val place = index.coerceIn(0, others.size)
-    return copy(phases = others.take(place) + phase + others.drop(place))
-}
+) = copy(phases = phases.placedAt(phase, index, Phase::id))
 
 private fun Program.withPhase(
     phaseId: String,
@@ -129,3 +295,38 @@ private fun Program.inverseForPhase(
     phaseId: String,
     inverse: (Phase) -> PlanEdit,
 ): PlanEdit = phases.firstOrNull { it.id == phaseId }?.let(inverse) ?: PlanEdit.Batch(emptyList())
+
+private fun <T> List<T>.placedAt(
+    item: T,
+    index: Int,
+    id: (T) -> String,
+): List<T> {
+    val others = filter { id(it) != id(item) }
+    val place = index.coerceIn(0, others.size)
+    return others.take(place) + item + others.drop(place)
+}
+
+private fun Program.mapDays(change: (Day) -> Day) =
+    copy(phases = phases.map { phase -> phase.copy(days = phase.days.map(change)) })
+
+private fun Program.withDay(
+    dayId: String,
+    change: (Day) -> Day,
+) = mapDays { if (it.id == dayId) change(it) else it }
+
+private fun Program.withDayAt(
+    phaseId: String,
+    day: Day,
+    index: Int,
+) = withPhase(phaseId) { phase -> phase.copy(days = phase.days.placedAt(day, index, Day::id)) }
+
+private fun Program.withSession(
+    sessionId: String,
+    change: (Session) -> Session,
+) = mapDays { day -> day.copy(sessions = day.sessions.map { if (it.id == sessionId) change(it) else it }) }
+
+private fun Program.withSessionAt(
+    dayId: String,
+    session: Session,
+    index: Int,
+) = withDay(dayId) { it.copy(sessions = it.sessions.placedAt(session, index, Session::id)) }

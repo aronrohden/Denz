@@ -2,10 +2,12 @@ package dk.rohden.denz.data.program
 
 import dk.rohden.denz.data.sync.newSyncedMetadata
 import dk.rohden.denz.domain.program.Block
+import dk.rohden.denz.domain.program.Day
 import dk.rohden.denz.domain.program.Lifecycle
 import dk.rohden.denz.domain.program.Phase
 import dk.rohden.denz.domain.program.PhaseLength
 import dk.rohden.denz.domain.program.PlanSet
+import dk.rohden.denz.domain.program.Session
 import java.time.Instant
 
 internal fun newProgram(
@@ -135,30 +137,42 @@ internal fun newPhaseRows(
             repeatCount = (phase.length as? PhaseLength.Repeat)?.count,
             gapDays = phase.gapDays,
         )
-    val days =
-        phase.days.mapIndexed {
-            index,
-            day,
-            ->
-            newDay(day.id, programId, phase.id, index, now).copy(rest = day.rest)
-        }
-    val sessions =
-        phase.days.flatMap { day ->
-            day.sessions.mapIndexed { index, session ->
-                newSession(session.id, programId, day.id, index, now)
-                    .copy(name = session.name, timeOfDayMinutes = session.timeOfDayMinutes)
-            }
-        }
-    val planned = phase.days.flatMap { it.sessions }
-    val blocks =
-        planned.flatMap { session ->
-            session.blocks.mapIndexed { index, block -> newBlock(block, programId, session.id, index, now) }
-        }
+    return phase.days.foldIndexed(PlanEntities(phases = listOf(row))) { index, rows, day ->
+        rows + newDayRows(programId, phase.id, day, index, now)
+    }
+}
+
+/** The rows of a day with everything in it, under the ids it has. */
+internal fun newDayRows(
+    programId: String,
+    phaseId: String,
+    day: Day,
+    position: Int,
+    now: Instant,
+): PlanEntities {
+    val row = newDay(day.id, programId, phaseId, position, now).copy(rest = day.rest)
+    return day.sessions.foldIndexed(PlanEntities(days = listOf(row))) { index, rows, session ->
+        rows + newSessionRows(programId, day.id, session, index, now)
+    }
+}
+
+/** The rows of a session with everything in it, under the ids it has. */
+internal fun newSessionRows(
+    programId: String,
+    dayId: String,
+    session: Session,
+    position: Int,
+    now: Instant,
+): PlanEntities {
+    val row =
+        newSession(session.id, programId, dayId, position, now)
+            .copy(name = session.name, timeOfDayMinutes = session.timeOfDayMinutes)
+    val blocks = session.blocks.mapIndexed { index, block -> newBlock(block, programId, session.id, index, now) }
     val sets =
-        planned.flatMap { it.blocks }.flatMap { block ->
+        session.blocks.flatMap { block ->
             block.sets.mapIndexed { index, set -> newSet(set, programId, block.id, index, now) }
         }
-    return PlanEntities(listOf(row), days, sessions, blocks, sets)
+    return PlanEntities(sessions = listOf(row), blocks = blocks, sets = sets)
 }
 
 private fun newBlock(

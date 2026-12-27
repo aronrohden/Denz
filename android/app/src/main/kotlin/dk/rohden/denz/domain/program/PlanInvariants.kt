@@ -8,26 +8,50 @@ object PlanInvariants {
         edit: PlanEdit,
     ): Boolean =
         when (edit) {
+            is PlanEdit.PhaseEdit -> program.allowsPhase(edit)
+            is PlanEdit.DayEdit -> program.allowsDay(edit)
+            is PlanEdit.SessionEdit -> program.allowsSession(edit)
+            is PlanEdit.Batch, is PlanEdit.Reorder, is PlanEdit.SetProgramName -> true
+        }
+
+    private fun Program.allowsPhase(edit: PlanEdit.PhaseEdit): Boolean =
+        when (edit) {
             is PlanEdit.InsertPhase -> {
-                canAddPhase(program)
+                canAddPhase(this)
             }
 
             is PlanEdit.DeletePhase -> {
-                canRemovePhase(program)
+                canRemovePhase(this)
             }
 
             is PlanEdit.SetPhaseLength -> {
-                program.allowsLength(edit.phaseId, edit.length)
+                allowsLength(edit.phaseId, edit.length)
             }
 
             is PlanEdit.SetPhaseGap -> {
-                edit.gapDays in GAP_DAYS &&
-                    program.phases.any { it.id == edit.phaseId && it.length != PhaseLength.Forever }
+                edit.gapDays in GAP_DAYS && phases.any { it.id == edit.phaseId && it.length != PhaseLength.Forever }
             }
 
-            else -> {
+            is PlanEdit.RestorePhase, is PlanEdit.SetPhaseName -> {
                 true
             }
+        }
+
+    private fun Program.allowsDay(edit: PlanEdit.DayEdit): Boolean =
+        when (edit) {
+            is PlanEdit.InsertDay -> phases.any { it.id == edit.phaseId && canAddDay(it) }
+            is PlanEdit.DeleteDay -> phaseOfDay(edit.dayId)?.let(::canRemoveDay) == true
+            is PlanEdit.MakeRest -> day(edit.dayId)?.rest == false
+            is PlanEdit.MakeTraining -> day(edit.dayId)?.rest == true
+            is PlanEdit.RestoreDay, is PlanEdit.EndRest -> true
+        }
+
+    private fun Program.allowsSession(edit: PlanEdit.SessionEdit): Boolean =
+        when (edit) {
+            is PlanEdit.InsertSession -> day(edit.dayId)?.let { !it.rest && canAddSession(it) } == true
+            is PlanEdit.DeleteSession -> dayOfSession(edit.sessionId)?.let(::canRemoveSession) == true
+            is PlanEdit.SetSessionTime -> edit.minutes?.let { it in TIME_OF_DAY_MINUTES } != false
+            is PlanEdit.RestoreSession, is PlanEdit.SetSessionName -> true
         }
 
     /** [edit] together with the edits it implies, so that only the last phase repeats forever and has no gap. */

@@ -5,6 +5,7 @@ import dk.rohden.denz.data.program.ProgramDayEntity
 import dk.rohden.denz.data.program.ProgramEntity
 import dk.rohden.denz.data.program.ProgramPhaseEntity
 import dk.rohden.denz.data.program.ProgramSessionEntity
+import dk.rohden.denz.data.program.ProgramSetEntity
 import dk.rohden.denz.data.program.newDay
 import dk.rohden.denz.data.program.newPhase
 import dk.rohden.denz.data.program.newProgram
@@ -45,6 +46,7 @@ fun blockRow(
     programId: String,
     sessionId: String,
     exerciseId: String,
+    position: Int = 0,
 ): ProgramBlockEntity =
     ProgramBlockEntity(
         id = id,
@@ -56,7 +58,7 @@ fun blockRow(
         programIdChangedAt = NOW,
         sessionId = sessionId,
         sessionIdChangedAt = NOW,
-        position = 0,
+        position = position,
         positionChangedAt = NOW,
         exerciseId = exerciseId,
         exerciseIdChangedAt = NOW,
@@ -66,6 +68,40 @@ fun blockRow(
         notesChangedAt = NOW,
         customised = false,
         customisedChangedAt = NOW,
+        defaultKey = null,
+        defaultKeyChangedAt = NOW,
+    )
+
+fun setRow(
+    id: String,
+    programId: String,
+    blockId: String,
+    position: Int = 0,
+): ProgramSetEntity =
+    ProgramSetEntity(
+        id = id,
+        createdAt = NOW,
+        updatedAt = NOW,
+        deletedAt = null,
+        localRevision = 1,
+        programId = programId,
+        programIdChangedAt = NOW,
+        blockId = blockId,
+        blockIdChangedAt = NOW,
+        position = position,
+        positionChangedAt = NOW,
+        kind = "working",
+        kindChangedAt = NOW,
+        reps = 8,
+        repsChangedAt = NOW,
+        weightKg = 60.0,
+        weightKgChangedAt = NOW,
+        durationSeconds = null,
+        durationSecondsChangedAt = NOW,
+        distanceM = null,
+        distanceMChangedAt = NOW,
+        cooldownSeconds = null,
+        cooldownSecondsChangedAt = NOW,
         defaultKey = null,
         defaultKeyChangedAt = NOW,
     )

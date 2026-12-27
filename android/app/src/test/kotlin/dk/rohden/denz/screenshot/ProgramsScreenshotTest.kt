@@ -13,6 +13,7 @@ import com.google.android.apps.common.testing.accessibility.framework.Accessibil
 import com.google.android.apps.common.testing.accessibility.framework.checks.TextContrastCheck
 import com.google.android.apps.common.testing.accessibility.framework.matcher.ElementMatchers.withText
 import dk.rohden.denz.R
+import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.domain.program.PhaseLength
 import dk.rohden.denz.navigation.showPlanTab
 import dk.rohden.denz.plan.ui.PlanScreen
@@ -31,6 +32,7 @@ import dk.rohden.denz.programs.ui.ProgramSection
 import dk.rohden.denz.programs.ui.ProgramUiState
 import dk.rohden.denz.programs.ui.ProgramsTab
 import dk.rohden.denz.programs.ui.ProgramsUiState
+import dk.rohden.denz.programs.ui.SessionItem
 import dk.rohden.denz.programs.ui.TimelinePhase
 import org.hamcrest.Matchers.allOf
 import org.hamcrest.Matchers.anyOf
@@ -101,27 +103,31 @@ class ProgramsScreenshotTest(
     fun programMatchesItsGoldenAndIsAccessible() {
         rule.setContent {
             MatrixHost {
-                ProgramScreen(
-                    ProgramUiState(
-                        loaded = true,
-                        title = "My split",
-                        name = "My split",
-                        items =
-                            listOf(
-                                ProgramItem.Day("d1", 1, rest = false),
-                                ProgramItem.Session("s1", 1, "Push", 4),
-                                ProgramItem.Day("d2", 2, rest = true),
-                                ProgramItem.Day("d3", 3, rest = false),
-                                ProgramItem.Session("s3", 1, null, 0),
-                            ),
-                    ),
-                    onNavigateUp = {},
-                    callbacks = ProgramCallbacks(),
-                )
+                ProvideRegionalSettings {
+                    ProgramScreen(
+                        ProgramUiState(
+                            loaded = true,
+                            title = "My split",
+                            name = "My split",
+                            items =
+                                listOf(
+                                    day(
+                                        1,
+                                        session("run", 1, "Run", 420, 0, only = false),
+                                        session("s1", 2, "Push", null, 4, only = false),
+                                    ),
+                                    day(2, rest = true),
+                                    day(3, session("s3", 1, null, null, 0, only = true)),
+                                    ProgramItem.AddDay("only", phaseNumber = null, phaseName = null),
+                                ),
+                        ),
+                        onNavigateUp = {},
+                        callbacks = ProgramCallbacks(),
+                    )
+                }
             }
         }
-
-        rule.checkAccessibility(exemptingTheSmallFieldTextsFromContrast("Program name", "My split"))
+        rule.checkAccessibility(exemptingTheSmallFieldTextsFromContrast("Program name", "My split", "Add day"))
         rule.captureMatrixScreenshot("Program", case)
     }
 
@@ -143,8 +149,8 @@ class ProgramsScreenshotTest(
                         items =
                             listOf(
                                 header("base", 1, "Base", PhaseLength.Repeat(4), 28, 7, open = true),
-                                ProgramItem.Day("d1", 1, rest = false),
-                                ProgramItem.Session("s1", 1, "Push", 4),
+                                day(1, session("s1", 1, "Push", null, 4, only = true)),
+                                ProgramItem.AddDay("base", phaseNumber = 1, phaseName = "Base"),
                                 header("build", 2, "Build", PhaseLength.Repeat(3), 21, 0, open = false),
                                 header("peak", 3, null, PhaseLength.Forever, 7, 0, open = false),
                             ),
@@ -156,7 +162,7 @@ class ProgramsScreenshotTest(
             }
         }
 
-        rule.checkAccessibility(exemptingTheSmallFieldTextsFromContrast("Program name", "Strength"))
+        rule.checkAccessibility(exemptingTheSmallFieldTextsFromContrast("Program name", "Strength", "Add day"))
         rule.captureMatrixScreenshot("ProgramPhases", case)
     }
 
@@ -186,6 +192,42 @@ class ProgramsScreenshotTest(
         rule.checkAccessibility(exemptingTheSmallFieldTextsFromContrast("Phase name", "Peak"))
         rule.captureMatrixScreenshot("PhaseSettings", case)
     }
+
+    private fun day(
+        number: Int,
+        vararg sessions: SessionItem,
+        rest: Boolean = false,
+    ) = ProgramItem.Day(
+        key = "d$number",
+        phaseId = "base",
+        number = number,
+        rest = rest,
+        sessions = sessions.toList(),
+        canMoveUp = number > 1,
+        canMoveDown = true,
+        canDuplicate = true,
+        canDelete = true,
+        canAddSession = !rest,
+    )
+
+    private fun session(
+        id: String,
+        number: Int,
+        name: String?,
+        minutes: Int?,
+        exercises: Int,
+        only: Boolean,
+    ) = SessionItem(
+        id = id,
+        number = number,
+        name = name,
+        timeOfDayMinutes = minutes,
+        exercises = exercises,
+        canMoveUp = number > 1,
+        canMoveDown = !only,
+        canDuplicate = true,
+        canDelete = !only,
+    )
 
     private fun header(
         id: String,

@@ -212,7 +212,7 @@ class ProgramPhasesViewModelTest {
 
             val state = await { state -> state.names() == listOf("Base", "Peak", "Build") }
             val undo = checkNotNull(state.undo)
-            assertThat(undo.message).isEqualTo(R.string.program_phase_moved)
+            assertThat(undo.message).isEqualTo(R.string.program_item_moved)
             assertThat(undo.position).isEqualTo(2)
             assertThat(stored()[1].length).isEqualTo(PhaseLength.Once)
 

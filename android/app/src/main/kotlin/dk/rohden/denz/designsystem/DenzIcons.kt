@@ -34,6 +34,7 @@ enum class DenzIcons(
     Unfold(R.drawable.ic_expand_more),
     Fold(R.drawable.ic_expand_less),
     Remove(R.drawable.ic_remove),
+    DragHandle(R.drawable.ic_drag_handle),
     Close(R.drawable.ic_close),
     Archived(R.drawable.ic_archived),
     Locked(R.drawable.ic_locked),

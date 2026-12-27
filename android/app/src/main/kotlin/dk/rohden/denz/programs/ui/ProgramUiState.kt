@@ -6,14 +6,22 @@ import dk.rohden.denz.designsystem.MessagePrompt
 import dk.rohden.denz.domain.exercise.NameError
 import dk.rohden.denz.domain.exercise.NameResult
 import dk.rohden.denz.domain.exercise.cutForDisplay
+import dk.rohden.denz.domain.program.Day
 import dk.rohden.denz.domain.program.PLAN_NAME_MAX_CODE_POINTS
 import dk.rohden.denz.domain.program.PROGRAM_NAME_MAX_CODE_POINTS
 import dk.rohden.denz.domain.program.Phase
 import dk.rohden.denz.domain.program.PhaseLength
 import dk.rohden.denz.domain.program.Program
+import dk.rohden.denz.domain.program.TIME_OF_DAY_MINUTES
+import dk.rohden.denz.domain.program.canAddDay
 import dk.rohden.denz.domain.program.canAddPhase
+import dk.rohden.denz.domain.program.canAddSession
+import dk.rohden.denz.domain.program.canRemoveDay
 import dk.rohden.denz.domain.program.canRemovePhase
+import dk.rohden.denz.domain.program.canRemoveSession
 import dk.rohden.denz.domain.program.currentPhase
+import dk.rohden.denz.domain.program.dayOfSession
+import dk.rohden.denz.domain.program.session
 import dk.rohden.denz.domain.program.validatePlanName
 import dk.rohden.denz.domain.program.validateProgramName
 
@@ -42,18 +50,61 @@ sealed interface ProgramItem {
 
     data class Day(
         override val key: String,
+        val phaseId: String,
         val number: Int,
         val rest: Boolean,
+        val sessions: List<SessionItem>,
+        val canMoveUp: Boolean,
+        val canMoveDown: Boolean,
+        val canDuplicate: Boolean,
+        val canDelete: Boolean,
+        val canAddSession: Boolean,
     ) : ProgramItem
 
-    data class Session(
-        override val key: String,
-        val number: Int,
-        /** Null shows the number. */
-        val name: String?,
-        val exercises: Int,
-    ) : ProgramItem
+    /** The row that adds a day to the end of a phase. */
+    data class AddDay(
+        val phaseId: String,
+        /** Null in a program with one phase, which has no phase layer. */
+        val phaseNumber: Int?,
+        val phaseName: String?,
+    ) : ProgramItem {
+        override val key = "addDay:$phaseId"
+    }
 }
+
+/** A session in the row of its day. */
+@Immutable
+data class SessionItem(
+    val id: String,
+    val number: Int,
+    /** Null shows the number. */
+    val name: String?,
+    val timeOfDayMinutes: Int?,
+    val exercises: Int,
+    val canMoveUp: Boolean,
+    val canMoveDown: Boolean,
+    val canDuplicate: Boolean,
+    val canDelete: Boolean,
+)
+
+/** The sheet with the name of a session. */
+@Immutable
+data class SessionRename(
+    val sessionId: String,
+    /** The name field, which keeps what is typed also while it cannot be stored. */
+    val name: String,
+    val nameError: NameError?,
+    val nameResets: Int,
+)
+
+/** The sheet with the time of a session. */
+@Immutable
+data class SessionTime(
+    val sessionId: String,
+    val number: Int,
+    val name: String?,
+    val minutes: Int?,
+)
 
 @Immutable
 data class TimelinePhase(
@@ -81,13 +132,16 @@ data class PhaseSettings(
     val foreverAllowed: Boolean,
 )
 
-/** What the latest structural change did to the phase called [name] or [number]. */
+enum class PlanSubject { PHASE, DAY, SESSION }
+
+/** What the latest structural change did to the [subject] called [name] or [number]. */
 @Immutable
-data class PhaseUndo(
+data class PlanUndo(
     @StringRes val message: Int,
+    val subject: PlanSubject,
     val name: String?,
     val number: Int,
-    /** Where a moved phase is now. */
+    /** Where a moved item is now. */
     val position: Int = 0,
     val id: Long = 0,
 )
@@ -110,7 +164,9 @@ data class ProgramUiState(
     /** The only phase, whose length and gap are settings of the program. */
     val singlePhaseId: String? = null,
     val settings: PhaseSettings? = null,
-    val undo: PhaseUndo? = null,
+    val rename: SessionRename? = null,
+    val time: SessionTime? = null,
+    val undo: PlanUndo? = null,
     val message: MessagePrompt? = null,
 )
 
@@ -121,6 +177,7 @@ internal fun programUiState(
     programName: NameField,
     phaseName: NameField,
     view: PhaseView,
+    sheets: SessionSheets,
 ): ProgramUiState {
     val program = state.overlay.shown
     val title = program?.name?.cutForDisplay(PROGRAM_NAME_MAX_CODE_POINTS).orEmpty()
@@ -136,6 +193,8 @@ internal fun programUiState(
         canAddPhase = program != null && canAddPhase(program),
         singlePhaseId = program?.phases?.singleOrNull()?.id,
         settings = program?.settings(view.settingsId, phaseName),
+        rename = program?.rename(sheets),
+        time = program?.time(sheets.view.timedId),
         undo = state.undo?.prompt,
         message = state.message,
     )
@@ -161,7 +220,7 @@ private fun Program.timeline(): List<TimelinePhase> {
 }
 
 private fun Program.items(open: Set<String>): List<ProgramItem> {
-    if (phases.size < 2) return phases.flatMap { it.dayItems() }
+    if (phases.size < 2) return phases.flatMap { it.dayItems(number = null) }
     return phases.flatMapIndexed { index, phase ->
         val header =
             ProgramItem.PhaseHeader(
@@ -178,23 +237,63 @@ private fun Program.items(open: Set<String>): List<ProgramItem> {
                 canDuplicate = canAddPhase(this),
                 canDelete = canRemovePhase(this),
             )
-        listOf(header) + if (header.open) phase.dayItems() else emptyList()
+        listOf(header) + if (header.open) phase.dayItems(header.number) else emptyList()
     }
 }
 
-private fun Phase.dayItems(): List<ProgramItem> =
-    days.flatMapIndexed { dayIndex, day ->
-        val sessions =
-            day.sessions.mapIndexed { index, session ->
-                ProgramItem.Session(
-                    key = session.id,
-                    number = index + 1,
-                    name = session.name?.shownPlanName(),
-                    exercises = session.blocks.size,
-                )
-            }
-        listOf(ProgramItem.Day(day.id, dayIndex + 1, day.rest)) + if (day.rest) emptyList() else sessions
+/** The days of a phase and the row that adds one. [number] is null without a phase layer. */
+private fun Phase.dayItems(number: Int?): List<ProgramItem> {
+    val items =
+        days.mapIndexed { index, day ->
+            ProgramItem.Day(
+                key = day.id,
+                phaseId = id,
+                number = index + 1,
+                rest = day.rest,
+                sessions = if (day.rest) emptyList() else day.sessionItems(),
+                canMoveUp = index > 0,
+                canMoveDown = index < days.lastIndex,
+                canDuplicate = canAddDay(this),
+                canDelete = canRemoveDay(this),
+                canAddSession = !day.rest && canAddSession(day),
+            )
+        }
+    val add = ProgramItem.AddDay(id, number, name?.shownPlanName()).takeIf { canAddDay(this) }
+    return items + listOfNotNull(add)
+}
+
+private fun Day.sessionItems(): List<SessionItem> =
+    sessions.mapIndexed { index, session ->
+        SessionItem(
+            id = session.id,
+            number = index + 1,
+            name = session.name?.shownPlanName(),
+            timeOfDayMinutes = session.timeOfDayMinutes?.takeIf { it in TIME_OF_DAY_MINUTES },
+            exercises = session.blocks.size,
+            canMoveUp = index > 0,
+            canMoveDown = index < sessions.lastIndex,
+            canDuplicate = canAddSession(this),
+            canDelete = canRemoveSession(this),
+        )
     }
+
+private fun Program.rename(sheets: SessionSheets): SessionRename? {
+    val session = sheets.view.renamedId?.let { session(it) } ?: return null
+    val typed = sheets.name
+    return SessionRename(
+        sessionId = session.id,
+        name = typed.text ?: session.name.orEmpty(),
+        nameError = typed.text?.let { (validatePlanName(it) as? NameResult.Invalid)?.error },
+        nameResets = typed.resets,
+    )
+}
+
+private fun Program.time(sessionId: String?): SessionTime? {
+    val day = sessionId?.let { dayOfSession(it) } ?: return null
+    val index = day.sessions.indexOfFirst { it.id == sessionId }
+    val session = day.sessions[index]
+    return SessionTime(session.id, index + 1, session.name?.shownPlanName(), session.timeOfDayMinutes)
+}
 
 private fun Program.settings(
     phaseId: String?,

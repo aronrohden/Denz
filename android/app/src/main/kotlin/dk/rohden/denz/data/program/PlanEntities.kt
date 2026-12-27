@@ -3,9 +3,6 @@ package dk.rohden.denz.data.program
 import dk.rohden.denz.data.masterdata.metadata
 import dk.rohden.denz.data.sync.SyncedMetadata
 import dk.rohden.denz.data.sync.SyncedRecord
-import dk.rohden.denz.data.sync.changeField
-import dk.rohden.denz.domain.program.PhaseLength
-import java.time.Instant
 
 /** Rows of the tables below a program. */
 internal data class PlanEntities(
@@ -30,6 +27,15 @@ internal data class PlanEntities(
         return PlanEntities(phases, days, sessions, blocks, sets.below { it.blockId })
     }
 
+    operator fun plus(other: PlanEntities) =
+        PlanEntities(
+            phases + other.phases,
+            days + other.days,
+            sessions + other.sessions,
+            blocks + other.blocks,
+            sets + other.sets,
+        )
+
     fun only(ids: Set<String>) =
         PlanEntities(
             phases.filter { it.id in ids },
@@ -52,6 +58,12 @@ internal data class PlanEntities(
 internal suspend fun PlanDao.livePhases(programId: String) =
     findPhasesIncludingDeleted(programId).filter { it.deletedAt == null }
 
+internal suspend fun PlanDao.liveDays(programId: String) =
+    findDaysIncludingDeleted(programId).filter { it.deletedAt == null }
+
+internal suspend fun PlanDao.liveSessions(programId: String) =
+    findSessionsIncludingDeleted(programId).filter { it.deletedAt == null }
+
 /** Every row below a program, also the deleted ones. */
 internal suspend fun PlanDao.rows(programId: String) =
     PlanEntities(
@@ -62,54 +74,19 @@ internal suspend fun PlanDao.rows(programId: String) =
         findSetsIncludingDeleted(programId),
     )
 
-private fun ProgramPhaseEntity.withMetadata(metadata: SyncedMetadata) =
+internal fun ProgramPhaseEntity.withMetadata(metadata: SyncedMetadata) =
     copy(updatedAt = metadata.updatedAt, deletedAt = metadata.deletedAt, localRevision = metadata.localRevision)
 
-private fun ProgramDayEntity.withMetadata(metadata: SyncedMetadata) =
+internal fun ProgramDayEntity.withMetadata(metadata: SyncedMetadata) =
     copy(updatedAt = metadata.updatedAt, deletedAt = metadata.deletedAt, localRevision = metadata.localRevision)
 
-private fun ProgramSessionEntity.withMetadata(metadata: SyncedMetadata) =
+internal fun ProgramSessionEntity.withMetadata(metadata: SyncedMetadata) =
     copy(updatedAt = metadata.updatedAt, deletedAt = metadata.deletedAt, localRevision = metadata.localRevision)
 
-private fun ProgramBlockEntity.withMetadata(metadata: SyncedMetadata) =
+internal fun ProgramBlockEntity.withMetadata(metadata: SyncedMetadata) =
     copy(updatedAt = metadata.updatedAt, deletedAt = metadata.deletedAt, localRevision = metadata.localRevision)
 
-private fun ProgramSetEntity.withMetadata(metadata: SyncedMetadata) =
+internal fun ProgramSetEntity.withMetadata(metadata: SyncedMetadata) =
     copy(updatedAt = metadata.updatedAt, deletedAt = metadata.deletedAt, localRevision = metadata.localRevision)
 
 // Each of these gives the row itself back when the value is the same.
-
-internal fun ProgramPhaseEntity.withPosition(
-    position: Int,
-    now: Instant,
-) = changeField(metadata(), this.position, position, positionChangedAt, now)?.let {
-    withMetadata(it.metadata).copy(position = position, positionChangedAt = it.changedAt)
-} ?: this
-
-internal fun ProgramPhaseEntity.withName(
-    name: String?,
-    now: Instant,
-) = changeField(metadata(), this.name, name, nameChangedAt, now)?.let {
-    withMetadata(it.metadata).copy(name = name, nameChangedAt = it.changedAt)
-} ?: this
-
-internal fun ProgramPhaseEntity.withGapDays(
-    gapDays: Int,
-    now: Instant,
-) = changeField(metadata(), this.gapDays, gapDays, gapDaysChangedAt, now)?.let {
-    withMetadata(it.metadata).copy(gapDays = gapDays, gapDaysChangedAt = it.changedAt)
-} ?: this
-
-internal fun ProgramPhaseEntity.withLength(
-    length: PhaseLength,
-    now: Instant,
-): ProgramPhaseEntity {
-    val kind =
-        changeField(metadata(), lengthKind, length.code, lengthKindChangedAt, now)?.let {
-            withMetadata(it.metadata).copy(lengthKind = length.code, lengthKindChangedAt = it.changedAt)
-        } ?: this
-    val count = (length as? PhaseLength.Repeat)?.count
-    return changeField(kind.metadata(), kind.repeatCount, count, kind.repeatCountChangedAt, now)?.let {
-        kind.withMetadata(it.metadata).copy(repeatCount = count, repeatCountChangedAt = it.changedAt)
-    } ?: kind
-}
