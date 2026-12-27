@@ -7,7 +7,7 @@ context: |
   MANDATORY: A change goes through an OpenSpec change only when it adds, changes, removes or otherwise affects contracts, specs, architecture or features of the Denz app, backend or infrastructure.
   Out of scope for OpenSpec: fixes for bugs or mistakes in the code, CI fixes, developer tooling (AI-agent config, skills, commands, editor/MCP setup) and local machine settings. Make these directly on a branch and merge via PR; never create an OpenSpec change for them.
   Product: Denz - Android app to track gym sessions, personal goals and performance. Code is written 100% by LLM agents; the human reviews outcomes, not code.
-  Devices: Samsung Galaxy S26 Ultra (Android 17, reference device), Galaxy S24+, Galaxy Tab S9. compileSdk/targetSdk 37, minSdk 31. Layouts must adapt to phone and tablet (window size classes).
+  Devices: Samsung Galaxy S25 Ultra (Android 17, reference device), Galaxy S24+, Galaxy Tab S9. compileSdk/targetSdk 37, minSdk 31. Layouts must adapt to phone and tablet (window size classes).
   Stack (binding, see docs/foundation/tech-stack.md): Kotlin + Jetpack Compose + Material 3, Room, WorkManager, Hilt, MSAL Android -> Entra External ID; backend Azure Functions C# .NET 10 isolated (Flex Consumption) -> Azure Table Storage; Terraform; GitHub Actions.
   Lean architecture: smallest thing that works. No speculative layers, modules or abstractions; every component must trace to a requirement. Prefer platform/first-party libraries over new dependencies.
   Offline first: Room is the single source of truth. All features work without network or sign-in unless the action inherently needs them (e.g. sign-in, cloud restore). Network/auth failures never block the UI.

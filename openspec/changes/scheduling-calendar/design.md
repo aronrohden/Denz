@@ -267,7 +267,7 @@ The single seam to `workout-logging`, justified because the brief asks this chan
   - Month pages are fixed grids with precomputed cell models. A page change recomposes one page, and neighbours are prepared off-screen.
   - The agenda is lazy with stable keys and content types.
   - Plan-edit recalculation is held while a workout runs (D7). The workout screen never waits on scheduling.
-- **Expected latency** (assumed targets, S26 Ultra):
+- **Expected latency** (assumed targets, S25 Ultra):
   - One program one year ahead: ≤ 30 ms; three programs: ≤ 100 ms (spec). The worst-case plan within limits stays linear in the horizon.
   - Calendar tab first content ≤ 300 ms after opening without a blank frame (the scaffold, tab row and an empty grid of the right month render in the first frame).
   - Decision to updated dates: one recalculation (≤ 100 ms) through the overlay, written in < 20 ms in the background.

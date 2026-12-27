@@ -233,7 +233,7 @@ Alternatives considered: SQL `GROUP BY` aggregates per section were rejected bec
   - Progress' `LazyColumn` uses stable keys and content types; a new value recomposes only its section.
   - Chart models are built in Vico's background transaction; on screen a chart draws ≤ 300 points (downsampling) with cached paths, about 1–2 ms per frame (assumed, measured).
   - Nothing runs while Progress is not observed (`WhileSubscribed`), so logging a workout pays nothing.
-- **Expected latency** (targets, S26 Ultra, release, 10-year database):
+- **Expected latency** (targets, S25 Ultra, release, 10-year database):
   - HIGHLIGHTS, THIS WEEK and TRENDS ready within 300 ms of opening Progress after a cold start (spec); the newest batch (≈ 200 workouts, ≈ 10,000 rows) is read and aggregated in about 50–100 ms.
   - FUN all-time totals within 1 s (spec): full load ≈ 10 batches, expected 400–700 ms, mostly I/O.
   - Re-entering Progress: one fingerprint query (expected < 30 ms) and no re-read.

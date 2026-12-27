@@ -311,7 +311,7 @@ The program screen's ViewModel derives `RequiredEquipment` from the tree, applie
   - Edits apply to the in-memory tree (pure, microseconds for field edits) and render in the next frame. Storage runs in `PlanWriter` on the application scope with Room's executors.
   - Drag frames move the item through `graphicsLayer` only. Recomposition happens only when the order changes, and neighbours animate with `animateItem`.
   - Lazy lists use stable keys and content types. A field edit changes one row model, so only that row recomposes.
-- **Expected latency** (assumed targets, S26 Ultra, large program of about 4,500 rows):
+- **Expected latency** (assumed targets, S25 Ultra, large program of about 4,500 rows):
   - Six table queries on a warm database < 40 ms in total, tree build < 20 ms, UiState mapping < 20 ms: program screen content within 300 ms of navigation without a spinner (the scaffold, top bar and timeline placeholder render in the first frame).
   - Field edit visible in the next frame. Write of a field edit < 20 ms.
   - Re-emission after an edit (one table re-queried, tree rebuilt) < 60 ms, invisible because of the overlay.
@@ -359,7 +359,7 @@ No cost impact. No Azure resource or paid service is added. When signed in, a ty
 - **Shared format**: `schemaVersion` raised by one with the migration step from the previous version. Files of every earlier version keep importing. Older app versions refuse new-version files with "update the app" (portable-format rule).
 - **Plan tab**: the Programs placeholder is replaced. No user data existed there.
 - **Rollout**: the existing required checks (`android-quick`, `android-assemble`, `android-device`, and backend checks for the `sync-types.json` entries). No new required checks. After merge, `deploy-dev` deploys the backend allowlist before devices upload plan rows. Until then, rows are kept with a rejection and retried automatically when the server's registry version changes (sync D12).
-- **Owner checkpoint**: the owner builds a real program on the S26 Ultra and the Tab S9 (signed in on both for sync) before `recovery-validation` starts.
+- **Owner checkpoint**: the owner builds a real program on the S25 Ultra and the Tab S9 (signed in on both for sync) before `recovery-validation` starts.
 - **Rollback**: revert the PR. An older build refuses the newer database version, so test devices clear app data (owner test data only, before Play release). Synced plan rows stay in Table Storage and are ignored by older clients.
 
 ## Open Questions

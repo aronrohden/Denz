@@ -269,7 +269,7 @@ The planner turns `ValidatedContent` into an `ImportPlan` without writing anythi
   - The main thread renders `ImportUiState` only. Progress appears after 200 ms and is non-blocking. Back and Cancel stay responsive because work is cancellable between steps.
   - First launch: the default content import starts after `LocalUserInitializer` as an item of `LocalUserWriteQueue`. It does not hold the splash or the first frame. Room's WAL mode lets screens keep reading while the single transaction writes, and screens fill in through their `Flow`s.
   - Later starts read one DataStore key and no asset.
-- **Expected latency (assumed targets, S26 Ultra):**
+- **Expected latency (assumed targets, S25 Ultra):**
   - Pre-scan, decode and validate a 1 MiB file < 300 ms. Preview ready < 1 s from opening.
   - Save 1,000 exercises with options in one transaction < 2 s. A typical exercise import < 50 ms.
   - Default content import (about 100 exercises, about 250 rows) < 300 ms, once per bundle version.
@@ -341,5 +341,5 @@ No cost impact. No Azure resource or paid service is added. Untouched default it
 
 - The exact default exercise library (50–100 exercises) is drafted during implementation and reviewed by the owner in the PR.
 - The demo program arrives whenever the owner provides it, through `program-editor`. It never blocks this change.
-- Whether to register additional MIME types (`application/octet-stream`, a Denz-specific type) for "Open with", based on how the owner's apps label `.denz.json` files on the S26 Ultra.
+- Whether to register additional MIME types (`application/octet-stream`, a Denz-specific type) for "Open with", based on how the owner's apps label `.denz.json` files on the S25 Ultra.
 - Limit values (1 MiB, 5,000 items, per-section limits, 1,000-character notes, depth 16) are assumed and can be tuned without changing the approach.

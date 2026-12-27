@@ -31,7 +31,7 @@ This change builds on unarchived changes and reuses their decisions by name with
 See proposal.md (Why) and `specs/workout-logging`, `specs/workout-focus` for the required behaviour.
 
 Constraints that shape the approach:
-- **SET DONE < 50 ms, 120 Hz.** No logging action may wait for Room. The S26 Ultra frame deadline is 8.3 ms, so per-action work on the main thread must stay in the sub-millisecond range.
+- **SET DONE < 50 ms, 120 Hz.** No logging action may wait for Room. The S25 Ultra frame deadline is 8.3 ms, so per-action work on the main thread must stay in the sub-millisecond range.
 - **Process death.** Android may end the process between any two sets, and the user may walk away for hours. Room is the source of truth, and every action is durable within one write.
 - **Logs are facts that sync and stay editable.** Per-field merge and delete-wins apply to every row, and history must stay meaningful when plans, gyms or master data change.
 - **Size.** A large workout is 15 exercises × 6 sets (about 110 rows). The limit is 40 × 50. Years of history can reach about 100,000 set rows, which history lookups must handle.
@@ -390,7 +390,7 @@ Alternative considered: a ViewModel-only state that writes per action and waits 
   - the monotonic check in `android-assemble` against the merge base;
   - a tag `v<versionName>` on the uploaded commit.
 - **Environment** (assumed): internal-track builds use the dev configuration (`auth/dev.properties`), because prod does not exist yet. The Play app signing certificate SHA-1 and the upload certificate SHA-1 are added to `infra/identity/env/dev.tfvars` `android_signature_hashes` (owner-approved local plan, sign-in D5; fingerprints are public), so Play-installed builds can sign in to dev. `play-readiness` later moves release builds to prod (its D4).
-- **Owner steps**: create the app `dk.rohden.denz` in Play Console (account approved, $25), set up the internal testing track with the owner as the only tester, build `bundleRelease` locally with the key, upload, and install from Play on the S26 Ultra. Any Console declaration required for internal testing is completed with draft content and recorded in the PR (assumed).
+- **Owner steps**: create the app `dk.rohden.denz` in Play Console (account approved, $25), set up the internal testing track with the owner as the only tester, build `bundleRelease` locally with the key, upload, and install from Play on the S25 Ultra. Any Console declaration required for internal testing is completed with draft content and recorded in the PR (assumed).
 
 ### D21. Konsist and checks added
 
@@ -436,7 +436,7 @@ It is tested with `MigrationTestHelper` in `connectedCheck`. The schema conventi
   - Steppers use prebuilt gym profiles (a binary search per tap). History, PB and suggestion are computed off the main thread when the set of keys changes, never per tap.
   - The mini bar's elapsed time recomposes one text per second. Scheduling's plan recalculation stays deferred while `activeWorkout` is true (scheduling D7).
   - Rehydration and auto-finish evaluation start after the first frame.
-- **Expected latency** (targets, S26 Ultra, release):
+- **Expected latency** (targets, S25 Ultra, release):
   - SET DONE to the updated frame: < 50 ms (spec), expected 1–2 frames (8–17 ms). The write commits in < 10 ms in the background.
   - Stepper, jump, Do now, reorder: next frame.
   - Workout start: the workout screen in the first frame after navigation. The snapshot insert (about 110 rows) takes < 30 ms in the background. History values appear within 100 ms.
@@ -498,7 +498,7 @@ It is tested with `MigrationTestHelper` in `connectedCheck`. The schema conventi
   - Interim debug-key release signing is removed. CI builds stay unsigned and green.
   - After key approval the owner creates the upload key, enrols Play App Signing and confirms both fingerprints. Add them to `infra/identity/env/dev.tfvars`. The local agent prepares the dev identity plan, obtains the owner's private review and explicit approval, applies it once and verifies a clean re-plan (`sign-in` D5, `azure-foundation` D4). Key handling, building, tagging `v0.1.0`, uploading to internal testing and installing stay with the owner.
 - **Rollout**: the existing required checks (`android-quick`, `android-assemble` with the version and keystore checks, `android-device`, and backend checks for the `sync-types.json` entries). No new required checks. After merge, `deploy-dev` deploys the allowlist before devices upload logs. Until then, rows are kept and retried automatically (sync D12).
-- **Owner checkpoint**: a real gym session with the Play-installed build on the S26 Ultra before `timers-notifications` starts.
+- **Owner checkpoint**: a real gym session with the Play-installed build on the S25 Ultra before `timers-notifications` starts.
 - **Rollback**: revert the PR. An older build refuses the newer database version, so test devices clear app data (owner test data only, internal track). Synced logs stay in Table Storage and are ignored by older clients. An internal-track release can be halted in Play Console.
 
 ## Open Questions

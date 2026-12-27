@@ -478,7 +478,7 @@ Plus the D4 registry checks and the D16 fixture checks.
 | Journeys on the `e2e` build: fake sign-in, edit, **airplane mode** on → "Offline, 1 change waiting" → off → "Synced just now"; error details with a fake refusal | **Maestro** with `FakeSyncApi` (in-process, fails while `NetworkMonitor` reports offline), StrictMode on | `android-device` (smoke), nightly full |
 | Startup while signed in with dirty rows | startup macrobenchmark with the e2e fakes. The fake cloud refuses the change, so it stays unsynced | nightly |
 | Deployed sync endpoints refuse anonymous calls | `smoke-health.ps1` extended | `deploy-dev` |
-| Real two-device sync with a real account | owner checkpoint on the S26 Ultra and the Tab S9 | manual |
+| Real two-device sync with a real account | owner checkpoint on the S25 Ultra and the Tab S9 | manual |
 
 `FakeSyncApi` lives in `src/e2e` next to `sign-in`'s fakes and is bound by the e2e Hilt module. The existing release-classes check also covers it.
 
@@ -567,7 +567,7 @@ The `userdata` table lives in the existing `stdenzdevswc` account, and the endpo
 - [Change entries double stored synced data] → KB to MB per user. Accepted for O(changes) pulls.
 - [EGT or entity limits are hit by a later type with large fields] → Registry limit checks fail the build before such a type ships (D4).
 - [Tombstones are never purged, so partitions grow] → Small entities with no values. A later change may add the purge described in D11.
-- [Samsung battery optimisation delays periodic work] → App start and change triggers still sync. The 24-hour dot tells the user. The owner checkpoint observes the S26 Ultra and the Tab S9.
+- [Samsung battery optimisation delays periodic work] → App start and change triggers still sync. The 24-hour dot tells the user. The owner checkpoint observes the S25 Ultra and the Tab S9.
 - [A device with a clock more than 60 s ahead loses a response, and its resend overrides another device's change] → Accepted by the owner (2026-12-25, D9). All devices converge, and the user can change the value again.
 - [The undo hold delays deletions by about 11 s, so a device that goes offline right after a delete uploads it later] → The tombstone stays dirty locally and syncs on the next run. Accepted.
 - [An older backend refuses rows with fields it does not know, for example the app installed before deploy approval] → Rows are kept with a rejection, the error is shown, and they are retried automatically when the server's registry version changes after deploy.
@@ -597,7 +597,7 @@ The `userdata` table lives in the existing `stdenzdevswc` account, and the endpo
   5. Record the apply in `infra/owner/bootstrap-applied.json` by a second PR, which the owner confirms.
   6. Require a clean `Bootstrap` and a passing `Grants`.
   7. Only then merge the feature PR. `deploy-dev` deploys the backend after the owner approves in the GitHub UI, followed by protected verification.
-  8. The owner installs the app from the merged commit on the S26 Ultra and the Tab S9 for the checkpoint: sign in on both, edit name and units online, offline and on both at once, airplane mode, then check the error details and the dot.
+  8. The owner installs the app from the merged commit on the S25 Ultra and the Tab S9 for the checkpoint: sign in on both, edit name and units online, offline and on both at once, airplane mode, then check the error details and the dot.
   - The merges in steps 2 and 5 each queue a `deploy-dev` run. No deployment is approved before step 6 is clean.
 - **Rollback**: revert the app and backend changes. Older app builds ignore the extra tables. Room refuses a downgrade, so the test devices clear app data (owner test data only, before Play release). Cloud rows stay in `userdata` and are ignored. Deleting the table requires a separate destructive plan, verified recovery material and explicit owner approval before the agent executes and verifies the Terraform revert in the same order as above. The README notes that the first removal of a resource must also settle the apply readback. "Who am I" returns to always reporting no cloud data.
 

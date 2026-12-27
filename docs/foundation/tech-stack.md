@@ -15,7 +15,7 @@ Android app -> Azure Functions -> Tables  upload/download the signed-in user's r
 | Concern | Choice | Why |
 |---|---|---|
 | Language/UI | Kotlin, Jetpack Compose, Material 3 (incl. M3 Expressive components where stable) | Google's primary Android stack; best LLM training coverage; declarative UI is easy to test on JVM |
-| SDK levels | compileSdk/targetSdk 37, minSdk 31 | Reference S26 Ultra (Android 17); S24+ and Tab S9 receive Android 16+; minSdk 31 keeps the test matrix small |
+| SDK levels | compileSdk/targetSdk 37, minSdk 31 | Reference S25 Ultra (Android 17); S24+ and Tab S9 receive Android 16+; minSdk 31 keeps the test matrix small |
 | Form factors | Phone + tablet via window size classes / adaptive layouts | Galaxy Tab S9 is a target device |
 | Local storage | Room (single source of truth), DataStore for preferences | Offline first; reactive Flows into UI |
 | Background sync | WorkManager (unique, constrained, backoff) | Survives process death; never blocks UI |

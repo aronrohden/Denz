@@ -282,7 +282,7 @@ Alternatives considered: one table per goal type (six near-identical tables and 
   - SET DONE keeps workout-logging's path. `LiveGoals` adds microseconds to the existing background mapping pass, not to the tap. The badge celebration animates `graphicsLayer` only.
   - Lists are lazy with stable keys; charts use `designsystem.chart` (downsampled, background model building, progress-views D7).
 - **Incremental evaluation**: per-goal memo keyed by the goal's input slice; type-gated sources (D6), so a logged set re-folds at most the performance goals of that key and the volume goals of that period; a body entry re-evaluates only goals of that metric.
-- **Expected latency** (targets, S26 Ultra, release):
+- **Expected latency** (targets, S25 Ultra, release):
   - In-workout check: < 5 ms after the set is applied (spec), expected < 0.5 ms for 50 goals.
   - Finish → achievement recorded: < 500 ms (spec), expected < 150 ms (memo hits, one transaction).
   - Progress updates after a body entry or sync: < 300 ms (spec).

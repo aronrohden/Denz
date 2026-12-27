@@ -372,7 +372,7 @@ Every icon, pill, timeline segment, drag handle and stepper in the editor SHALL 
 - **THEN** every summary line, value and pinned action can be read and reached
 
 ### Requirement: The editor stays fast for large programs
-For a program of 3 phases × 7 days × 3 sessions × 10 blocks × 6 sets on the S26 Ultra (assumed targets): the program screen SHALL show content without a blocking spinner within 300 ms of opening; an edit SHALL show in the next frame; scrolling and dragging SHALL keep at least 95% of frames within the deadline with P99 at most 50 ms; storing an edit SHALL never run on the main thread.
+For a program of 3 phases × 7 days × 3 sessions × 10 blocks × 6 sets on the S25 Ultra (assumed targets): the program screen SHALL show content without a blocking spinner within 300 ms of opening; an edit SHALL show in the next frame; scrolling and dragging SHALL keep at least 95% of frames within the deadline with P99 at most 50 ms; storing an edit SHALL never run on the main thread.
 
 #### Scenario: Open a large program
 - **GIVEN** the large program above

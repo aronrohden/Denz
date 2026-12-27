@@ -386,7 +386,7 @@ At every system font scale from 85% up to 200%, every screen and shared componen
 - **THEN** text does not overlap and every action remains reachable
 
 ### Requirement: Startup time target
-Cold start to the first Home frame SHALL take at most 500 ms at the median on the reference device (Galaxy S26 Ultra) (assumed target), measured on a release-optimised build with startup profiles applied. The nightly run on the CI emulator has no absolute target: it monitors the trend, and a result more than 10% slower than the stored baseline SHALL raise an alert.
+Cold start to the first Home frame SHALL take at most 500 ms at the median on the reference device (Galaxy S25 Ultra) (assumed target), measured on a release-optimised build with startup profiles applied. The nightly run on the CI emulator has no absolute target: it monitors the trend, and a result more than 10% slower than the stored baseline SHALL raise an alert.
 
 #### Scenario: Startup benchmark
 - **GIVEN** a release-optimised build with startup profiles

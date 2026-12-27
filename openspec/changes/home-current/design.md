@@ -223,7 +223,7 @@ Alternative considered: a Home-specific projection call with a short horizon was
   - `LazyColumn` with stable keys and content types. A completed set changes only the active card's model; the elapsed time and the rest countdown each recompose one `Text` per second.
   - Body map paths are parsed once, warmed off the main thread after the first frame, and scaled once per size with `drawWithCache`.
   - The first frame composes the scaffold, the toggle, the pinned bar and an empty Current list (`NotLoaded`). No splash hold is added.
-- **Expected latency** (assumed targets, S26 Ultra, release): cards within 300 ms of the first Home frame on a cold start with three active programs (projections ≤ 100 ms per scheduling, plus Room reads); a Start tap to the workout screen in the next frame (workout-logging D4); a missed-session action to updated cards within one recalculation (≤ 100 ms) through the overlay; scrolling and swiping ≥ 95% frames within the deadline, P99 ≤ 50 ms; body map ≤ 1 ms per frame per map. Cold start stays within app-shell's target.
+- **Expected latency** (assumed targets, S25 Ultra, release): cards within 300 ms of the first Home frame on a cold start with three active programs (projections ≤ 100 ms per scheduling, plus Room reads); a Start tap to the workout screen in the next frame (workout-logging D4); a missed-session action to updated cards within one recalculation (≤ 100 ms) through the overlay; scrolling and swiping ≥ 95% frames within the deadline, P99 ≤ 50 ms; body map ≤ 1 ms per frame per map. Cold start stays within app-shell's target.
 - **Memory**: a handful of card models and one shared set of body paths (a few KB).
 - **How measured**: JVM micro-timing for `HomeMapper` with three programs and 40-block sessions (generous bounds), the startup macrobenchmark with the `HomeCardsShown` trace section, the frame-timing journey (scroll Current, swipe to Progress and back, live workout card) with the nightly 10% regression alert, the baseline profile journey extended with Home cards, StrictMode in the Maestro flow, and the Compose stability check for `HomeUiState` and card models.
 
@@ -255,7 +255,7 @@ No cost impact. No Azure resource or paid service is added, and Home stores and 
 
 - **Database**: no change. No migration.
 - **Home content**: the app-shell pattern demo and the interim `WorkoutEntryCard` are removed in the same PR that adds the new Home. The welcome card keeps its stored handled state (device preference unchanged).
-- **Rollout**: existing required checks (`android-quick`, `android-assemble`, `android-device`). No new required checks. Owner hands-on checkpoint: daily use for a week on the S26 Ultra and the Tab S9 before `progress-views` starts.
+- **Rollout**: existing required checks (`android-quick`, `android-assemble`, `android-device`). No new required checks. Owner hands-on checkpoint: daily use for a week on the S25 Ultra and the Tab S9 before `progress-views` starts.
 - **Rollback**: revert the PR. No data was written in a new shape, so older builds keep working with the same database.
 
 ## Open Questions

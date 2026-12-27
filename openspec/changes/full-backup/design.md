@@ -303,7 +303,7 @@ Plus the D13 manifest test and the D15 registry coverage test.
   - Export uses a read transaction, so other features keep writing under WAL. During a restore write, other writes wait for the lock. They are already off the main thread and optimistic in the UI, so nothing blocks. The active-workout guard keeps the workout writer out of this window.
   - Startup: `PendingTargetCleanup` runs in the background after the first frame and does nothing when no key or cache file exists.
 - **Memory:** streaming in both directions. Held at once: one page of 500 rows, one element, 64 KiB buffers, and the id sets (about 2 MB for 70,000 rows, at most about 64 MB at the 2,000,000-element limit).
-- **Expected latency (assumed targets, S26 Ultra, 70,000 rows, about 30 MB):**
+- **Expected latency (assumed targets, S25 Ultra, 70,000 rows, about 30 MB):**
   - Export with completeness check: under 15 s (write about 5 s, check about 5 s, copy under 1 s).
   - Check and preview of the same file: under 15 s.
   - Restore transaction: under 30 s (about 70,000 upserts plus removals). Typical one-year backups: a few seconds.

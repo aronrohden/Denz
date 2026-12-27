@@ -245,7 +245,7 @@ Plugs in exactly as sync D4 prescribes: one `SyncRegistry` entry per table appen
   - Writes are optimistic: UiState first, then debounced per-field writes on the application scope. The first switch-off of "Everything available" writes about 15 rows in one short background transaction.
   - Lists are lazy with stable keys and stable row models.
 - **Expected latency** (assumed targets):
-  - `stepUp`/`stepDown`/`plates` queries under 1 ms each on the S26 Ultra once the profile is built (binary search or arithmetic). Building a profile with a plate table under 10 ms.
+  - `stepUp`/`stepDown`/`plates` queries under 1 ms each on the S25 Ultra once the profile is built (binary search or arithmetic). Building a profile with a plate table under 10 ms.
   - Support results for 20 gyms × 50 equipment types within one frame (16 ms) of an inventory change. Computation itself well under 1 ms.
   - Gyms tab first frame with data from a warm database under 50 ms after selecting the tab.
   - The app-wide frame target (≥ 95% of frames within the deadline, P99 ≤ 50 ms) while scrolling the Gyms tab and the gym editor.
