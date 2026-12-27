@@ -167,7 +167,7 @@ An exercise SHALL have an optional "Also known as" field with other names for it
 The Exercises tab SHALL list each live, non-archived exercise once, sorted by movement and then by variations in the region's alphabetical order, without a variation first. Each row SHALL show the icon, the variations above the more prominent movement, the muscle tags in role order and all equipment option names as clearly readable text. Incomplete exercises SHALL carry an "Incomplete" pill. Stored data SHALL show at once, with no blocking spinner.
 
 #### Scenario: Rows
-- **GIVEN** the starter set exists
+- **GIVEN** the default exercises exist
 - **WHEN** the Exercises tab is shown
 - **THEN** each exercise is shown once with its icon, variations, movement, muscles and equipment
 
@@ -436,7 +436,7 @@ The weight-entry convention SHALL be shown and editable only when the tracking t
 - **THEN** the option is still per hand
 
 ### Requirement: Each exercise has a default cooldown
-Each exercise SHALL have a default cooldown (rest after a set), 90 s for a new exercise and for every starter exercise. It SHALL be set with a duration picker from 0 s to 10 min in 5-second steps (assumed) and shown as minutes and seconds, for example "1:30".
+Each exercise SHALL have a default cooldown (rest after a set), 90 s for a new exercise and for every default exercise. It SHALL be set with a duration picker from 0 s to 10 min in 5-second steps (assumed) and shown as minutes and seconds, for example "1:30".
 
 #### Scenario: Default
 - **WHEN** a new exercise is created
@@ -582,32 +582,8 @@ An exercise referenced by a program or a workout log, and an option referenced b
 - **THEN** an inline message says an archived option has this and that adding the equipment again brings it back
 - **AND** the option is still per hand
 
-### Requirement: A starter set of exercises is available on first launch
-On first launch the app SHALL offer, without network or sign-in, a small starter set of exercises (assumed; the full default library arrives with default content in `portable-format`). It SHALL cover every tracking type and every convention. Starter items SHALL be added once, keep one identity on every device, and never be changed back or brought back after the user edits or deletes them.
-
-#### Scenario: Coverage
-- **GIVEN** the app is launched for the first time offline and signed out
-- **WHEN** the Exercises tab is shown
-- **THEN** at least one exercise exists for each of the six tracking types
-- **AND** at least one equipment option exists for each of the seven conventions
-
-#### Scenario: Not duplicated
-- **GIVEN** the starter set exists
-- **WHEN** the app is restarted or updated, or a second signed-in device with its own starter set syncs
-- **THEN** each starter exercise exists exactly once
-
-#### Scenario: Deleted starter exercise stays deleted
-- **GIVEN** the user deleted the unused starter exercise Crunch
-- **WHEN** the app is restarted or updated
-- **THEN** Crunch is not shown again
-
-#### Scenario: Edited starter exercise is kept
-- **GIVEN** the user changed Chest Press's cooldown to 3:00
-- **WHEN** the app is restarted or updated
-- **THEN** Chest Press's cooldown is still 3:00
-
-### Requirement: Starter exercises are named consistently
-Starter movements, variations and equipment types SHALL be written in title case, so that generated names read as one name. Exercises that would still differ with the same equipment and variation SHALL be separate exercises. Another word for the same movement SHALL be an alternate name.
+### Requirement: Default exercises are named consistently
+Default movements, variations and equipment types SHALL be written in title case, so that generated names read as one name. Exercises that would still differ with the same equipment and variation SHALL be separate exercises. Another word for the same movement SHALL be an alternate name.
 
 #### Scenario: Chest Press and its variation
 - **GIVEN** the app is launched for the first time
@@ -616,27 +592,8 @@ Starter movements, variations and equipment types SHALL be written in title case
 - **BUT** no exercise has the movement "Bench Press"
 
 #### Scenario: Names read as one
-- **WHEN** the full names of all starter exercises and options are built
+- **WHEN** the full names of all default exercises and options are built
 - **THEN** every word that is not a short linking word starts with a capital letter, for example "Barbell Back Squat" and "Trap Bar Deadlift"
-
-### Requirement: Untouched starter items are not the user's local data
-Starter muscle groups, equipment types, variations, exercises and options the user never changed, archived or deleted SHALL NOT count as the user's own data when sign-in checks for local data. After the device's local data is wiped, the starter items SHALL be offered again.
-
-#### Scenario: Untouched starter items are not local data
-- **GIVEN** a fresh install where the user changed nothing, and an account that already has cloud data
-- **WHEN** the user signs in
-- **THEN** sign-in treats the device as having no local data and uses the cloud data without the "local data will be lost" prompt
-
-#### Scenario: Edited starter item is local data
-- **GIVEN** the user changed Chest Press's cooldown while signed out
-- **WHEN** the user signs in to an account that already has cloud data
-- **THEN** sign-in treats the device as having local data
-
-#### Scenario: Starter items come back after a wipe
-- **GIVEN** the user chose to wipe local data, on sign-out or with "Use my cloud data"
-- **WHEN** the wipe has finished
-- **THEN** the starter muscle groups, equipment types, variations and exercises are offered again
-- **BUT** a starter item that the account had deleted stays deleted after the next sync
 
 ### Requirement: Other screens can pick an exercise
 The app SHALL provide one exercise picker that later screens (for example plans, workouts and goals) open to choose an exercise together with its equipment. It SHALL return the chosen exercise and equipment option to the screen that opened it, and that screen SHALL NOT ask for the equipment again. It SHALL offer creating a new exercise, with the search text as its movement. It SHALL work offline and signed out.
@@ -760,3 +717,46 @@ Search and filter results SHALL appear within one frame (16 ms on the reference 
 #### Scenario: Scrolling frame timing
 - **WHEN** the frame-timing benchmark scrolls the Exercises list and types in search
 - **THEN** at least 95% of frames finish within the frame deadline and the 99th-percentile frame takes at most 50 ms
+
+### Requirement: Default exercises are available on first launch
+On first launch the app SHALL offer, without network or sign-in, the full library of default exercises (`default-content`). It SHALL cover every tracking type and every convention. Default items SHALL be added once, keep one identity on every device, and never be changed back or brought back after the user edits or deletes them.
+
+#### Scenario: Coverage
+- **GIVEN** the app is launched for the first time offline and signed out
+- **WHEN** the Exercises tab is shown
+- **THEN** at least one exercise exists for each of the six tracking types
+- **AND** at least one equipment option exists for each of the seven conventions
+
+#### Scenario: Not duplicated
+- **GIVEN** the default exercises exist
+- **WHEN** the app is restarted or updated, or a second signed-in device with its own default exercises syncs
+- **THEN** each default exercise exists exactly once
+
+#### Scenario: Deleted default exercise stays deleted
+- **GIVEN** the user deleted the unused default exercise Crunch
+- **WHEN** the app is restarted or updated
+- **THEN** Crunch is not shown again
+
+#### Scenario: Edited default exercise is kept
+- **GIVEN** the user changed Chest Press's cooldown to 3:00
+- **WHEN** the app is restarted or updated
+- **THEN** Chest Press's cooldown is still 3:00
+
+### Requirement: Untouched default items are not the user's local data
+Default muscle groups, equipment types, variations, exercises and options the user never changed, archived or deleted SHALL NOT count as the user's own data when sign-in checks for local data. After the device's local data is wiped, the default items SHALL be offered again.
+
+#### Scenario: Untouched default items are not local data
+- **GIVEN** a fresh install where the user changed nothing, and an account that already has cloud data
+- **WHEN** the user signs in
+- **THEN** sign-in treats the device as having no local data and uses the cloud data without the "local data will be lost" prompt
+
+#### Scenario: Edited default item is local data
+- **GIVEN** the user changed Chest Press's cooldown while signed out
+- **WHEN** the user signs in to an account that already has cloud data
+- **THEN** sign-in treats the device as having local data
+
+#### Scenario: Default items come back after a wipe
+- **GIVEN** the user chose to wipe local data, on sign-out or with "Use my cloud data"
+- **WHEN** the wipe has finished
+- **THEN** the default muscle groups, equipment types, variations and exercises are offered again
+- **BUT** a default item that the account had deleted stays deleted after the next sync
