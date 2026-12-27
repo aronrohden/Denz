@@ -694,4 +694,7 @@
     </plurals>
     <string name="unit_m">m</string>
     <string name="action_remove">Remove</string>
+    <string name="program_pane_no_session">Select a session</string>
+    <string name="program_pane_back_to_session">Back to the session</string>
+    <string name="program_pane_no_block">Select an exercise</string>
 </resources>

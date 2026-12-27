@@ -39,31 +39,44 @@ fun TimeOfDaySheet(
     modifier: Modifier = Modifier,
 ) {
     DenzBottomSheet(onDismiss = onDismiss) {
-        val initial = minutes ?: NOON
-        val state = rememberTimePickerState(initial / MINUTES_PER_HOUR, initial % MINUTES_PER_HOUR, is24Hour)
-        Column(
-            modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+        TimeOfDayContent(title, minutes, is24Hour, onSet, onClear, modifier)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TimeOfDayContent(
+    title: String,
+    minutes: Int?,
+    is24Hour: Boolean,
+    onSet: (Int) -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val initial = minutes ?: NOON
+    val state = rememberTimePickerState(initial / MINUTES_PER_HOUR, initial % MINUTES_PER_HOUR, is24Hour)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp).semantics { heading() },
+        )
+        TimePicker(state)
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp).semantics { heading() },
-            )
-            TimePicker(state)
-            Row(
-                Modifier.fillMaxWidth().padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            ) {
-                if (minutes != null) {
-                    TextButton(onClick = onClear) { Text(stringResource(R.string.time_clear)) }
-                }
-                Button(onClick = { onSet(state.hour * MINUTES_PER_HOUR + state.minute) }) {
-                    Text(stringResource(R.string.time_set))
-                }
+            if (minutes != null) {
+                TextButton(onClick = onClear) { Text(stringResource(R.string.time_clear)) }
+            }
+            Button(onClick = { onSet(state.hour * MINUTES_PER_HOUR + state.minute) }) {
+                Text(stringResource(R.string.time_set))
             }
         }
     }

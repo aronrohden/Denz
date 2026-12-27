@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -88,6 +89,8 @@ internal fun SetRow(
                 }
             }
         }
+        // A field grows with the font, as a label that wraps would be drawn over what is above the field.
+        val maxFieldWidth = 280.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             row.targets.forEach { target ->
                 TargetTextField(
@@ -96,7 +99,7 @@ internal fun SetRow(
                     label = targetLabel(target.field, uiState),
                     revision = uiState.revision,
                     callbacks = callbacks,
-                    modifier = Modifier.widthIn(min = 140.dp, max = 280.dp),
+                    modifier = Modifier.widthIn(min = 140.dp, max = maxFieldWidth),
                 )
             }
         }

@@ -40,6 +40,8 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.flow.collectLatest
@@ -334,10 +336,11 @@ fun DragHandle(
     label: String,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier.size(48.dp), contentAlignment = Alignment.Center) {
+    // Named as a whole, so that what a screen reader focuses is as large as what can be dragged.
+    Box(modifier.size(48.dp).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         Icon(
             painter = painterResource(DenzIcons.DragHandle.drawable),
-            contentDescription = label,
+            contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

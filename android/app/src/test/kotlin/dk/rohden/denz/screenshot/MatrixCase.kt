@@ -8,6 +8,9 @@ enum class Device(
 ) {
     Phone(411, 891),
     Tablet(1280, 800),
+
+    /** An unfolded phone, where two panes fit. Only screens with panes are captured on it. */
+    Unfolded(840, 900),
 }
 
 data class MatrixCase(
@@ -28,7 +31,10 @@ data class MatrixCase(
 
     companion object {
         val all: List<MatrixCase> =
-            Device.entries.flatMap { device ->
+            of(Device.Phone, Device.Tablet)
+
+        fun of(vararg devices: Device): List<MatrixCase> =
+            devices.flatMap { device ->
                 listOf(false, true).flatMap { dark ->
                     listOf(0.85f, 2.0f).map { fontScale -> MatrixCase(device, dark, fontScale) }
                 }

@@ -19,17 +19,10 @@ import dk.rohden.denz.exercises.ui.ExercisePickerViewModel
 import dk.rohden.denz.exercises.ui.ExerciseTitle
 import dk.rohden.denz.exercises.ui.labelResourceId
 import dk.rohden.denz.plan.ui.PlanPrompts
-import dk.rohden.denz.programs.ui.BlockEditorNavigation
 import dk.rohden.denz.programs.ui.ProgramEditorViewModel
-import dk.rohden.denz.programs.ui.ProgramNavigation
+import dk.rohden.denz.programs.ui.ProgramPanes
+import dk.rohden.denz.programs.ui.ProgramPanesNavigation
 import dk.rohden.denz.programs.ui.ProgramsViewModel
-import dk.rohden.denz.programs.ui.SessionNavigation
-import dk.rohden.denz.programs.ui.SessionRoute
-import dk.rohden.denz.programs.ui.BlockEditorRoute as BlockEditorScreenRoute
-import dk.rohden.denz.programs.ui.ProgramRoute as ProgramHomeScreenRoute
-
-/** The picker adds a block; any other value is the id of the block whose exercise it swaps. */
-private const val ADDING = ""
 
 /** Where the screen below a closed editor finds the program to delete or copy, which it can then show. */
 private const val DELETED_PROGRAM_ID = "deletedProgramId"
@@ -57,113 +50,56 @@ internal fun programPrompts(
     )
 }
 
-/** [viewModelProvider] is given the graph's entry, which the screens of one editor share. */
+/** [viewModelProvider] is given the graph's entry, which holds the id of the program. */
 internal fun NavGraphBuilder.programEditorDestination(
     navController: NavHostController,
     viewModelProvider: @Composable (NavBackStackEntry) -> ProgramEditorViewModel,
     pickerViewModelProvider: @Composable () -> ExercisePickerViewModel,
 ) {
     navigation<ProgramEditorRoute>(startDestination = ProgramHomeRoute) {
-        programHomeDestination(navController, viewModelProvider)
-        composable<SessionEditorRoute> { entry ->
+        composable<ProgramHomeRoute> { entry ->
             val graph = remember(entry) { navController.getBackStackEntry<ProgramEditorRoute>() }
+            val programId = remember(graph) { graph.toRoute<ProgramEditorRoute>().programId }
             val viewModel = viewModelProvider(graph)
-            val sessionId = entry.toRoute<SessionEditorRoute>().sessionId
-            var picking by rememberSaveable { mutableStateOf<String?>(null) }
-            SessionRoute(
+            val close: () -> Unit = { navController.popBackStack<ProgramEditorRoute>(inclusive = true) }
+            val closeAsking = { request: String ->
+                // Looked up on the tap: while a back gesture previews this screen, another one is still on top.
+                navController.previousBackStackEntry?.savedStateHandle?.set(request, programId)
+                close()
+            }
+            var addingTo by rememberSaveable { mutableStateOf<String?>(null) }
+            var swapping by rememberSaveable { mutableStateOf<String?>(null) }
+            ProgramPanes(
                 viewModel = viewModel,
-                sessionId = sessionId,
-                exerciseTitle = { ExerciseTitle(it) },
                 navigation =
-                    SessionNavigation(
+                    ProgramPanesNavigation(
                         onNavigateUp = { navController.popBackStack() },
-                        onMissing = { navController.popBackStack(entry.destination.id, inclusive = true) },
-                        onAddExercise = { picking = ADDING },
-                        onSwapExercise = { picking = it },
-                        onOpenBlock = { navController.navigate(BlockEditorRoute(it)) { launchSingleTop = true } },
+                        onMissing = close,
+                        onCopy = { closeAsking(COPIED_PROGRAM_ID) },
+                        onDelete = { closeAsking(DELETED_PROGRAM_ID) },
+                        onAddExercise = { addingTo = it },
+                        onSwapExercise = { swapping = it },
                     ),
+                exerciseTitle = { ExerciseTitle(it) },
+                conventionLabel = { stringResource(it.labelResourceId) },
             )
-            picking?.let { target ->
+            if (addingTo != null || swapping != null) {
                 ExercisePicker(
                     navController = navController,
                     opener = entry,
                     viewModelProvider = pickerViewModelProvider,
-                    onPick = {
-                        if (target == ADDING) {
-                            viewModel.callbacks.blocks.onAdd(sessionId, it.exerciseId, it.optionId)
-                        } else {
-                            viewModel.callbacks.blocks.onSwap(target, it.exerciseId, it.optionId)
-                        }
-                        picking = null
+                    onPick = { picked ->
+                        addingTo?.let { viewModel.callbacks.blocks.onAdd(it, picked.exerciseId, picked.optionId) }
+                        swapping?.let { viewModel.callbacks.blocks.onSwap(it, picked.exerciseId, picked.optionId) }
+                        addingTo = null
+                        swapping = null
                     },
-                    onDismiss = { picking = null },
+                    onDismiss = {
+                        addingTo = null
+                        swapping = null
+                    },
                 )
             }
-        }
-        blockEditorDestination(navController, viewModelProvider, pickerViewModelProvider)
-    }
-}
-
-private fun NavGraphBuilder.programHomeDestination(
-    navController: NavHostController,
-    viewModelProvider: @Composable (NavBackStackEntry) -> ProgramEditorViewModel,
-) {
-    composable<ProgramHomeRoute> { entry ->
-        val graph = remember(entry) { navController.getBackStackEntry<ProgramEditorRoute>() }
-        val programId = remember(graph) { graph.toRoute<ProgramEditorRoute>().programId }
-        val close: () -> Unit = { navController.popBackStack<ProgramEditorRoute>(inclusive = true) }
-        val closeAsking = { request: String ->
-            // Looked up on the tap: while a back gesture previews this screen, another one is still on top.
-            navController.previousBackStackEntry?.savedStateHandle?.set(request, programId)
-            close()
-        }
-        ProgramHomeScreenRoute(
-            viewModel = viewModelProvider(graph),
-            navigation =
-                ProgramNavigation(
-                    onNavigateUp = { navController.popBackStack() },
-                    onMissing = close,
-                    onOpenSession = { navController.navigate(SessionEditorRoute(it)) { launchSingleTop = true } },
-                    onCopy = { closeAsking(COPIED_PROGRAM_ID) },
-                    onDelete = { closeAsking(DELETED_PROGRAM_ID) },
-                ),
-        )
-    }
-}
-
-private fun NavGraphBuilder.blockEditorDestination(
-    navController: NavHostController,
-    viewModelProvider: @Composable (NavBackStackEntry) -> ProgramEditorViewModel,
-    pickerViewModelProvider: @Composable () -> ExercisePickerViewModel,
-) {
-    composable<BlockEditorRoute> { entry ->
-        val graph = remember(entry) { navController.getBackStackEntry<ProgramEditorRoute>() }
-        val viewModel = viewModelProvider(graph)
-        val blockId = entry.toRoute<BlockEditorRoute>().blockId
-        var swapping by rememberSaveable { mutableStateOf(false) }
-        BlockEditorScreenRoute(
-            viewModel = viewModel,
-            blockId = blockId,
-            navigation =
-                BlockEditorNavigation(
-                    onNavigateUp = { navController.popBackStack() },
-                    onMissing = { navController.popBackStack(entry.destination.id, inclusive = true) },
-                    onSwapExercise = { swapping = true },
-                ),
-            exerciseTitle = { ExerciseTitle(it) },
-            conventionLabel = { stringResource(it.labelResourceId) },
-        )
-        if (swapping) {
-            ExercisePicker(
-                navController = navController,
-                opener = entry,
-                viewModelProvider = pickerViewModelProvider,
-                onPick = {
-                    viewModel.callbacks.blocks.onSwap(blockId, it.exerciseId, it.optionId)
-                    swapping = false
-                },
-                onDismiss = { swapping = false },
-            )
         }
     }
 }

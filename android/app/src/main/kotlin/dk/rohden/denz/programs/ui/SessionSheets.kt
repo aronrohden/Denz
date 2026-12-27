@@ -21,23 +21,32 @@ internal fun SessionRenameSheet(
     callbacks: SessionCallbacks,
 ) {
     DenzBottomSheet(onDismiss = callbacks.onSheetClose) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 16.dp),
-        ) {
-            TypedNameField(
-                label = R.string.program_session_name,
-                value = rename.name,
-                resets = rename.nameResets,
-                error = rename.nameError?.let { programNameError(it, PLAN_NAME_MAX_CODE_POINTS) },
-                onValueChange = callbacks.onNameChange,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
-                id = rename.sessionId,
-            )
-        }
+        SessionRenameContent(rename, callbacks)
+    }
+}
+
+@Composable
+internal fun SessionRenameContent(
+    rename: SessionRename,
+    callbacks: SessionCallbacks,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = 16.dp),
+    ) {
+        TypedNameField(
+            label = R.string.program_session_name,
+            value = rename.name,
+            resets = rename.nameResets,
+            error = rename.nameError?.let { programNameError(it, PLAN_NAME_MAX_CODE_POINTS) },
+            onValueChange = callbacks.onNameChange,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+            id = rename.sessionId,
+        )
     }
 }
 

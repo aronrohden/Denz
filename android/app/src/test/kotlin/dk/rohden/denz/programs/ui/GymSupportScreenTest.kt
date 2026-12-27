@@ -32,7 +32,7 @@ import org.robolectric.annotation.Config
 /** The gyms that support a program, on its screen. */
 @RunWith(RobolectricTestRunner::class)
 // Wide enough for every pill; on a phone the last ones are gathered in "+N".
-@Config(qualifiers = "en-rUS-w700dp-h891dp")
+@Config(qualifiers = "en-rUS-w599dp-h891dp")
 class GymSupportScreenTest {
     @get:Rule(order = 0)
     val data = MasterDataFixture()

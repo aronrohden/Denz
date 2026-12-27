@@ -50,7 +50,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
-import kotlin.math.abs
 
 private const val TIMEOUT_MILLIS = 10_000L
 private const val DEBOUNCE_MILLIS = 300L
@@ -334,8 +333,8 @@ class ProgramScreensTest {
         val items = rule.onNodeWithTag(PROGRAM_ITEMS_TAG).fetchSemanticsNode().boundsInRoot
         val screen = rule.onRoot().fetchSemanticsNode().boundsInRoot
         assertThat(items.width).isLessThan(screen.width * 0.8f)
-        // The rail takes the start edge, so the column is centred in what is left of it.
-        assertThat(abs(items.center.x - list.center.x)).isLessThan(1f)
+        // The editor shows its panes side by side, with the program in the first.
+        assertThat(items.right).isLessThan(list.center.x)
     }
 
     @Test

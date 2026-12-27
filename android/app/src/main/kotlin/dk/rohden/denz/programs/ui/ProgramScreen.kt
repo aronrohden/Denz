@@ -65,6 +65,7 @@ fun ProgramRoute(
     viewModel: ProgramEditorViewModel,
     navigation: ProgramNavigation,
     modifier: Modifier = Modifier,
+    showsPrompts: Boolean = true,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val currentNavigation by rememberUpdatedState(navigation)
@@ -84,7 +85,8 @@ fun ProgramRoute(
                 },
             )
         }
-    ProgramScreen(uiState, navigation.onNavigateUp, callbacks, modifier, navigation.onOpenSession)
+    val shown = if (showsPrompts) uiState else uiState.copy(undo = null, message = null)
+    ProgramScreen(shown, navigation.onNavigateUp, callbacks, modifier, navigation.onOpenSession)
 }
 
 /** A program with its phases, or with its days listed directly when it has one phase. */

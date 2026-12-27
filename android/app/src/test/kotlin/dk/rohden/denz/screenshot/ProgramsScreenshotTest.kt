@@ -11,10 +11,13 @@ import com.github.takahirom.roborazzi.RoborazziATFAccessibilityChecker
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckPreset
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResultUtils.matchesCheckNames
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResultUtils.matchesElements
+import com.google.android.apps.common.testing.accessibility.framework.AccessibilityViewCheckResult
 import com.google.android.apps.common.testing.accessibility.framework.checks.TextContrastCheck
+import com.google.android.apps.common.testing.accessibility.framework.checks.TouchTargetSizeCheck
 import com.google.android.apps.common.testing.accessibility.framework.matcher.ElementMatchers.withText
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
+import dk.rohden.denz.designsystem.TimeOfDayContent
 import dk.rohden.denz.domain.exercise.ExerciseName
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.program.BlockSummary
@@ -49,16 +52,21 @@ import dk.rohden.denz.programs.ui.ProgramSection
 import dk.rohden.denz.programs.ui.ProgramUiState
 import dk.rohden.denz.programs.ui.ProgramsTab
 import dk.rohden.denz.programs.ui.ProgramsUiState
+import dk.rohden.denz.programs.ui.SessionCallbacks
 import dk.rohden.denz.programs.ui.SessionItem
 import dk.rohden.denz.programs.ui.SessionNavigation
+import dk.rohden.denz.programs.ui.SessionRename
+import dk.rohden.denz.programs.ui.SessionRenameContent
 import dk.rohden.denz.programs.ui.SessionScreen
 import dk.rohden.denz.programs.ui.SessionUiState
 import dk.rohden.denz.programs.ui.SetRowItem
 import dk.rohden.denz.programs.ui.TargetItem
 import dk.rohden.denz.programs.ui.TimelinePhase
+import org.hamcrest.Description
 import org.hamcrest.Matchers.allOf
 import org.hamcrest.Matchers.anyOf
 import org.hamcrest.Matchers.equalTo
+import org.hamcrest.TypeSafeMatcher
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -323,6 +331,68 @@ class ProgramsScreenshotTest(
         rule.checkAccessibility(exemptingTheSmallFieldTextsFromContrast("Program name", "My split"))
         rule.captureMatrixScreenshot("ProgramGymSupport", case)
     }
+
+    @Test
+    fun renamingASessionMatchesItsGoldenAndIsAccessible() {
+        rule.setContent {
+            MatrixHost {
+                Surface {
+                    SessionRenameContent(SessionRename("push", "Push", null, 0), SessionCallbacks())
+                }
+            }
+        }
+
+        rule.checkAccessibility(exemptingTheSmallFieldTextsFromContrast("Session name", "Push"))
+        rule.captureMatrixScreenshot("SessionRename", case)
+    }
+
+    @Test
+    fun theTimeOfASessionMatchesItsGoldenAndIsAccessible() {
+        rule.setContent {
+            MatrixHost {
+                Surface {
+                    TimeOfDayContent("Push", 7 * 60, is24Hour = true, onSet = {}, onClear = {})
+                }
+            }
+        }
+
+        // The numbers on the dial of Material's time picker are smaller than 48 dp, which is the library's layout.
+        rule.checkAccessibility(exemptingTheClockDialFromTargetSize())
+        rule.captureMatrixScreenshot("SessionTime", case)
+    }
+
+    private fun exemptingTheClockDialFromTargetSize() =
+        RoborazziATFAccessibilityCheckOptions(
+            checker =
+                RoborazziATFAccessibilityChecker(
+                    preset = AccessibilityCheckPreset.LATEST,
+                    suppressions =
+                        allOf(
+                            matchesCheckNames(equalTo(TouchTargetSizeCheck::class.java.simpleName)),
+                            theClockDial(),
+                        ),
+                ),
+            failureLevel = RoborazziATFAccessibilityChecker.CheckLevel.Warning,
+        )
+
+    private fun theClockDial() =
+        object : TypeSafeMatcher<AccessibilityViewCheckResult>() {
+            // What can be tapped is the wrapper around the number that carries the name.
+            override fun matchesSafely(result: AccessibilityViewCheckResult): Boolean {
+                val element = result.element ?: return false
+                return (0 until element.childViewCount).any {
+                    element
+                        .getChildView(it)
+                        .contentDescription
+                        ?.toString()
+                        ?.endsWith(" hours") == true
+                }
+            }
+
+            override fun describeTo(description: Description) {
+                description.appendText("a number on the clock dial")
+            }
+        }
 
     private fun editorFieldTexts(vararg values: String) =
         arrayOf("Notes", "Reps", "Weight per hand (kg)", "Slow on the way down", *values)

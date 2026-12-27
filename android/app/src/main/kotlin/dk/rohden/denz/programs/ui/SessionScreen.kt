@@ -61,7 +61,8 @@ private const val ADD_KEY = "add"
 
 /** What opens beside a session: the picker and the block editor. */
 data class SessionNavigation(
-    val onNavigateUp: () -> Unit = {},
+    /** Null while the program is beside the session. */
+    val onNavigateUp: (() -> Unit)? = {},
     val onMissing: () -> Unit = {},
     val onAddExercise: () -> Unit = {},
     val onSwapExercise: (String) -> Unit = {},
@@ -75,6 +76,8 @@ fun SessionRoute(
     navigation: SessionNavigation,
     exerciseTitle: @Composable (ExerciseName) -> Unit,
     modifier: Modifier = Modifier,
+    showsPrompts: Boolean = true,
+    showsTimeSheet: Boolean = true,
 ) {
     val locale = LocalRegionalSettings.current.locale
     LaunchedEffect(viewModel, locale) { viewModel.formatIn(locale) }
@@ -82,7 +85,9 @@ fun SessionRoute(
     val currentOnMissing by rememberUpdatedState(navigation.onMissing)
     LaunchedEffect(uiState.missing) { if (uiState.missing) currentOnMissing() }
     DisposableEffect(viewModel) { onDispose { viewModel.flush() } }
-    SessionScreen(sessionId, uiState, navigation, viewModel.callbacks, exerciseTitle, modifier)
+    val prompted = if (showsPrompts) uiState else uiState.copy(undo = null, message = null)
+    val shown = if (showsTimeSheet) prompted else prompted.copy(time = null)
+    SessionScreen(sessionId, shown, navigation, viewModel.callbacks, exerciseTitle, modifier)
 }
 
 /** A session with one summary line for each of its blocks, each headed by [exerciseTitle]. */
@@ -100,14 +105,16 @@ fun SessionScreen(
         title = if (uiState.number == 0) "" else sessionName(uiState.name, uiState.number),
         modifier = modifier,
         navigationIcon = {
-            DenzIconButton(
-                icon = DenzIcons.NavigateUp.drawable,
-                label = stringResource(R.string.action_navigate_up),
-                onClick = {
-                    callbacks.blocks.onInlineClose()
-                    navigation.onNavigateUp()
-                },
-            )
+            navigation.onNavigateUp?.let { onNavigateUp ->
+                DenzIconButton(
+                    icon = DenzIcons.NavigateUp.drawable,
+                    label = stringResource(R.string.action_navigate_up),
+                    onClick = {
+                        callbacks.blocks.onInlineClose()
+                        onNavigateUp()
+                    },
+                )
+            }
         },
         pinnedActions = {
             if (uiState.canAddBlock) {

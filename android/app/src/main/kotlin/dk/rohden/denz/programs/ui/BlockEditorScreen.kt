@@ -51,7 +51,10 @@ const val BLOCK_EDITOR_ITEMS_TAG = "block_editor_items"
 
 /** Where the block editor leads. */
 data class BlockEditorNavigation(
-    val onNavigateUp: () -> Unit = {},
+    /** Null while the session is beside the editor. */
+    val onNavigateUp: (() -> Unit)? = {},
+    /** What the arrow is called, which is not the same as that of a pane beside this one. */
+    @StringRes val upLabel: Int = R.string.action_navigate_up,
     val onMissing: () -> Unit = {},
     val onSwapExercise: () -> Unit = {},
 )
@@ -64,6 +67,7 @@ fun BlockEditorRoute(
     exerciseTitle: @Composable (ExerciseName) -> Unit,
     conventionLabel: @Composable (WeightConvention) -> String,
     modifier: Modifier = Modifier,
+    showsPrompts: Boolean = true,
 ) {
     val locale = LocalRegionalSettings.current.locale
     LaunchedEffect(viewModel, locale) { viewModel.formatIn(locale) }
@@ -71,7 +75,8 @@ fun BlockEditorRoute(
     val currentOnMissing by rememberUpdatedState(navigation.onMissing)
     LaunchedEffect(uiState.missing) { if (uiState.missing) currentOnMissing() }
     DisposableEffect(viewModel) { onDispose { viewModel.flush() } }
-    BlockEditorScreen(uiState, navigation, viewModel.callbacks, exerciseTitle, conventionLabel, modifier)
+    val shown = if (showsPrompts) uiState else uiState.copy(undo = null, message = null)
+    BlockEditorScreen(shown, navigation, viewModel.callbacks, exerciseTitle, conventionLabel, modifier)
 }
 
 /** The editor of one block, where its sets are edited together or one by one. */
@@ -88,11 +93,13 @@ fun BlockEditorScreen(
         title = stringResource(R.string.program_block_editor),
         modifier = modifier,
         navigationIcon = {
-            DenzIconButton(
-                icon = DenzIcons.NavigateUp.drawable,
-                label = stringResource(R.string.action_navigate_up),
-                onClick = navigation.onNavigateUp,
-            )
+            navigation.onNavigateUp?.let {
+                DenzIconButton(
+                    icon = DenzIcons.NavigateUp.drawable,
+                    label = stringResource(navigation.upLabel),
+                    onClick = it,
+                )
+            }
         },
         undoPrompt = uiState.undo?.let { undoPrompt(it) },
         onUndo = callbacks.onUndo,
