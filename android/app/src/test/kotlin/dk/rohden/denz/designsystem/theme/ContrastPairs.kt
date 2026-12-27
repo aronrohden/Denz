@@ -36,6 +36,10 @@ private val textPairs =
         ContrastPair("onSurface on surfaceContainerHigh", { it.onSurface }, { it.surfaceContainerHigh }),
         ContrastPair("onSurface on surfaceContainerHighest", { it.onSurface }, { it.surfaceContainerHighest }),
         ContrastPair("onSurfaceVariant on surface", { it.onSurfaceVariant }, { it.surface }),
+        ContrastPair("onSurfaceVariant on surfaceContainerLow", { it.onSurfaceVariant }, { it.surfaceContainerLow }),
+        ContrastPair("error on surface", { it.error }, { it.surface }),
+        ContrastPair("error on surfaceContainerLow", { it.error }, { it.surfaceContainerLow }),
+        ContrastPair("error on surfaceContainerHigh", { it.error }, { it.surfaceContainerHigh }),
         ContrastPair(
             "onSurfaceVariant on surfaceContainerHighest",
             { it.onSurfaceVariant },

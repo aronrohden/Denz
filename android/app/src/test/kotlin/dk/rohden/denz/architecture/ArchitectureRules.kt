@@ -54,6 +54,18 @@ private val sqlOnARegisteredTable =
         )
     }
 
+private const val GYM_DATA_PACKAGE = "$DATA_PACKAGE.gym"
+private const val GYM_DOMAIN_PACKAGE = "$DOMAIN_PACKAGE.gym"
+private val importsOfGymRules = listOf("java.", "kotlin.", "$DOMAIN_PACKAGE.")
+
+// A removal statement, or an annotation, on the rows of a gym that live and die with it.
+private val childRowDeletion =
+    Regex(
+        """@Delete\b|\bDELETE\s+FROM\s+gym_(?:equipment|plate)\b|""" +
+            """\bUPDATE\s+gym_(?:equipment|plate)\s+SET\b[^"]*\bdeleted_at\s*=""",
+        RegexOption.IGNORE_CASE,
+    )
+
 private const val DEFAULT_IDS_FILE = "DefaultIds"
 private val nameBasedUuid = Regex("""\bnameUUIDFromBytes\b|"SHA-?1"""")
 
@@ -216,6 +228,7 @@ fun loggingViolations(scope: KoScope): List<String> =
                     "$ROOT_PACKAGE.settings.ui",
                     "$ROOT_PACKAGE.plan.ui",
                     "$ROOT_PACKAGE.exercises.ui",
+                    "$ROOT_PACKAGE.gyms.ui",
                 )
         }.filter { file ->
             loggingCall.containsMatchIn(file.text) ||
@@ -443,12 +456,14 @@ fun nameBasedUuidViolations(scope: KoScope): List<String> =
         .filter { nameBasedUuid.containsMatchIn(it.text) }
         .map { "${it.path}: only data.sync.DefaultIds creates name-based ids" }
 
-/** Default ids are given out to default content only, so that nothing else takes a default identity. */
+private val packagesThatDeriveIds = setOf("$ROOT_PACKAGE.portable.data", "$DATA_PACKAGE.sync", GYM_DATA_PACKAGE)
+
+/** Name-based ids go to default content and gym rows only, so that nothing else takes such an identity. */
 fun defaultIdsCallerViolations(scope: KoScope): List<String> =
     scope.files
-        .filterNot { it.packageName == "$ROOT_PACKAGE.portable.data" || it.packageName == "$DATA_PACKAGE.sync" }
+        .filterNot { it.packageName in packagesThatDeriveIds }
         .filter { defaultIdsName.containsMatchIn(it.text) }
-        .map { "${it.path}: only portable.data may use DefaultIds" }
+        .map { "${it.path}: only portable.data and data.gym may use DefaultIds" }
 
 private val movementAccess = Regex("""\.movement\b""")
 
@@ -531,3 +546,16 @@ fun portableDtoViolations(scope: KoScope): List<String> {
             file.handlesDenzFiles() && "@Serializable" in text && (sealed || untypedJson.containsMatchIn(text))
         }.map { (_, _, file) -> "${file.path}: Denz file DTOs have no untyped or polymorphic values" }
 }
+
+/** The gym rules are pure Kotlin that the later features can use. */
+fun gymDomainViolations(scope: KoScope): List<String> =
+    scope.files
+        .filter { it.packageName == GYM_DOMAIN_PACKAGE }
+        .filter { file -> file.imports.any { import -> importsOfGymRules.none { import.name.startsWith(it) } } }
+        .map { "${it.path}: domain.gym imports only domain packages, java and kotlin" }
+
+/** A child row's id is derived, and a deleted one could never come back, so removal is a change of a field. */
+fun gymChildDeletionViolations(scope: KoScope): List<String> =
+    scope.files
+        .filter { it.packageName == GYM_DATA_PACKAGE && childRowDeletion.containsMatchIn(it.text) }
+        .map { "${it.path}: a gym's equipment and plate rows are only deleted together with the gym" }

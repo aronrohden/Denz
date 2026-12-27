@@ -18,7 +18,7 @@ import dk.rohden.denz.data.user.LocalUserRepository
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention.Known.PER_HAND
 import dk.rohden.denz.domain.exercise.WeightConvention.Known.TOTAL_INCL_BAR
-import dk.rohden.denz.domain.portable.PortableFileV1
+import dk.rohden.denz.domain.portable.PortableFileV2
 import dk.rohden.denz.domain.portable.PortableJson
 import dk.rohden.denz.domain.portable.PortableValidator
 import dk.rohden.denz.domain.units.DistanceUnit
@@ -65,7 +65,7 @@ class ExerciseSharingTest {
 
     private fun bytes(uri: String): ByteArray = ShadowShareProvider.bytes(context, uri)
 
-    private fun shared(id: String): PortableFileV1 =
+    private fun shared(id: String): PortableFileV2 =
         PortableJson.decode(bytes(checkNotNull(share(id)))).also { assertThat(passesImportChecks(it)).isTrue() }
 
     private fun add(
@@ -142,7 +142,7 @@ class ExerciseSharingTest {
         val file = PortableJson.decode(text.encodeToByteArray())
 
         assertThat(file.format).isEqualTo("denz.share")
-        assertThat(file.schemaVersion).isEqualTo(1)
+        assertThat(file.schemaVersion).isEqualTo(2)
         val root = file.exercises.single { it.ref == file.root?.ref }
         assertThat(root.movement).isEqualTo("Landmine Press")
         assertThat(file.muscleGroups.map { it.name }).containsExactly("Front delts", "Triceps")

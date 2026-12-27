@@ -55,6 +55,8 @@ class ArchitectureTest {
                 ::portableFileViolations,
                 ::streamOpeningViolations,
                 ::portableDtoViolations,
+                ::gymDomainViolations,
+                ::gymChildDeletionViolations,
             )
 
         assertThat(rules.flatMap { it(production) }).isEmpty()

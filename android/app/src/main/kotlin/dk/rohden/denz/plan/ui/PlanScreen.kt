@@ -31,13 +31,13 @@ import dk.rohden.denz.designsystem.UndoPrompt
 
 private enum class PlanTab(
     @StringRes val label: Int,
-    /** Null for the tab with content. */
+    /** Null for the tabs with content. */
     @StringRes val placeholder: Int? = null,
 ) {
     CALENDAR(R.string.plan_tab_calendar, R.string.plan_calendar_placeholder),
     PROGRAMS(R.string.plan_tab_programs, R.string.plan_programs_placeholder),
     EXERCISES(R.string.plan_tab_exercises),
-    GYMS(R.string.plan_tab_gyms, R.string.plan_gyms_placeholder),
+    GYMS(R.string.plan_tab_gyms),
 }
 
 /** The snackbars that the selected tab asks the Plan screen to show. */
@@ -59,10 +59,14 @@ fun PlanScreen(
     onManageVariations: () -> Unit,
     onNewExercise: () -> Unit,
     exercisesContent: @Composable (PaddingValues) -> Unit,
+    onNewGym: () -> Unit,
+    gymsContent: @Composable (PaddingValues) -> Unit,
     modifier: Modifier = Modifier,
     prompts: PlanPrompts = PlanPrompts(),
+    gymPrompts: PlanPrompts = PlanPrompts(),
 ) {
     var selected by rememberSaveable { mutableStateOf(PlanTab.EXERCISES) }
+    val shownPrompts = if (selected == PlanTab.GYMS) gymPrompts else prompts
     // Keeps what a tab saved, such as its scroll position, while another tab is shown.
     val tabStates = rememberSaveableStateHolder()
     val exerciseActions =
@@ -75,19 +79,13 @@ fun PlanScreen(
         title = stringResource(R.string.plan_title),
         modifier = modifier,
         overflowActions = if (selected == PlanTab.EXERCISES) exerciseActions else emptyList(),
-        undoPrompt = prompts.undo,
-        onUndo = prompts.onUndo,
-        onUndoPromptDismiss = prompts.onUndoPromptDismiss,
-        messagePrompt = prompts.message,
-        onMessageAction = prompts.onMessageAction,
-        onMessageDismiss = prompts.onMessageDismiss,
-        pinnedActions = {
-            if (selected == PlanTab.EXERCISES) {
-                PinnedActionBar {
-                    Button(onClick = onNewExercise) { Text(stringResource(R.string.exercise_new)) }
-                }
-            }
-        },
+        undoPrompt = shownPrompts.undo,
+        onUndo = shownPrompts.onUndo,
+        onUndoPromptDismiss = shownPrompts.onUndoPromptDismiss,
+        messagePrompt = shownPrompts.message,
+        onMessageAction = shownPrompts.onMessageAction,
+        onMessageDismiss = shownPrompts.onMessageDismiss,
+        pinnedActions = { PinnedAction(selected, onNewExercise, onNewGym) },
     ) { padding ->
         val direction = LocalLayoutDirection.current
         Column(
@@ -106,13 +104,44 @@ fun PlanScreen(
                 val tabPadding = PaddingValues(bottom = padding.calculateBottomPadding())
                 tabStates.SaveableStateProvider(selected) {
                     val placeholder = selected.placeholder
-                    if (placeholder == null) {
-                        exercisesContent(tabPadding)
-                    } else {
-                        PlaceholderList(notice = stringResource(placeholder), contentPadding = tabPadding)
+                    when {
+                        placeholder != null -> {
+                            PlaceholderList(notice = stringResource(placeholder), contentPadding = tabPadding)
+                        }
+
+                        selected == PlanTab.GYMS -> {
+                            gymsContent(tabPadding)
+                        }
+
+                        else -> {
+                            exercisesContent(tabPadding)
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PinnedAction(
+    tab: PlanTab,
+    onNewExercise: () -> Unit,
+    onNewGym: () -> Unit,
+) {
+    when (tab) {
+        PlanTab.EXERCISES -> NewItemBar(R.string.exercise_new, onNewExercise)
+        PlanTab.GYMS -> NewItemBar(R.string.gym_new, onNewGym)
+        PlanTab.CALENDAR, PlanTab.PROGRAMS -> Unit
+    }
+}
+
+@Composable
+private fun NewItemBar(
+    @StringRes label: Int,
+    onClick: () -> Unit,
+) {
+    PinnedActionBar {
+        Button(onClick = onClick) { Text(stringResource(label)) }
     }
 }

@@ -1525,7 +1525,7 @@ class ArchitecturePortableRulesTest : ArchitectureRulesTestSupport() {
                 """
                 package dk.rohden.denz.domain.portable
 
-                fun read(text: String) = Json.decodeFromString<PortableFileV1>(text)
+                fun read(text: String) = Json.decodeFromString<PortableFileV2>(text)
                 """.trimIndent(),
             )
 
@@ -1658,5 +1658,93 @@ class ArchitecturePortableRulesTest : ArchitectureRulesTestSupport() {
 
         assertThat(violations).hasSize(2)
         assertThat(violations.joinToString()).doesNotContain("Plain.kt")
+    }
+}
+
+class ArchitectureGymRulesTest : ArchitectureRulesTestSupport() {
+    @Test
+    fun aLibraryInTheGymRulesIsCaught() {
+        scopeOf(
+            "domain/gym/Resolver.kt",
+            """
+            package dk.rohden.denz.domain.gym
+
+            import dk.rohden.denz.domain.units.WeightUnit
+            import java.time.Instant
+            import kotlin.math.abs
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "domain/gym/Streams.kt",
+                """
+                package dk.rohden.denz.domain.gym
+
+                import kotlinx.coroutines.flow.Flow
+                """.trimIndent(),
+            )
+
+        assertThat(gymDomainViolations(scope).single()).contains("Streams.kt")
+    }
+
+    @Test
+    fun theGymDataMayDeriveIds() {
+        val scope =
+            scopeOf(
+                "data/gym/GymUnitHandler.kt",
+                """
+                package dk.rohden.denz.data.gym
+
+                val id = DefaultIds.derived("gym_plate", "gym", "2500")
+                """.trimIndent(),
+            )
+
+        assertThat(defaultIdsCallerViolations(scope)).isEmpty()
+    }
+
+    @Test
+    fun removingAGymsChildRowOnItsOwnIsCaught() {
+        scopeOf(
+            "data/gym/GymDao.kt",
+            """
+            package dk.rohden.denz.data.gym
+
+            @Query("SELECT * FROM gym_plate WHERE deleted_at IS NULL")
+            fun plates(): List<GymPlateEntity>
+            """.trimIndent(),
+        )
+        scopeOf(
+            "data/gym/Deleting.kt",
+            """
+            package dk.rohden.denz.data.gym
+
+            @Query("DELETE FROM gym_plate WHERE id = :id")
+            suspend fun remove(id: String)
+            """.trimIndent(),
+        )
+        scopeOf(
+            "data/gym/Tombstoning.kt",
+            """
+            package dk.rohden.denz.data.gym
+
+            @Query("UPDATE gym_equipment SET deleted_at = :now WHERE id = :id")
+            suspend fun remove(id: String, now: Long)
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "data/gym/Annotated.kt",
+                """
+                package dk.rohden.denz.data.gym
+
+                @Delete
+                suspend fun remove(row: GymEquipmentEntity)
+                """.trimIndent(),
+            )
+
+        val violations = gymChildDeletionViolations(scope)
+
+        assertThat(violations).hasSize(3)
+        assertThat(violations.joinToString()).doesNotContain("GymDao.kt")
     }
 }

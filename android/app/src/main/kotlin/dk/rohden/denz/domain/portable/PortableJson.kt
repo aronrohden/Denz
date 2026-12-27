@@ -31,10 +31,10 @@ object PortableJson {
             explicitNulls = false
         }
 
-    fun encode(file: PortableFileV1): ByteArray = (strict.encodeToString(file) + "\n").encodeToByteArray()
+    fun encode(file: PortableFileV2): ByteArray = (strict.encodeToString(file) + "\n").encodeToByteArray()
 
     /** Throws on anything that is not exactly the format. */
-    fun decode(bytes: ByteArray): PortableFileV1 = decode(bytes, PortableFileV1.serializer())
+    fun decode(bytes: ByteArray): PortableFileV2 = decode(bytes, PortableFileV2.serializer())
 
     /** [decode] for the file of another version. */
     fun <T> decode(

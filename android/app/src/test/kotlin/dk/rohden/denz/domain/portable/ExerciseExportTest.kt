@@ -30,10 +30,10 @@ class ExerciseExportTest {
         )
 
     // Every adjusted file has to pass the checks of an import.
-    private fun exported(stored: StoredExercise): PortableFileV1 =
+    private fun exported(stored: StoredExercise): PortableFileV2 =
         exerciseShareFile(stored).also { assertThat(passesImportChecks(it)).isTrue() }
 
-    private fun PortableFileV1.exercise() = exercises.single()
+    private fun PortableFileV2.exercise() = exercises.single()
 
     @Test
     fun refusedCharactersAreRemovedFromNames() {

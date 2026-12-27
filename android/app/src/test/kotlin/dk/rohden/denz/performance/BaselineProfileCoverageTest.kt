@@ -43,6 +43,7 @@ class BaselineProfileCoverageTest {
                 "dk.rohden.denz.exercises.ui.MuscleGroupsScreenKt",
                 "dk.rohden.denz.exercises.ui.VariationEditorScreenKt",
                 "dk.rohden.denz.exercises.ui.VariationsScreenKt",
+                "dk.rohden.denz.gyms.ui.GymEditorScreenKt",
                 "dk.rohden.denz.home.ui.HomeScreenKt",
                 "dk.rohden.denz.plan.ui.PlanScreenKt",
                 "dk.rohden.denz.profile.ui.ProfileScreenKt",

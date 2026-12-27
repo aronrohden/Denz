@@ -4,6 +4,11 @@ import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import dk.rohden.denz.data.gym.GymDao
+import dk.rohden.denz.data.gym.GymEntity
+import dk.rohden.denz.data.gym.GymEquipmentEntity
+import dk.rohden.denz.data.gym.GymInventoryDao
+import dk.rohden.denz.data.gym.GymPlateEntity
 import dk.rohden.denz.data.masterdata.EquipmentDao
 import dk.rohden.denz.data.masterdata.EquipmentEntity
 import dk.rohden.denz.data.masterdata.ExerciseDao
@@ -34,12 +39,16 @@ import dk.rohden.denz.sync.data.SyncStateEntity
         VariationEntity::class,
         ExerciseEntity::class,
         ExerciseEquipmentOptionEntity::class,
+        GymEntity::class,
+        GymEquipmentEntity::class,
+        GymPlateEntity::class,
     ],
-    version = 4,
+    version = 5,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4),
+        AutoMigration(from = 4, to = 5),
     ],
     exportSchema = true,
 )
@@ -62,6 +71,10 @@ abstract class DenzDatabase : RoomDatabase() {
     abstract fun exerciseUsageDao(): ExerciseUsageDao
 
     abstract fun exerciseOptionDao(): ExerciseEquipmentOptionDao
+
+    abstract fun gymDao(): GymDao
+
+    abstract fun gymInventoryDao(): GymInventoryDao
 
     companion object {
         const val FILE_NAME = "denz.db"

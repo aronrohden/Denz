@@ -2,14 +2,16 @@ package dk.rohden.denz.domain.portable
 
 import assertk.assertThat
 import assertk.assertions.containsExactly
+import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
+import dk.rohden.denz.testing.portableResource
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import org.junit.Test
 
 /**
- * There is only version 1, so the upgrade of an older file is proven with a made-up version 0 that gave recovery
- * periods in hours.
+ * Version 2 changes nothing that version 1 held, so the upgrade of an older file is also proven with a made-up
+ * version 0 that gave recovery periods in hours.
  */
 internal object OlderFile {
     @Serializable
@@ -42,11 +44,11 @@ internal object OlderFile {
     private fun migrate(old: FileV0) =
         PortableFileV1(
             format = old.format,
-            schemaVersion = SCHEMA_VERSION,
+            schemaVersion = 1,
             root = old.root,
             muscleGroups = old.muscleGroups.map { MuscleGroupV1(it.ref, null, it.name, it.recoveryHours * 3_600) },
             exercises = old.exercises,
-        )
+        ).toV2()
 }
 
 class MigrationTest {
@@ -69,6 +71,14 @@ class MigrationTest {
         val broken = older.decodeToString().replace("24}", "500}").encodeToByteArray()
 
         assertThat(read(broken)).isEqualTo(ReadResult.Refused(PortableError.Invalid(InvalidCategory.RANGE)))
+    }
+
+    @Test
+    fun aVersionOneFileIsReadAsTheCurrentVersionWithNoGyms() {
+        val file = (read(portableResource("v1/exercise.denz.json")) as ReadResult.Accepted).content.file
+
+        assertThat(file.schemaVersion).isEqualTo(SCHEMA_VERSION)
+        assertThat(file.gyms).isEmpty()
     }
 
     @Test

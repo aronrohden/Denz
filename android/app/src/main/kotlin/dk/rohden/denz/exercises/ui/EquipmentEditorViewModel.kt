@@ -9,6 +9,7 @@ import dk.rohden.denz.data.masterdata.Equipment
 import dk.rohden.denz.data.masterdata.EquipmentRepository
 import dk.rohden.denz.data.masterdata.NewEquipment
 import dk.rohden.denz.data.user.UserPreferencesRepository
+import dk.rohden.denz.data.user.observeWeightUnit
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.exercise.ExistingName
 import dk.rohden.denz.domain.exercise.NameError

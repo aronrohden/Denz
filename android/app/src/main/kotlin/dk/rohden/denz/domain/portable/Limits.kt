@@ -11,6 +11,7 @@ object Limits {
     const val EQUIPMENT = 200
     const val VARIATIONS = 200
     const val EXERCISES = 1_000
+    const val GYMS = 20
     const val VARIATIONS_PER_EXERCISE = 2
     const val MUSCLES_PER_EXERCISE = 3
     const val OPTIONS_PER_EXERCISE = 20

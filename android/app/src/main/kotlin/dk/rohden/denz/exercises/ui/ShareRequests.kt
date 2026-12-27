@@ -1,10 +1,6 @@
 package dk.rohden.denz.exercises.ui
 
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
 import dk.rohden.denz.R
 import dk.rohden.denz.data.masterdata.unlessWriteFails
 import dk.rohden.denz.designsystem.MessagePrompt
@@ -55,22 +51,5 @@ internal class ShareRequests(
     fun failureHandled(promptId: Long) {
         mutableState.update { if (it.failed?.id == promptId) it.copy(failed = null) else it }
         changed()
-    }
-}
-
-/** Passes a finished file on once. */
-@Composable
-internal fun HandOverSharedFile(
-    file: String?,
-    onShare: (String) -> Unit,
-    onHandOver: () -> Unit,
-) {
-    val share by rememberUpdatedState(onShare)
-    val handOver by rememberUpdatedState(onHandOver)
-    LaunchedEffect(file) {
-        if (file != null) {
-            share(file)
-            handOver()
-        }
     }
 }

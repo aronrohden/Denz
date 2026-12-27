@@ -67,7 +67,7 @@ data class StoredExercise(
  * The file that shares [exercise]. Values that the app would not let in are shortened, rounded or left out, so that
  * the file can always be imported.
  */
-fun exerciseShareFile(exercise: StoredExercise): PortableFileV1 {
+fun exerciseShareFile(exercise: StoredExercise): PortableFileV2 {
     val muscles = dependencies(exercise.muscles, StoredMuscleGroup::name, StoredMuscleGroup::defaultKey)
     val variations = dependencies(exercise.variations, StoredVariation::name, StoredVariation::defaultKey)
     val equipment =
@@ -90,7 +90,7 @@ fun exerciseShareFile(exercise: StoredExercise): PortableFileV1 {
     val equipmentRefById = equipmentRefs.entries.associate { (dependency, ref) -> dependency.item.id to ref }
     val root = RootV1(UnitType.EXERCISE.code, "x1")
 
-    return PortableFileV1(
+    return PortableFileV2(
         format = SHARE_FORMAT,
         schemaVersion = SCHEMA_VERSION,
         root = root,
@@ -105,7 +105,7 @@ fun exerciseShareFile(exercise: StoredExercise): PortableFileV1 {
             },
         equipment =
             equipmentRefs.map { (dependency, ref) ->
-                equipmentItem(ref, dependency, options.first { it.equipment.id == dependency.item.id })
+                equipmentItem(ref, dependency, options.first { it.equipment.id == dependency.item.id }.convention)
             },
         variations =
             variationRefs.map { (variation, ref) ->
@@ -129,15 +129,15 @@ fun exerciseShareFile(exercise: StoredExercise): PortableFileV1 {
     )
 }
 
-/** An item the exercise uses, under the name the file gives it. */
-private data class Dependency<T>(
+/** An item the shared unit uses, under the name the file gives it. */
+internal data class Dependency<T>(
     val item: T,
     val name: String,
     val defaultKey: String?,
 )
 
 // One without a usable name is left out, and with it what refers to it.
-private fun <T> dependencies(
+internal fun <T> dependencies(
     items: List<T>,
     name: (T) -> String,
     defaultKey: (T) -> String?,
@@ -149,17 +149,17 @@ private fun <T> dependencies(
     }
 
 // The order of the section, which does not depend on the device: by name, then by default key.
-private fun <T> List<Dependency<T>>.referenced(prefix: String): Map<Dependency<T>, String> =
+internal fun <T> List<Dependency<T>>.referenced(prefix: String): Map<Dependency<T>, String> =
     sortedWith(compareBy<Dependency<T>> { it.name }.thenBy { it.defaultKey.orEmpty() })
         .mapIndexed { index, dependency -> dependency to "$prefix${index + 1}" }
         .toMap()
 
-private fun String?.ifValid(prefix: DefaultKeyPrefix): String? = this?.takeIf { isValidDefaultKey(it, prefix) }
+internal fun String?.ifValid(prefix: DefaultKeyPrefix): String? = this?.takeIf { isValidDefaultKey(it, prefix) }
 
-private fun equipmentItem(
+internal fun equipmentItem(
     ref: String,
     equipment: Dependency<StoredEquipment>,
-    firstOption: StoredOption,
+    fallbackConvention: String,
 ): EquipmentV1 {
     val stored = equipment.item
     val known = WeightConvention.fromCode(stored.defaultConvention) is WeightConvention.Known
@@ -167,7 +167,7 @@ private fun equipmentItem(
         ref = ref,
         defaultKey = equipment.defaultKey.ifValid(DefaultKeyPrefix.EQUIPMENT),
         name = equipment.name,
-        defaultConvention = if (known) stored.defaultConvention else firstOption.convention,
+        defaultConvention = if (known) stored.defaultConvention else fallbackConvention,
         defaultIncrementKg = stored.defaultIncrementKg?.takeIf(::isValidIncrementKg),
         showInName = stored.showInName,
     )

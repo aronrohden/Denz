@@ -9,11 +9,23 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class PortableFormatTest {
-    private val block = PortableJson.decode(portableResource("v1/exercise-block.denz.json"))
+    private val block = versionOne("v1/exercise-block.denz.json")
 
     @Test
     fun theCommittedVersionOneFilesKeepTheirMeaningAndBytes() {
         for (name in listOf("v1/exercise.denz.json", "v1/exercise-block.denz.json")) {
+            val file = versionOne(name)
+            val asWritten = portableResource(name).decodeToString()
+
+            assertThat(PortableValidator.validate(file), name = name).isNull()
+            assertThat(PortableJson.encode(file).decodeToString(), name = name)
+                .isEqualTo(asWritten.replace(""""schemaVersion": 1""", """"schemaVersion": 2"""))
+        }
+    }
+
+    @Test
+    fun theCommittedVersionTwoFilesKeepTheirMeaningAndBytes() {
+        for (name in listOf("v2/gym-everything-available.denz.json", "v2/gym-configured.denz.json")) {
             val bytes = portableResource(name)
             val file = PortableJson.decode(bytes)
 
@@ -21,6 +33,32 @@ class PortableFormatTest {
             assertThat(PortableJson.encode(file).decodeToString(), name = name).isEqualTo(bytes.decodeToString())
         }
     }
+
+    @Test
+    fun aGymNeedsANameAndAKeyOfItsOwnKind() {
+        val file = PortableJson.decode(portableResource("v2/gym-configured.denz.json"))
+
+        fun validated(gym: GymV2) = PortableValidator.validate(file.copy(gyms = listOf(gym)))
+
+        assertThat(validated(file.gyms.single().copy(name = " "))).isEqualTo(InvalidCategory.TEXT)
+        assertThat(validated(file.gyms.single().copy(defaultKey = "muscle.chest"))).isEqualTo(InvalidCategory.TEXT)
+        assertThat(validated(file.gyms.single().copy(defaultKey = "gym.default"))).isNull()
+    }
+
+    @Test
+    fun moreThanTwentyGymsMakeTheFileInvalid() {
+        val file = PortableJson.decode(portableResource("v2/gym-configured.denz.json"))
+
+        fun validated(count: Int) =
+            PortableValidator.validate(
+                file.copy(gyms = List(count) { file.gyms.single().copy(ref = "g${it + 1}") }),
+            )
+
+        assertThat(validated(20)).isNull()
+        assertThat(validated(21)).isEqualTo(InvalidCategory.LIMIT)
+    }
+
+    private fun versionOne(name: String) = formatReaders.getValue(1)(portableResource(name))
 
     @Test
     fun aBlockIsReadBackAsItWasWritten() {

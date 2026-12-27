@@ -37,6 +37,7 @@ enum class DenzIcons(
     Locked(R.drawable.ic_locked),
     UpdateNeeded(R.drawable.ic_update_needed),
     ImportFile(R.drawable.ic_import_file),
+    DefaultGym(R.drawable.ic_default_gym),
     ExerciseRepsWeight(R.drawable.ic_exercise_reps_weight),
     ExerciseReps(R.drawable.ic_exercise_reps),
     ExerciseDuration(R.drawable.ic_exercise_duration),

@@ -15,7 +15,8 @@
         { "name": "distance_unit", "kind": "code", "nullable": false },
         { "name": "pb_min_reps_default", "kind": "integer", "nullable": false, "min": 1, "max": 50 },
         { "name": "show_default_exercises", "kind": "boolean", "nullable": false },
-        { "name": "show_default_programs", "kind": "boolean", "nullable": false }
+        { "name": "show_default_programs", "kind": "boolean", "nullable": false },
+        { "name": "default_gym_id", "kind": "ref", "nullable": true }
       ]
     },
     {
@@ -79,6 +80,38 @@
         { "name": "pb_min_distance_m", "kind": "real", "nullable": true, "min": 0, "max": 1609344 },
         { "name": "archived", "kind": "boolean", "nullable": false },
         { "name": "default_key", "kind": "text", "nullable": true, "maxLength": 100 }
+      ]
+    },
+    {
+      "code": "gym",
+      "singleton": false,
+      "fields": [
+        { "name": "name", "kind": "text", "nullable": false, "maxLength": 40 },
+        { "name": "everything_available", "kind": "boolean", "nullable": false },
+        { "name": "plates_unlimited", "kind": "boolean", "nullable": false },
+        { "name": "default_key", "kind": "text", "nullable": true, "maxLength": 100 }
+      ]
+    },
+    {
+      "code": "gym_equipment",
+      "singleton": false,
+      "fields": [
+        { "name": "gym_id", "kind": "ref", "nullable": false },
+        { "name": "equipment_id", "kind": "ref", "nullable": false },
+        { "name": "available", "kind": "boolean", "nullable": false },
+        { "name": "range_from_kg", "kind": "real", "nullable": true, "min": 0, "max": 500 },
+        { "name": "range_to_kg", "kind": "real", "nullable": true, "min": 0, "max": 500 },
+        { "name": "range_step_kg", "kind": "real", "nullable": true, "min": 0, "max": 50 },
+        { "name": "bar_weight_kg", "kind": "real", "nullable": true, "min": 0, "max": 50 }
+      ]
+    },
+    {
+      "code": "gym_plate",
+      "singleton": false,
+      "fields": [
+        { "name": "gym_id", "kind": "ref", "nullable": false },
+        { "name": "weight_kg", "kind": "real", "nullable": false, "min": 0, "max": 50 },
+        { "name": "pairs", "kind": "integer", "nullable": false, "min": 0, "max": 20 }
       ]
     }
   ]

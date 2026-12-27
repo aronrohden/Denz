@@ -187,6 +187,41 @@ class DenzDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun versionFourDataSurvivesTheMigrationToTheGymsAndNoDefaultIsChosen() {
+        helper.createDatabase(TEST_DATABASE_NAME, 4).use { database ->
+            database.execSQL(
+                "INSERT INTO user_preferences (id, created_at, updated_at, local_revision, synced_revision, " +
+                    "weight_unit, weight_unit_changed_at, distance_unit, distance_unit_changed_at, " +
+                    "pb_min_reps_default, pb_min_reps_default_changed_at, show_default_exercises, " +
+                    "show_default_exercises_changed_at, show_default_programs, show_default_programs_changed_at) " +
+                    "VALUES ('preferences', 1, 2, 3, 2, 'lb', 2, 'mi', 2, 5, 2, 0, 2, 1, 0)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(TEST_DATABASE_NAME, 5, true).use { database ->
+            database
+                .query(
+                    "SELECT default_gym_id, default_gym_id_changed_at, weight_unit, show_default_exercises, " +
+                        "local_revision, synced_revision FROM user_preferences",
+                ).use { cursor ->
+                    assertThat(cursor.moveToFirst()).isTrue()
+                    assertThat(cursor.isNull(0)).isTrue()
+                    assertThat(cursor.getLong(1)).isEqualTo(0L)
+                    assertThat(cursor.getString(2)).isEqualTo("lb")
+                    assertThat(cursor.getInt(3)).isEqualTo(0)
+                    assertThat(cursor.getLong(4)).isEqualTo(3L)
+                    assertThat(cursor.getLong(5)).isEqualTo(2L)
+                }
+            listOf("gym", "gym_equipment", "gym_plate").forEach { table ->
+                database.query("SELECT COUNT(*) FROM $table").use { cursor ->
+                    assertThat(cursor.moveToFirst()).isTrue()
+                    assertThat(cursor.getInt(0)).isEqualTo(0)
+                }
+            }
+        }
+    }
+
     private companion object {
         const val TEST_DATABASE_NAME = "migration-test"
     }

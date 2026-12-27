@@ -1,0 +1,167 @@
+appId: dk.rohden.denz
+name: Gyms journey
+tags:
+  - smoke
+onFlowComplete:
+  - stopRecording
+  - setAirplaneMode: disabled
+---
+# Needs no "Home.denz.json" in the device's Download folder.
+# "Home" is also a tab of the app, so the gym is recognised by "Actions for Home". The weights read the same in kg and lb.
+- setAirplaneMode: enabled
+- launchApp:
+    clearState: true
+- startRecording: gyms
+- tapOn: "Later"
+- tapOn: "Plan"
+- tapOn: "Gyms"
+
+# The default gym cannot be deleted.
+- assertVisible: "Actions for My gym"
+- assertVisible: "Default"
+- assertVisible: "Everything available"
+- tapOn: "Actions for My gym"
+- assertVisible: "Make another gym the default first to delete this one."
+- assertNotVisible: "Delete"
+- back
+
+- tapOn: "New gym"
+- assertVisible: "Name"
+- inputText: "Home"
+- pressKey: Enter
+- assertVisible: "Default gym"
+
+# Equipment: no cable, and dumbbells from 2 to 40.
+- tapOn: "Everything available"
+- assertVisible: "Equipment"
+- scrollUntilVisible:
+    element: "Cable"
+    centerElement: true
+- tapOn:
+    checked: true
+    containsChild: "Cable"
+- assertNotVisible:
+    checked: true
+    containsChild: "Cable"
+- scrollUntilVisible:
+    element: "Dumbbell"
+    centerElement: true
+- tapOn: "Dumbbell"
+- assertVisible: "Use default"
+- tapOn: "From"
+- inputText: "2"
+- tapOn: "To"
+- inputText: "40"
+- tapOn: "Step"
+- inputText: "2"
+- tapOn: "Close sheet"
+- assertNotVisible: "Use default"
+- assertVisible: "2–40 (kg|lb), step 2"
+
+# Plates: two pairs of 20 and one pair of 10. The 10 is removed and brought back.
+- scrollUntilVisible:
+    element: "Unlimited plates"
+    centerElement: true
+- assertVisible: "Not available"
+- assertVisible: "Cable"
+- tapOn: "Unlimited plates"
+- scrollUntilVisible:
+    element: "Add plate"
+- tapOn: "Add plate"
+- tapOn: "Plate weight"
+- inputText: "20"
+- pressKey: Enter
+- tapOn: "Increase Pairs"
+- assertNotVisible:
+    containsChild: "Decrease Pairs"
+    enabled: false
+- tapOn: "Add"
+- assertNotVisible: "Plate weight"
+- scrollUntilVisible:
+    element: "Add plate"
+- tapOn: "Add plate"
+- tapOn: "Plate weight"
+- inputText: "10"
+- pressKey: Enter
+- tapOn: "Add"
+- assertNotVisible: "Plate weight"
+- scrollUntilVisible:
+    element: "Remove 10 (kg|lb)"
+- assertVisible: "Remove 20 (kg|lb)"
+- tapOn: "Remove 10 (kg|lb)"
+- assertVisible: "10 (kg|lb) removed"
+- tapOn: "Undo"
+# The prompt brought the bars back, which moved the plates out of sight.
+- scrollUntilVisible:
+    element: "Remove 10 (kg|lb)"
+
+# The new gym takes over as the default.
+- back
+- assertVisible: "Actions for Home"
+- assertVisible: "11 equipment types"
+- tapOn: "Actions for Home"
+- tapOn: "Set as default"
+- assertVisible: "Default"
+- tapOn: "Actions for Home"
+- assertVisible: "Make another gym the default first to delete this one."
+
+# Export to the device's files, with the e2e build's own share target.
+- tapOn: "Export"
+- assertVisible: "Home.denz.json"
+- tapOn: "Save to device"
+- tapOn: "Show roots"
+# By id: the folder's own name behind the open drawer reads the same, and a tap there lands on "Recent".
+- tapOn:
+    id: "android:id/title"
+    text: "Downloads"
+- tapOn: "(?i)save"
+- assertVisible: "Actions for Home"
+
+# The first default gym can be deleted now, and undo brings it back.
+- tapOn: "Actions for My gym"
+- tapOn: "Delete"
+- assertVisible: "My gym deleted"
+- assertNotVisible: "Actions for My gym"
+- tapOn: "Undo"
+- assertVisible: "Actions for My gym"
+- assertNotVisible: "My gym deleted"
+
+# The saved file holds the configured gym: all equipment but the cable. The name is taken, so a copy gets a number.
+- tapOn: "Profile"
+- scrollUntilVisible:
+    element: "Import from file"
+- tapOn: "Import from file"
+- tapOn: "Show roots"
+- tapOn:
+    id: "android:id/title"
+    text: "Downloads"
+- tapOn: "Home.denz.json"
+- assertVisible: "Import file"
+- assertVisible: "adds gym 'Home \\(2\\)' with 11 equipment types"
+- tapOn: "Close import"
+- assertNotVisible: "Import file"
+
+# Everything is still there after a restart.
+- launchApp
+- tapOn: "Plan"
+- tapOn: "Gyms"
+- assertVisible: "Actions for My gym"
+- tapOn: "Actions for Home"
+- assertVisible: "Make another gym the default first to delete this one."
+- back
+- tapOn: "11 equipment types"
+- assertVisible: "Default gym"
+- scrollUntilVisible:
+    element: "2–40 (kg|lb), step 2"
+- scrollUntilVisible:
+    element: "Remove 10 (kg|lb)"
+- assertVisible: "Remove 20 (kg|lb)"
+# The value is only spoken as "2 pairs". Its dialog shows the number.
+- tapOn: "20 (kg|lb)"
+- assertVisible: "2"
+- tapOn: "Cancel"
+- scrollUntilVisible:
+    element: "Add plate"
+- assertVisible:
+    containsChild: "Decrease 10 (kg|lb)"
+    enabled: false

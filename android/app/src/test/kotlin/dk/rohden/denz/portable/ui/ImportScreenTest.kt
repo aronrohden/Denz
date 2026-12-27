@@ -28,6 +28,7 @@ import dk.rohden.denz.domain.exercise.ExerciseIcon
 import dk.rohden.denz.domain.portable.InvalidCategory
 import dk.rohden.denz.domain.portable.PortableError
 import dk.rohden.denz.domain.portable.UnitType
+import dk.rohden.denz.portable.data.GymLine
 import dk.rohden.denz.portable.data.ItemCount
 import dk.rohden.denz.testing.string
 import org.junit.Rule
@@ -77,6 +78,28 @@ class ImportScreenTest {
 
     // The screen's title says the same.
     private fun importButton() = rule.onNode(hasText(string(R.string.import_action)) and hasClickAction())
+
+    @Test
+    fun thePreviewOfAGymSaysItsNameAndHowManyEquipmentTypesItHas() {
+        show(ImportStage.Preview(gymPreview(GymLine("Home", 8))))
+
+        rule.onNodeWithText("adds gym 'Home' with 8 equipment types").assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.import_type_gym)).assertIsDisplayed()
+        uiState = ImportUiState(ImportStage.Preview(gymPreview(GymLine("Home", 1))))
+        rule.onNodeWithText("adds gym 'Home' with 1 equipment type").assertIsDisplayed()
+        uiState = ImportUiState(ImportStage.Preview(gymPreview(GymLine("Home", null))))
+        rule.onNodeWithText("adds gym 'Home' with everything available").assertIsDisplayed()
+    }
+
+    private fun gymPreview(line: GymLine) =
+        ImportPreview(
+            name = line.name,
+            typeLabel = R.string.import_type_gym,
+            icon = null,
+            credit = null,
+            adds = listOf(line),
+            uses = emptyList(),
+        )
 
     @Test
     fun everyRefusalSaysItsReason() {

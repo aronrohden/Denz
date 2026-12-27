@@ -1,7 +1,7 @@
 {
   "format": "denz.defaults",
-  "schemaVersion": 1,
-  "defaultsVersion": 1,
+  "schemaVersion": 2,
+  "defaultsVersion": 2,
   "muscleGroups": [
     {
       "ref": "m1",
@@ -2448,6 +2448,15 @@
           "defaultKey": "option.suitcase_carry.kettlebell.single"
         }
       ]
+    }
+  ],
+  "gyms": [
+    {
+      "ref": "g1",
+      "defaultKey": "gym.default",
+      "name": "My gym",
+      "everythingAvailable": true,
+      "platesUnlimited": true
     }
   ]
 }

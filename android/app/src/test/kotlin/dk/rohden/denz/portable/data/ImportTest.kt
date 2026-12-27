@@ -30,7 +30,7 @@ import dk.rohden.denz.domain.portable.MuscleGroupV1
 import dk.rohden.denz.domain.portable.OlderFile
 import dk.rohden.denz.domain.portable.OptionV1
 import dk.rohden.denz.domain.portable.PortableError
-import dk.rohden.denz.domain.portable.PortableFileV1
+import dk.rohden.denz.domain.portable.PortableFileV2
 import dk.rohden.denz.domain.portable.ReadResult
 import dk.rohden.denz.domain.portable.RootV1
 import dk.rohden.denz.domain.portable.UnitType
@@ -64,9 +64,9 @@ private fun sharedExercise(
     equipment: List<EquipmentV1> = listOf(barbell()),
     variations: List<VariationV1> = emptyList(),
     defaultKey: String? = null,
-) = PortableFileV1(
+) = PortableFileV2(
     format = "denz.share",
-    schemaVersion = 1,
+    schemaVersion = 2,
     root = RootV1("exercise", "x1"),
     muscleGroups = muscles,
     equipment = equipment,
@@ -109,7 +109,7 @@ private class AfterMuscleGroups(
     override val countLabel = 7
 
     override suspend fun plan(
-        file: PortableFileV1,
+        file: PortableFileV2,
         planned: Map<String, PlannedRow>,
         needed: Set<String>,
     ): SectionPlan {
@@ -136,7 +136,7 @@ class ImportTest {
     fun close() = data.close()
 
     private fun plan(
-        file: PortableFileV1,
+        file: PortableFileV2,
         importing: Importing = data.importing,
     ): ImportPlan = runBlocking(Dispatchers.IO) { importing.planner.plan(accepted(file)) }
 
@@ -145,7 +145,7 @@ class ImportTest {
         importing: Importing = data.importing,
     ): ImportResult = runBlocking(Dispatchers.IO) { importing.writer.write(plan) }
 
-    private fun import(file: PortableFileV1): ImportReceipt = (write(plan(file)) as ImportResult.Saved).receipt
+    private fun import(file: PortableFileV2): ImportReceipt = (write(plan(file)) as ImportResult.Saved).receipt
 
     @Test
     fun newItemsOfOneFileWithTheSameNameAreAddedOnce() {
@@ -503,7 +503,7 @@ class ImportTest {
         assertThat(fake.planned).containsExactlyInAnyOrder("m1", "m2")
         assertThat(plan.adds).contains(ItemCount(7, 2))
         assertThat(plan.sections.keys.toList())
-            .containsExactly("muscle_group", "fake", "equipment", "variation", "exercise")
+            .containsExactly("muscle_group", "fake", "equipment", "variation", "exercise", "gym")
     }
 
     @Test
@@ -677,7 +677,12 @@ class ImportTest {
             data.importing.handlers
                 .getValue("muscle_group")
                 .countLabel
-        assertThat(plan.adds.single { it.label == muscleGroups }.count).isEqualTo(1)
+        assertThat(
+            plan.adds
+                .filterIsInstance<ItemCount>()
+                .single { it.label == muscleGroups }
+                .count,
+        ).isEqualTo(1)
         assertThat(plan.uses.single { it.label == muscleGroups }.count).isEqualTo(1)
         assertThat(receipt.created.getValue("muscle_group").size).isEqualTo(1)
         assertThat(data.row(defaultId("neck"))).isEqualTo(neck)

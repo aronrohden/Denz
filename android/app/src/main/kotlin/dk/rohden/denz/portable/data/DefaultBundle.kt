@@ -5,7 +5,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 
 /** An app update that adds default items raises this together with the bundle's `defaultsVersion`. */
-internal const val DEFAULT_CONTENT_VERSION = 1
+internal const val DEFAULT_CONTENT_VERSION = 2
 
 /** True when the bundle has a program, which Settings then offers to hide. */
 const val DEFAULT_CONTENT_HAS_PROGRAMS = false

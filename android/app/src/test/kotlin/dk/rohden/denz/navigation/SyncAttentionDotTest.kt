@@ -21,6 +21,7 @@ import dk.rohden.denz.testing.FakeSyncServer
 import dk.rohden.denz.testing.MutableClock
 import dk.rohden.denz.testing.SyncDevice
 import dk.rohden.denz.testing.emptyExercisesViewModel
+import dk.rohden.denz.testing.emptyGymsViewModel
 import dk.rohden.denz.testing.rememberHomeViewModel
 import dk.rohden.denz.testing.rememberProfileViewModel
 import kotlinx.coroutines.flow.first
@@ -134,6 +135,7 @@ class SyncAttentionDotTest(
                     homeViewModelProvider = { home },
                     profileViewModelProvider = { profile },
                     exercisesViewModelProvider = { emptyExercisesViewModel() },
+                    gymsViewModelProvider = { emptyGymsViewModel() },
                 )
             }
         }

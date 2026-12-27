@@ -28,6 +28,12 @@ private const val SYNC_TIMEOUT_MS = 30_000L
 
 // The first of the default exercises, so on screen whenever the whole list is at its start.
 private const val FIRST_EXERCISE = "Ab Wheel Rollout"
+private const val DEFAULT_GYM_ACTIONS = "Actions for My gym"
+
+// Sorts first after the default gym, so its row is on screen whenever the list is at its start. Created last, so that it
+// also says that every gym is there.
+private const val CONFIGURED_GYM = "Annex"
+private const val OTHER_GYMS = 18
 private const val SAMPLE_FILE_URI = "content://dk.rohden.denz.benchmark.files/landmine-press.denz.json"
 
 fun MacrobenchmarkScope.launchHome() {
@@ -70,6 +76,7 @@ fun MacrobenchmarkScope.navigationAndScrollJourney() {
     scrollContent()
     exercisesJourney()
     managementJourney()
+    gymsJourney()
     openTopLevel("Profile")
     click(By.desc("Settings"))
     requireObject(By.text("Settings"))
@@ -161,6 +168,84 @@ private fun MacrobenchmarkScope.navigateUp() {
     device.waitForIdle()
 }
 
+/**
+ * Leaves the user with 20 gyms: the default one, one with its own equipment and plates, and others with everything
+ * available. Does nothing when that is already so.
+ */
+fun MacrobenchmarkScope.ensureTwentyGyms() {
+    openTopLevel("Plan")
+    click(By.text("Gyms"))
+    requireObject(By.descStartsWith("Actions for "))
+    scrollUpTo(By.desc(DEFAULT_GYM_ACTIONS))
+    if (!device.hasObject(By.desc("Actions for $CONFIGURED_GYM"))) {
+        (1..OTHER_GYMS).forEach {
+            startGym("Gym%02d".format(it))
+            navigateUp()
+            requireObject(By.desc(DEFAULT_GYM_ACTIONS))
+        }
+        createConfiguredGym()
+    }
+    openTopLevel("Home")
+}
+
+private fun MacrobenchmarkScope.startGym(name: String) {
+    click(By.text("New gym"))
+    requireObject(By.text("Name"))
+    device.waitForIdle()
+    device.executeShellCommand("input text $name")
+    device.pressEnter()
+    requireObject(By.text("Default gym"))
+}
+
+private fun MacrobenchmarkScope.createConfiguredGym() {
+    startGym(CONFIGURED_GYM)
+    click(By.text("Everything available"))
+    requireObject(By.text("Equipment"))
+    scrollDownTo(By.text("Unlimited plates"))
+    click(By.text("Unlimited plates"))
+    scrollDownTo(By.text("Add plate"))
+    click(By.text("Add plate"))
+    click(By.text("Plate weight"))
+    device.waitForIdle()
+    device.executeShellCommand("input text 20")
+    device.pressEnter()
+    click(By.text("Add"))
+    check(device.wait(Until.gone(By.text("Plate weight")), UI_TIMEOUT_MS)) { "The plate was not added" }
+    navigateUp()
+    requireObject(By.desc("Actions for $CONFIGURED_GYM"))
+}
+
+// Scrolls the list of gyms and the editor of the configured one and opens its sheets, without changing anything.
+private fun MacrobenchmarkScope.gymsJourney() {
+    click(By.text("Gyms"))
+    requireObject(By.descStartsWith("Actions for "))
+    scrollContent()
+    scrollUpTo(By.desc(DEFAULT_GYM_ACTIONS))
+    click(By.text(CONFIGURED_GYM))
+    requireObject(By.text("Default gym"))
+    check(device.wait(Until.gone(By.desc(DEFAULT_GYM_ACTIONS)), UI_TIMEOUT_MS)) { "The gym editor did not open" }
+    device.waitForIdle()
+    openGymSheet(opener = By.text("Dumbbell"), content = By.text("Use default"))
+    scrollContent()
+    openGymSheet(opener = By.text("Add plate"), content = By.text("Plate weight"))
+    navigateUp()
+    requireObject(By.desc("Actions for $CONFIGURED_GYM"))
+    // The bars are only surely back once the list is at its start.
+    fling(Direction.UP)
+}
+
+private fun MacrobenchmarkScope.openGymSheet(
+    opener: BySelector,
+    content: BySelector,
+) {
+    scrollDownTo(opener)
+    click(opener)
+    requireObject(content)
+    device.waitForIdle()
+    device.pressBack()
+    check(device.wait(Until.gone(content), UI_TIMEOUT_MS)) { "The sheet stayed open" }
+}
+
 // Needs a signed-in account. Opens the screen and leaves without deleting.
 fun MacrobenchmarkScope.openAccountDeletion() {
     openTopLevel("Profile")
@@ -235,10 +320,17 @@ private fun Bitmap.hasNonBlackPixel(): Boolean =
     }
 
 // A screen is not scrollable when its content fits the window, so the target may already be on screen.
-private fun MacrobenchmarkScope.scrollDownTo(target: BySelector) {
+private fun MacrobenchmarkScope.scrollDownTo(target: BySelector) = scrollTo(target, Direction.DOWN)
+
+private fun MacrobenchmarkScope.scrollUpTo(target: BySelector) = scrollTo(target, Direction.UP)
+
+private fun MacrobenchmarkScope.scrollTo(
+    target: BySelector,
+    direction: Direction,
+) {
     repeat(GRID_STEPS) {
         if (device.hasObject(target)) return
-        if (device.hasObject(By.scrollable(true))) fling(Direction.DOWN)
+        if (device.hasObject(By.scrollable(true))) fling(direction)
         device.waitForIdle()
     }
     requireObject(target)

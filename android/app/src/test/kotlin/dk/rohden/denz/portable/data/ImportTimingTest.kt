@@ -8,7 +8,7 @@ import dk.rohden.denz.domain.exercise.ExerciseIcon
 import dk.rohden.denz.domain.portable.EquipmentV1
 import dk.rohden.denz.domain.portable.ExerciseV1
 import dk.rohden.denz.domain.portable.OptionV1
-import dk.rohden.denz.domain.portable.PortableFileV1
+import dk.rohden.denz.domain.portable.PortableFileV2
 import dk.rohden.denz.domain.portable.PortableJson
 import dk.rohden.denz.domain.portable.RootV1
 import dk.rohden.denz.domain.portable.ValidatedContent
@@ -32,11 +32,11 @@ private const val SLACK = 5
 private const val EXERCISES = 1_000
 
 /** A file just under the size limit; every exercise is one of the user's own with three options. */
-private fun largeFile(): PortableFileV1 {
+private fun largeFile(): PortableFileV2 {
     val alternateNames = (1..5).joinToString(", ") { "A rather long other name number $it" }
-    return PortableFileV1(
+    return PortableFileV2(
         format = "denz.share",
-        schemaVersion = 1,
+        schemaVersion = 2,
         root = RootV1("exercise", "x0"),
         equipment =
             listOf(
@@ -68,10 +68,10 @@ private object AllExercises : UnitHandler {
     override val order = 4
     override val countLabel = 0
 
-    override suspend fun needs(file: PortableFileV1) = mapOf("all" to file.exercises.map { it.ref })
+    override suspend fun needs(file: PortableFileV2) = mapOf("all" to file.exercises.map { it.ref })
 
     override suspend fun plan(
-        file: PortableFileV1,
+        file: PortableFileV2,
         planned: Map<String, PlannedRow>,
         needed: Set<String>,
     ) = SectionPlan(

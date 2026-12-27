@@ -54,6 +54,12 @@ data class VariationEditorRoute(
     val variationId: String? = null,
 )
 
+/** A null id adds a gym. */
+@Serializable
+data class GymEditorRoute(
+    val gymId: String? = null,
+)
+
 /** The import of the file behind [source]; null stands for a file that cannot be opened. */
 @Serializable
 data class ImportRoute(

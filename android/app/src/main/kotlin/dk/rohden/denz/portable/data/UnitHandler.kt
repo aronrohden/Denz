@@ -6,7 +6,7 @@ import dk.rohden.denz.data.masterdata.DefaultContent
 import dk.rohden.denz.data.sync.DefaultIds
 import dk.rohden.denz.data.sync.SyncedRecord
 import dk.rohden.denz.domain.exercise.ExerciseIcon
-import dk.rohden.denz.domain.portable.PortableFileV1
+import dk.rohden.denz.domain.portable.PortableFileV2
 import java.time.Instant
 
 /** One section of a file: what an import of it adds, and how that is taken back. */
@@ -22,14 +22,14 @@ interface UnitHandler {
      * What each item of the section needs when it is added, all by reference. Nothing for an item that is used as the
      * user has it.
      */
-    suspend fun needs(file: PortableFileV1): Map<String, List<String>> = emptyMap()
+    suspend fun needs(file: PortableFileV2): Map<String, List<String>> = emptyMap()
 
     /**
      * Plans the items of the section whose reference is in [needed]. [planned] holds the rows of the earlier sections
      * by their references. Writes nothing.
      */
     suspend fun plan(
-        file: PortableFileV1,
+        file: PortableFileV2,
         planned: Map<String, PlannedRow>,
         needed: Set<String>,
     ): SectionPlan
@@ -55,7 +55,8 @@ data class PlannedRoot(
     val id: String,
     val name: String,
     @StringRes val typeLabel: Int,
-    val icon: ExerciseIcon,
+    /** Null for a unit without an icon of its own. */
+    val icon: ExerciseIcon?,
 )
 
 class SectionPlan(
@@ -68,6 +69,10 @@ class SectionPlan(
     val insert: suspend (now: Instant) -> Unit,
     /** Set by the section that holds the file's root. */
     val root: PlannedRoot? = null,
+    /** What the preview says instead of the number of created items. */
+    val line: PreviewLine? = null,
+    /** False when the user's data changed so that the planned rows can no longer be added as shown. */
+    val stillFits: suspend () -> Boolean = { true },
 )
 
 /** The user's default item with [defaultKey], unless it is deleted or this app version does not ship the key. */

@@ -16,7 +16,11 @@ import dk.rohden.denz.testing.account
 import dk.rohden.denz.testing.meResponse
 import dk.rohden.denz.testing.tapUntil
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -309,6 +313,37 @@ class AccountRepositorySessionTest {
             assertThat(fixture.authClientRequests.get()).isEqualTo(0)
             assertThat(fixture.auth.signIns).isEmpty()
         }
+
+    @Test
+    fun anAccountSigningInRightAfterASignOutIsNotRemovedByItsCleanup() =
+        runTest {
+            fixture.storeUserData()
+            fixture.awaitState(AccountState.SignedOut)
+            repository.signIn(fixture.activity)
+            fixture.awaitState(AccountState.SignedIn(EMAIL))
+            fixture.auth.account = account(OTHER_ACCOUNT_ID)
+            fixture.me.answer = { meResponse(OTHER_ACCOUNT_ID) }
+            // Runs inside the sign-out, between saying signed out and cleaning up, so the sign-in gets there first.
+            val signedIn =
+                fixture.scope.launch(Dispatchers.Unconfined) {
+                    repository.state.first { it == AccountState.SignedOut }
+                    repository.signIn(fixture.activity)
+                    // Polled: a state flow notifies nobody while a collector holds up the thread that set it.
+                    val deciding = AccountState.Deciding(AccountState.Prompt.UseOtherAccountData)
+                    tapUntil({ repository.state.value == deciding }) { Thread.sleep(10) }
+                }
+            val earlier = fixture.scope.jobs()
+
+            repository.signOut(removeData = false)
+            val signOut = (fixture.scope.jobs() - earlier).single()
+            signedIn.join()
+            signOut.join()
+
+            assertThat(fixture.auth.cached?.objectId).isEqualTo(OTHER_ACCOUNT_ID)
+            assertThat(fixture.auth.signOuts.value).isEqualTo(0)
+        }
+
+    private fun CoroutineScope.jobs() = coroutineContext.job.children.toSet()
 
     private suspend fun signInAndRestart() {
         fixture.awaitState(AccountState.SignedOut)

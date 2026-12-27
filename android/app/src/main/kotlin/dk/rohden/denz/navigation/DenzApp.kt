@@ -32,6 +32,9 @@ import dk.rohden.denz.exercises.ui.MuscleGroupEditorViewModel
 import dk.rohden.denz.exercises.ui.MuscleGroupsViewModel
 import dk.rohden.denz.exercises.ui.VariationEditorViewModel
 import dk.rohden.denz.exercises.ui.VariationsViewModel
+import dk.rohden.denz.gyms.ui.GymEditorViewModel
+import dk.rohden.denz.gyms.ui.GymsRoute
+import dk.rohden.denz.gyms.ui.GymsViewModel
 import dk.rohden.denz.home.ui.HomeViewModel
 import dk.rohden.denz.plan.ui.PlanPrompts
 import dk.rohden.denz.plan.ui.PlanScreen
@@ -70,6 +73,8 @@ fun DenzApp(
     variationsViewModelProvider: @Composable () -> VariationsViewModel = { hiltViewModel() },
     variationEditorViewModelProvider: @Composable () -> VariationEditorViewModel = { hiltViewModel() },
     exerciseEditorViewModelProvider: @Composable () -> ExerciseEditorViewModel = { hiltViewModel() },
+    gymsViewModelProvider: @Composable () -> GymsViewModel = { hiltViewModel() },
+    gymEditorViewModelProvider: @Composable () -> GymEditorViewModel = { hiltViewModel() },
     importViewModelProvider: @Composable () -> ImportViewModel = { hiltViewModel() },
     importRequest: ImportRequest? = null,
 ) {
@@ -96,7 +101,7 @@ fun DenzApp(
             navigation<HomeGraph>(startDestination = HomeRoute) {
                 composable<HomeRoute> { HomeScreenRoute(viewModel = homeViewModelProvider()) }
             }
-            plan(navController, exercisesViewModelProvider) {
+            plan(navController, exercisesViewModelProvider, gymsViewModelProvider) {
                 exerciseEditorDestination(navController, exerciseEditorViewModelProvider)
                 muscleGroupEditorDestination(
                     navController,
@@ -105,6 +110,7 @@ fun DenzApp(
                 )
                 equipmentDestinations(navController, equipmentListViewModelProvider, equipmentEditorViewModelProvider)
                 variationDestinations(navController, variationsViewModelProvider, variationEditorViewModelProvider)
+                gymEditorDestination(navController, gymEditorViewModelProvider)
             }
             importDestination(navController, importViewModelProvider)
             navigation<ProfileGraph>(startDestination = ProfileRoute) {
@@ -135,10 +141,16 @@ fun DenzApp(
 private fun NavGraphBuilder.plan(
     navController: NavHostController,
     exercisesViewModelProvider: @Composable () -> ExercisesViewModel,
+    gymsViewModelProvider: @Composable () -> GymsViewModel,
     managementDestinations: NavGraphBuilder.() -> Unit,
 ) {
     navigation<PlanGraph>(startDestination = PlanRoute) {
-        composable<PlanRoute> {
+        composable<PlanRoute> { entry ->
+            val gyms = gymsViewModelProvider()
+            val gymsState = gyms.uiState.collectAsStateWithLifecycle()
+            val gymUndo by remember { derivedStateOf { gymsState.value.undo } }
+            val gymMessage by remember { derivedStateOf { gymsState.value.message } }
+            DeleteFromGymEditor(entry, gyms::delete)
             val exercises = exercisesViewModelProvider()
             val exercisesState = exercises.uiState.collectAsStateWithLifecycle()
             // Only a changed prompt recomposes the screen, not every change of the list.
@@ -165,6 +177,23 @@ private fun NavGraphBuilder.plan(
                         onShare = rememberShareSheet(),
                     )
                 },
+                onNewGym = { navController.navigate(GymEditorRoute()) { launchSingleTop = true } },
+                gymsContent = { padding ->
+                    GymsRoute(
+                        viewModel = gyms,
+                        contentPadding = padding,
+                        onOpen = { navController.navigate(GymEditorRoute(it)) { launchSingleTop = true } },
+                        onShare = rememberShareSheet(),
+                    )
+                },
+                gymPrompts =
+                    PlanPrompts(
+                        undo = gymUndo,
+                        onUndo = gyms::undoDelete,
+                        onUndoPromptDismiss = gyms::dismissUndo,
+                        message = gymMessage,
+                        onMessageDismiss = gyms::dismissMessage,
+                    ),
             )
         }
         managementDestinations()

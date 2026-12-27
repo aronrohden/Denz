@@ -1,5 +1,6 @@
 package dk.rohden.denz.data.user
 
+import android.os.LocaleList
 import androidx.room.withTransaction
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.sync.SyncedMetadata
@@ -8,6 +9,7 @@ import dk.rohden.denz.domain.exercise.DEFAULT_PB_MIN_REPS
 import dk.rohden.denz.domain.exercise.PB_MIN_REPS
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
+import dk.rohden.denz.domain.units.defaultUnitsFor
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.Clock
@@ -20,6 +22,8 @@ data class UserPreferences(
     val pbMinRepsDefault: Int = DEFAULT_PB_MIN_REPS,
     val showDefaultExercises: Boolean = true,
     val showDefaultPrograms: Boolean = true,
+    /** The user's choice, which may name a gym that is gone; see DefaultGymResolver. */
+    val defaultGymId: String? = null,
 )
 
 class UserPreferencesRepository
@@ -67,6 +71,11 @@ class UserPreferencesRepository
                 copy(showDefaultPrograms = value, showDefaultProgramsChangedAt = at)
             }
 
+        suspend fun setDefaultGymId(gymId: String) =
+            change(gymId, { defaultGymId }, { defaultGymIdChangedAt }) { value, at ->
+                copy(defaultGymId = value, defaultGymIdChangedAt = at)
+            }
+
         // A value that is already stored changes nothing.
         private suspend fun <T> change(
             value: T,
@@ -96,6 +105,10 @@ class UserPreferencesRepository
         }
     }
 
+/** The unit weights are shown and entered in, also before the preferences are stored. */
+fun UserPreferencesRepository.observeWeightUnit(): Flow<WeightUnit> =
+    observe().map { it?.weightUnit ?: defaultUnitsFor(LocaleList.getDefault()[0].country).weightUnit }
+
 /** A stored value that this version cannot use is shown as the default. */
 internal fun UserPreferencesEntity.toUserPreferences() =
     UserPreferences(
@@ -104,6 +117,7 @@ internal fun UserPreferencesEntity.toUserPreferences() =
         pbMinRepsDefault.takeIf { it in PB_MIN_REPS } ?: DEFAULT_PB_MIN_REPS,
         showDefaultExercises.chosenOrShown(showDefaultExercisesChangedAt),
         showDefaultPrograms.chosenOrShown(showDefaultProgramsChangedAt),
+        defaultGymId,
     )
 
 // A row pulled without the field holds false with no change time, which nobody chose.

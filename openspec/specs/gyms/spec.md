@@ -1,10 +1,10 @@
-# Spec Delta
+# gyms Specification
 
 ## Purpose
 
 Lets a user describe the gyms they train at (which equipment each has, its weight ranges and steps, bar weights and plates) with a zero-configuration default gym, and gives other features the rules for available weights, next weight steps, plates per side and which gyms support a program's equipment.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: A default gym with everything available exists from the first launch
 On first launch, without network or sign-in, the user SHALL have one gym named "My gym" (assumed) that is the default gym and has everything available: every equipment type, default increments and unlimited plates. No configuration SHALL be needed before logging a workout. An install updated from a version without gyms SHALL get it once. A default gym the user edited or deleted SHALL never be brought back or reset.
@@ -232,12 +232,20 @@ Every gym weight (ranges, steps, bar weights, plates) SHALL be shown and entered
 - **BUT** the stored values do not change
 
 ### Requirement: A gym can be deleted with undo
-Any gym except the default gym SHALL offer Delete in its row actions and its editor. Delete SHALL remove the gym at once from every list with an undo snackbar and keep a deletion record so it can sync. For the default gym, Delete SHALL NOT be offered and a hint SHALL say to make another gym the default first.
+Any gym except the default gym SHALL offer Delete in its row actions and its editor. Delete SHALL remove the gym at once from every list with an undo snackbar and keep a deletion record so it can sync. If another live gym has taken the name (ignoring case), Undo SHALL be refused with a message that the name is already used, and the gym SHALL stay deleted. The default gym SHALL NOT offer Delete, and a hint SHALL say to make another gym the default first.
 
 #### Scenario: Delete and undo
 - **GIVEN** "Central" is not the default gym
 - **WHEN** the user deletes "Central" and taps Undo
 - **THEN** "Central" disappears, and after Undo it is back with its inventory and plates
+
+#### Scenario: Undo after the name was taken
+- **GIVEN** the user deleted "Central" and its undo is still offered
+- **AND** another live gym has since been named "CENTRAL"
+- **WHEN** the user taps Undo
+- **THEN** a message says the name is already used
+- **AND** the deleted "Central" stays deleted
+- **AND** the gym "CENTRAL" is unchanged
 
 #### Scenario: Default gym cannot be deleted
 - **GIVEN** "Home" is the default gym
@@ -250,7 +258,7 @@ Any gym except the default gym SHALL offer Delete in its row actions and its edi
 - **THEN** it disappears at once and its deletion is kept for a later upload
 
 ### Requirement: Available weights can be looked up per gym and equipment
-For a gym and an equipment type the app SHALL provide the available weights: for a range, From and every Step above it up to To; for bar equipment, the bar weight plus two of every combination of the gym's plates; without gym detail, multiples of the equipment's default increment (assumed). It SHALL also report whether the equipment is available at the gym. Weights SHALL be in the user's weight unit when shown.
+For a gym and an equipment type the app SHALL provide the available weights: for a range, From and every Step above it up to To; for bar equipment, the bar weight plus two of every combination of the gym's plates up to 250 kg of plates per side (assumed), for limited and unlimited plates alike; without gym detail, multiples of the equipment's default increment (assumed). It SHALL also report whether the equipment is available at the gym. Weights SHALL be in the user's weight unit when shown.
 
 #### Scenario: Dumbbell weights at a configured gym
 - **GIVEN** "Home" has Dumbbell 2–40 kg step 2
@@ -261,6 +269,11 @@ For a gym and an equipment type the app SHALL provide the available weights: for
 - **GIVEN** "Home" has a 20 kg bar and plates 20 kg × 2 pairs, 10 kg × 1 pair, 5 kg × 1 pair and 2.5 kg × 1 pair
 - **WHEN** the available Barbell weights at "Home" are requested
 - **THEN** the lowest is 20 kg, the highest is 135 kg, and 25 kg and 130 kg are included
+
+#### Scenario: Plate set heavier than the bound
+- **GIVEN** "Home" has a 20 kg bar and plates 50 kg × 6 pairs
+- **WHEN** the available Barbell weights at "Home" are requested
+- **THEN** the highest is 520 kg, with 250 kg of plates per side
 
 #### Scenario: Equipment not available
 - **GIVEN** Cable is not available at "Home"
@@ -327,7 +340,7 @@ For a gym, a bar equipment type and a target total weight, the app SHALL give th
 - **THEN** the nearest higher total is 20 kg with no plates
 
 ### Requirement: Gym support can be computed for required equipment
-For a set of required equipment types (for example those a program plans to use), the app SHALL give, for every live gym, default first then by name, either "supported" or the missing equipment types sorted by name. It SHALL be information only and never block anything. Bodyweight and gyms with everything available SHALL always count as available. The result SHALL update when gyms or inventories change.
+For a set of required equipment types (for example those a program plans to use), the app SHALL give, for every live gym, default first then by name, either "supported" or the missing types sorted by name. It SHALL be information only and never block anything. Bodyweight and gyms with everything available SHALL always count as available. With no live gym, the result SHALL be one supported entry without an id or a name. The result SHALL update when gyms or inventories change.
 
 #### Scenario: One gym misses equipment
 - **GIVEN** "Central" has everything available and "Home" has only Dumbbell available
@@ -343,6 +356,12 @@ For a set of required equipment types (for example those a program plans to use)
 #### Scenario: Nothing required
 - **WHEN** support for an empty set of equipment, or only Bodyweight, is requested
 - **THEN** every gym is supported
+
+#### Scenario: No gyms exist
+- **GIVEN** the user has no live gym
+- **WHEN** support for Barbell and Cable is requested
+- **THEN** the result is one supported entry, standing in for a gym with everything available
+- **AND** the entry has no id and no name
 
 ### Requirement: A gym can be exported as a file
 A gym's row actions SHALL offer Export, which shares the gym as a portable-format file through the Android share sheet, offline. The file SHALL contain the gym's name, everything-available state, inventory with ranges and bar weights, and plates or unlimited, with weights in kilograms and custom equipment types as dependencies. It SHALL NOT contain the default-gym choice, workout logs or other personal data.

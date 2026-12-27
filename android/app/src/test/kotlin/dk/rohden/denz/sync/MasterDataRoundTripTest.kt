@@ -25,10 +25,19 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-private val MASTER_DATA_TYPES =
-    listOf("muscle_group", "equipment", "variation", "exercise", "exercise_equipment_option")
+private val ITEM_TYPES =
+    listOf(
+        "muscle_group",
+        "equipment",
+        "variation",
+        "exercise",
+        "exercise_equipment_option",
+        "gym",
+        "gym_equipment",
+        "gym_plate",
+    )
 
-/** Every field of the master data types, from one device to the other. */
+/** Every field of the master data and gym types, from one device to the other. */
 @RunWith(RobolectricTestRunner::class)
 class MasterDataRoundTripTest {
     @get:Rule
@@ -67,13 +76,15 @@ class MasterDataRoundTripTest {
             tablet.signIn()
             later(serverClock, phone, tablet)
             val sent =
-                MASTER_DATA_TYPES.map { code ->
+                ITEM_TYPES.map { code ->
                     val type = checkNotNull(SyncRegistry().find(code))
                     val now = phone.clock.millis()
                     val fields = type.fields.associate { it.name to SyncField(value(type, it), now) }
-                    // One row as the user makes them and one with the id of default content.
+                    // One row as the user makes them, one with the id of default content and one with a derived id.
+                    val ids =
+                        listOf(noteId(1), DefaultIds.of(code, "test.item"), DefaultIds.derived(code, noteId(1), "2500"))
                     val rows =
-                        listOf(noteId(1), DefaultIds.of(code, "test.item")).map { id ->
+                        ids.map { id ->
                             LocalRow(id, now, null, localRevision = 1, syncedRevision = 0, fields)
                                 .also { phone.store.insert(type, it) }
                         }

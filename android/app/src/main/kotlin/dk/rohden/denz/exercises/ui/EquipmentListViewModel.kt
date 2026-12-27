@@ -8,6 +8,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dk.rohden.denz.data.masterdata.Equipment
 import dk.rohden.denz.data.masterdata.EquipmentRepository
 import dk.rohden.denz.data.user.UserPreferencesRepository
+import dk.rohden.denz.data.user.observeWeightUnit
 import dk.rohden.denz.domain.exercise.NAME_MAX_CODE_POINTS
 import dk.rohden.denz.domain.exercise.cutForDisplay
 import dk.rohden.denz.domain.units.WeightUnit

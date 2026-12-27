@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzIconButton
 import dk.rohden.denz.designsystem.DenzIcons
+import dk.rohden.denz.designsystem.HandOverSharedFile
 import dk.rohden.denz.designsystem.NameTooltip
 import dk.rohden.denz.designsystem.PillRow
 import dk.rohden.denz.designsystem.ShowBarsAtContentTop

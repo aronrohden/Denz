@@ -5,8 +5,11 @@ private val reserved = "/\\:*?\"<>|".map { it.code }.toSet()
 private const val FALLBACK = "Denz exercise"
 private const val EXTENSION = ".denz.json"
 
-/** A file name that every file system takes. */
-fun shareFileName(name: String): String {
+/** A file name that every file system takes, which is [fallback] where nothing of [name] is left. */
+fun shareFileName(
+    name: String,
+    fallback: String = FALLBACK,
+): String {
     val safe =
         buildString {
             name.codePoints().forEach {
@@ -14,7 +17,7 @@ fun shareFileName(name: String): String {
             }
         }
     val base = safe.trimDotsAndSpaces().takeCodePoints(MAX_CODE_POINTS).trimDotsAndSpaces()
-    return base.ifEmpty { FALLBACK } + EXTENSION
+    return base.ifEmpty { fallback } + EXTENSION
 }
 
 private fun String.trimDotsAndSpaces() = trim { it == '.' || it.isWhitespace() }

@@ -21,6 +21,7 @@ import dk.rohden.denz.portable.data.ImportResult
 import dk.rohden.denz.portable.data.ImportWriter
 import dk.rohden.denz.portable.data.ItemCount
 import dk.rohden.denz.portable.data.PortableReader
+import dk.rohden.denz.portable.data.PreviewLine
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,9 +46,9 @@ private const val UNDO_PROMPT_ID = 1L
 data class ImportPreview(
     val name: String,
     @StringRes val typeLabel: Int,
-    val icon: ExerciseIcon,
+    val icon: ExerciseIcon?,
     val credit: String?,
-    val adds: List<ItemCount>,
+    val adds: List<PreviewLine>,
     val uses: List<ItemCount>,
 )
 
@@ -71,10 +72,11 @@ sealed interface ImportStage {
 
     data class Done(
         val name: String,
-        val exerciseId: String,
+        val rootId: String,
         val undone: Boolean = false,
         /** Storage rejected the undo, so everything imported is still there. */
         val undoFailed: Boolean = false,
+        val isGym: Boolean = false,
     ) : ImportStage
 
     data class Refused(
@@ -145,7 +147,14 @@ class ImportViewModel
                     savedState[UNDONE] = true
                     showDone(receipt)
                 } else {
-                    show(ImportStage.Done(receipt.rootName, receipt.rootId, undoFailed = true))
+                    val done =
+                        ImportStage.Done(
+                            receipt.rootName,
+                            receipt.rootId,
+                            undoFailed = true,
+                            isGym = receipt.isGym,
+                        )
+                    show(done)
                 }
             }
         }
@@ -161,7 +170,7 @@ class ImportViewModel
             val undone = savedState[UNDONE] ?: false
             mutableState.value =
                 ImportUiState(
-                    stage = ImportStage.Done(receipt.rootName, receipt.rootId, undone),
+                    stage = ImportStage.Done(receipt.rootName, receipt.rootId, undone, isGym = receipt.isGym),
                     undoPrompt =
                         UndoPrompt(UNDO_PROMPT_ID, R.string.import_done, receipt.rootName).takeUnless { undone },
                 )

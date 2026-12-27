@@ -14,6 +14,16 @@ internal fun NavGraphBuilder.importDestination(
 ) {
     composable<ImportRoute> {
         val activity = LocalActivity.current
+        // The new item's editor goes on top of Plan, so that leaving it stays in the app.
+        val openInPlan: (Any) -> Unit = { editor ->
+            // Home is the base that tab switches return to, and is missing when another app opened the file.
+            if (navController.previousBackStackEntry == null) {
+                navController.navigate(HomeGraph) { popUpTo<ImportRoute> { inclusive = true } }
+            }
+            // Profile is left out, or its tab would bring the editor back.
+            navController.navigate(PlanGraph) { popUpTo<HomeRoute>() }
+            navController.navigate(editor)
+        }
         ImportScreenRoute(
             viewModel = viewModelProvider(),
             onClose = {
@@ -25,16 +35,8 @@ internal fun NavGraphBuilder.importDestination(
                     navController.popBackStack<ImportRoute>(inclusive = true)
                 }
             },
-            onOpen = {
-                // Home is the base that tab switches return to, and is missing when another app opened the file.
-                if (navController.previousBackStackEntry == null) {
-                    navController.navigate(HomeGraph) { popUpTo<ImportRoute> { inclusive = true } }
-                }
-                // The editor goes on top of the Exercises list, so that leaving it stays in the app. Profile is left
-                // out, or its tab would bring the editor back.
-                navController.navigate(PlanGraph) { popUpTo<HomeRoute>() }
-                navController.navigate(ExerciseEditorRoute(it))
-            },
+            onOpen = { openInPlan(ExerciseEditorRoute(it)) },
+            onOpenGym = { openInPlan(GymEditorRoute(it)) },
         )
     }
 }
