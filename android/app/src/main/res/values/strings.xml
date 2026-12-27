@@ -35,7 +35,6 @@
     <string name="plan_tab_exercises">Exercises</string>
     <string name="plan_tab_gyms">Gyms</string>
     <string name="plan_calendar_placeholder">Calendar arrives in a later version</string>
-    <string name="plan_programs_placeholder">Programs arrive in a later version</string>
     <string name="plan_manage_muscle_groups">Manage muscle groups</string>
     <string name="plan_manage_equipment">Manage equipment</string>
     <string name="plan_manage_variations">Manage variations</string>
@@ -523,4 +522,41 @@
     </plurals>
     <string name="gym_remove_plate">Remove %1$s</string>
     <string name="gym_plate_removed">%1$s removed</string>
+    <string name="program_new">New program</string>
+    <string name="program_start_blank">Start blank</string>
+    <string name="program_name">Program name</string>
+    <string name="program_create">Create</string>
+    <string name="program_name_empty">Enter a name</string>
+    <plurals name="program_name_too_long">
+        <item quantity="one">Use at most %1$d character</item>
+        <item quantity="other">Use at most %1$d characters</item>
+    </plurals>
+    <string name="program_name_invalid">The name cannot contain line breaks or control characters</string>
+    <string name="program_save_failed">The change could not be saved</string>
+    <string name="program_none">You have no programs. Create one to plan your training.</string>
+    <string name="program_group_active">Active</string>
+    <string name="program_group_drafts">Drafts</string>
+    <string name="program_group_completed">Completed</string>
+    <string name="program_active">Active</string>
+    <string name="program_active_reason">You are training this program. Several programs can be active at once.</string>
+    <string name="program_draft">Draft</string>
+    <string name="program_draft_reason">You have not started this program yet.</string>
+    <string name="program_completed">Completed</string>
+    <string name="program_completed_reason">This program has run to its end. Its plan and history are kept.</string>
+    <plurals name="program_phases">
+        <item quantity="one">%1$d phase</item>
+        <item quantity="other">%1$d phases</item>
+    </plurals>
+    <plurals name="program_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <string name="program_day">Day %1$d</string>
+    <string name="program_rest_day">Rest</string>
+    <string name="program_session">Session %1$d</string>
+    <string name="program_no_exercises">No exercises</string>
+    <plurals name="program_exercises">
+        <item quantity="one">%1$d exercise</item>
+        <item quantity="other">%1$d exercises</item>
+    </plurals>
 </resources>

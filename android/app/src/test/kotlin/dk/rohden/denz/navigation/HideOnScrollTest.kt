@@ -114,7 +114,7 @@ class HideOnScrollTest {
             BarsFixture { padding ->
                 Column(
                     Modifier.testTag(CONTENT_TAG).padding(padding).fillMaxSize(),
-                ) { Text(string(R.string.plan_programs_placeholder)) }
+                ) { Text(string(R.string.plan_calendar_placeholder)) }
             }
         }
         val shownTitleTop = rule.titleTop()
@@ -130,7 +130,7 @@ class HideOnScrollTest {
     fun navigationRailAndPinnedActionsStayFullyVisibleWhileContentScrollsDown() {
         rule.setContent {
             BarsFixture(
-                pinnedActions = { Text(string(R.string.plan_programs_placeholder), Modifier.testTag(PINNED_TAG)) },
+                pinnedActions = { Text(string(R.string.plan_calendar_placeholder), Modifier.testTag(PINNED_TAG)) },
             ) { padding ->
                 LazyColumn(Modifier.testTag(CONTENT_TAG), contentPadding = padding) {
                     items(SCROLLING_ROWS) { Text(string(R.string.placeholder_row, it)) }
@@ -260,7 +260,7 @@ class HideOnScrollTest {
                     items(SCROLLING_ROWS) { Text(string(R.string.placeholder_row, it)) }
                     item {
                         Text(
-                            string(R.string.plan_programs_placeholder),
+                            string(R.string.plan_calendar_placeholder),
                             Modifier.testTag(CLICKABLE_TAG).clickable { clicks++ },
                         )
                     }
@@ -311,7 +311,7 @@ class HideOnScrollTest {
     fun tappingThePinnedActionAreaWhileBarsAreHiddenDoesNotShowThem() {
         rule.setContent {
             BarsFixture(
-                pinnedActions = { Text(string(R.string.plan_programs_placeholder), Modifier.testTag(PINNED_TAG)) },
+                pinnedActions = { Text(string(R.string.plan_calendar_placeholder), Modifier.testTag(PINNED_TAG)) },
             ) { padding ->
                 LazyColumn(Modifier.testTag(CONTENT_TAG), contentPadding = padding) {
                     items(SCROLLING_ROWS) { Text(string(R.string.placeholder_row, it)) }

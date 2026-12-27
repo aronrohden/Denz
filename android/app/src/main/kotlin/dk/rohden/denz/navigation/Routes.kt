@@ -60,6 +60,15 @@ data class GymEditorRoute(
     val gymId: String? = null,
 )
 
+/** The graph of the editor of one program. */
+@Serializable
+data class ProgramEditorRoute(
+    val programId: String,
+)
+
+@Serializable
+data object ProgramHomeRoute
+
 /** The import of the file behind [source]; null stands for a file that cannot be opened. */
 @Serializable
 data class ImportRoute(

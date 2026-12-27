@@ -43,6 +43,9 @@ import dk.rohden.denz.portable.ui.ImportViewModel
 import dk.rohden.denz.portable.ui.rememberImportPicker
 import dk.rohden.denz.portable.ui.rememberShareSheet
 import dk.rohden.denz.profile.ui.ProfileViewModel
+import dk.rohden.denz.programs.ui.ProgramEditorViewModel
+import dk.rohden.denz.programs.ui.ProgramsRoute
+import dk.rohden.denz.programs.ui.ProgramsViewModel
 import dk.rohden.denz.settings.ui.LicenceViewModel
 import dk.rohden.denz.settings.ui.LicencesViewModel
 import dk.rohden.denz.settings.ui.SettingsViewModel
@@ -76,6 +79,8 @@ fun DenzApp(
     gymsViewModelProvider: @Composable () -> GymsViewModel = { hiltViewModel() },
     gymEditorViewModelProvider: @Composable () -> GymEditorViewModel = { hiltViewModel() },
     importViewModelProvider: @Composable () -> ImportViewModel = { hiltViewModel() },
+    programsViewModelProvider: @Composable () -> ProgramsViewModel = { hiltViewModel() },
+    programEditorViewModelProvider: @Composable (NavBackStackEntry) -> ProgramEditorViewModel = { hiltViewModel(it) },
     importRequest: ImportRequest? = null,
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -101,7 +106,8 @@ fun DenzApp(
             navigation<HomeGraph>(startDestination = HomeRoute) {
                 composable<HomeRoute> { HomeScreenRoute(viewModel = homeViewModelProvider()) }
             }
-            plan(navController, exercisesViewModelProvider, gymsViewModelProvider) {
+            plan(navController, exercisesViewModelProvider, gymsViewModelProvider, programsViewModelProvider) {
+                programEditorDestination(navController, programEditorViewModelProvider)
                 exerciseEditorDestination(navController, exerciseEditorViewModelProvider)
                 muscleGroupEditorDestination(
                     navController,
@@ -142,6 +148,7 @@ private fun NavGraphBuilder.plan(
     navController: NavHostController,
     exercisesViewModelProvider: @Composable () -> ExercisesViewModel,
     gymsViewModelProvider: @Composable () -> GymsViewModel,
+    programsViewModelProvider: @Composable () -> ProgramsViewModel,
     managementDestinations: NavGraphBuilder.() -> Unit,
 ) {
     navigation<PlanGraph>(startDestination = PlanRoute) {
@@ -151,6 +158,7 @@ private fun NavGraphBuilder.plan(
             val gymUndo by remember { derivedStateOf { gymsState.value.undo } }
             val gymMessage by remember { derivedStateOf { gymsState.value.message } }
             DeleteFromGymEditor(entry, gyms::delete)
+            val programs = programsViewModelProvider()
             val exercises = exercisesViewModelProvider()
             val exercisesState = exercises.uiState.collectAsStateWithLifecycle()
             // Only a changed prompt recomposes the screen, not every change of the list.
@@ -177,6 +185,8 @@ private fun NavGraphBuilder.plan(
                         onShare = rememberShareSheet(),
                     )
                 },
+                onNewProgram = programs::startNewProgram,
+                programsContent = { ProgramsRoute(programs, it, navController::openProgram) },
                 onNewGym = { navController.navigate(GymEditorRoute()) { launchSingleTop = true } },
                 gymsContent = { padding ->
                     GymsRoute(

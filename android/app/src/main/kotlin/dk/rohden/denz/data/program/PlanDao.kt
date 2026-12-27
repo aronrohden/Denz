@@ -1,0 +1,41 @@
+package dk.rohden.denz.data.program
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+/** The rows below a program, read a whole program at a time. Only [PlanWriter] writes. */
+@Dao
+interface PlanDao {
+    @Query("SELECT * FROM program_phase WHERE program_id = :programId AND deleted_at IS NULL")
+    fun observePhases(programId: String): Flow<List<ProgramPhaseEntity>>
+
+    @Query("SELECT * FROM program_day WHERE program_id = :programId AND deleted_at IS NULL")
+    fun observeDays(programId: String): Flow<List<ProgramDayEntity>>
+
+    @Query("SELECT * FROM program_session WHERE program_id = :programId AND deleted_at IS NULL")
+    fun observeSessions(programId: String): Flow<List<ProgramSessionEntity>>
+
+    @Query("SELECT * FROM program_block WHERE program_id = :programId AND deleted_at IS NULL")
+    fun observeBlocks(programId: String): Flow<List<ProgramBlockEntity>>
+
+    @Query("SELECT * FROM program_set WHERE program_id = :programId AND deleted_at IS NULL")
+    fun observeSets(programId: String): Flow<List<ProgramSetEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertPhases(phases: List<ProgramPhaseEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertDays(days: List<ProgramDayEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertSessions(sessions: List<ProgramSessionEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertBlocks(blocks: List<ProgramBlockEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertSets(sets: List<ProgramSetEntity>)
+}

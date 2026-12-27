@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.IntRect
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
@@ -33,10 +34,15 @@ import dk.rohden.denz.data.masterdata.ExerciseArchiving
 import dk.rohden.denz.data.masterdata.ExerciseLibrary
 import dk.rohden.denz.data.masterdata.ExerciseLibrarySource
 import dk.rohden.denz.data.masterdata.ExerciseReferences
+import dk.rohden.denz.data.program.PlanEditing
+import dk.rohden.denz.data.program.PlanSource
+import dk.rohden.denz.data.program.ProgramSummary
 import dk.rohden.denz.data.user.UserPreferences
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DarkSurface
 import dk.rohden.denz.designsystem.theme.DenzTheme
+import dk.rohden.denz.domain.program.PlanEdit
+import dk.rohden.denz.domain.program.Program
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.exercises.ui.EquipmentEditorViewModel
@@ -61,9 +67,12 @@ import dk.rohden.denz.portable.ui.ImportViewModel
 import dk.rohden.denz.profile.ui.ProfileAccount
 import dk.rohden.denz.profile.ui.ProfileUser
 import dk.rohden.denz.profile.ui.ProfileViewModel
+import dk.rohden.denz.programs.ui.ProgramEditorViewModel
+import dk.rohden.denz.programs.ui.ProgramsViewModel
 import dk.rohden.denz.settings.ui.SettingsPreferences
 import dk.rohden.denz.settings.ui.SettingsThemePreferences
 import dk.rohden.denz.settings.ui.SettingsViewModel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -122,12 +131,7 @@ internal fun ComposeContentTestRule.showApp(
         val homeViewModel = rememberHomeViewModel()
         val profileViewModel = rememberProfileViewModel(profileUser, profileAccount)
         val settingsViewModel = rememberSettingsViewModel(settingsPreferences, masterData?.defaultContent)
-        val exercisesSource = masterData?.exerciseRepository ?: EmptyLibrary
-        val exercisesArchiving = masterData?.exerciseRepository ?: EmptyLibrary
-        val sharing = masterData?.sharing ?: NoSharing
-        val defaultContent = masterData?.defaultContent ?: NoDefaultContentControls
-        val gyms = masterData?.gymRepository ?: NoGyms
-        val gymEditing = masterData?.gymRepository ?: NoGyms
+        val sources = AppSources(masterData)
         // Without master data the management screens ask Hilt, and there is none here.
         val request = importRequest()
         DenzTheme {
@@ -139,8 +143,9 @@ internal fun ComposeContentTestRule.showApp(
                     homeViewModelProvider = { homeViewModel },
                     profileViewModelProvider = { profileViewModel },
                     settingsViewModelProvider = { settingsViewModel },
-                    exercisesViewModelProvider = { exercisesViewModel(exercisesSource, exercisesArchiving, sharing) },
-                    gymsViewModelProvider = { gymsViewModel(gyms, gymEditing) },
+                    exercisesViewModelProvider = { sources.exercises() },
+                    gymsViewModelProvider = { sources.gyms() },
+                    programsViewModelProvider = { sources.programs() },
                 )
             } else {
                 ProvideRegionalSettings {
@@ -151,15 +156,10 @@ internal fun ComposeContentTestRule.showApp(
                         homeViewModelProvider = { homeViewModel },
                         profileViewModelProvider = { profileViewModel },
                         settingsViewModelProvider = { settingsViewModel },
-                        exercisesViewModelProvider = {
-                            exercisesViewModel(
-                                exercisesSource,
-                                exercisesArchiving,
-                                sharing,
-                                defaultContent,
-                            )
-                        },
-                        gymsViewModelProvider = { gymsViewModel(gyms, gymEditing, masterData.gymSharing) },
+                        exercisesViewModelProvider = { sources.exercises() },
+                        gymsViewModelProvider = { sources.gyms() },
+                        programsViewModelProvider = { sources.programs() },
+                        programEditorViewModelProvider = { sources.programEditor(it) },
                         muscleGroupsViewModelProvider = { muscleGroupsViewModel(masterData) },
                         muscleGroupEditorViewModelProvider = { muscleGroupEditorViewModel(masterData) },
                         equipmentListViewModelProvider = { equipmentListViewModel(masterData) },
@@ -174,6 +174,35 @@ internal fun ComposeContentTestRule.showApp(
         }
     }
     return handles
+}
+
+/** The view models over what the screens read, which is empty without master data. */
+private class AppSources(
+    private val data: MasterDataFixture?,
+) {
+    @Composable
+    fun exercises() =
+        exercisesViewModel(
+            data?.exerciseRepository ?: EmptyLibrary,
+            data?.exerciseRepository ?: EmptyLibrary,
+            data?.sharing ?: NoSharing,
+            data?.defaultContent ?: NoDefaultContentControls,
+        )
+
+    @Composable
+    fun gyms() =
+        gymsViewModel(
+            data?.gymRepository ?: NoGyms,
+            data?.gymRepository ?: NoGyms,
+            data?.gymSharing ?: NoGymSharing,
+        )
+
+    @Composable
+    fun programs() = programsViewModel(data?.programRepository ?: NoPlans, data?.planWriter ?: NoPlans)
+
+    @Composable
+    fun programEditor(graph: NavBackStackEntry) =
+        programEditorViewModel(graph, data?.programRepository ?: NoPlans, data?.planWriter ?: NoPlans)
 }
 
 @Composable
@@ -214,6 +243,38 @@ private object NoGyms : GymOverviewSource, GymEditing {
 /** For a host of the app that shows Plan and has no master data. */
 @Composable
 internal fun emptyGymsViewModel(): GymsViewModel = gymsViewModel(NoGyms, NoGyms)
+
+private object NoPlans : PlanSource, PlanEditing {
+    override fun observeSummaries() = flowOf(emptyList<ProgramSummary>())
+
+    override fun observeTree(programId: String) = flowOf<Program?>(null)
+
+    override fun createBlank(name: String) = CompletableDeferred<String?>(null)
+
+    override fun write(
+        programId: String,
+        edit: PlanEdit,
+    ) = CompletableDeferred(false)
+}
+
+/** For a host of the app that shows Plan and has no master data. */
+@Composable
+internal fun emptyProgramsViewModel(): ProgramsViewModel = programsViewModel(NoPlans, NoPlans)
+
+@Composable
+private fun programsViewModel(
+    source: PlanSource,
+    editing: PlanEditing,
+): ProgramsViewModel = viewModel { ProgramsViewModel(source, editing, createSavedStateHandle(), Dispatchers.Default) }
+
+// One per editor graph, whose saved state holds the program's id, as with Hilt.
+@Composable
+private fun programEditorViewModel(
+    graph: NavBackStackEntry,
+    source: PlanSource,
+    editing: PlanEditing,
+): ProgramEditorViewModel =
+    viewModel(graph) { ProgramEditorViewModel(source, editing, createSavedStateHandle(), Dispatchers.Default) }
 
 @Composable
 private fun gymsViewModel(

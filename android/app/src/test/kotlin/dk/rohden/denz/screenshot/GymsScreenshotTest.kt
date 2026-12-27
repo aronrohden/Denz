@@ -60,6 +60,8 @@ class GymsScreenshotTest(
                     onNewExercise = {},
                     exercisesContent = {},
                     onNewGym = {},
+                    onNewProgram = {},
+                    programsContent = {},
                     gymsContent = { GymsTab(GymsUiState(loaded = true, rows = rows), it, onOpen = {}) },
                 )
             }

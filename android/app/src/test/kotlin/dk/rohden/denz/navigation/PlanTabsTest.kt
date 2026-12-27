@@ -67,18 +67,19 @@ class PlanTabsTest {
     }
 
     @Test
-    fun theOtherTabsSayThatTheyArriveLaterAndHaveNoMenu() {
+    fun calendarSaysThatItArrivesLaterAndProgramsOffersANewOneWithoutAMenu() {
         rule.showApp()
         openPlan()
 
         listOf(
             R.string.plan_tab_calendar to R.string.plan_calendar_placeholder,
-            R.string.plan_tab_programs to R.string.plan_programs_placeholder,
-        ).forEach { (tab, notice) ->
+            R.string.plan_tab_programs to R.string.program_new,
+        ).forEach { (tab, shown) ->
             rule.planTab(tab).performClick()
 
             rule.planTab(tab).assertIsSelected()
-            rule.onNodeWithText(string(notice)).assertIsDisplayed()
+            rule.waitForIdle()
+            rule.onNodeWithText(string(shown)).assertIsDisplayed()
             rule.onNodeWithContentDescription(string(R.string.action_more_options)).assertDoesNotExist()
         }
     }
@@ -98,7 +99,7 @@ class PlanTabsTest {
 
         rule.planTab(R.string.plan_tab_programs).assertIsSelected()
         rule.planTab(R.string.plan_tab_exercises).assertIsNotSelected()
-        rule.onNodeWithText(string(R.string.plan_programs_placeholder)).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.program_new)).assertIsDisplayed()
     }
 
     @Test

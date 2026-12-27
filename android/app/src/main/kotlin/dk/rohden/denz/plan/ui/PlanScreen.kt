@@ -35,7 +35,7 @@ private enum class PlanTab(
     @StringRes val placeholder: Int? = null,
 ) {
     CALENDAR(R.string.plan_tab_calendar, R.string.plan_calendar_placeholder),
-    PROGRAMS(R.string.plan_tab_programs, R.string.plan_programs_placeholder),
+    PROGRAMS(R.string.plan_tab_programs),
     EXERCISES(R.string.plan_tab_exercises),
     GYMS(R.string.plan_tab_gyms),
 }
@@ -61,6 +61,8 @@ fun PlanScreen(
     exercisesContent: @Composable (PaddingValues) -> Unit,
     onNewGym: () -> Unit,
     gymsContent: @Composable (PaddingValues) -> Unit,
+    onNewProgram: () -> Unit,
+    programsContent: @Composable (PaddingValues) -> Unit,
     modifier: Modifier = Modifier,
     prompts: PlanPrompts = PlanPrompts(),
     gymPrompts: PlanPrompts = PlanPrompts(),
@@ -85,7 +87,7 @@ fun PlanScreen(
         messagePrompt = shownPrompts.message,
         onMessageAction = shownPrompts.onMessageAction,
         onMessageDismiss = shownPrompts.onMessageDismiss,
-        pinnedActions = { PinnedAction(selected, onNewExercise, onNewGym) },
+        pinnedActions = { PinnedAction(selected, onNewExercise, onNewGym, onNewProgram) },
     ) { padding ->
         val direction = LocalLayoutDirection.current
         Column(
@@ -109,6 +111,10 @@ fun PlanScreen(
                             PlaceholderList(notice = stringResource(placeholder), contentPadding = tabPadding)
                         }
 
+                        selected == PlanTab.PROGRAMS -> {
+                            programsContent(tabPadding)
+                        }
+
                         selected == PlanTab.GYMS -> {
                             gymsContent(tabPadding)
                         }
@@ -128,11 +134,13 @@ private fun PinnedAction(
     tab: PlanTab,
     onNewExercise: () -> Unit,
     onNewGym: () -> Unit,
+    onNewProgram: () -> Unit,
 ) {
     when (tab) {
         PlanTab.EXERCISES -> NewItemBar(R.string.exercise_new, onNewExercise)
         PlanTab.GYMS -> NewItemBar(R.string.gym_new, onNewGym)
-        PlanTab.CALENDAR, PlanTab.PROGRAMS -> Unit
+        PlanTab.PROGRAMS -> NewItemBar(R.string.program_new, onNewProgram)
+        PlanTab.CALENDAR -> Unit
     }
 }
 

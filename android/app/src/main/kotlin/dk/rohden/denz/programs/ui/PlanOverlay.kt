@@ -1,0 +1,54 @@
+package dk.rohden.denz.programs.ui
+
+import dk.rohden.denz.domain.program.PlanEdit
+import dk.rohden.denz.domain.program.Program
+
+internal data class PendingEdit(
+    val sequence: Long,
+    val edit: PlanEdit,
+    /** Handed to the writer. Until then a newer value of the field replaces it. */
+    val sent: Boolean = false,
+    val committed: Boolean = false,
+)
+
+/**
+ * The stored plan with the edits that it does not show yet, so that a change is on screen at once and the screen never
+ * goes back to an older value. Edits are committed in the order of their sequence numbers.
+ */
+internal data class PlanOverlay(
+    val stored: Program? = null,
+    val pending: List<PendingEdit> = emptyList(),
+    val lastSequence: Long = 0,
+) {
+    val shown: Program?
+        get() = stored?.let { tree -> pending.fold(tree) { shown, next -> next.edit.apply(shown) } }
+
+    val unsent: PendingEdit?
+        get() = pending.lastOrNull()?.takeUnless { it.sent }
+
+    /** Null when what is typed cannot be stored, which leaves only what was sent. */
+    fun typed(edit: PlanEdit?): PlanOverlay {
+        val sent = pending.filter { it.sent }
+        return if (edit == null) {
+            copy(pending = sent)
+        } else {
+            copy(pending = sent + PendingEdit(lastSequence + 1, edit), lastSequence = lastSequence + 1)
+        }
+    }
+
+    fun sent(sequence: Long) = copy(pending = pending.map { if (it.sequence == sequence) it.copy(sent = true) else it })
+
+    // A write that changed nothing is followed by no new tree, so what is already stored leaves at once.
+    fun committed(sequence: Long): PlanOverlay {
+        val written = pending.firstOrNull { it.sequence == sequence } ?: return this
+        return if (stored != null && written.edit.apply(stored) == stored) {
+            copy(pending = pending.filter { it.sequence > sequence })
+        } else {
+            copy(pending = pending.map { if (it.sequence == sequence) it.copy(committed = true) else it })
+        }
+    }
+
+    fun dropped(sequence: Long) = copy(pending = pending.filter { it.sequence != sequence })
+
+    fun rebased(tree: Program?) = copy(stored = tree, pending = pending.filterNot { it.committed })
+}

@@ -35,9 +35,15 @@ private val ITEM_TYPES =
         "gym",
         "gym_equipment",
         "gym_plate",
+        "program",
+        "program_phase",
+        "program_day",
+        "program_session",
+        "program_block",
+        "program_set",
     )
 
-/** Every field of the master data and gym types, from one device to the other. */
+/** Every field of the master data, gym and program types, from one device to the other. */
 @RunWith(RobolectricTestRunner::class)
 class MasterDataRoundTripTest {
     @get:Rule

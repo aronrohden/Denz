@@ -25,6 +25,13 @@ import dk.rohden.denz.data.masterdata.NewExercise
 import dk.rohden.denz.data.masterdata.NewOption
 import dk.rohden.denz.data.masterdata.VariationEntity
 import dk.rohden.denz.data.masterdata.VariationRepository
+import dk.rohden.denz.data.program.PlanWriter
+import dk.rohden.denz.data.program.ProgramBlockEntity
+import dk.rohden.denz.data.program.ProgramDayEntity
+import dk.rohden.denz.data.program.ProgramEntity
+import dk.rohden.denz.data.program.ProgramPhaseEntity
+import dk.rohden.denz.data.program.ProgramRepository
+import dk.rohden.denz.data.program.ProgramSessionEntity
 import dk.rohden.denz.data.sync.DefaultIds
 import dk.rohden.denz.data.user.LocalUserRepository
 import dk.rohden.denz.data.user.LocalUserWriteQueue
@@ -90,6 +97,36 @@ class MasterDataFixture :
     val defaultContent by lazy { DefaultContentRepository(database, queue, importer(), preferences, clock) }
     val gymRepository = GymRepository(database, preferences, queue, clock)
     val gymInventoryRepository = GymInventoryRepository(database, queue, clock)
+    val programRepository = ProgramRepository(database, Dispatchers.Default)
+    val planWriter = PlanWriter(database, queue, clock, ids)
+
+    fun storedPrograms(): List<ProgramEntity> =
+        runBlocking(Dispatchers.IO) {
+            database
+                .programDao()
+                .observeSummaries()
+                .first()
+                .map { checkNotNull(programRow(it.id)) }
+        }
+
+    fun programRow(id: String): ProgramEntity? =
+        runBlocking(Dispatchers.IO) { database.programDao().findByIdIncludingDeleted(id) }
+
+    fun insert(program: ProgramEntity) = runBlocking(Dispatchers.IO) { database.programDao().insert(program) }
+
+    fun update(program: ProgramEntity) = runBlocking(Dispatchers.IO) { database.programDao().update(program) }
+
+    fun insertPhases(vararg rows: ProgramPhaseEntity) =
+        runBlocking(Dispatchers.IO) { database.planDao().insertPhases(rows.toList()) }
+
+    fun insertDays(vararg rows: ProgramDayEntity) =
+        runBlocking(Dispatchers.IO) { database.planDao().insertDays(rows.toList()) }
+
+    fun insertSessions(vararg rows: ProgramSessionEntity) =
+        runBlocking(Dispatchers.IO) { database.planDao().insertSessions(rows.toList()) }
+
+    fun insertBlocks(vararg rows: ProgramBlockEntity) =
+        runBlocking(Dispatchers.IO) { database.planDao().insertBlocks(rows.toList()) }
 
     fun useWeightUnit(unit: WeightUnit) = runBlocking(Dispatchers.IO) { preferences.setWeightUnit(unit) }
 

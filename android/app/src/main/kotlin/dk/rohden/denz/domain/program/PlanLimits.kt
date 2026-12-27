@@ -1,0 +1,22 @@
+package dk.rohden.denz.domain.program
+
+const val MAX_PHASES = 20
+const val MAX_DAYS_PER_PHASE = 60
+const val MAX_SESSIONS_PER_DAY = 5
+const val MAX_BLOCKS_PER_SESSION = 40
+const val MAX_SETS_PER_BLOCK = 50
+
+fun canAddPhase(program: Program): Boolean = program.phases.size < MAX_PHASES
+
+fun canAddDay(phase: Phase): Boolean = phase.days.size < MAX_DAYS_PER_PHASE
+
+fun canAddSession(day: Day): Boolean = day.sessions.size < MAX_SESSIONS_PER_DAY
+
+fun canAddBlock(session: Session): Boolean = session.blocks.size < MAX_BLOCKS_PER_SESSION
+
+fun canAddSet(block: Block): Boolean = block.sets.size < MAX_SETS_PER_BLOCK
+
+fun canRemoveSet(
+    block: Block,
+    set: PlanSet,
+): Boolean = set.kind != SetKind.Known.WORKING || block.sets.count { it.kind == SetKind.Known.WORKING } > 1
