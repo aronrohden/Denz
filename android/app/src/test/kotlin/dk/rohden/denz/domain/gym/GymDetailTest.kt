@@ -67,4 +67,22 @@ class GymDetailTest {
         assertThat(many).hasSize(20)
         assertThat(many.last()).isEqualTo(Plate(6.0, 1))
     }
+
+    @Test
+    fun aWeightThatSyncBroughtTwiceIsListedOnceWithTheMostPairs() {
+        val rows = listOf(Plate(5.0, 1), Plate(5.0004, 3), Plate(5.0, 3), Plate(10.0, 1))
+
+        listOf(rows, rows.reversed()).forEach {
+            assertThat(presentPlates(it)).containsExactly(Plate(10.0, 1), Plate(5.0004, 3))
+        }
+        val many = presentPlates((1..21).flatMap { listOf(Plate(it.toDouble(), 1), Plate(it.toDouble(), 2)) })
+        assertThat(many).containsExactly(*(21 downTo 2).map { Plate(it.toDouble(), 2) }.toTypedArray())
+    }
+
+    @Test
+    fun anIncrementTooSmallToGiveWeightsIsNotUsed() {
+        assertThat(usableIncrementKg(SMALLEST_STEP_KG)).isEqualTo(SMALLEST_STEP_KG)
+        assertThat(usableIncrementKg(0.002)).isNull()
+        assertThat(usableIncrementKg(null)).isNull()
+    }
 }

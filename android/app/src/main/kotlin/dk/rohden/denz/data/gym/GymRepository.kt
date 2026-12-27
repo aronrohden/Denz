@@ -11,6 +11,7 @@ import dk.rohden.denz.data.sync.restoreRecord
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.data.user.UserPreferencesRepository
 import dk.rohden.denz.domain.exercise.NameResult
+import dk.rohden.denz.domain.exercise.ignoringCase
 import dk.rohden.denz.domain.gym.BODYWEIGHT_KEY
 import dk.rohden.denz.domain.gym.DefaultGym
 import dk.rohden.denz.domain.gym.DefaultGymResolver
@@ -61,8 +62,8 @@ interface GymEditing {
     /** Null when the gym stays because it is the default, and when there is no such gym. */
     suspend fun delete(id: String): DeletedGym?
 
-    /** Undoes [delete]. */
-    fun restore(deleted: DeletedGym)
+    /** Undoes [delete]. False, with everything left deleted, when another gym has taken the name meanwhile. */
+    suspend fun restore(deleted: DeletedGym): Boolean
 }
 
 class GymRepository
@@ -126,7 +127,8 @@ class GymRepository
 
         override fun setDefault(id: String) =
             write {
-                if (database.gymDao().findByIdIncludingDeleted(id)?.deletedAt != null) return@write
+                val gym = database.gymDao().findByIdIncludingDeleted(id)
+                if (gym == null || gym.deletedAt != null) return@write
                 preferences.setDefaultGymId(id)
             }
 
@@ -145,21 +147,31 @@ class GymRepository
                 }
             }
 
-        override fun restore(deleted: DeletedGym) =
-            write {
-                val now = clock.instant()
-                database.gymDao().findByIdIncludingDeleted(deleted.id)?.let {
-                    database.gymDao().update(it.withMetadata(restoreRecord(it.metadata(), now)))
+        // Checking the name and restoring in one transaction, so that no two live gyms get the same name.
+        override suspend fun restore(deleted: DeletedGym): Boolean =
+            queue.submit {
+                database.withTransaction {
+                    val gym = database.gymDao().findByIdIncludingDeleted(deleted.id)
+                    if (gym?.deletedAt != null && isNameTaken(gym)) return@withTransaction false
+                    val now = clock.instant()
+                    gym?.let { database.gymDao().update(it.withMetadata(restoreRecord(it.metadata(), now))) }
+                    val equipment =
+                        database.gymInventoryDao().findEquipmentIncludingDeleted(deleted.equipmentRowIds)
+                    database.gymInventoryDao().updateEquipment(
+                        equipment.map { it.withMetadata(restoreRecord(it.metadata(), now)) },
+                    )
+                    val plates = database.gymInventoryDao().findPlatesIncludingDeleted(deleted.plateRowIds)
+                    database.gymInventoryDao().updatePlates(
+                        plates.map { it.withMetadata(restoreRecord(it.metadata(), now)) },
+                    )
+                    true
                 }
-                val equipment = database.gymInventoryDao().findEquipmentIncludingDeleted(deleted.equipmentRowIds)
-                database.gymInventoryDao().updateEquipment(
-                    equipment.map { it.withMetadata(restoreRecord(it.metadata(), now)) },
-                )
-                val plates = database.gymInventoryDao().findPlatesIncludingDeleted(deleted.plateRowIds)
-                database.gymInventoryDao().updatePlates(
-                    plates.map { it.withMetadata(restoreRecord(it.metadata(), now)) },
-                )
             }
+
+        private suspend fun isNameTaken(gym: GymEntity): Boolean {
+            val name = gym.name.trim().ignoringCase()
+            return database.gymDao().findLive().any { it.id != gym.id && it.name.trim().ignoringCase() == name }
+        }
 
         private fun write(block: suspend () -> Unit) = queue.enqueueTransaction(database, block)
     }

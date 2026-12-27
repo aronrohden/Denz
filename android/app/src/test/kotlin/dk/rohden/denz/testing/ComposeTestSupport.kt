@@ -208,7 +208,7 @@ private object NoGyms : GymOverviewSource, GymEditing {
 
     override suspend fun delete(id: String): DeletedGym? = null
 
-    override fun restore(deleted: DeletedGym) = Unit
+    override suspend fun restore(deleted: DeletedGym) = true
 }
 
 /** For a host of the app that shows Plan and has no master data. */

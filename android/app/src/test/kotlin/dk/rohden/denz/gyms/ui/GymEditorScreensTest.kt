@@ -288,6 +288,55 @@ class GymEditorScreensTest {
     }
 
     @Test
+    fun undoAfterTheNameWasTakenSaysSoAndLeavesTheGymDeleted() {
+        val barbell = gymEquipmentRow("central", equipmentId("barbell"))
+        val plate = gymPlateRow("central", 5_000)
+        data.insert(gymRow("central", "Central", everythingAvailable = false))
+        data.insert(barbell)
+        data.insert(plate)
+        openGyms()
+        await("Central")
+        actions("Central").performClick()
+        rule.onNodeWithText(string(R.string.action_delete)).performClick()
+        awaitGone("Central")
+
+        undoWithTheNameTaken()
+
+        assertThat(data.gymEquipmentRows(barbell.id).single().deletedAt).isNotNull()
+        assertThat(data.gymPlateRows(plate.id).single().deletedAt).isNotNull()
+    }
+
+    @Test
+    fun undoOfADeletionFromTheEditorIsRefusedWhenTheNameWasTaken() {
+        data.insert(gymRow("central", "Central"))
+        openGyms()
+        await("Central")
+        rule.onNodeWithText("Central").performClick()
+        await(string(R.string.action_delete))
+        rule.onNodeWithText(string(R.string.action_delete)).performClick()
+        await(string(R.string.item_deleted, "Central"))
+        awaitGone("Central")
+
+        undoWithTheNameTaken()
+    }
+
+    private fun undoWithTheNameTaken() {
+        data.awaitWrites()
+        data.insert(gymRow("other", "CENTRAL"))
+        await("CENTRAL")
+        val other = data.gymRow("other")
+
+        rule.onNodeWithText(string(R.string.action_undo)).performClick()
+
+        await(string(R.string.item_error_duplicate))
+        rule.onNodeWithText(string(R.string.item_error_duplicate)).assertIsDisplayed()
+        data.awaitWrites()
+        assertThat(data.gymRow("central")?.deletedAt).isNotNull()
+        assertThat(data.gymRow("other")).isEqualTo(other)
+        assertThat(names()).containsExactly("CENTRAL", "My gym")
+    }
+
+    @Test
     fun theDefaultGymOffersNoDeleteAndSaysWhy() {
         openGyms()
 

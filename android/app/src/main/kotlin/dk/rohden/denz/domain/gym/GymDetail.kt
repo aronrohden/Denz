@@ -1,5 +1,6 @@
 package dk.rohden.denz.domain.gym
 
+import dk.rohden.denz.domain.exercise.isValidIncrementKg
 import kotlin.math.roundToInt
 
 const val MAX_RANGE_KG = 500.0
@@ -63,11 +64,20 @@ fun defaultBarWeightKg(equipmentDefaultKey: String?): Double =
 fun isValidPlateWeightKg(kilograms: Double): Boolean =
     kilograms.isAboveZeroUpTo(MAX_PLATE_KG) && plateGrams(kilograms) > 0
 
-/** The plate set in [stored]: the valid plates with pairs, heaviest first, and never more than a gym can have. */
+/** A default increment that gives weights, or null. */
+fun usableIncrementKg(kilograms: Double?): Double? =
+    kilograms?.takeIf { isValidIncrementKg(it) && it >= SMALLEST_STEP_KG }
+
+/**
+ * The plate set in [stored]: the valid plates with pairs, heaviest first, and never more than a gym can have. Sync can
+ * bring a weight twice; it is listed once, with the most pairs.
+ */
 fun presentPlates(stored: List<Plate>): List<Plate> =
     stored
         .filter { it.pairs in PLATE_PAIRS && isValidPlateWeightKg(it.weightKg) }
-        .sortedByDescending { it.weightKg }
+        .sortedWith(
+            compareByDescending<Plate> { it.grams }.thenByDescending { it.pairs }.thenByDescending { it.weightKg },
+        ).distinctBy { it.grams }
         .take(MAX_PLATE_WEIGHTS)
 
 private fun Double.isAboveZeroUpTo(max: Double) = this > 0 && this <= max

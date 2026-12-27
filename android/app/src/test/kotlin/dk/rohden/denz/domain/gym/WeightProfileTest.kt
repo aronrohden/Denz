@@ -56,6 +56,15 @@ class WeightProfileTest {
     }
 
     @Test
+    fun aPlateSetHeavierThanTheBoundEndsAtTheBoundPerSide() {
+        val profile = weightProfileOf(barbell.copy(barWeightKg = 20.0, plates = listOf(Plate(50.0, 6))))
+
+        assertThat(profile.availableWeights().last()).isEqualTo(520.0)
+        val highest = (profile as WeightProfile.Bar).plates(520.0)
+        assertThat(highest).isEqualTo(PlateResult.Exact(PlateLoad(520.0, List(5) { 50.0 })))
+    }
+
+    @Test
     fun aStepWithinARange() {
         assertThat(dumbbells().stepUp(20.0)).isEqualTo(22.0)
         assertThat(dumbbells().stepDown(20.0)).isEqualTo(18.0)

@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isOff
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -422,6 +424,32 @@ class GymInventoryScreensTest {
         data.awaitWrites()
         assertThat(plateRows(2_500).single().pairs).isEqualTo(3)
         assertThat(plateRows(2_500).single().deletedAt).isNull()
+    }
+
+    @Test
+    fun aPlateWeightThatSyncStoredTwiceIsOnePlateInTheEditor() {
+        openEditor {
+            data.insert(gymPlateRow(GYM, 2_500, pairs = 1))
+            data.insert(gymPlateRow(GYM, 2_500, pairs = 3).copy(id = "synced-plate"))
+            useLimitedPlates()
+        }
+        await(string(R.string.gym_add_plate))
+        val derived = DefaultIds.derived("gym_plate", GYM, "2500")
+
+        fun pairs() = data.gymPlateRows(derived, "synced-plate").map { it.pairs }
+        rule.onAllNodesWithContentDescription(string(R.string.gym_remove_plate, "2.5 kg")).assertCountEquals(1)
+        plate("2.5 kg").assertStateDescription("3 pairs")
+
+        rule.onNodeWithContentDescription(string(R.string.gym_remove_plate, "2.5 kg")).performClick()
+
+        awaitGone(hasContentDescription("2.5 kg"))
+        data.awaitWrites()
+        assertThat(pairs()).containsExactly(0, 0)
+        rule.onNodeWithText(string(R.string.action_undo)).performClick()
+        await(hasContentDescription("2.5 kg"))
+        plate("2.5 kg").assertStateDescription("3 pairs")
+        data.awaitWrites()
+        assertThat(pairs()).containsExactly(3, 3)
     }
 
     @Test

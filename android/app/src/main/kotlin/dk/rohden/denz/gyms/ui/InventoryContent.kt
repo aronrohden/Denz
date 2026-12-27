@@ -5,12 +5,12 @@ import dk.rohden.denz.data.gym.GymEquipment
 import dk.rohden.denz.data.gym.GymInventory
 import dk.rohden.denz.domain.exercise.NAME_MAX_CODE_POINTS
 import dk.rohden.denz.domain.exercise.cutForDisplay
-import dk.rohden.denz.domain.exercise.isValidIncrementKg
 import dk.rohden.denz.domain.gym.DetailKind
 import dk.rohden.denz.domain.gym.Plate
 import dk.rohden.denz.domain.gym.WeightRange
 import dk.rohden.denz.domain.gym.defaultBarWeightKg
 import dk.rohden.denz.domain.gym.detailKindOf
+import dk.rohden.denz.domain.gym.usableIncrementKg
 import dk.rohden.denz.domain.units.WeightUnit
 import java.text.Collator
 
@@ -116,7 +116,7 @@ private fun GymEquipment.summary(): EquipmentSummary =
 
         DetailKind.RANGE -> {
             range?.let(EquipmentSummary::Range)
-                ?: defaultIncrementKg?.takeIf(::isValidIncrementKg)?.let(EquipmentSummary::DefaultStep)
+                ?: usableIncrementKg(defaultIncrementKg)?.let(EquipmentSummary::DefaultStep)
                 ?: EquipmentSummary.Available
         }
 

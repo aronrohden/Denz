@@ -17,8 +17,10 @@ import dk.rohden.denz.data.gym.GymOverviewSource
 import dk.rohden.denz.portable.data.GymShare
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -41,7 +43,10 @@ class GymsViewModelTest {
 
     @After
     fun tearDown() {
-        viewModels.forEach { it.viewModelScope.cancel() }
+        // The rows are mapped on another thread, which must be done before the main dispatcher is reset.
+        val jobs = viewModels.map { it.viewModelScope.coroutineContext.job }
+        jobs.forEach { it.cancel() }
+        runBlocking { jobs.joinAll() }
         Dispatchers.resetMain()
         Locale.setDefault(locale)
     }
@@ -161,6 +166,28 @@ class GymsViewModelTest {
         }
 
     @Test
+    fun anUndoRefusedForATakenNameSaysThatTheNameIsUsed() =
+        runTest {
+            editing.deletable = DeletedGym("c", "Central", emptyList(), emptyList())
+            editing.nameTaken = true
+            val viewModel = viewModel()
+
+            viewModel.uiState.test {
+                awaitLoaded()
+                viewModel.delete("c")
+                val prompt = checkNotNull(awaitItem().undo)
+
+                viewModel.undoDelete(prompt.id)
+
+                assertThat(awaitItem().undo).isNull()
+                val message = checkNotNull(awaitItem().message)
+                assertThat(message.message).isEqualTo(R.string.item_error_duplicate)
+                viewModel.dismissMessage(message.id)
+                assertThat(awaitItem().message).isNull()
+            }
+        }
+
+    @Test
     fun aDismissedUndoRestoresNothing() =
         runTest {
             editing.deletable = DeletedGym("c", "Central", emptyList(), emptyList())
@@ -198,6 +225,7 @@ private class FakeGymEditing : GymEditing {
     val defaults = mutableListOf<String>()
     val restored = mutableListOf<DeletedGym?>()
     var deletable: DeletedGym? = null
+    var nameTaken = false
 
     override fun saveName(
         id: String,
@@ -210,7 +238,8 @@ private class FakeGymEditing : GymEditing {
 
     override suspend fun delete(id: String) = deletable
 
-    override fun restore(deleted: DeletedGym) {
+    override suspend fun restore(deleted: DeletedGym): Boolean {
         restored += deleted
+        return !nameTaken
     }
 }

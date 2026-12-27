@@ -49,9 +49,9 @@ data class GymsUiState(
     val sharedFile: String? = null,
 )
 
-private data class Share(
+private data class Notices(
     val file: String? = null,
-    val failed: MessagePrompt? = null,
+    val message: MessagePrompt? = null,
 )
 
 @HiltViewModel
@@ -63,19 +63,19 @@ class GymsViewModel
         private val sharing: GymShare,
     ) : ViewModel() {
         private val undo = MutableStateFlow<UndoPrompt?>(null)
-        private val share = MutableStateFlow(Share())
+        private val notices = MutableStateFlow(Notices())
         private var deleted: DeletedGym? = null
 
         // Counts down, so that an id is never one of the Exercises tab's, whose snackbar shares the host.
         private var lastPromptId = 0L
 
         val uiState: StateFlow<GymsUiState> =
-            combine(source.observe().map { it.toRows() }.flowOn(Dispatchers.Default), undo, share) {
+            combine(source.observe().map { it.toRows() }.flowOn(Dispatchers.Default), undo, notices) {
                 rows,
                 prompt,
-                shared,
+                notice,
                 ->
-                GymsUiState(true, rows, prompt, message = shared.failed, sharedFile = shared.file)
+                GymsUiState(true, rows, prompt, message = notice.message, sharedFile = notice.file)
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), GymsUiState())
 
         fun setDefault(id: String) = gyms.setDefault(id)
@@ -83,20 +83,20 @@ class GymsViewModel
         fun export(id: String) {
             viewModelScope.launch {
                 val file = unlessWriteFails { sharing.share(id) }
-                share.value =
+                notices.value =
                     if (file != null) {
-                        Share(file = file)
+                        Notices(file = file)
                     } else {
-                        Share(failed = MessagePrompt(--lastPromptId, R.string.gym_export_failed))
+                        Notices(message = MessagePrompt(--lastPromptId, R.string.gym_export_failed))
                     }
             }
         }
 
         /** The finished file has reached the share sheet. */
-        fun onShared() = share.update { it.copy(file = null) }
+        fun onShared() = notices.update { it.copy(file = null) }
 
         fun dismissMessage(promptId: Long) =
-            share.update { if (it.failed?.id == promptId) it.copy(failed = null) else it }
+            notices.update { if (it.message?.id == promptId) it.copy(message = null) else it }
 
         fun delete(id: String) {
             viewModelScope.launch {
@@ -110,7 +110,13 @@ class GymsViewModel
         fun undoDelete(promptId: Long) {
             if (undo.value?.id != promptId) return
             dismissUndo(promptId)
-            deleted?.let(gyms::restore)
+            val gym = deleted ?: return
+            viewModelScope.launch {
+                if (unlessWriteFails { gyms.restore(gym) } == false) {
+                    val taken = MessagePrompt(--lastPromptId, R.string.item_error_duplicate)
+                    notices.update { it.copy(message = taken) }
+                }
+            }
         }
 
         fun dismissUndo(promptId: Long) = undo.update { it?.takeIf { prompt -> prompt.id != promptId } }

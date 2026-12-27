@@ -48,6 +48,8 @@ class GymEditingTest {
 
     private fun delete(id: String) = runBlocking(Dispatchers.IO) { data.gymRepository.delete(id) }
 
+    private fun restore(deleted: DeletedGym) = runBlocking(Dispatchers.IO) { data.gymRepository.restore(deleted) }
+
     private fun defaultName() = data.gymOverviews().single { it.isDefault }.name
 
     private fun addCentralWithInventory() {
@@ -166,14 +168,35 @@ class GymEditingTest {
         addCentralWithInventory()
         val deleted = checkNotNull(delete("central"))
 
-        data.gymRepository.restore(deleted)
-        data.awaitWrites()
+        assertThat(restore(deleted)).isTrue()
 
         assertThat(data.gymRow("central")?.deletedAt).isNull()
         assertThat(data.gymEquipmentRows(barbell.id).single().deletedAt).isNull()
         assertThat(data.gymPlateRows(plate.id).single().deletedAt).isNull()
         assertThat(data.gymPlateRows(plate.id).single().pairs).isEqualTo(2)
         assertThat(data.gymOverviews().single { it.id == "central" }.availableTypes).isEqualTo(1)
+    }
+
+    @Test
+    fun undoIsRefusedWhenAnotherGymHasTakenTheName() {
+        addCentralWithInventory()
+        val deleted = checkNotNull(delete("central"))
+        save("other", "CENTRAL")
+        val other = checkNotNull(data.gymRow("other"))
+
+        assertThat(restore(deleted)).isFalse()
+
+        assertThat(data.gymRow("central")?.deletedAt).isNotNull()
+        assertThat(data.gymEquipmentRows(barbell.id).single().deletedAt).isNotNull()
+        assertThat(data.gymPlateRows(plate.id).single().deletedAt).isNotNull()
+        assertThat(data.gymRow("other")).isEqualTo(other)
+    }
+
+    @Test
+    fun aGymThatIsNotThereCannotBecomeTheDefault() {
+        setDefault("nowhere")
+
+        assertThat(data.preferencesRow()?.defaultGymId).isNull()
     }
 
     @Test

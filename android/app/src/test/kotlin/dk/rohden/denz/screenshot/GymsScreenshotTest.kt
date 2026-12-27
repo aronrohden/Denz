@@ -1,7 +1,9 @@
 package dk.rohden.denz.screenshot
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import dk.rohden.denz.R
 import dk.rohden.denz.gyms.ui.GymRow
 import dk.rohden.denz.gyms.ui.GymsTab
@@ -14,6 +16,7 @@ import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.ParameterizedRobolectricTestRunner.Parameters
 
+@OptIn(ExperimentalRoborazziApi::class)
 @RunWith(ParameterizedRobolectricTestRunner::class)
 class GymsScreenshotTest(
     private val case: MatrixCase,
@@ -61,7 +64,8 @@ class GymsScreenshotTest(
                 )
             }
         }
-        rule.showPlanTab(R.string.plan_tab_gyms).performClick()
+        // Without a touch there is no ripple, which would still be fading when the screen is captured.
+        rule.showPlanTab(R.string.plan_tab_gyms).performSemanticsAction(SemanticsActions.OnClick)
     }
 
     companion object {

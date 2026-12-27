@@ -82,6 +82,15 @@ class GymInventoryViewModelTest {
     private fun row(id: String) = data.gymEquipmentRows(DefaultIds.derived("gym_equipment", "home", id)).single()
 
     @Test
+    fun aDefaultStepThatTheLookupsIgnoreIsNotShown() {
+        data.update(checkNotNull(data.equipmentRow(dumbbell)).copy(defaultIncrementKg = 0.002))
+
+        val viewModel = editor()
+
+        assertThat(viewModel.summary(dumbbell)).isEqualTo(EquipmentSummary.Available)
+    }
+
+    @Test
     fun aRangeIsStoredAShortWhileAfterTypingStops() {
         val viewModel = editor()
         viewModel.openDetail(dumbbell)

@@ -38,7 +38,7 @@ class GymUnitHandler
         @DefaultDispatcher private val dispatcher: CoroutineDispatcher,
     ) : UnitHandler {
         override val order = 4
-        override val countLabel = R.plurals.import_adds_gym
+        override val countLabel = R.plurals.import_count_gym
 
         override suspend fun needs(file: PortableFileV2): Map<String, List<String>> =
             file.gyms.associate { gym -> gym.ref to gym.equipment.map { it.equipment } }

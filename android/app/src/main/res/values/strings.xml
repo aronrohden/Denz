@@ -266,6 +266,10 @@
     </plurals>
     <string name="import_type_exercise">Exercise</string>
     <string name="import_type_gym">Gym</string>
+    <plurals name="import_count_gym">
+        <item quantity="one">%1$s gym</item>
+        <item quantity="other">%1$s gyms</item>
+    </plurals>
     <plurals name="import_adds_gym">
         <item quantity="one">adds gym \'%1$s\' with %2$s equipment type</item>
         <item quantity="other">adds gym \'%1$s\' with %2$s equipment types</item>

@@ -208,6 +208,38 @@ class GymInventoryRepositoryTest {
     }
 
     @Test
+    fun aPlateWeightStoredTwiceIsListedOnceAndBothRowsChange() {
+        addHome()
+        data.insert(gymPlateRow(HOME, 2_500, pairs = 1))
+        data.insert(gymPlateRow(HOME, 2_500, pairs = 3).copy(id = "synced-plate"))
+        val derived = DefaultIds.derived("gym_plate", HOME, "2500")
+
+        fun pairs() = data.gymPlateRows(derived, "synced-plate").map { it.pairs }
+
+        assertThat(inventory().plates).containsExactly(Plate(2.5, 3))
+
+        write { setPlatePairs(HOME, 2.5, 2) }
+        assertThat(pairs()).containsExactly(2, 2)
+
+        write { setPlatePairs(HOME, 2.5, 0) }
+        assertThat(pairs()).containsExactly(0, 0)
+        assertThat(inventory().plates).isEmpty()
+    }
+
+    @Test
+    fun switchingOffLeavesADeletedRowDeletedAndAddsTheOthers() {
+        addHome(everythingAvailable = true)
+        data.insert(gymEquipmentRow(HOME, cable).copy(deletedAt = MasterDataFixture.NOW))
+
+        write { setEverythingAvailable(HOME, false) }
+
+        assertThat(data.gymRow(HOME)?.everythingAvailable).isEqualTo(false)
+        assertThat(row(cable)?.deletedAt).isEqualTo(MasterDataFixture.NOW)
+        val others = (liveNonArchived() - cable).map { checkNotNull(row(it)) }
+        assertThat(others.all { it.available && it.deletedAt == null }).isTrue()
+    }
+
+    @Test
     fun aTwentyFirstPlateWeightIsNotAdded() {
         addHome()
         (1..20).forEach { write { setPlatePairs(HOME, it.toDouble(), 1) } }

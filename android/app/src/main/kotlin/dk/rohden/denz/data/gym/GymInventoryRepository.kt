@@ -15,6 +15,7 @@ import dk.rohden.denz.domain.gym.PLATE_PAIRS
 import dk.rohden.denz.domain.gym.Plate
 import dk.rohden.denz.domain.gym.WeightRange
 import dk.rohden.denz.domain.gym.isValidPlateWeightKg
+import dk.rohden.denz.domain.gym.plateGrams
 import dk.rohden.denz.domain.gym.presentPlates
 import dk.rohden.denz.domain.gym.validBarWeightKg
 import dk.rohden.denz.domain.gym.validRange
@@ -133,13 +134,15 @@ class GymInventoryRepository
                 }
             val dao = database.gymInventoryDao()
             if (!everythingAvailable && dao.findLiveEquipment(gymId).isEmpty()) {
-                dao.insertEquipment(
+                val rows =
                     database
                         .equipmentDao()
                         .findLive()
                         .filterNot { it.archived }
-                        .map { newGymEquipment(gymId, it.id, available = true, now) },
-                )
+                        .map { newGymEquipment(gymId, it.id, available = true, now) }
+                // A deleted row keeps its id, and a derived row is never revived.
+                val taken = dao.findEquipmentIncludingDeleted(rows.map { it.id }).map { it.id }.toSet()
+                dao.insertEquipment(rows.filterNot { it.id in taken })
             }
         }
 
@@ -201,14 +204,15 @@ class GymInventoryRepository
                 val dao = database.gymInventoryDao()
                 val id = gymPlateId(gymId, weightKg)
                 val stored = dao.findPlatesIncludingDeleted(listOf(id)).singleOrNull()
-                val adds = pairs > 0 && (stored == null || stored.pairs == 0)
-                if (adds && presentPlates(dao.findLivePlates(gymId).map { it.toPlate() }).size >= MAX_PLATE_WEIGHTS) {
-                    return@edit
-                }
-                if (stored == null) {
-                    if (pairs > 0) dao.insertPlates(listOf(newGymPlate(id, gymId, weightKg, pairs, now)))
-                } else if (stored.deletedAt == null) {
-                    dao.updatePlates(listOf(stored.withPairs(pairs, now)))
+                val live = dao.findLivePlates(gymId)
+                // Sync can bring a weight twice; every row of it changes, so that no other one takes its place.
+                val sameWeight = live.filter { plateGrams(it.weightKg) == plateGrams(weightKg) }
+                val adds = pairs > 0 && sameWeight.none { it.pairs > 0 }
+                if (adds && presentPlates(live.map { it.toPlate() }).size >= MAX_PLATE_WEIGHTS) return@edit
+                if (sameWeight.isNotEmpty()) {
+                    dao.updatePlates(sameWeight.map { it.withPairs(pairs, now) })
+                } else if (stored == null && pairs > 0) {
+                    dao.insertPlates(listOf(newGymPlate(id, gymId, weightKg, pairs, now)))
                 }
             }
         }

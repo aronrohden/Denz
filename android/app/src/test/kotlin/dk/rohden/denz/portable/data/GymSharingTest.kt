@@ -292,6 +292,14 @@ class GymSharingTest {
     }
 
     @Test
+    fun aNumberOfGymsIsCountedInWords() {
+        val label = data.gymHandler.countLabel
+
+        assertThat(context.resources.getQuantityString(label, 1, "1")).isEqualTo("1 gym")
+        assertThat(context.resources.getQuantityString(label, 2, "2")).isEqualTo("2 gyms")
+    }
+
+    @Test
     fun aUsedNameGetsTheNextNumber() {
         addHome()
         val exported = bytes("home")

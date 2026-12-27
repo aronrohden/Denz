@@ -61,7 +61,6 @@ fun gymShareFile(gym: StoredGym): PortableFileV2 {
                         equipment.map { (dependency, ref) -> entryById.getValue(dependency.item.id).entry(ref) },
                     plates =
                         presentPlates(gym.plates)
-                            .distinctBy { it.grams }
                             .map { PlateV2(it.weightKg, it.pairs) },
                 ),
             ),

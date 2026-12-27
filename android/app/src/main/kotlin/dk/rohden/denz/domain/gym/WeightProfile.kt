@@ -1,7 +1,6 @@
 package dk.rohden.denz.domain.gym
 
 import dk.rohden.denz.domain.exercise.WeightConvention
-import dk.rohden.denz.domain.exercise.isValidIncrementKg
 import dk.rohden.denz.domain.units.WeightUnit
 import kotlin.math.floor
 
@@ -100,7 +99,7 @@ fun weightProfileOf(setup: WeightSetup): WeightProfile {
         setup.range
             ?.takeIf { kind == DetailKind.RANGE }
             ?.let { validRange(it.fromKg, it.toKg, it.stepKg) }
-    val increment = setup.defaultIncrementKg?.takeIf { isValidIncrementKg(it) && it >= SMALLEST_STEP_KG }
+    val increment = usableIncrementKg(setup.defaultIncrementKg)
     return when {
         range != null -> WeightProfile.Range(range)
         increment != null -> WeightProfile.Increment(increment)
