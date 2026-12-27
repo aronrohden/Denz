@@ -48,7 +48,7 @@
 
 ## 7. Gyms, inventories, plates and the default-gym choice sync between the user's devices without duplicates
 
-- [ ] 7.1 Deliver the "Gyms sync with the account" requirement and the sync part of "The default gym is resolved when it disappears" per design D11 with `sync`'s two-device fake-server harness: per-field merge across two devices, delete wins, the default chosen on two devices ending with the later one, the same equipment or plate weight marked on two devices ending up once, a plate removed on one device and added again on the other, children arriving before their gym staying hidden, the untouched default gym never uploaded, the default deleted elsewhere resolving to the oldest remaining gym, and signed-out changes staying local
+- [x] 7.1 Deliver the "Gyms sync with the account" requirement and the sync part of "The default gym is resolved when it disappears" per design D11 with `sync`'s two-device fake-server harness: per-field merge across two devices, delete wins, the default chosen on two devices ending with the later one, the same equipment or plate weight marked on two devices ending up once, a plate removed on one device and added again on the other, children arriving before their gym staying hidden, the untouched default gym never uploaded, the default deleted elsewhere resolving to the oldest remaining gym, and signed-out changes staying local
 - [ ] 7.2 Run `.\gradlew.bat quickCheck` and `dotnet test backend` and confirm both pass
 
 ## 8. The complete gyms journey runs end to end offline with smooth frames, and is ready for owner review
