@@ -163,7 +163,10 @@ class AccountRepository
                     status.state.value = current
                     status.post(AccountState.MessageKind.SignOutFailed)
                 }
-                status.authMutex.withLock { session.removeUnlinked() }
+                status.authMutex.withLock {
+                    // A sign-in can get here first; its account still waits for a choice.
+                    if (!signIns.hasUnlinkedAccount) session.removeUnlinked()
+                }
             }
         }
 
