@@ -30,6 +30,9 @@ interface GymInventoryDao {
     fun observeAvailableCounts(): Flow<List<GymEquipmentCount>>
 
     @Query("SELECT * FROM gym_equipment WHERE gym_id = :gymId AND deleted_at IS NULL")
+    fun observeLiveEquipment(gymId: String): Flow<List<GymEquipmentEntity>>
+
+    @Query("SELECT * FROM gym_equipment WHERE gym_id = :gymId AND deleted_at IS NULL")
     suspend fun findLiveEquipment(gymId: String): List<GymEquipmentEntity>
 
     @Query("SELECT * FROM gym_equipment WHERE id IN (:ids)")
@@ -40,6 +43,9 @@ interface GymInventoryDao {
 
     @Update
     suspend fun updateEquipment(rows: List<GymEquipmentEntity>)
+
+    @Query("SELECT * FROM gym_plate WHERE gym_id = :gymId AND deleted_at IS NULL")
+    fun observeLivePlates(gymId: String): Flow<List<GymPlateEntity>>
 
     @Query("SELECT * FROM gym_plate WHERE gym_id = :gymId AND deleted_at IS NULL")
     suspend fun findLivePlates(gymId: String): List<GymPlateEntity>

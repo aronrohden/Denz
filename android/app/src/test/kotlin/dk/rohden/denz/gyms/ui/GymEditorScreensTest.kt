@@ -115,6 +115,8 @@ class GymEditorScreensTest {
             .fetchSemanticsNode()
             .boundsInRoot.top
 
+    private fun defaultSwitch() = rule.onNode(isToggleable() and hasText(string(R.string.gym_default_switch)))
+
     private fun defaultPills() = rule.onAllNodesWithContentDescription(string(R.string.gym_default))
 
     @Test
@@ -220,7 +222,7 @@ class GymEditorScreensTest {
         rule.onNodeWithText("My gym").performClick()
         await(string(R.string.gym_default_switch))
 
-        rule.onNode(isToggleable()).assertIsOn().assertIsNotEnabled()
+        defaultSwitch().assertIsOn().assertIsNotEnabled()
         rule.onNodeWithText(string(R.string.gym_default_locked)).assertIsDisplayed()
         rule.onNodeWithText(string(R.string.action_delete)).assertDoesNotExist()
         rule.onNodeWithText(string(R.string.gym_delete_unavailable)).assertIsDisplayed()
@@ -234,10 +236,10 @@ class GymEditorScreensTest {
         row("Home").performClick()
         await(string(R.string.gym_default_switch))
 
-        rule.onNode(isToggleable()).performClick()
+        defaultSwitch().performClick()
 
         await(string(R.string.gym_default_locked))
-        rule.onNode(isToggleable()).assertIsOn().assertIsNotEnabled()
+        defaultSwitch().assertIsOn().assertIsNotEnabled()
         data.awaitWrites()
         assertThat(data.preferencesRow()?.defaultGymId).isEqualTo("home")
     }

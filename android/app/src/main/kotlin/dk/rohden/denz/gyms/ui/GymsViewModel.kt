@@ -11,6 +11,8 @@ import dk.rohden.denz.data.gym.GymOverview
 import dk.rohden.denz.data.gym.GymOverviewSource
 import dk.rohden.denz.data.masterdata.unlessWriteFails
 import dk.rohden.denz.designsystem.UndoPrompt
+import dk.rohden.denz.domain.exercise.NAME_MAX_CODE_POINTS
+import dk.rohden.denz.domain.exercise.cutForDisplay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -66,7 +68,8 @@ class GymsViewModel
             viewModelScope.launch {
                 val gym = unlessWriteFails { gyms.delete(id) } ?: return@launch
                 deleted = gym
-                undo.value = UndoPrompt(--lastPromptId, R.string.item_deleted, gym.name)
+                undo.value =
+                    UndoPrompt(--lastPromptId, R.string.item_deleted, gym.name.cutForDisplay(NAME_MAX_CODE_POINTS))
             }
         }
 
@@ -86,5 +89,12 @@ private fun List<GymOverview>.toRows(): List<GymRow> {
         compareByDescending<GymOverview> { it.isDefault }
             .thenBy(collator) { it.name }
             .thenBy { it.id },
-    ).map { GymRow(it.id, it.name, it.isDefault, if (it.everythingAvailable) null else it.availableTypes) }
+    ).map {
+        GymRow(
+            id = it.id,
+            name = it.name.cutForDisplay(NAME_MAX_CODE_POINTS),
+            isDefault = it.isDefault,
+            equipmentTypes = if (it.everythingAvailable) null else it.availableTypes,
+        )
+    }
 }

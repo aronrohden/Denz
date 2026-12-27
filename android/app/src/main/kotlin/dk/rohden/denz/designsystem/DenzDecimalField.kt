@@ -18,7 +18,10 @@ import dk.rohden.denz.domain.format.parseDecimal
 import java.math.BigDecimal
 import java.util.Locale
 
-/** With [emptyText], no value is a valid choice, and the text says what it means. */
+/**
+ * With [emptyText], no value is a valid choice, and the text says what it means. [errorText] is why a value that is
+ * fine on its own cannot be used.
+ */
 @Composable
 fun DenzDecimalField(
     text: String,
@@ -31,6 +34,7 @@ fun DenzDecimalField(
     modifier: Modifier = Modifier,
     suffix: String? = null,
     emptyText: String? = null,
+    errorText: String? = null,
 ) {
     val empty = emptyText != null && text.isBlank()
     val result = parseDecimal(text, locale, range, maxFractionDigits)
@@ -47,6 +51,10 @@ fun DenzDecimalField(
         label = { Text(label) },
         supportingText =
             when {
+                errorText != null -> {
+                    { Text(errorText) }
+                }
+
                 rejection != null -> {
                     { Text(decimalErrorMessage(rejection, locale, range, maxFractionDigits)) }
                 }
@@ -60,7 +68,7 @@ fun DenzDecimalField(
                 }
             },
         suffix = suffix?.let { { Text(it) } },
-        isError = rejection != null,
+        isError = rejection != null || errorText != null,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         singleLine = true,
     )

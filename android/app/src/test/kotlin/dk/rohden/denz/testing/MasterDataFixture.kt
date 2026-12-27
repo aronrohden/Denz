@@ -9,6 +9,7 @@ import androidx.test.core.app.ApplicationProvider
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.gym.GymEntity
 import dk.rohden.denz.data.gym.GymEquipmentEntity
+import dk.rohden.denz.data.gym.GymInventoryRepository
 import dk.rohden.denz.data.gym.GymPlateEntity
 import dk.rohden.denz.data.gym.GymRepository
 import dk.rohden.denz.data.masterdata.EquipmentEntity
@@ -84,6 +85,7 @@ class MasterDataFixture :
 
     val defaultContent by lazy { DefaultContentRepository(database, queue, importer(), preferences, clock) }
     val gymRepository = GymRepository(database, preferences, queue, clock)
+    val gymInventoryRepository = GymInventoryRepository(database, queue, clock)
 
     fun useWeightUnit(unit: WeightUnit) = runBlocking(Dispatchers.IO) { preferences.setWeightUnit(unit) }
 

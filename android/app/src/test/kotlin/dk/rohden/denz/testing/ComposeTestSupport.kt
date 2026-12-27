@@ -221,7 +221,18 @@ private fun gymsViewModel(
 // The saved state holds the route's arguments, as with Hilt.
 @Composable
 private fun gymEditorViewModel(data: MasterDataFixture): GymEditorViewModel =
-    viewModel { GymEditorViewModel(data.gymRepository, data.gymRepository, createSavedStateHandle(), data.ids) }
+    viewModel {
+        GymEditorViewModel(
+            data.gymRepository,
+            data.gymRepository,
+            data.gymInventoryRepository,
+            data.gymInventoryRepository,
+            data.preferences,
+            Dispatchers.Default,
+            createSavedStateHandle(),
+            data.ids,
+        )
+    }
 
 internal object NoDefaultContentControls : DefaultContentControls {
     override fun observeVisibility() = flowOf(DefaultVisibility())

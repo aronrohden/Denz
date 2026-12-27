@@ -476,4 +476,38 @@
     <string name="gym_default_switch">Default gym</string>
     <string name="gym_default_locked">To switch this off, make another gym the default instead.</string>
     <string name="gym_delete_unavailable">Make another gym the default first to delete this one.</string>
+    <string name="gym_equipment_section">Equipment</string>
+    <string name="gym_available">Available</string>
+    <string name="gym_not_available">Not available</string>
+    <string name="gym_summary_range">%1$s–%2$s %3$s, step %4$s</string>
+    <string name="gym_summary_bar">Bar %1$s %2$s</string>
+    <string name="gym_summary_default_step">Default step +%1$s %2$s</string>
+    <string name="gym_range_from">From</string>
+    <string name="gym_range_to">To</string>
+    <string name="gym_range_step">Step</string>
+    <string name="gym_range_from_empty">Same as the step</string>
+    <string name="gym_range_empty">No range</string>
+    <string name="gym_range_from_above_to">From must not be above To</string>
+    <string name="gym_bar_weight">Bar weight</string>
+    <string name="gym_bar_weight_empty">Default: %1$s %2$s</string>
+    <string name="gym_use_default">Use default</string>
+    <string name="gym_plates">Plates</string>
+    <string name="gym_unlimited_plates">Unlimited plates</string>
+    <string name="gym_add_plate">Add plate</string>
+    <string name="gym_add">Add</string>
+    <string name="gym_plate_weight">Plate weight</string>
+    <string name="gym_plate_weight_empty">The weight of one plate</string>
+    <string name="gym_plate_pairs">Pairs</string>
+    <plurals name="gym_pairs">
+        <item quantity="one">%1$d pair</item>
+        <item quantity="other">%1$d pairs</item>
+    </plurals>
+    <string name="gym_weight">%1$s %2$s</string>
+    <string name="gym_plate_duplicate">This plate weight is already added</string>
+    <plurals name="gym_plate_too_many">
+        <item quantity="one">A gym can have at most %1$d plate weight</item>
+        <item quantity="other">A gym can have at most %1$d plate weights</item>
+    </plurals>
+    <string name="gym_remove_plate">Remove %1$s</string>
+    <string name="gym_plate_removed">%1$s removed</string>
 </resources>

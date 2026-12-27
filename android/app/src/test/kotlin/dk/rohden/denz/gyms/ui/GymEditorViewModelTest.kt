@@ -1,6 +1,7 @@
 package dk.rohden.denz.gyms.ui
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
@@ -10,6 +11,8 @@ import assertk.assertions.isTrue
 import dk.rohden.denz.domain.exercise.NameError
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.ViewModelHarness
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.job
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -19,9 +22,14 @@ import org.robolectric.RobolectricTestRunner
 class GymEditorViewModelTest {
     private val data = MasterDataFixture().apply { seed() }
     private val harness = ViewModelHarness(data)
+    private val viewModels = mutableListOf<GymEditorViewModel>()
 
     @After
     fun close() {
+        // The collectors end on Room's threads, and must have ended before the main dispatcher is reset.
+        val jobs = viewModels.map { it.viewModelScope.coroutineContext.job }
+        harness.store.clear()
+        harness.awaitTrue { jobs.all { it.isCompleted } }
         harness.close()
         data.close()
     }
@@ -31,7 +39,20 @@ class GymEditorViewModelTest {
         key: String = "editor",
     ): GymEditorViewModel {
         val viewModel =
-            harness.register(key, GymEditorViewModel(data.gymRepository, data.gymRepository, savedState, data.ids))
+            harness.register(
+                key,
+                GymEditorViewModel(
+                    data.gymRepository,
+                    data.gymRepository,
+                    data.gymInventoryRepository,
+                    data.gymInventoryRepository,
+                    data.preferences,
+                    Dispatchers.Unconfined,
+                    savedState,
+                    data.ids,
+                ),
+            )
+        viewModels += viewModel
         harness.awaitTrue { viewModel.uiState.value.loaded }
         return viewModel
     }

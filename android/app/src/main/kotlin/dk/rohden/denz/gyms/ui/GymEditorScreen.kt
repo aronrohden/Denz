@@ -1,5 +1,6 @@
 package dk.rohden.denz.gyms.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -54,6 +56,8 @@ import dk.rohden.denz.domain.exercise.NameError
 
 private val Spacing = 24.dp
 
+const val GYM_EDITOR_TAG = "gym_editor"
+
 /** [onMissing] is called when the gym to be edited does not exist. */
 @Composable
 fun GymEditorRoute(
@@ -66,25 +70,40 @@ fun GymEditorRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val leave by rememberUpdatedState(onMissing)
     LaunchedEffect(uiState.missing) { if (uiState.missing) leave() }
-    GymEditorScreen(
-        uiState = uiState,
-        onNameChange = viewModel::changeName,
-        onSetDefault = viewModel::setDefault,
-        onDelete = {
-            viewModel.flush()
-            onDelete(viewModel.gymId)
-        },
-        onNavigateUp = onNavigateUp,
-        modifier = modifier,
-    )
+    val delete by rememberUpdatedState(onDelete)
+    val actions =
+        remember(viewModel) {
+            GymEditorActions(
+                onNameChange = viewModel::changeName,
+                onSetDefault = viewModel::setDefault,
+                onDelete = {
+                    viewModel.flush()
+                    delete(viewModel.gymId)
+                },
+                onEverythingAvailableChange = viewModel::setEverythingAvailable,
+                onAvailableChange = viewModel::setAvailable,
+                onDetailOpen = viewModel.detail::open,
+                onDetailClose = viewModel.detail::close,
+                onRangeChange = viewModel.detail::changeRange,
+                onBarWeightChange = viewModel.detail::changeBarWeight,
+                onUseDefault = viewModel.detail::useDefault,
+                onPlatesUnlimitedChange = viewModel.plates::setUnlimited,
+                onPlateSheetOpen = viewModel.plates::openSheet,
+                onPlateSheetClose = viewModel.plates::closeSheet,
+                onPlateAdd = viewModel.plates::add,
+                onPairsChange = viewModel.plates::setPairs,
+                onPlateRemove = viewModel.plates::remove,
+                onUndo = viewModel.plates::undoRemove,
+                onUndoPromptDismiss = viewModel.plates::dismissUndo,
+            )
+        }
+    GymEditorScreen(uiState, actions, onNavigateUp, modifier)
 }
 
 @Composable
 fun GymEditorScreen(
     uiState: GymEditorUiState,
-    onNameChange: (String) -> Unit,
-    onSetDefault: () -> Unit,
-    onDelete: () -> Unit,
+    actions: GymEditorActions,
     onNavigateUp: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -98,6 +117,9 @@ fun GymEditorScreen(
                 onClick = onNavigateUp,
             )
         },
+        undoPrompt = uiState.undo,
+        onUndo = actions.onUndo,
+        onUndoPromptDismiss = actions.onUndoPromptDismiss,
     ) { padding ->
         Box(Modifier.fillMaxSize()) {
             if (!uiState.loaded || uiState.missing) return@Box
@@ -108,7 +130,8 @@ fun GymEditorScreen(
                         .cappedContentWidth()
                         .align(Alignment.TopCenter)
                         .consumeWindowInsets(padding)
-                        .imePadding(),
+                        .imePadding()
+                        .testTag(GYM_EDITOR_TAG),
                 contentPadding =
                     PaddingValues(
                         start = padding.calculateStartPadding(direction) + Spacing,
@@ -118,14 +141,26 @@ fun GymEditorScreen(
                     ),
                 verticalArrangement = Arrangement.spacedBy(Spacing),
             ) {
-                item(key = "name") { NameField(uiState, onNameChange) }
+                item(key = "name") { NameField(uiState, actions.onNameChange) }
                 if (uiState.stored) {
-                    item(key = "default") { DefaultSwitch(uiState.isDefault, onSetDefault) }
-                    item(key = "delete") { Delete(uiState.isDefault, onDelete) }
+                    item(key = "default") { DefaultSwitch(uiState.isDefault, actions.onSetDefault) }
+                    item(key = "delete") { Delete(uiState.isDefault, actions.onDelete) }
+                    item(key = "everything-available") {
+                        SwitchRow(
+                            label = stringResource(R.string.gym_everything_available),
+                            checked = uiState.inventory.everythingAvailable,
+                            onCheckedChange = actions.onEverythingAvailableChange,
+                        )
+                    }
+                    inventorySections(uiState.inventory, actions)
                 }
             }
         }
     }
+    val inventory = uiState.inventory
+    if (inventory.everythingAvailable) return
+    inventory.detail?.let { GymDetailSheetContent(it, inventory.weightUnit, actions) }
+    if (inventory.addingPlate) GymPlateSheet(inventory.plates, inventory.weightUnit, actions)
 }
 
 /** A new gym starts with the keyboard in this field. */
@@ -191,28 +226,42 @@ private fun DefaultSwitch(
     isDefault: Boolean,
     onSetDefault: () -> Unit,
 ) {
+    SwitchRow(
+        label = stringResource(R.string.gym_default_switch),
+        checked = isDefault,
+        onCheckedChange = { onSetDefault() },
+        enabled = !isDefault,
+        hint = R.string.gym_default_locked.takeIf { isDefault },
+    )
+}
+
+@Composable
+internal fun SwitchRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    @StringRes hint: Int? = null,
+) {
     Row(
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
-                .toggleable(
-                    value = isDefault,
-                    enabled = !isDefault,
-                    role = Role.Switch,
-                    onValueChange = { onSetDefault() },
-                ).heightIn(min = 48.dp),
+                .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
+                .heightIn(min = 48.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                text = stringResource(R.string.gym_default_switch),
+                text = label,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            if (isDefault) Hint(R.string.gym_default_locked)
+            if (hint != null) Hint(hint)
         }
-        Switch(checked = isDefault, onCheckedChange = null, enabled = !isDefault)
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 

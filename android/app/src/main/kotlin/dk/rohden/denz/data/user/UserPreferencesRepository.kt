@@ -1,5 +1,6 @@
 package dk.rohden.denz.data.user
 
+import android.os.LocaleList
 import androidx.room.withTransaction
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.sync.SyncedMetadata
@@ -8,6 +9,7 @@ import dk.rohden.denz.domain.exercise.DEFAULT_PB_MIN_REPS
 import dk.rohden.denz.domain.exercise.PB_MIN_REPS
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
+import dk.rohden.denz.domain.units.defaultUnitsFor
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.Clock
@@ -102,6 +104,10 @@ class UserPreferencesRepository
             }
         }
     }
+
+/** The unit weights are shown and entered in, also before the preferences are stored. */
+fun UserPreferencesRepository.observeWeightUnit(): Flow<WeightUnit> =
+    observe().map { it?.weightUnit ?: defaultUnitsFor(LocaleList.getDefault()[0].country).weightUnit }
 
 /** A stored value that this version cannot use is shown as the default. */
 internal fun UserPreferencesEntity.toUserPreferences() =
