@@ -16,6 +16,7 @@ import dk.rohden.denz.testing.dayRow
 import dk.rohden.denz.testing.phaseRow
 import dk.rohden.denz.testing.programRow
 import dk.rohden.denz.testing.sessionRow
+import dk.rohden.denz.testing.testWording
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -59,6 +60,7 @@ class ProgramDaysViewModelTest {
                     data.ids,
                     data.gymSupport,
                     data.planSharing,
+                    testWording(),
                 ),
             )
         viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)

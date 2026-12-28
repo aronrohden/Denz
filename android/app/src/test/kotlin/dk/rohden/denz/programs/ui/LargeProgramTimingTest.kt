@@ -46,7 +46,14 @@ class LargeProgramTimingTest {
 
         val time =
             median {
-                items = programUiState(state, NameField(), NameField(), view, SessionSheets()).items.size
+                items =
+                    programUiState(
+                        state,
+                        NameField(),
+                        NameField(),
+                        view,
+                        SessionSheets(),
+                    ) { _, _ -> SessionTexts() }.items.size
             }
 
         println("Mapping of $items items: $time")

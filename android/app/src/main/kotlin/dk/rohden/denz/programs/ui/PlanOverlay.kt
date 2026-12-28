@@ -8,7 +8,8 @@ internal data class PendingEdit(
     val edit: PlanEdit,
     /** Handed to the writer. Until then a newer value of the field replaces it. */
     val sent: Boolean = false,
-    val committed: Boolean = false,
+    /** The revision that a plan has to have to include the write of this edit. Null until it is written. */
+    val committedAt: Long? = null,
 )
 
 /**
@@ -42,18 +43,25 @@ internal data class PlanOverlay(
 
     fun sent(sequence: Long) = copy(pending = pending.map { if (it.sequence == sequence) it.copy(sent = true) else it })
 
-    // Writes that changed nothing are followed by no new tree, so what is already stored leaves at once.
-    fun committed(sequence: Long): PlanOverlay {
+    // A write that changed nothing is followed by no new plan, so what is already stored leaves at once.
+    fun committed(
+        sequence: Long,
+        revision: Long = 0,
+    ): PlanOverlay {
         val upTo = pending.filter { it.sequence <= sequence }
         if (upTo.lastOrNull()?.sequence != sequence) return this
-        return if (stored != null && upTo.fold(stored) { shown, next -> next.edit.apply(shown) } == stored) {
+        return if (stored != null && upTo.all { it.edit.apply(stored) == stored }) {
             copy(pending = pending.filter { it.sequence > sequence })
         } else {
-            copy(pending = pending.map { if (it.sequence == sequence) it.copy(committed = true) else it })
+            copy(pending = pending.map { if (it.sequence == sequence) it.copy(committedAt = revision) else it })
         }
     }
 
     fun dropped(sequence: Long) = copy(pending = pending.filter { it.sequence != sequence })
 
-    fun rebased(tree: Program?) = copy(stored = tree, pending = pending.filterNot { it.committed })
+    // A plan that was read before a write is done can still arrive after it, so the edit stays until a later one.
+    fun rebased(
+        tree: Program?,
+        revision: Long = 0,
+    ) = copy(stored = tree, pending = pending.filterNot { it.committedAt != null && it.committedAt <= revision })
 }

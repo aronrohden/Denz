@@ -39,6 +39,7 @@ import dk.rohden.denz.programs.ui.SessionScreen
 import dk.rohden.denz.programs.ui.SessionUiState
 import dk.rohden.denz.programs.ui.SetRowItem
 import dk.rohden.denz.programs.ui.TargetItem
+import dk.rohden.denz.testing.testWording
 import org.hamcrest.Matchers.allOf
 import org.hamcrest.Matchers.anyOf
 import org.hamcrest.Matchers.equalTo
@@ -163,7 +164,9 @@ class ProgramPanesScreenshotTest(
                         phaseId = "base",
                         number = 1,
                         rest = false,
-                        sessions = listOf(SessionItem("push", 1, "Push", null, 1, 45, false, false, true, false)),
+                        sessions =
+                            listOf(SessionItem("push", 1, "Push", null, 1, 45, false, false, true, false))
+                                .map { it.copy(texts = testWording().of(1, it, null)) },
                         canMoveUp = false,
                         canMoveDown = false,
                         canDuplicate = true,

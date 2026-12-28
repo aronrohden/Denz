@@ -14,21 +14,6 @@ import kotlinx.coroutines.flow.Flow
 @Suppress("TooManyFunctions")
 @Dao
 interface PlanDao {
-    @Query("SELECT * FROM program_phase WHERE program_id = :programId AND deleted_at IS NULL")
-    fun observePhases(programId: String): Flow<List<ProgramPhaseEntity>>
-
-    @Query("SELECT * FROM program_day WHERE program_id = :programId AND deleted_at IS NULL")
-    fun observeDays(programId: String): Flow<List<ProgramDayEntity>>
-
-    @Query("SELECT * FROM program_session WHERE program_id = :programId AND deleted_at IS NULL")
-    fun observeSessions(programId: String): Flow<List<ProgramSessionEntity>>
-
-    @Query("SELECT * FROM program_block WHERE program_id = :programId AND deleted_at IS NULL")
-    fun observeBlocks(programId: String): Flow<List<ProgramBlockEntity>>
-
-    @Query("SELECT * FROM program_set WHERE program_id = :programId AND deleted_at IS NULL")
-    fun observeSets(programId: String): Flow<List<ProgramSetEntity>>
-
     @Query(
         """
         SELECT EXISTS(
@@ -80,6 +65,9 @@ interface PlanDao {
 
     @Query("SELECT * FROM program_set WHERE program_id = :programId")
     suspend fun findSetsIncludingDeleted(programId: String): List<ProgramSetEntity>
+
+    @Query("SELECT * FROM program_set WHERE block_id = :blockId")
+    suspend fun findBlockSetsIncludingDeleted(blockId: String): List<ProgramSetEntity>
 
     @Update
     suspend fun update(

@@ -69,12 +69,18 @@ import java.util.concurrent.atomic.AtomicInteger
  * Real master data storage in memory, with a fixed clock and counted ids. A screen test uses it as a rule outside the
  * Compose rule, so that the database is closed only after the screen that reads it is gone.
  */
-class MasterDataFixture :
-    ExternalResource(),
+class MasterDataFixture(
+    /** Told the SQL of every statement, for a test of what is read. */
+    onQuery: ((String) -> Unit)? = null,
+) : ExternalResource(),
     AutoCloseable {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     val database: DenzDatabase =
-        Room.inMemoryDatabaseBuilder(context, DenzDatabase::class.java).allowMainThreadQueries().build()
+        Room
+            .inMemoryDatabaseBuilder(context, DenzDatabase::class.java)
+            .allowMainThreadQueries()
+            .apply { if (onQuery != null) setQueryCallback({ sql, _ -> onQuery(sql) }, { it.run() }) }
+            .build()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val dataStore = MemoryDataStore()
     private val generated = AtomicInteger()

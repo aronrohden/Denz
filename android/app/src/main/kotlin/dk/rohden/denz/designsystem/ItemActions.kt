@@ -55,12 +55,21 @@ fun ItemMenu(
     actions: List<OverflowAction>,
     modifier: Modifier = Modifier,
     state: ItemMenuState = remember { ItemMenuState() },
+) = DeferredItemMenu(label, modifier, state) { actions }
+
+/** An [ItemMenu] whose [actions] are made only while it is open, for lists with many items. */
+@Composable
+fun DeferredItemMenu(
+    label: String,
+    modifier: Modifier = Modifier,
+    state: ItemMenuState = remember { ItemMenuState() },
+    actions: @Composable () -> List<OverflowAction>,
 ) {
     Box(modifier) {
         DenzIconButton(icon = DenzIcons.MoreOptions.drawable, label = label, onClick = { state.open = true })
         if (state.open) KeepListItem()
         DropdownMenu(expanded = state.open, onDismissRequest = { state.open = false }) {
-            actions.forEach { action ->
+            actions().forEach { action ->
                 DropdownMenuItem(
                     text = { Text(action.label) },
                     onClick = {

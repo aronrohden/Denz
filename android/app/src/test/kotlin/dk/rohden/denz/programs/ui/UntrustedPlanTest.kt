@@ -17,6 +17,7 @@ import dk.rohden.denz.testing.phaseRow
 import dk.rohden.denz.testing.programRow
 import dk.rohden.denz.testing.sessionRow
 import dk.rohden.denz.testing.setRow
+import dk.rohden.denz.testing.testWording
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -58,6 +59,7 @@ class UntrustedPlanTest {
                     data.ids,
                     data.gymSupport,
                     data.planSharing,
+                    testWording(),
                 ),
             )
         viewModel.formatIn(Locale.US)

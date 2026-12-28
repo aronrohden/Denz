@@ -5,6 +5,8 @@ import androidx.annotation.StringRes
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dk.rohden.denz.R
 import dk.rohden.denz.data.db.DenzDatabase
+import dk.rohden.denz.data.masterdata.EquipmentEntity
+import dk.rohden.denz.data.masterdata.ExerciseEquipmentOptionEntity
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.exercise.MetricSet
 import dk.rohden.denz.domain.exercise.TrackingType
@@ -205,25 +207,36 @@ class PlanUnitHandler(
     private suspend fun exercises(
         file: PortableFileV3,
         planned: Map<String, PlannedRow>,
-    ): Map<String, ImportedExercise> =
-        file.exerciseBlocks.associate { block ->
+    ): Map<String, ImportedExercise> {
+        if (file.exerciseBlocks.isEmpty()) return emptyMap()
+        // Read once, and each exercise and option is resolved once, however many blocks plan them.
+        val equipment = database.equipmentDao().findLive().associateBy { it.id }
+        val options = database.exerciseOptionDao().findLive().groupBy { it.exerciseId }
+        val metrics = mutableMapOf<String, MetricSet>()
+        val optionIds = mutableMapOf<Pair<String, Int?>, String?>()
+        return file.exerciseBlocks.associate { block ->
             val exerciseId = planned.getValue(block.exercise).id
-            val stored = database.exerciseDao().findByIdIncludingDeleted(exerciseId)
-            val trackingType = stored?.let { TrackingType.fromCode(it.trackingType) } as? TrackingType.Known
-            block.ref to
-                ImportedExercise(
-                    exerciseId = exerciseId,
-                    optionId = optionId(file, planned, block, exerciseId),
-                    metrics = trackingType?.metrics ?: MetricSet(),
-                )
+            val tracked =
+                metrics.getOrPut(exerciseId) {
+                    val stored = database.exerciseDao().findByIdIncludingDeleted(exerciseId)
+                    val trackingType = stored?.let { TrackingType.fromCode(it.trackingType) } as? TrackingType.Known
+                    trackingType?.metrics ?: MetricSet()
+                }
+            val place = block.exercise to block.option
+            if (place !in optionIds) {
+                optionIds[place] = optionId(file, planned, block, options[exerciseId].orEmpty(), equipment)
+            }
+            block.ref to ImportedExercise(exerciseId, optionIds[place], tracked)
         }
+    }
 
     // The user's option with the equipment and convention of the planned one, or null for the first one.
-    private suspend fun optionId(
+    private fun optionId(
         file: PortableFileV3,
         planned: Map<String, PlannedRow>,
         block: ExerciseBlockV1,
-        exerciseId: String,
+        options: List<ExerciseEquipmentOptionEntity>,
+        equipment: Map<String, EquipmentEntity>,
     ): String? {
         val option =
             block.option?.let { place ->
@@ -233,14 +246,10 @@ class PlanUnitHandler(
                     .getOrNull(place)
             } ?: return null
         val wanted = file.equipment.single { it.ref == option.equipment }
-        val equipment = database.equipmentDao().findLive().associateBy { it.id }
-        return database
-            .exerciseOptionDao()
-            .findLive()
+        return options
             .firstOrNull { row ->
                 val used = equipment[row.equipmentId]
-                row.exerciseId == exerciseId &&
-                    !row.archived &&
+                !row.archived &&
                     row.convention == option.convention &&
                     used != null &&
                     (

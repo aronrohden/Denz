@@ -209,7 +209,7 @@ internal class InlineEditing(
     private fun store() {
         val view = view.value ?: return
         savedState[UNSTORED] = true
-        edits.typed(edit(view))
+        edits.typed(view.blockId to view.field, edit(view))
     }
 
     /** Null when the text cannot be stored. */

@@ -24,6 +24,7 @@ import dk.rohden.denz.testing.MasterDataFixture.Companion.NOW
 import dk.rohden.denz.testing.insertPhase
 import dk.rohden.denz.testing.insertStrength
 import dk.rohden.denz.testing.programRow
+import dk.rohden.denz.testing.testWording
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -73,6 +74,7 @@ class ProgramPhasesViewModelTest {
                         data.ids,
                         data.gymSupport,
                         data.planSharing,
+                        testWording(),
                     )
                 }
             },

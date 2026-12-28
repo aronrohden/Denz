@@ -68,7 +68,10 @@ internal class SessionActions(
             onDuplicate = ::duplicate,
             onDelete = ::delete,
             onRenameOpen = { show(SessionView(renamedId = it)) },
-            onNameChange = { edits.typed(name.type(it.take(MAX_RETAINED_SESSION_NAME_LENGTH))) },
+            onNameChange = {
+                val field = SESSION_NAME to view.value.renamedId
+                edits.typed(field, name.type(it.take(MAX_RETAINED_SESSION_NAME_LENGTH)))
+            },
             onTimeOpen = { show(SessionView(timedId = it)) },
             onTimeChange = { id, minutes ->
                 edits.change(PlanEdit.SetSessionTime(id, minutes))

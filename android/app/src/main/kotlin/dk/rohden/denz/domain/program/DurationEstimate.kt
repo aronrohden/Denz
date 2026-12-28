@@ -17,8 +17,10 @@ object DurationEstimate {
         if (sets.isEmpty()) return null
         val work = sets.sumOf { (block, set) -> seconds(block.exercise?.trackingType, set) }
         val rest =
-            sets.dropLast(1).sumOf { (_, set) ->
-                set.effectiveCooldownSeconds?.takeIf(::isStoredCooldown) ?: 0.0
+            sets.dropLast(1).sumOf { (block, set) ->
+                set.effectiveCooldownSeconds?.takeIf(::isStoredCooldown)
+                    ?: block.exercise?.cooldownSeconds?.takeIf(::isStoredCooldown)
+                    ?: 0.0
             }
         return ceil((work + rest) / SECONDS_PER_MINUTE).toInt()
     }

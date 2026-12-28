@@ -113,14 +113,13 @@ internal class BlockEditorActions(
         blockId: String,
         input: String,
     ) {
-        if (targets.typed.value.ref != null) edits.flush()
         if (notedBlockId.value != blockId) {
             edits.flush()
             notes.clear()
             savedState[NOTED_BLOCK] = blockId
             notedBlockId.update { blockId }
         }
-        edits.typed(notes.type(input.take(MAX_RETAINED_NOTES_LENGTH)))
+        edits.typed(NOTES to blockId, notes.type(input.take(MAX_RETAINED_NOTES_LENGTH)))
     }
 
     private fun notesEdit(input: String): PlanEdit? {

@@ -71,7 +71,9 @@ internal class PhaseActions(
             onDelete = ::delete,
             onSettingsOpen = { showSettings(it) },
             onSettingsClose = { showSettings(null) },
-            onNameChange = { edits.typed(name.type(it.take(MAX_RETAINED_PHASE_NAME_LENGTH))) },
+            onNameChange = {
+                edits.typed(PHASE_NAME to view.value.settingsId, name.type(it.take(MAX_RETAINED_PHASE_NAME_LENGTH)))
+            },
             onLengthChange = ::setLength,
             onGapChange = { id, days -> edits.change(PlanEdit.SetPhaseGap(id, days)) },
         )

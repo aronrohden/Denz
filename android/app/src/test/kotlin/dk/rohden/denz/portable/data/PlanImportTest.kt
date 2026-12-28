@@ -6,10 +6,14 @@ import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
+import assertk.assertions.isNotEmpty
+import assertk.assertions.isNotEqualTo
 import assertk.assertions.isNotNull
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import dk.rohden.denz.R
+import dk.rohden.denz.data.program.rows
+import dk.rohden.denz.data.sync.DefaultIds
 import dk.rohden.denz.domain.portable.ExerciseBlockV1
 import dk.rohden.denz.domain.portable.InvalidCategory
 import dk.rohden.denz.domain.portable.PortableError
@@ -339,5 +343,51 @@ class PlanImportTest {
                 PortableError.Invalid(InvalidCategory.CODE),
             ),
         )
+    }
+
+    @Test
+    fun aDefaultKeyInAFileIsNotTakenOverByAnyRow() {
+        val shared = file("program")
+
+        val receipt = import(shared.copy(programs = shared.programs.map { it.copy(defaultKey = "program.demo") }))
+
+        assertThat(receipt.rootId).isNotEqualTo(DefaultIds.of("program", "program.demo"))
+        assertThat(checkNotNull(data.programRow(receipt.rootId)).defaultKey).isNull()
+        val rows = runBlocking { data.database.planDao().rows(receipt.rootId) }
+        val keys =
+            listOf(
+                rows.phases.map { it.defaultKey },
+                rows.days.map { it.defaultKey },
+                rows.sessions.map { it.defaultKey },
+                rows.blocks.map { it.defaultKey },
+                rows.sets.map { it.defaultKey },
+            )
+        keys.forEach {
+            assertThat(it).isNotEmpty()
+            assertThat(it.filterNotNull()).isEmpty()
+        }
+    }
+
+    @Test
+    fun nothingIsAddedToADefaultProgramOrItsDaysAndSessions() {
+        data.insertSplit()
+        data.update(checkNotNull(data.programRow("split")).copy(defaultKey = "program.demo"))
+
+        fun stored() = data.programRow("split") to runBlocking { data.database.planDao().rows("split") }.ids
+
+        val before = stored()
+        val library = library()
+
+        listOf(
+            "routine" to ImportTarget(TargetKind.PROGRAM, "split"),
+            "session" to ImportTarget(TargetKind.DAY, "monday"),
+            "exercise-block" to ImportTarget(TargetKind.SESSION, "push"),
+        ).forEach { (unit, target) ->
+            assertThat(write(plan(file(unit), target)), name = unit)
+                .isEqualTo(ImportResult.Refused(PortableError.ContentChanged))
+        }
+
+        assertThat(stored()).isEqualTo(before)
+        assertThat(library()).isEqualTo(library)
     }
 }

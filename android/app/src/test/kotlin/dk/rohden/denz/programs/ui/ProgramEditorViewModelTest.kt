@@ -10,6 +10,7 @@ import dk.rohden.denz.R
 import dk.rohden.denz.domain.exercise.NameError
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.ViewModelHarness
+import dk.rohden.denz.testing.testWording
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -47,6 +48,7 @@ class ProgramEditorViewModelTest {
                     data.ids,
                     data.gymSupport,
                     data.planSharing,
+                    testWording(),
                 ),
             )
         viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)

@@ -12,7 +12,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -20,10 +19,11 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dk.rohden.denz.R
+import dk.rohden.denz.designsystem.DeferredItemMenu
 import dk.rohden.denz.designsystem.DragHandle
-import dk.rohden.denz.designsystem.ItemMenu
 import dk.rohden.denz.designsystem.LocalRegionalSettings
 import dk.rohden.denz.designsystem.OverflowAction
+import dk.rohden.denz.designsystem.RegionalSettings
 import dk.rohden.denz.designsystem.moveActions
 import dk.rohden.denz.designsystem.screenReaderActions
 import dk.rohden.denz.domain.format.formatTime
@@ -50,7 +50,7 @@ internal fun DayRow(
         DayHeading(day, label, callbacks.days, addFromFile, readOnly) {
             DragHandle(stringResource(R.string.program_reorder, label), handleModifier)
         }
-        day.sessions.forEach { SessionRow(it, day, label, callbacks, onOpenSession, readOnly) }
+        day.sessions.forEach { SessionRow(it, day, callbacks, onOpenSession, readOnly) }
         if (day.canAddSession && !readOnly) {
             val description = stringResource(R.string.program_add_session_to, label)
             TextButton(
@@ -76,19 +76,6 @@ private fun DayHeading(
         moveActions(!readOnly && day.canMoveUp, !readOnly && day.canMoveDown, { callbacks.onMoveUp(day.key) }) {
             callbacks.onMoveDown(day.key)
         }
-    val rest = OverflowAction(stringResource(R.string.program_make_rest_day)) { callbacks.onRest(day.key) }
-    val training =
-        OverflowAction(stringResource(R.string.program_make_training_day)) { callbacks.onTraining(day.key) }
-    val duplicate = OverflowAction(stringResource(R.string.action_duplicate)) { callbacks.onDuplicate(day.key) }
-    val delete = OverflowAction(stringResource(R.string.action_delete)) { callbacks.onDelete(day.key) }
-    val addFromFile = OverflowAction(stringResource(R.string.program_add_from_file), onAddFromFile)
-    val menu =
-        moves + (if (day.rest) training else rest) +
-            listOfNotNull(
-                addFromFile.takeIf { day.canAddSession },
-                duplicate.takeIf { day.canDuplicate },
-                delete.takeIf { day.canDelete },
-            )
     // Without the handle the label keeps its place.
     val start = if (readOnly) 60.dp else 12.dp
     Row(Modifier.fillMaxWidth().padding(start = start, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -113,38 +100,50 @@ private fun DayHeading(
                 )
             }
         }
-        if (!readOnly) ItemMenu(stringResource(R.string.item_actions, label), menu)
+        if (!readOnly) {
+            DeferredItemMenu(stringResource(R.string.item_actions, label)) {
+                dayActions(day, moves, callbacks, onAddFromFile)
+            }
+        }
     }
+}
+
+@Composable
+private fun dayActions(
+    day: ProgramItem.Day,
+    moves: List<OverflowAction>,
+    callbacks: DayCallbacks,
+    onAddFromFile: () -> Unit,
+): List<OverflowAction> {
+    val rest = OverflowAction(stringResource(R.string.program_make_rest_day)) { callbacks.onRest(day.key) }
+    val training =
+        OverflowAction(stringResource(R.string.program_make_training_day)) { callbacks.onTraining(day.key) }
+    val duplicate = OverflowAction(stringResource(R.string.action_duplicate)) { callbacks.onDuplicate(day.key) }
+    val delete = OverflowAction(stringResource(R.string.action_delete)) { callbacks.onDelete(day.key) }
+    val addFromFile = OverflowAction(stringResource(R.string.program_add_from_file), onAddFromFile)
+    return moves + (if (day.rest) training else rest) +
+        listOfNotNull(
+            addFromFile.takeIf { day.canAddSession },
+            duplicate.takeIf { day.canDuplicate },
+            delete.takeIf { day.canDelete },
+        )
 }
 
 @Composable
 private fun SessionRow(
     session: SessionItem,
     day: ProgramItem.Day,
-    dayLabel: String,
     callbacks: ProgramCallbacks,
     onOpenSession: (String) -> Unit,
     readOnly: Boolean,
 ) {
-    val name = sessionName(session.name, session.number)
     val moves =
         moveActions(!readOnly && session.canMoveUp, !readOnly && session.canMoveDown, {
             callbacks.sessions.onMoveUp(session.id)
         }) {
             callbacks.sessions.onMoveDown(session.id)
         }
-    val label = stringResource(R.string.program_session_of_day, name, dayLabel)
-    val title = timedName(name, session.timeOfDayMinutes)
-    val exercises =
-        if (session.exercises == 0) {
-            stringResource(R.string.program_no_exercises)
-        } else {
-            pluralStringResource(R.plurals.program_exercises, session.exercises, session.exercises)
-        }
-    val estimate = session.estimateMinutes?.let { stringResource(R.string.program_estimate, it) }
-    val details = estimate?.let { stringResource(R.string.program_joined, exercises, it) } ?: exercises
-    // Sessions of different days often look alike, so a screen reader is told the day too.
-    val description = listOf(timedName(label, session.timeOfDayMinutes), details).joinToString()
+    val texts = session.texts
     Row(
         Modifier.fillMaxWidth().padding(start = 60.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -154,23 +153,23 @@ private fun SessionRow(
                 .weight(1f)
                 .heightIn(min = 48.dp)
                 .clickable(role = Role.Button) { onOpenSession(session.id) }
-                .semantics(mergeDescendants = true) { contentDescription = description }
+                .semantics(mergeDescendants = true) { contentDescription = texts.description }
                 .screenReaderActions(moves)
                 .padding(vertical = 4.dp),
         ) {
             Text(
-                text = title,
+                text = texts.title,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                text = details,
+                text = texts.details,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         if (!readOnly) {
-            ItemMenu(stringResource(R.string.item_actions, label), sessionActions(session, day, moves, callbacks))
+            DeferredItemMenu(texts.menuLabel) { sessionActions(session, day, moves, callbacks) }
         }
     }
 }
@@ -201,21 +200,18 @@ internal fun sessionName(
     number: Int,
 ): String = name ?: stringResource(R.string.program_session, number)
 
-@Composable
-private fun timedName(
-    name: String,
-    minutes: Int?,
-): String = minutes?.let { stringResource(R.string.program_session_timed, name, clockTime(it)) } ?: name
-
 /** [minutes] after midnight as the region shows a time of day. */
 @Composable
-internal fun clockTime(minutes: Int): String {
-    val settings = LocalRegionalSettings.current
+internal fun clockTime(minutes: Int): String = clockText(minutes, LocalRegionalSettings.current)
+
+internal fun clockText(
+    minutes: Int,
+    settings: RegionalSettings,
+): String =
     // A time of day is the clock reading of the first day of the epoch in no zone.
-    return formatTime(
+    formatTime(
         Instant.ofEpochSecond(minutes * SECONDS_PER_MINUTE),
         ZoneOffset.UTC,
         settings.timePattern,
         settings.locale,
     )
-}

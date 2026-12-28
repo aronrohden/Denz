@@ -56,4 +56,13 @@ class DurationEstimateTest {
     fun aSessionWithoutSetsHasNoEstimate() {
         assertThat(DurationEstimate.minutes(Session("run", null, null, emptyList()))).isNull()
     }
+
+    @Test
+    fun aStoredCooldownOutsideTheRulesLeavesTheCooldownOfTheExercise() {
+        val session = session(cooldown = 90.0)
+        val block = session.blocks.single()
+        val sets = block.sets.map { it.copy(cooldownSeconds = 10_000.0, effectiveCooldownSeconds = 10_000.0) }
+
+        assertThat(DurationEstimate.minutes(session.copy(blocks = listOf(block.copy(sets = sets))))).isEqualTo(5)
+    }
 }

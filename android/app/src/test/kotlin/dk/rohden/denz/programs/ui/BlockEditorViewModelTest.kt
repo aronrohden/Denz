@@ -26,6 +26,7 @@ import dk.rohden.denz.testing.phaseRow
 import dk.rohden.denz.testing.programRow
 import dk.rohden.denz.testing.sessionRow
 import dk.rohden.denz.testing.setRow
+import dk.rohden.denz.testing.testWording
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
@@ -77,6 +78,7 @@ class BlockEditorViewModelTest {
                     data.ids,
                     data.gymSupport,
                     data.planSharing,
+                    testWording(),
                 ),
             ).also { viewModel ->
                 viewModel.formatIn(Locale.US)
@@ -318,5 +320,18 @@ class BlockEditorViewModelTest {
         harness.awaitTrue { viewModel.state().missing }
         assertThat(viewModel.state().name).isNull()
         assertThat(viewModel.state().loaded).isTrue()
+    }
+
+    @Test
+    fun typingInASecondFieldBeforeThePauseKeepsWhatWasTypedInTheFirst() {
+        val viewModel = viewModel()
+        viewModel.callbacks.editor.onNotesChange("b", "Slow")
+
+        viewModel.changeName("Renamed")
+        viewModel.callbacks.editor.onNotesChange("b", "Slowly")
+        viewModel.changeName("")
+
+        assertThat(stored().notes).isEqualTo("Slowly")
+        assertThat(data.programRow("p")?.name).isEqualTo("Renamed")
     }
 }

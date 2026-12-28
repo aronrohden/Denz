@@ -54,6 +54,7 @@ internal class PlanEdits(
 
     private var debounce: Job? = null
     private var lastPromptId = 0L
+    private var typedField: Any? = null
 
     val shown: Program?
         get() = state.value.overlay.shown
@@ -65,10 +66,21 @@ internal class PlanEdits(
                 .typed(null)
                 .shown
 
-    fun rebase(tree: Program?) = mutableState.update { it.copy(loaded = true, overlay = it.overlay.rebased(tree)) }
+    fun rebase(
+        tree: Program?,
+        revision: Long,
+    ) = mutableState.update { it.copy(loaded = true, overlay = it.overlay.rebased(tree, revision)) }
 
-    /** A value that is being typed, which is stored after a pause. Null when it cannot be stored. */
-    fun typed(edit: PlanEdit?) {
+    /**
+     * A value that is being typed in [field], which is stored after a pause. Null when it cannot be stored. What
+     * waits for another field is stored first, so that typing on does not replace it.
+     */
+    fun typed(
+        field: Any,
+        edit: PlanEdit?,
+    ) {
+        if (field != typedField) flush()
+        typedField = field
         debounce?.cancel()
         mutableState.update { it.copy(overlay = it.overlay.typed(edit)) }
         if (edit != null) {
@@ -156,7 +168,8 @@ internal class PlanEdits(
 
     private fun committed(written: PendingEdit) {
         onWritten(written.edit)
-        mutableState.update { it.copy(overlay = it.overlay.committed(written.sequence)) }
+        val revision = editing.revision
+        mutableState.update { it.copy(overlay = it.overlay.committed(written.sequence, revision)) }
     }
 
     // The stored state shows again.

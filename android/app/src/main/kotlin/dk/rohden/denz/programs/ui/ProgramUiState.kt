@@ -90,6 +90,7 @@ data class SessionItem(
     val canMoveDown: Boolean,
     val canDuplicate: Boolean,
     val canDelete: Boolean,
+    val texts: SessionTexts = SessionTexts(),
 )
 
 /** The sheet with the name of a session. */
@@ -206,6 +207,7 @@ internal fun programUiState(
     phaseName: NameField,
     view: PhaseView,
     sheets: SessionSheets,
+    texts: (dayNumber: Int, session: SessionItem) -> SessionTexts,
 ): ProgramUiState {
     val program = state.overlay.shown
     val title = program?.name?.cutForDisplay(PROGRAM_NAME_MAX_CODE_POINTS).orEmpty()
@@ -225,7 +227,11 @@ internal fun programUiState(
         nameError = programName.text?.let { (validateProgramName(it) as? NameResult.Invalid)?.error },
         nameResets = programName.resets,
         timeline = program?.timeline().orEmpty(),
-        items = program?.items(view.open.orEmpty()).orEmpty().filterNot { readOnly && it is ProgramItem.AddDay },
+        items =
+            program
+                ?.items(view.open.orEmpty(), texts)
+                .orEmpty()
+                .filterNot { readOnly && it is ProgramItem.AddDay },
         canAddPhase = !readOnly && program != null && canAddPhase(program),
         action = if (readOnly) ProgramAction.CHOOSE else program?.lifecycle?.action(),
         singlePhaseId =
@@ -268,8 +274,11 @@ private fun Program.timeline(): List<TimelinePhase> {
     }
 }
 
-private fun Program.items(open: Set<String>): List<ProgramItem> {
-    if (phases.size < 2) return phases.flatMap { it.dayItems(number = null) }
+private fun Program.items(
+    open: Set<String>,
+    texts: (Int, SessionItem) -> SessionTexts,
+): List<ProgramItem> {
+    if (phases.size < 2) return phases.flatMap { it.dayItems(number = null, texts) }
     return phases.flatMapIndexed { index, phase ->
         val header =
             ProgramItem.PhaseHeader(
@@ -286,12 +295,15 @@ private fun Program.items(open: Set<String>): List<ProgramItem> {
                 canDuplicate = canAddPhase(this),
                 canDelete = canRemovePhase(this),
             )
-        listOf(header) + if (header.open) phase.dayItems(header.number) else emptyList()
+        listOf(header) + if (header.open) phase.dayItems(header.number, texts) else emptyList()
     }
 }
 
 /** The days of a phase and the row that adds one. [number] is null without a phase layer. */
-private fun Phase.dayItems(number: Int?): List<ProgramItem> {
+private fun Phase.dayItems(
+    number: Int?,
+    texts: (Int, SessionItem) -> SessionTexts,
+): List<ProgramItem> {
     val items =
         days.mapIndexed { index, day ->
             ProgramItem.Day(
@@ -299,7 +311,16 @@ private fun Phase.dayItems(number: Int?): List<ProgramItem> {
                 phaseId = id,
                 number = index + 1,
                 rest = day.rest,
-                sessions = if (day.rest) emptyList() else day.sessionItems(),
+                sessions =
+                    if (day.rest) {
+                        emptyList()
+                    } else {
+                        day.sessionItems().map {
+                            it.copy(
+                                texts = texts(index + 1, it),
+                            )
+                        }
+                    },
                 canMoveUp = index > 0,
                 canMoveDown = index < days.lastIndex,
                 canDuplicate = canAddDay(this),

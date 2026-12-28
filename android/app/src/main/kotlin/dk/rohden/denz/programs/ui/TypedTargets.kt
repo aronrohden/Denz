@@ -93,7 +93,7 @@ internal class TypedTargets(
 
     private fun store() {
         savedState[TYPED_UNSTORED] = true
-        edits.typed(edit(typed.value))
+        edits.typed(checkNotNull(typed.value.ref), edit(typed.value))
     }
 
     /** Null when the text cannot be stored. */

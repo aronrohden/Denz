@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -44,6 +45,23 @@ internal fun LazyListScope.previewItems(
     } else {
         items(uiState.working, key = { it.setId.orEmpty() }) { PreviewSetRow(uiState, it, modifier) }
     }
+    unknownSetItems(uiState, modifier)
+}
+
+/** The sets of a kind from another app version, shown and left alone. */
+internal fun LazyListScope.unknownSetItems(
+    uiState: BlockEditorUiState,
+    modifier: Modifier,
+) {
+    if (uiState.unknown.isEmpty()) return
+    item(key = "unknown") {
+        Text(
+            text = pluralStringResource(R.plurals.program_unknown_sets, uiState.unknown.size, uiState.unknown.size),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = modifier.padding(vertical = 8.dp),
+        )
+    }
+    items(uiState.unknown, key = { it.setId.orEmpty() }) { PreviewSetRow(uiState, it, modifier) }
 }
 
 @Composable

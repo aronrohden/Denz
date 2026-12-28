@@ -25,9 +25,6 @@ data class ProgramSummaryRow(
 /** Only [PlanWriter] writes. */
 @Dao
 interface ProgramDao {
-    @Query("SELECT * FROM program WHERE id = :id AND deleted_at IS NULL")
-    fun observeLive(id: String): Flow<ProgramEntity?>
-
     @Query("SELECT * FROM program WHERE id = :id")
     suspend fun findByIdIncludingDeleted(id: String): ProgramEntity?
 

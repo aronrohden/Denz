@@ -12,6 +12,7 @@ import dk.rohden.denz.data.program.PlanShare
 import dk.rohden.denz.data.program.PlanSource
 import dk.rohden.denz.data.program.restart
 import dk.rohden.denz.data.program.start
+import dk.rohden.denz.designsystem.RegionalSettings
 import dk.rohden.denz.di.DefaultDispatcher
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.exercise.NameResult
@@ -74,6 +75,7 @@ class ProgramEditorViewModel
         ids: IdGenerator,
         gymSupport: GymSupportReader,
         sharing: PlanShare,
+        wording: SessionWording,
     ) : ViewModel() {
         private val programId: String = checkNotNull(savedState[PROGRAM_ID])
         private val edits = PlanEdits(programId, editing, viewModelScope, ::written, ::rejected)
@@ -83,6 +85,7 @@ class ProgramEditorViewModel
         private val days = DayActions(edits, ids)
         private val sessions = SessionActions(savedState, edits, ids)
         private val locale = MutableStateFlow(Locale.getDefault())
+        private val regional = MutableStateFlow<RegionalSettings?>(null)
         private val units: StateFlow<SummaryUnits> =
             combine(locale, source.observeUnits()) { locale, units ->
                 SummaryUnits(locale, units.weightUnit, units.distanceUnit)
@@ -100,10 +103,19 @@ class ProgramEditorViewModel
         internal val shares = ShareRequests(programId, sharing, viewModelScope)
 
         val uiState: StateFlow<ProgramUiState> =
-            combine(edits.state, programName.field, phases.name.field, phases.view, sessions.sheets, ::programUiState)
-                .combine(
-                    gymItems(edits.state.map { it.overlay.shown }, gymSupport).onStart { emit(emptyList()) },
-                ) { state, gyms -> state.copy(gyms = gyms) }
+            combine(
+                edits.state,
+                programName.field,
+                phases.name.field,
+                phases.view,
+                combine(sessions.sheets, regional, ::Pair),
+            ) { state, name, phaseName, view, (sheets, settings) ->
+                programUiState(state, name, phaseName, view, sheets) { day, session ->
+                    wording.of(day, session, settings)
+                }
+            }.combine(
+                gymItems(edits.state.map { it.overlay.shown }, gymSupport).onStart { emit(emptyList()) },
+            ) { state, gyms -> state.copy(gyms = gyms) }
                 .flowOn(dispatcher)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), ProgramUiState())
 
@@ -126,7 +138,7 @@ class ProgramEditorViewModel
 
         init {
             viewModelScope.launch {
-                source.observeTree(programId).collect { tree ->
+                source.observePlan(programId).collect { (tree, revision) ->
                     val old = edits.state.value.overlay.stored
                     if (tree != null) {
                         phases.follow(old, tree)
@@ -136,7 +148,7 @@ class ProgramEditorViewModel
                             programName.follow(PlanEdit.SetProgramName(tree.name))
                         }
                     }
-                    edits.rebase(tree)
+                    edits.rebase(tree, revision)
                     if (old == null && tree != null) {
                         inline.restore()
                         editor.restore()
@@ -146,13 +158,14 @@ class ProgramEditorViewModel
             // Names that the last process did not get to store.
             listOf(programName, phases.name, sessions.name, editor.notes).forEach { typed ->
                 typed.unstoredEdit()?.let {
-                    edits.typed(it)
+                    edits.typed(it, it)
                     edits.flush()
                 }
             }
         }
 
-        fun changeName(input: String) = edits.typed(programName.type(input.take(MAX_RETAINED_PROGRAM_NAME_LENGTH)))
+        fun changeName(input: String) =
+            edits.typed(NAME, programName.type(input.take(MAX_RETAINED_PROGRAM_NAME_LENGTH)))
 
         /** The state of the screen of one session. */
         fun session(sessionId: String): StateFlow<SessionUiState> =
@@ -175,6 +188,9 @@ class ProgramEditorViewModel
 
         /** The region whose number format the screens read and write. */
         fun formatIn(shown: Locale) = locale.update { shown }
+
+        /** The settings that the program screen writes times of day with. */
+        val formatTimesIn: (RegionalSettings) -> Unit = { shown -> regional.update { shown } }
 
         /** Stores what is still waiting. The write is finished also when this view model is gone. */
         fun flush() = edits.flush()

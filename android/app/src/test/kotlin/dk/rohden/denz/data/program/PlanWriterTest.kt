@@ -19,6 +19,7 @@ import dk.rohden.denz.testing.MasterDataFixture.Companion.NOW
 import dk.rohden.denz.testing.blockRow
 import dk.rohden.denz.testing.dayRow
 import dk.rohden.denz.testing.phaseRow
+import dk.rohden.denz.testing.plannedPhase
 import dk.rohden.denz.testing.programRow
 import dk.rohden.denz.testing.sessionRow
 import kotlinx.coroutines.flow.first
@@ -236,4 +237,31 @@ class PlanWriterTest {
         assertThat(summaries())
             .containsExactly(ProgramSummary("p", "Two phases", Lifecycle.Known.ACTIVE, phases = 2, days = 2))
     }
+
+    @Test
+    fun aWriteToSeveralTablesIsReadAsAWholeAndAtItsRevision() =
+        runTest {
+            val id = checkNotNull(create("Split"))
+
+            data.programRepository.observePlan(id).test {
+                val before = awaitItem()
+                assertThat(data.planWriter.write(id, PlanEdit.InsertPhase(plannedPhase("new"), 1)).await()).isTrue()
+                var snapshot = awaitItem()
+                while (snapshot.revision < data.planWriter.revision) snapshot = awaitItem()
+
+                assertThat(snapshot.revision > before.revision).isTrue()
+                val added = checkNotNull(snapshot.program).phases.single { it.id == "new" }
+                val session =
+                    added.days
+                        .single()
+                        .sessions
+                        .single()
+                assertThat(
+                    session.blocks
+                        .single()
+                        .sets.size,
+                ).isEqualTo(2)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
 }

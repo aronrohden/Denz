@@ -167,6 +167,7 @@ jobs:
             node ci/assert-every-test-ran.mjs build/device-test-results/gesture build/device-test-results/three-button
             ./gradlew assembleDebug installE2e --console=plain
             adb push maestro/fixtures/sled-push.denz.json maestro/fixtures/my-split.denz.json /sdcard/Download/
+            adb shell touch /sdcard/Download/sled-push.denz.json /sdcard/Download/my-split.denz.json
             maestro test --include-tags=smoke --test-output-dir=build/maestro-results maestro
             ANDROID_SERIAL=emulator-5554 node ci/verify-install-replace.mjs
       - name: Upload Maestro recordings

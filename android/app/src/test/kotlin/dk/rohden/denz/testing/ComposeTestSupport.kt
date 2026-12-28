@@ -39,6 +39,7 @@ import dk.rohden.denz.data.program.DeletedProgram
 import dk.rohden.denz.data.program.LifecycleChange
 import dk.rohden.denz.data.program.PlanEditing
 import dk.rohden.denz.data.program.PlanShare
+import dk.rohden.denz.data.program.PlanSnapshot
 import dk.rohden.denz.data.program.PlanSource
 import dk.rohden.denz.data.program.ProgramSummary
 import dk.rohden.denz.data.user.UserPreferences
@@ -291,7 +292,9 @@ private object NoPlans : PlanSource, PlanEditing {
 
     override fun observeUnits() = flowOf(UnitDefaults(WeightUnit.KG, DistanceUnit.KM))
 
-    override fun observeTree(programId: String) = flowOf<Program?>(null)
+    override val revision = 0L
+
+    override fun observePlan(programId: String) = flowOf(PlanSnapshot(null))
 
     override fun createBlank(name: String) = CompletableDeferred<String?>(null)
 
@@ -338,7 +341,16 @@ private fun programEditorViewModel(
     sharing: PlanShare,
 ): ProgramEditorViewModel =
     viewModel(graph) {
-        ProgramEditorViewModel(source, editing, createSavedStateHandle(), Dispatchers.Main, ids, gymSupport, sharing)
+        ProgramEditorViewModel(
+            source,
+            editing,
+            createSavedStateHandle(),
+            Dispatchers.Main,
+            ids,
+            gymSupport,
+            sharing,
+            testWording(),
+        )
     }
 
 @Composable

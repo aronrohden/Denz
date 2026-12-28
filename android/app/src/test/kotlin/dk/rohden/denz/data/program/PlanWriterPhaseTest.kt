@@ -204,4 +204,11 @@ class PlanWriterPhaseTest {
         assertThat(stored).isFalse()
         assertThat(tree()).isEqualTo(before)
     }
+
+    @Test
+    fun aGapOutsideTheRangeIsNotStored() {
+        listOf(-1, 91).forEach { assertThat(write(PlanEdit.SetPhaseGap("base", it))).isFalse() }
+
+        assertThat(phases().first().gapDays).isEqualTo(0)
+    }
 }

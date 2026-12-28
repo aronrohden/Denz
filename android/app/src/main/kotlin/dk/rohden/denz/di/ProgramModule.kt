@@ -23,6 +23,8 @@ import dk.rohden.denz.data.program.ProgramExerciseReferenceCheck
 import dk.rohden.denz.data.program.ProgramRepository
 import dk.rohden.denz.domain.portable.UnitType
 import dk.rohden.denz.portable.data.UnitHandler
+import dk.rohden.denz.programs.ui.ResourceSessionWording
+import dk.rohden.denz.programs.ui.SessionWording
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -35,6 +37,9 @@ abstract class ProgramModule {
 
     @Binds
     abstract fun bindPlanShare(sharing: PlanSharing): PlanShare
+
+    @Binds
+    abstract fun bindSessionWording(wording: ResourceSessionWording): SessionWording
 
     @Binds
     @IntoSet

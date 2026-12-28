@@ -35,6 +35,7 @@ import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzIconButton
 import dk.rohden.denz.designsystem.DenzIcons
 import dk.rohden.denz.designsystem.DenzScaffold
+import dk.rohden.denz.designsystem.LocalRegionalSettings
 import dk.rohden.denz.designsystem.OverflowAction
 import dk.rohden.denz.designsystem.PinnedActionBar
 import dk.rohden.denz.designsystem.ReorderableItem
@@ -72,6 +73,8 @@ fun ProgramRoute(
     modifier: Modifier = Modifier,
     showsPrompts: Boolean = true,
 ) {
+    val regional = LocalRegionalSettings.current
+    LaunchedEffect(viewModel, regional) { viewModel.formatTimesIn(regional) }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val currentNavigation by rememberUpdatedState(navigation)
     LaunchedEffect(uiState.missing) { if (uiState.missing) currentNavigation.onMissing() }

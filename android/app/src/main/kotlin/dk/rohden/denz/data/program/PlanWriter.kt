@@ -14,6 +14,7 @@ import dk.rohden.denz.domain.exercise.NameResult
 import dk.rohden.denz.domain.portable.PortableFileV3
 import dk.rohden.denz.domain.program.Block
 import dk.rohden.denz.domain.program.Day
+import dk.rohden.denz.domain.program.GAP_DAYS
 import dk.rohden.denz.domain.program.Lifecycle
 import dk.rohden.denz.domain.program.MAX_BLOCKS_PER_SESSION
 import dk.rohden.denz.domain.program.MAX_DAYS_PER_PHASE
@@ -55,6 +56,9 @@ import javax.inject.Inject
  * order of the calls.
  */
 interface PlanEditing {
+    /** A plan read at this revision or a later one includes every write that is done now. */
+    val revision: Long
+
     /**
      * Adds a draft program with one phase, one day and one empty session. Gives its id, or null when the name is
      * invalid or storage rejects the write.
@@ -213,12 +217,30 @@ private class PhaseWrites(
         edit: PlanEdit.PhaseEdit,
     ) {
         when (edit) {
-            is PlanEdit.InsertPhase -> insert(programId, edit.phase, edit.index)
-            is PlanEdit.DeletePhase -> delete(programId, edit.phaseId)
-            is PlanEdit.RestorePhase -> restore(programId, edit.phase, edit.index)
-            is PlanEdit.SetPhaseName -> change(programId, edit.phaseId) { withName(validName(edit.name), it) }
-            is PlanEdit.SetPhaseLength -> change(programId, edit.phaseId) { withLength(edit.length, it) }
-            is PlanEdit.SetPhaseGap -> change(programId, edit.phaseId) { withGapDays(edit.gapDays, it) }
+            is PlanEdit.InsertPhase -> {
+                insert(programId, edit.phase, edit.index)
+            }
+
+            is PlanEdit.DeletePhase -> {
+                delete(programId, edit.phaseId)
+            }
+
+            is PlanEdit.RestorePhase -> {
+                restore(programId, edit.phase, edit.index)
+            }
+
+            is PlanEdit.SetPhaseName -> {
+                change(programId, edit.phaseId) { withName(validName(edit.name), it) }
+            }
+
+            is PlanEdit.SetPhaseLength -> {
+                change(programId, edit.phaseId) { withLength(edit.length, it) }
+            }
+
+            is PlanEdit.SetPhaseGap -> {
+                require(edit.gapDays in GAP_DAYS)
+                change(programId, edit.phaseId) { withGapDays(edit.gapDays, it) }
+            }
         }
     }
 
@@ -504,7 +526,7 @@ private class BlockWrites(
         val now = rows.now()
         val targets = edit.sets.associateBy { it.id }
         val sets =
-            rows.dao.liveSets(programId).filter { it.blockId == edit.blockId }.mapNotNull { row ->
+            blockSets(programId, edit.blockId).filter { it.deletedAt == null }.mapNotNull { row ->
                 targets[row.id]?.let {
                     row
                         .withReps(it.reps, now)
@@ -523,18 +545,26 @@ private class BlockWrites(
         require(edit.values.values.all(edit.field::accepts))
         val now = rows.now()
         val sets =
-            rows.dao.liveSets(programId).filter { it.blockId == edit.blockId && it.id in edit.values }.map { row ->
-                val value = edit.values[row.id]
-                when (edit.field) {
-                    TargetField.REPS -> row.withReps(value?.toInt(), now)
-                    TargetField.WEIGHT -> row.withWeight(value, now)
-                    TargetField.DISTANCE -> row.withDistance(value, now)
-                    TargetField.DURATION -> row.withDuration(value, now)
-                    TargetField.COOLDOWN -> row.withCooldown(value, now)
+            blockSets(programId, edit.blockId)
+                .filter { it.deletedAt == null && it.id in edit.values }
+                .map { row ->
+                    val value = edit.values[row.id]
+                    when (edit.field) {
+                        TargetField.REPS -> row.withReps(value?.toInt(), now)
+                        TargetField.WEIGHT -> row.withWeight(value, now)
+                        TargetField.DISTANCE -> row.withDistance(value, now)
+                        TargetField.DURATION -> row.withDuration(value, now)
+                        TargetField.COOLDOWN -> row.withCooldown(value, now)
+                    }
                 }
-            }
         rows.update(PlanEntities(sets = sets))
     }
+
+    /** The sets of one block of the program, also the deleted ones, without reading those of other blocks. */
+    private suspend fun blockSets(
+        programId: String,
+        blockId: String,
+    ) = rows.dao.findBlockSetsIncludingDeleted(blockId).filter { it.programId == programId }
 
     // Sets that come back, as when a smaller number was typed on the way to a larger one, are restored.
     private suspend fun resize(
@@ -544,15 +574,16 @@ private class BlockWrites(
         sets: List<PlanSet>,
     ) {
         check(rows.dao.liveBlocks(programId).any { it.id == blockId })
-        val stored = rows.dao.findSetsIncludingDeleted(programId).filter { it.blockId == blockId }
+        val stored = blockSets(programId, blockId)
         val live = stored.filter { it.deletedAt == null }
         val kept = sets.mapTo(mutableSetOf()) { it.id }
         val others = live.count { it.kind != kind.code }
         check(kind != SetKind.Known.WORKING || kept.isNotEmpty())
         check(kept.size + others <= MAX_SETS_PER_BLOCK)
         rows.delete(PlanEntities(sets = live.filter { it.kind == kind.code && it.id !in kept }))
-        rows.restore(programId, stored.filter { it.deletedAt != null && it.id in kept }.mapTo(mutableSetOf()) { it.id })
         val now = rows.now()
+        val restored = stored.filter { it.deletedAt != null && it.id in kept }
+        rows.update(PlanEntities(sets = restored).withMetadata { restoreRecord(it, now) })
         val known = stored.mapTo(mutableSetOf()) { it.id }
         // Also after the restored sets, which keep the places they had.
         val places = stored.filter { it.deletedAt == null || it.id in kept }
@@ -769,7 +800,7 @@ class PlanImports
         }
     }
 
-private suspend fun PlanDao.liveRows(program: ProgramEntity) =
+internal suspend fun PlanDao.liveRows(program: ProgramEntity) =
     PlanRows(
         program = program.toRow(),
         phases = livePhases(program.id).map { it.toRow() },
@@ -794,6 +825,9 @@ class PlanWriter
         private val sessions by lazy { SessionWrites(rows) }
         private val blocks by lazy { BlockWrites(rows) }
         private val programs by lazy { ProgramWrites(database, rows, ids) }
+
+        override val revision: Long
+            get() = database.planRevision.get()
 
         override fun createBlank(name: String): Deferred<String?> =
             enqueue<String?>(failed = null) { programs.createBlank(name) }
@@ -885,7 +919,12 @@ class PlanWriter
             val result = CompletableDeferred<T>()
             queue.enqueue {
                 // Not with ?: inside the block, where null is a result of its own.
-                val written = unlessWriteFails { Result.success(database.withTransaction { write() }) }
+                val written =
+                    unlessWriteFails {
+                        Result.success(
+                            database.withTransaction { write().also { database.planRevision.incrementAndGet() } },
+                        )
+                    }
                 result.complete(if (written == null) failed else written.getOrThrow())
             }
             return result

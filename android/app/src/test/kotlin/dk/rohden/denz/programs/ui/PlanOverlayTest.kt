@@ -88,4 +88,33 @@ class PlanOverlayTest {
         assertThat(overlay.shown?.name).isEqualTo("Sent")
         assertThat(overlay.unsent).isNull()
     }
+
+    @Test
+    fun aPlanThatWasReadBeforeTheWriteArrivesAfterItWithoutTakingTheValueBack() {
+        val sent = sentRename(PlanOverlay().rebased(program("Old"), revision = 4), "New")
+
+        val stale = sent.committed(1, revision = 5).rebased(program("Old"), revision = 4)
+
+        assertThat(stale.shown?.name).isEqualTo("New")
+        assertThat(stale.rebased(program("New"), revision = 5).pending).isEmpty()
+    }
+
+    @Test
+    fun aPlanThatHasOnlyPartOfTheWritesKeepsTheOthersUntilTheyAreRead() {
+        val both = sentRename(sentRename(PlanOverlay().rebased(program("Old")), "First"), "Second")
+        val committed = both.committed(1, revision = 1).committed(2, revision = 2)
+
+        val partial = committed.rebased(program("First"), revision = 1)
+
+        assertThat(partial.shown?.name).isEqualTo("Second")
+        assertThat(partial.pending.map { it.sequence }).isEqualTo(listOf(2L))
+    }
+
+    @Test
+    fun aValueThatGoesBackToTheStoredOneWaitsForThePlanThatHasBothWrites() {
+        val both = sentRename(sentRename(PlanOverlay().rebased(program("Old")), "New"), "Old")
+        val committed = both.committed(1, revision = 1).committed(2, revision = 2)
+
+        assertThat(committed.rebased(program("New"), revision = 1).shown?.name).isEqualTo("Old")
+    }
 }

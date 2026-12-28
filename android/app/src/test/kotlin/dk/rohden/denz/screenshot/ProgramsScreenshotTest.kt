@@ -64,6 +64,7 @@ import dk.rohden.denz.programs.ui.SessionUiState
 import dk.rohden.denz.programs.ui.SetRowItem
 import dk.rohden.denz.programs.ui.TargetItem
 import dk.rohden.denz.programs.ui.TimelinePhase
+import dk.rohden.denz.testing.testWording
 import org.hamcrest.Description
 import org.hamcrest.Matchers.allOf
 import org.hamcrest.Matchers.anyOf
@@ -240,7 +241,7 @@ class ProgramsScreenshotTest(
                                 day(1, session("s1", 1, "Push", null, 4, only = true)),
                                 ProgramItem.AddDay("base", phaseNumber = 1, phaseName = "Base"),
                                 header("build", 2, "Build", PhaseLength.Repeat(3), 21, 0, open = false),
-                                header("peak", 3, null, PhaseLength.Forever, 7, 0, open = false),
+                                header("peak", 3, "Peak", PhaseLength.Forever, 7, 0, open = false),
                             ),
                         canAddPhase = true,
                     ),
@@ -536,7 +537,7 @@ class ProgramsScreenshotTest(
         phaseId = "base",
         number = number,
         rest = rest,
-        sessions = sessions.toList(),
+        sessions = sessions.map { it.copy(texts = testWording().of(number, it, null)) },
         canMoveUp = number > 1,
         canMoveDown = true,
         canDuplicate = true,
