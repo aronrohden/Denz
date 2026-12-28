@@ -58,6 +58,14 @@ private const val SHARED_ROW = "all"
 
 fun setRowTag(setId: String?): String = "set_row_${setId ?: SHARED_ROW}"
 
+@Composable
+internal fun setTitle(row: SetRowItem): String? =
+    when {
+        row.setId == null -> null
+        row.warmup -> stringResource(R.string.program_warmup_number, row.number)
+        else -> stringResource(R.string.program_set_number, row.number)
+    }
+
 /** The targets and cooldown of one set, or of all working sets. */
 @Composable
 internal fun SetRow(
@@ -66,12 +74,8 @@ internal fun SetRow(
     callbacks: BlockEditorCallbacks,
     modifier: Modifier = Modifier,
 ) {
-    val title =
-        when {
-            row.setId == null -> null
-            row.warmup -> stringResource(R.string.program_warmup_number, row.number)
-            else -> stringResource(R.string.program_set_number, row.number)
-        }
+    val title = setTitle(row)
+
     Column(modifier.testTag(setRowTag(row.setId)).padding(vertical = 8.dp)) {
         if (title != null) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -114,7 +118,7 @@ internal fun SetRow(
 }
 
 @Composable
-private fun targetLabel(
+internal fun targetLabel(
     field: TargetField,
     uiState: BlockEditorUiState,
 ): String {

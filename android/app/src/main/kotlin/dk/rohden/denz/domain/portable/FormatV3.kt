@@ -31,6 +31,8 @@ data class ProgramV3(
     val ref: String,
     val name: String,
     val phases: List<String>,
+    /** Only the programs of the default content have one. */
+    val defaultKey: String? = null,
 )
 
 /** A phase of a program. [length] is `once`, `repeat` with a [repeatCount], or `forever`. */

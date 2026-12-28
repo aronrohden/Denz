@@ -9,12 +9,16 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import dk.rohden.denz.domain.exercise.NameError
+import dk.rohden.denz.testing.DEMO_PROGRAM
+import dk.rohden.denz.testing.DEMO_PROGRAM_ID
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.ViewModelHarness
+import dk.rohden.denz.testing.demoBundle
 import dk.rohden.denz.testing.programRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -151,5 +155,72 @@ class ProgramsViewModelTest {
         val sheet = checkNotNull(restored.uiState.value.newProgram)
         assertThat(sheet.step == NewProgramStep.NAME).isTrue()
         assertThat(sheet.name).isEqualTo("Half typed")
+    }
+
+    @Test
+    fun theCatalogueIsOfferedOnlyWhileDefaultProgramsAreShown() {
+        data.seed(demoBundle())
+        data.insert(programRow("r", "Running"))
+        val viewModel = viewModel()
+
+        harness.awaitTrue {
+            viewModel.uiState.value.catalogue
+                .isNotEmpty()
+        }
+        val row =
+            viewModel.uiState.value.catalogue
+                .single()
+        assertThat(listOf(row.id, row.name, row.phases, row.days))
+            .containsExactly(DEMO_PROGRAM_ID, DEMO_PROGRAM, 2, 3)
+        // The catalogue's programs are not among the user's.
+        assertThat(
+            viewModel.uiState.value.sections
+                .flatMap { it.rows }
+                .map { it.name },
+        ).containsExactly("Running")
+
+        data.defaultContent.setShowDefaultPrograms(false)
+        harness.awaitTrue {
+            viewModel.uiState.value.catalogue
+                .isEmpty()
+        }
+    }
+
+    @Test
+    fun twoQuickStartsOfADefaultProgramMakeOneActiveCopy() {
+        data.seed(demoBundle())
+        val viewModel = viewModel()
+
+        viewModel.actions.start(DEMO_PROGRAM_ID)
+        viewModel.actions.start(DEMO_PROGRAM_ID)
+        harness.settle()
+
+        assertThat(data.storedPrograms().single().lifecycle).isEqualTo("active")
+        assertThat(viewModel.uiState.value.openProgramId).isNull()
+    }
+
+    @Test
+    fun aRejectedStartOfADefaultProgramStoresNoPartOfACopy() {
+        data.seed(demoBundle())
+        data.database.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_sets BEFORE INSERT ON program_set BEGIN SELECT RAISE(ABORT, 'full'); END",
+        )
+
+        val copied = runBlocking { data.planWriter.copy(DEMO_PROGRAM_ID, start = true).await() }
+
+        assertThat(copied).isNull()
+        assertThat(data.storedPrograms()).isEmpty()
+    }
+
+    @Test
+    fun startBlankAsksForTheNameAtOnce() {
+        val viewModel = viewModel()
+
+        viewModel.startBlank()
+
+        harness.awaitTrue {
+            viewModel.uiState.value.newProgram
+                ?.step == NewProgramStep.NAME
+        }
     }
 }

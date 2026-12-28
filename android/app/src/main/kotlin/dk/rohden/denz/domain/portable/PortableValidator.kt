@@ -27,6 +27,8 @@ private suspend fun Checks.envelope(file: PortableFileV3) {
     if (file.format == DEFAULTS_FORMAT) {
         check(InvalidCategory.STRUCTURE, file.root == null)
         check(InvalidCategory.RANGE, file.defaultsVersion?.let { it >= 1 } == true)
+        // The author of the default programs.
+        check(InvalidCategory.TEXT, file.credit?.let { isValidAuthorName(it.authorName) } != false)
     } else {
         sharedRoot(file)
     }

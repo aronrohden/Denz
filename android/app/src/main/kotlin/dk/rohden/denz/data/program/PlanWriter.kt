@@ -11,6 +11,7 @@ import dk.rohden.denz.data.sync.restoreRecord
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.exercise.NameResult
+import dk.rohden.denz.domain.portable.PortableFileV3
 import dk.rohden.denz.domain.program.Block
 import dk.rohden.denz.domain.program.Day
 import dk.rohden.denz.domain.program.Lifecycle
@@ -73,10 +74,13 @@ interface PlanEditing {
     ): Deferred<Boolean>
 
     /**
-     * Adds a draft with everything the program has, under new ids and independent of it. Gives its id, or null when
-     * nothing was stored.
+     * Adds a draft with everything the program has, under new ids and independent of it, which with [start] is started
+     * in the same write. Gives its id, or null when nothing was stored.
      */
-    fun copy(programId: String): Deferred<String?>
+    fun copy(
+        programId: String,
+        start: Boolean = false,
+    ): Deferred<String?>
 
     /** Deletes the program with everything in it. Null when nothing was deleted. */
     fun delete(programId: String): Deferred<DeletedProgram?>
@@ -606,11 +610,16 @@ private class ProgramWrites(
         return true
     }
 
-    suspend fun copy(program: ProgramEntity): String {
+    suspend fun copy(
+        program: ProgramEntity,
+        start: Boolean,
+    ): String {
         val tree = checkNotNull(PlanTreeBuilder.build(rows.dao.liveRows(program)))
         val name = checkNotNull(PlanCopier.copyName(program.name, PROGRAM_NAME_MAX_CODE_POINTS))
         val now = rows.now()
-        val copy = newProgram(ids.newId(), name, now).copy(creditName = program.creditName)
+        val lifecycle = if (start) Lifecycle.Known.ACTIVE else Lifecycle.Known.DRAFT
+        val copy =
+            newProgram(ids.newId(), name, now).copy(creditName = program.creditName, lifecycle = lifecycle.code)
         database.programDao().insert(copy)
         tree.phases.forEachIndexed { index, phase ->
             rows.insert(newPhaseRows(copy.id, PlanCopier.copy(phase, ids::newId), index, now))
@@ -657,6 +666,21 @@ class PlanImports
                     TargetKind.SESSION -> program.session(target.id)?.let(::canAddBlock) == true
                 }
             return program.takeIf { fits && it.defaultKey == null }
+        }
+
+        /**
+         * Adds the rows of the default programs of the bundled [file] that no row has the id of, deleted rows
+         * included.
+         */
+        suspend fun addMissingDefaults(
+            file: PortableFileV3,
+            now: Instant,
+        ) = defaultPrograms(file, now).forEach {
+            if (database.programDao().findByIdIncludingDeleted(it.program.id) == null) {
+                database.programDao().insert(it.program)
+            }
+            val stored = rows.dao.rows(it.program.id).ids
+            rows.insert(it.below.only(it.below.ids - stored))
         }
 
         suspend fun addProgram(program: Program) {
@@ -789,8 +813,10 @@ class PlanWriter
         ): Deferred<Boolean> = onOwnProgram(programId, failed = false) { programs.move(it, change) }
 
         // A catalogue program can be copied, since copying does not write to it.
-        override fun copy(programId: String): Deferred<String?> =
-            enqueue<String?>(failed = null) { live(programId)?.let { programs.copy(it) } }
+        override fun copy(
+            programId: String,
+            start: Boolean,
+        ): Deferred<String?> = enqueue<String?>(failed = null) { live(programId)?.let { programs.copy(it, start) } }
 
         override fun delete(programId: String): Deferred<DeletedProgram?> =
             onOwnProgram<DeletedProgram?>(programId, failed = null) { programs.delete(it) }

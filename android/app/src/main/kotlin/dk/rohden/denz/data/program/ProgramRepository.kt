@@ -33,6 +33,9 @@ interface PlanSource {
     /** The user's programs, in no particular order. */
     fun observeSummaries(): Flow<List<ProgramSummary>>
 
+    /** The default programs, none while the user has them hidden. */
+    fun observeCatalogue(): Flow<List<ProgramSummary>>
+
     /** Null when there is no such program. */
     fun observeTree(programId: String): Flow<Program?>
 
@@ -54,9 +57,20 @@ class ProgramRepository
             database
                 .programDao()
                 .observeSummaries()
-                .map { rows ->
-                    rows.map { ProgramSummary(it.id, it.name, Lifecycle.fromCode(it.lifecycle), it.phases, it.days) }
-                }.flowOn(dispatcher)
+                .map { it.toSummaries() }
+                .flowOn(dispatcher)
+
+        override fun observeCatalogue(): Flow<List<ProgramSummary>> =
+            combine(
+                database.programDao().observeSummaries(catalogue = true),
+                database.userPreferencesDao().observeLive(),
+            ) { rows, preferences ->
+                if (preferences?.toUserPreferences()?.showDefaultPrograms == false) emptyList() else rows.toSummaries()
+            }.distinctUntilChanged()
+                .flowOn(dispatcher)
+
+        private fun List<ProgramSummaryRow>.toSummaries() =
+            map { ProgramSummary(it.id, it.name, Lifecycle.fromCode(it.lifecycle), it.phases, it.days) }
 
         override fun observeTree(programId: String): Flow<Program?> {
             val dao = database.planDao()

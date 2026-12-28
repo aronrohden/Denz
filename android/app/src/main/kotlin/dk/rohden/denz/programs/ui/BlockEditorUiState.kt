@@ -60,6 +60,8 @@ data class BlockEditorUiState(
     val loaded: Boolean = false,
     /** There is no such block. */
     val missing: Boolean = false,
+    /** A block of a default program, which is only looked at. */
+    val readOnly: Boolean = false,
     val blockId: String = "",
     /** Null while the exercise is missing. */
     val name: ExerciseName? = null,
@@ -101,6 +103,7 @@ internal fun blockEditorUiState(
     val rows = RowMapping(block, editor.typed, units)
     return BlockEditorUiState(
         loaded = true,
+        readOnly = state.overlay.shown?.defaultKey != null,
         blockId = blockId,
         name = block.exerciseName,
         options = block.options(),

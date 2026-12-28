@@ -90,7 +90,8 @@ fun BlockEditorScreen(
     modifier: Modifier = Modifier,
 ) {
     DenzScaffold(
-        title = stringResource(R.string.program_block_editor),
+        title =
+            stringResource(if (uiState.readOnly) R.string.program_block_preview else R.string.program_block_editor),
         modifier = modifier,
         navigationIcon = {
             navigation.onNavigateUp?.let {
@@ -145,7 +146,12 @@ private fun BlockEditorList(
         contentPadding = contentPadding,
     ) {
         item(key = "exercise") {
-            ExerciseSection(uiState.name, navigation.onSwapExercise, exerciseTitle, inset)
+            val swap = navigation.onSwapExercise.takeUnless { uiState.readOnly }
+            ExerciseSection(uiState.name, swap, exerciseTitle, inset)
+        }
+        if (uiState.readOnly) {
+            previewItems(uiState, conventionLabel, inset)
+            return@LazyColumn
         }
         if (uiState.options.isNotEmpty()) {
             item(key = "options") {
@@ -243,7 +249,7 @@ private fun ModeActions(
 }
 
 @Composable
-private fun SectionHeading(
+internal fun SectionHeading(
     @StringRes title: Int,
     modifier: Modifier = Modifier,
 ) {
@@ -257,7 +263,7 @@ private fun SectionHeading(
 @Composable
 private fun ExerciseSection(
     name: ExerciseName?,
-    onSwap: () -> Unit,
+    onSwap: (() -> Unit)?,
     exerciseTitle: @Composable (ExerciseName) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -276,7 +282,7 @@ private fun ExerciseSection(
                 )
             }
         }
-        TextButton(onClick = onSwap) { Text(stringResource(R.string.program_swap_exercise)) }
+        onSwap?.let { TextButton(onClick = it) { Text(stringResource(R.string.program_swap_exercise)) } }
     }
 }
 
@@ -289,10 +295,7 @@ private fun OptionChips(
 ) {
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { option ->
-            val convention = option.convention?.let { conventionLabel(it) }
-            val label =
-                convention?.let { stringResource(R.string.program_joined, option.equipment, it) }
-                    ?: option.equipment
+            val label = optionLabel(option, conventionLabel)
             FilterChip(
                 selected = option.selected,
                 onClick = { onSelect(option.id) },

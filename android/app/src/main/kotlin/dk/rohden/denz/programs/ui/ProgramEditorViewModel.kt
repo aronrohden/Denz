@@ -49,6 +49,8 @@ data class ProgramCallbacks(
     val onStart: () -> Unit = {},
     val onRestart: () -> Unit = {},
     val onCopy: () -> Unit = {},
+    /** Starts a copy of a default program. */
+    val onStartCopy: () -> Unit = {},
     val onDelete: () -> Unit = {},
     /** Shares the program, or the phase, session or block with this id. */
     val onShare: (String) -> Unit = {},

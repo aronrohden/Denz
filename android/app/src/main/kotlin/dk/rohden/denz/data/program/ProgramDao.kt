@@ -31,7 +31,7 @@ interface ProgramDao {
     @Query("SELECT * FROM program WHERE id = :id")
     suspend fun findByIdIncludingDeleted(id: String): ProgramEntity?
 
-    /** The user's own programs, without the catalogue's. */
+    /** The user's own programs, or with [catalogue] the default ones. */
     @Query(
         """
         SELECT program.id AS id, program.name AS name, program.lifecycle AS lifecycle,
@@ -41,10 +41,10 @@ interface ProgramDao {
                 INNER JOIN program_phase AS phase ON phase.id = day.phase_id AND phase.deleted_at IS NULL
                 WHERE day.program_id = program.id AND day.deleted_at IS NULL) AS days
         FROM program
-        WHERE program.deleted_at IS NULL AND program.default_key IS NULL
+        WHERE program.deleted_at IS NULL AND (program.default_key IS NOT NULL) = :catalogue
         """,
     )
-    fun observeSummaries(): Flow<List<ProgramSummaryRow>>
+    fun observeSummaries(catalogue: Boolean = false): Flow<List<ProgramSummaryRow>>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(program: ProgramEntity)

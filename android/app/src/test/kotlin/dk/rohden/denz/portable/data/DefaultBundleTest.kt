@@ -13,6 +13,7 @@ import assertk.assertions.isLessThan
 import assertk.assertions.isTrue
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
+import dk.rohden.denz.domain.portable.CreditV1
 import dk.rohden.denz.domain.portable.DEFAULTS_FORMAT
 import dk.rohden.denz.domain.portable.ExerciseV1
 import dk.rohden.denz.domain.portable.Limits
@@ -22,6 +23,7 @@ import dk.rohden.denz.domain.portable.ReadResult
 import dk.rohden.denz.domain.portable.readPortableFile
 import dk.rohden.denz.testing.StarterFixture
 import dk.rohden.denz.testing.bundleFile
+import dk.rohden.denz.testing.withDemoProgram
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import java.io.File
@@ -39,7 +41,10 @@ private fun PortableFileV3.keysByPrefix() =
         "variation" to variations.map { it.defaultKey },
         "exercise" to exercises.map { it.defaultKey },
         "gym" to gyms.map { it.defaultKey },
+        "program" to programs.map { it.defaultKey },
     )
+
+private fun PortableFileV3.namesItsAuthor() = programs.isEmpty() || credit != null
 
 /** What the bundle breaks, beyond what every file must keep. */
 private fun defaultsLint(file: PortableFileV3): List<String> =
@@ -67,6 +72,8 @@ private fun defaultsLint(file: PortableFileV3): List<String> =
         }
         val keys = keyed.flatMap { it.second } + file.exercises.flatMap { e -> e.options.map { it.defaultKey } }
         rule(keys.size == keys.toSet().size, "keys are not unique")
+
+        rule(file.namesItsAuthor(), "the default programs name no author")
 
         rule(file.gyms.size == 1, "${file.gyms.size} gyms")
         rule(file.exercises.size in 50..100, "${file.exercises.size} exercises")
@@ -258,6 +265,30 @@ class DefaultBundleTest {
             .contains("2 gyms")
         assertThat(defaultsLint(bundleFile.copy(gyms = listOf(gym.copy(defaultKey = "muscle.default")))))
             .contains("bad gym key muscle.default")
+    }
+
+    @Test
+    fun aBundleWithTheDemoProgramPassesTheReadingPipelineAndTheDefaultsLint() {
+        val demo = bundleFile.withDemoProgram()
+
+        assertThat(read(PortableJson.encode(demo))).isInstanceOf<ReadResult.Accepted>()
+        assertThat(defaultsLint(demo)).isEmpty()
+    }
+
+    @Test
+    fun aDefaultProgramWithoutAKeyOfItsKindOrAnAuthorFails() {
+        val demo = bundleFile.withDemoProgram()
+        val program = demo.programs.single()
+
+        assertThat(defaultsLint(demo.copy(programs = listOf(program.copy(defaultKey = null)))))
+            .contains("bad program key null")
+        assertThat(defaultsLint(demo.copy(credit = null))).contains("the default programs name no author")
+        listOf(
+            demo.copy(programs = listOf(program.copy(defaultKey = "gym.demo"))),
+            demo.copy(credit = CreditV1(" ")),
+        ).forEach {
+            assertThat(read(PortableJson.encode(it))).isInstanceOf<ReadResult.Refused>()
+        }
     }
 
     @Test

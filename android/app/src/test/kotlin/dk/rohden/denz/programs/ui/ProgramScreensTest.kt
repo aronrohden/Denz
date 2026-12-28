@@ -100,8 +100,10 @@ class ProgramScreensTest {
     private fun startBlank() {
         await(string(R.string.program_new))
         rule.onNodeWithText(string(R.string.program_new)).performClick()
-        await(string(R.string.program_start_blank))
-        rule.onNodeWithText(string(R.string.program_start_blank)).performClick()
+        // The empty tab behind the sheet offers Start blank too.
+        await(isHeading() and hasText(string(R.string.program_new)))
+        val choices = rule.onAllNodes(hasText(string(R.string.program_start_blank)) and hasClickAction())
+        choices[choices.fetchSemanticsNodes().lastIndex].performClick()
         await(nameField)
     }
 

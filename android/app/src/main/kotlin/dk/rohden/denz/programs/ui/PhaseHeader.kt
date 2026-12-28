@@ -33,10 +33,11 @@ internal fun PhaseHeader(
     callbacks: PhaseCallbacks,
     onShare: (String) -> Unit,
     modifier: Modifier = Modifier,
+    readOnly: Boolean = false,
 ) {
     val name = phaseName(phase.name, phase.number)
     val moves =
-        moveActions(phase.canMoveUp, phase.canMoveDown, { callbacks.onMoveUp(phase.key) }) {
+        moveActions(!readOnly && phase.canMoveUp, !readOnly && phase.canMoveDown, { callbacks.onMoveUp(phase.key) }) {
             callbacks.onMoveDown(phase.key)
         }
     val settings =
@@ -81,7 +82,7 @@ internal fun PhaseHeader(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        ItemMenu(stringResource(R.string.item_actions, name), menu)
+        if (!readOnly) ItemMenu(stringResource(R.string.item_actions, name), menu)
     }
 }
 

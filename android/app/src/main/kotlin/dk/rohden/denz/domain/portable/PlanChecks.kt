@@ -26,14 +26,16 @@ internal suspend fun Checks.plan(file: PortableFileV3) {
     file.sessions.forEach { session(it, blockRefs) }
     val rootType = file.root?.let { UnitType.fromCode(it.type) }
     // Other units drop what they do not use, so only plans have to account for every part.
-    if (rootType in planRoots || file.format == DEFAULTS_FORMAT) singleParents(file)
-    if (rootType in planRoots) file.exerciseBlocks.forEach { plannedBlock(it) }
+    val hasPlans = rootType in planRoots || file.format == DEFAULTS_FORMAT
+    if (hasPlans) singleParents(file)
+    if (hasPlans) file.exerciseBlocks.forEach { plannedBlock(it) }
 }
 
 private suspend fun Checks.program(
     program: ProgramV3,
     routines: Map<String, RoutineV3>,
 ) {
+    defaultKey(program.defaultKey, DefaultKeyPrefix.PROGRAM)
     val name = validateProgramName(program.name)
     check(InvalidCategory.TEXT, name is NameResult.Valid && program.name.hasNoRefusedCharacter())
     check(InvalidCategory.RANGE, program.phases.isNotEmpty())
@@ -86,8 +88,12 @@ private suspend fun Checks.singleParents(file: PortableFileV3) {
             file.routines.flatMap { routine -> routine.days.flatMap { it.sessions } } +
             file.sessions.flatMap { it.blocks }
     val uses = used.groupingBy { it }.eachCount()
+    // The programs of the default content are roots of their own.
     val items =
-        file.programs.map { it.ref } +
+        file.programs
+            .map { it.ref }
+            .takeUnless { file.format == DEFAULTS_FORMAT }
+            .orEmpty() +
             file.routines.map { it.ref } +
             file.sessions.map { it.ref } +
             file.exerciseBlocks.map { it.ref }

@@ -287,6 +287,8 @@ private object NoPlans : PlanSource, PlanEditing {
 
     override fun observeExercises() = flowOf(emptyList<PlanExercise>())
 
+    override fun observeCatalogue() = flowOf(emptyList<ProgramSummary>())
+
     override fun observeUnits() = flowOf(UnitDefaults(WeightUnit.KG, DistanceUnit.KM))
 
     override fun observeTree(programId: String) = flowOf<Program?>(null)
@@ -303,7 +305,10 @@ private object NoPlans : PlanSource, PlanEditing {
         change: LifecycleChange,
     ) = CompletableDeferred(false)
 
-    override fun copy(programId: String) = CompletableDeferred<String?>(null)
+    override fun copy(
+        programId: String,
+        start: Boolean,
+    ) = CompletableDeferred<String?>(null)
 
     override fun delete(programId: String) = CompletableDeferred<DeletedProgram?>(null)
 

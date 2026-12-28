@@ -34,7 +34,9 @@ import dk.rohden.denz.programs.ui.BlockEditorNavigation
 import dk.rohden.denz.programs.ui.BlockEditorScreen
 import dk.rohden.denz.programs.ui.BlockEditorUiState
 import dk.rohden.denz.programs.ui.BlockItem
+import dk.rohden.denz.programs.ui.CatalogueRow
 import dk.rohden.denz.programs.ui.GymItem
+import dk.rohden.denz.programs.ui.NewProgramCallbacks
 import dk.rohden.denz.programs.ui.NewProgramContent
 import dk.rohden.denz.programs.ui.NewProgramSheetState
 import dk.rohden.denz.programs.ui.NewProgramStep
@@ -111,15 +113,70 @@ class ProgramsScreenshotTest(
     }
 
     @Test
+    fun emptyListWithTheCatalogueMatchesItsGoldenAndIsAccessible() {
+        showTab(emptyList(), catalogue)
+
+        rule.checkAccessibility()
+        rule.captureMatrixScreenshot("ProgramsEmptyCatalogue", case)
+    }
+
+    @Test
+    fun theWaysToANewProgramMatchTheirGoldenAndAreAccessible() {
+        rule.setContent {
+            MatrixHost {
+                Surface {
+                    NewProgramContent(
+                        NewProgramSheetState(NewProgramStep.CHOOSE),
+                        NewProgramCallbacks(),
+                        catalogue = catalogue,
+                        own = listOf(ProgramListRow("s", "Strength", ProgramGroup.ACTIVE, 1, 3)),
+                    )
+                }
+            }
+        }
+
+        rule.checkAccessibility()
+        rule.captureMatrixScreenshot("NewProgramChoices", case)
+    }
+
+    @Test
+    fun aDefaultProgramMatchesItsGoldenAndIsAccessible() {
+        rule.setContent {
+            MatrixHost {
+                ProvideRegionalSettings {
+                    ProgramScreen(
+                        ProgramUiState(
+                            loaded = true,
+                            readOnly = true,
+                            title = "Full body",
+                            name = "Full body",
+                            credit = "Denz team",
+                            action = ProgramAction.CHOOSE,
+                            items =
+                                listOf(
+                                    day(1, session("s1", 1, "Push", 420, 4, only = true)),
+                                    day(2, rest = true),
+                                ),
+                        ),
+                        onNavigateUp = {},
+                        callbacks = ProgramCallbacks(),
+                    )
+                }
+            }
+        }
+
+        rule.checkAccessibility()
+        rule.captureMatrixScreenshot("ProgramPreview", case)
+    }
+
+    @Test
     fun nameEntryMatchesItsGoldenAndIsAccessible() {
         rule.setContent {
             MatrixHost {
                 Surface {
                     NewProgramContent(
                         NewProgramSheetState(NewProgramStep.NAME, "My split"),
-                        onStartBlank = {},
-                        onNameChange = {},
-                        onCreate = {},
+                        NewProgramCallbacks(),
                     )
                 }
             }
@@ -551,7 +608,12 @@ class ProgramsScreenshotTest(
         vararg rows: ProgramListRow,
     ) = ProgramSection(group, rows.toList())
 
-    private fun showTab(sections: List<ProgramSection>) {
+    private val catalogue = listOf(CatalogueRow("f", "Full body for beginners", 1, 3))
+
+    private fun showTab(
+        sections: List<ProgramSection>,
+        catalogue: List<CatalogueRow> = emptyList(),
+    ) {
         rule.setContent {
             MatrixHost {
                 PlanScreen(
@@ -564,7 +626,8 @@ class ProgramsScreenshotTest(
                     gymsContent = {},
                     onNewProgram = {},
                     programsContent = {
-                        ProgramsTab(ProgramsUiState(loaded = true, sections = sections), it, onOpen = {})
+                        val state = ProgramsUiState(loaded = true, sections = sections, catalogue = catalogue)
+                        ProgramsTab(state, it, onOpen = {})
                     },
                 )
             }

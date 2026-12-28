@@ -8,12 +8,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -163,7 +165,7 @@ private fun BlockList(
     val listState = rememberLazyListState()
     ShowBarsAtContentTop(listState)
     val reorder = rememberReorderState(listState, callbacks.blocks.onReorder)
-    val blocks = reorder.ordered(uiState.blocks, BlockItem::id) { sessionId }
+    val blocks = reorder.ordered(uiState.blocks, BlockItem::id) { sessionId.takeUnless { uiState.readOnly } }
     LazyColumn(
         modifier = modifier.testTag(SESSION_ITEMS_TAG),
         state = listState,
@@ -182,6 +184,7 @@ private fun BlockList(
                     exerciseTitle = exerciseTitle,
                     onShare = { callbacks.onShare(block.id) },
                     handleModifier = handle,
+                    readOnly = uiState.readOnly,
                 )
             }
         }
@@ -216,15 +219,25 @@ private fun SessionHeader(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        AssistChip(
-            onClick = onTimeOpen,
-            label = {
+        if (uiState.readOnly) {
+            uiState.timeOfDayMinutes?.let {
                 Text(
-                    uiState.timeOfDayMinutes?.let { clockTime(it) }
-                        ?: stringResource(R.string.program_session_set_time),
+                    text = clockTime(it),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            },
-        )
+            }
+        } else {
+            AssistChip(
+                onClick = onTimeOpen,
+                label = {
+                    Text(
+                        uiState.timeOfDayMinutes?.let { clockTime(it) }
+                            ?: stringResource(R.string.program_session_set_time),
+                    )
+                },
+            )
+        }
         uiState.estimateMinutes?.let {
             Text(
                 text = stringResource(R.string.program_estimate, it),
@@ -252,10 +265,11 @@ private fun BlockRow(
     onShare: () -> Unit,
     modifier: Modifier = Modifier,
     handleModifier: Modifier = Modifier,
+    readOnly: Boolean = false,
 ) {
     val name = block.name?.full ?: stringResource(R.string.program_missing_exercise)
     val moves =
-        moveActions(block.canMoveUp, block.canMoveDown, { callbacks.onMoveUp(block.id) }) {
+        moveActions(!readOnly && block.canMoveUp, !readOnly && block.canMoveDown, { callbacks.onMoveUp(block.id) }) {
             callbacks.onMoveDown(block.id)
         }
     val swap = OverflowAction(stringResource(R.string.program_swap_exercise)) { navigation.onSwapExercise(block.id) }
@@ -265,7 +279,11 @@ private fun BlockRow(
     val menu = listOfNotNull(swap, share, duplicate.takeIf { block.canDuplicate }, remove) + moves
     Column(modifier.fillMaxWidth().padding(top = 8.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            DragHandle(stringResource(R.string.program_reorder, name), handleModifier)
+            if (readOnly) {
+                Spacer(Modifier.width(48.dp))
+            } else {
+                DragHandle(stringResource(R.string.program_reorder, name), handleModifier)
+            }
             Column(
                 Modifier
                     .weight(1f)
@@ -282,11 +300,11 @@ private fun BlockRow(
                     Text(text = name, style = MaterialTheme.typography.titleLarge)
                 }
             }
-            ItemMenu(stringResource(R.string.item_actions, name), menu)
+            if (!readOnly) ItemMenu(stringResource(R.string.item_actions, name), menu)
         }
         Column(Modifier.padding(start = 60.dp, end = 16.dp)) {
-            BlockSummaryLine(block, inline, callbacks, onOpen = { navigation.onOpenBlock(block.id) })
-            if (block.name == null) {
+            BlockSummaryLine(block, inline, callbacks, { navigation.onOpenBlock(block.id) }, readOnly = readOnly)
+            if (block.name == null && !readOnly) {
                 TextButton(onClick = swap.onClick) { Text(swap.label) }
             }
         }

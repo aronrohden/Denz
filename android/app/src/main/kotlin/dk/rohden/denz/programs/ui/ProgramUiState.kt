@@ -137,8 +137,8 @@ data class PhaseSettings(
     val foreverAllowed: Boolean,
 )
 
-/** The pinned action that the program's lifecycle offers. */
-enum class ProgramAction { START, RESTART }
+/** The pinned actions: what the program's lifecycle offers, or [CHOOSE] for a default program. */
+enum class ProgramAction { START, RESTART, CHOOSE }
 
 enum class PlanSubject { PHASE, DAY, SESSION, BLOCK, SET, WARMUP }
 
@@ -170,6 +170,8 @@ data class ProgramUiState(
     val missing: Boolean = false,
     val title: String = "",
     val programId: String = "",
+    /** A default program, which is only looked at. */
+    val readOnly: Boolean = false,
     /** Who the program is by, when it came with a name. */
     val credit: String? = null,
     /** The name field, which keeps what is typed also while it cannot be stored. */
@@ -190,7 +192,11 @@ data class ProgramUiState(
     val time: SessionTime? = null,
     val undo: PlanUndo? = null,
     val message: MessagePrompt? = null,
-)
+) {
+    /** The items of the list before the program's own: the timeline, always there with phases, and what precedes it. */
+    val itemsBeforePhases: Int
+        get() = 1 + listOf(!readOnly, credit != null, gyms.isNotEmpty()).count { it }
+}
 
 internal fun String.shownPlanName(): String? = takeIf { it.isNotBlank() }?.cutForDisplay(PLAN_NAME_MAX_CODE_POINTS)
 
@@ -203,11 +209,13 @@ internal fun programUiState(
 ): ProgramUiState {
     val program = state.overlay.shown
     val title = program?.name?.cutForDisplay(PROGRAM_NAME_MAX_CODE_POINTS).orEmpty()
+    val readOnly = program?.defaultKey != null
     return ProgramUiState(
         loaded = state.loaded,
         missing = state.loaded && program == null,
         title = title,
         programId = program?.id.orEmpty(),
+        readOnly = readOnly,
         credit =
             program
                 ?.creditName
@@ -217,10 +225,15 @@ internal fun programUiState(
         nameError = programName.text?.let { (validateProgramName(it) as? NameResult.Invalid)?.error },
         nameResets = programName.resets,
         timeline = program?.timeline().orEmpty(),
-        items = program?.items(view.open.orEmpty()).orEmpty(),
-        canAddPhase = program != null && canAddPhase(program),
-        action = program?.lifecycle?.action(),
-        singlePhaseId = program?.phases?.singleOrNull()?.id,
+        items = program?.items(view.open.orEmpty()).orEmpty().filterNot { readOnly && it is ProgramItem.AddDay },
+        canAddPhase = !readOnly && program != null && canAddPhase(program),
+        action = if (readOnly) ProgramAction.CHOOSE else program?.lifecycle?.action(),
+        singlePhaseId =
+            program
+                ?.phases
+                ?.singleOrNull()
+                ?.id
+                .takeUnless { readOnly },
         settings = program?.settings(view.settingsId, phaseName),
         rename = program?.rename(sheets),
         time = program?.time(sheets.view.timedId),

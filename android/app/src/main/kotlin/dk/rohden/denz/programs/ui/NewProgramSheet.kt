@@ -40,23 +40,24 @@ import dk.rohden.denz.designsystem.DenzBottomSheet
 @Composable
 internal fun NewProgramSheet(
     state: NewProgramSheetState,
-    onStartBlank: () -> Unit,
-    onNameChange: (String) -> Unit,
-    onCreate: () -> Unit,
+    callbacks: NewProgramCallbacks,
     onDismiss: () -> Unit,
+    catalogue: List<CatalogueRow> = emptyList(),
+    own: List<ProgramListRow> = emptyList(),
 ) {
     DenzBottomSheet(onDismiss) {
-        NewProgramContent(state, onStartBlank, onNameChange, onCreate)
+        NewProgramContent(state, callbacks, catalogue = catalogue, own = own)
     }
 }
 
+/** [catalogue] are the default programs that are offered and [own] the user's programs. */
 @Composable
 internal fun NewProgramContent(
     state: NewProgramSheetState,
-    onStartBlank: () -> Unit,
-    onNameChange: (String) -> Unit,
-    onCreate: () -> Unit,
+    callbacks: NewProgramCallbacks,
     modifier: Modifier = Modifier,
+    catalogue: List<CatalogueRow> = emptyList(),
+    own: List<ProgramListRow> = emptyList(),
 ) {
     Column(
         modifier
@@ -68,24 +69,49 @@ internal fun NewProgramContent(
         when (state.step) {
             NewProgramStep.CHOOSE -> {
                 SheetTitle(stringResource(R.string.program_new))
-                Text(
-                    text = stringResource(R.string.program_start_blank),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable(role = Role.Button, onClick = onStartBlank)
-                            .heightIn(min = 48.dp)
-                            .padding(horizontal = 24.dp, vertical = 12.dp),
-                )
+                if (catalogue.isNotEmpty()) {
+                    SheetChoice(stringResource(R.string.program_from_catalogue), callbacks.onFromCatalogue)
+                }
+                if (own.isNotEmpty()) {
+                    SheetChoice(stringResource(R.string.program_copy_mine), callbacks.onCopyMine)
+                }
+                SheetChoice(stringResource(R.string.program_import_file), callbacks.onImportFile)
+                SheetChoice(stringResource(R.string.program_start_blank), callbacks.onStartBlank)
+            }
+
+            NewProgramStep.CATALOGUE -> {
+                SheetTitle(stringResource(R.string.program_from_catalogue))
+                catalogue.forEach { CatalogueRowView(it, callbacks.onOpenDefault, callbacks.onStartDefault) }
+            }
+
+            NewProgramStep.COPY -> {
+                SheetTitle(stringResource(R.string.program_copy_mine))
+                own.forEach { row -> SheetChoice(row.name) { callbacks.onCopy(row.id) } }
             }
 
             NewProgramStep.NAME -> {
                 SheetTitle(stringResource(R.string.program_start_blank))
-                NameEntry(state, onNameChange, onCreate)
+                NameEntry(state, callbacks.onNameChange, callbacks.onCreate)
             }
         }
     }
+}
+
+@Composable
+private fun SheetChoice(
+    label: String,
+    onClick: () -> Unit,
+) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.bodyLarge,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClick = onClick)
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 24.dp, vertical = 12.dp),
+    )
 }
 
 @Composable

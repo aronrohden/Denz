@@ -51,11 +51,12 @@ internal fun BlockSummaryLine(
     callbacks: BlockCallbacks,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
+    readOnly: Boolean = false,
 ) {
     val parts = summaryParts(block.summary)
     val name = block.name?.full ?: stringResource(R.string.program_missing_exercise)
     val line = parts.joinToString(" ") { it.text }
-    if (block.customised) {
+    if (block.customised || readOnly) {
         Text(
             text = line,
             style = MaterialTheme.typography.bodyLarge,

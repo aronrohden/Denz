@@ -55,6 +55,8 @@ data class SessionUiState(
     val loaded: Boolean = false,
     /** There is no such session. */
     val missing: Boolean = false,
+    /** A session of a default program, which is only looked at. */
+    val readOnly: Boolean = false,
     val number: Int = 0,
     /** Null shows the number. */
     val name: String? = null,
@@ -81,8 +83,10 @@ internal fun sessionUiState(
     val index = day?.sessions.orEmpty().indexOfFirst { it.id == sessionId }
     val session = day?.sessions?.getOrNull(index)
     if (session == null) return SessionUiState(loaded = state.loaded, missing = state.loaded)
+    val readOnly = program.defaultKey != null
     return SessionUiState(
         loaded = true,
+        readOnly = readOnly,
         number = index + 1,
         name = session.name?.shownPlanName(),
         timeOfDayMinutes = session.timeOfDayMinutes?.takeIf { it in TIME_OF_DAY_MINUTES },
@@ -99,7 +103,7 @@ internal fun sessionUiState(
                     canDuplicate = canAddBlock(session),
                 )
             },
-        canAddBlock = canAddBlock(session),
+        canAddBlock = !readOnly && canAddBlock(session),
         inline = session.blocks.firstOrNull { it.id == inline?.blockId }?.let { inlineEdit(it, inline, units) },
         time = program.time(sheets.view.timedId),
         undo = state.undo?.prompt,

@@ -14,6 +14,7 @@ internal fun newProgram(
     id: String,
     name: String,
     now: Instant,
+    changedAt: Instant = now,
 ): ProgramEntity {
     val metadata = newSyncedMetadata(id, now)
     return ProgramEntity(
@@ -24,13 +25,13 @@ internal fun newProgram(
         localRevision = metadata.localRevision,
         syncedRevision = metadata.syncedRevision,
         name = name,
-        nameChangedAt = now,
+        nameChangedAt = changedAt,
         lifecycle = Lifecycle.Known.DRAFT.code,
-        lifecycleChangedAt = now,
+        lifecycleChangedAt = changedAt,
         creditName = null,
-        creditNameChangedAt = now,
+        creditNameChangedAt = changedAt,
         defaultKey = null,
-        defaultKeyChangedAt = now,
+        defaultKeyChangedAt = changedAt,
     )
 }
 
@@ -39,6 +40,7 @@ internal fun newPhase(
     programId: String,
     position: Int,
     now: Instant,
+    changedAt: Instant = now,
 ): ProgramPhaseEntity {
     val metadata = newSyncedMetadata(id, now)
     return ProgramPhaseEntity(
@@ -49,19 +51,19 @@ internal fun newPhase(
         localRevision = metadata.localRevision,
         syncedRevision = metadata.syncedRevision,
         programId = programId,
-        programIdChangedAt = now,
+        programIdChangedAt = changedAt,
         position = position,
-        positionChangedAt = now,
+        positionChangedAt = changedAt,
         name = null,
-        nameChangedAt = now,
+        nameChangedAt = changedAt,
         lengthKind = PhaseLength.Once.code,
-        lengthKindChangedAt = now,
+        lengthKindChangedAt = changedAt,
         repeatCount = null,
-        repeatCountChangedAt = now,
+        repeatCountChangedAt = changedAt,
         gapDays = 0,
-        gapDaysChangedAt = now,
+        gapDaysChangedAt = changedAt,
         defaultKey = null,
-        defaultKeyChangedAt = now,
+        defaultKeyChangedAt = changedAt,
     )
 }
 
@@ -71,6 +73,7 @@ internal fun newDay(
     phaseId: String,
     position: Int,
     now: Instant,
+    changedAt: Instant = now,
 ): ProgramDayEntity {
     val metadata = newSyncedMetadata(id, now)
     return ProgramDayEntity(
@@ -81,15 +84,15 @@ internal fun newDay(
         localRevision = metadata.localRevision,
         syncedRevision = metadata.syncedRevision,
         programId = programId,
-        programIdChangedAt = now,
+        programIdChangedAt = changedAt,
         phaseId = phaseId,
-        phaseIdChangedAt = now,
+        phaseIdChangedAt = changedAt,
         position = position,
-        positionChangedAt = now,
+        positionChangedAt = changedAt,
         rest = false,
-        restChangedAt = now,
+        restChangedAt = changedAt,
         defaultKey = null,
-        defaultKeyChangedAt = now,
+        defaultKeyChangedAt = changedAt,
     )
 }
 
@@ -99,6 +102,7 @@ internal fun newSession(
     dayId: String,
     position: Int,
     now: Instant,
+    changedAt: Instant = now,
 ): ProgramSessionEntity {
     val metadata = newSyncedMetadata(id, now)
     return ProgramSessionEntity(
@@ -109,17 +113,17 @@ internal fun newSession(
         localRevision = metadata.localRevision,
         syncedRevision = metadata.syncedRevision,
         programId = programId,
-        programIdChangedAt = now,
+        programIdChangedAt = changedAt,
         dayId = dayId,
-        dayIdChangedAt = now,
+        dayIdChangedAt = changedAt,
         position = position,
-        positionChangedAt = now,
+        positionChangedAt = changedAt,
         name = null,
-        nameChangedAt = now,
+        nameChangedAt = changedAt,
         timeOfDayMinutes = null,
-        timeOfDayMinutesChangedAt = now,
+        timeOfDayMinutesChangedAt = changedAt,
         defaultKey = null,
-        defaultKeyChangedAt = now,
+        defaultKeyChangedAt = changedAt,
     )
 }
 
@@ -129,16 +133,17 @@ internal fun newPhaseRows(
     phase: Phase,
     position: Int,
     now: Instant,
+    changedAt: Instant = now,
 ): PlanEntities {
     val row =
-        newPhase(phase.id, programId, position, now).copy(
+        newPhase(phase.id, programId, position, now, changedAt).copy(
             name = phase.name,
             lengthKind = phase.length.code,
             repeatCount = (phase.length as? PhaseLength.Repeat)?.count,
             gapDays = phase.gapDays,
         )
     return phase.days.foldIndexed(PlanEntities(phases = listOf(row))) { index, rows, day ->
-        rows + newDayRows(programId, phase.id, day, index, now)
+        rows + newDayRows(programId, phase.id, day, index, now, changedAt)
     }
 }
 
@@ -149,10 +154,11 @@ internal fun newDayRows(
     day: Day,
     position: Int,
     now: Instant,
+    changedAt: Instant = now,
 ): PlanEntities {
-    val row = newDay(day.id, programId, phaseId, position, now).copy(rest = day.rest)
+    val row = newDay(day.id, programId, phaseId, position, now, changedAt).copy(rest = day.rest)
     return day.sessions.foldIndexed(PlanEntities(days = listOf(row))) { index, rows, session ->
-        rows + newSessionRows(programId, day.id, session, index, now)
+        rows + newSessionRows(programId, day.id, session, index, now, changedAt)
     }
 }
 
@@ -163,14 +169,21 @@ internal fun newSessionRows(
     session: Session,
     position: Int,
     now: Instant,
+    changedAt: Instant = now,
 ): PlanEntities {
     val row =
-        newSession(session.id, programId, dayId, position, now)
+        newSession(session.id, programId, dayId, position, now, changedAt)
             .copy(name = session.name, timeOfDayMinutes = session.timeOfDayMinutes)
-    val blocks = session.blocks.mapIndexed { index, block -> newBlock(block, programId, session.id, index, now) }
+    val blocks =
+        session.blocks.mapIndexed {
+            index,
+            block,
+            ->
+            newBlock(block, programId, session.id, index, now, changedAt)
+        }
     val sets =
         session.blocks.flatMap { block ->
-            block.sets.mapIndexed { index, set -> newSet(set, programId, block.id, index, now) }
+            block.sets.mapIndexed { index, set -> newSet(set, programId, block.id, index, now, changedAt) }
         }
     return PlanEntities(sessions = listOf(row), blocks = blocks, sets = sets)
 }
@@ -181,6 +194,7 @@ internal fun newBlock(
     sessionId: String,
     position: Int,
     now: Instant,
+    changedAt: Instant = now,
 ): ProgramBlockEntity {
     val metadata = newSyncedMetadata(block.id, now)
     return ProgramBlockEntity(
@@ -191,21 +205,21 @@ internal fun newBlock(
         localRevision = metadata.localRevision,
         syncedRevision = metadata.syncedRevision,
         programId = programId,
-        programIdChangedAt = now,
+        programIdChangedAt = changedAt,
         sessionId = sessionId,
-        sessionIdChangedAt = now,
+        sessionIdChangedAt = changedAt,
         position = position,
-        positionChangedAt = now,
+        positionChangedAt = changedAt,
         exerciseId = block.exerciseId,
-        exerciseIdChangedAt = now,
+        exerciseIdChangedAt = changedAt,
         optionId = block.optionId,
-        optionIdChangedAt = now,
+        optionIdChangedAt = changedAt,
         notes = block.notes,
-        notesChangedAt = now,
+        notesChangedAt = changedAt,
         customised = block.customised,
-        customisedChangedAt = now,
+        customisedChangedAt = changedAt,
         defaultKey = null,
-        defaultKeyChangedAt = now,
+        defaultKeyChangedAt = changedAt,
     )
 }
 
@@ -215,6 +229,7 @@ internal fun newSet(
     blockId: String,
     position: Int,
     now: Instant,
+    changedAt: Instant = now,
 ): ProgramSetEntity {
     val metadata = newSyncedMetadata(set.id, now)
     return ProgramSetEntity(
@@ -225,24 +240,24 @@ internal fun newSet(
         localRevision = metadata.localRevision,
         syncedRevision = metadata.syncedRevision,
         programId = programId,
-        programIdChangedAt = now,
+        programIdChangedAt = changedAt,
         blockId = blockId,
-        blockIdChangedAt = now,
+        blockIdChangedAt = changedAt,
         position = position,
-        positionChangedAt = now,
+        positionChangedAt = changedAt,
         kind = set.kind.code,
-        kindChangedAt = now,
+        kindChangedAt = changedAt,
         reps = set.reps,
-        repsChangedAt = now,
+        repsChangedAt = changedAt,
         weightKg = set.weightKg,
-        weightKgChangedAt = now,
+        weightKgChangedAt = changedAt,
         durationSeconds = set.durationSeconds,
-        durationSecondsChangedAt = now,
+        durationSecondsChangedAt = changedAt,
         distanceM = set.distanceM,
-        distanceMChangedAt = now,
+        distanceMChangedAt = changedAt,
         cooldownSeconds = set.cooldownSeconds,
-        cooldownSecondsChangedAt = now,
+        cooldownSecondsChangedAt = changedAt,
         defaultKey = null,
-        defaultKeyChangedAt = now,
+        defaultKeyChangedAt = changedAt,
     )
 }

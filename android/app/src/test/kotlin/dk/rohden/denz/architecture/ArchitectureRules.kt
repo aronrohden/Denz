@@ -464,14 +464,15 @@ fun nameBasedUuidViolations(scope: KoScope): List<String> =
         .filter { nameBasedUuid.containsMatchIn(it.text) }
         .map { "${it.path}: only data.sync.DefaultIds creates name-based ids" }
 
-private val packagesThatDeriveIds = setOf("$ROOT_PACKAGE.portable.data", "$DATA_PACKAGE.sync", GYM_DATA_PACKAGE)
+private val packagesThatDeriveIds =
+    setOf("$ROOT_PACKAGE.portable.data", "$DATA_PACKAGE.sync", GYM_DATA_PACKAGE, PROGRAM_DATA_PACKAGE)
 
 /** Name-based ids go to default content and gym rows only, so that nothing else takes such an identity. */
 fun defaultIdsCallerViolations(scope: KoScope): List<String> =
     scope.files
         .filterNot { it.packageName in packagesThatDeriveIds }
         .filter { defaultIdsName.containsMatchIn(it.text) }
-        .map { "${it.path}: only portable.data and data.gym may use DefaultIds" }
+        .map { "${it.path}: only portable.data, data.gym and data.program may use DefaultIds" }
 
 private val movementAccess = Regex("""\.movement\b""")
 

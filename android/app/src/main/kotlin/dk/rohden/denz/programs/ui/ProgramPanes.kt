@@ -25,6 +25,8 @@ data class ProgramPanesNavigation(
     val onNavigateUp: () -> Unit = {},
     val onMissing: () -> Unit = {},
     val onCopy: () -> Unit = {},
+    /** Starts a copy of a default program. */
+    val onStartCopy: () -> Unit = {},
     val onDelete: () -> Unit = {},
     /** The session an exercise is picked for. */
     val onAddExercise: (String) -> Unit = {},
@@ -78,6 +80,7 @@ private fun structurePane(
                     onMissing = navigation.onMissing,
                     onOpenSession = pane.open,
                     onCopy = navigation.onCopy,
+                    onStartCopy = navigation.onStartCopy,
                     onDelete = navigation.onDelete,
                     onAddFromFile = navigation.onAddFromFile,
                 ),

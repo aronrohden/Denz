@@ -29,6 +29,7 @@ import dk.rohden.denz.programs.ui.ProgramsViewModel
 /** Where the screen below a closed editor finds the program to delete or copy, which it can then show. */
 private const val DELETED_PROGRAM_ID = "deletedProgramId"
 private const val COPIED_PROGRAM_ID = "copiedProgramId"
+private const val STARTED_PROGRAM_ID = "startedProgramId"
 
 /** The snackbars of the Programs tab on [opener], which also does what a program's editor asked of it. */
 @Composable
@@ -39,6 +40,7 @@ internal fun programPrompts(
     val actions = programs.actions
     RequestFromEditor(opener, DELETED_PROGRAM_ID, actions::delete)
     RequestFromEditor(opener, COPIED_PROGRAM_ID, actions::copyAndOpen)
+    RequestFromEditor(opener, STARTED_PROGRAM_ID) { actions.start(it, open = true) }
     val state = programs.uiState.collectAsStateWithLifecycle()
     // Only a changed prompt recomposes the screen, not every change of the list.
     val undo by remember { derivedStateOf { state.value.undo } }
@@ -50,6 +52,16 @@ internal fun programPrompts(
         message = message,
         onMessageDismiss = actions::dismiss,
     )
+}
+
+private fun NavHostController.askOpener(
+    request: String,
+    programId: String,
+    close: () -> Unit,
+) {
+    // Looked up on the tap: while a back gesture previews this screen, another one is still on top.
+    previousBackStackEntry?.savedStateHandle?.set(request, programId)
+    close()
 }
 
 /** [viewModelProvider] is given the graph's entry, which holds the id of the program. */
@@ -64,11 +76,7 @@ internal fun NavGraphBuilder.programEditorDestination(
             val programId = remember(graph) { graph.toRoute<ProgramEditorRoute>().programId }
             val viewModel = viewModelProvider(graph)
             val close: () -> Unit = { navController.popBackStack<ProgramEditorRoute>(inclusive = true) }
-            val closeAsking = { request: String ->
-                // Looked up on the tap: while a back gesture previews this screen, another one is still on top.
-                navController.previousBackStackEntry?.savedStateHandle?.set(request, programId)
-                close()
-            }
+            val closeAsking = { request: String -> navController.askOpener(request, programId, close) }
             var addingTo by rememberSaveable { mutableStateOf<String?>(null) }
             var swapping by rememberSaveable { mutableStateOf<String?>(null) }
             // Kept while the file picker is open, which the system may show over a destroyed app.
@@ -85,6 +93,7 @@ internal fun NavGraphBuilder.programEditorDestination(
                         onNavigateUp = { navController.popBackStack() },
                         onMissing = close,
                         onCopy = { closeAsking(COPIED_PROGRAM_ID) },
+                        onStartCopy = { closeAsking(STARTED_PROGRAM_ID) },
                         onDelete = { closeAsking(DELETED_PROGRAM_ID) },
                         onAddExercise = { addingTo = it },
                         onSwapExercise = { swapping = it },

@@ -15,6 +15,7 @@ import dk.rohden.denz.data.masterdata.newGroup
 import dk.rohden.denz.data.masterdata.newOption
 import dk.rohden.denz.data.masterdata.newVariation
 import dk.rohden.denz.data.masterdata.unlessWriteFails
+import dk.rohden.denz.data.program.PlanImports
 import dk.rohden.denz.data.sync.DefaultIds
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.di.IoDispatcher
@@ -50,6 +51,7 @@ class DefaultContentImporter
         private val dataStore: DataStore<Preferences>,
         private val queue: LocalUserWriteQueue,
         private val gyms: GymUnitHandler,
+        private val plans: PlanImports,
         private val clock: Clock,
         @IoDispatcher private val dispatcher: CoroutineDispatcher,
     ) : DefaultContent {
@@ -176,7 +178,16 @@ class DefaultContentImporter
                     options::findIdsIncludingDeleted,
                 ).map { (_, row) -> newOption(row.first, row.second, now, Instant.EPOCH) },
             )
+            addMissingAggregates(file, now)
+        }
+
+        // Gyms and programs, each of which its own writer adds with everything in it.
+        private suspend fun addMissingAggregates(
+            file: PortableFileV3,
+            now: Instant,
+        ) {
             gyms.addMissingDefaults(file, now)
+            plans.addMissingDefaults(file, now)
         }
 
         // Every item of the bundle has a key, which the build's tests make sure of.

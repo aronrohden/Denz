@@ -123,8 +123,7 @@ fun DenzApp(
             importDestination(navController, importViewModelProvider)
             navigation<ProfileGraph>(startDestination = ProfileRoute) {
                 composable<ProfileRoute> {
-                    val importFile =
-                        rememberImportPicker { navController.navigate(ImportRoute(it)) { launchSingleTop = true } }
+                    val importFile = rememberImportNavigation(navController)
                     ProfileScreenRoute(
                         onImportFile = importFile,
                         viewModel = profileViewModelProvider(),
@@ -146,6 +145,25 @@ fun DenzApp(
     }
 }
 
+/** Opens the system file picker, and the import of what is picked. Outlives a sheet that asks for it. */
+@Composable
+private fun rememberImportNavigation(navController: NavHostController) =
+    rememberImportPicker { navController.navigate(ImportRoute(it)) { launchSingleTop = true } }
+
+@Composable
+private fun gymPrompts(gyms: GymsViewModel): PlanPrompts {
+    val state = gyms.uiState.collectAsStateWithLifecycle()
+    val undo by remember { derivedStateOf { state.value.undo } }
+    val message by remember { derivedStateOf { state.value.message } }
+    return PlanPrompts(
+        undo = undo,
+        onUndo = gyms::undoDelete,
+        onUndoPromptDismiss = gyms::dismissUndo,
+        message = message,
+        onMessageDismiss = gyms::dismissMessage,
+    )
+}
+
 private fun NavGraphBuilder.plan(
     navController: NavHostController,
     exercisesViewModelProvider: @Composable () -> ExercisesViewModel,
@@ -156,12 +174,11 @@ private fun NavGraphBuilder.plan(
     navigation<PlanGraph>(startDestination = PlanRoute) {
         composable<PlanRoute> { entry ->
             val gyms = gymsViewModelProvider()
-            val gymsState = gyms.uiState.collectAsStateWithLifecycle()
-            val gymUndo by remember { derivedStateOf { gymsState.value.undo } }
-            val gymMessage by remember { derivedStateOf { gymsState.value.message } }
+            val gymPrompts = gymPrompts(gyms)
             DeleteFromGymEditor(entry, gyms::delete)
             val programs = programsViewModelProvider()
             val programPrompts = programPrompts(entry, programs)
+            val importPlan = rememberImportNavigation(navController)
             val exercises = exercisesViewModelProvider()
             val exercisesState = exercises.uiState.collectAsStateWithLifecycle()
             // Only a changed prompt recomposes the screen, not every change of the list.
@@ -189,7 +206,15 @@ private fun NavGraphBuilder.plan(
                     )
                 },
                 onNewProgram = programs::startNewProgram,
-                programsContent = { ProgramsRoute(programs, it, navController::openProgram, rememberShareSheet()) },
+                programsContent = {
+                    ProgramsRoute(
+                        viewModel = programs,
+                        contentPadding = it,
+                        onOpen = navController::openProgram,
+                        onShare = rememberShareSheet(),
+                        onImportFile = importPlan,
+                    )
+                },
                 onNewGym = { navController.navigate(GymEditorRoute()) { launchSingleTop = true } },
                 gymsContent = { padding ->
                     GymsRoute(
@@ -200,14 +225,7 @@ private fun NavGraphBuilder.plan(
                     )
                 },
                 programPrompts = programPrompts,
-                gymPrompts =
-                    PlanPrompts(
-                        undo = gymUndo,
-                        onUndo = gyms::undoDelete,
-                        onUndoPromptDismiss = gyms::dismissUndo,
-                        message = gymMessage,
-                        onMessageDismiss = gyms::dismissMessage,
-                    ),
+                gymPrompts = gymPrompts,
             )
         }
         managementDestinations()

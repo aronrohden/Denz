@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,15 +54,13 @@ private const val GYMS_KEY = "gyms"
 
 private const val CREDIT_KEY = "credit"
 
-// The name field and the timeline come before the items.
-private const val ITEMS_BEFORE_PHASES = 2
-
 /** Where the program screen leads. Copy and delete are done by the screen below, which is left to show them. */
 data class ProgramNavigation(
     val onNavigateUp: () -> Unit = {},
     val onMissing: () -> Unit = {},
     val onOpenSession: (String) -> Unit = {},
     val onCopy: () -> Unit = {},
+    val onStartCopy: () -> Unit = {},
     val onDelete: () -> Unit = {},
     val onAddFromFile: (ImportTarget) -> Unit = {},
 )
@@ -89,6 +88,7 @@ fun ProgramRoute(
                     viewModel.flush()
                     currentNavigation.onDelete()
                 },
+                onStartCopy = { currentNavigation.onStartCopy() },
                 onAddFromFile = { currentNavigation.onAddFromFile(it) },
             )
         }
@@ -154,28 +154,22 @@ private fun ProgramList(
         val index =
             uiState.items.indexOfFirst { it is ProgramItem.PhaseHeader && it.key == scrollTo && it.open }
         if (index >= 0) {
-            val before = ITEMS_BEFORE_PHASES + listOf(uiState.credit != null, uiState.gyms.isNotEmpty()).count { it }
+            val before = uiState.itemsBeforePhases
             listState.animateScrollToItem(index + before)
             scrollTo = null
         }
     }
     val reorder = rememberReorderState(listState, callbacks.days.onReorder)
-    val items = reorder.ordered(uiState.items, ProgramItem::key) { (it as? ProgramItem.Day)?.phaseId }
+    val items =
+        reorder.ordered(uiState.items, ProgramItem::key) {
+            (it as? ProgramItem.Day)?.phaseId.takeUnless { uiState.readOnly }
+        }
     LazyColumn(
         modifier = modifier.testTag(PROGRAM_ITEMS_TAG),
         state = listState,
         contentPadding = contentPadding,
     ) {
-        item(key = NAME_KEY, contentType = NAME_KEY) {
-            TypedNameField(
-                label = R.string.program_name,
-                value = uiState.name,
-                resets = uiState.nameResets,
-                error = uiState.nameError?.let { programNameError(it) },
-                onValueChange = callbacks.onNameChange,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
-            )
-        }
+        nameItem(uiState, callbacks)
         creditItem(uiState.credit)
         gymItem(uiState.gyms)
         if (uiState.timeline.isNotEmpty()) {
@@ -192,12 +186,18 @@ private fun ProgramList(
         items(items, key = ProgramItem::key, contentType = { it::class }) { item ->
             when (item) {
                 is ProgramItem.PhaseHeader -> {
-                    PhaseHeader(item, callbacks.phases, onShare = callbacks.onShare)
+                    PhaseHeader(item, callbacks.phases, onShare = callbacks.onShare, readOnly = uiState.readOnly)
                 }
 
                 is ProgramItem.Day -> {
                     ReorderableItem(reorder, item.key) { handle ->
-                        DayRow(item, callbacks, onOpenSession, handleModifier = handle)
+                        DayRow(
+                            item,
+                            callbacks,
+                            onOpenSession,
+                            handleModifier = handle,
+                            readOnly = uiState.readOnly,
+                        )
                     }
                 }
 
@@ -206,6 +206,24 @@ private fun ProgramList(
                 }
             }
         }
+    }
+}
+
+private fun LazyListScope.nameItem(
+    uiState: ProgramUiState,
+    callbacks: ProgramCallbacks,
+) {
+    // The top bar names a program that cannot be changed.
+    if (uiState.readOnly) return
+    item(key = NAME_KEY, contentType = NAME_KEY) {
+        TypedNameField(
+            label = R.string.program_name,
+            value = uiState.name,
+            resets = uiState.nameResets,
+            error = uiState.nameError?.let { programNameError(it) },
+            onValueChange = callbacks.onNameChange,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+        )
     }
 }
 
@@ -233,7 +251,7 @@ private fun overflowActions(
     uiState: ProgramUiState,
     callbacks: ProgramCallbacks,
 ): List<OverflowAction> {
-    if (!uiState.loaded || uiState.missing) return emptyList()
+    if (!uiState.loaded || uiState.missing || uiState.readOnly) return emptyList()
     val copy = stringResource(R.string.action_copy)
     val addPhase = stringResource(R.string.program_add_phase)
     val lengthAndGap = stringResource(R.string.program_length_and_gap)
@@ -261,8 +279,12 @@ private fun LifecycleBar(
         when (action) {
             ProgramAction.START -> R.string.program_start to callbacks.onStart
             ProgramAction.RESTART -> R.string.program_restart to callbacks.onRestart
+            ProgramAction.CHOOSE -> R.string.program_start to callbacks.onStartCopy
         }
     PinnedActionBar {
+        if (action == ProgramAction.CHOOSE) {
+            OutlinedButton(onClick = callbacks.onCopy) { Text(stringResource(R.string.program_use)) }
+        }
         Button(onClick = onClick) { Text(stringResource(label)) }
     }
 }

@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.gym.GymUnitHandler
+import dk.rohden.denz.data.program.PlanImports
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.portable.PortableFileV3
@@ -50,7 +51,16 @@ fun defaultContentImporter(
     queue: LocalUserWriteQueue,
     clock: Clock,
     bundle: DefaultBundle = DefaultBundle(context),
-) = DefaultContentImporter(bundle, database, dataStore, queue, gymUnitHandler(database), clock, Dispatchers.IO)
+) = DefaultContentImporter(
+    bundle,
+    database,
+    dataStore,
+    queue,
+    gymUnitHandler(database),
+    PlanImports(database, clock, IdGenerator { UUID.randomUUID().toString() }),
+    clock,
+    Dispatchers.IO,
+)
 
 private fun gymUnitHandler(database: DenzDatabase) =
     GymUnitHandler(database, IdGenerator { UUID.randomUUID().toString() }, Dispatchers.Default)

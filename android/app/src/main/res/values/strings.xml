@@ -585,6 +585,13 @@
     <string name="action_duplicate">Duplicate</string>
     <string name="program_phase">Phase %1$d</string>
     <string name="program_start">Start</string>
+    <string name="program_start_named">Start %1$s</string>
+    <string name="program_use">Use this program</string>
+    <string name="program_from_catalogue">From catalogue</string>
+    <string name="program_copy_mine">Copy one of mine</string>
+    <string name="program_import_file">Import file</string>
+    <string name="program_block_preview">Exercise</string>
+    <string name="program_preview_value">%1$s: %2$s</string>
     <string name="program_restart">Restart</string>
     <string name="program_add_phase">Add phase</string>
     <string name="program_add_from_file">Add from file</string>

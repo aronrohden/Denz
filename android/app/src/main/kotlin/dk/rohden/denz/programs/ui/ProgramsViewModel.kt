@@ -61,6 +61,8 @@ data class ProgramSection(
 
 enum class NewProgramStep {
     CHOOSE,
+    CATALOGUE,
+    COPY,
     NAME,
 }
 
@@ -73,12 +75,23 @@ data class NewProgramSheetState(
     val failed: Boolean = false,
 )
 
+/** A default program. */
+@Immutable
+data class CatalogueRow(
+    val id: String,
+    val name: String,
+    val phases: Int,
+    val days: Int,
+)
+
 @Immutable
 data class ProgramsUiState(
     val loaded: Boolean = false,
     /** Only the groups that have programs. */
     val sections: List<ProgramSection> = emptyList(),
     val newProgram: NewProgramSheetState? = null,
+    /** The default programs that are offered. */
+    val catalogue: List<CatalogueRow> = emptyList(),
     /** A new program whose editor is to be opened. */
     val openProgramId: String? = null,
     val undo: UndoPrompt? = null,
@@ -123,11 +136,13 @@ class ProgramsViewModel
         val uiState: StateFlow<ProgramsUiState> =
             combine(
                 source.observeSummaries().map { it.toSections() }.flowOn(dispatcher),
+                source.observeCatalogue().map { it.toCatalogue() }.flowOn(dispatcher),
                 sheet,
                 creation,
                 actions.notices,
             ) {
                 sections,
+                catalogue,
                 shown,
                 created,
                 notice,
@@ -135,6 +150,7 @@ class ProgramsViewModel
                 ProgramsUiState(
                     loaded = true,
                     sections = sections,
+                    catalogue = catalogue,
                     newProgram = shown?.copy(failed = created.failed),
                     openProgramId = created.createdId,
                     undo = notice.undo,
@@ -150,6 +166,20 @@ class ProgramsViewModel
 
         fun chooseBlank() {
             savedState[SHEET] = NewProgramStep.NAME
+        }
+
+        /** For Start blank on the empty tab, which asks for the name at once. */
+        fun startBlank() {
+            startNewProgram()
+            chooseBlank()
+        }
+
+        fun chooseCatalogue() {
+            savedState[SHEET] = NewProgramStep.CATALOGUE
+        }
+
+        fun chooseCopy() {
+            savedState[SHEET] = NewProgramStep.COPY
         }
 
         fun changeName(input: String) {
@@ -190,9 +220,18 @@ class ProgramsViewModel
         }
     }
 
-private fun List<ProgramSummary>.toSections(): List<ProgramSection> {
+private fun List<ProgramSummary>.sortedByName(): List<ProgramSummary> {
     val collator = Collator.getInstance()
     return sortedWith(compareBy<ProgramSummary, String>(collator) { it.name }.thenBy { it.id })
+}
+
+private fun List<ProgramSummary>.toCatalogue(): List<CatalogueRow> =
+    sortedByName().map {
+        CatalogueRow(it.id, it.name.cutForDisplay(PROGRAM_NAME_MAX_CODE_POINTS), it.phases, it.days)
+    }
+
+private fun List<ProgramSummary>.toSections(): List<ProgramSection> =
+    sortedByName()
         .map {
             ProgramListRow(
                 id = it.id,
@@ -204,7 +243,6 @@ private fun List<ProgramSummary>.toSections(): List<ProgramSection> {
         }.groupBy { it.group }
         .toSortedMap()
         .map { (group, rows) -> ProgramSection(group, rows) }
-}
 
 // A program of another app version is never offered as running or finished.
 private fun Lifecycle.group(): ProgramGroup =

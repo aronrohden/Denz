@@ -1,6 +1,7 @@
 package dk.rohden.denz.programs.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,7 +14,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,6 +29,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -51,6 +55,7 @@ fun ProgramsRoute(
     onOpen: (String) -> Unit,
     onShare: (file: String) -> Unit,
     modifier: Modifier = Modifier,
+    onImportFile: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val currentOnOpen by rememberUpdatedState(onOpen)
@@ -68,14 +73,40 @@ fun ProgramsRoute(
         }
     }
     val actions = viewModel.actions
-    ProgramsTab(uiState, contentPadding, onOpen, modifier, actions::copy, actions::delete, actions::share)
+    ProgramsTab(
+        uiState,
+        contentPadding,
+        onOpen,
+        modifier,
+        actions::copy,
+        actions::delete,
+        actions::share,
+        actions::start,
+        viewModel::startBlank,
+    )
     uiState.newProgram?.let {
+        // Leaving the sheet for another screen closes it, so that it is not there on the way back.
+        fun leave(then: () -> Unit) {
+            viewModel.dismissNewProgram()
+            then()
+        }
         NewProgramSheet(
             state = it,
-            onStartBlank = viewModel::chooseBlank,
-            onNameChange = viewModel::changeName,
-            onCreate = viewModel::createProgram,
+            callbacks =
+                NewProgramCallbacks(
+                    onFromCatalogue = viewModel::chooseCatalogue,
+                    onCopyMine = viewModel::chooseCopy,
+                    onImportFile = { leave(onImportFile) },
+                    onStartBlank = viewModel::chooseBlank,
+                    onNameChange = viewModel::changeName,
+                    onCreate = viewModel::createProgram,
+                    onOpenDefault = { id -> leave { onOpen(id) } },
+                    onStartDefault = { id -> leave { actions.start(id) } },
+                    onCopy = { id -> leave { actions.copyAndOpen(id) } },
+                ),
             onDismiss = viewModel::dismissNewProgram,
+            catalogue = uiState.catalogue,
+            own = uiState.sections.flatMap { section -> section.rows },
         )
     }
 }
@@ -90,23 +121,24 @@ fun ProgramsTab(
     onCopy: (String) -> Unit = {},
     onDelete: (String) -> Unit = {},
     onShare: (String) -> Unit = {},
+    onStartDefault: (String) -> Unit = {},
+    onStartBlank: () -> Unit = {},
 ) {
     Column(modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         // Neither is composed before the programs are there, so that a restored scroll position is not lost.
         if (!uiState.loaded) return@Column
         if (uiState.sections.isEmpty()) {
-            Text(
-                text = stringResource(R.string.program_none),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
+            NoPrograms(
+                catalogue = uiState.catalogue,
+                onOpen = onOpen,
+                onStart = onStartDefault,
+                onStartBlank = onStartBlank,
                 modifier =
                     Modifier
                         .weight(1f)
                         .cappedContentWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(contentPadding)
-                        .padding(24.dp),
+                        .padding(contentPadding),
             )
         } else {
             ProgramList(
@@ -120,6 +152,76 @@ fun ProgramsTab(
             )
         }
     }
+}
+
+/** The way to a first program. */
+@Composable
+private fun NoPrograms(
+    catalogue: List<CatalogueRow>,
+    onOpen: (String) -> Unit,
+    onStart: (String) -> Unit,
+    onStartBlank: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = stringResource(R.string.program_none),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+        )
+        catalogue.forEach { CatalogueRowView(it, onOpen, onStart) }
+        OutlinedButton(onClick = onStartBlank, modifier = Modifier.padding(top = 8.dp)) {
+            Text(stringResource(R.string.program_start_blank))
+        }
+    }
+}
+
+/** A default program, which opens its preview and is started with one tap. */
+@Composable
+internal fun CatalogueRowView(
+    row: CatalogueRow,
+    onOpen: (String) -> Unit,
+    onStart: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val start = stringResource(R.string.program_start_named, row.name)
+    Row(modifier.fillMaxWidth().padding(end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            Modifier
+                .weight(1f)
+                .clickable(role = Role.Button) { onOpen(row.id) }
+                .padding(start = 24.dp, top = 12.dp, bottom = 12.dp, end = 12.dp),
+        ) {
+            Text(
+                text = row.name,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            ProgramSize(row.phases, row.days)
+        }
+        Button(onClick = { onStart(row.id) }, modifier = Modifier.semantics { contentDescription = start }) {
+            Text(stringResource(R.string.program_start))
+        }
+    }
+}
+
+@Composable
+private fun ProgramSize(
+    phases: Int,
+    days: Int,
+) {
+    Text(
+        text =
+            if (phases > 1) {
+                pluralStringResource(R.plurals.program_phases, phases, phases)
+            } else {
+                pluralStringResource(R.plurals.program_days, days, days)
+            },
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable
@@ -200,16 +302,7 @@ private fun ProgramRowView(
                 color = MaterialTheme.colorScheme.onSurface,
             )
             LifecyclePill(row.group)
-            Text(
-                text =
-                    if (row.phases > 1) {
-                        pluralStringResource(R.plurals.program_phases, row.phases, row.phases)
-                    } else {
-                        pluralStringResource(R.plurals.program_days, row.days, row.days)
-                    },
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            ProgramSize(row.phases, row.days)
         }
         ItemMenu(actionsLabel, actions, state = menu)
     }

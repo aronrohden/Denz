@@ -42,15 +42,16 @@ internal fun DayRow(
     onOpenSession: (String) -> Unit,
     modifier: Modifier = Modifier,
     handleModifier: Modifier = Modifier,
+    readOnly: Boolean = false,
 ) {
     val label = stringResource(R.string.program_day, day.number)
     Column(modifier.fillMaxWidth().padding(top = 8.dp)) {
         val addFromFile = { callbacks.onAddFromFile(ImportTarget(TargetKind.DAY, day.key)) }
-        DayHeading(day, label, callbacks.days, addFromFile) {
+        DayHeading(day, label, callbacks.days, addFromFile, readOnly) {
             DragHandle(stringResource(R.string.program_reorder, label), handleModifier)
         }
-        day.sessions.forEach { SessionRow(it, day, label, callbacks, onOpenSession) }
-        if (day.canAddSession) {
+        day.sessions.forEach { SessionRow(it, day, label, callbacks, onOpenSession, readOnly) }
+        if (day.canAddSession && !readOnly) {
             val description = stringResource(R.string.program_add_session_to, label)
             TextButton(
                 onClick = { callbacks.sessions.onAdd(day.key) },
@@ -68,10 +69,11 @@ private fun DayHeading(
     label: String,
     callbacks: DayCallbacks,
     onAddFromFile: () -> Unit,
+    readOnly: Boolean,
     handle: @Composable () -> Unit,
 ) {
     val moves =
-        moveActions(day.canMoveUp, day.canMoveDown, { callbacks.onMoveUp(day.key) }) {
+        moveActions(!readOnly && day.canMoveUp, !readOnly && day.canMoveDown, { callbacks.onMoveUp(day.key) }) {
             callbacks.onMoveDown(day.key)
         }
     val rest = OverflowAction(stringResource(R.string.program_make_rest_day)) { callbacks.onRest(day.key) }
@@ -87,8 +89,10 @@ private fun DayHeading(
                 duplicate.takeIf { day.canDuplicate },
                 delete.takeIf { day.canDelete },
             )
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        handle()
+    // Without the handle the label keeps its place.
+    val start = if (readOnly) 60.dp else 12.dp
+    Row(Modifier.fillMaxWidth().padding(start = start, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!readOnly) handle()
         Column(
             Modifier
                 .weight(1f)
@@ -109,7 +113,7 @@ private fun DayHeading(
                 )
             }
         }
-        ItemMenu(stringResource(R.string.item_actions, label), menu)
+        if (!readOnly) ItemMenu(stringResource(R.string.item_actions, label), menu)
     }
 }
 
@@ -120,10 +124,13 @@ private fun SessionRow(
     dayLabel: String,
     callbacks: ProgramCallbacks,
     onOpenSession: (String) -> Unit,
+    readOnly: Boolean,
 ) {
     val name = sessionName(session.name, session.number)
     val moves =
-        moveActions(session.canMoveUp, session.canMoveDown, { callbacks.sessions.onMoveUp(session.id) }) {
+        moveActions(!readOnly && session.canMoveUp, !readOnly && session.canMoveDown, {
+            callbacks.sessions.onMoveUp(session.id)
+        }) {
             callbacks.sessions.onMoveDown(session.id)
         }
     val label = stringResource(R.string.program_session_of_day, name, dayLabel)
@@ -162,7 +169,9 @@ private fun SessionRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        ItemMenu(stringResource(R.string.item_actions, label), sessionActions(session, day, moves, callbacks))
+        if (!readOnly) {
+            ItemMenu(stringResource(R.string.item_actions, label), sessionActions(session, day, moves, callbacks))
+        }
     }
 }
 

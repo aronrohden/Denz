@@ -41,6 +41,7 @@ class ProgramListActions internal constructor(
 
     private var deleted: DeletedProgram? = null
     private var lastPromptId = FIRST_PROMPT_ID
+    private var starting = false
 
     fun copy(programId: String) = copy(programId, open = false)
 
@@ -58,6 +59,12 @@ class ProgramListActions internal constructor(
 
     /** For a copy made from the program's own screen, which gives way to the copy's. */
     fun copyAndOpen(programId: String) = copy(programId, open = true)
+
+    /** Starts a copy of a default program, which [open] opens as its own screen gives way to it. */
+    fun start(
+        programId: String,
+        open: Boolean = false,
+    ) = copy(programId, open, start = true)
 
     fun delete(programId: String) {
         val deletion = editing.delete(programId)
@@ -88,10 +95,16 @@ class ProgramListActions internal constructor(
     private fun copy(
         programId: String,
         open: Boolean,
+        start: Boolean = false,
     ) {
-        val copied = editing.copy(programId)
+        // A second tap before the first is stored would start a second copy.
+        if (start && starting) return
+        starting = starting || start
+        val copied = editing.copy(programId, start)
         scope.launch {
-            val id = copied.await() ?: return@launch failed()
+            val id = copied.await()
+            if (start) starting = false
+            if (id == null) return@launch failed()
             if (open) openCopy(id)
         }
     }
