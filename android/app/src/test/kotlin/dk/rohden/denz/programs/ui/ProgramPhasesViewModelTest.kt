@@ -3,6 +3,7 @@ package dk.rohden.denz.programs.ui
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.cash.turbine.ReceiveTurbine
@@ -25,10 +26,14 @@ import dk.rohden.denz.testing.insertStrength
 import dk.rohden.denz.testing.programRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -40,7 +45,7 @@ import org.robolectric.RobolectricTestRunner
 class ProgramPhasesViewModelTest {
     private val data = MasterDataFixture()
     private val store = ViewModelStore()
-    private var models = 0
+    private val scopes = mutableListOf<Job>()
 
     @Before
     fun main() = Dispatchers.setMain(Dispatchers.Unconfined)
@@ -48,6 +53,9 @@ class ProgramPhasesViewModelTest {
     @After
     fun close() {
         store.clear()
+        // A cancelled coroutine that is still on another thread comes back to the main dispatcher to finish, which
+        // must not happen while that dispatcher is being reset.
+        runBlocking { withTimeout(10_000) { scopes.joinAll() } }
         Dispatchers.resetMain()
         data.close()
     }
@@ -68,7 +76,8 @@ class ProgramPhasesViewModelTest {
                     )
                 }
             },
-        )["model-${models++}", ProgramEditorViewModel::class.java]
+        )["model-${scopes.size}", ProgramEditorViewModel::class.java]
+            .also { scopes += it.viewModelScope.coroutineContext.job }
 
     private fun handle(programId: String = "strength") = SavedStateHandle(mapOf("programId" to programId))
 

@@ -1,5 +1,6 @@
 package dk.rohden.denz.portable.data
 
+import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import assertk.assertThat
@@ -14,13 +15,16 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 
+// Not the app's own Application: its startup work opens denz.db in the background, over the file a test writes there.
 @RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
 class ImportCacheTest {
     private val now = Instant.parse("2026-01-02T12:00:00Z")
     private val cache = importCache(Dispatchers.Unconfined, Clock.fixed(now, ZoneOffset.UTC))
