@@ -41,7 +41,6 @@ internal class RecoveryEvaluator(
             val currentDays = phase.days
             val movingDay = currentDays.firstOrNull { it.id == dayId } ?: return@withContext emptyList()
             val remaining = currentDays.filterNot { it.id == dayId }
-            val affected = conflicts.map { it.laterSessionId to it.muscleId }.toSet()
             val existing = if (inputs.mode == RecoveryMode.REFUSE) memo.check(program, inputs) else null
             currentDays.indices.map { position ->
                 val order =
@@ -50,9 +49,7 @@ internal class RecoveryEvaluator(
                 val report = memo.check(candidate, inputs)
                 MoveDayEvaluation(
                     clearsConflict =
-                        affected.none { (sessionId, muscleId) ->
-                            report.conflicts.any { it.laterSessionId == sessionId && it.muscleId == muscleId }
-                        },
+                        conflicts.none { conflict -> report.conflicts.any { it.continues(conflict) } },
                     unavailable = existing != null && NewConflicts.between(existing, report).isNotEmpty(),
                 )
             }
@@ -67,6 +64,14 @@ internal class RecoveryEvaluator(
             NewConflicts.between(memo.check(before, inputs), memo.check(candidate, inputs))
         }
 }
+
+// Moved before the other session, the flagged one is the earlier of the same two sessions that are still too close.
+private fun RecoveryConflict.continues(conflict: RecoveryConflictDetail): Boolean =
+    muscleId == conflict.muscleId &&
+        (
+            laterSessionId == conflict.laterSessionId ||
+                (earlierSessionId == conflict.laterSessionId && laterSessionId == conflict.earlierSessionId)
+        )
 
 internal data class MoveDayEvaluation(
     val clearsConflict: Boolean,

@@ -210,6 +210,29 @@ class RecoveryProgramViewModelTest {
         }
 
     @Test
+    fun moveDayBeforeTheOtherSessionStillConflictsInWarnMode() =
+        runBlocking {
+            val viewModel = viewModel()
+            viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)
+            harness.awaitTrue { viewModel.uiState.value.loaded && viewModel.uiState.value.recoveryCount == 1 }
+
+            viewModel.callbacks.recovery.onMoveDay(checkNotNull(viewModel.uiState.value.sessionPill("push")))
+            harness.awaitTrue {
+                viewModel.uiState.value.moveDay
+                    ?.positions
+                    ?.all { it.clearsConflict != null } == true
+            }
+
+            val sheet = checkNotNull(viewModel.uiState.value.moveDay)
+            assertThat(sheet.positions.map { it.clearsConflict }).isEqualTo(listOf(false, false, true))
+            assertThat(sheet.positions.map { it.unavailable }).isEqualTo(listOf(false, false, false))
+
+            viewModel.callbacks.days.onReorder(sheet.dayId, sheet.positions.first().orderedDayIds)
+            harness.awaitTrue { viewModel.uiState.value.sessionPill("upper") != null }
+            assertThat(viewModel.uiState.value.recoveryCount).isEqualTo(1)
+        }
+
+    @Test
     fun refuseMoveDayMarksNewConflictPositionsUnavailableAndKeepsTheUndoPath() =
         runBlocking {
             data.preferences.setRecoveryMode(RecoveryMode.REFUSE)
@@ -230,7 +253,7 @@ class RecoveryProgramViewModelTest {
                 }
                 val sheet = checkNotNull(viewModel.uiState.value.moveDay)
                 assertThat(sheet.dayId).isEqualTo("day-2")
-                assertThat(sheet.positions.map { it.clearsConflict }).isEqualTo(listOf(true, false, true))
+                assertThat(sheet.positions.map { it.clearsConflict }).isEqualTo(listOf(false, false, true))
                 assertThat(sheet.positions.map { it.unavailable }).isEqualTo(listOf(true, false, false))
                 val clearingPosition = sheet.positions.last()
                 assertThat(clearingPosition.orderedDayIds).isEqualTo(listOf("day-1", "day-3", "day-2"))
