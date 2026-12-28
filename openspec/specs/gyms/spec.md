@@ -440,7 +440,7 @@ Gym values that come from storage, imported files or sync and break the validati
 - **AND** the Dumbbell row shows the default step
 
 ### Requirement: Gyms stay fast
-Opening the Gyms tab or a gym editor SHALL show local data without a blocking spinner. Next-step and plates-per-side lookups SHALL each answer within 1 ms on the S26 Ultra once the gym's data is loaded (assumed), and support results for 20 gyms (assumed) SHALL be ready within one frame of an inventory change.
+Opening the Gyms tab or a gym editor SHALL show local data without a blocking spinner. Next-step and plates-per-side lookups SHALL each answer within 1 ms on the S25 Ultra once the gym's data is loaded (assumed), and support results for 20 gyms (assumed) SHALL be ready within one frame of an inventory change.
 
 #### Scenario: Gyms tab opens without waiting
 - **GIVEN** the user has 20 gyms

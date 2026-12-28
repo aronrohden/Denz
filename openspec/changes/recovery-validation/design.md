@@ -180,7 +180,7 @@ dk.rohden.denz.settings.ui        (exists) two rows in the Planning section
 ## Performance
 
 - **Main-thread impact**: none. The check runs on the evaluator's confined `Dispatchers.Default` slice. Pill strings are precomputed in row models. The Refuse gate suspends the edit coroutine and never blocks the main thread. Composables only render pill models.
-- **Expected latency** (assumed targets, S26 Ultra):
+- **Expected latency** (assumed targets, S25 Ultra):
   - Incremental check after one edit on a typical program (3 phases × 7 days × 2 sessions × 8 blocks): < 1 ms expected, budget 16 ms including the gate. An applied or refused edit therefore still shows in the next frame (program-editor D7).
   - Full cold check of the large reference program (~4,500 rows, 63 sessions, 630 blocks): < 5 ms expected, budget 50 ms, run when the editor opens and when inputs change.
   - Move day sheet: up to 59 candidate evaluations < 30 ms in total, with placeholders until ready.

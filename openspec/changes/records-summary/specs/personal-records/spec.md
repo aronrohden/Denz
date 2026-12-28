@@ -340,7 +340,7 @@ Options with an unknown tracking type or weight-entry convention SHALL have no r
 - **THEN** no record is shown for it and other records are unaffected
 
 ### Requirement: Records performance
-Measured on the S26 Ultra with a release build:
+Measured on the S25 Ultra with a release build:
 - Detecting whether a completed set is a new record SHALL take under 5 ms after the set is applied, off the main thread, and SHALL not delay SET DONE beyond its 50 ms target.
 - Recalculating one option's records over 5,000 sets SHALL take under 20 ms (assumed).
 - Recalculating the records of every option over 10 years of logs (100,000 sets) SHALL take under 3 s (assumed), off the main thread.

@@ -56,7 +56,7 @@
   - sign up again with the same email
 
   Verify `pending` lists the account before `complete` and no longer after it, the user is in neither Users nor Deleted users of the tenant, and the new account is empty. Record only redacted outcomes in the PR (no email address or object id). If the tool refuses the account or any step fails, this task stays open: fix the bug in a direct PR and repeat the whole test before any Play upload
-- [ ] 6.4 (owner) Only after 6.3a has passed: upload a signed release bundle to the internal testing track, update the S26 Ultra from Play over the dev-linked internal build, follow the update steps and sign in with email OTP against prod, let data sync, open the privacy policy from About, and confirm a debug build cannot sign in to prod. Record the results in the PR
+- [ ] 6.4 (owner) Only after 6.3a has passed: upload a signed release bundle to the internal testing track, update the S25 Ultra from Play over the dev-linked internal build, follow the update steps and sign in with email OTP against prod, let data sync, open the privacy policy from About, and confirm a debug build cannot sign in to prod. Record the results in the PR
 - [ ] 6.4a (owner, blocks 9.2) Prove account deletion live in prod per design D14, after 5.4, 5.6 and 6.4 and before any external tester is invited. Use the Play-installed build on a device without data that exists nowhere else, and a test account that signed up with an email one-time passcode, never the owner's own account:
   - sync some data, then delete the account in the app with "Remove data from this device"
   - run `prod pending`, then `prod complete` after the owner's yes to it, per `AGENTS.md`
@@ -72,10 +72,10 @@
 - [ ] 7.3 (owner) Review the listing texts, graphics and both declaration drafts, request changes in the PR, and submit Data safety, Health apps (Activity and Fitness), content rating, target audience, ads and app access in Play Console. Verify Play Console's App content page shows every section complete
 - [ ] 7.4 Run `.\gradlew.bat quickCheck` and confirm it passes
 
-## 8. The release-equivalent build meets the startup and frame-timing targets on the S26 Ultra
+## 8. The release-equivalent build meets the startup and frame-timing targets on the S25 Ultra
 
 - [ ] 8.1 Extend the baseline profile generator journey with Home showing and acknowledging the health notice and regenerate the committed profile. Verify the profile coverage check passes and the release bundle check finds the profile
-- [ ] 8.2 (owner) Run the startup and frame-timing macrobenchmarks on `benchmarkRelease` on the S26 Ultra with the documented commands and record median cold start, frames within deadline and P99 in the PR. Verify median cold start is at most 500 ms, at least 95% of frames meet the deadline and P99 is at most 50 ms, or the owner records acceptance of the result
+- [ ] 8.2 (owner) Run the startup and frame-timing macrobenchmarks on `benchmarkRelease` on the S25 Ultra with the documented commands and record median cold start, frames within deadline and P99 in the PR. Verify median cold start is at most 500 ms, at least 95% of frames meet the deadline and P99 is at most 50 ms, or the owner records acceptance of the result
 - [ ] 8.3 Run `.\gradlew.bat quickCheck` and `.\gradlew.bat connectedCheck` and confirm both pass
 
 ## 9. The first closed testing release reaches invited testers from Google Play

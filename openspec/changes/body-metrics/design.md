@@ -263,7 +263,7 @@ Existing rules this change must satisfy, not add: no Vico import outside `design
 - **History:** a lazy list keyed by id. Chart points are prepared in the ViewModel off the main thread. 1,000 entries are a few tens of KB.
 - **Startup:** the scheduler's observation starts on the application scope after the first frame. WorkManager stays on-demand (sync D13).
 - **Background:** one short daily worker without network.
-- **Expected latency (assumed targets, S26 Ultra):** sheet open < 1 frame after tap. Valid value to stored < 50 ms after the 300 ms debounce. History first content with 1,000 entries < 300 ms. Card state change after saving bodyweight: next emission, < 50 ms.
+- **Expected latency (assumed targets, S25 Ultra):** sheet open < 1 frame after tap. Valid value to stored < 50 ms after the 300 ms debounce. History first content with 1,000 entries < 300 ms. Card state change after saving bodyweight: next emission, < 50 ms.
 - **How measured:** the frame-timing macrobenchmark and baseline profile journey extended with the history screen (1,000 seeded entries) and the entry sheet (nightly, 10% regression alert); a JVM timing guard for `asOf` over 10,000 lookups; StrictMode in the Maestro journey; the Compose stability check covering the new UiState classes.
 
 ## Security

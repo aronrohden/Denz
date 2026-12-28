@@ -348,7 +348,7 @@ A merged-manifest unit test asserts:
 | Live Update on API 36+: posted card has `hasPromotableCharacteristics()`, `FLAG_PROMOTED_ONGOING` when allowed, actions from the shade via UiAutomator log a set, content intent opens the workout | Instrumented test on an API 36+ emulator image | `connectedCheck` (`android-device`) |
 | Journey: start workout → permission dialog once → SET DONE → rest panel → +30 s → background → card countdown → Set done from shade → reopen → finish → card gone; airplane mode | Maestro flow (smoke tag), StrictMode clean | CI `android-device` |
 | Performance: SET DONE latency with timer, rest panel frame timing, card update counts | Macrobenchmark journey (rest panel shown during the rapid-sets journey) | nightly / reference device |
-| Owner device check: Samsung Now Bar, lock screen redaction and unlock-to-act, screen-off rest end latency (10 rests, recorded), Samsung battery settings | Manual on S26 Ultra, findings in the PR | owner |
+| Owner device check: Samsung Now Bar, lock screen redaction and unlock-to-act, screen-off rest end latency (10 rests, recorded), Samsung battery settings | Manual on S25 Ultra, findings in the PR | owner |
 
 ## Performance
 
@@ -358,7 +358,7 @@ A merged-manifest unit test asserts:
   - Notifications: the model is built on `Dispatchers.Default`, rendering and `notify` on a single IO lane, throttled to ≤ 1 post/s. Chronometers count on the system side.
   - Reminders: evaluated off the main thread with `conflate`/`mapLatest`. Projection reads reuse scheduling's memoised flow.
 - **Battery**: one inexact alarm per rest (cancelled on skip or undo), one WorkManager wake-up per planned reminder or daily check (typically 1–4 a day), no polling, no services. Expiry uses `setTimeoutAfter` instead of jobs.
-- **Expected latency** (targets, S26 Ultra, release):
+- **Expected latency** (targets, S25 Ultra, release):
   - rest panel visible within 2 frames of SET DONE (spec);
   - SET DONE latency unchanged (< 50 ms);
   - card update ≤ 1 s after an in-app action;
@@ -371,7 +371,7 @@ A merged-manifest unit test asserts:
   - the Macrobenchmark rapid-sets journey with the rest panel and pinned card active, frame timing and a SET DONE trace section, with the nightly 10% regression alert;
   - the baseline profile extended with the rest panel and Settings > Notifications;
   - StrictMode in the Maestro flow;
-  - the owner's screen-off latency record on the S26 Ultra.
+  - the owner's screen-off latency record on the S25 Ultra.
 
 ## Security
 
@@ -401,7 +401,7 @@ No cost impact. No Azure resource or paid service is added. All behaviour runs o
 
 ## Risks / Trade-offs
 
-- [Inexact alarms can deliver the background "Rest over" late, by tens of seconds when the device is idle or batching] → The pinned card's system-side countdown is always exact. The in-app alert is exact while Denz is on screen. Late alerts beyond 5 min are dropped. The owner measures screen-off latency on the S26 Ultra. If it is unacceptable, a later change may propose exact alarms or a short-lived service for owner approval (outside this change's scope).
+- [Inexact alarms can deliver the background "Rest over" late, by tens of seconds when the device is idle or batching] → The pinned card's system-side countdown is always exact. The in-app alert is exact while Denz is on screen. Late alerts beyond 5 min are dropped. The owner measures screen-off latency on the S25 Ultra. If it is unacceptable, a later change may propose exact alarms or a short-lived service for owner approval (outside this change's scope).
 - [Samsung battery optimisation ("sleeping apps") delays WorkManager reminders or alarms] → Reminders tolerate up to 60 min of lateness and are then dropped, never posted out of context. The owner check records the behaviour. Settings is not changed to ask for battery exemptions.
 - [The platform caps `ProgressStyle` segments or points, or Samsung's Now Bar renders the card differently] → Merging trailing pending segments (D8), the instrumented API 36 check, and the owner Now Bar check. The text summary always carries the progress.
 - [Live Update promotion refused for a `LOW` importance channel on some builds] → The instrumented test asserts promotion. If it fails, the channel moves to `DEFAULT` with `setSilent`, using a new channel id, recorded in the PR.
@@ -420,7 +420,7 @@ No cost impact. No Azure resource or paid service is added. All behaviour runs o
 - **Channels**: created on first start after the update.
 - **Workout screen and mini bar**: the rest panel and slot appear. Nothing else in logging changes.
 - **Rollout**: existing required checks (`android-quick`, `android-assemble`, `android-device` with the new instrumented test and Maestro flow). The `android-device` emulator image must be API 36 or later for the Live Update test. If the current image is older, a second API 36+ image is added to the job, recorded in testing.md. No new required check name.
-- **Owner check**: S26 Ultra Now Bar, lock screen and rest end latency before merge, recorded in the PR.
+- **Owner check**: S25 Ultra Now Bar, lock screen and rest end latency before merge, recorded in the PR.
 - **Rollback**: revert the PR. Channels stay listed in system settings until the app removes them. A follow-up build deletes unknown channels on start (assumed, only if a rollback happens). DataStore keys are ignored by older builds.
 
 ## Open Questions
@@ -437,4 +437,4 @@ No cost impact. No Azure resource or paid service is added. All behaviour runs o
   - +30 s cap at 10:00;
   - "Sound when rest ends" off and "Vibrate when rest ends" on;
   - channel importances.
-- The screen-off "Rest over" latency on the S26 Ultra. If it is unacceptable, an exact-alarm or service approach needs a separate owner decision.
+- The screen-off "Rest over" latency on the S25 Ultra. If it is unacceptable, an exact-alarm or service approach needs a separate owner decision.

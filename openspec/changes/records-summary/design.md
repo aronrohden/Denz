@@ -257,7 +257,7 @@ All numbers go through `domain.format` and `domain.units`; all words are string 
   - SET DONE keeps workout-logging's path. `LiveRecords` adds microseconds to the existing background mapping pass, not to the tap.
   - The celebration animates `graphicsLayer` scale and an outline alpha only (no relayout), on at most the visible badges.
   - The summary list is lazy with stable keys. Its first frame needs no I/O: the transition starts at once, and content arrives from indexed reads within it.
-- **Expected latency** (targets, S26 Ultra, release):
+- **Expected latency** (targets, S25 Ultra, release):
   - New-record detection: < 5 ms after the set is applied (spec), expected < 0.5 ms. The badge is on screen in the same frame as the completed set (< 50 ms SET DONE budget).
   - One key's fold over 5,000 rows: < 20 ms (expected about 2 ms).
   - Threshold change for observed keys: < 50 ms with no query.

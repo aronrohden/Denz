@@ -59,11 +59,11 @@
 - [ ] 8.2 Extend `ReminderRules` and the renderer with Pin before start per design D9: the window from 60 min before a timed session or from the Reminder time for an untimed one, non-promoted ongoing, replaced by the pinned card at start, removed when resolved or at midnight, dismissal remembered for the day, and the Gentle nudge suppressed while shown. Delivers "Pin before start shows today's next session". Verified by JUnit, `TestDriver` and Robolectric notification tests, including "Not promoted" at SDK 36
 - [ ] 8.3 Run `.\gradlew.bat quickCheck` and confirm it passes
 
-## 9. A real workout journey with rest timers, the pinned card and reminders passes end to end, meets the performance targets, and is checked on the S26 Ultra
+## 9. A real workout journey with rest timers, the pinned card and reminders passes end to end, meets the performance targets, and is checked on the S25 Ultra
 
 - [ ] 9.1 Extend the Maestro smoke flow per design D17: start a workout with the permission dialog once, SET DONE, rest panel, +30 s, go to Home with the mini bar countdown, background, Set done from the shade, reopen, finish and confirm the card is gone, with an airplane-mode run and StrictMode clean. Verify it passes in `android-device`
 - [ ] 9.2 Extend the rapid-sets Macrobenchmark journey with the rest panel and the pinned card active, plus the baseline profile with the rest panel and Settings > Notifications. Verify the "The rest timer never slows down logging" criteria on a local device or emulator and record the results in the PR
-- [ ] 9.3 Owner hands-on check on the S26 Ultra, recorded in the PR: Samsung Now Bar and lock-screen appearance of the pinned card (redacted and full), Set done and Skip rest with unlock, swiping away and return, the latency of 10 screen-off rest ends, the first-start permission prompt, and a Gentle reminder. Any finding that changes behaviour goes through `/opsx-update` before merge
+- [ ] 9.3 Owner hands-on check on the S25 Ultra, recorded in the PR: Samsung Now Bar and lock-screen appearance of the pinned card (redacted and full), Set done and Skip rest with unlock, swiping away and return, the latency of 10 screen-off rest ends, the first-start permission prompt, and a Gentle reminder. Any finding that changes behaviour goes through `/opsx-update` before merge
 - [ ] 9.4 Deliver the security review per `docs/foundation/security.md`, run by a reviewer separate from the implementer: map each threat in design.md's Security section to its mitigation and the test that proves it, check untrusted-input validation, secrets and personal data in code/logs/fixtures, permissions, exported components and RBAC, and new dependencies and actions, and confirm `security-scan`, `dependency-review` and `codeql` are green with no new suppression. Record findings with severity, status and evidence in the PR body; an open HIGH or CRITICAL finding blocks the PR. Verified by the findings table in the PR and the green scan checks
 - [ ] 9.5 Run `.\gradlew.bat quickCheck`, `.\gradlew.bat connectedCheck` and `maestro test android\maestro`, and confirm all pass and all required CI checks are green on the PR
 
@@ -71,4 +71,4 @@
 
 - `body-metrics` must post, cancel and build its tap intent only through the Body metrics hook here (design D6/D10): `NotificationPoster`, `NotificationGate.observeEnabled(BODY_METRICS)` and `DenzPendingIntents`, never `NotificationManagerCompat` or its own `PendingIntent`. Its D10 currently plans direct posting; run `/opsx-update` on `body-metrics` to align before it is applied.
 - `home-current` may move the Missed sessions tap target from Plan > Calendar to Home through its own change.
-- Archive the change after the PR is merged and the owner's S26 Ultra findings are resolved.
+- Archive the change after the PR is merged and the owner's S25 Ultra findings are resolved.

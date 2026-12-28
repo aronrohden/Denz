@@ -576,7 +576,7 @@ Home SHALL render its first frame, including the toggle and the pinned action ar
 - **AND** the today card appears without any empty-state message shown first
 
 ### Requirement: Home meets its performance targets
-Home SHALL meet these targets on the S26 Ultra release build (assumed): today and next-up cards visible within 300 ms of the first Home frame on a cold start with three active programs; at least 95% of frames within the frame deadline and P99 at most 50 ms while scrolling the Current view and swiping between views; the elapsed time redraws only its own text; drawing a body map adds no more than 1 ms per frame. Cold start SHALL stay within the app-wide target.
+Home SHALL meet these targets on the S25 Ultra release build (assumed): today and next-up cards visible within 300 ms of the first Home frame on a cold start with three active programs; at least 95% of frames within the frame deadline and P99 at most 50 ms while scrolling the Current view and swiping between views; the elapsed time redraws only its own text; drawing a body map adds no more than 1 ms per frame. Cold start SHALL stay within the app-wide target.
 
 #### Scenario: Measured targets
 - **GIVEN** the startup and frame-timing benchmarks run against Home with three active programs, a live workout and five workout cards

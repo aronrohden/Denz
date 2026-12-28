@@ -262,7 +262,7 @@ Plus the D3 schema convention test and the D11 licence completeness check, both 
   - A failed rollback can require a later asynchronous platform reconciliation before another selection is applied or persisted. Retries run only on recovery paths and do not block the main thread.
   - Licences are parsed once on the IO dispatcher and cached. The list is lazy.
 - **Expected latency**:
-  - The first Home frame waits asynchronously for the initial local theme read and mode reconciliation; this may extend the visible splash on cold start. There is no assumed added-latency bound. Cold start must remain within app-shell's targets (at most 500 ms median on the S26 Ultra, at most 800 ms on the CI profile), measured with the startup macrobenchmark.
+  - The first Home frame waits asynchronously for the initial local theme read and mode reconciliation; this may extend the visible splash on cold start. There is no assumed added-latency bound. Cold start must remain within app-shell's targets (at most 500 ms median on the S25 Ultra, at most 800 ms on the CI profile), measured with the startup macrobenchmark.
   - Setting change to visible: the next frame. To stored: under 50 ms typical (assumed).
   - First Room emission on a warm database: under 20 ms (assumed). Licences list first display: under 100 ms (assumed).
 - **How measured**:

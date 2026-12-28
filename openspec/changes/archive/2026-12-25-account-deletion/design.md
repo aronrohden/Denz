@@ -452,7 +452,7 @@ No cost impact: no new resource with a running cost and no paid service. The Ext
 3. **Foundation**: with the security review done and the required checks green, the agent plans the table and grant from the branch with `infra/apply-dev.ps1 -Root foundation -PlanOnly`, gets the owner's yes and applies that plan with `-Apply <sha256>` (D14). The command's second plan must report that nothing is left. Account deletion remains an owner procedure.
 4. **Merge** soon after the apply, because dev shows as drift until then. From a clean clone on `main`, require a clean `verify.ps1 Bootstrap` and `verify.ps1 Grants` before the owner approves the waiting deployment in the GitHub UI. `deploy-dev` then applies the setting, deploys the backend, and smoke-checks both pages and the 401 for anonymous deletion. Finish with `verify.ps1 Protected` for that run.
 5. **Owner checkpoint**:
-   - sign up a test account on the S26 Ultra and let it sync.
+   - sign up a test account on the S25 Ultra and let it sync.
    - delete it in the app with Keep, confirm the phone stays usable and signed out.
    - run `AccountTool pending` and `complete`.
    - confirm the user is gone from the external tenant and the recycle bin.

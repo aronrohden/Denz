@@ -303,7 +303,7 @@ The three required check names (`android-quick`, `android-assemble`, `android-de
   - A startup benchmark: cold start, at least 10 iterations, time to initial display, with the baseline profile required.
   - A frame-timing benchmark: the navigation and scroll journey with at least 5 iterations, reporting frame duration and overrun percentiles.
 - `:app` applies the `baselineprofile` consumer plugin, so release builds embed the committed profile. `profileinstaller` installs it for sideloaded builds, which covers the owner checkpoint.
-- Emulator runs set the benchmark library's emulator error suppression. The nightly job has no absolute targets: it compares startup median and frame P99 with the committed baseline (more than 10% worse), which is recorded from a successful nightly run because a local host-GPU emulator is not comparable, publishes all three measurements in the job summary, and raises the regression alert when the comparison fails. The comparison script checks the absolute targets only when run with `--targets`, which is how the reference-device run is checked. Reference-device targets are checked on the S26 Ultra with the local benchmark command at the owner checkpoint and recorded in the PR.
+- Emulator runs set the benchmark library's emulator error suppression. The nightly job has no absolute targets: it compares startup median and frame P99 with the committed baseline (more than 10% worse), which is recorded from a successful nightly run because a local host-GPU emulator is not comparable, publishes all three measurements in the job summary, and raises the regression alert when the comparison fails. The comparison script checks the absolute targets only when run with `--targets`, which is how the reference-device run is checked. Reference-device targets are checked on the S25 Ultra with the local benchmark command at the owner checkpoint and recorded in the PR.
 
 ### D24. Developer documentation
 
@@ -319,7 +319,7 @@ The three required check names (`android-quick`, `android-assemble`, `android-de
   - `RegionalSettings` is a handful of pattern lookups per configuration change or resume. Number and date formatters are created per locale and remembered, not rebuilt per row.
   - The hide-on-scroll observer does only arithmetic per scroll delta.
 - **Expected latency**:
-  - Cold start: at most 500 ms median on the S26 Ultra (assumed target); the CI emulator is monitored for trend only.
+  - Cold start: at most 500 ms median on the S25 Ultra (assumed target); the CI emulator is monitored for trend only.
   - Transitions: at most 300 ms by token.
   - Frames: at least 95% within the deadline, P99 at most 50 ms during navigation and scrolling.
   - Input parsing and formatting: well under 1 ms per value.
@@ -348,7 +348,7 @@ The three required check names (`android-quick`, `android-assemble`, `android-de
 
 ## Cost
 
-No cost impact. No Azure resource or paid service is added. CI uses GitHub-hosted standard Linux runners, which are free for public repositories (the repository is public). Pricing source: https://docs.github.com/billing/managing-billing-for-github-actions/about-billing-for-github-actions. Cheaper alternatives are not applicable. A paid device farm (for example Firebase Test Lab) was deliberately not used. Reference-device numbers come from the owner's own S26 Ultra.
+No cost impact. No Azure resource or paid service is added. CI uses GitHub-hosted standard Linux runners, which are free for public repositories (the repository is public). Pricing source: https://docs.github.com/billing/managing-billing-for-github-actions/about-billing-for-github-actions. Cheaper alternatives are not applicable. A paid device farm (for example Firebase Test Lab) was deliberately not used. Reference-device numbers come from the owner's own S25 Ultra.
 
 ## Risks / Trade-offs
 
@@ -359,7 +359,7 @@ No cost impact. No Azure resource or paid service is added. CI uses GitHub-hoste
 - [The navigation suite's show/hide API is missing or experimental in the pinned version] → `DenzNavigationScaffold` falls back to animating the bottom bar's visibility itself behind the same contract. Tests target behaviour, not the library API.
 - [The downloadable-font swap after first composition causes a relayout or visible flash] → The bundled files are the same font versions as the downloadable ones, so the swap is metric-identical. The startup benchmark covers the first frame. See Open Questions.
 - [JDK CLDR locale data used in JVM tests differs from Android ICU data on device] → A small instrumented test checks the da-DK and en-US outputs on a real Android runtime.
-- [No API 37 emulator image is available for CI yet] → The newest available image (≥ 35) runs in CI. The S26 Ultra on Android 17 is checked at the owner checkpoint.
+- [No API 37 emulator image is available for CI yet] → The newest available image (≥ 35) runs in CI. The S25 Ultra on Android 17 is checked at the owner checkpoint.
 - [CodeQL's Kotlin extractor does not support the pinned Kotlin 2.5 (it supports versions below 2.4.30), so `java-kotlin` cannot be scanned by CodeQL] → Compensating checks are Detekt, Lint, Trivy, dependency-review and the independent security review. `java-kotlin` is enabled, with a Gradle build step, once CodeQL supports the pinned Kotlin. The first attempt failed with `Kotlin version 2.5.0 is too recent` in `codeql (java-kotlin)`.
 - [Detekt or compose-rules lag behind the Kotlin version] → Detekt runs without type resolution and the versions are pinned. Detekt uses the 2.0 pre-release line (D1) because the stable 1.23 line does not support Kotlin 2.5. A pre-release may change rule names or config keys between alphas, so upgrades are deliberate pin bumps that keep `detekt.yml` valid, never a disabled check. If they become incompatible, the agent reports it rather than disabling the check.
 - [The Konsist text rule for string literals gives false positives] → Narrow argument targets (`Text`, content description, label), with test tags and previews excluded.
@@ -375,7 +375,7 @@ Greenfield, so there is nothing to migrate. Rollout:
 1. The implementing PR adds `android/` and the workflows. The three Android jobs run on the PR.
 2. Once each job has reported green, its name is added to `main` branch protection's required checks and testing.md is updated in the same PR.
 3. The PR merges with all checks green.
-4. Owner checkpoint: the owner installs the release-optimised build on the S26 Ultra and the Tab S9 (sideload with adb, using the AGENTS.md commands) and checks navigation feel, transitions, predictive back, the tablet rail, and system bars with 3-button and gesture navigation. The reference-device benchmark numbers are recorded in the PR.
+4. Owner checkpoint: the owner installs the release-optimised build on the S25 Ultra and the Tab S9 (sideload with adb, using the AGENTS.md commands) and checks navigation feel, transitions, predictive back, the tablet rail, and system bars with 3-button and gesture navigation. The reference-device benchmark numbers are recorded in the PR.
 
 Rollback: revert the PR and remove the three required check names from branch protection. No data or cloud state is involved.
 
