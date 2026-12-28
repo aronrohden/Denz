@@ -1,0 +1,192 @@
+package dk.rohden.denz.recovery.ui
+
+import assertk.assertThat
+import assertk.assertions.isEmpty
+import assertk.assertions.isEqualTo
+import assertk.assertions.isNull
+import dk.rohden.denz.domain.exercise.ExerciseName
+import dk.rohden.denz.domain.exercise.TrackingType
+import dk.rohden.denz.domain.program.Block
+import dk.rohden.denz.domain.program.Day
+import dk.rohden.denz.domain.program.Lifecycle
+import dk.rohden.denz.domain.program.Phase
+import dk.rohden.denz.domain.program.PhaseLength
+import dk.rohden.denz.domain.program.PlanExercise
+import dk.rohden.denz.domain.program.Program
+import dk.rohden.denz.domain.program.Session
+import dk.rohden.denz.domain.recovery.ConflictKey
+import dk.rohden.denz.domain.recovery.ConflictKind
+import dk.rohden.denz.domain.recovery.RecoveryConflict
+import dk.rohden.denz.domain.recovery.RecoveryInputs
+import dk.rohden.denz.domain.recovery.RecoveryMuscle
+import dk.rohden.denz.domain.recovery.RecoveryReport
+import org.junit.Test
+import java.util.Locale
+
+private const val CHEST = "chest"
+private const val TRICEPS = "triceps"
+private const val SIDE_DELTS = "side-delts"
+
+class RecoveryPillMapperTest {
+    private val inputs =
+        RecoveryInputs.create(
+            muscles =
+                listOf(
+                    RecoveryMuscle(CHEST, "Chest", 48),
+                    RecoveryMuscle(TRICEPS, "Triceps", 36),
+                    RecoveryMuscle(SIDE_DELTS, "Side delts", 48),
+                ),
+            exerciseTags =
+                mapOf(
+                    "press" to listOf(CHEST),
+                    "pushdown" to listOf(TRICEPS),
+                    "raise" to listOf(SIDE_DELTS),
+                ),
+        )
+    private val program =
+        Program(
+            id = "program",
+            name = "Strength",
+            lifecycle = Lifecycle.Known.DRAFT,
+            creditName = null,
+            defaultKey = null,
+            phases =
+                listOf(
+                    Phase(
+                        "phase",
+                        null,
+                        PhaseLength.Once,
+                        0,
+                        listOf(
+                            Day(
+                                "day",
+                                false,
+                                listOf(
+                                    Session(
+                                        "push",
+                                        "Push",
+                                        null,
+                                        listOf(
+                                            block("press-block", "press"),
+                                            block("tri-block", "pushdown"),
+                                            block("raise-block", "raise"),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+        )
+
+    @Test
+    fun theWorstSessionConflictAndOnlyItsMatchingBlocksAreMapped() {
+        val report =
+            RecoveryReport(
+                listOf(
+                    conflict(CHEST, "upper", "push", elapsed = 24 * 60, required = 48 * 60),
+                    conflict(TRICEPS, "upper", "push", elapsed = 24 * 60, required = 36 * 60),
+                ),
+            )
+
+        val presentation = RecoveryPillMapper.map(program, report, inputs, Locale.US)
+
+        assertThat(presentation.sessionPills["push"])
+            .isEqualTo(RecoveryPillModel("Chest", 24, 48, furtherGroups = 1))
+        assertThat(presentation.blockPills["press-block"])
+            .isEqualTo(RecoveryPillModel("Chest", 24, 48, furtherGroups = 0))
+        assertThat(presentation.blockPills["tri-block"])
+            .isEqualTo(RecoveryPillModel("Triceps", 24, 36, furtherGroups = 0))
+        assertThat(presentation.blockPills["raise-block"]).isNull()
+        assertThat(presentation.warningCount).isEqualTo(1)
+    }
+
+    @Test
+    fun elapsedHoursRoundDownAndEqualSeverityUsesRegionalNameOrder() {
+        val report =
+            RecoveryReport(
+                listOf(
+                    conflict(TRICEPS, "earlier-triceps", "push", elapsed = 24 * 60 - 1, required = 48 * 60),
+                    conflict(CHEST, "earlier-chest", "push", elapsed = 24 * 60 - 1, required = 48 * 60),
+                ),
+            )
+
+        val pill = RecoveryPillMapper.map(program, report, inputs, Locale.US).sessionPills.getValue("push")
+
+        assertThat(pill).isEqualTo(RecoveryPillModel("Chest", 23, 48, furtherGroups = 1))
+    }
+
+    @Test
+    fun anEmptyReportProducesNoPillsOrWarningCount() {
+        val presentation = RecoveryPillMapper.map(program, RecoveryReport(), inputs, Locale.US)
+
+        assertThat(presentation.sessionPills).isEmpty()
+        assertThat(presentation.blockPills).isEmpty()
+        assertThat(presentation.warningCount).isEqualTo(0)
+    }
+
+    @Test
+    fun warningCountCountsConflictingSessionsNotConflictingMuscleGroups() {
+        val twoSessionProgram =
+            program.copy(
+                phases =
+                    listOf(
+                        program.phases.single().copy(
+                            days =
+                                program.phases.single().days +
+                                    Day(
+                                        "day-2",
+                                        false,
+                                        listOf(Session("pull", "Pull", null, listOf(block("pull-block", "press")))),
+                                    ),
+                        ),
+                    ),
+            )
+        val report =
+            RecoveryReport(
+                listOf(
+                    conflict(CHEST, "upper", "push", elapsed = 24 * 60, required = 48 * 60),
+                    conflict(TRICEPS, "upper", "push", elapsed = 24 * 60, required = 36 * 60),
+                    conflict(CHEST, "push", "pull", elapsed = 24 * 60, required = 48 * 60),
+                ),
+            )
+
+        assertThat(RecoveryPillMapper.map(twoSessionProgram, report, inputs, Locale.US).warningCount).isEqualTo(2)
+    }
+
+    private fun conflict(
+        muscleId: String,
+        earlier: String,
+        later: String,
+        elapsed: Int,
+        required: Int,
+    ) = RecoveryConflict(
+        key = ConflictKey(muscleId, earlier, later, ConflictKind.IN_PHASE),
+        muscleId = muscleId,
+        earlierSessionId = earlier,
+        laterSessionId = later,
+        elapsedMinutes = elapsed,
+        requiredMinutes = required,
+    )
+
+    private fun block(
+        id: String,
+        exerciseId: String,
+    ) = Block(
+        id = id,
+        exerciseId = exerciseId,
+        exercise =
+            PlanExercise(
+                exerciseId,
+                cooldownSeconds = 0.0,
+                options = emptyList(),
+                trackingType = TrackingType.Known.REPS_WEIGHT,
+                name = ExerciseName("", exerciseId, exerciseId),
+            ),
+        optionId = null,
+        effectiveOptionId = null,
+        notes = null,
+        customised = false,
+        sets = emptyList(),
+    )
+}

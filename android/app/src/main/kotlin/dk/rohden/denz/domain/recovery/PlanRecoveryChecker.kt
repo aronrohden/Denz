@@ -1,0 +1,187 @@
+package dk.rohden.denz.domain.recovery
+
+import dk.rohden.denz.domain.program.Phase
+import dk.rohden.denz.domain.program.PhaseLength
+import dk.rohden.denz.domain.program.Program
+
+object PlanRecoveryChecker {
+    fun check(
+        program: Program,
+        inputs: RecoveryInputs,
+    ): RecoveryReport = RecoveryMemo().check(program, inputs)
+
+    internal fun checkPhase(
+        phase: CompiledPhase,
+        inputs: RecoveryInputs,
+    ): List<RecoveryConflict> {
+        val previous = mutableMapOf<Int, SessionSlot>()
+        val conflicts = mutableListOf<RecoveryConflict>()
+        phase.slots.forEach { later ->
+            later.muscles.indexes().forEach { muscleIndex ->
+                val muscle = inputs.muscleAt(muscleIndex)
+                val earlier = previous[muscleIndex]
+                if (earlier != null) {
+                    val elapsed = elapsedMinutes(earlier, later)
+                    val required = muscle.recoveryHours * 60
+                    if (elapsed < required) {
+                        val key = ConflictKey(muscle.id, earlier.sessionId, later.sessionId, ConflictKind.IN_PHASE)
+                        conflicts +=
+                            RecoveryConflict(
+                                key = key,
+                                muscleId = muscle.id,
+                                earlierSessionId = earlier.sessionId,
+                                laterSessionId = later.sessionId,
+                                elapsedMinutes = elapsed,
+                                requiredMinutes = required,
+                            )
+                    }
+                }
+                previous[muscleIndex] = later
+            }
+        }
+        return conflicts
+    }
+}
+
+data class PhaseFingerprint(
+    val dayIds: List<String>,
+    val restDays: List<Boolean>,
+    val orderedSessions: List<SessionFingerprint>,
+    val length: PhaseLength,
+    val gapDays: Int,
+    val inputsVersion: Long,
+)
+
+data class SessionFingerprint(
+    val dayId: String,
+    val sessionId: String,
+    val timeMinutes: Int?,
+    val muscleSet: MuscleSet,
+)
+
+data class PhaseRecoveryResult(
+    val compiled: CompiledPhase,
+    val inPhaseConflicts: List<RecoveryConflict>,
+    val firstAndLastOccurrences: Map<Int, MuscleOccurrences>,
+)
+
+data class MuscleOccurrences(
+    val first: SessionSlot,
+    val last: SessionSlot,
+)
+
+/** Per-editor cache. Callers keep it confined to one evaluator dispatcher. */
+class RecoveryMemo {
+    private val sessionMuscles = mutableMapOf<String, SessionCacheEntry>()
+    private val phases = mutableMapOf<String, PhaseCacheEntry>()
+
+    internal var sessionMuscleBuildCount = 0
+        private set
+
+    internal var phaseBuildCount = 0
+        private set
+
+    fun check(
+        program: Program,
+        inputs: RecoveryInputs,
+    ): RecoveryReport {
+        val liveSessionIds =
+            program.phases.flatMap { phase -> phase.days.flatMap { day -> day.sessions.map { it.id } } }.toSet()
+        sessionMuscles.keys.retainAll(liveSessionIds)
+        val livePhaseIds = program.phases.mapTo(mutableSetOf()) { it.id }
+        phases.keys.retainAll(livePhaseIds)
+        val conflicts =
+            program.phases.flatMap { phase ->
+                val sessionSets =
+                    phase.days
+                        .flatMap { day -> day.sessions.map { it.id to muscles(it, inputs) } }
+                        .toMap()
+                val fingerprint = fingerprint(phase, inputs, sessionSets)
+                val cached = phases[phase.id]?.takeIf { it.fingerprint == fingerprint }
+                val result =
+                    cached?.result ?: run {
+                        val compiled =
+                            SequenceCompiler.compile(phase) { session ->
+                                sessionSets[session.id] ?: MuscleSet.EMPTY
+                            }
+                        PhaseRecoveryResult(
+                            compiled = compiled,
+                            inPhaseConflicts = PlanRecoveryChecker.checkPhase(compiled, inputs),
+                            firstAndLastOccurrences = occurrences(compiled),
+                        ).also {
+                            phaseBuildCount++
+                            phases[phase.id] = PhaseCacheEntry(fingerprint, it)
+                        }
+                    }
+                result.inPhaseConflicts
+            }
+        return RecoveryReport(conflicts)
+    }
+
+    private fun muscles(
+        session: dk.rohden.denz.domain.program.Session,
+        inputs: RecoveryInputs,
+    ): MuscleSet {
+        val exerciseIds = session.blocks.map { it.exerciseId }
+        val cached = sessionMuscles[session.id]
+        if (cached?.exerciseIds == exerciseIds && cached.inputsVersion == inputs.version) return cached.muscles
+        val muscles =
+            session.blocks.fold(MuscleSet.EMPTY) { result, block ->
+                if (block.exercise == null) result else result.union(inputs.musclesForExercise(block.exerciseId))
+            }
+        sessionMuscleBuildCount++
+        sessionMuscles[session.id] = SessionCacheEntry(exerciseIds, inputs.version, muscles)
+        return muscles
+    }
+
+    private fun fingerprint(
+        phase: Phase,
+        inputs: RecoveryInputs,
+        sessionSets: Map<String, MuscleSet>,
+    ): PhaseFingerprint =
+        PhaseFingerprint(
+            dayIds = phase.days.map { it.id },
+            restDays = phase.days.map { it.rest },
+            orderedSessions =
+                phase.days.flatMap { day ->
+                    day.sessions.map { session ->
+                        SessionFingerprint(
+                            dayId = day.id,
+                            sessionId = session.id,
+                            timeMinutes = session.timeOfDayMinutes?.takeIf { it in VALID_SESSION_MINUTES },
+                            muscleSet = sessionSets[session.id] ?: MuscleSet.EMPTY,
+                        )
+                    }
+                },
+            length = phase.length,
+            gapDays = phase.gapDays.coerceIn(VALID_GAP_DAYS),
+            inputsVersion = inputs.version,
+        )
+
+    private fun occurrences(phase: CompiledPhase): Map<Int, MuscleOccurrences> {
+        val result = mutableMapOf<Int, MuscleOccurrences>()
+        phase.slots.forEach { slot ->
+            slot.muscles.indexes().forEach { muscleIndex ->
+                val previous = result[muscleIndex]
+                result[muscleIndex] =
+                    if (previous == null) {
+                        MuscleOccurrences(slot, slot)
+                    } else {
+                        previous.copy(last = slot)
+                    }
+            }
+        }
+        return result
+    }
+
+    private data class SessionCacheEntry(
+        val exerciseIds: List<String>,
+        val inputsVersion: Long,
+        val muscles: MuscleSet,
+    )
+
+    private data class PhaseCacheEntry(
+        val fingerprint: PhaseFingerprint,
+        val result: PhaseRecoveryResult,
+    )
+}

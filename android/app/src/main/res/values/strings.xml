@@ -716,6 +716,21 @@
     <string name="program_gym_missing">%1$s: missing %2$s</string>
     <string name="program_gym_missing_text">%1$s missing %2$s</string>
     <string name="program_gym_missing_reason">Missing %1$s.</string>
+    <string name="recovery_warning_label">Recovery warning</string>
+    <string name="recovery_pill_text">%1$s %2$dh/%3$dh</string>
+    <string name="recovery_pill_text_more">%1$s %2$dh/%3$dh +%4$d</string>
+    <plurals name="recovery_warning_description">
+        <item quantity="one">Recovery warning: %1$s, %2$d of %3$d hour</item>
+        <item quantity="other">Recovery warning: %1$s, %2$d of %3$d hours</item>
+    </plurals>
+    <plurals name="recovery_warning_description_more">
+        <item quantity="one">Recovery warning: %1$s, %2$d of %3$d hour, and %4$d more</item>
+        <item quantity="other">Recovery warning: %1$s, %2$d of %3$d hours, and %4$d more</item>
+    </plurals>
+    <plurals name="recovery_warning_count">
+        <item quantity="one">%1$d recovery warning</item>
+        <item quantity="other">%1$d recovery warnings</item>
+    </plurals>
     <string name="program_edit_number">Edit</string>
     <string name="program_number_of">%1$s: %2$s, %3$s</string>
     <string name="program_add_exercise_to">Add exercise to %1$s</string>

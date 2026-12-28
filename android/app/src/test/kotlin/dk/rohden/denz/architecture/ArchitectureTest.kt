@@ -22,6 +22,7 @@ class ArchitectureTest {
             listOf(
                 ::packageLayoutViolations,
                 ::domainPurityViolations,
+                ::recoveryArchitectureViolations,
                 ::layerDirectionViolations,
                 ::accountBoundaryViolations,
                 ::dataPurityViolations,

@@ -59,6 +59,7 @@ class ProgramLifecycleViewModelTest {
                 ProgramEditorViewModel(
                     data.programRepository,
                     data.planWriter,
+                    data.recoveryInputsReader,
                     SavedStateHandle(mapOf("programId" to id)),
                     Dispatchers.Default,
                     data.ids,

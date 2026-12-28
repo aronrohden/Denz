@@ -36,6 +36,7 @@ import dk.rohden.denz.data.program.ProgramPhaseEntity
 import dk.rohden.denz.data.program.ProgramRepository
 import dk.rohden.denz.data.program.ProgramSessionEntity
 import dk.rohden.denz.data.program.ProgramSetEntity
+import dk.rohden.denz.data.recovery.RecoveryInputsReader
 import dk.rohden.denz.data.sync.DefaultIds
 import dk.rohden.denz.data.user.LocalUserRepository
 import dk.rohden.denz.data.user.LocalUserWriteQueue
@@ -115,6 +116,7 @@ class MasterDataFixture(
         PlanSharing(context, queue, database, programRepository, users, shareFiles, Dispatchers.Default)
     }
     val gymSupport = GymSupportReader(database, preferences, Dispatchers.Default)
+    val recoveryInputsReader = RecoveryInputsReader(database, Dispatchers.Unconfined)
 
     fun storedPrograms(): List<ProgramEntity> =
         runBlocking(Dispatchers.IO) {

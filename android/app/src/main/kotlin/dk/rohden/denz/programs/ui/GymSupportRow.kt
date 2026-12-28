@@ -2,6 +2,7 @@ package dk.rohden.denz.programs.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dk.rohden.denz.R
 import dk.rohden.denz.data.gym.GymSupportReader
@@ -43,6 +44,7 @@ internal fun gymItems(
 internal fun GymSupportRow(
     gyms: List<GymItem>,
     modifier: Modifier = Modifier,
+    recoveryCount: Int = 0,
 ) {
     val pills =
         gyms.map { gym ->
@@ -66,6 +68,21 @@ internal fun GymSupportRow(
                     description = stringResource(R.string.program_gym_missing, gym.name, missing),
                 )
             }
-        }
+        } +
+            listOfNotNull(
+                if (recoveryCount == 0) {
+                    null
+                } else {
+                    val label = pluralStringResource(R.plurals.recovery_warning_count, recoveryCount, recoveryCount)
+                    PillSpec(
+                        meaning = FitnessMeaning.Missed,
+                        icon = DenzIcons.Warning,
+                        name = stringResource(R.string.recovery_warning_label),
+                        detail = PillDetail(stringResource(R.string.recovery_warning_label), label),
+                        text = label,
+                        description = label,
+                    )
+                },
+            )
     PillRow(pills, modifier)
 }

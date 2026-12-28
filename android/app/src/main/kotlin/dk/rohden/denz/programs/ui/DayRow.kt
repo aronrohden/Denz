@@ -29,6 +29,7 @@ import dk.rohden.denz.designsystem.screenReaderActions
 import dk.rohden.denz.domain.format.formatTime
 import dk.rohden.denz.portable.data.ImportTarget
 import dk.rohden.denz.portable.data.TargetKind
+import dk.rohden.denz.recovery.ui.RecoveryWarningPill
 import java.time.Instant
 import java.time.ZoneOffset
 
@@ -148,25 +149,30 @@ private fun SessionRow(
         Modifier.fillMaxWidth().padding(start = 60.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(
-            Modifier
-                .weight(1f)
-                .heightIn(min = 48.dp)
-                .clickable(role = Role.Button) { onOpenSession(session.id) }
-                .semantics(mergeDescendants = true) { contentDescription = texts.description }
-                .screenReaderActions(moves)
-                .padding(vertical = 4.dp),
-        ) {
-            Text(
-                text = texts.title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = texts.details,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Column(Modifier.weight(1f)) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable(role = Role.Button) { onOpenSession(session.id) }
+                    .semantics(mergeDescendants = true) { contentDescription = texts.description }
+                    .screenReaderActions(moves)
+                    .padding(vertical = 4.dp),
+            ) {
+                Text(
+                    text = texts.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = texts.details,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            session.recoveryPill?.let {
+                RecoveryWarningPill(it, Modifier.padding(bottom = 4.dp))
+            }
         }
         if (!readOnly) {
             DeferredItemMenu(texts.menuLabel) { sessionActions(session, day, moves, callbacks) }

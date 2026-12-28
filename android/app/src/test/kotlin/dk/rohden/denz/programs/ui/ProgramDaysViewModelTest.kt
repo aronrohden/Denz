@@ -55,6 +55,7 @@ class ProgramDaysViewModelTest {
                 ProgramEditorViewModel(
                     data.programRepository,
                     data.planWriter,
+                    data.recoveryInputsReader,
                     savedState,
                     Dispatchers.Default,
                     data.ids,

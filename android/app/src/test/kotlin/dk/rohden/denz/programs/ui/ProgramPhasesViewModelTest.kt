@@ -69,6 +69,7 @@ class ProgramPhasesViewModelTest {
                     ProgramEditorViewModel(
                         data.programRepository,
                         data.planWriter,
+                        data.recoveryInputsReader,
                         savedState,
                         Dispatchers.Unconfined,
                         data.ids,

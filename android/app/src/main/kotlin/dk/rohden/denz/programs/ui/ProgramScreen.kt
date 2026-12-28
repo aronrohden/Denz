@@ -174,7 +174,7 @@ private fun ProgramList(
     ) {
         nameItem(uiState, callbacks)
         creditItem(uiState.credit)
-        gymItem(uiState.gyms)
+        gymItem(uiState.gyms, uiState.recoveryCount)
         if (uiState.timeline.isNotEmpty()) {
             item(key = TIMELINE_KEY, contentType = TIMELINE_KEY) {
                 PhaseTimeline(
@@ -242,10 +242,17 @@ private fun LazyListScope.creditItem(credit: String?) {
     }
 }
 
-private fun LazyListScope.gymItem(gyms: List<GymItem>) {
-    if (gyms.isEmpty()) return
+private fun LazyListScope.gymItem(
+    gyms: List<GymItem>,
+    recoveryCount: Int,
+) {
+    if (gyms.isEmpty() && recoveryCount == 0) return
     item(key = GYMS_KEY, contentType = GYMS_KEY) {
-        GymSupportRow(gyms, Modifier.padding(horizontal = 24.dp))
+        GymSupportRow(
+            gyms = gyms,
+            modifier = Modifier.padding(horizontal = 24.dp),
+            recoveryCount = recoveryCount,
+        )
     }
 }
 

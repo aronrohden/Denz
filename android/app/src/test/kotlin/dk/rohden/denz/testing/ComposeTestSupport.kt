@@ -217,16 +217,10 @@ private class AppSources(
         )
 
     @Composable
-    fun programEditor(graph: NavBackStackEntry) =
-        programEditorViewModel(
-            graph,
-            data?.programRepository ?: NoPlans,
-            data?.planWriter ?: NoPlans,
-            data?.ids ?: NoIds,
-            // The editor opens only for a stored program.
-            checkNotNull(data).gymSupport,
-            data.planSharing,
-        )
+    fun programEditor(graph: NavBackStackEntry): ProgramEditorViewModel {
+        val masterData = checkNotNull(data)
+        return programEditorViewModel(graph, masterData)
+    }
 }
 
 @Composable
@@ -335,21 +329,18 @@ private fun programsViewModel(
 @Composable
 private fun programEditorViewModel(
     graph: NavBackStackEntry,
-    source: PlanSource,
-    editing: PlanEditing,
-    ids: IdGenerator,
-    gymSupport: GymSupportReader,
-    sharing: PlanShare,
+    data: MasterDataFixture,
 ): ProgramEditorViewModel =
     viewModel(graph) {
         ProgramEditorViewModel(
-            source,
-            editing,
+            data.programRepository,
+            data.planWriter,
+            data.recoveryInputsReader,
             createSavedStateHandle(),
             Dispatchers.Main,
-            ids,
-            gymSupport,
-            sharing,
+            data.ids,
+            data.gymSupport,
+            data.planSharing,
             testWording(),
         )
     }

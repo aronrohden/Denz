@@ -23,7 +23,7 @@ private val allowedSubPackage =
             """domain(\.\w+)+|di|data(\.\w+)+|[a-z]+\.(ui|data)(\.\w+)*)$""",
     )
 private val featurePackage =
-    Regex("""^$ROOT_PACKAGE\.(?!navigation\.|designsystem\.|domain\.)([a-z]+)\.(ui|data)(\.|$)""")
+    Regex("""^$ROOT_PACKAGE\.(?!navigation\.|designsystem\.|domain\.|recovery\.)([a-z]+)\.(ui|data)(\.|$)""")
 private val uiPackage = Regex("""^$ROOT_PACKAGE\.[a-z]+\.ui(\.|$)""")
 private val dataPackage = Regex("""^$ROOT_PACKAGE\.[a-z]+\.data(\.|$)""")
 private val sharedDataPackage = Regex("""^$DATA_PACKAGE(\.|$)""")
@@ -60,6 +60,9 @@ private val importsOfPureRules = listOf("java.", "kotlin.", "$DOMAIN_PACKAGE.")
 
 private const val PROGRAM_DATA_PACKAGE = "$DATA_PACKAGE.program"
 private const val PROGRAM_DOMAIN_PACKAGE = "$DOMAIN_PACKAGE.program"
+private const val RECOVERY_DOMAIN_PACKAGE = "$DOMAIN_PACKAGE.recovery"
+private const val RECOVERY_DATA_PACKAGE = "$DATA_PACKAGE.recovery"
+private const val RECOVERY_UI_PACKAGE = "$ROOT_PACKAGE.recovery.ui"
 private const val PLAN_WRITER_FILE = "PlanWriter"
 
 private val programDaoName = Regex("""\b(?:programDao|planDao|ProgramDao|PlanDao)\b""")
@@ -140,6 +143,51 @@ fun domainPurityViolations(scope: KoScope): List<String> =
         .filter { it.packageName.startsWith(DOMAIN_PACKAGE) }
         .filter { file -> file.imports.any { isForbiddenInDomain(it.name) } }
         .map { "${it.path}: domain must not depend on Android, AndroidX, Compose or app packages outside domain" }
+
+fun recoveryArchitectureViolations(scope: KoScope): List<String> {
+    val recoveryPackages =
+        mapOf(
+            "RecoveryInputs" to RECOVERY_DOMAIN_PACKAGE,
+            "RecoveryReport" to RECOVERY_DOMAIN_PACKAGE,
+            "PlanRecoveryChecker" to RECOVERY_DOMAIN_PACKAGE,
+            "SequenceCompiler" to RECOVERY_DOMAIN_PACKAGE,
+            "RecoveryInputsReader" to RECOVERY_DATA_PACKAGE,
+            "RecoveryPillMapper" to RECOVERY_UI_PACKAGE,
+            "RecoveryWarningPill" to RECOVERY_UI_PACKAGE,
+            "RecoveryEvaluator" to "$ROOT_PACKAGE.programs.ui",
+        )
+    val layout =
+        scope.files
+            .filter { it.name in recoveryPackages }
+            .filter { it.packageName != recoveryPackages[it.name] }
+            .map { "${it.path}: ${it.name} belongs in ${recoveryPackages[it.name]}" }
+    val domainPurity =
+        scope.files
+            .filter { it.packageName == RECOVERY_DOMAIN_PACKAGE }
+            .filter { file ->
+                file.imports.any { import ->
+                    val name = import.name
+                    !name.startsWith("java.") && !name.startsWith("kotlin.") && !name.startsWith("$DOMAIN_PACKAGE.")
+                }
+            }.map { "${it.path}: domain.recovery may import only domain, Kotlin and JDK APIs" }
+    val recoveryUiStorage =
+        scope.files
+            .filter { it.packageName == RECOVERY_UI_PACKAGE }
+            .filter { file ->
+                file.imports.any {
+                    it.name.startsWith("androidx.room.") ||
+                        it.name.substringAfterLast('.').let { name -> name.endsWith("Dao") || name.endsWith("Entity") }
+                }
+            }.map { "${it.path}: recovery.ui must not import Room, DAOs or entities" }
+    val evaluatorUsage =
+        scope.files
+            .filter { Regex("\\bRecoveryEvaluator\\b").containsMatchIn(it.text) }
+            .filterNot {
+                it.name in setOf("RecoveryEvaluator", "ProgramEditorViewModel") ||
+                    it.packageName == RECOVERY_DATA_PACKAGE
+            }.map { "${it.path}: RecoveryEvaluator may be used only by ViewModels and data.recovery" }
+    return layout + domainPurity + recoveryUiStorage + evaluatorUsage
+}
 
 private fun isForbiddenInDomain(import: String): Boolean =
     import.startsWith("android.") ||

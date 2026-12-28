@@ -11,6 +11,7 @@ import dk.rohden.denz.domain.program.PlanTreeBuilder
 import dk.rohden.denz.domain.program.ProgramRow
 import dk.rohden.denz.domain.program.SessionRow
 import dk.rohden.denz.domain.program.SetRow
+import dk.rohden.denz.recovery.ui.RecoveryPresentation
 import org.junit.Test
 import kotlin.random.Random
 import kotlin.time.Duration
@@ -52,7 +53,7 @@ class LargeProgramTimingTest {
                         NameField(),
                         NameField(),
                         view,
-                        SessionSheets(),
+                        EditorUiContext(SessionSheets(), RecoveryPresentation()),
                     ) { _, _ -> SessionTexts() }.items.size
             }
 

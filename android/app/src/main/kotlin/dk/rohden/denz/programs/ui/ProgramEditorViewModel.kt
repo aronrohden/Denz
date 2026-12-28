@@ -12,6 +12,7 @@ import dk.rohden.denz.data.program.PlanShare
 import dk.rohden.denz.data.program.PlanSource
 import dk.rohden.denz.data.program.restart
 import dk.rohden.denz.data.program.start
+import dk.rohden.denz.data.recovery.RecoveryInputsReader
 import dk.rohden.denz.designsystem.RegionalSettings
 import dk.rohden.denz.di.DefaultDispatcher
 import dk.rohden.denz.di.IdGenerator
@@ -19,15 +20,21 @@ import dk.rohden.denz.domain.exercise.NameResult
 import dk.rohden.denz.domain.program.PlanEdit
 import dk.rohden.denz.domain.program.SummaryUnits
 import dk.rohden.denz.domain.program.validateProgramName
+import dk.rohden.denz.domain.recovery.RecoveryMode
+import dk.rohden.denz.domain.recovery.RecoveryReport
 import dk.rohden.denz.domain.units.defaultUnitsFor
 import dk.rohden.denz.portable.data.ImportTarget
+import dk.rohden.denz.recovery.ui.RecoveryPillMapper
+import dk.rohden.denz.recovery.ui.RecoveryPresentation
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -70,6 +77,7 @@ class ProgramEditorViewModel
     constructor(
         private val source: PlanSource,
         editing: PlanEditing,
+        recoveryInputsReader: RecoveryInputsReader,
         savedState: SavedStateHandle,
         @DefaultDispatcher private val dispatcher: CoroutineDispatcher,
         ids: IdGenerator,
@@ -79,6 +87,7 @@ class ProgramEditorViewModel
     ) : ViewModel() {
         private val programId: String = checkNotNull(savedState[PROGRAM_ID])
         private val edits = PlanEdits(programId, editing, viewModelScope, ::written, ::rejected)
+        private val recoveryEvaluator = RecoveryEvaluator()
         private val programName = TypedName(savedState, NAME, ::nameEdit)
         private val phases = PhaseActions(savedState, edits, ids)
 
@@ -100,17 +109,42 @@ class ProgramEditorViewModel
         private val sessionStates = mutableMapOf<String, StateFlow<SessionUiState>>()
         private val blockStates = mutableMapOf<String, StateFlow<BlockEditorUiState>>()
 
+        @OptIn(ExperimentalCoroutinesApi::class)
+        private val recoveryState: StateFlow<EditorRecoveryState> =
+            combine(edits.state, recoveryInputsReader.observe(), locale) { state, inputs, locale ->
+                Triple(state, inputs, locale)
+            }.mapLatest { (state, inputs, locale) ->
+                val program = state.overlay.shown
+                val report =
+                    if (program == null || inputs.mode == RecoveryMode.OFF) {
+                        RecoveryReport()
+                    } else {
+                        recoveryEvaluator.evaluate(program, inputs)
+                    }
+                EditorRecoveryState(
+                    plan = state,
+                    presentation = RecoveryPillMapper.map(program, report, inputs, locale),
+                )
+            }.flowOn(dispatcher)
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), EditorRecoveryState())
+
         internal val shares = ShareRequests(programId, sharing, viewModelScope)
 
         val uiState: StateFlow<ProgramUiState> =
             combine(
-                edits.state,
+                recoveryState,
                 programName.field,
                 phases.name.field,
                 phases.view,
                 combine(sessions.sheets, regional, ::Pair),
-            ) { state, name, phaseName, view, (sheets, settings) ->
-                programUiState(state, name, phaseName, view, sheets) { day, session ->
+            ) { recovery, name, phaseName, view, (sheets, settings) ->
+                programUiState(
+                    recovery.plan,
+                    name,
+                    phaseName,
+                    view,
+                    EditorUiContext(sheets, recovery.presentation),
+                ) { day, session ->
                     wording.of(day, session, settings)
                 }
             }.combine(
@@ -170,8 +204,14 @@ class ProgramEditorViewModel
         /** The state of the screen of one session. */
         fun session(sessionId: String): StateFlow<SessionUiState> =
             sessionStates.getOrPut(sessionId) {
-                combine(edits.state, inline.view, sessions.sheets, units) { state, view, sheets, units ->
-                    sessionUiState(sessionId, state, view, sheets, units)
+                combine(recoveryState, inline.view, sessions.sheets, units) { recovery, view, sheets, units ->
+                    sessionUiState(
+                        sessionId,
+                        recovery.plan,
+                        view,
+                        EditorUiContext(sheets, recovery.presentation),
+                        units,
+                    )
                 }.flowOn(dispatcher)
                     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), SessionUiState())
             }
@@ -230,3 +270,8 @@ class ProgramEditorViewModel
             editor.notes.rejected(edit)
         }
     }
+
+private data class EditorRecoveryState(
+    val plan: PlanState = PlanState(),
+    val presentation: RecoveryPresentation = RecoveryPresentation(),
+)

@@ -14,6 +14,8 @@ import dk.rohden.denz.domain.program.canAddBlock
 import dk.rohden.denz.domain.program.dayOfSession
 import dk.rohden.denz.domain.program.exerciseName
 import dk.rohden.denz.domain.units.WeightUnit
+import dk.rohden.denz.recovery.ui.RecoveryPillModel
+import dk.rohden.denz.recovery.ui.RecoveryPresentation
 import java.math.BigDecimal
 
 /** A block on the session screen. */
@@ -28,6 +30,7 @@ data class BlockItem(
     val canMoveUp: Boolean,
     val canMoveDown: Boolean,
     val canDuplicate: Boolean,
+    val recoveryPill: RecoveryPillModel? = null,
 )
 
 /** Why the typed number is not stored, with the range it has to be in. */
@@ -71,11 +74,16 @@ data class SessionUiState(
     val message: MessagePrompt? = null,
 )
 
+internal data class EditorUiContext(
+    val sheets: SessionSheets,
+    val recovery: RecoveryPresentation,
+)
+
 internal fun sessionUiState(
     sessionId: String,
     state: PlanState,
     inline: InlineView?,
-    sheets: SessionSheets,
+    context: EditorUiContext,
     units: SummaryUnits,
 ): SessionUiState {
     val program = state.overlay.shown
@@ -101,11 +109,12 @@ internal fun sessionUiState(
                     canMoveUp = at > 0,
                     canMoveDown = at < session.blocks.lastIndex,
                     canDuplicate = canAddBlock(session),
+                    recoveryPill = context.recovery.blockPills[block.id],
                 )
             },
         canAddBlock = !readOnly && canAddBlock(session),
         inline = session.blocks.firstOrNull { it.id == inline?.blockId }?.let { inlineEdit(it, inline, units) },
-        time = program.time(sheets.view.timedId),
+        time = program.time(context.sheets.view.timedId),
         undo = state.undo?.prompt,
         message = state.message,
     )

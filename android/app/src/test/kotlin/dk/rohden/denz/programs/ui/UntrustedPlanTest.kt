@@ -54,6 +54,7 @@ class UntrustedPlanTest {
                 ProgramEditorViewModel(
                     data.programRepository,
                     data.planWriter,
+                    data.recoveryInputsReader,
                     SavedStateHandle(mapOf("programId" to "p")),
                     Dispatchers.Default,
                     data.ids,

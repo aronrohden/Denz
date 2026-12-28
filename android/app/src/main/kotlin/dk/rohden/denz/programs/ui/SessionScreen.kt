@@ -55,6 +55,7 @@ import dk.rohden.denz.designsystem.moveActions
 import dk.rohden.denz.designsystem.rememberReorderState
 import dk.rohden.denz.designsystem.screenReaderActions
 import dk.rohden.denz.domain.exercise.ExerciseName
+import dk.rohden.denz.recovery.ui.RecoveryWarningPill
 
 const val SESSION_ITEMS_TAG = "session_items"
 
@@ -304,6 +305,9 @@ private fun BlockRow(
         }
         Column(Modifier.padding(start = 60.dp, end = 16.dp)) {
             BlockSummaryLine(block, inline, callbacks, { navigation.onOpenBlock(block.id) }, readOnly = readOnly)
+            block.recoveryPill?.let {
+                RecoveryWarningPill(it, Modifier.padding(bottom = 4.dp))
+            }
             if (block.name == null && !readOnly) {
                 TextButton(onClick = swap.onClick) { Text(swap.label) }
             }
