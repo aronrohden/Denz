@@ -24,7 +24,11 @@ class StartupBenchmark {
             startupMode = StartupMode.COLD,
             iterations = STARTUP_ITERATIONS,
             setupBlock = {
-                if (iteration == 0) signInWithUnsyncedChanges()
+                if (iteration == 0) {
+                    // Without what earlier classes left behind, such as the large program.
+                    device.executeShellCommand("pm clear $TARGET_PACKAGE")
+                    signInWithUnsyncedChanges()
+                }
                 pressHome()
             },
         ) {
@@ -74,5 +78,28 @@ class FrameTimingBenchmark {
             },
         ) {
             navigationAndScrollJourney()
+        }
+}
+
+// The large program's frames, apart from the navigation journey so that each has its own result and baseline.
+class LargeProgramFrameTimingBenchmark {
+    @get:Rule
+    val benchmarkRule = MacrobenchmarkRule()
+
+    @Test
+    fun openScrollAndDragALargeProgram() =
+        benchmarkRule.measureRepeated(
+            packageName = TARGET_PACKAGE,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = CompilationMode.Partial(),
+            startupMode = null,
+            iterations = FRAME_TIMING_ITERATIONS,
+            setupBlock = {
+                launchHome()
+                requireAppDrawn()
+                if (iteration == 0) ensureLargeProgram()
+            },
+        ) {
+            programsJourney()
         }
 }

@@ -3,6 +3,7 @@ package dk.rohden.denz.performance
 import assertk.assertThat
 import assertk.assertions.containsAtLeast
 import assertk.assertions.isEmpty
+import assertk.assertions.isTrue
 import com.lemonappdev.konsist.api.Konsist
 import org.junit.Test
 import java.io.File
@@ -26,6 +27,12 @@ class BaselineProfileCoverageTest {
         assertThat(screenClasses.filterNot { baselineProfile.hasRulesFor(it) }).isEmpty()
     }
 
+    // The Programs tab is a part of the Plan screen, so its file is not named as a screen.
+    @Test
+    fun theCommittedProfileHasRulesForTheProgramsTab() {
+        assertThat(baselineProfile.hasRulesFor("dk.rohden.denz.programs.ui.ProgramsTabKt")).isTrue()
+    }
+
     private fun File.hasRulesFor(className: String): Boolean {
         val descriptor = "L${className.replace('.', '/')};"
         return readLines()
@@ -47,6 +54,9 @@ class BaselineProfileCoverageTest {
                 "dk.rohden.denz.home.ui.HomeScreenKt",
                 "dk.rohden.denz.plan.ui.PlanScreenKt",
                 "dk.rohden.denz.profile.ui.ProfileScreenKt",
+                "dk.rohden.denz.programs.ui.BlockEditorScreenKt",
+                "dk.rohden.denz.programs.ui.ProgramScreenKt",
+                "dk.rohden.denz.programs.ui.SessionScreenKt",
                 "dk.rohden.denz.settings.ui.SettingsScreenKt",
             )
         val ENTRY_POINT_CLASSES = listOf("dk.rohden.denz.DenzApplication", "dk.rohden.denz.MainActivity")

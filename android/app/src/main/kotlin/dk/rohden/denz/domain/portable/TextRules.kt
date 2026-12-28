@@ -33,6 +33,7 @@ internal enum class DefaultKeyPrefix(
     EXERCISE(Regex("exercise$SLUG")),
     OPTION(Regex("option$SLUG$SLUG$SLUG")),
     GYM(Regex("gym$SLUG")),
+    PROGRAM(Regex("program$SLUG")),
 }
 
 internal fun isValidDefaultKey(

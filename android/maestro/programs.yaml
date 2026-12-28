@@ -1,0 +1,217 @@
+appId: dk.rohden.denz
+name: Programs journey
+tags:
+  - smoke
+onFlowComplete:
+  - stopRecording
+  - setAirplaneMode: disabled
+---
+# Needs fixtures/my-split.denz.json in the device's Download folder, and no "Strength block.denz.json" there.
+- setAirplaneMode: enabled
+- launchApp:
+    clearState: true
+- startRecording: programs
+- tapOn: "Later"
+- tapOn: "Plan"
+- tapOn: "Programs"
+- assertVisible: "You have no programs.*"
+- tapOn: "Start blank"
+- assertVisible: "Program name"
+- inputText: "Strength block"
+- pressKey: Enter
+- assertVisible: "Day 1"
+
+# An exercise with a warm-up, and with working sets that are first the same and then customised.
+- tapOn: "Session 1, Day 1, No exercises"
+- tapOn: "\\+ Exercise"
+- assertVisible: "Choose an exercise"
+- tapOn: "Search exercises"
+- inputText: "squat"
+- pressKey: Enter
+- assertNotVisible: "Ab Wheel Rollout"
+- tapOn: "Barbell Back Squat"
+- assertNotVisible: "Choose an exercise"
+- assertVisible: "Actions for Barbell Back Squat"
+- tapOn: "Barbell Back Squat"
+- assertVisible: "Edit exercise"
+- tapOn: "Add warm-up"
+- assertVisible: "Remove Warm-up 1"
+- tapOn:
+    text: "Reps"
+    below: "Warm-up 1"
+- inputText: "12"
+- pressKey: Enter
+- scrollUntilVisible:
+    element: "Customise each set"
+- scroll
+- tapOn:
+    text: "Reps"
+    below: "Working sets"
+- inputText: "8"
+- pressKey: Enter
+- scrollUntilVisible:
+    element: "Customise each set"
+- scroll
+- tapOn: "Customise each set"
+# The end of the list is scrolled to, where the last set is clear of the bottom bar. What is there cannot be centred.
+- scrollUntilVisible:
+    element: "Same for all sets"
+- scroll
+- tapOn:
+    text: "Reps"
+    below: "Remove Set 3"
+- eraseText
+- inputText: "5"
+- pressKey: Enter
+- scrollUntilVisible:
+    element: "Same for all sets"
+- scroll
+- tapOn: "Increase Set 3 cooldown"
+- scrollUntilVisible:
+    element: "Use exercise default"
+- scrollUntilVisible:
+    element: "Navigate up"
+    direction: UP
+- tapOn: "Navigate up"
+- assertVisible: "3 sets . 8/8/5 . \\+1 warm-up"
+- tapOn: "Navigate up"
+- assertVisible: "Session 1, Day 1, 1 exercise .*"
+
+# Sessions and days.
+- tapOn: "Actions for Session 1, Day 1"
+- tapOn: "Rename"
+- tapOn: "Session name"
+- inputText: "Legs"
+- pressKey: Enter
+- tapOn: "Close sheet"
+- assertNotVisible: "Session name"
+- assertVisible: "Legs, Day 1, 1 exercise .*"
+- tapOn: "Add session to Day 1"
+- assertVisible: "Session 2, Day 1, No exercises"
+- tapOn: "Add day"
+- assertVisible: "Session 1, Day 2, No exercises"
+
+# Dragged by its handle, the first day ends up last. It only moves among the days, however far the finger goes.
+- swipe:
+    from: "Reorder Day 1"
+    direction: DOWN
+    duration: 2000
+- assertVisible: "Day 1 moved to position 2"
+- assertVisible: "Legs, Day 2, 1 exercise .*"
+- assertVisible: "Session 1, Day 1, No exercises"
+
+- tapOn: "Actions for Day 1"
+- tapOn: "Duplicate"
+- assertVisible: "Day 1 duplicated"
+- assertVisible: "Session 1, Day 2, No exercises"
+- scrollUntilVisible:
+    element: "Legs, Day 3, 1 exercise .*"
+- tapOn: "Actions for Day 1"
+- tapOn: "Delete"
+- assertVisible: "Day 1 deleted"
+- assertVisible: "Legs, Day 2, 1 exercise .*"
+- tapOn: "Undo"
+- scrollUntilVisible:
+    element: "Legs, Day 3, 1 exercise .*"
+- assertNotVisible: "Day 1 deleted"
+
+# A second phase, named and repeated.
+- scrollUntilVisible:
+    element: "More options"
+    direction: UP
+- tapOn: "More options"
+- tapOn: "Add phase"
+# Folding the first phase brings the second one up, clear of the pinned button.
+- assertVisible: "Phase 1"
+- tapOn: "Phase 1"
+- assertNotVisible: "Reorder Day 1"
+- tapOn: "Actions for Phase 2"
+- tapOn: "Settings"
+- tapOn: "Phase name"
+- inputText: "Peak"
+- pressKey: Enter
+- tapOn: "Repeat N times"
+- tapOn: "Close sheet"
+- assertNotVisible: "Phase name"
+- assertVisible: "Peak"
+- assertVisible: "Repeats 2 times .*"
+
+- tapOn: "Start"
+- assertNotVisible: "Start"
+- scrollUntilVisible:
+    element: "Navigate up"
+    direction: UP
+- tapOn: "Navigate up"
+- assertVisible: "Actions for Strength block"
+- assertVisible: "Active"
+- assertVisible: "2 phases"
+- assertNotVisible: "Drafts"
+
+# Share to the device's files, with the e2e build's own share target.
+- tapOn: "Actions for Strength block"
+- tapOn: "Share"
+- assertVisible: "Strength block.denz.json"
+- tapOn: "Save to device"
+- tapOn: "Show roots"
+# By id: the folder's own name behind the open drawer reads the same, and a tap there lands on "Recent".
+- tapOn:
+    id: "android:id/title"
+    text: "Downloads"
+- tapOn: "(?i)save"
+- assertVisible: "Actions for Strength block"
+
+# The saved file holds the program. Closing its preview saves nothing.
+- tapOn: "New program"
+- tapOn: "Import file"
+- tapOn: "Show roots"
+- tapOn:
+    id: "android:id/title"
+    text: "Downloads"
+- scrollUntilVisible:
+    element: "Strength block.denz.json"
+- tapOn: "Strength block.denz.json"
+- assertVisible: "Strength block"
+- assertVisible: "Program"
+- assertVisible: "2 phases"
+- assertVisible: "4 days"
+- assertVisible: "5 sessions"
+- assertVisible: "1 exercise block"
+- tapOn: "Close import"
+- assertNotVisible: "Import file"
+- assertVisible: "Actions for Strength block"
+
+# Import the fixture and open it.
+- tapOn: "New program"
+- tapOn: "Import file"
+- tapOn: "Show roots"
+- tapOn:
+    id: "android:id/title"
+    text: "Downloads"
+- scrollUntilVisible:
+    element: "my-split.denz.json"
+- tapOn: "my-split.denz.json"
+- assertVisible: "My split"
+- assertVisible: "Program"
+- assertVisible: "3 exercise blocks"
+- tapOn: "Import"
+- assertVisible: "Imported My split"
+- tapOn: "Open"
+- assertVisible: "By Aron"
+- scrollUntilVisible:
+    element: "Push, Day 1 7:00.*, 3 exercises .*"
+- assertVisible: "Rest"
+
+# Everything is still there after a restart.
+- launchApp
+- tapOn: "Plan"
+- tapOn: "Programs"
+- assertVisible: "Actions for My split"
+- assertVisible: "Drafts"
+- tapOn: "Actions for Strength block"
+- assertVisible: "Copy"
+- back
+- tapOn: "Strength block"
+- scrollUntilVisible:
+    element: "Legs, Day 3, 1 exercise .*"
+- tapOn: "Legs, Day 3, 1 exercise .*"
+- assertVisible: "3 sets . 8/8/5 . \\+1 warm-up"

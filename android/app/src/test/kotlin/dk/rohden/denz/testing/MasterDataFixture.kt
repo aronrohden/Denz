@@ -12,6 +12,7 @@ import dk.rohden.denz.data.gym.GymEquipmentEntity
 import dk.rohden.denz.data.gym.GymInventoryRepository
 import dk.rohden.denz.data.gym.GymPlateEntity
 import dk.rohden.denz.data.gym.GymRepository
+import dk.rohden.denz.data.gym.GymSupportReader
 import dk.rohden.denz.data.gym.GymUnitHandler
 import dk.rohden.denz.data.masterdata.EquipmentEntity
 import dk.rohden.denz.data.masterdata.EquipmentRepository
@@ -25,6 +26,16 @@ import dk.rohden.denz.data.masterdata.NewExercise
 import dk.rohden.denz.data.masterdata.NewOption
 import dk.rohden.denz.data.masterdata.VariationEntity
 import dk.rohden.denz.data.masterdata.VariationRepository
+import dk.rohden.denz.data.program.PlanSharing
+import dk.rohden.denz.data.program.PlanWriter
+import dk.rohden.denz.data.program.ProgramBlockEntity
+import dk.rohden.denz.data.program.ProgramDayEntity
+import dk.rohden.denz.data.program.ProgramEntity
+import dk.rohden.denz.data.program.ProgramExerciseReferenceCheck
+import dk.rohden.denz.data.program.ProgramPhaseEntity
+import dk.rohden.denz.data.program.ProgramRepository
+import dk.rohden.denz.data.program.ProgramSessionEntity
+import dk.rohden.denz.data.program.ProgramSetEntity
 import dk.rohden.denz.data.sync.DefaultIds
 import dk.rohden.denz.data.user.LocalUserRepository
 import dk.rohden.denz.data.user.LocalUserWriteQueue
@@ -58,12 +69,18 @@ import java.util.concurrent.atomic.AtomicInteger
  * Real master data storage in memory, with a fixed clock and counted ids. A screen test uses it as a rule outside the
  * Compose rule, so that the database is closed only after the screen that reads it is gone.
  */
-class MasterDataFixture :
-    ExternalResource(),
+class MasterDataFixture(
+    /** Told the SQL of every statement, for a test of what is read. */
+    onQuery: ((String) -> Unit)? = null,
+) : ExternalResource(),
     AutoCloseable {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     val database: DenzDatabase =
-        Room.inMemoryDatabaseBuilder(context, DenzDatabase::class.java).allowMainThreadQueries().build()
+        Room
+            .inMemoryDatabaseBuilder(context, DenzDatabase::class.java)
+            .allowMainThreadQueries()
+            .apply { if (onQuery != null) setQueryCallback({ sql, _ -> onQuery(sql) }, { it.run() }) }
+            .build()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val dataStore = MemoryDataStore()
     private val generated = AtomicInteger()
@@ -77,7 +94,8 @@ class MasterDataFixture :
 
     /** Stands for the features that will refer to exercises; nothing is referred to until a test says so. */
     val references = FakeExerciseReferences()
-    val exerciseRepository = ExerciseRepository(context, database, queue, clock, setOf(references))
+    val exerciseRepository =
+        ExerciseRepository(context, database, queue, clock, setOf(references, ProgramExerciseReferenceCheck(database)))
     val optionRepository = ExerciseOptionRepository(database, queue, clock, setOf(references))
     val importing by lazy { Importing(database, queue, clock, exerciseRepository, importer(), ids) }
     val exerciseHandler by lazy { importing.handlers.getValue("exercise") as ExerciseUnitHandler }
@@ -90,6 +108,44 @@ class MasterDataFixture :
     val defaultContent by lazy { DefaultContentRepository(database, queue, importer(), preferences, clock) }
     val gymRepository = GymRepository(database, preferences, queue, clock)
     val gymInventoryRepository = GymInventoryRepository(database, queue, clock)
+    val programRepository = ProgramRepository(database, exerciseRepository, Dispatchers.Default)
+    val planWriter = PlanWriter(database, queue, clock, ids)
+    val users = LocalUserRepository(database, clock, ids)
+    val planSharing by lazy {
+        PlanSharing(context, queue, database, programRepository, users, shareFiles, Dispatchers.Default)
+    }
+    val gymSupport = GymSupportReader(database, preferences, Dispatchers.Default)
+
+    fun storedPrograms(): List<ProgramEntity> =
+        runBlocking(Dispatchers.IO) {
+            database
+                .programDao()
+                .observeSummaries()
+                .first()
+                .map { checkNotNull(programRow(it.id)) }
+        }
+
+    fun programRow(id: String): ProgramEntity? =
+        runBlocking(Dispatchers.IO) { database.programDao().findByIdIncludingDeleted(id) }
+
+    fun insert(program: ProgramEntity) = runBlocking(Dispatchers.IO) { database.programDao().insert(program) }
+
+    fun update(program: ProgramEntity) = runBlocking(Dispatchers.IO) { database.programDao().update(program) }
+
+    fun insertPhases(vararg rows: ProgramPhaseEntity) =
+        runBlocking(Dispatchers.IO) { database.planDao().insertPhases(rows.toList()) }
+
+    fun insertDays(vararg rows: ProgramDayEntity) =
+        runBlocking(Dispatchers.IO) { database.planDao().insertDays(rows.toList()) }
+
+    fun insertSessions(vararg rows: ProgramSessionEntity) =
+        runBlocking(Dispatchers.IO) { database.planDao().insertSessions(rows.toList()) }
+
+    fun insertBlocks(vararg rows: ProgramBlockEntity) =
+        runBlocking(Dispatchers.IO) { database.planDao().insertBlocks(rows.toList()) }
+
+    fun insertSets(vararg rows: ProgramSetEntity) =
+        runBlocking(Dispatchers.IO) { database.planDao().insertSets(rows.toList()) }
 
     fun useWeightUnit(unit: WeightUnit) = runBlocking(Dispatchers.IO) { preferences.setWeightUnit(unit) }
 

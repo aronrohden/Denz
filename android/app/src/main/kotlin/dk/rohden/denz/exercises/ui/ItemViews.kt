@@ -23,6 +23,7 @@ import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzIconButton
 import dk.rohden.denz.designsystem.DenzIcons
 import dk.rohden.denz.designsystem.FitnessMeaning
+import dk.rohden.denz.designsystem.KeepListItem
 import dk.rohden.denz.designsystem.PillDetail
 import dk.rohden.denz.designsystem.StatusPill
 
@@ -41,6 +42,7 @@ internal fun RowActionsMenu(
             label = stringResource(R.string.item_actions, name),
             onClick = onOpen,
         )
+        if (actions != null) KeepListItem()
         DropdownMenu(expanded = actions != null, onDismissRequest = onDismiss) {
             if (actions == null) return@DropdownMenu
 

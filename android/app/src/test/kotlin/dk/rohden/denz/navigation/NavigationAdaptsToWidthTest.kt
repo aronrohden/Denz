@@ -27,6 +27,7 @@ import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.testing.SCROLLED_ROW
 import dk.rohden.denz.testing.emptyExercisesViewModel
 import dk.rohden.denz.testing.emptyGymsViewModel
+import dk.rohden.denz.testing.emptyProgramsViewModel
 import dk.rohden.denz.testing.rememberHomeViewModel
 import dk.rohden.denz.testing.rememberProfileViewModel
 import dk.rohden.denz.testing.showApp
@@ -83,6 +84,7 @@ class NavigationAdaptsToWidthTest {
                         profileViewModelProvider = { rememberProfileViewModel() },
                         exercisesViewModelProvider = { emptyExercisesViewModel() },
                         gymsViewModelProvider = { emptyGymsViewModel() },
+                        programsViewModelProvider = { emptyProgramsViewModel() },
                     )
                 }
             }
@@ -129,6 +131,7 @@ class NavigationAdaptsToWidthTest {
                             profileViewModelProvider = { rememberProfileViewModel() },
                             exercisesViewModelProvider = { emptyExercisesViewModel() },
                             gymsViewModelProvider = { emptyGymsViewModel() },
+                            programsViewModelProvider = { emptyProgramsViewModel() },
                         )
                     }
                 }
@@ -184,6 +187,7 @@ class NavigationAdaptsToWidthTest {
                         profileViewModelProvider = { rememberProfileViewModel() },
                         exercisesViewModelProvider = { emptyExercisesViewModel() },
                         gymsViewModelProvider = { emptyGymsViewModel() },
+                        programsViewModelProvider = { emptyProgramsViewModel() },
                     )
                 }
             }

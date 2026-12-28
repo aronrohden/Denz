@@ -21,7 +21,7 @@ import dk.rohden.denz.domain.exercise.recoveryHours
 import dk.rohden.denz.domain.portable.EquipmentV1
 import dk.rohden.denz.domain.portable.MuscleGroupV1
 import dk.rohden.denz.domain.portable.NamedItemV1
-import dk.rohden.denz.domain.portable.PortableFileV2
+import dk.rohden.denz.domain.portable.PortableFileV3
 import dk.rohden.denz.domain.portable.VariationV1
 import java.time.Instant
 import javax.inject.Inject
@@ -35,7 +35,7 @@ abstract class NamedItemHandler<T : NamedItemV1, E : SyncedRecord>(
     private val defaults: DefaultContent,
     private val ids: IdGenerator,
 ) : UnitHandler {
-    protected abstract fun items(file: PortableFileV2): List<T>
+    protected abstract fun items(file: PortableFileV3): List<T>
 
     protected abstract suspend fun live(): List<E>
 
@@ -57,9 +57,10 @@ abstract class NamedItemHandler<T : NamedItemV1, E : SyncedRecord>(
     )
 
     override suspend fun plan(
-        file: PortableFileV2,
+        file: PortableFileV3,
         planned: Map<String, PlannedRow>,
         needed: Set<String>,
+        target: ImportTarget?,
     ): SectionPlan {
         val stored = live().sortedWith(compareBy({ it.createdAt }, { it.id }))
         val rows = mutableMapOf<String, PlannedRow>()
@@ -110,7 +111,7 @@ class MuscleGroupUnitHandler
         override val order = 0
         override val countLabel = R.plurals.import_count_muscle_group
 
-        override fun items(file: PortableFileV2) = file.muscleGroups
+        override fun items(file: PortableFileV3) = file.muscleGroups
 
         override suspend fun live() = database.muscleGroupDao().findLive()
 
@@ -142,7 +143,7 @@ class EquipmentUnitHandler
         override val order = 1
         override val countLabel = R.plurals.import_count_equipment
 
-        override fun items(file: PortableFileV2) = file.equipment
+        override fun items(file: PortableFileV3) = file.equipment
 
         override suspend fun live() = database.equipmentDao().findLive()
 
@@ -183,7 +184,7 @@ class VariationUnitHandler
         override val order = 2
         override val countLabel = R.plurals.import_count_variation
 
-        override fun items(file: PortableFileV2) = file.variations
+        override fun items(file: PortableFileV3) = file.variations
 
         override suspend fun live() = database.variationDao().findLive()
 

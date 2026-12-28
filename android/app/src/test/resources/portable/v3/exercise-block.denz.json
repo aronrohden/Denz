@@ -1,0 +1,126 @@
+{
+  "format": "denz.share",
+  "schemaVersion": 3,
+  "root": {
+    "type": "exercise_block",
+    "ref": "b1"
+  },
+  "muscleGroups": [
+    {
+      "ref": "m1",
+      "defaultKey": "muscle.chest",
+      "name": "Chest",
+      "recoverySeconds": 172800
+    },
+    {
+      "ref": "m2",
+      "defaultKey": "muscle.front_delts",
+      "name": "Front delts",
+      "recoverySeconds": 172800
+    },
+    {
+      "ref": "m3",
+      "defaultKey": "muscle.triceps",
+      "name": "Triceps",
+      "recoverySeconds": 172800
+    }
+  ],
+  "equipment": [
+    {
+      "ref": "q1",
+      "defaultKey": "equipment.barbell",
+      "name": "Barbell",
+      "defaultConvention": "total_incl_bar",
+      "defaultIncrementKg": 2.5,
+      "showInName": true
+    },
+    {
+      "ref": "q2",
+      "defaultKey": "equipment.dumbbell",
+      "name": "Dumbbell",
+      "defaultConvention": "per_hand",
+      "defaultIncrementKg": 2.0,
+      "showInName": true
+    },
+    {
+      "ref": "q3",
+      "defaultKey": "equipment.machine",
+      "name": "Machine",
+      "defaultConvention": "stack",
+      "defaultIncrementKg": 5.0,
+      "showInName": true
+    },
+    {
+      "ref": "q4",
+      "defaultKey": "equipment.smith_machine",
+      "name": "Smith Machine",
+      "defaultConvention": "total_incl_bar",
+      "defaultIncrementKg": 2.5,
+      "showInName": true
+    }
+  ],
+  "exercises": [
+    {
+      "ref": "x1",
+      "defaultKey": "exercise.chest_press",
+      "movement": "Chest Press",
+      "variations": [],
+      "alsoKnownAs": "Bench Press",
+      "trackingType": "reps_weight",
+      "muscles": [
+        "m1",
+        "m3",
+        "m2"
+      ],
+      "cooldownSeconds": 90,
+      "options": [
+        {
+          "equipment": "q1",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.chest_press.barbell.total_incl_bar"
+        },
+        {
+          "equipment": "q2",
+          "convention": "per_hand",
+          "defaultKey": "option.chest_press.dumbbell.per_hand"
+        },
+        {
+          "equipment": "q4",
+          "convention": "total_incl_bar",
+          "defaultKey": "option.chest_press.smith_machine.total_incl_bar"
+        },
+        {
+          "equipment": "q3",
+          "convention": "stack",
+          "defaultKey": "option.chest_press.machine.stack"
+        }
+      ]
+    }
+  ],
+  "exerciseBlocks": [
+    {
+      "ref": "b1",
+      "exercise": "x1",
+      "option": 1,
+      "notes": "Slowly",
+      "sets": [
+        {
+          "kind": "warmup",
+          "reps": 12,
+          "weightKg": 10.0
+        },
+        {
+          "kind": "working",
+          "reps": 8,
+          "weightKg": 60.0,
+          "cooldownSeconds": 120
+        },
+        {
+          "kind": "working",
+          "reps": 8,
+          "weightKg": 60.0
+        }
+      ]
+    }
+  ]
+}

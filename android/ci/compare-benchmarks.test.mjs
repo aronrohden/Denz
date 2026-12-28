@@ -17,6 +17,9 @@ const benchmarkData = ({
   frameIterations = 5,
   freshStartupMedianMs = 600,
   freshStartupIterations = 10,
+  largeProgramFrameOverrunP95Ms = -5,
+  largeProgramFrameDurationP99Ms = 12,
+  largeProgramFrameIterations = 5,
 } = {}) => ({
   benchmarks: [
     {
@@ -43,10 +46,27 @@ const benchmarkData = ({
         frameDurationCpuMs: { P99: frameDurationP99Ms },
       },
     },
+    {
+      name: 'openScrollAndDragALargeProgram',
+      className: 'dk.rohden.denz.benchmark.LargeProgramFrameTimingBenchmark',
+      repeatIterations: largeProgramFrameIterations,
+      metrics: {},
+      sampledMetrics: {
+        frameOverrunMs: { P95: largeProgramFrameOverrunP95Ms },
+        frameDurationCpuMs: { P99: largeProgramFrameDurationP99Ms },
+      },
+    },
   ],
 });
 
-const baseline = { startupMedianMs: 300, frameOverrunP95Ms: -10, frameDurationP99Ms: 8, freshStartupMedianMs: 600 };
+const baseline = {
+  startupMedianMs: 300,
+  frameOverrunP95Ms: -10,
+  frameDurationP99Ms: 8,
+  freshStartupMedianMs: 600,
+  largeProgramFrameOverrunP95Ms: -5,
+  largeProgramFrameDurationP99Ms: 12,
+};
 const targets = { checkTargets: true };
 
 test('does not check absolute targets by default, so the nightly emulator only monitors the trend', () => {
@@ -300,4 +320,24 @@ test('exits with a clear error when a results file holds no benchmarks list', ()
 
   assert.equal(run.status, 1);
   assert.match(run.stderr.toString(), /results\.json.*no benchmarks/);
+});
+test('gates the large program frames by the same targets and baseline rule as the navigation frames', () => {
+  const slow = { largeProgramFrameOverrunP95Ms: 0.5, largeProgramFrameDurationP99Ms: 50.1 };
+  const { failures } = compareBenchmarks(benchmarkData(slow), baseline, targets);
+  assert.deepEqual(failures, [
+    { kind: 'target', metric: 'largeProgramFrameOverrunP95Ms', measured: 0.5, limit: 0 },
+    { kind: 'target', metric: 'largeProgramFrameDurationP99Ms', measured: 50.1, limit: 50 },
+    { kind: 'regression', metric: 'largeProgramFrameDurationP99Ms', measured: 50.1, baseline: 12 },
+  ]);
+});
+
+test('does not fail while the baseline holds no large program frames yet', () => {
+  const { largeProgramFrameDurationP99Ms, ...older } = baseline;
+  const { failures } = compareBenchmarks(benchmarkData({ largeProgramFrameDurationP99Ms: 40 }), older, targets);
+  assert.deepEqual(failures, []);
+});
+
+test('fails when the large program frame benchmark ran fewer than 5 iterations', () => {
+  const { failures } = compareBenchmarks(benchmarkData({ largeProgramFrameIterations: 4 }), baseline);
+  assert.deepEqual(failures, [{ kind: 'iterations', benchmark: 'largeProgramFrames', measured: 4, minimum: 5 }]);
 });

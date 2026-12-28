@@ -26,6 +26,7 @@ import dk.rohden.denz.designsystem.theme.DenzMotion
 import dk.rohden.denz.exercises.ui.EquipmentEditorViewModel
 import dk.rohden.denz.exercises.ui.EquipmentListViewModel
 import dk.rohden.denz.exercises.ui.ExerciseEditorViewModel
+import dk.rohden.denz.exercises.ui.ExercisePickerViewModel
 import dk.rohden.denz.exercises.ui.ExercisesRoute
 import dk.rohden.denz.exercises.ui.ExercisesViewModel
 import dk.rohden.denz.exercises.ui.MuscleGroupEditorViewModel
@@ -43,6 +44,9 @@ import dk.rohden.denz.portable.ui.ImportViewModel
 import dk.rohden.denz.portable.ui.rememberImportPicker
 import dk.rohden.denz.portable.ui.rememberShareSheet
 import dk.rohden.denz.profile.ui.ProfileViewModel
+import dk.rohden.denz.programs.ui.ProgramEditorViewModel
+import dk.rohden.denz.programs.ui.ProgramsRoute
+import dk.rohden.denz.programs.ui.ProgramsViewModel
 import dk.rohden.denz.settings.ui.LicenceViewModel
 import dk.rohden.denz.settings.ui.LicencesViewModel
 import dk.rohden.denz.settings.ui.SettingsViewModel
@@ -76,6 +80,9 @@ fun DenzApp(
     gymsViewModelProvider: @Composable () -> GymsViewModel = { hiltViewModel() },
     gymEditorViewModelProvider: @Composable () -> GymEditorViewModel = { hiltViewModel() },
     importViewModelProvider: @Composable () -> ImportViewModel = { hiltViewModel() },
+    programsViewModelProvider: @Composable () -> ProgramsViewModel = { hiltViewModel() },
+    programEditorViewModelProvider: @Composable (NavBackStackEntry) -> ProgramEditorViewModel = { hiltViewModel(it) },
+    exercisePickerViewModelProvider: @Composable () -> ExercisePickerViewModel = { hiltViewModel() },
     importRequest: ImportRequest? = null,
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -101,7 +108,8 @@ fun DenzApp(
             navigation<HomeGraph>(startDestination = HomeRoute) {
                 composable<HomeRoute> { HomeScreenRoute(viewModel = homeViewModelProvider()) }
             }
-            plan(navController, exercisesViewModelProvider, gymsViewModelProvider) {
+            plan(navController, exercisesViewModelProvider, gymsViewModelProvider, programsViewModelProvider) {
+                programEditorDestination(navController, programEditorViewModelProvider, exercisePickerViewModelProvider)
                 exerciseEditorDestination(navController, exerciseEditorViewModelProvider)
                 muscleGroupEditorDestination(
                     navController,
@@ -115,8 +123,7 @@ fun DenzApp(
             importDestination(navController, importViewModelProvider)
             navigation<ProfileGraph>(startDestination = ProfileRoute) {
                 composable<ProfileRoute> {
-                    val importFile =
-                        rememberImportPicker { navController.navigate(ImportRoute(it)) { launchSingleTop = true } }
+                    val importFile = rememberImportNavigation(navController)
                     ProfileScreenRoute(
                         onImportFile = importFile,
                         viewModel = profileViewModelProvider(),
@@ -138,19 +145,40 @@ fun DenzApp(
     }
 }
 
+/** Opens the system file picker, and the import of what is picked. Outlives a sheet that asks for it. */
+@Composable
+private fun rememberImportNavigation(navController: NavHostController) =
+    rememberImportPicker { navController.navigate(ImportRoute(it)) { launchSingleTop = true } }
+
+@Composable
+private fun gymPrompts(gyms: GymsViewModel): PlanPrompts {
+    val state = gyms.uiState.collectAsStateWithLifecycle()
+    val undo by remember { derivedStateOf { state.value.undo } }
+    val message by remember { derivedStateOf { state.value.message } }
+    return PlanPrompts(
+        undo = undo,
+        onUndo = gyms::undoDelete,
+        onUndoPromptDismiss = gyms::dismissUndo,
+        message = message,
+        onMessageDismiss = gyms::dismissMessage,
+    )
+}
+
 private fun NavGraphBuilder.plan(
     navController: NavHostController,
     exercisesViewModelProvider: @Composable () -> ExercisesViewModel,
     gymsViewModelProvider: @Composable () -> GymsViewModel,
+    programsViewModelProvider: @Composable () -> ProgramsViewModel,
     managementDestinations: NavGraphBuilder.() -> Unit,
 ) {
     navigation<PlanGraph>(startDestination = PlanRoute) {
         composable<PlanRoute> { entry ->
             val gyms = gymsViewModelProvider()
-            val gymsState = gyms.uiState.collectAsStateWithLifecycle()
-            val gymUndo by remember { derivedStateOf { gymsState.value.undo } }
-            val gymMessage by remember { derivedStateOf { gymsState.value.message } }
+            val gymPrompts = gymPrompts(gyms)
             DeleteFromGymEditor(entry, gyms::delete)
+            val programs = programsViewModelProvider()
+            val programPrompts = programPrompts(entry, programs)
+            val importPlan = rememberImportNavigation(navController)
             val exercises = exercisesViewModelProvider()
             val exercisesState = exercises.uiState.collectAsStateWithLifecycle()
             // Only a changed prompt recomposes the screen, not every change of the list.
@@ -177,6 +205,16 @@ private fun NavGraphBuilder.plan(
                         onShare = rememberShareSheet(),
                     )
                 },
+                onNewProgram = programs::startNewProgram,
+                programsContent = {
+                    ProgramsRoute(
+                        viewModel = programs,
+                        contentPadding = it,
+                        onOpen = navController::openProgram,
+                        onShare = rememberShareSheet(),
+                        onImportFile = importPlan,
+                    )
+                },
                 onNewGym = { navController.navigate(GymEditorRoute()) { launchSingleTop = true } },
                 gymsContent = { padding ->
                     GymsRoute(
@@ -186,14 +224,8 @@ private fun NavGraphBuilder.plan(
                         onShare = rememberShareSheet(),
                     )
                 },
-                gymPrompts =
-                    PlanPrompts(
-                        undo = gymUndo,
-                        onUndo = gyms::undoDelete,
-                        onUndoPromptDismiss = gyms::dismissUndo,
-                        message = gymMessage,
-                        onMessageDismiss = gyms::dismissMessage,
-                    ),
+                programPrompts = programPrompts,
+                gymPrompts = gymPrompts,
             )
         }
         managementDestinations()

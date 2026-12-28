@@ -1,11 +1,7 @@
 package dk.rohden.denz.navigation
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -41,15 +37,4 @@ internal fun NavGraphBuilder.gymEditorDestination(
 internal fun DeleteFromGymEditor(
     opener: NavBackStackEntry,
     delete: (String) -> Unit,
-) {
-    val currentDelete by rememberUpdatedState(delete)
-    val id by
-        remember(opener) { opener.savedStateHandle.getStateFlow<String?>(DELETED_GYM_ID, null) }
-            .collectAsStateWithLifecycle()
-    LaunchedEffect(id) {
-        id?.let {
-            opener.savedStateHandle[DELETED_GYM_ID] = null
-            currentDelete(it)
-        }
-    }
-}
+) = RequestFromEditor(opener, DELETED_GYM_ID, delete)

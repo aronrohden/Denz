@@ -22,7 +22,9 @@ private const val SAMPLE_FILE = """
 }
 """
 
-/** Hands the app a small Denz file, for the journey through the import preview. */
+const val LARGE_PROGRAM_FILE_NAME = "large-program.denz.json"
+
+/** Hands the app Denz files: a small one for the journey through the import preview, and the large program to seed. */
 class SampleFileProvider : ContentProvider() {
     override fun onCreate() = true
 
@@ -30,7 +32,12 @@ class SampleFileProvider : ContentProvider() {
         uri: Uri,
         mode: String,
     ): ParcelFileDescriptor =
-        openPipeHelper(uri, MIME_TYPE, null, SAMPLE_FILE) { output, _, _, _, file ->
+        openPipeHelper(
+            uri,
+            MIME_TYPE,
+            null,
+            if (uri.lastPathSegment == LARGE_PROGRAM_FILE_NAME) largeProgramFile() else SAMPLE_FILE,
+        ) { output, _, _, _, file ->
             ParcelFileDescriptor.AutoCloseOutputStream(output).use { it.write(file.orEmpty().toByteArray()) }
         }
 

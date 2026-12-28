@@ -13,7 +13,7 @@ internal fun PortableError.message(): Int =
         PortableError.Damaged -> R.string.import_damaged
         PortableError.NewerVersion -> R.string.import_newer_version
         is PortableError.Invalid -> category.message()
-        is PortableError.UnsupportedUnit -> type.unsupportedMessage()
+        is PortableError.UnsupportedUnit -> if (atTarget) R.string.import_cannot_add_here else type.unsupportedMessage()
         PortableError.SaveFailed -> R.string.import_save_failed
         PortableError.ContentChanged -> R.string.import_content_changed
     }

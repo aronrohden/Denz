@@ -60,10 +60,24 @@ data class GymEditorRoute(
     val gymId: String? = null,
 )
 
-/** The import of the file behind [source]; null stands for a file that cannot be opened. */
+/** The graph of the editor of one program. */
+@Serializable
+data class ProgramEditorRoute(
+    val programId: String,
+)
+
+@Serializable
+data object ProgramHomeRoute
+
+/**
+ * The import of the file behind [source]; null stands for a file that cannot be opened. The target is the place of a
+ * plan that the file is added to: the name of a TargetKind and the id of the item.
+ */
 @Serializable
 data class ImportRoute(
     val source: String? = null,
+    val targetKind: String? = null,
+    val targetId: String? = null,
 )
 
 @Serializable

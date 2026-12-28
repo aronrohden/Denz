@@ -35,7 +35,6 @@
     <string name="plan_tab_exercises">Exercises</string>
     <string name="plan_tab_gyms">Gyms</string>
     <string name="plan_calendar_placeholder">Calendar arrives in a later version</string>
-    <string name="plan_programs_placeholder">Programs arrive in a later version</string>
     <string name="plan_manage_muscle_groups">Manage muscle groups</string>
     <string name="plan_manage_equipment">Manage equipment</string>
     <string name="plan_manage_variations">Manage variations</string>
@@ -266,6 +265,32 @@
     </plurals>
     <string name="import_type_exercise">Exercise</string>
     <string name="import_type_gym">Gym</string>
+    <string name="import_type_program">Program</string>
+    <string name="import_type_routine">Phase</string>
+    <string name="import_type_session">Session</string>
+    <string name="import_type_exercise_block">Exercise block</string>
+    <string name="import_program_name">Imported program</string>
+    <string name="import_cannot_add_here">This file cannot be added here.</string>
+    <plurals name="import_count_program">
+        <item quantity="one">%1$s program</item>
+        <item quantity="other">%1$s programs</item>
+    </plurals>
+    <plurals name="import_count_phase">
+        <item quantity="one">%1$s phase</item>
+        <item quantity="other">%1$s phases</item>
+    </plurals>
+    <plurals name="import_count_day">
+        <item quantity="one">%1$s day</item>
+        <item quantity="other">%1$s days</item>
+    </plurals>
+    <plurals name="import_count_session">
+        <item quantity="one">%1$s session</item>
+        <item quantity="other">%1$s sessions</item>
+    </plurals>
+    <plurals name="import_count_exercise_block">
+        <item quantity="one">%1$s exercise block</item>
+        <item quantity="other">%1$s exercise blocks</item>
+    </plurals>
     <plurals name="import_count_gym">
         <item quantity="one">%1$s gym</item>
         <item quantity="other">%1$s gyms</item>
@@ -523,4 +548,189 @@
     </plurals>
     <string name="gym_remove_plate">Remove %1$s</string>
     <string name="gym_plate_removed">%1$s removed</string>
+    <string name="program_new">New program</string>
+    <string name="program_start_blank">Start blank</string>
+    <string name="program_name">Program name</string>
+    <string name="program_create">Create</string>
+    <string name="program_name_empty">Enter a name</string>
+    <plurals name="program_name_too_long">
+        <item quantity="one">Use at most %1$d character</item>
+        <item quantity="other">Use at most %1$d characters</item>
+    </plurals>
+    <string name="program_name_invalid">The name cannot contain line breaks or control characters</string>
+    <string name="program_save_failed">The change could not be saved</string>
+    <string name="program_none">You have no programs. Create one to plan your training.</string>
+    <string name="program_group_active">Active</string>
+    <string name="program_group_drafts">Drafts</string>
+    <string name="program_group_completed">Completed</string>
+    <string name="program_active">Active</string>
+    <string name="program_active_reason">You are training this program. Several programs can be active at once.</string>
+    <string name="program_draft">Draft</string>
+    <string name="program_draft_reason">You have not started this program yet.</string>
+    <string name="program_completed">Completed</string>
+    <string name="program_completed_reason">This program has run to its end. Its plan and history are kept.</string>
+    <plurals name="program_phases">
+        <item quantity="one">%1$d phase</item>
+        <item quantity="other">%1$d phases</item>
+    </plurals>
+    <plurals name="program_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <string name="program_day">Day %1$d</string>
+    <string name="program_rest_day">Rest</string>
+    <string name="action_move_up">Move up</string>
+    <string name="action_move_down">Move down</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_duplicate">Duplicate</string>
+    <string name="program_phase">Phase %1$d</string>
+    <string name="program_start">Start</string>
+    <string name="program_start_named">Start %1$s</string>
+    <string name="program_use">Use this program</string>
+    <string name="program_from_catalogue">From catalogue</string>
+    <string name="program_copy_mine">Copy one of mine</string>
+    <string name="program_import_file">Import file</string>
+    <string name="program_block_preview">Exercise</string>
+    <string name="program_preview_value">%1$s: %2$s</string>
+    <string name="program_restart">Restart</string>
+    <string name="program_add_phase">Add phase</string>
+    <string name="program_add_from_file">Add from file</string>
+    <string name="program_share_failed">It could not be shared</string>
+    <string name="plan_share_file_name">Denz plan</string>
+    <string name="program_length_and_gap">Length and gap</string>
+    <string name="program_phase_settings">Settings</string>
+    <string name="program_phase_name">Phase name</string>
+    <string name="program_phase_open">Open</string>
+    <string name="program_phase_folded">Folded</string>
+    <string name="program_show_phase">Show %1$s</string>
+    <string name="program_length">Length</string>
+    <string name="program_length_once">Once</string>
+    <string name="program_length_once_explanation">Its days run one time</string>
+    <string name="program_length_repeat">Repeat N times</string>
+    <string name="program_length_repeat_explanation">Its days run as many times as you choose</string>
+    <string name="program_length_forever">Repeat forever</string>
+    <string name="program_length_forever_explanation">Its days repeat until you move on</string>
+    <string name="program_length_read_only">A newer version of Denz set this length, so it cannot be changed here.</string>
+    <string name="program_length_unknown">Unknown length</string>
+    <string name="program_repeat_count">Times</string>
+    <plurals name="program_times">
+        <item quantity="one">%1$d time</item>
+        <item quantity="other">%1$d times</item>
+    </plurals>
+    <plurals name="program_repeats_times">
+        <item quantity="one">Repeats %1$d time</item>
+        <item quantity="other">Repeats %1$d times</item>
+    </plurals>
+    <string name="program_repeats_forever">Repeats forever</string>
+    <string name="program_gap">Break after</string>
+    <string name="program_gap_none">No break</string>
+    <plurals name="program_break_days">
+        <item quantity="one">%1$d-day break</item>
+        <item quantity="other">%1$d-day break</item>
+    </plurals>
+    <plurals name="program_training_days">
+        <item quantity="one">%1$d training day</item>
+        <item quantity="other">%1$d training days</item>
+    </plurals>
+    <string name="program_joined">%1$s · %2$s</string>
+    <string name="program_timeline_phase">%1$s, %2$s</string>
+    <string name="program_timeline_current">%1$s, %2$s, current phase</string>
+    <string name="program_timeline_open_ended">%1$s ∞</string>
+    <string name="program_undo_message">%1$s</string>
+    <string name="program_item_duplicated">%1$s duplicated</string>
+    <string name="program_item_moved">%1$s moved to position %2$d</string>
+    <string name="program_phase_length_changed">%1$s: length changed</string>
+    <string name="program_length_changed">Length changed</string>
+    <string name="program_phase_forever_ended">%1$s no longer repeats forever</string>
+    <string name="program_session">Session %1$d</string>
+    <string name="program_no_exercises">No exercises</string>
+    <plurals name="program_exercises">
+        <item quantity="one">%1$d exercise</item>
+        <item quantity="other">%1$d exercises</item>
+    </plurals>
+    <string name="program_made_rest_day">%1$s is now a rest day</string>
+    <string name="program_make_rest_day">Rest day</string>
+    <string name="program_make_training_day">Training day</string>
+    <string name="program_add_day">Add day</string>
+    <string name="program_add_day_to">Add day to %1$s</string>
+    <string name="program_add_session">Add session</string>
+    <string name="program_add_session_to">Add session to %1$s</string>
+    <string name="program_session_of_day">%1$s, %2$s</string>
+    <string name="program_session_timed">%1$s %2$s</string>
+    <string name="program_session_name">Session name</string>
+    <string name="program_session_rename">Rename</string>
+    <string name="program_session_set_time">Set time</string>
+    <string name="program_reorder">Reorder %1$s</string>
+    <string name="time_set">Set</string>
+    <string name="time_clear">Clear time</string>
+    <string name="program_add_exercise">+ Exercise</string>
+    <string name="program_estimate">~%1$d min</string>
+    <string name="program_missing_exercise">Missing exercise</string>
+    <string name="program_swap_exercise">Swap exercise</string>
+    <string name="program_item_swapped">%1$s swapped</string>
+    <string name="program_item_removed">%1$s removed</string>
+    <string name="program_open_block">Open block editor</string>
+    <string name="program_block_editor">Edit exercise</string>
+    <string name="program_warmup_sets">Warm-up sets</string>
+    <string name="program_working_sets">Working sets</string>
+    <string name="program_add_warmup">Add warm-up</string>
+    <string name="program_add_set">Add set</string>
+    <string name="program_customise">Customise each set</string>
+    <string name="program_same_for_all">Same for all sets</string>
+    <string name="program_set_number">Set %1$d</string>
+    <string name="program_warmup_number">Warm-up %1$d</string>
+    <string name="program_remove_set">Remove %1$s</string>
+    <string name="program_item_customised">%1$s: sets customised</string>
+    <string name="program_item_same_for_all">%1$s: same for all sets</string>
+    <string name="program_weight_per_hand_in">Weight per hand (%1$s)</string>
+    <string name="program_assistance_in">Assistance (%1$s)</string>
+    <string name="program_distance_in">Distance (%1$s)</string>
+    <string name="program_time">Time (m:ss)</string>
+    <string name="program_time_invalid">Enter m:ss or h:mm:ss, up to 24:00:00</string>
+    <string name="program_cooldown_of">%1$s cooldown</string>
+    <string name="program_cooldown_default">Exercise default</string>
+    <string name="program_cooldown_overridden">Overridden</string>
+    <string name="program_cooldown_use_default">Use exercise default</string>
+    <string name="program_notes">Notes</string>
+    <plurals name="program_notes_too_long">
+        <item quantity="one">Use at most %1$d character</item>
+        <item quantity="other">Use at most %1$d characters</item>
+    </plurals>
+    <string name="program_notes_invalid">Notes cannot contain control characters</string>
+    <plurals name="program_unknown_sets">
+        <item quantity="one">%1$d set from a newer version of Denz is not changed here.</item>
+        <item quantity="other">%1$d sets from a newer version of Denz are not changed here.</item>
+    </plurals>
+    <string name="program_gym_supported">%1$s: all equipment available</string>
+    <string name="program_gym_supported_reason">All the equipment this program plans is available.</string>
+    <string name="program_gym_missing">%1$s: missing %2$s</string>
+    <string name="program_gym_missing_text">%1$s missing %2$s</string>
+    <string name="program_gym_missing_reason">Missing %1$s.</string>
+    <string name="program_edit_number">Edit</string>
+    <string name="program_number_of">%1$s: %2$s, %3$s</string>
+    <string name="program_add_exercise_to">Add exercise to %1$s</string>
+    <string name="program_sets">Sets</string>
+    <string name="program_reps">Reps</string>
+    <string name="program_weight">Weight</string>
+    <string name="program_weight_in">Weight (%1$s)</string>
+    <string name="program_measure">%1$s %2$s</string>
+    <string name="program_weight_per_hand">%1$s per hand</string>
+    <string name="program_weight_assistance">%1$s assistance</string>
+    <string name="program_times_sign">×</string>
+    <string name="program_at">@</string>
+    <string name="program_dot">·</string>
+    <string name="program_in">in</string>
+    <plurals name="program_set_word">
+        <item quantity="one">set</item>
+        <item quantity="other">sets</item>
+    </plurals>
+    <plurals name="program_warmups">
+        <item quantity="one">+%1$d warm-up</item>
+        <item quantity="other">+%1$d warm-up</item>
+    </plurals>
+    <string name="unit_m">m</string>
+    <string name="action_remove">Remove</string>
+    <string name="program_pane_no_session">Select a session</string>
+    <string name="program_pane_back_to_session">Back to the session</string>
+    <string name="program_pane_no_block">Select an exercise</string>
 </resources>

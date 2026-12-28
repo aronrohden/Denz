@@ -15,7 +15,7 @@ class ExerciseExportTest {
     private val chest = StoredMuscleGroup("g1", "Chest", 172_800.0, null)
     private val barbell = StoredEquipment("e1", "Barbell", "total_incl_bar", 2.5, true, null)
     private val incline = StoredVariation("v1", "Incline", null)
-    private val option = StoredOption(barbell, "total_incl_bar", null, null, null)
+    private val option = StoredOption("o1", barbell, "total_incl_bar", null, null, null)
     private val exercise =
         StoredExercise(
             movement = "Chest Press",
@@ -30,10 +30,10 @@ class ExerciseExportTest {
         )
 
     // Every adjusted file has to pass the checks of an import.
-    private fun exported(stored: StoredExercise): PortableFileV2 =
+    private fun exported(stored: StoredExercise): PortableFileV3 =
         exerciseShareFile(stored).also { assertThat(passesImportChecks(it)).isTrue() }
 
-    private fun PortableFileV2.exercise() = exercises.single()
+    private fun PortableFileV3.exercise() = exercises.single()
 
     @Test
     fun refusedCharactersAreRemovedFromNames() {

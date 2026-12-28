@@ -12,6 +12,7 @@ import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.MasterDataFixture.Companion.exerciseId
 import dk.rohden.denz.testing.ViewModelHarness
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -32,9 +33,12 @@ class LibraryPreparationTest {
     private val harness = ViewModelHarness(data)
     private val executor = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     private val readers: MutableSet<Thread> = ConcurrentHashMap.newKeySet()
+    private val held = HeldDispatcher()
 
     @After
     fun close() {
+        // A cancelled view model finishes on the dispatcher it was on, which the harness waits for.
+        held.release()
         harness.close()
         executor.close()
         data.close()
@@ -78,7 +82,6 @@ class LibraryPreparationTest {
 
     @Test
     fun theEditorWaitsForThatDispatcherRatherThanPreparingOnTheMainOne() {
-        val held = HeldDispatcher()
         val viewModel =
             harness.register(
                 "editor",
@@ -113,7 +116,10 @@ class LibraryPreparationTest {
                 override fun observe() = flowOf(library.copy(exercises = Watched(listOf(created))))
             }
         val viewModel =
-            harness.register("picker", ExercisePickerViewModel(source, data.queue, SavedStateHandle(), executor))
+            harness.register(
+                "picker",
+                ExercisePickerViewModel(source, data.queue, SavedStateHandle(), executor, data.defaultContent),
+            )
 
         viewModel.onCreated(created.id)
         harness.awaitTrue { viewModel.choice.value != null }
@@ -124,16 +130,25 @@ class LibraryPreparationTest {
 
     private class HeldDispatcher : CoroutineDispatcher() {
         val tasks = ConcurrentLinkedQueue<Runnable>()
+        private var released = false
 
+        @Synchronized
         override fun dispatch(
             context: CoroutineContext,
             block: Runnable,
         ) {
-            tasks += block
+            if (released) Dispatchers.Default.dispatch(context, block) else tasks += block
         }
 
         fun run() {
             while (true) tasks.poll()?.run() ?: return
+        }
+
+        /** Holds nothing back from now on. */
+        @Synchronized
+        fun release() {
+            released = true
+            run()
         }
     }
 }

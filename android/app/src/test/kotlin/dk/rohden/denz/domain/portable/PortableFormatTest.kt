@@ -19,7 +19,7 @@ class PortableFormatTest {
 
             assertThat(PortableValidator.validate(file), name = name).isNull()
             assertThat(PortableJson.encode(file).decodeToString(), name = name)
-                .isEqualTo(asWritten.replace(""""schemaVersion": 1""", """"schemaVersion": 2"""))
+                .isEqualTo(asWritten.replace(""""schemaVersion": 1""", """"schemaVersion": 3"""))
         }
     }
 
@@ -27,16 +27,17 @@ class PortableFormatTest {
     fun theCommittedVersionTwoFilesKeepTheirMeaningAndBytes() {
         for (name in listOf("v2/gym-everything-available.denz.json", "v2/gym-configured.denz.json")) {
             val bytes = portableResource(name)
-            val file = PortableJson.decode(bytes)
+            val file = versionTwo(name)
 
             assertThat(PortableValidator.validate(file), name = name).isNull()
-            assertThat(PortableJson.encode(file).decodeToString(), name = name).isEqualTo(bytes.decodeToString())
+            assertThat(PortableJson.encode(file).decodeToString(), name = name)
+                .isEqualTo(bytes.decodeToString().replace(""""schemaVersion": 2""", """"schemaVersion": 3"""))
         }
     }
 
     @Test
     fun aGymNeedsANameAndAKeyOfItsOwnKind() {
-        val file = PortableJson.decode(portableResource("v2/gym-configured.denz.json"))
+        val file = versionTwo("v2/gym-configured.denz.json")
 
         fun validated(gym: GymV2) = PortableValidator.validate(file.copy(gyms = listOf(gym)))
 
@@ -47,7 +48,7 @@ class PortableFormatTest {
 
     @Test
     fun moreThanTwentyGymsMakeTheFileInvalid() {
-        val file = PortableJson.decode(portableResource("v2/gym-configured.denz.json"))
+        val file = versionTwo("v2/gym-configured.denz.json")
 
         fun validated(count: Int) =
             PortableValidator.validate(
@@ -59,6 +60,8 @@ class PortableFormatTest {
     }
 
     private fun versionOne(name: String) = formatReaders.getValue(1)(portableResource(name))
+
+    private fun versionTwo(name: String) = formatReaders.getValue(2)(portableResource(name))
 
     @Test
     fun aBlockIsReadBackAsItWasWritten() {

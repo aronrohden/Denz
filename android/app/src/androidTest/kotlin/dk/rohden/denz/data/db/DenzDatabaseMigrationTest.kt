@@ -222,6 +222,40 @@ class DenzDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun versionFiveDataSurvivesTheMigrationToThePrograms() {
+        helper.createDatabase(TEST_DATABASE_NAME, 5).use { database ->
+            database.execSQL(
+                "INSERT INTO gym (id, created_at, updated_at, local_revision, synced_revision, name, " +
+                    "name_changed_at, everything_available, everything_available_changed_at, plates_unlimited, " +
+                    "plates_unlimited_changed_at, default_key, default_key_changed_at) " +
+                    "VALUES ('gym', 1, 2, 3, 2, 'Home', 2, 1, 2, 1, 2, NULL, 0)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(TEST_DATABASE_NAME, 6, true).use { database ->
+            database.query("SELECT name, local_revision, synced_revision FROM gym").use { cursor ->
+                assertThat(cursor.moveToFirst()).isTrue()
+                assertThat(cursor.getString(0)).isEqualTo("Home")
+                assertThat(cursor.getLong(1)).isEqualTo(3L)
+                assertThat(cursor.getLong(2)).isEqualTo(2L)
+            }
+            listOf(
+                "program",
+                "program_phase",
+                "program_day",
+                "program_session",
+                "program_block",
+                "program_set",
+            ).forEach { table ->
+                database.query("SELECT COUNT(*) FROM $table").use { cursor ->
+                    assertThat(cursor.moveToFirst()).isTrue()
+                    assertThat(cursor.getInt(0)).isEqualTo(0)
+                }
+            }
+        }
+    }
+
     private companion object {
         const val TEST_DATABASE_NAME = "migration-test"
     }

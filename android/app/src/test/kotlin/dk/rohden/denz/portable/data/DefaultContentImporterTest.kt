@@ -17,7 +17,7 @@ import dk.rohden.denz.data.sync.SyncRowStore
 import dk.rohden.denz.data.sync.isPristine
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
-import dk.rohden.denz.domain.portable.PortableFileV2
+import dk.rohden.denz.domain.portable.PortableFileV3
 import dk.rohden.denz.testing.DEFAULT_COUNTS
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.MasterDataFixture.Companion.equipmentId
@@ -39,7 +39,7 @@ import java.time.Instant
 private val LINKING_WORDS = setOf("a", "an", "and", "of", "on", "the", "to", "with")
 
 /** The bundle of an earlier version, without the exercise [slug]. */
-private fun PortableFileV2.without(slug: String) =
+private fun PortableFileV3.without(slug: String) =
     copy(exercises = exercises.filterNot { it.defaultKey == "exercise.$slug" })
 
 @RunWith(RobolectricTestRunner::class)

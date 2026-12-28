@@ -66,6 +66,13 @@ class LocalDataDetector
                     "exercise" to OWN_CHANGED_OR_DELETED,
                     "exercise_equipment_option" to OWN_CHANGED_OR_DELETED,
                     "gym" to OWN_CHANGED_OR_DELETED,
+                    // Default programs and everything in them have a default key.
+                    "program" to OWN_CHANGED_OR_DELETED,
+                    "program_phase" to OWN_CHANGED_OR_DELETED,
+                    "program_day" to OWN_CHANGED_OR_DELETED,
+                    "program_session" to OWN_CHANGED_OR_DELETED,
+                    "program_block" to OWN_CHANGED_OR_DELETED,
+                    "program_set" to OWN_CHANGED_OR_DELETED,
                 )
         }
     }

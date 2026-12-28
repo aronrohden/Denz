@@ -1,0 +1,232 @@
+package dk.rohden.denz.programs.ui
+
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dk.rohden.denz.R
+import dk.rohden.denz.data.gym.GymSupportReader
+import dk.rohden.denz.data.program.PlanEditing
+import dk.rohden.denz.data.program.PlanShare
+import dk.rohden.denz.data.program.PlanSource
+import dk.rohden.denz.data.program.restart
+import dk.rohden.denz.data.program.start
+import dk.rohden.denz.designsystem.RegionalSettings
+import dk.rohden.denz.di.DefaultDispatcher
+import dk.rohden.denz.di.IdGenerator
+import dk.rohden.denz.domain.exercise.NameResult
+import dk.rohden.denz.domain.program.PlanEdit
+import dk.rohden.denz.domain.program.SummaryUnits
+import dk.rohden.denz.domain.program.validateProgramName
+import dk.rohden.denz.domain.units.defaultUnitsFor
+import dk.rohden.denz.portable.data.ImportTarget
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.util.Locale
+import javax.inject.Inject
+
+/** The route argument of the editor's graph. */
+private const val PROGRAM_ID = "programId"
+private const val NAME = "programName"
+private const val STOP_TIMEOUT_MILLIS = 5_000L
+
+/** What can be done on the program screen. */
+@Immutable
+data class ProgramCallbacks(
+    val onNameChange: (String) -> Unit = {},
+    val onUndo: (Long) -> Unit = {},
+    val onUndoDismiss: (Long) -> Unit = {},
+    val onMessageDismiss: (Long) -> Unit = {},
+    val onStart: () -> Unit = {},
+    val onRestart: () -> Unit = {},
+    val onCopy: () -> Unit = {},
+    /** Starts a copy of a default program. */
+    val onStartCopy: () -> Unit = {},
+    val onDelete: () -> Unit = {},
+    /** Shares the program, or the phase, session or block with this id. */
+    val onShare: (String) -> Unit = {},
+    val onAddFromFile: (ImportTarget) -> Unit = {},
+    val phases: PhaseCallbacks = PhaseCallbacks(),
+    val days: DayCallbacks = DayCallbacks(),
+    val sessions: SessionCallbacks = SessionCallbacks(),
+    val blocks: BlockCallbacks = BlockCallbacks(),
+    val editor: BlockEditorCallbacks = BlockEditorCallbacks(),
+)
+
+/** One view model for the whole editor of a program, so that all its screens share one tree and one order of writes. */
+@HiltViewModel
+class ProgramEditorViewModel
+    @Inject
+    constructor(
+        private val source: PlanSource,
+        editing: PlanEditing,
+        savedState: SavedStateHandle,
+        @DefaultDispatcher private val dispatcher: CoroutineDispatcher,
+        ids: IdGenerator,
+        gymSupport: GymSupportReader,
+        sharing: PlanShare,
+        wording: SessionWording,
+    ) : ViewModel() {
+        private val programId: String = checkNotNull(savedState[PROGRAM_ID])
+        private val edits = PlanEdits(programId, editing, viewModelScope, ::written, ::rejected)
+        private val programName = TypedName(savedState, NAME, ::nameEdit)
+        private val phases = PhaseActions(savedState, edits, ids)
+
+        private val days = DayActions(edits, ids)
+        private val sessions = SessionActions(savedState, edits, ids)
+        private val locale = MutableStateFlow(Locale.getDefault())
+        private val regional = MutableStateFlow<RegionalSettings?>(null)
+        private val units: StateFlow<SummaryUnits> =
+            combine(locale, source.observeUnits()) { locale, units ->
+                SummaryUnits(locale, units.weightUnit, units.distanceUnit)
+            }.stateIn(viewModelScope, SharingStarted.Eagerly, initialUnits())
+        private val inline = InlineEditing(savedState, edits, { units.value }, ids::newId)
+        private val editor = BlockEditorActions(savedState, edits, { units.value }, ids, inline::close)
+        private val closeEditing = {
+            inline.close()
+            editor.reset()
+        }
+        private val blocks = BlockActions(edits, inline, source, ids, viewModelScope, closeEditing)
+        private val sessionStates = mutableMapOf<String, StateFlow<SessionUiState>>()
+        private val blockStates = mutableMapOf<String, StateFlow<BlockEditorUiState>>()
+
+        internal val shares = ShareRequests(programId, sharing, viewModelScope)
+
+        val uiState: StateFlow<ProgramUiState> =
+            combine(
+                edits.state,
+                programName.field,
+                phases.name.field,
+                phases.view,
+                combine(sessions.sheets, regional, ::Pair),
+            ) { state, name, phaseName, view, (sheets, settings) ->
+                programUiState(state, name, phaseName, view, sheets) { day, session ->
+                    wording.of(day, session, settings)
+                }
+            }.combine(
+                gymItems(edits.state.map { it.overlay.shown }, gymSupport).onStart { emit(emptyList()) },
+            ) { state, gyms -> state.copy(gyms = gyms) }
+                .flowOn(dispatcher)
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), ProgramUiState())
+
+        val callbacks =
+            ProgramCallbacks(
+                onNameChange = ::changeName,
+                onUndo = ::undo,
+                onUndoDismiss = { edits.dismiss(it) },
+                onMessageDismiss = ::dismissMessage,
+                onStart = { edits.perform { editing.start(programId) } },
+                onRestart = { edits.perform { editing.restart(programId) } },
+                // Storing what is still typed comes first, so that it is part of what is shared.
+                onShare = { item -> edits.perform(R.string.program_share_failed) { shares.share(item) } },
+                phases = phases.callbacks,
+                days = days.callbacks,
+                sessions = sessions.callbacks,
+                blocks = blocks.callbacks,
+                editor = editor.callbacks,
+            )
+
+        init {
+            viewModelScope.launch {
+                source.observePlan(programId).collect { (tree, revision) ->
+                    val old = edits.state.value.overlay.stored
+                    if (tree != null) {
+                        phases.follow(old, tree)
+                        sessions.follow(old, tree)
+                        editor.follow(old, tree)
+                        if (old != null && old.name != tree.name) {
+                            programName.follow(PlanEdit.SetProgramName(tree.name))
+                        }
+                    }
+                    edits.rebase(tree, revision)
+                    if (old == null && tree != null) {
+                        inline.restore()
+                        editor.restore()
+                    }
+                }
+            }
+            // Names that the last process did not get to store.
+            listOf(programName, phases.name, sessions.name, editor.notes).forEach { typed ->
+                typed.unstoredEdit()?.let {
+                    edits.typed(it, it)
+                    edits.flush()
+                }
+            }
+        }
+
+        fun changeName(input: String) =
+            edits.typed(NAME, programName.type(input.take(MAX_RETAINED_PROGRAM_NAME_LENGTH)))
+
+        /** The state of the screen of one session. */
+        fun session(sessionId: String): StateFlow<SessionUiState> =
+            sessionStates.getOrPut(sessionId) {
+                combine(edits.state, inline.view, sessions.sheets, units) { state, view, sheets, units ->
+                    sessionUiState(sessionId, state, view, sheets, units)
+                }.flowOn(dispatcher)
+                    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), SessionUiState())
+            }
+
+        /** The state of the editor of one block. */
+        val block: (String) -> StateFlow<BlockEditorUiState> = { blockId ->
+            blockStates.getOrPut(blockId) {
+                combine(edits.state, editor.view, units) { state, view, units ->
+                    blockEditorUiState(blockId, state, view, units)
+                }.flowOn(dispatcher)
+                    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), BlockEditorUiState())
+            }
+        }
+
+        /** The region whose number format the screens read and write. */
+        fun formatIn(shown: Locale) = locale.update { shown }
+
+        /** The settings that the program screen writes times of day with. */
+        val formatTimesIn: (RegionalSettings) -> Unit = { shown -> regional.update { shown } }
+
+        /** Stores what is still waiting. The write is finished also when this view model is gone. */
+        fun flush() = edits.flush()
+
+        fun dismissMessage(messageId: Long) {
+            edits.dismiss(messageId)
+        }
+
+        override fun onCleared() = flush()
+
+        private fun undo(promptId: Long) {
+            inline.close()
+            edits.undo(promptId)
+            editor.reset()
+        }
+
+        private fun initialUnits(): SummaryUnits {
+            val defaults = defaultUnitsFor(locale.value.country)
+            return SummaryUnits(locale.value, defaults.weightUnit, defaults.distanceUnit)
+        }
+
+        private fun nameEdit(input: String): PlanEdit? =
+            (validateProgramName(input) as? NameResult.Valid)?.let { PlanEdit.SetProgramName(it.name) }
+
+        private fun written(edit: PlanEdit) {
+            programName.written(edit)
+            phases.name.written(edit)
+            sessions.name.written(edit)
+            inline.written(edit)
+            editor.written(edit)
+        }
+
+        private fun rejected(edit: PlanEdit) {
+            programName.rejected(edit)
+            phases.name.rejected(edit)
+            sessions.name.rejected(edit)
+            editor.notes.rejected(edit)
+        }
+    }

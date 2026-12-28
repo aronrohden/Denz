@@ -49,6 +49,8 @@ class PlaceholderScreensScreenshotTest(
                     onNewExercise = {},
                     exercisesContent = { ExercisesTab(ExercisesUiState(), {}, {}, it) },
                     onNewGym = {},
+                    onNewProgram = {},
+                    programsContent = {},
                     gymsContent = {},
                 )
             }

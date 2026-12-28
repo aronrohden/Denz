@@ -16,7 +16,7 @@ import dk.rohden.denz.domain.exercise.validateMovement
 
 internal suspend fun Checks.exercise(
     exercise: ExerciseV1,
-    file: PortableFileV2,
+    file: PortableFileV3,
 ) {
     defaultKey(exercise.defaultKey, DefaultKeyPrefix.EXERCISE)
     check(
@@ -65,7 +65,7 @@ private suspend fun Checks.options(
 
 internal suspend fun Checks.block(
     block: ExerciseBlockV1,
-    file: PortableFileV2,
+    file: PortableFileV3,
 ) {
     val exercise = file.exercises.firstOrNull { it.ref == block.exercise }
     check(InvalidCategory.REFERENCE, exercise != null)

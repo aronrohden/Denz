@@ -1525,7 +1525,7 @@ class ArchitecturePortableRulesTest : ArchitectureRulesTestSupport() {
                 """
                 package dk.rohden.denz.domain.portable
 
-                fun read(text: String) = Json.decodeFromString<PortableFileV2>(text)
+                fun read(text: String) = Json.decodeFromString<PortableFileV3>(text)
                 """.trimIndent(),
             )
 
@@ -1746,5 +1746,69 @@ class ArchitectureGymRulesTest : ArchitectureRulesTestSupport() {
 
         assertThat(violations).hasSize(3)
         assertThat(violations.joinToString()).doesNotContain("GymDao.kt")
+    }
+}
+
+class ArchitectureProgramRulesTest : ArchitectureRulesTestSupport() {
+    @Test
+    fun aLibraryInThePlanRulesIsCaught() {
+        val scope =
+            scopeOf(
+                "domain/program/PlanRules.kt",
+                """
+                package dk.rohden.denz.domain.program
+
+                import kotlinx.coroutines.flow.Flow
+                """.trimIndent(),
+            )
+
+        assertThat(programDomainViolations(scope).single()).contains("PlanRules.kt")
+    }
+
+    @Test
+    fun writingAProgramTableOutsideThePlanWriterIsCaught() {
+        val scope =
+            scopeOf(
+                "data/program/ProgramRepository.kt",
+                """
+                package dk.rohden.denz.data.program
+
+                suspend fun rename(database: DenzDatabase, program: ProgramEntity) =
+                    database.programDao().update(program)
+                """.trimIndent(),
+            )
+
+        assertThat(programWriteViolations(scope).single()).contains("ProgramRepository.kt")
+    }
+
+    @Test
+    fun thePlanWriterMayWriteProgramTables() {
+        val scope =
+            scopeOf(
+                "data/program/PlanWriter.kt",
+                """
+                package dk.rohden.denz.data.program
+
+                suspend fun add(database: DenzDatabase, days: List<ProgramDayEntity>) =
+                    database.planDao().insertDays(days)
+                """.trimIndent(),
+            )
+
+        assertThat(programWriteViolations(scope)).isEmpty()
+    }
+
+    @Test
+    fun loggingInTheProgramScreensIsCaught() {
+        val scope =
+            scopeOf(
+                "programs/ui/ProgramScreen.kt",
+                """
+                package dk.rohden.denz.programs.ui
+
+                fun report(name: String) = println(name)
+                """.trimIndent(),
+            )
+
+        assertThat(loggingViolations(scope)).hasSize(1)
     }
 }

@@ -259,4 +259,122 @@ private val denzTypes =
                     FieldSpec("pairs", FieldKind.INTEGER, min = BigDecimal(0), max = BigDecimal(20)),
                 ),
         ),
+        SyncEntityType(
+            code = "program",
+            singleton = false,
+            fields =
+                listOf(
+                    FieldSpec("name", FieldKind.TEXT, maxLength = 60),
+                    FieldSpec("lifecycle", FieldKind.CODE),
+                    FieldSpec("credit_name", FieldKind.TEXT, nullable = true, maxLength = 40),
+                    FieldSpec("default_key", FieldKind.TEXT, nullable = true, maxLength = 100),
+                ),
+        ),
+        SyncEntityType(
+            code = "program_phase",
+            singleton = false,
+            fields =
+                listOf(
+                    FieldSpec("program_id", FieldKind.REF),
+                    FieldSpec("position", FieldKind.INTEGER, min = BigDecimal(0), max = BigDecimal(9_999)),
+                    FieldSpec("name", FieldKind.TEXT, nullable = true, maxLength = 40),
+                    FieldSpec("length_kind", FieldKind.CODE),
+                    FieldSpec(
+                        "repeat_count",
+                        FieldKind.INTEGER,
+                        nullable = true,
+                        min = BigDecimal(2),
+                        max = BigDecimal(99),
+                    ),
+                    FieldSpec("gap_days", FieldKind.INTEGER, min = BigDecimal(0), max = BigDecimal(90)),
+                    FieldSpec("default_key", FieldKind.TEXT, nullable = true, maxLength = 100),
+                ),
+        ),
+        SyncEntityType(
+            code = "program_day",
+            singleton = false,
+            fields =
+                listOf(
+                    FieldSpec("program_id", FieldKind.REF),
+                    FieldSpec("phase_id", FieldKind.REF),
+                    FieldSpec("position", FieldKind.INTEGER, min = BigDecimal(0), max = BigDecimal(9_999)),
+                    FieldSpec("rest", FieldKind.BOOLEAN),
+                    FieldSpec("default_key", FieldKind.TEXT, nullable = true, maxLength = 100),
+                ),
+        ),
+        SyncEntityType(
+            code = "program_session",
+            singleton = false,
+            fields =
+                listOf(
+                    FieldSpec("program_id", FieldKind.REF),
+                    FieldSpec("day_id", FieldKind.REF),
+                    FieldSpec("position", FieldKind.INTEGER, min = BigDecimal(0), max = BigDecimal(9_999)),
+                    FieldSpec("name", FieldKind.TEXT, nullable = true, maxLength = 40),
+                    FieldSpec(
+                        "time_of_day_minutes",
+                        FieldKind.INTEGER,
+                        nullable = true,
+                        min = BigDecimal(0),
+                        max = BigDecimal(1_439),
+                    ),
+                    FieldSpec("default_key", FieldKind.TEXT, nullable = true, maxLength = 100),
+                ),
+        ),
+        SyncEntityType(
+            code = "program_block",
+            singleton = false,
+            fields =
+                listOf(
+                    FieldSpec("program_id", FieldKind.REF),
+                    FieldSpec("session_id", FieldKind.REF),
+                    FieldSpec("position", FieldKind.INTEGER, min = BigDecimal(0), max = BigDecimal(9_999)),
+                    FieldSpec("exercise_id", FieldKind.REF),
+                    FieldSpec("option_id", FieldKind.REF, nullable = true),
+                    FieldSpec("notes", FieldKind.TEXT, nullable = true, maxLength = 1_000),
+                    FieldSpec("customised", FieldKind.BOOLEAN),
+                    FieldSpec("default_key", FieldKind.TEXT, nullable = true, maxLength = 100),
+                ),
+        ),
+        SyncEntityType(
+            code = "program_set",
+            singleton = false,
+            fields =
+                listOf(
+                    FieldSpec("program_id", FieldKind.REF),
+                    FieldSpec("block_id", FieldKind.REF),
+                    FieldSpec("position", FieldKind.INTEGER, min = BigDecimal(0), max = BigDecimal(9_999)),
+                    FieldSpec("kind", FieldKind.CODE),
+                    FieldSpec("reps", FieldKind.INTEGER, nullable = true, min = BigDecimal(1), max = BigDecimal(1_000)),
+                    FieldSpec(
+                        "weight_kg",
+                        FieldKind.REAL,
+                        nullable = true,
+                        min = BigDecimal(0),
+                        max = BigDecimal(1_000),
+                    ),
+                    FieldSpec(
+                        "duration_seconds",
+                        FieldKind.REAL,
+                        nullable = true,
+                        min = BigDecimal(1),
+                        max = BigDecimal(86_400),
+                    ),
+                    FieldSpec(
+                        "distance_m",
+                        FieldKind.REAL,
+                        nullable = true,
+                        min = BigDecimal(0),
+                        max = BigDecimal(1_000_000),
+                    ),
+                    FieldSpec(
+                        "cooldown_seconds",
+                        FieldKind.REAL,
+                        nullable = true,
+                        min = BigDecimal(0),
+                        max = BigDecimal(600),
+                    ),
+                    FieldSpec("default_key", FieldKind.TEXT, nullable = true, maxLength = 100),
+                ),
+        ),
     )

@@ -42,6 +42,7 @@ fun DetailPopup(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    if (visible) KeepListItem()
     if (detail.needsSheet()) {
         Box(modifier) { content() }
         if (visible) DetailSheet(detail, onDismiss)

@@ -11,6 +11,7 @@ import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.domain.exercise.ExerciseIcon
 import dk.rohden.denz.domain.portable.PortableError
 import dk.rohden.denz.domain.portable.ReadResult
+import dk.rohden.denz.domain.portable.UnitType
 import dk.rohden.denz.domain.portable.ValidatedContent
 import dk.rohden.denz.portable.data.FileBytes
 import dk.rohden.denz.portable.data.ImportCache
@@ -18,10 +19,12 @@ import dk.rohden.denz.portable.data.ImportPlan
 import dk.rohden.denz.portable.data.ImportPlanner
 import dk.rohden.denz.portable.data.ImportReceipt
 import dk.rohden.denz.portable.data.ImportResult
+import dk.rohden.denz.portable.data.ImportTarget
 import dk.rohden.denz.portable.data.ImportWriter
 import dk.rohden.denz.portable.data.ItemCount
 import dk.rohden.denz.portable.data.PortableReader
 import dk.rohden.denz.portable.data.PreviewLine
+import dk.rohden.denz.portable.data.TargetKind
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +36,8 @@ import javax.inject.Inject
 
 /** The route's argument. */
 private const val SOURCE = "source"
+private const val TARGET_KIND = "targetKind"
+private const val TARGET_ID = "targetId"
 private const val CACHED_FILE = "cachedFile"
 private const val RECEIPT = "receipt"
 private const val UNDONE = "undone"
@@ -77,6 +82,7 @@ sealed interface ImportStage {
         /** Storage rejected the undo, so everything imported is still there. */
         val undoFailed: Boolean = false,
         val isGym: Boolean = false,
+        val isProgram: Boolean = false,
     ) : ImportStage
 
     data class Refused(
@@ -103,6 +109,14 @@ class ImportViewModel
         val uiState: StateFlow<ImportUiState> = mutableState.asStateFlow()
 
         private var plan: ImportPlan? = null
+
+        private val target: ImportTarget?
+            get() {
+                val id = savedState.get<String>(TARGET_ID) ?: return null
+                return TargetKind.entries
+                    .firstOrNull { it.name == savedState.get<String>(TARGET_KIND) }
+                    ?.let { ImportTarget(it, id) }
+            }
 
         init {
             val receipt = savedState.get<ImportReceipt>(RECEIPT)
@@ -147,14 +161,7 @@ class ImportViewModel
                     savedState[UNDONE] = true
                     showDone(receipt)
                 } else {
-                    val done =
-                        ImportStage.Done(
-                            receipt.rootName,
-                            receipt.rootId,
-                            undoFailed = true,
-                            isGym = receipt.isGym,
-                        )
-                    show(done)
+                    show(done(receipt, undone = false).copy(undoFailed = true))
                 }
             }
         }
@@ -170,11 +177,22 @@ class ImportViewModel
             val undone = savedState[UNDONE] ?: false
             mutableState.value =
                 ImportUiState(
-                    stage = ImportStage.Done(receipt.rootName, receipt.rootId, undone, isGym = receipt.isGym),
+                    stage = done(receipt, undone),
                     undoPrompt =
                         UndoPrompt(UNDO_PROMPT_ID, R.string.import_done, receipt.rootName).takeUnless { undone },
                 )
         }
+
+        private fun done(
+            receipt: ImportReceipt,
+            undone: Boolean,
+        ) = ImportStage.Done(
+            name = receipt.rootName,
+            rootId = receipt.rootId,
+            undone = undone,
+            isGym = receipt.isGym,
+            isProgram = receipt.isProgram,
+        )
 
         private suspend fun <T> withProgress(
             progress: ImportStage,
@@ -206,25 +224,50 @@ class ImportViewModel
             content: ValidatedContent,
             contentChanged: Boolean = false,
         ): ImportStage {
-            val planned = planner.plan(content).also { plan = it }
-            val root = planned.root
-            return ImportStage.Preview(
-                preview =
-                    ImportPreview(
-                        name = root.name,
-                        typeLabel = root.typeLabel,
-                        icon = root.icon,
-                        credit =
-                            content.file.credit
-                                ?.authorName,
-                        adds = planned.adds,
-                        uses = planned.uses,
-                    ),
-                contentChanged = contentChanged,
-            )
+            val target = target
+            val refusal = wrongKind(content, target)
+            if (refusal != null) return ImportStage.Refused(refusal)
+            val planned = planner.plan(content, target).also { plan = it }
+            // The chosen place is gone or full by now.
+            val gone = target != null && planned.sections.values.any { !it.stillFits() }
+            return if (gone) ImportStage.Refused(PortableError.ContentChanged) else shown(planned, contentChanged)
         }
 
         override fun onCleared() {
             savedState.get<String>(CACHED_FILE)?.let(cache::delete)
         }
     }
+
+private fun wrongKind(
+    content: ValidatedContent,
+    target: ImportTarget?,
+): PortableError? {
+    val type =
+        content.file.root
+            ?.type
+            ?.let(UnitType::fromCode)
+    return type
+        ?.takeIf { target != null && it != target.kind.accepts }
+        ?.let { PortableError.UnsupportedUnit(it, atTarget = true) }
+}
+
+private fun shown(
+    planned: ImportPlan,
+    contentChanged: Boolean,
+): ImportStage {
+    val root = planned.root
+    return ImportStage.Preview(
+        preview =
+            ImportPreview(
+                name = root.name,
+                typeLabel = root.typeLabel,
+                icon = root.icon,
+                credit =
+                    planned.content.file.credit
+                        ?.authorName,
+                adds = planned.adds,
+                uses = planned.uses,
+            ),
+        contentChanged = contentChanged,
+    )
+}

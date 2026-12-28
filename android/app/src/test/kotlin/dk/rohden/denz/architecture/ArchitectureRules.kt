@@ -56,7 +56,14 @@ private val sqlOnARegisteredTable =
 
 private const val GYM_DATA_PACKAGE = "$DATA_PACKAGE.gym"
 private const val GYM_DOMAIN_PACKAGE = "$DOMAIN_PACKAGE.gym"
-private val importsOfGymRules = listOf("java.", "kotlin.", "$DOMAIN_PACKAGE.")
+private val importsOfPureRules = listOf("java.", "kotlin.", "$DOMAIN_PACKAGE.")
+
+private const val PROGRAM_DATA_PACKAGE = "$DATA_PACKAGE.program"
+private const val PROGRAM_DOMAIN_PACKAGE = "$DOMAIN_PACKAGE.program"
+private const val PLAN_WRITER_FILE = "PlanWriter"
+
+private val programDaoName = Regex("""\b(?:programDao|planDao|ProgramDao|PlanDao)\b""")
+private val daoWrite = Regex("""\.\s*(?:insert|update)\w*\(""")
 
 // A removal statement, or an annotation, on the rows of a gym that live and die with it.
 private val childRowDeletion =
@@ -229,6 +236,7 @@ fun loggingViolations(scope: KoScope): List<String> =
                     "$ROOT_PACKAGE.plan.ui",
                     "$ROOT_PACKAGE.exercises.ui",
                     "$ROOT_PACKAGE.gyms.ui",
+                    "$ROOT_PACKAGE.programs.ui",
                 )
         }.filter { file ->
             loggingCall.containsMatchIn(file.text) ||
@@ -456,14 +464,15 @@ fun nameBasedUuidViolations(scope: KoScope): List<String> =
         .filter { nameBasedUuid.containsMatchIn(it.text) }
         .map { "${it.path}: only data.sync.DefaultIds creates name-based ids" }
 
-private val packagesThatDeriveIds = setOf("$ROOT_PACKAGE.portable.data", "$DATA_PACKAGE.sync", GYM_DATA_PACKAGE)
+private val packagesThatDeriveIds =
+    setOf("$ROOT_PACKAGE.portable.data", "$DATA_PACKAGE.sync", GYM_DATA_PACKAGE, PROGRAM_DATA_PACKAGE)
 
 /** Name-based ids go to default content and gym rows only, so that nothing else takes such an identity. */
 fun defaultIdsCallerViolations(scope: KoScope): List<String> =
     scope.files
         .filterNot { it.packageName in packagesThatDeriveIds }
         .filter { defaultIdsName.containsMatchIn(it.text) }
-        .map { "${it.path}: only portable.data and data.gym may use DefaultIds" }
+        .map { "${it.path}: only portable.data, data.gym and data.program may use DefaultIds" }
 
 private val movementAccess = Regex("""\.movement\b""")
 
@@ -551,8 +560,25 @@ fun portableDtoViolations(scope: KoScope): List<String> {
 fun gymDomainViolations(scope: KoScope): List<String> =
     scope.files
         .filter { it.packageName == GYM_DOMAIN_PACKAGE }
-        .filter { file -> file.imports.any { import -> importsOfGymRules.none { import.name.startsWith(it) } } }
+        .filter { file -> file.importsMoreThanPureRules() }
         .map { "${it.path}: domain.gym imports only domain packages, java and kotlin" }
+
+private fun KoFileDeclaration.importsMoreThanPureRules(): Boolean =
+    imports.any { import -> importsOfPureRules.none { import.name.startsWith(it) } }
+
+/** The plan rules are pure Kotlin that training can use. */
+fun programDomainViolations(scope: KoScope): List<String> =
+    scope.files
+        .filter { it.packageName == PROGRAM_DOMAIN_PACKAGE }
+        .filter { file -> file.importsMoreThanPureRules() }
+        .map { "${it.path}: domain.program imports only domain packages, java and kotlin" }
+
+/** One writer keeps the order of the writes and the rules on which programs may change. */
+fun programWriteViolations(scope: KoScope): List<String> =
+    scope.files
+        .filterNot { it.name == PLAN_WRITER_FILE && it.packageName == PROGRAM_DATA_PACKAGE }
+        .filter { programDaoName.containsMatchIn(it.text) && daoWrite.containsMatchIn(it.text) }
+        .map { "${it.path}: only PlanWriter writes the program tables" }
 
 /** A child row's id is derived, and a deleted one could never come back, so removal is a change of a field. */
 fun gymChildDeletionViolations(scope: KoScope): List<String> =

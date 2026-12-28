@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application>
-        <!-- The file of the import journey, readable only by the app it is granted to. -->
+        <!-- The files of the import journey and the large program, readable only by the app they are granted to. -->
         <provider
             android:name=".SampleFileProvider"
             android:authorities="dk.rohden.denz.benchmark.files"

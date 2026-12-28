@@ -3,8 +3,11 @@ package dk.rohden.denz.testing
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.resetMain
@@ -22,6 +25,7 @@ class ViewModelHarness(
 
     private val scheduler = TestCoroutineScheduler()
     val store = ViewModelStore()
+    private val scopes = mutableListOf<Job>()
 
     init {
         Dispatchers.setMain(StandardTestDispatcher(scheduler))
@@ -50,6 +54,7 @@ class ViewModelHarness(
                 @Suppress("UNCHECKED_CAST")
                 override fun <V : ViewModel> create(modelClass: Class<V>): V = viewModel as V
             }
+        scopes += viewModel.viewModelScope.coroutineContext.job
         return ViewModelProvider(store, factory)[key, viewModel::class.java]
     }
 
@@ -60,9 +65,11 @@ class ViewModelHarness(
         awaitWrites()
     }
 
+    // A cancelled coroutine that is still on another thread comes back to the main dispatcher to finish, which must
+    // not happen while that dispatcher is being reset.
     override fun close() {
         store.clear()
-        scheduler.runCurrent()
+        awaitTrue { scopes.all { it.isCompleted } }
         Dispatchers.resetMain()
     }
 }

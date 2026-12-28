@@ -93,6 +93,7 @@ class ExercisePickerTest {
                                             data.queue,
                                             createSavedStateHandle(),
                                             Dispatchers.Default,
+                                            data.defaultContent,
                                         )
                                     }
                                 },
@@ -261,7 +262,11 @@ class ExercisePickerTest {
         addEquipment("Barbell")
 
         closeEditor()
-        rule.waitUntil(TIMEOUT_MILLIS) { picked.isNotEmpty() }
+        // Waiting for idle runs the main looper, where the choice arrives from a background thread.
+        rule.waitUntil(TIMEOUT_MILLIS) {
+            rule.waitForIdle()
+            picked.isNotEmpty()
+        }
 
         assertThat(picked).containsExactly(ExerciseChoice(own().single().id, ownOptionId("barbell")))
         assertThat(own().single().movement).isEqualTo("Landmine Press")

@@ -14,17 +14,17 @@ import org.junit.Test
 /** The gyms of version 2 of the format: what a file may hold and what an export puts in it. */
 class GymFileTest {
     private val valid = portableResource("v2/gym-configured.denz.json").decodeToString()
-    private val configured = PortableJson.decode(valid.encodeToByteArray())
+    private val configured = formatReaders.getValue(2)(valid.encodeToByteArray())
     private val gym = configured.gyms.single()
 
     private fun read(
         bytes: ByteArray,
-        readers: Map<Int, (ByteArray) -> PortableFileV2> = formatReaders,
+        readers: Map<Int, (ByteArray) -> PortableFileV3> = formatReaders,
     ) = runBlocking { readPortableFile(bytes, setOf(UnitType.EXERCISE, UnitType.GYM), readers = readers) }
 
     private fun errorOf(text: String) = (read(text.encodeToByteArray()) as? ReadResult.Refused)?.error
 
-    private fun errorOf(file: PortableFileV2) = errorOf(PortableJson.encode(file).decodeToString())
+    private fun errorOf(file: PortableFileV3) = errorOf(PortableJson.encode(file).decodeToString())
 
     private fun errorWith(change: (GymV2) -> GymV2) = errorOf(configured.copy(gyms = listOf(change(gym))))
 
@@ -49,7 +49,8 @@ class GymFileTest {
             val bytes = portableResource("v2/gym-$name.denz.json")
             val file = (read(bytes) as ReadResult.Accepted).content.file
 
-            assertThat(PortableJson.encode(file).decodeToString(), name = name).isEqualTo(bytes.decodeToString())
+            assertThat(PortableJson.encode(file).decodeToString(), name = name)
+                .isEqualTo(bytes.decodeToString().replace(""""schemaVersion": 2""", """"schemaVersion": 3"""))
         }
     }
 
@@ -63,7 +64,7 @@ class GymFileTest {
 
     @Test
     fun everyVersionOneFileStillImports() {
-        for (name in listOf("v1/exercise.denz.json", "golden/sled-push.denz.json")) {
+        for (name in listOf("v1/exercise.denz.json", "v2/sled-push.denz.json")) {
             assertThat(read(portableResource(name)), name = name).isInstanceOf<ReadResult.Accepted>()
         }
     }

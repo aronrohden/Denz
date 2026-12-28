@@ -164,6 +164,7 @@ private fun <T> PreferenceChoiceSheet(
     onSelect: (T) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    KeepListItem()
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Text(
             text = stringResource(R.string.unit_choice_sheet_title, title),

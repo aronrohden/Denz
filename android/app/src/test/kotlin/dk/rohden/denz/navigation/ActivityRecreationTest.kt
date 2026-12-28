@@ -104,7 +104,7 @@ class ActivityRecreationTest {
         recreateActivity()
 
         rule.planTab(R.string.plan_tab_programs).assertIsSelected()
-        rule.onNodeWithText(string(R.string.plan_programs_placeholder)).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.program_new)).assertIsDisplayed()
     }
 
     @Test

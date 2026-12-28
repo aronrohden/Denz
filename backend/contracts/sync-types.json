@@ -113,6 +113,82 @@
         { "name": "weight_kg", "kind": "real", "nullable": false, "min": 0, "max": 50 },
         { "name": "pairs", "kind": "integer", "nullable": false, "min": 0, "max": 20 }
       ]
+    },
+    {
+      "code": "program",
+      "singleton": false,
+      "fields": [
+        { "name": "name", "kind": "text", "nullable": false, "maxLength": 60 },
+        { "name": "lifecycle", "kind": "code", "nullable": false },
+        { "name": "credit_name", "kind": "text", "nullable": true, "maxLength": 40 },
+        { "name": "default_key", "kind": "text", "nullable": true, "maxLength": 100 }
+      ]
+    },
+    {
+      "code": "program_phase",
+      "singleton": false,
+      "fields": [
+        { "name": "program_id", "kind": "ref", "nullable": false },
+        { "name": "position", "kind": "integer", "nullable": false, "min": 0, "max": 9999 },
+        { "name": "name", "kind": "text", "nullable": true, "maxLength": 40 },
+        { "name": "length_kind", "kind": "code", "nullable": false },
+        { "name": "repeat_count", "kind": "integer", "nullable": true, "min": 2, "max": 99 },
+        { "name": "gap_days", "kind": "integer", "nullable": false, "min": 0, "max": 90 },
+        { "name": "default_key", "kind": "text", "nullable": true, "maxLength": 100 }
+      ]
+    },
+    {
+      "code": "program_day",
+      "singleton": false,
+      "fields": [
+        { "name": "program_id", "kind": "ref", "nullable": false },
+        { "name": "phase_id", "kind": "ref", "nullable": false },
+        { "name": "position", "kind": "integer", "nullable": false, "min": 0, "max": 9999 },
+        { "name": "rest", "kind": "boolean", "nullable": false },
+        { "name": "default_key", "kind": "text", "nullable": true, "maxLength": 100 }
+      ]
+    },
+    {
+      "code": "program_session",
+      "singleton": false,
+      "fields": [
+        { "name": "program_id", "kind": "ref", "nullable": false },
+        { "name": "day_id", "kind": "ref", "nullable": false },
+        { "name": "position", "kind": "integer", "nullable": false, "min": 0, "max": 9999 },
+        { "name": "name", "kind": "text", "nullable": true, "maxLength": 40 },
+        { "name": "time_of_day_minutes", "kind": "integer", "nullable": true, "min": 0, "max": 1439 },
+        { "name": "default_key", "kind": "text", "nullable": true, "maxLength": 100 }
+      ]
+    },
+    {
+      "code": "program_block",
+      "singleton": false,
+      "fields": [
+        { "name": "program_id", "kind": "ref", "nullable": false },
+        { "name": "session_id", "kind": "ref", "nullable": false },
+        { "name": "position", "kind": "integer", "nullable": false, "min": 0, "max": 9999 },
+        { "name": "exercise_id", "kind": "ref", "nullable": false },
+        { "name": "option_id", "kind": "ref", "nullable": true },
+        { "name": "notes", "kind": "text", "nullable": true, "maxLength": 1000 },
+        { "name": "customised", "kind": "boolean", "nullable": false },
+        { "name": "default_key", "kind": "text", "nullable": true, "maxLength": 100 }
+      ]
+    },
+    {
+      "code": "program_set",
+      "singleton": false,
+      "fields": [
+        { "name": "program_id", "kind": "ref", "nullable": false },
+        { "name": "block_id", "kind": "ref", "nullable": false },
+        { "name": "position", "kind": "integer", "nullable": false, "min": 0, "max": 9999 },
+        { "name": "kind", "kind": "code", "nullable": false },
+        { "name": "reps", "kind": "integer", "nullable": true, "min": 1, "max": 1000 },
+        { "name": "weight_kg", "kind": "real", "nullable": true, "min": 0, "max": 1000 },
+        { "name": "duration_seconds", "kind": "real", "nullable": true, "min": 1, "max": 86400 },
+        { "name": "distance_m", "kind": "real", "nullable": true, "min": 0, "max": 1000000 },
+        { "name": "cooldown_seconds", "kind": "real", "nullable": true, "min": 0, "max": 600 },
+        { "name": "default_key", "kind": "text", "nullable": true, "maxLength": 100 }
+      ]
     }
   ]
 }

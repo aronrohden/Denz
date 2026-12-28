@@ -10,7 +10,7 @@ import kotlinx.serialization.Serializable
 import org.junit.Test
 
 /**
- * Version 2 changes nothing that version 1 held, so the upgrade of an older file is also proven with a made-up
+ * The later versions change nothing that version 1 held, so the upgrade of an older file is also proven with a made-up
  * version 0 that gave recovery periods in hours.
  */
 internal object OlderFile {
@@ -48,7 +48,7 @@ internal object OlderFile {
             root = old.root,
             muscleGroups = old.muscleGroups.map { MuscleGroupV1(it.ref, null, it.name, it.recoveryHours * 3_600) },
             exercises = old.exercises,
-        ).toV2()
+        ).toV2().toV3()
 }
 
 class MigrationTest {

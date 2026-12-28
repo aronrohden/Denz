@@ -35,7 +35,7 @@ private enum class PlanTab(
     @StringRes val placeholder: Int? = null,
 ) {
     CALENDAR(R.string.plan_tab_calendar, R.string.plan_calendar_placeholder),
-    PROGRAMS(R.string.plan_tab_programs, R.string.plan_programs_placeholder),
+    PROGRAMS(R.string.plan_tab_programs),
     EXERCISES(R.string.plan_tab_exercises),
     GYMS(R.string.plan_tab_gyms),
 }
@@ -51,6 +51,16 @@ data class PlanPrompts(
     val onMessageDismiss: (Long) -> Unit = {},
 )
 
+private fun PlanTab.shown(
+    exercises: PlanPrompts,
+    gyms: PlanPrompts,
+    programs: PlanPrompts,
+) = when (this) {
+    PlanTab.GYMS -> gyms
+    PlanTab.PROGRAMS -> programs
+    PlanTab.CALENDAR, PlanTab.EXERCISES -> exercises
+}
+
 /** The Plan tabs. The top bar's menu and the pinned action belong to the selected tab. */
 @Composable
 fun PlanScreen(
@@ -61,12 +71,15 @@ fun PlanScreen(
     exercisesContent: @Composable (PaddingValues) -> Unit,
     onNewGym: () -> Unit,
     gymsContent: @Composable (PaddingValues) -> Unit,
+    onNewProgram: () -> Unit,
+    programsContent: @Composable (PaddingValues) -> Unit,
     modifier: Modifier = Modifier,
     prompts: PlanPrompts = PlanPrompts(),
     gymPrompts: PlanPrompts = PlanPrompts(),
+    programPrompts: PlanPrompts = PlanPrompts(),
 ) {
     var selected by rememberSaveable { mutableStateOf(PlanTab.EXERCISES) }
-    val shownPrompts = if (selected == PlanTab.GYMS) gymPrompts else prompts
+    val shownPrompts = selected.shown(prompts, gymPrompts, programPrompts)
     // Keeps what a tab saved, such as its scroll position, while another tab is shown.
     val tabStates = rememberSaveableStateHolder()
     val exerciseActions =
@@ -85,7 +98,7 @@ fun PlanScreen(
         messagePrompt = shownPrompts.message,
         onMessageAction = shownPrompts.onMessageAction,
         onMessageDismiss = shownPrompts.onMessageDismiss,
-        pinnedActions = { PinnedAction(selected, onNewExercise, onNewGym) },
+        pinnedActions = { PinnedAction(selected, onNewExercise, onNewGym, onNewProgram) },
     ) { padding ->
         val direction = LocalLayoutDirection.current
         Column(
@@ -109,6 +122,10 @@ fun PlanScreen(
                             PlaceholderList(notice = stringResource(placeholder), contentPadding = tabPadding)
                         }
 
+                        selected == PlanTab.PROGRAMS -> {
+                            programsContent(tabPadding)
+                        }
+
                         selected == PlanTab.GYMS -> {
                             gymsContent(tabPadding)
                         }
@@ -128,11 +145,13 @@ private fun PinnedAction(
     tab: PlanTab,
     onNewExercise: () -> Unit,
     onNewGym: () -> Unit,
+    onNewProgram: () -> Unit,
 ) {
     when (tab) {
         PlanTab.EXERCISES -> NewItemBar(R.string.exercise_new, onNewExercise)
         PlanTab.GYMS -> NewItemBar(R.string.gym_new, onNewGym)
-        PlanTab.CALENDAR, PlanTab.PROGRAMS -> Unit
+        PlanTab.PROGRAMS -> NewItemBar(R.string.program_new, onNewProgram)
+        PlanTab.CALENDAR -> Unit
     }
 }
 

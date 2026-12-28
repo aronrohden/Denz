@@ -20,6 +20,14 @@ import dk.rohden.denz.data.masterdata.MuscleGroupDao
 import dk.rohden.denz.data.masterdata.MuscleGroupEntity
 import dk.rohden.denz.data.masterdata.VariationDao
 import dk.rohden.denz.data.masterdata.VariationEntity
+import dk.rohden.denz.data.program.PlanDao
+import dk.rohden.denz.data.program.ProgramBlockEntity
+import dk.rohden.denz.data.program.ProgramDao
+import dk.rohden.denz.data.program.ProgramDayEntity
+import dk.rohden.denz.data.program.ProgramEntity
+import dk.rohden.denz.data.program.ProgramPhaseEntity
+import dk.rohden.denz.data.program.ProgramSessionEntity
+import dk.rohden.denz.data.program.ProgramSetEntity
 import dk.rohden.denz.data.user.UserPreferencesDao
 import dk.rohden.denz.data.user.UserPreferencesEntity
 import dk.rohden.denz.data.user.UserProfileDao
@@ -27,6 +35,7 @@ import dk.rohden.denz.data.user.UserProfileEntity
 import dk.rohden.denz.sync.data.SyncRejectionEntity
 import dk.rohden.denz.sync.data.SyncStateDao
 import dk.rohden.denz.sync.data.SyncStateEntity
+import java.util.concurrent.atomic.AtomicLong
 
 @Database(
     entities = [
@@ -42,18 +51,30 @@ import dk.rohden.denz.sync.data.SyncStateEntity
         GymEntity::class,
         GymEquipmentEntity::class,
         GymPlateEntity::class,
+        ProgramEntity::class,
+        ProgramPhaseEntity::class,
+        ProgramDayEntity::class,
+        ProgramSessionEntity::class,
+        ProgramBlockEntity::class,
+        ProgramSetEntity::class,
     ],
-    version = 5,
+    version = 6,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5),
+        AutoMigration(from = 5, to = 6),
     ],
     exportSchema = true,
 )
 @TypeConverters(InstantConverter::class)
+// Room wants one accessor per DAO, so the number of functions grows with the tables.
+@Suppress("TooManyFunctions")
 abstract class DenzDatabase : RoomDatabase() {
+    /** Counts the plan writes of this process, so that a reader knows which of them its rows include. */
+    val planRevision = AtomicLong()
+
     abstract fun userProfileDao(): UserProfileDao
 
     abstract fun userPreferencesDao(): UserPreferencesDao
@@ -75,6 +96,10 @@ abstract class DenzDatabase : RoomDatabase() {
     abstract fun gymDao(): GymDao
 
     abstract fun gymInventoryDao(): GymInventoryDao
+
+    abstract fun programDao(): ProgramDao
+
+    abstract fun planDao(): PlanDao
 
     companion object {
         const val FILE_NAME = "denz.db"

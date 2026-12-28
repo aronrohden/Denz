@@ -30,12 +30,14 @@ import dk.rohden.denz.domain.portable.MuscleGroupV1
 import dk.rohden.denz.domain.portable.OlderFile
 import dk.rohden.denz.domain.portable.OptionV1
 import dk.rohden.denz.domain.portable.PortableError
-import dk.rohden.denz.domain.portable.PortableFileV2
+import dk.rohden.denz.domain.portable.PortableFileV3
 import dk.rohden.denz.domain.portable.ReadResult
 import dk.rohden.denz.domain.portable.RootV1
+import dk.rohden.denz.domain.portable.SCHEMA_VERSION
 import dk.rohden.denz.domain.portable.UnitType
 import dk.rohden.denz.domain.portable.VariationV1
 import dk.rohden.denz.domain.portable.readPortableFile
+import dk.rohden.denz.portable.data.ImportTarget
 import dk.rohden.denz.testing.Importing
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.MasterDataFixture.Companion.defaultId
@@ -64,9 +66,9 @@ private fun sharedExercise(
     equipment: List<EquipmentV1> = listOf(barbell()),
     variations: List<VariationV1> = emptyList(),
     defaultKey: String? = null,
-) = PortableFileV2(
+) = PortableFileV3(
     format = "denz.share",
-    schemaVersion = 2,
+    schemaVersion = SCHEMA_VERSION,
     root = RootV1("exercise", "x1"),
     muscleGroups = muscles,
     equipment = equipment,
@@ -109,9 +111,10 @@ private class AfterMuscleGroups(
     override val countLabel = 7
 
     override suspend fun plan(
-        file: PortableFileV2,
+        file: PortableFileV3,
         planned: Map<String, PlannedRow>,
         needed: Set<String>,
+        target: ImportTarget?,
     ): SectionPlan {
         this.planned = planned.keys.toSet()
         return SectionPlan(emptyMap(), emptySet(), listOf("fake-1", "fake-2"), insert = { whenSaving() })
@@ -136,7 +139,7 @@ class ImportTest {
     fun close() = data.close()
 
     private fun plan(
-        file: PortableFileV2,
+        file: PortableFileV3,
         importing: Importing = data.importing,
     ): ImportPlan = runBlocking(Dispatchers.IO) { importing.planner.plan(accepted(file)) }
 
@@ -145,7 +148,7 @@ class ImportTest {
         importing: Importing = data.importing,
     ): ImportResult = runBlocking(Dispatchers.IO) { importing.writer.write(plan) }
 
-    private fun import(file: PortableFileV2): ImportReceipt = (write(plan(file)) as ImportResult.Saved).receipt
+    private fun import(file: PortableFileV3): ImportReceipt = (write(plan(file)) as ImportResult.Saved).receipt
 
     @Test
     fun newItemsOfOneFileWithTheSameNameAreAddedOnce() {
@@ -503,7 +506,18 @@ class ImportTest {
         assertThat(fake.planned).containsExactlyInAnyOrder("m1", "m2")
         assertThat(plan.adds).contains(ItemCount(7, 2))
         assertThat(plan.sections.keys.toList())
-            .containsExactly("muscle_group", "fake", "equipment", "variation", "exercise", "gym")
+            .containsExactly(
+                "muscle_group",
+                "fake",
+                "equipment",
+                "variation",
+                "exercise",
+                "gym",
+                "exercise_block",
+                "session",
+                "routine",
+                "program",
+            )
     }
 
     @Test

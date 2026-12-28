@@ -28,6 +28,8 @@ sealed interface PortableError {
 
     data class UnsupportedUnit(
         val type: UnitType,
+        /** The app imports the unit, but not to the place the user chose. */
+        val atTarget: Boolean = false,
     ) : PortableError
 
     data object SaveFailed : PortableError

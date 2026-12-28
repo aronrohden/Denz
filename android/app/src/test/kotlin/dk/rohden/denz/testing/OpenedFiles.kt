@@ -59,7 +59,7 @@ class StalledStream : InputStream() {
 fun portableReader(
     io: CoroutineDispatcher = Dispatchers.IO,
     default: CoroutineDispatcher = Dispatchers.Default,
-    units: Set<String> = setOf("exercise", "gym"),
+    units: Set<String> = setOf("exercise", "gym", "exercise_block", "session", "routine", "program"),
 ) = PortableReader(
     context,
     io,
