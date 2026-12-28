@@ -216,6 +216,8 @@ class SessionScreenTest {
         data.awaitWrites()
         click(hasContentDescription(string(R.string.action_navigate_up)))
 
+        // The picker lists the new exercise too, before it hands it to the session; only a block has a line of sets.
+        rule.await(line("3 sets"))
         rule.await(hasContentDescription("Barbell Landmine Press"))
         assertThat(names()).containsExactly("Barbell Landmine Press")
         assertThat(blocks().single().sets.size).isEqualTo(3)

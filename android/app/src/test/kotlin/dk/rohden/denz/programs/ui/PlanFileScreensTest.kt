@@ -106,6 +106,7 @@ class PlanFileScreensTest {
     private fun sharedRoot(): String {
         var chooser: Intent? = null
         rule.waitUntil(10_000L) {
+            rule.waitForIdle()
             chooser = shadowOf(rule.activity).nextStartedActivity ?: chooser
             chooser != null
         }

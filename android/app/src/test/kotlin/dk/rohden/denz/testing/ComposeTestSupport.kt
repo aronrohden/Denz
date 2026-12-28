@@ -234,7 +234,7 @@ private fun exercisePickerViewModel(data: MasterDataFixture): ExercisePickerView
             data.exerciseRepository,
             data.queue,
             createSavedStateHandle(),
-            Dispatchers.Default,
+            Dispatchers.Main,
             data.defaultContent,
         )
     }
@@ -325,7 +325,7 @@ private fun programsViewModel(
     editing: PlanEditing,
     sharing: PlanShare,
 ): ProgramsViewModel =
-    viewModel { ProgramsViewModel(source, editing, createSavedStateHandle(), Dispatchers.Default, sharing) }
+    viewModel { ProgramsViewModel(source, editing, createSavedStateHandle(), Dispatchers.Main, sharing) }
 
 // One per editor graph, whose saved state holds the program's id, as with Hilt.
 @Composable
@@ -338,7 +338,7 @@ private fun programEditorViewModel(
     sharing: PlanShare,
 ): ProgramEditorViewModel =
     viewModel(graph) {
-        ProgramEditorViewModel(source, editing, createSavedStateHandle(), Dispatchers.Default, ids, gymSupport, sharing)
+        ProgramEditorViewModel(source, editing, createSavedStateHandle(), Dispatchers.Main, ids, gymSupport, sharing)
     }
 
 @Composable
@@ -358,7 +358,7 @@ private fun gymEditorViewModel(data: MasterDataFixture): GymEditorViewModel =
             data.gymInventoryRepository,
             data.gymInventoryRepository,
             data.preferences,
-            Dispatchers.Default,
+            Dispatchers.Main,
             createSavedStateHandle(),
             data.ids,
         )
@@ -411,7 +411,7 @@ internal fun exerciseEditorViewModel(data: MasterDataFixture): ExerciseEditorVie
             data.optionRepository,
             createSavedStateHandle(),
             data.ids,
-            Dispatchers.Default,
+            Dispatchers.Main,
             data.sharing,
         )
     }
