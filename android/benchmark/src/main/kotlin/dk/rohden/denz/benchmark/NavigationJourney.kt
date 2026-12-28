@@ -34,7 +34,8 @@ private const val DEFAULT_GYM_ACTIONS = "Actions for My gym"
 // also says that every gym is there.
 private const val CONFIGURED_GYM = "Annex"
 private const val OTHER_GYMS = 18
-private const val SAMPLE_FILE_URI = "content://dk.rohden.denz.benchmark.files/landmine-press.denz.json"
+internal const val FILES_URI = "content://dk.rohden.denz.benchmark.files"
+private const val SAMPLE_FILE_URI = "$FILES_URI/landmine-press.denz.json"
 
 fun MacrobenchmarkScope.launchHome() {
     device.wakeUp()
@@ -161,7 +162,7 @@ private fun MacrobenchmarkScope.visitManagementScreen(
     requireObject(By.desc(FIRST_EXERCISE))
 }
 
-private fun MacrobenchmarkScope.navigateUp() {
+internal fun MacrobenchmarkScope.navigateUp() {
     // A tap can miss while the screen is still coming in.
     device.waitForIdle()
     click(By.desc("Navigate up"))
@@ -273,22 +274,26 @@ fun MacrobenchmarkScope.hideAndRestoreDefaults() {
 
 // Opens the preview of a file another app hands over, and leaves without importing.
 fun MacrobenchmarkScope.openImportPreview() {
-    pressHome()
-    // Started from here rather than by the shell, so that the app may see and read this package's file.
-    InstrumentationRegistry.getInstrumentation().context.startActivity(
-        Intent(Intent.ACTION_VIEW)
-            .setClassName(TARGET_PACKAGE, "$TARGET_PACKAGE.MainActivity")
-            .setDataAndType(Uri.parse(SAMPLE_FILE_URI), "application/json")
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
-    )
+    openFileFromAnotherApp(SAMPLE_FILE_URI)
     requireObject(By.text("Landmine Press"))
     click(By.desc("Close import"))
     device.waitForIdle()
 }
 
+internal fun MacrobenchmarkScope.openFileFromAnotherApp(uri: String) {
+    pressHome()
+    // Started from here rather than by the shell, so that the app may see and read this package's file.
+    InstrumentationRegistry.getInstrumentation().context.startActivity(
+        Intent(Intent.ACTION_VIEW)
+            .setClassName(TARGET_PACKAGE, "$TARGET_PACKAGE.MainActivity")
+            .setDataAndType(Uri.parse(uri), "application/json")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+    )
+}
+
 // A top-level screen shows its label twice: as the top bar title and as the selected navigation item.
-private fun MacrobenchmarkScope.openTopLevel(label: String) {
+internal fun MacrobenchmarkScope.openTopLevel(label: String) {
     retryWhenStale { requireObject(By.text(label)).click() }
     val deadline = System.currentTimeMillis() + UI_TIMEOUT_MS
     while (device.findObjects(By.text(label)).size < TITLE_AND_NAVIGATION_LABEL) {
@@ -320,7 +325,7 @@ private fun Bitmap.hasNonBlackPixel(): Boolean =
     }
 
 // A screen is not scrollable when its content fits the window, so the target may already be on screen.
-private fun MacrobenchmarkScope.scrollDownTo(target: BySelector) = scrollTo(target, Direction.DOWN)
+internal fun MacrobenchmarkScope.scrollDownTo(target: BySelector) = scrollTo(target, Direction.DOWN)
 
 private fun MacrobenchmarkScope.scrollUpTo(target: BySelector) = scrollTo(target, Direction.UP)
 
@@ -336,7 +341,7 @@ private fun MacrobenchmarkScope.scrollTo(
     requireObject(target)
 }
 
-private fun MacrobenchmarkScope.scrollContent() {
+internal fun MacrobenchmarkScope.scrollContent() {
     fling(Direction.DOWN)
     fling(Direction.UP)
 }
@@ -352,9 +357,9 @@ private fun MacrobenchmarkScope.fling(direction: Direction) {
     device.waitForIdle()
 }
 
-private fun MacrobenchmarkScope.click(selector: BySelector) = retryWhenStale { requireObject(selector).click() }
+internal fun MacrobenchmarkScope.click(selector: BySelector) = retryWhenStale { requireObject(selector).click() }
 
-private fun MacrobenchmarkScope.requireObject(selector: BySelector): UiObject2 =
+internal fun MacrobenchmarkScope.requireObject(selector: BySelector): UiObject2 =
     checkNotNull(device.wait(Until.findObject(selector), UI_TIMEOUT_MS)) { "Not found on screen: $selector" }
 
 // Compose recomposes the lists and bars while they are animating, which invalidates a found UiObject2 before it is used.

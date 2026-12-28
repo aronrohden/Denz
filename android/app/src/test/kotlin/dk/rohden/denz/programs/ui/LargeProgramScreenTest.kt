@@ -7,11 +7,13 @@ import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import assertk.assertThat
 import assertk.assertions.isEmpty
 import dk.rohden.denz.R
+import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.insertLargeProgram
 import dk.rohden.denz.testing.string
@@ -29,6 +31,17 @@ class LargeProgramScreenTest {
 
     @get:Rule(order = 1)
     val rule = createComposeRule()
+
+    private val spinner = SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
+
+    // What the screen shows until the program is read: the bar, and nothing that waits.
+    @Test
+    fun aProgramThatIsStillLoadingShowsNoSpinner() {
+        rule.setContent { DenzTheme { ProgramScreen(ProgramUiState(), {}, ProgramCallbacks()) } }
+
+        rule.onNodeWithContentDescription(string(R.string.action_navigate_up)).assertIsDisplayed()
+        assertThat(rule.onAllNodes(spinner).fetchSemanticsNodes()).isEmpty()
+    }
 
     @Test
     fun everyDayOfALargeProgramIsReachedInOneListWithoutPagesOrLoading() {
@@ -49,8 +62,7 @@ class LargeProgramScreenTest {
                     rule.showItem(name)
                     rule.onNodeWithText("P$phase D$day S$session").assertIsDisplayed()
                 }
-                val loading = SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
-                assertThat(rule.onAllNodes(loading).fetchSemanticsNodes()).isEmpty()
+                assertThat(rule.onAllNodes(spinner).fetchSemanticsNodes()).isEmpty()
             }
         }
     }

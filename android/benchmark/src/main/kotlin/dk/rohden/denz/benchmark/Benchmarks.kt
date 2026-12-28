@@ -76,3 +76,26 @@ class FrameTimingBenchmark {
             navigationAndScrollJourney()
         }
 }
+
+// The large program's frames, apart from the navigation journey so that each has its own result and baseline.
+class LargeProgramFrameTimingBenchmark {
+    @get:Rule
+    val benchmarkRule = MacrobenchmarkRule()
+
+    @Test
+    fun openScrollAndDragALargeProgram() =
+        benchmarkRule.measureRepeated(
+            packageName = TARGET_PACKAGE,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = CompilationMode.Partial(),
+            startupMode = null,
+            iterations = FRAME_TIMING_ITERATIONS,
+            setupBlock = {
+                launchHome()
+                requireAppDrawn()
+                if (iteration == 0) ensureLargeProgram()
+            },
+        ) {
+            programsJourney()
+        }
+}
