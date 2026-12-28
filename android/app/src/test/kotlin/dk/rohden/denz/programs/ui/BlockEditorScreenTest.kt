@@ -5,9 +5,12 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -414,6 +417,9 @@ class BlockEditorScreenTest {
         type(null, reps, "5")
 
         show(hasText("1 set from a newer version of Denz is not changed here."))
+        show(hasTestTag(setRowTag("x")))
+        rule.onNode(hasTestTag(setRowTag("x")) and hasAnyDescendant(hasText("8", substring = true))).assertExists()
+        rule.onAllNodes(hasAnyAncestor(hasTestTag(setRowTag("x"))) and hasClickAction()).assertCountEquals(0)
         assertThat(stored().sets.map { it.kind.code to it.reps })
             .containsExactly("working" to 5, "working" to 5, "working" to 5, "drop" to 8)
     }

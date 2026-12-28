@@ -78,7 +78,7 @@ data class BlockEditorUiState(
     val setCount: Int = 0,
     val maxSetCount: Int = 0,
     /** Sets of a kind from another app version, which are shown and left alone. */
-    val unknownSets: Int = 0,
+    val unknown: List<SetRowItem> = emptyList(),
     val canAddSet: Boolean = false,
     val weightUnit: WeightUnit = WeightUnit.KG,
     val distanceUnit: DistanceUnit = DistanceUnit.KM,
@@ -122,7 +122,10 @@ internal fun blockEditorUiState(
             },
         setCount = working.size,
         maxSetCount = maxWorkingSets(block),
-        unknownSets = block.sets.size - warmups.size - working.size,
+        unknown =
+            (block.sets - warmups.toSet() - working.toSet()).mapIndexed { at, set ->
+                rows.item(set.id, set, working.size + at + 1)
+            },
         canAddSet = canAddSet(block),
         weightUnit = units.weight,
         distanceUnit = units.distance,

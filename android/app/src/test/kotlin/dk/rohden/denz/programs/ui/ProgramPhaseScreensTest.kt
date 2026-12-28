@@ -434,6 +434,20 @@ class ProgramPhaseScreensTest {
     }
 
     @Test
+    fun aLengthOfANewerVersionIsShownAndCannotBeChanged() {
+        data.insert(programRow("p", "My split"))
+        data.insertPhase("p", "only", 0, null, lengthKind = "weekly")
+        open("My split")
+
+        overflow(R.string.program_length_and_gap)
+        await(string(R.string.program_length_read_only))
+
+        absent(hasText(string(R.string.program_length_forever)))
+        absent(hasText(string(R.string.program_gap)))
+        assertThat(phases().single().length).isEqualTo(PhaseLength.Unknown("weekly"))
+    }
+
+    @Test
     fun theLengthOfAOnePhaseProgramIsSetFromItsSettings() {
         data.insert(programRow("p", "My split"))
         data.insertPhase("p", "only", 0, null)

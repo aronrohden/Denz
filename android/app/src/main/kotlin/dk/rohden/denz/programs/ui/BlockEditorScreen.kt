@@ -207,19 +207,20 @@ private fun LazyListScope.workingItems(
     } else {
         items(uiState.working, key = { it.setId.orEmpty() }) { SetRow(uiState, it, callbacks, modifier) }
     }
-    if (uiState.unknownSets > 0) {
+    if (uiState.unknown.isNotEmpty()) {
         item(key = "unknown") {
             Text(
                 text =
                     pluralStringResource(
                         R.plurals.program_unknown_sets,
-                        uiState.unknownSets,
-                        uiState.unknownSets,
+                        uiState.unknown.size,
+                        uiState.unknown.size,
                     ),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = modifier.padding(vertical = 8.dp),
             )
         }
+        items(uiState.unknown, key = { it.setId.orEmpty() }) { PreviewSetRow(uiState, it, modifier) }
     }
     item(key = "mode") { ModeActions(uiState, callbacks, modifier) }
 }

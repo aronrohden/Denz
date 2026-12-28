@@ -65,7 +65,7 @@ internal fun optionLabel(
 
 /** The targets and cooldown of a set as they are planned. */
 @Composable
-private fun PreviewSetRow(
+internal fun PreviewSetRow(
     uiState: BlockEditorUiState,
     row: SetRowItem,
     modifier: Modifier = Modifier,
