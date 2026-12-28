@@ -8,7 +8,7 @@
 - [x] 1.4 Deliver the "A blank program can be created" requirement and the structure part of "A program is made of phases, days, sessions, exercise blocks and sets": Start blank with name entry, one phase "Once" with one day and one empty session, nothing stored without a valid name, and the order kept on reopen. Driven by repository and ViewModel tests including process-death restore
 - [x] 1.5 Deliver the first part of "The Programs tab lists the user's programs by lifecycle" per design D12: Programs tab content in `PlanRoute` replacing the placeholder, `ProgramsViewModel` scoped to the Plan root entry with the summary query, groups, lifecycle `StatusPill` with `DetailPopup` and long-press name, pinned "New program", kept scroll state, and the `ProgramEditor` graph with the single-phase program screen. Driven by ViewModel tests and Compose tests (200%, tablet width, TalkBack) with Roborazzi screenshots
 - [x] 1.6 Deliver the "Plans work offline and signed out" requirement for this slice and the "Every edit saves automatically" requirement's optimistic overlay, debounce and flush per design D7. Driven by ViewModel tests (overlay reconciliation, flush on leave, process death) and a Robolectric test with a fake offline `NetworkMonitor` showing no network message
-- [ ] 1.7 Run `.\gradlew.bat quickCheck` and `.\gradlew.bat connectedCheck` and confirm both pass
+- [x] 1.7 Run `.\gradlew.bat quickCheck` and `.\gradlew.bat connectedCheck` and confirm both pass
 
 ## 2. The user shapes phases with length, repeats and gaps, sees them on the phase timeline, folds them, and undoes any structural phase change
 
@@ -16,7 +16,7 @@
 - [x] 2.2 Deliver `PlanCopier` and the delete path per design D14 for phases (deep copy after the source with " (copy)", tombstone with descendants, undo restoring exactly the tombstoned ids) and the "Phases can be added, reordered, duplicated and deleted" requirement with the last phase protected. Driven by repository tests for transactions and undo
 - [x] 2.3 Deliver the "The program screen shows a phase timeline", "Phases are folded and the current phase opens by itself", "Phase settings are edited in place" and "A single-phase program hides the phase layer" requirements per design D5/D12: weighted segments with gaps and open-ended forever, tap to scroll and open, merged TalkBack description, first phase as current, fold state saved, single-phase settings in the overflow, and the layer appearing when a second phase is added. Driven by ViewModel tests and Compose tests with Roborazzi screenshots
 - [x] 2.4 Deliver the "Structural changes can be undone" requirement for phases through app-shell undo prompts: one prompt at a time, a newer change replacing it and keeping the earlier change, and no confirmation dialogs. Driven by ViewModel tests with Turbine and Compose tests with a controlled clock
-- [ ] 2.5 Run `.\gradlew.bat quickCheck` and confirm it passes
+- [x] 2.5 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 3. The user builds the day list: adds, drags, moves, duplicates and deletes days, makes rest days, and adds up to five sessions per day with optional times
 
@@ -25,7 +25,7 @@
 - [x] 3.3 Deliver the "A day is a rest day or holds one or more sessions" and "Days can be made rest days in the editor" requirements: rest toggle tombstoning sessions with undo, training day getting one empty session, compact "Rest" rows. Driven by repository tests for the transaction and undo and Compose tests
 - [x] 3.4 Deliver the "A session can have a time of day" and "Sessions are managed inside days" requirements: add, rename, time set and clear with the time picker sheet in the region's 12/24-hour format, move up/down, duplicate, delete with undo, at most 5 sessions and at least one per training day. Driven by ViewModel tests and Compose tests under da-DK and en-US
 - [x] 3.5 Deliver the "Long programs scroll as one list without pagination" requirement: flattened lazy items with stable keys and content types for phase headers, days with their sessions and add rows. Verified by a Compose test scrolling a seeded large program to its last day and a JVM micro-timing test of tree build and mapping within the design Performance bounds
-- [ ] 3.6 Run `.\gradlew.bat quickCheck` and confirm it passes
+- [x] 3.6 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 4. The user fills a session with exercises from the picker, reads each block as one summary line, edits sets, reps and weight inline, swaps, reorders, duplicates and removes blocks, and sees the session's estimated duration
 
@@ -34,7 +34,7 @@
 - [x] 4.3 Deliver the "Numbers are edited inline on the summary line" requirement with `InlineNumberField` (steppers by the equipment default increment, strict regional parsing, inline errors, applying to all working sets, block editor opening for customised blocks). Driven by ViewModel tests for 3 × 8 → 4 × 10 and Compose tests including 200%
 - [x] 4.4 Deliver the "A block's exercise can be swapped" and "Blocks can be reordered, duplicated and removed" requirements: swap keeping set count and fitting targets with undo, drag and move within the session, duplicate after the source, remove with undo. Driven by JUnit edit tests, repository tests and Compose tests
 - [x] 4.5 Deliver the "Exercises used by a program are protected" requirement: `ProgramExerciseReferenceCheck` contributed to `ExerciseReferenceCheck` per design D15 (live blocks in live programs, templates included), with Archive only and the locked tracking type in the Exercises tab, and protection ending with the last block. Driven by Robolectric tests through exercise-master-data's repository and a Compose test of the row actions
-- [ ] 4.6 Run `.\gradlew.bat quickCheck` and confirm it passes
+- [x] 4.6 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 5. The user opens a block and plans warm-ups, same-for-all or customised working sets, the equipment option, per-set cooldowns and notes, and the program shows which gyms support it
 
@@ -43,7 +43,7 @@
 - [x] 5.3 Deliver the "The planned equipment is chosen per block", "A set can override its cooldown" and "Cooldowns can be overridden per set in the editor" requirements: option chips with convention labels, `DurationStepper` cooldowns in 5 s steps, "Use exercise default", default marking, and exercise cooldown changes reaching only following sets. Driven by repository tests and Compose tests
 - [x] 5.4 Deliver the "Simple edits come first and detail is one step deeper" requirement and notes on blocks (1,000 characters, plain text). Verified by Compose tests that detail edits show in the session summary and that notes never render links
 - [x] 5.5 Deliver the "The program shows which gyms support it" requirement per design D16: `RequiredEquipment` into `GymSupportReader`, a `PillRow` with ok and warning pills, `DetailPopup` with missing equipment, and updates when the plan or gyms change. Driven by ViewModel tests with Turbine and Compose tests with TalkBack descriptions
-- [ ] 5.6 Run `.\gradlew.bat quickCheck` and confirm it passes
+- [x] 5.6 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 6. The user starts, restarts, copies and deletes programs, runs several active programs at once, and edits never change the past
 
@@ -51,38 +51,38 @@
 - [x] 6.2 Deliver the "A program can be copied from one of the user's programs" requirement: Copy in the overflow and row actions, a draft deep copy named "<name> (copy)" with credit kept and independent of the source. Driven by repository tests on the copied ids and independence
 - [x] 6.3 Deliver the "A program can be deleted with undo" requirement: delete in any state with all descendants in one transaction, undo restoring the whole program, and no dialog. Driven by repository tests and Compose tests
 - [x] 6.4 Deliver the "Plan edits never change the past" and "Edits to an active program reach future sessions" requirements as far as this change owns them per design D13: plans editable in every lifecycle state, edits stored at once and observed by readers, and writes touching only plan tables. Verified by repository tests with a fixture snapshot table standing in for `workout-logging`'s copy, and a test that every edit transaction stays within the design's write bounds
-- [ ] 6.5 Run `.\gradlew.bat quickCheck` and confirm it passes
+- [x] 6.5 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 7. On tablets the user edits program structure, session and block side by side in two or three panes
 
 - [x] 7.1 Deliver the "Tablets show the plan in panes" requirement per design D12: `ListDetailPaneScaffold` with structure, session and block panes, 1/2/3 panes at below 600, from 600 and from 1,200 dp, saved selection across rotation, back closing the rightmost detail first with predictive back, and the phone flow one pane at a time. Driven by Compose tests at 411, 600, 840 and 1,280 dp and Roborazzi screenshots
 - [x] 7.2 Deliver the "The editor is accessible" requirement across all editor screens: TalkBack descriptions for icons, pills, timeline, drag handles and steppers, 48 dp targets, 200% font without clipped actions, status never by colour alone. Verified by ATF-checked screenshots in the full matrix and Compose tests asserting pinned actions are displayed at 200%
-- [ ] 7.3 Run `.\gradlew.bat quickCheck` and confirm it passes
+- [x] 7.3 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 8. The user shares a program, phase, session or exercise block as a file and imports plan files with a preview, offline, while older files keep importing
 
 - [x] 8.1 Raise the shared format's `schemaVersion` by one from the version current at apply time per design D17: new-version DTOs with `programs`, `routines` and `sessions`, the migration step from the previous version, plan limits and the single-parent, target-type, metric-set and forever rules in the validator. Driven first by JUnit tests on hostile fixtures and the "Plan files are checked strictly" and "Files from earlier format versions still import" requirements, with committed fixtures of every earlier version unchanged and new-version fixtures
 - [x] 8.2 Deliver the "Programs, phases, sessions and exercise blocks can be shared as files" and "Programs carry author credit" requirements: export builders with allowlist DTOs, credit from `credit_name` or the display name only on programs, Share in the overflow and row actions, and the "By <name>" line. Verified by export goldens byte-identical under da-DK/en-US and kg/lb, a privacy test, and a Compose test of the share intent and credit line
 - [x] 8.3 Deliver the "Shared plan files can be imported" and "Plan files opened without a target become a new draft program" requirements: the four plan `UnitHandler` map entries, the optional import target added to portable-format's `ImportRoute`, `ImportPlanner` and `ImportWriter` per design D17, "Add from file" on program, day and session, wrapping outside files in a draft program, preview counts and credit, reused defaults, "cannot be added here" refusals, `ContentChanged` on a deleted target, and undo. Driven by Robolectric import tests through portable-format's pipeline and Compose tests of the preview
-- [ ] 8.4 Run `.\gradlew.bat quickCheck` and confirm it passes
+- [x] 8.4 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 9. A novice picks a default program from the catalogue and starts it in two taps, and New program offers all four ways to start
 
 - [x] 9.1 Deliver default programs in the default content per design D4/D17: `programs`, `routines` and `sessions` allowed in the bundle, path keys with `DefaultIds`, change times 0, insert only when no row with the id exists, the bundle lint and the "has default programs" constant, and `LocalDataDetector` overrides for the six tables. Driven by JVM bundle tests with a test-only bundle containing a sample program and Robolectric tests for first launch, update and restart, covering the "The demo program joins the default content when provided" requirement
 - [x] 9.2 Deliver the "Default programs are offered as a catalogue" and "Default programs open as a read-only preview" requirements: catalogue rows only while "Show default programs" is on, the read-only program screen with credit, "Use this program" and Start, copy without default keys, and Start as copy plus start in one transaction. Driven by repository, ViewModel and Compose tests
 - [x] 9.3 Deliver the "The empty Programs tab leads to a first program" and "New program offers four ways to start" requirements: the empty state with catalogue Start and Start blank, and the New program sheet with From catalogue, Copy one of mine, Import file (system picker into the import preview) and Start blank shown per their conditions. Driven by ViewModel and Compose tests with Roborazzi screenshots
-- [ ] 9.4 Run `.\gradlew.bat quickCheck` and confirm it passes
+- [x] 9.4 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 10. Plans sync between the user's phone and tablet, with different edits kept, deletes winning and the same order on both devices
 
 - [x] 10.1 Register the six plan types in `SyncRegistry` and `backend/contracts/sync-types.json` per design D18 with their field kinds and limits. Verify with the schema ↔ registry ↔ contract checks, mapping round-trip tests for every field including nulls, and the generic backend tests over `sync-types.json`
 - [x] 10.2 Deliver the "Plan data syncs with the account" and "Plan data from storage, files or sync is treated as untrusted" requirements: built on one device and shown on the other, different sets edited offline both kept, delete of a phase winning over a set edit, concurrent reorders converging, children before parents hidden, unknown codes read-only, untouched templates never uploaded, and signed-out changes uploaded after sign-in. Verified with `sync`'s two-device fake-server harness and Robolectric reader tests with corrupt rows
-- [ ] 10.3 Run `.\gradlew.bat quickCheck` and `dotnet test backend` and confirm both pass
+- [x] 10.3 Run `.\gradlew.bat quickCheck` and `dotnet test backend` and confirm both pass
 
 ## 11. The whole program-building journey runs end to end offline with smooth frames on a large program, ready for the owner checkpoint
 
 - [x] 11.1 Extend the Maestro flow per design D21 (offline → Plan → Programs → Start blank → phases, days, sessions, blocks, warm-ups and customised sets → drag a day → duplicate → delete with undo → Start → share → import a program file) and verify it passes on a local emulator with StrictMode reporting no main-thread disk access
-- [ ] 11.2 Deliver the "The editor stays fast for large programs" requirement: a seeded large program (3 × 7 × 3 × 10 × 6) for benchmarks, the frame-timing macrobenchmark opening, scrolling and dragging it, and the baseline profile journey extended with the Programs tab, program screen, session and block editor. Verify the profile covers the new screens and record the results against the targets in the PR
+- [x] 11.2 Deliver the "The editor stays fast for large programs" requirement: a seeded large program (3 × 7 × 3 × 10 × 6) for benchmarks, the frame-timing macrobenchmark opening, scrolling and dragging it, and the baseline profile journey extended with the Programs tab, program screen, session and block editor. Verify the profile covers the new screens and record the results against the targets in the PR
 - [ ] 11.3 Add screenshots of the Programs tab, program screen with timeline, session screen, block editor in both modes, read-only preview and tablet panes, plus a table of the assumed defaults (estimate method, limits, 3 default sets, breakpoints, copy names, catalogue read-only, templates as references) to the PR description, with owner checkpoint instructions for building a real program on the S26 Ultra and the Tab S9
 - [ ] 11.4 Deliver the security review per `docs/foundation/security.md`, run by a reviewer separate from the implementer: map each threat in design.md's Security section to its mitigation and the test that proves it, check untrusted-input validation, secrets and personal data in code/logs/fixtures, permissions, exported components and RBAC, and new dependencies and actions, and confirm `security-scan`, `dependency-review` and `codeql` are green with no new suppression. Record findings with severity, status and evidence in the PR body; an open HIGH or CRITICAL finding blocks the PR. Verified by the findings table in the PR and the green scan checks
 - [ ] 11.5 Run `.\gradlew.bat quickCheck`, `.\gradlew.bat connectedCheck`, `dotnet test backend` and `maestro test android\maestro` and confirm all pass, and confirm all required CI checks are green on the PR
