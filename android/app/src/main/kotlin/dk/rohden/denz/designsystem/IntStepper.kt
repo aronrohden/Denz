@@ -106,6 +106,7 @@ private fun NumberDialog(
 ) {
     var text by rememberSaveable { mutableStateOf(initial.toString()) }
     val entered = text.trim().toIntOrNull()?.takeIf { it in min..max }
+    KeepListItem()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },

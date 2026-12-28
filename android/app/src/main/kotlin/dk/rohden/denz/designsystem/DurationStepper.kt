@@ -236,6 +236,7 @@ private fun EntryDialog(
 ) {
     var text by rememberSaveable { mutableStateOf(entry.format(initial)) }
     val entered = entry.parse(text)
+    KeepListItem()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },

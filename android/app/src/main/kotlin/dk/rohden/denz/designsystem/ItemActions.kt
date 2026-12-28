@@ -58,6 +58,7 @@ fun ItemMenu(
 ) {
     Box(modifier) {
         DenzIconButton(icon = DenzIcons.MoreOptions.drawable, label = label, onClick = { state.open = true })
+        if (state.open) KeepListItem()
         DropdownMenu(expanded = state.open, onDismissRequest = { state.open = false }) {
             actions.forEach { action ->
                 DropdownMenuItem(

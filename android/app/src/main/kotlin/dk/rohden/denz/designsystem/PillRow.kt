@@ -143,6 +143,7 @@ private fun IndicatorListSheet(
     pills: List<PillSpec>,
     onDismiss: () -> Unit,
 ) {
+    KeepListItem()
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
