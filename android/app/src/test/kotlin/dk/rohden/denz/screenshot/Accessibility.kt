@@ -1,5 +1,6 @@
 package dk.rohden.denz.screenshot
 
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
@@ -18,7 +19,15 @@ import java.util.Locale
 
 @OptIn(ExperimentalRoborazziApi::class)
 fun ComposeTestRule.checkAccessibility(options: RoborazziATFAccessibilityCheckOptions = strictAccessibility()) {
-    onRoot().checkRoboAccessibility(roborazziATFAccessibilityCheckOptions = options)
+    onRoot().checkAccessibility(options)
+}
+
+/** Check one selected Compose subtree when a modal exposes more than one semantics root. */
+@OptIn(ExperimentalRoborazziApi::class)
+fun SemanticsNodeInteraction.checkAccessibility(
+    options: RoborazziATFAccessibilityCheckOptions = strictAccessibility(),
+) {
+    checkRoboAccessibility(roborazziATFAccessibilityCheckOptions = options)
 }
 
 /** The latest ATF checks, failing on warnings. */

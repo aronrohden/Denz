@@ -65,6 +65,7 @@ fun PillRow(
                         pill.detail,
                         text = pill.text,
                         description = pill.description,
+                        onClick = pill.onClick,
                     )
                 }.first().measure(loose)
             }

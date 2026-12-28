@@ -15,6 +15,7 @@ import dk.rohden.denz.domain.exercise.ExerciseName
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.portable.data.ImportTarget
 import dk.rohden.denz.portable.data.TargetKind
+import dk.rohden.denz.recovery.ui.MoveDaySheet
 
 const val STRUCTURE_PANE_TAG = "structure_pane"
 const val SESSION_PANE_TAG = "session_pane"
@@ -32,6 +33,7 @@ data class ProgramPanesNavigation(
     val onAddExercise: (String) -> Unit = {},
     /** The block whose exercise is swapped. */
     val onSwapExercise: (String) -> Unit = {},
+    val onChangeRecovery: (String) -> Unit = {},
     val onAddFromFile: (ImportTarget) -> Unit = {},
     /** Hands a finished file to the share sheet. */
     val onShare: (file: String) -> Unit = {},
@@ -47,6 +49,7 @@ fun ProgramPanes(
     modifier: Modifier = Modifier,
 ) {
     val sharedFile by viewModel.shares.file.collectAsStateWithLifecycle()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val currentNavigation by rememberUpdatedState(navigation)
     LaunchedEffect(sharedFile) {
         sharedFile?.let {
@@ -64,6 +67,18 @@ fun ProgramPanes(
         detailPane = sessionPane(viewModel, navigation, exerciseTitle),
         extraPane = blockPane(viewModel, navigation, exerciseTitle, conventionLabel),
     )
+    uiState.moveDay?.let { state ->
+        MoveDaySheet(
+            state = state,
+            onDismiss = viewModel.callbacks.recovery.onMoveDayDismiss,
+            onChoose = { position ->
+                if (position.clearsConflict != null) {
+                    viewModel.callbacks.recovery.onMoveDayDismiss()
+                    viewModel.callbacks.days.onReorder(state.dayId, position.orderedDayIds)
+                }
+            },
+        )
+    }
 }
 
 // The panes' content is built outside of composition, so that one ViewModel serves all three.
@@ -79,6 +94,7 @@ private fun structurePane(
                     onNavigateUp = navigation.onNavigateUp,
                     onMissing = navigation.onMissing,
                     onOpenSession = pane.open,
+                    onChangeRecovery = navigation.onChangeRecovery,
                     onCopy = navigation.onCopy,
                     onStartCopy = navigation.onStartCopy,
                     onDelete = navigation.onDelete,
@@ -104,6 +120,7 @@ private fun sessionPane(
                     onMissing = pane.close,
                     onAddExercise = { navigation.onAddExercise(sessionId) },
                     onSwapExercise = navigation.onSwapExercise,
+                    onChangeRecovery = navigation.onChangeRecovery,
                     onOpenBlock = pane.open,
                     onAddFromFile = { navigation.onAddFromFile(ImportTarget(TargetKind.SESSION, sessionId)) },
                 ),

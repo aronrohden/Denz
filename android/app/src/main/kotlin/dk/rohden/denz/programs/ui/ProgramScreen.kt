@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -38,19 +37,17 @@ import dk.rohden.denz.designsystem.DenzScaffold
 import dk.rohden.denz.designsystem.LocalRegionalSettings
 import dk.rohden.denz.designsystem.OverflowAction
 import dk.rohden.denz.designsystem.PinnedActionBar
-import dk.rohden.denz.designsystem.ReorderableItem
 import dk.rohden.denz.designsystem.ShowBarsAtContentTop
 import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.designsystem.cappedContentWidth
 import dk.rohden.denz.designsystem.rememberReorderState
 import dk.rohden.denz.portable.data.ImportTarget
 import dk.rohden.denz.portable.data.TargetKind
+import dk.rohden.denz.recovery.ui.RecoveryWarningRow
 
 const val PROGRAM_ITEMS_TAG = "program_items"
 
 private const val NAME_KEY = "name"
-private const val TIMELINE_KEY = "timeline"
-
 private const val GYMS_KEY = "gyms"
 
 private const val CREDIT_KEY = "credit"
@@ -60,6 +57,7 @@ data class ProgramNavigation(
     val onNavigateUp: () -> Unit = {},
     val onMissing: () -> Unit = {},
     val onOpenSession: (String) -> Unit = {},
+    val onChangeRecovery: (String) -> Unit = {},
     val onCopy: () -> Unit = {},
     val onStartCopy: () -> Unit = {},
     val onDelete: () -> Unit = {},
@@ -96,7 +94,14 @@ fun ProgramRoute(
             )
         }
     val shown = if (showsPrompts) uiState else uiState.copy(undo = null, message = null)
-    ProgramScreen(shown, navigation.onNavigateUp, callbacks, modifier, navigation.onOpenSession)
+    ProgramScreen(
+        shown,
+        navigation.onNavigateUp,
+        callbacks,
+        modifier,
+        navigation.onOpenSession,
+        navigation.onChangeRecovery,
+    )
 }
 
 /** A program with its phases, or with its days listed directly when it has one phase. */
@@ -107,6 +112,7 @@ fun ProgramScreen(
     callbacks: ProgramCallbacks,
     modifier: Modifier = Modifier,
     onOpenSession: (String) -> Unit = {},
+    onChangeRecovery: (String) -> Unit = {},
 ) {
     DenzScaffold(
         title = uiState.title,
@@ -130,7 +136,7 @@ fun ProgramScreen(
         Box(Modifier.fillMaxSize()) {
             if (!uiState.loaded || uiState.missing) return@Box
             val list = Modifier.cappedContentWidth().align(Alignment.TopCenter)
-            ProgramList(uiState, callbacks, onOpenSession, padding, list)
+            ProgramList(uiState, callbacks, onOpenSession, onChangeRecovery, padding, list)
         }
     }
     uiState.settings?.let { PhaseSettingsSheet(it, callbacks.phases) }
@@ -146,22 +152,22 @@ private fun ProgramList(
     uiState: ProgramUiState,
     callbacks: ProgramCallbacks,
     onOpenSession: (String) -> Unit,
+    onChangeRecovery: (String) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
     ShowBarsAtContentTop(listState)
-    var scrollTo by rememberSaveable { mutableStateOf<String?>(null) }
-    // The phase's days may not be listed yet, and until then the list can be too short to scroll that far.
-    LaunchedEffect(scrollTo, uiState.items) {
-        val index =
-            uiState.items.indexOfFirst { it is ProgramItem.PhaseHeader && it.key == scrollTo && it.open }
-        if (index >= 0) {
-            val before = uiState.itemsBeforePhases
-            listState.animateScrollToItem(index + before)
-            scrollTo = null
-        }
-    }
+    var scrollToPhase by rememberSaveable { mutableStateOf<String?>(null) }
+    var scrollToSession by rememberSaveable { mutableStateOf<String?>(null) }
+    ProgramListScrollEffects(
+        uiState = uiState,
+        listState = listState,
+        scrollToPhase = scrollToPhase,
+        onPhaseScroll = { scrollToPhase = null },
+        scrollToSession = scrollToSession,
+        onSessionScroll = { scrollToSession = null },
+    )
     val reorder = rememberReorderState(listState, callbacks.days.onReorder)
     val items =
         reorder.ordered(uiState.items, ProgramItem::key) {
@@ -172,47 +178,26 @@ private fun ProgramList(
         state = listState,
         contentPadding = contentPadding,
     ) {
-        nameItem(uiState, callbacks)
-        creditItem(uiState.credit)
-        gymItem(uiState.gyms, uiState.recoveryCount)
-        if (uiState.timeline.isNotEmpty()) {
-            item(key = TIMELINE_KEY, contentType = TIMELINE_KEY) {
-                PhaseTimeline(
-                    phases = uiState.timeline,
-                    onSelect = {
-                        scrollTo = it
-                        callbacks.phases.onOpen(it)
-                    },
-                )
-            }
-        }
-        items(items, key = ProgramItem::key, contentType = { it::class }) { item ->
-            when (item) {
-                is ProgramItem.PhaseHeader -> {
-                    PhaseHeader(item, callbacks.phases, onShare = callbacks.onShare, readOnly = uiState.readOnly)
-                }
-
-                is ProgramItem.Day -> {
-                    ReorderableItem(reorder, item.key) { handle ->
-                        DayRow(
-                            item,
-                            callbacks,
-                            onOpenSession,
-                            handleModifier = handle,
-                            readOnly = uiState.readOnly,
-                        )
-                    }
-                }
-
-                is ProgramItem.AddDay -> {
-                    AddDayRow(item, callbacks.days)
-                }
-            }
-        }
+        programItems(
+            uiState = uiState,
+            callbacks = callbacks,
+            items = items,
+            reorder = reorder,
+            onOpenSession = onOpenSession,
+            onChangeRecovery = onChangeRecovery,
+            onRecoveryWarning = { warning ->
+                scrollToSession = warning.sessionId
+                if (uiState.timeline.isNotEmpty()) callbacks.phases.onOpen(warning.phaseId)
+            },
+            onSelectPhase = { phaseId ->
+                scrollToPhase = phaseId
+                callbacks.phases.onOpen(phaseId)
+            },
+        )
     }
 }
 
-private fun LazyListScope.nameItem(
+internal fun LazyListScope.nameItem(
     uiState: ProgramUiState,
     callbacks: ProgramCallbacks,
 ) {
@@ -230,7 +215,7 @@ private fun LazyListScope.nameItem(
     }
 }
 
-private fun LazyListScope.creditItem(credit: String?) {
+internal fun LazyListScope.creditItem(credit: String?) {
     if (credit == null) return
     item(key = CREDIT_KEY, contentType = CREDIT_KEY) {
         Text(
@@ -242,16 +227,18 @@ private fun LazyListScope.creditItem(credit: String?) {
     }
 }
 
-private fun LazyListScope.gymItem(
-    gyms: List<GymItem>,
-    recoveryCount: Int,
+internal fun LazyListScope.gymItem(
+    uiState: ProgramUiState,
+    onSelectWarning: (RecoveryWarningRow) -> Unit,
 ) {
-    if (gyms.isEmpty() && recoveryCount == 0) return
+    if (uiState.gyms.isEmpty() && uiState.recoveryCount == 0) return
     item(key = GYMS_KEY, contentType = GYMS_KEY) {
         GymSupportRow(
-            gyms = gyms,
+            gyms = uiState.gyms,
             modifier = Modifier.padding(horizontal = 24.dp),
-            recoveryCount = recoveryCount,
+            recoveryCount = uiState.recoveryCount,
+            recoveryWarnings = uiState.recoveryWarnings,
+            onSelectRecoveryWarning = onSelectWarning,
         )
     }
 }
@@ -320,16 +307,17 @@ internal fun phaseName(
 ): String = name ?: stringResource(R.string.program_phase, number)
 
 @Composable
-private fun AddDayRow(
+internal fun AddDayRow(
     row: ProgramItem.AddDay,
     callbacks: DayCallbacks,
+    modifier: Modifier = Modifier,
 ) {
     val description =
         row.phaseNumber?.let { stringResource(R.string.program_add_day_to, phaseName(row.phaseName, it)) }
     TextButton(
         onClick = { callbacks.onAdd(row.phaseId) },
         modifier =
-            Modifier
+            modifier
                 .padding(start = 12.dp, top = 8.dp)
                 .semantics { description?.let { contentDescription = it } },
     ) {

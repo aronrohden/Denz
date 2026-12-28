@@ -18,15 +18,22 @@ import dk.rohden.denz.di.DefaultDispatcher
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.exercise.NameResult
 import dk.rohden.denz.domain.program.PlanEdit
+import dk.rohden.denz.domain.program.Program
 import dk.rohden.denz.domain.program.SummaryUnits
 import dk.rohden.denz.domain.program.validateProgramName
+import dk.rohden.denz.domain.recovery.RecoveryInputs
 import dk.rohden.denz.domain.recovery.RecoveryMode
 import dk.rohden.denz.domain.recovery.RecoveryReport
 import dk.rohden.denz.domain.units.defaultUnitsFor
 import dk.rohden.denz.portable.data.ImportTarget
+import dk.rohden.denz.recovery.ui.MoveDayPosition
+import dk.rohden.denz.recovery.ui.MoveDaySheetState
+import dk.rohden.denz.recovery.ui.RecoveryConflictDetail
 import dk.rohden.denz.recovery.ui.RecoveryPillMapper
+import dk.rohden.denz.recovery.ui.RecoveryPillModel
 import dk.rohden.denz.recovery.ui.RecoveryPresentation
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -68,6 +75,13 @@ data class ProgramCallbacks(
     val sessions: SessionCallbacks = SessionCallbacks(),
     val blocks: BlockCallbacks = BlockCallbacks(),
     val editor: BlockEditorCallbacks = BlockEditorCallbacks(),
+    val recovery: RecoveryCallbacks = RecoveryCallbacks(),
+)
+
+@Immutable
+data class RecoveryCallbacks(
+    val onMoveDay: (RecoveryPillModel) -> Unit = {},
+    val onMoveDayDismiss: () -> Unit = {},
 )
 
 /** One view model for the whole editor of a program, so that all its screens share one tree and one order of writes. */
@@ -124,9 +138,13 @@ class ProgramEditorViewModel
                 EditorRecoveryState(
                     plan = state,
                     presentation = RecoveryPillMapper.map(program, report, inputs, locale),
+                    report = report,
+                    inputs = inputs,
                 )
             }.flowOn(dispatcher)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), EditorRecoveryState())
+
+        private val moveDayActions = RecoveryMoveDayActions(viewModelScope, recoveryEvaluator)
 
         internal val shares = ShareRequests(programId, sharing, viewModelScope)
 
@@ -150,6 +168,7 @@ class ProgramEditorViewModel
             }.combine(
                 gymItems(edits.state.map { it.overlay.shown }, gymSupport).onStart { emit(emptyList()) },
             ) { state, gyms -> state.copy(gyms = gyms) }
+                .combine(moveDayActions.state) { state, moveDayState -> state.copy(moveDay = moveDayState) }
                 .flowOn(dispatcher)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), ProgramUiState())
 
@@ -168,6 +187,11 @@ class ProgramEditorViewModel
                 sessions = sessions.callbacks,
                 blocks = blocks.callbacks,
                 editor = editor.callbacks,
+                recovery =
+                    RecoveryCallbacks(
+                        onMoveDay = { model -> moveDayActions.open(model, recoveryState.value) },
+                        onMoveDayDismiss = moveDayActions::dismiss,
+                    ),
             )
 
         init {
@@ -274,4 +298,103 @@ class ProgramEditorViewModel
 private data class EditorRecoveryState(
     val plan: PlanState = PlanState(),
     val presentation: RecoveryPresentation = RecoveryPresentation(),
+    val report: RecoveryReport = RecoveryReport(),
+    val inputs: RecoveryInputs = RecoveryInputs.empty(),
 )
+
+private class RecoveryMoveDayActions(
+    private val scope: CoroutineScope,
+    private val evaluator: RecoveryEvaluator,
+) {
+    val state = MutableStateFlow<MoveDaySheetState?>(null)
+    private var calculationId = 0L
+
+    fun open(
+        model: RecoveryPillModel,
+        recovery: EditorRecoveryState,
+    ) {
+        val nextCalculationId = calculationId + 1
+        val calculation = recovery.moveDayCalculation(model, nextCalculationId) ?: return
+        calculationId = nextCalculationId
+        state.value = calculation.sheet
+        scope.launch {
+            val clearsConflict =
+                evaluator.evaluateMoveDayPositions(
+                    program = calculation.program,
+                    phaseId = calculation.phaseId,
+                    dayId = calculation.sheet.dayId,
+                    inputs = calculation.inputs,
+                    conflicts = calculation.conflicts,
+                )
+            state.update { pending ->
+                if (pending?.calculationId != nextCalculationId) {
+                    pending
+                } else {
+                    pending.copy(
+                        positions =
+                            pending.positions.mapIndexed { index, position ->
+                                position.copy(clearsConflict = clearsConflict.getOrNull(index))
+                            },
+                    )
+                }
+            }
+        }
+    }
+
+    fun dismiss() {
+        state.value = null
+    }
+}
+
+private data class PendingMoveDayCalculation(
+    val sheet: MoveDaySheetState,
+    val program: Program,
+    val phaseId: String,
+    val inputs: RecoveryInputs,
+    val conflicts: List<RecoveryConflictDetail>,
+)
+
+private fun EditorRecoveryState.moveDayCalculation(
+    model: RecoveryPillModel,
+    calculationId: Long,
+): PendingMoveDayCalculation? =
+    plan.overlay.shown
+        ?.takeIf { it.defaultKey == null && inputs.mode != RecoveryMode.OFF }
+        ?.let { program ->
+            val currentConflicts =
+                model.conflicts.filter { detail ->
+                    report.conflicts.any {
+                        it.laterSessionId == detail.laterSessionId && it.muscleId == detail.muscleId
+                    }
+                }
+            currentConflicts.firstOrNull { it.laterPhaseDayCount > 1 }?.let { detail ->
+                program.phases
+                    .firstOrNull { it.id == detail.laterPhaseId }
+                    ?.takeIf { phase -> phase.days.size >= 2 && phase.days.any { it.id == detail.laterDayId } }
+                    ?.let { phase ->
+                        val remaining = phase.days.filterNot { it.id == detail.laterDayId }
+                        val movingDay = phase.days.first { it.id == detail.laterDayId }
+                        val positions =
+                            phase.days.indices.map { position ->
+                                MoveDayPosition(
+                                    number = position + 1,
+                                    orderedDayIds =
+                                        (remaining.take(position) + movingDay + remaining.drop(position)).map { it.id },
+                                )
+                            }
+                        PendingMoveDayCalculation(
+                            sheet =
+                                MoveDaySheetState(
+                                    calculationId = calculationId,
+                                    dayId = detail.laterDayId,
+                                    dayNumber = detail.laterDayNumber,
+                                    positions = positions,
+                                ),
+                            program = program,
+                            phaseId = detail.laterPhaseId,
+                            inputs = inputs,
+                            conflicts = currentConflicts,
+                        )
+                    }
+            }
+        }

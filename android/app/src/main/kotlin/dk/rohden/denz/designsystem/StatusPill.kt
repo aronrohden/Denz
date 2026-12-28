@@ -30,12 +30,22 @@ fun StatusPill(
     modifier: Modifier = Modifier,
     text: String? = null,
     description: String = name,
+    onClick: (() -> Unit)? = null,
+    detailForceSheet: Boolean = false,
+    maxTooltipActions: Int = 2,
 ) {
     var detailVisible by remember { mutableStateOf(false) }
-    DetailPopup(detail = detail, visible = detailVisible, onDismiss = { detailVisible = false }, modifier = modifier) {
+    DetailPopup(
+        detail = detail,
+        visible = detailVisible,
+        onDismiss = { detailVisible = false },
+        modifier = modifier,
+        forceSheet = detailForceSheet,
+        maxTooltipActions = maxTooltipActions,
+    ) {
         NameTooltip(name) {
             Surface(
-                onClick = { detailVisible = true },
+                onClick = { onClick?.invoke() ?: run { detailVisible = true } },
                 modifier = Modifier.minimumInteractiveComponentSize().semantics { role = Role.Button },
                 shape = PillShape,
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,

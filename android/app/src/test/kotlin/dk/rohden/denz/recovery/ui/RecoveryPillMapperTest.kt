@@ -54,12 +54,21 @@ class RecoveryPillMapperTest {
                 listOf(
                     Phase(
                         "phase",
-                        null,
+                        "Upper",
                         PhaseLength.Once,
                         0,
                         listOf(
                             Day(
-                                "day",
+                                "day-1",
+                                false,
+                                listOf(
+                                    Session("upper", "Upper", null, emptyList()),
+                                    Session("earlier-triceps", "Earlier Triceps", null, emptyList()),
+                                    Session("earlier-chest", "Earlier Chest", null, emptyList()),
+                                ),
+                            ),
+                            Day(
+                                "day-2",
                                 false,
                                 listOf(
                                     Session(
@@ -91,13 +100,20 @@ class RecoveryPillMapperTest {
 
         val presentation = RecoveryPillMapper.map(program, report, inputs, Locale.US)
 
-        assertThat(presentation.sessionPills["push"])
+        assertThat(presentation.sessionPills["push"]?.copy(conflicts = emptyList()))
             .isEqualTo(RecoveryPillModel("Chest", 24, 48, furtherGroups = 1))
-        assertThat(presentation.blockPills["press-block"])
+        assertThat(presentation.blockPills["press-block"]?.copy(conflicts = emptyList()))
             .isEqualTo(RecoveryPillModel("Chest", 24, 48, furtherGroups = 0))
-        assertThat(presentation.blockPills["tri-block"])
+        assertThat(presentation.blockPills["tri-block"]?.copy(conflicts = emptyList()))
             .isEqualTo(RecoveryPillModel("Triceps", 24, 36, furtherGroups = 0))
         assertThat(presentation.blockPills["raise-block"]).isNull()
+        assertThat(
+            presentation.sessionPills
+                .getValue("push")
+                .conflicts
+                .map { it.muscleName },
+        ).isEqualTo(listOf("Chest", "Triceps"))
+        assertThat(presentation.warnings.single().sessionName).isEqualTo("Push")
         assertThat(presentation.warningCount).isEqualTo(1)
     }
 
@@ -113,7 +129,7 @@ class RecoveryPillMapperTest {
 
         val pill = RecoveryPillMapper.map(program, report, inputs, Locale.US).sessionPills.getValue("push")
 
-        assertThat(pill).isEqualTo(RecoveryPillModel("Chest", 23, 48, furtherGroups = 1))
+        assertThat(pill.copy(conflicts = emptyList())).isEqualTo(RecoveryPillModel("Chest", 23, 48, furtherGroups = 1))
     }
 
     @Test
@@ -135,7 +151,7 @@ class RecoveryPillMapperTest {
                             days =
                                 program.phases.single().days +
                                     Day(
-                                        "day-2",
+                                        "day-3",
                                         false,
                                         listOf(Session("pull", "Pull", null, listOf(block("pull-block", "press")))),
                                     ),

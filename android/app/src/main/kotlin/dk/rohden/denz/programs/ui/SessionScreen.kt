@@ -71,6 +71,7 @@ data class SessionNavigation(
     val onSwapExercise: (String) -> Unit = {},
     val onOpenBlock: (String) -> Unit = {},
     val onAddFromFile: () -> Unit = {},
+    val onChangeRecovery: (String) -> Unit = {},
 )
 
 @Composable
@@ -182,6 +183,7 @@ private fun BlockList(
                     inline = uiState.inline?.takeIf { it.blockId == block.id },
                     navigation = navigation,
                     callbacks = callbacks.blocks,
+                    recovery = callbacks.recovery,
                     exerciseTitle = exerciseTitle,
                     onShare = { callbacks.onShare(block.id) },
                     handleModifier = handle,
@@ -262,6 +264,7 @@ private fun BlockRow(
     inline: InlineEdit?,
     navigation: SessionNavigation,
     callbacks: BlockCallbacks,
+    recovery: RecoveryCallbacks,
     exerciseTitle: @Composable (ExerciseName) -> Unit,
     onShare: () -> Unit,
     modifier: Modifier = Modifier,
@@ -306,7 +309,14 @@ private fun BlockRow(
         Column(Modifier.padding(start = 60.dp, end = 16.dp)) {
             BlockSummaryLine(block, inline, callbacks, { navigation.onOpenBlock(block.id) }, readOnly = readOnly)
             block.recoveryPill?.let {
-                RecoveryWarningPill(it, Modifier.padding(bottom = 4.dp))
+                RecoveryWarningPill(
+                    model = it,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                    readOnly = readOnly,
+                    onMoveDay = recovery.onMoveDay,
+                    onSwapExercise = { navigation.onSwapExercise(block.id) },
+                    onChangeRecovery = navigation.onChangeRecovery,
+                )
             }
             if (block.name == null && !readOnly) {
                 TextButton(onClick = swap.onClick) { Text(swap.label) }

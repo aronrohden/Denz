@@ -41,6 +41,7 @@ internal fun DayRow(
     day: ProgramItem.Day,
     callbacks: ProgramCallbacks,
     onOpenSession: (String) -> Unit,
+    onChangeRecovery: (String) -> Unit,
     modifier: Modifier = Modifier,
     handleModifier: Modifier = Modifier,
     readOnly: Boolean = false,
@@ -51,7 +52,7 @@ internal fun DayRow(
         DayHeading(day, label, callbacks.days, addFromFile, readOnly) {
             DragHandle(stringResource(R.string.program_reorder, label), handleModifier)
         }
-        day.sessions.forEach { SessionRow(it, day, callbacks, onOpenSession, readOnly) }
+        day.sessions.forEach { SessionRow(it, day, callbacks, onOpenSession, onChangeRecovery, readOnly) }
         if (day.canAddSession && !readOnly) {
             val description = stringResource(R.string.program_add_session_to, label)
             TextButton(
@@ -136,6 +137,7 @@ private fun SessionRow(
     day: ProgramItem.Day,
     callbacks: ProgramCallbacks,
     onOpenSession: (String) -> Unit,
+    onChangeRecovery: (String) -> Unit,
     readOnly: Boolean,
 ) {
     val moves =
@@ -171,7 +173,14 @@ private fun SessionRow(
                 )
             }
             session.recoveryPill?.let {
-                RecoveryWarningPill(it, Modifier.padding(bottom = 4.dp))
+                RecoveryWarningPill(
+                    model = it,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                    readOnly = readOnly,
+                    onMoveDay = callbacks.recovery.onMoveDay,
+                    onSwapExercise = { onOpenSession(session.id) },
+                    onChangeRecovery = onChangeRecovery,
+                )
             }
         }
         if (!readOnly) {

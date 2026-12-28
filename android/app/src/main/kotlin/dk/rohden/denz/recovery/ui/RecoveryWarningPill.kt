@@ -7,13 +7,16 @@ import androidx.compose.ui.res.stringResource
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzIcons
 import dk.rohden.denz.designsystem.FitnessMeaning
-import dk.rohden.denz.designsystem.PillDetail
 import dk.rohden.denz.designsystem.StatusPill
 
 @Composable
 fun RecoveryWarningPill(
     model: RecoveryPillModel,
     modifier: Modifier = Modifier,
+    readOnly: Boolean = false,
+    onMoveDay: ((RecoveryPillModel) -> Unit)? = null,
+    onSwapExercise: (() -> Unit)? = null,
+    onChangeRecovery: ((String) -> Unit)? = null,
 ) {
     val label = stringResource(R.string.recovery_warning_label)
     val pillText =
@@ -47,13 +50,23 @@ fun RecoveryWarningPill(
                 model.furtherGroups,
             )
         }
+    val detail =
+        recoveryDetailContent(
+            model = model,
+            readOnly = readOnly,
+            onMoveDay = onMoveDay?.let { { it(model) } },
+            onSwapExercise = onSwapExercise,
+            onChangeRecovery = onChangeRecovery,
+        )
     StatusPill(
         meaning = FitnessMeaning.Missed,
         icon = DenzIcons.Warning,
         name = label,
-        detail = PillDetail(label, description),
+        detail = detail.detail,
         modifier = modifier,
         text = pillText,
         description = description,
+        detailForceSheet = detail.forceSheet,
+        maxTooltipActions = 3,
     )
 }

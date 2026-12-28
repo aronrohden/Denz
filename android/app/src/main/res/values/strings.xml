@@ -731,6 +731,23 @@
         <item quantity="one">%1$d recovery warning</item>
         <item quantity="other">%1$d recovery warnings</item>
     </plurals>
+    <string name="recovery_detail_unavailable">This recovery warning no longer has a session detail.</string>
+    <string name="recovery_location_day_phase">%1$s · %2$s</string>
+    <string name="recovery_location_day_phase_session">%1$s · %2$s · %3$s</string>
+    <string name="recovery_detail_reason">%1$s was trained in %2$s %3$s hours earlier and needs %4$s hours.</string>
+    <string name="recovery_detail_previous_repetition">%1$s was trained in %2$s of the previous repetition %3$s hours earlier and needs %4$s hours.</string>
+    <string name="recovery_detail_previous_phase">%1$s was trained in %2$s of an earlier phase %3$s hours earlier and needs %4$s hours.</string>
+    <string name="recovery_move_day">Move day</string>
+    <string name="recovery_change">Change recovery</string>
+    <string name="recovery_change_group">Change recovery: %1$s</string>
+    <string name="recovery_conflict_list_title">Recovery warnings</string>
+    <string name="recovery_warning_row">%1$s · %2$s · %3$s</string>
+    <string name="recovery_move_day_title">Move %1$s</string>
+    <string name="recovery_move_day_position">Day %1$d</string>
+    <string name="recovery_move_day_position_description">Move to %1$s, %2$s</string>
+    <string name="recovery_position_clears">Clears conflict</string>
+    <string name="recovery_position_still_conflicts">Still conflicts</string>
+    <string name="recovery_position_checking">Checking recovery</string>
     <string name="program_edit_number">Edit</string>
     <string name="program_number_of">%1$s: %2$s, %3$s</string>
     <string name="program_add_exercise_to">Add exercise to %1$s</string>

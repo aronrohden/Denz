@@ -1,8 +1,18 @@
 package dk.rohden.denz.screenshot
 
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziATFAccessibilityCheckOptions
 import com.github.takahirom.roborazzi.RoborazziATFAccessibilityChecker
@@ -11,6 +21,7 @@ import com.google.android.apps.common.testing.accessibility.framework.Accessibil
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResultUtils.matchesElements
 import com.google.android.apps.common.testing.accessibility.framework.checks.TextContrastCheck
 import com.google.android.apps.common.testing.accessibility.framework.matcher.ElementMatchers.withText
+import dk.rohden.denz.designsystem.DETAIL_SHEET_TAG
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.domain.exercise.ExerciseName
 import dk.rohden.denz.domain.program.BlockSummary
@@ -27,7 +38,13 @@ import dk.rohden.denz.programs.ui.SessionItem
 import dk.rohden.denz.programs.ui.SessionNavigation
 import dk.rohden.denz.programs.ui.SessionScreen
 import dk.rohden.denz.programs.ui.SessionUiState
+import dk.rohden.denz.recovery.ui.MOVE_DAY_SHEET_TAG
+import dk.rohden.denz.recovery.ui.MoveDayPosition
+import dk.rohden.denz.recovery.ui.MoveDaySheet
+import dk.rohden.denz.recovery.ui.MoveDaySheetState
+import dk.rohden.denz.recovery.ui.RecoveryConflictDetail
 import dk.rohden.denz.recovery.ui.RecoveryPillModel
+import dk.rohden.denz.recovery.ui.RecoveryWarningPill
 import dk.rohden.denz.testing.testWording
 import org.hamcrest.Matchers.allOf
 import org.hamcrest.Matchers.anyOf
@@ -93,6 +110,174 @@ class RecoveryPillsScreenshotTest(
         rule.onNodeWithText("2 recovery warnings").assertIsDisplayed()
         rule.checkAccessibility(exemptingSmallProgramTextContrast("Program name", "My split", "Add day"))
         rule.captureMatrixScreenshot("ProgramRecoveryPills", case)
+    }
+
+    @Test
+    fun readOnlyRecoveryReasonMatchesItsGoldenAndIsAccessible() {
+        val warning = RecoveryPillModel("Chest", 24, 48, 0, listOf(recoveryConflict()))
+        rule.setContent {
+            MatrixHost {
+                ProvideRegionalSettings {
+                    ProgramScreen(
+                        ProgramUiState(
+                            loaded = true,
+                            title = "Template",
+                            name = "Template",
+                            readOnly = true,
+                            recoveryCount = 1,
+                            items =
+                                listOf(
+                                    ProgramItem.Day(
+                                        key = "day-2",
+                                        phaseId = "phase",
+                                        number = 2,
+                                        rest = false,
+                                        sessions = listOf(session("push", 1, "Push", warning)),
+                                        canMoveUp = false,
+                                        canMoveDown = false,
+                                        canDuplicate = false,
+                                        canDelete = false,
+                                        canAddSession = false,
+                                    ),
+                                ),
+                        ),
+                        onNavigateUp = {},
+                        callbacks = ProgramCallbacks(),
+                        onChangeRecovery = {},
+                    )
+                }
+            }
+        }
+
+        rule.onNodeWithText("1 recovery warning").assertIsDisplayed()
+        rule.onNodeWithText("Chest 24h/48h").performClick()
+        rule
+            .onNodeWithText("Chest was trained in Day 1 · Upper 24 hours earlier and needs 48 hours.")
+            .assertIsDisplayed()
+        rule
+            .onNodeWithText("Change recovery")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+            .checkAccessibility()
+        rule.captureMatrixScreenshot("ReadOnlyRecoveryReason", case)
+    }
+
+    @Test
+    fun threeRecoveryFixesMatchTheirGoldenAndAreAccessible() {
+        rule.setContent {
+            MatrixHost {
+                ProvideRegionalSettings {
+                    RecoveryWarningPill(
+                        RecoveryPillModel("Chest", 24, 48, 0, listOf(recoveryConflict())),
+                        onMoveDay = {},
+                        onSwapExercise = {},
+                        onChangeRecovery = {},
+                    )
+                }
+            }
+        }
+
+        rule.onNodeWithText("Chest 24h/48h").performClick()
+        rule
+            .onNodeWithText("Chest was trained in Day 1 · Upper 24 hours earlier and needs 48 hours.")
+            .assertIsDisplayed()
+        listOf("Move day", "Swap exercise", "Change recovery").forEach { label ->
+            rule
+                .onNodeWithText(label)
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .assertWidthIsAtLeast(48.dp)
+        }
+        rule.onNodeWithText("Change recovery").checkAccessibility()
+        rule.captureMatrixScreenshot("ThreeRecoveryFixes", case)
+    }
+
+    @Test
+    fun multipleRecoveryReasonsMatchTheirGoldenAndAreAccessible() {
+        val chest = recoveryConflict()
+        val triceps = chest.copy(muscleId = "triceps", muscleName = "Triceps", requiredHours = 36)
+        rule.setContent {
+            MatrixHost {
+                ProvideRegionalSettings {
+                    RecoveryWarningPill(
+                        RecoveryPillModel("Chest", 24, 48, 1, listOf(chest, triceps)),
+                        onMoveDay = {},
+                        onSwapExercise = {},
+                        onChangeRecovery = {},
+                    )
+                }
+            }
+        }
+
+        rule.onNodeWithText("Chest 24h/48h +1").performClick()
+        rule
+            .onNodeWithText("Chest was trained in Day 1 · Upper 24 hours earlier and needs 48 hours.")
+            .assertIsDisplayed()
+        rule
+            .onNodeWithText("Triceps was trained in Day 1 · Upper 24 hours earlier and needs 36 hours.")
+            .assertIsDisplayed()
+        rule.captureMatrixScreenshot("MultipleRecoveryReasons", case)
+        val actions = listOf("Move day", "Swap exercise", "Change recovery: Chest", "Change recovery: Triceps")
+        if (case.fontScale >= 2f) {
+            actions.forEachIndexed { index, label ->
+                if (index > 0) rule.onNodeWithTag(DETAIL_SHEET_TAG).performTouchInput { swipeUp() }
+                rule
+                    .onNodeWithText(label)
+                    .assertIsDisplayed()
+                    .assertHeightIsAtLeast(48.dp)
+                    .assertWidthIsAtLeast(48.dp)
+            }
+        } else {
+            actions.forEach { label -> rule.onNodeWithText(label).assertIsDisplayed() }
+            rule.onNodeWithTag(DETAIL_SHEET_TAG).checkAccessibility()
+        }
+        rule
+            .onNodeWithText("Move day")
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun moveDayPositionsMatchTheirGoldenAndAreAccessible() {
+        rule.setContent {
+            MatrixHost {
+                MoveDaySheet(
+                    state =
+                        MoveDaySheetState(
+                            calculationId = 1,
+                            dayId = "day-2",
+                            dayNumber = 2,
+                            positions =
+                                listOf(
+                                    MoveDayPosition(1, listOf("day-2", "day-1", "day-3")),
+                                    MoveDayPosition(2, listOf("day-1", "day-2", "day-3"), false),
+                                    MoveDayPosition(3, listOf("day-1", "day-3", "day-2"), true),
+                                ),
+                        ),
+                    onDismiss = {},
+                    onChoose = {},
+                )
+            }
+        }
+
+        rule.onNodeWithText("Move Day 2").assertIsDisplayed()
+        listOf("Checking recovery", "Still conflicts", "Clears conflict").forEach {
+            rule.onNodeWithText(it).assertIsDisplayed()
+        }
+        rule.onNodeWithTag(MOVE_DAY_SHEET_TAG).checkAccessibility()
+        rule
+            .onNode(hasContentDescription("Move to Day 1, Checking recovery") and hasClickAction())
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+            .assertIsNotEnabled()
+        rule
+            .onNode(hasContentDescription("Move to Day 3, Clears conflict") and hasClickAction())
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+        rule.captureMatrixScreenshot("MoveDayPositions", case)
     }
 
     @Test
@@ -170,6 +355,31 @@ class RecoveryPillsScreenshotTest(
             )
         return item.copy(texts = testWording().of(1, item, null))
     }
+
+    private fun recoveryConflict() =
+        RecoveryConflictDetail(
+            muscleId = "chest",
+            muscleName = "Chest",
+            earlierSessionId = "upper",
+            earlierSessionName = "Upper",
+            earlierSessionNumber = 1,
+            earlierDayNumber = 1,
+            earlierPhaseName = "Upper",
+            earlierPhaseNumber = 1,
+            laterSessionId = "push",
+            laterSessionName = "Push",
+            laterSessionNumber = 1,
+            laterDayId = "day-2",
+            laterDayNumber = 2,
+            laterPhaseId = "phase",
+            laterPhaseName = "Upper",
+            laterPhaseNumber = 1,
+            laterPhaseDayCount = 3,
+            elapsedHours = 24,
+            requiredHours = 48,
+            previousRepetition = false,
+            previousPhase = false,
+        )
 
     // Keep the program-editor screenshots' narrow ATF exception for text-field contrast at small scales.
     private fun exemptingSmallProgramTextContrast(vararg texts: String) =
