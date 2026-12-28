@@ -23,7 +23,7 @@ internal fun recoveryDetailContent(
     onChangeRecovery: ((String) -> Unit)?,
 ): RecoveryDetailPopup {
     val conflicts = model.conflicts
-    val hasWithinProgramMoveDay = conflicts.none { it.crossProgram } && conflicts.any { it.laterPhaseDayCount > 1 }
+    val hasWithinProgramMoveDay = conflicts.any { !it.crossProgram && it.laterPhaseDayCount > 1 }
     val actions =
         buildList {
             if (!readOnly && hasWithinProgramMoveDay) {
@@ -62,7 +62,8 @@ internal fun recoveryConflictReason(conflict: RecoveryConflictDetail): String =
 
 @Composable
 private fun crossProgramReason(conflict: RecoveryConflictDetail): String {
-    val locale = LocalRegionalSettings.current.locale
+    val regional = LocalRegionalSettings.current
+    val locale = regional.locale
     val date = conflict.otherDate
     val program = conflict.otherProgramName
     return if (date == null || program == null) {
@@ -79,7 +80,7 @@ private fun crossProgramReason(conflict: RecoveryConflictDetail): String {
                 program,
                 session,
                 day,
-                time.format(DateTimeFormatter.ofPattern("HH:mm", locale)),
+                time.format(DateTimeFormatter.ofPattern(regional.timePattern, locale)),
                 formattedElapsed,
                 formattedRequired,
             )
@@ -101,14 +102,14 @@ private fun withinProgramReason(conflict: RecoveryConflictDetail): String {
     val formattedElapsed = formatNumber(conflict.elapsedHours.toBigDecimal(), locale, maxFractionDigits = 0)
     val formattedRequired = formatNumber(conflict.requiredHours.toBigDecimal(), locale, maxFractionDigits = 0)
     val day = stringResource(R.string.program_day, conflict.earlierDayNumber)
-    val phase = conflict.earlierPhaseName ?: stringResource(R.string.program_phase, conflict.earlierPhaseNumber)
     val session =
         conflict.earlierSessionName ?: stringResource(R.string.program_session, conflict.earlierSessionNumber)
     val location =
-        if (phase == session) {
-            stringResource(R.string.recovery_location_day_phase, day, phase)
-        } else {
+        if (conflict.earlierPhaseCount > 1) {
+            val phase = conflict.earlierPhaseName ?: stringResource(R.string.program_phase, conflict.earlierPhaseNumber)
             stringResource(R.string.recovery_location_day_phase_session, day, phase, session)
+        } else {
+            stringResource(R.string.recovery_location_day_session, day, session)
         }
     return when {
         conflict.previousRepetition -> {

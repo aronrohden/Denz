@@ -67,7 +67,7 @@ class ProgramLifecycleViewModelTest {
                     data.gymSupport,
                     data.planSharing,
                     testWording(),
-                    data.preferences,
+                    data.localUserEdits,
                     clock = Clock.systemUTC(),
                 ),
             )

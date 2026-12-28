@@ -109,6 +109,15 @@ class RecoveryActionSheetAccessibilityTest {
                     SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion),
             ).assertExists()
         rule
+            .onNodeWithTag(REFUSAL_SHEET_TAG)
+            .assertExists()
+        rule
+            .onNode(
+                hasContentDescription(
+                    "Not saved. Chest was trained in Day 1 · Upper 24 hours earlier and needs 48 hours.",
+                ),
+            ).assertExists()
+        rule
             .onNodeWithText("Chest was trained in Day 1 · Upper 24 hours earlier and needs 48 hours.")
             .assertIsDisplayed()
         rule.onNodeWithTag(REFUSAL_SHEET_TAG).performScrollToNode(hasText("Change recovery"))

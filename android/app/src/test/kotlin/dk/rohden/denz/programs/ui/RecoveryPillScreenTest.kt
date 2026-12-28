@@ -334,6 +334,7 @@ class RecoveryPillScreenTest {
         val earlierPhase =
             conflict().copy(
                 earlierPhaseName = "Base",
+                earlierPhaseCount = 2,
                 previousPhase = true,
             )
         rule.setContent {
@@ -524,8 +525,10 @@ class RecoveryPillScreenTest {
         rule.await(hasTestTag(MOVE_DAY_SHEET_TAG))
         val clearsConflict = hasContentDescription("Move to Day 3, Clears conflict")
         rule.await(clearsConflict)
+        rule.onNode(clearsConflict).assertIsEnabled()
         rule.onNode(clearsConflict).performClick()
-        data.awaitWrites()
+        rule.awaitGone(hasTestTag(MOVE_DAY_SHEET_TAG))
+        awaitDayOrder(listOf("day-1", "day-3", "day-2"))
 
         assertThat(
             data
@@ -539,7 +542,7 @@ class RecoveryPillScreenTest {
         val undo = string(R.string.action_undo)
         rule.await(hasText(undo))
         rule.onNodeWithText(undo).assertIsDisplayed().performClick()
-        data.awaitWrites()
+        awaitDayOrder(listOf("day-1", "day-2", "day-3"))
 
         assertThat(
             data
@@ -550,6 +553,17 @@ class RecoveryPillScreenTest {
                 .map { it.id },
         ).isEqualTo(listOf("day-1", "day-2", "day-3"))
         rule.await(hasContentDescription("Recovery warning: Chest, 24 of 48 hours"))
+    }
+
+    private fun awaitDayOrder(expected: List<String>) {
+        rule.waitUntil(10_000) {
+            data
+                .storedPlan()
+                .phases
+                .single()
+                .days
+                .map { it.id } == expected
+        }
     }
 
     @Test

@@ -16,7 +16,7 @@ import dk.rohden.denz.data.recovery.CrossProgramFindings
 import dk.rohden.denz.data.recovery.CrossProgramFindingsResult
 import dk.rohden.denz.data.recovery.ProjectedSessionsSource
 import dk.rohden.denz.data.recovery.RecoveryInputsReader
-import dk.rohden.denz.data.user.UserPreferencesRepository
+import dk.rohden.denz.data.user.LocalUserEdits
 import dk.rohden.denz.designsystem.RegionalSettings
 import dk.rohden.denz.di.DefaultDispatcher
 import dk.rohden.denz.di.IdGenerator
@@ -41,10 +41,12 @@ import dk.rohden.denz.recovery.ui.RefusalUiState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
@@ -108,7 +110,7 @@ class ProgramEditorViewModel
         gymSupport: GymSupportReader,
         sharing: PlanShare,
         wording: SessionWording,
-        private val userPreferences: UserPreferencesRepository,
+        private val localUserEdits: LocalUserEdits,
         projectedSessionsSource: Optional<ProjectedSessionsSource> = Optional.empty(),
         clock: Clock,
     ) : ViewModel() {
@@ -116,11 +118,16 @@ class ProgramEditorViewModel
         private val recoveryEvaluator = RecoveryEvaluator(dispatcher = dispatcher)
         private val crossProgramFindings = CrossProgramFindings(source, projectedSessionsSource, clock, dispatcher)
         private val edits =
-            PlanEdits(programId, editing, viewModelScope, ::written, ::rejected) { before, edit, promptId ->
-                refusalGate.refusalFor(before, edit, promptId)
-            }
+            PlanEdits(
+                programId,
+                editing,
+                viewModelScope,
+                ::written,
+                ::rejected,
+                refusalFor = { before, edit, promptId -> refusalGate.refusalFor(before, edit, promptId) },
+            )
         private val refusalGate by lazy {
-            RecoveryRefusalGate(recoveryEvaluator, { recoveryState.value }, { locale.value })
+            RecoveryRefusalGate(recoveryEvaluator, recoveryInputsReader, { locale.value })
         }
         private val programName = TypedName(savedState, NAME, ::nameEdit)
         private val phases = PhaseActions(savedState, edits, ids)
@@ -226,7 +233,7 @@ class ProgramEditorViewModel
                         onRefusalDismiss = edits::dismiss,
                         onRecoveryModeSelect = { promptId, mode ->
                             edits.updateRefusalMode(promptId, mode)
-                            viewModelScope.launch { userPreferences.setRecoveryMode(mode) }
+                            localUserEdits.planning.selectRecoveryMode(mode)
                         },
                     ),
             )
@@ -348,7 +355,7 @@ private data class EditorRecoveryState(
 
 private class RecoveryRefusalGate(
     private val evaluator: RecoveryEvaluator,
-    private val recovery: () -> EditorRecoveryState,
+    private val recoveryInputs: RecoveryInputsReader,
     private val locale: () -> Locale,
 ) {
     suspend fun refusalFor(
@@ -356,26 +363,8 @@ private class RecoveryRefusalGate(
         edit: PlanEdit,
         promptId: Long,
     ): RefusalUiState? {
-        val inputs = recovery().inputs
-        val candidate = edit.apply(before)
-        val newConflict =
-            if (inputs.mode == RecoveryMode.REFUSE) {
-                evaluator
-                    .newConflicts(before, candidate, inputs)
-                    .minWithOrNull { left, right ->
-                        (left.elapsedMinutes.toLong() * right.requiredMinutes)
-                            .compareTo(right.elapsedMinutes.toLong() * left.requiredMinutes)
-                    }
-            } else {
-                null
-            }
-        val conflict =
-            newConflict?.let {
-                RecoveryPillMapper
-                    .map(candidate, RecoveryReport(listOf(it)), inputs, locale())
-                    .warnings
-                    .firstNotNullOfOrNull { warning -> warning.conflicts.firstOrNull() }
-            }
+        val inputs = recoveryInputs.observe().first()
+        val conflict = evaluator.refusalConflict(before, edit, inputs, locale())
         return conflict?.let { RefusalUiState(promptId, it, inputs.mode) }
     }
 }
@@ -386,45 +375,52 @@ private class RecoveryMoveDayActions(
 ) {
     val state = MutableStateFlow<MoveDaySheetState?>(null)
     private var calculationId = 0L
+    private var calculation: Job? = null
 
     fun open(
         model: RecoveryPillModel,
         recovery: EditorRecoveryState,
     ) {
+        calculation?.cancel()
+        calculation = null
+        state.value = null
         val nextCalculationId = calculationId + 1
         val calculation = recovery.moveDayCalculation(model, nextCalculationId) ?: return
         calculationId = nextCalculationId
         state.value = calculation.sheet
-        scope.launch {
-            val evaluations =
-                evaluator.evaluateMoveDayPositions(
-                    program = calculation.program,
-                    phaseId = calculation.phaseId,
-                    dayId = calculation.sheet.dayId,
-                    inputs = calculation.inputs,
-                    conflicts = calculation.conflicts,
-                )
-            state.update { pending ->
-                if (pending?.calculationId != nextCalculationId) {
-                    pending
-                } else {
-                    pending.copy(
-                        positions =
-                            pending.positions.mapIndexed { index, position ->
-                                evaluations.getOrNull(index)?.let { evaluation ->
-                                    position.copy(
-                                        clearsConflict = evaluation.clearsConflict,
-                                        unavailable = evaluation.unavailable,
-                                    )
-                                } ?: position
-                            },
+        this.calculation =
+            scope.launch {
+                val evaluations =
+                    evaluator.evaluateMoveDayPositions(
+                        program = calculation.program,
+                        phaseId = calculation.phaseId,
+                        dayId = calculation.sheet.dayId,
+                        inputs = calculation.inputs,
+                        conflicts = calculation.conflicts,
                     )
+                state.update { pending ->
+                    if (pending?.calculationId != nextCalculationId) {
+                        pending
+                    } else {
+                        pending.copy(
+                            positions =
+                                pending.positions.mapIndexed { index, position ->
+                                    evaluations.getOrNull(index)?.let { evaluation ->
+                                        position.copy(
+                                            clearsConflict = evaluation.clearsConflict,
+                                            unavailable = evaluation.unavailable,
+                                        )
+                                    } ?: position
+                                },
+                        )
+                    }
                 }
             }
-        }
     }
 
     fun dismiss() {
+        calculation?.cancel()
+        calculation = null
         state.value = null
     }
 }
@@ -453,8 +449,10 @@ private fun EditorRecoveryState.moveDayCalculation(
             currentConflicts.firstOrNull { it.laterPhaseDayCount > 1 }?.let { detail ->
                 program.phases
                     .firstOrNull { it.id == detail.laterPhaseId }
-                    ?.takeIf { phase -> phase.days.size >= 2 && phase.days.any { it.id == detail.laterDayId } }
-                    ?.let { phase ->
+                    ?.takeIf { phase ->
+                        phase.days.size in 2..dk.rohden.denz.domain.program.MAX_DAYS_PER_PHASE &&
+                            phase.days.any { it.id == detail.laterDayId }
+                    }?.let { phase ->
                         val remaining = phase.days.filterNot { it.id == detail.laterDayId }
                         val movingDay = phase.days.first { it.id == detail.laterDayId }
                         val positions =

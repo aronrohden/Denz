@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -115,6 +117,8 @@ fun RefusalSheet(
     modifier: Modifier = Modifier,
 ) {
     KeepListItem()
+    val reason = recoveryConflictReason(state.conflict)
+    val announcement = stringResource(R.string.recovery_refusal_announcement, reason)
     DenzBottomSheet(
         onDismiss = { onDismiss(state.id) },
         modifier = modifier,
@@ -134,9 +138,10 @@ fun RefusalSheet(
                     Modifier.semantics {
                         heading()
                         liveRegion = LiveRegionMode.Polite
+                        contentDescription = announcement
                     },
             )
-            Text(recoveryConflictReason(state.conflict), style = MaterialTheme.typography.bodyLarge)
+            Text(reason, style = MaterialTheme.typography.bodyLarge)
             TextButton(
                 onClick = {
                     onDismiss(state.id)
@@ -196,15 +201,16 @@ fun ConflictListSheet(
         modifier = modifier,
         dragHandleWidth = 48.dp,
     ) {
-        Column(
+        LazyColumn(
             Modifier
                 .testTag(CONFLICT_LIST_SHEET_TAG)
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(stringResource(R.string.recovery_conflict_list_title), style = MaterialTheme.typography.titleLarge)
-            warnings.forEach { warning ->
+            item {
+                Text(stringResource(R.string.recovery_conflict_list_title), style = MaterialTheme.typography.titleLarge)
+            }
+            items(warnings, key = { it.sessionId }) { warning ->
                 val session =
                     warning.sessionName ?: stringResource(R.string.program_session, warning.sessionNumber)
                 val day = stringResource(R.string.program_day, warning.dayNumber)

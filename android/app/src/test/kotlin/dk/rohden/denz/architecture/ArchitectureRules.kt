@@ -23,7 +23,7 @@ private val allowedSubPackage =
             """domain(\.\w+)+|di|data(\.\w+)+|[a-z]+\.(ui|data)(\.\w+)*)$""",
     )
 private val featurePackage =
-    Regex("""^$ROOT_PACKAGE\.(?!navigation\.|designsystem\.|domain\.|recovery\.)([a-z]+)\.(ui|data)(\.|$)""")
+    Regex("""^$ROOT_PACKAGE\.(?!navigation\.|designsystem\.|domain\.)([a-z]+)\.(ui|data)(\.|$)""")
 private val uiPackage = Regex("""^$ROOT_PACKAGE\.[a-z]+\.ui(\.|$)""")
 private val dataPackage = Regex("""^$ROOT_PACKAGE\.[a-z]+\.data(\.|$)""")
 private val sharedDataPackage = Regex("""^$DATA_PACKAGE(\.|$)""")
@@ -216,7 +216,7 @@ fun layerDirectionViolations(scope: KoScope): List<String> =
                 add("a feature data package must not import a ui package")
             }
             val hosted = if (file.packageName == PROFILE_UI_PACKAGE) featuresHostedByProfile else emptyList()
-            val allowedUi = setOfNotNull(ownFeature) + hosted
+            val allowedUi = setOfNotNull(ownFeature) + hosted + "recovery"
             if (ownFeature != null && importedUiFeatures.any { it !in allowedUi }) {
                 add("a feature must not import another feature's ui")
             }

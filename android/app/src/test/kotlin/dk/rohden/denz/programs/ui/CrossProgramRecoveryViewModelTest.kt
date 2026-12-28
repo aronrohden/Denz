@@ -195,7 +195,7 @@ class CrossProgramRecoveryViewModelTest {
                 data.gymSupport,
                 data.planSharing,
                 testWording(),
-                data.preferences,
+                data.localUserEdits,
                 Optional.ofNullable(source),
                 crossProgramClock(),
             ),

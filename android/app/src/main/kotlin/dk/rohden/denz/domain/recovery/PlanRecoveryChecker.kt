@@ -195,14 +195,21 @@ class RecoveryMemo {
         inputs: RecoveryInputs,
     ): MuscleSet {
         val exerciseIds = session.blocks.map { it.exerciseId }
+        val resolvedExercises = session.blocks.map { it.exercise != null }
         val cached = sessionMuscles[session.id]
-        if (cached?.exerciseIds == exerciseIds && cached.inputsVersion == inputs.version) return cached.muscles
+        if (
+            cached?.exerciseIds == exerciseIds &&
+            cached.resolvedExercises == resolvedExercises &&
+            cached.inputsVersion == inputs.version
+        ) {
+            return cached.muscles
+        }
         val muscles =
             session.blocks.fold(MuscleSet.EMPTY) { result, block ->
                 if (block.exercise == null) result else result.union(inputs.musclesForExercise(block.exerciseId))
             }
         sessionMuscleBuildCount++
-        sessionMuscles[session.id] = SessionCacheEntry(exerciseIds, inputs.version, muscles)
+        sessionMuscles[session.id] = SessionCacheEntry(exerciseIds, resolvedExercises, inputs.version, muscles)
         return muscles
     }
 
@@ -249,6 +256,7 @@ class RecoveryMemo {
 
     private data class SessionCacheEntry(
         val exerciseIds: List<String>,
+        val resolvedExercises: List<Boolean>,
         val inputsVersion: Long,
         val muscles: MuscleSet,
     )

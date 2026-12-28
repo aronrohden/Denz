@@ -325,6 +325,12 @@ class RecoveryProgramViewModelTest {
                     ?.recoveryMode == RecoveryMode.WARN
             }
             data.awaitWrites()
+            assertThat(
+                data.preferences
+                    .observe()
+                    .first()
+                    ?.recoveryMode,
+            ).isEqualTo(RecoveryMode.WARN)
             assertRefusedBlockUnchanged(refuse, recording, newSession, writesBeforeRefusal)
             refuse.callbacks.recovery.onRefusalDismiss(refusalId)
 
@@ -676,7 +682,7 @@ class RecoveryProgramViewModelTest {
                 data.gymSupport,
                 data.planSharing,
                 testWording(),
-                data.preferences,
+                data.localUserEdits,
                 java.util.Optional.empty(),
                 Clock.systemUTC(),
             ),

@@ -1,7 +1,11 @@
 package dk.rohden.denz.recovery.ui
 
 import androidx.compose.runtime.Immutable
+import dk.rohden.denz.domain.exercise.NAME_MAX_CODE_POINTS
+import dk.rohden.denz.domain.exercise.cutForDisplay
 import dk.rohden.denz.domain.program.Block
+import dk.rohden.denz.domain.program.PLAN_NAME_MAX_CODE_POINTS
+import dk.rohden.denz.domain.program.PROGRAM_NAME_MAX_CODE_POINTS
 import dk.rohden.denz.domain.program.Program
 import dk.rohden.denz.domain.program.Session
 import dk.rohden.denz.domain.recovery.ConflictKind
@@ -32,6 +36,7 @@ data class RecoveryConflictDetail(
     val earlierDayNumber: Int,
     val earlierPhaseName: String?,
     val earlierPhaseNumber: Int,
+    val earlierPhaseCount: Int = 1,
     val laterSessionId: String,
     val laterSessionName: String?,
     val laterSessionNumber: Int,
@@ -87,6 +92,7 @@ object RecoveryPillMapper {
                 inputs = inputs,
                 collator = collator,
                 locations = program.locations(),
+                phaseCount = program.phases.size,
                 sessionPills = mutableMapOf(),
                 blockPills = mutableMapOf(),
             )
@@ -99,11 +105,11 @@ object RecoveryPillMapper {
                 if (conflicts.isEmpty()) return@mapNotNull null
                 RecoveryWarningRow(
                     sessionId = session.id,
-                    sessionName = session.name,
+                    sessionName = session.name?.shownPlanName(),
                     sessionNumber = location.sessionNumber,
                     dayNumber = location.dayNumber,
                     phaseId = location.phaseId,
-                    phaseName = location.phaseName,
+                    phaseName = location.phaseName?.shownPlanName(),
                     phaseNumber = location.phaseNumber,
                     conflicts = details(conflicts, context),
                 )
@@ -142,7 +148,7 @@ object RecoveryPillMapper {
             muscleName = worst.muscleName,
             elapsedHours = worst.elapsedHours,
             requiredHours = worst.requiredHours,
-            furtherGroups = perMuscle.size - 1,
+            furtherGroups = perMuscle.map { it.muscleId }.distinct().size - 1,
             conflicts = perMuscle,
         )
     }
@@ -152,14 +158,9 @@ object RecoveryPillMapper {
         context: MappingContext,
     ): List<RecoveryConflictDetail> =
         conflicts
-            .groupBy { it.muscleId }
-            .mapNotNull { (muscleId, findings) ->
-                val muscle = context.inputs.muscles.firstOrNull { it.id == muscleId } ?: return@mapNotNull null
-                val conflict =
-                    findings.minWithOrNull { left, right ->
-                        compareSeverity(left, right, context.collator, context.inputs)
-                    } ?: return@mapNotNull null
-                mapDetail(conflict, muscleId, muscle.name, context)
+            .mapNotNull { conflict ->
+                val muscle = context.inputs.muscles.firstOrNull { it.id == conflict.muscleId } ?: return@mapNotNull null
+                mapDetail(conflict, conflict.muscleId, muscle.name, context)
             }.sortedWith { left, right ->
                 compareSeverity(left.first, right.first, context.collator, context.inputs)
             }.map { it.second }
@@ -170,15 +171,16 @@ object RecoveryPillMapper {
         muscleName: String,
         context: MappingContext,
     ): Pair<RecoveryConflict, RecoveryConflictDetail>? {
+        val shownMuscleName = muscleName.cutForDisplay(NAME_MAX_CODE_POINTS)
         val later = context.locations[conflict.laterSessionId]
         val earlier = context.locations[conflict.earlierSessionId]
         val detail =
             if (later == null) {
                 null
             } else if (conflict.key.kind == ConflictKind.CROSS_PROGRAM) {
-                crossProgramDetail(conflict, muscleId, muscleName, later)
+                crossProgramDetail(conflict, muscleId, shownMuscleName, later)
             } else if (earlier != null) {
-                withinProgramDetail(conflict, muscleId, muscleName, earlier, later)
+                withinProgramDetail(conflict, muscleId, shownMuscleName, earlier, later, context.phaseCount)
             } else {
                 null
             }
@@ -191,23 +193,24 @@ object RecoveryPillMapper {
         muscleName: String,
         later: SessionLocation,
     ): RecoveryConflictDetail? {
-        val otherProgramName = conflict.otherProgramName ?: return null
+        val otherProgramName = conflict.otherProgramName?.cutForDisplay(PROGRAM_NAME_MAX_CODE_POINTS) ?: return null
         return RecoveryConflictDetail(
             muscleId = muscleId,
             muscleName = muscleName,
             earlierSessionId = conflict.earlierSessionId,
-            earlierSessionName = conflict.otherSessionName,
+            earlierSessionName = conflict.otherSessionName?.shownPlanName(),
             earlierSessionNumber = 1,
             earlierDayNumber = 1,
             earlierPhaseName = null,
             earlierPhaseNumber = 1,
+            earlierPhaseCount = 1,
             laterSessionId = conflict.laterSessionId,
-            laterSessionName = later.sessionName,
+            laterSessionName = later.sessionName?.shownPlanName(),
             laterSessionNumber = later.sessionNumber,
             laterDayId = later.dayId,
             laterDayNumber = later.dayNumber,
             laterPhaseId = later.phaseId,
-            laterPhaseName = later.phaseName,
+            laterPhaseName = later.phaseName?.shownPlanName(),
             laterPhaseNumber = later.phaseNumber,
             laterPhaseDayCount = 1,
             elapsedHours = conflict.elapsedMinutes / 60,
@@ -216,7 +219,7 @@ object RecoveryPillMapper {
             previousPhase = false,
             crossProgram = true,
             otherProgramName = otherProgramName,
-            otherSessionName = conflict.otherSessionName,
+            otherSessionName = conflict.otherSessionName?.shownPlanName(),
             otherDate = conflict.otherDate,
             otherTime = conflict.otherTime,
         )
@@ -228,23 +231,25 @@ object RecoveryPillMapper {
         muscleName: String,
         earlier: SessionLocation,
         later: SessionLocation,
+        phaseCount: Int,
     ): RecoveryConflictDetail =
         RecoveryConflictDetail(
             muscleId = muscleId,
             muscleName = muscleName,
             earlierSessionId = conflict.earlierSessionId,
-            earlierSessionName = earlier.sessionName,
+            earlierSessionName = earlier.sessionName?.shownPlanName(),
             earlierSessionNumber = earlier.sessionNumber,
             earlierDayNumber = earlier.dayNumber,
-            earlierPhaseName = earlier.phaseName,
+            earlierPhaseName = earlier.phaseName?.shownPlanName(),
             earlierPhaseNumber = earlier.phaseNumber,
+            earlierPhaseCount = phaseCount,
             laterSessionId = conflict.laterSessionId,
-            laterSessionName = later.sessionName,
+            laterSessionName = later.sessionName?.shownPlanName(),
             laterSessionNumber = later.sessionNumber,
             laterDayId = later.dayId,
             laterDayNumber = later.dayNumber,
             laterPhaseId = later.phaseId,
-            laterPhaseName = later.phaseName,
+            laterPhaseName = later.phaseName?.shownPlanName(),
             laterPhaseNumber = later.phaseNumber,
             laterPhaseDayCount = later.phaseDayCount,
             elapsedHours = conflict.elapsedMinutes / 60,
@@ -281,6 +286,7 @@ object RecoveryPillMapper {
         val inputs: RecoveryInputs,
         val collator: Collator,
         val locations: Map<String, SessionLocation>,
+        val phaseCount: Int,
         val sessionPills: MutableMap<String, RecoveryPillModel>,
         val blockPills: MutableMap<String, RecoveryPillModel>,
     )
@@ -318,4 +324,6 @@ object RecoveryPillMapper {
                 }
             }
         }
+
+    private fun String.shownPlanName(): String = cutForDisplay(PLAN_NAME_MAX_CODE_POINTS)
 }

@@ -232,7 +232,7 @@ class RecoveryPillsScreenshotTest(
         rule.waitForIdle()
         rule
             .onNodeWithText(
-                "Quads was planned in Run plan · Intervals on Tuesday at 07:00, 11 hours earlier and needs 48 hours.",
+                "Quads was planned in Run plan · Intervals on Tuesday at 7:00 AM, 11 hours earlier and needs 48 hours.",
             ).assertIsDisplayed()
         rule.onNodeWithText("Swap exercise").assertIsDisplayed()
         rule.onNodeWithText("Change recovery").assertIsDisplayed()

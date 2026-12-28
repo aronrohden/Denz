@@ -66,6 +66,32 @@ class RecoveryExecutionCheckTest {
     }
 
     @Test
+    fun dateOnlyCandidateTreatsTimedPlanOnTheSameDateAsTheSameMoment() {
+        val candidate =
+            RecoveryCandidate("push", "Strength", Moment.dateOnly(LocalDate.of(2026, 12, 22)), listOf("press"))
+        val planned =
+            planned(
+                "Strength",
+                "Strength",
+                "same-day",
+                "Chest",
+                Moment.at(LocalDate.of(2026, 12, 22), LocalTime.of(20, 0), zone),
+            )
+
+        val warnings =
+            RecoveryExecutionCheck.check(
+                candidate,
+                emptyList(),
+                listOf(planned),
+                inputs,
+                crossProgram = false,
+            )
+
+        assertThat(warnings.map { it.direction }).containsExactly(RecoveryWarningDirection.BEFORE)
+        assertThat(warnings.single().elapsed).isEqualTo(Duration.ZERO)
+    }
+
+    @Test
     fun refuseModeStillReturnsOnlyAWarningWhenTheCandidateIsPushedTooSoon() {
         val candidate = RecoveryCandidate("push", "Strength", Moment.at(now, zone), listOf("press"))
         val performed =

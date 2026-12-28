@@ -26,15 +26,13 @@ data class Moment(
             Duration.ofDays(ChronoUnit.DAYS.between(earlier.date, date))
         }
 
-    override fun compareTo(other: Moment): Int = date.compareTo(other.date).takeIf { it != 0 } ?: compareTime(other)
-
-    private fun compareTime(other: Moment): Int =
-        if (dateTime != null && other.dateTime != null) {
-            dateTime.toInstant().compareTo(other.dateTime.toInstant())
-        } else {
-            (dateTime?.toLocalTime() ?: LocalTime.MIDNIGHT)
-                .compareTo(other.dateTime?.toLocalTime() ?: LocalTime.MIDNIGHT)
-        }
+    override fun compareTo(other: Moment): Int =
+        date.compareTo(other.date).takeIf { it != 0 }
+            ?: if (dateTime != null && other.dateTime != null) {
+                dateTime.toInstant().compareTo(other.dateTime.toInstant())
+            } else {
+                0
+            }
 
     companion object {
         fun at(

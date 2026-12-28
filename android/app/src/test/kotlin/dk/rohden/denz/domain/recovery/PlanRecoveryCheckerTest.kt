@@ -304,6 +304,35 @@ class PlanRecoveryCheckerTest {
         assertThat(memo.phaseBuildCount).isEqualTo(5)
     }
 
+    @Test
+    fun memoRebuildsSessionMusclesWhenAnExerciseReferenceBecomesResolved() {
+        val unresolved = program(day("day-1", session("earlier")), day("day-2", session("later", resolved = false)))
+        val resolved =
+            unresolved.copy(
+                phases =
+                    unresolved.phases.map { phase ->
+                        phase.copy(
+                            days =
+                                phase.days.map { day ->
+                                    day.copy(
+                                        sessions =
+                                            day.sessions.map { session ->
+                                                if (session.id == "later") session("later") else session
+                                            },
+                                    )
+                                },
+                        )
+                    },
+            )
+        val memo = RecoveryMemo()
+
+        assertThat(memo.check(unresolved, inputs()).conflicts).isEmpty()
+        val resolvedReport = memo.check(resolved, inputs())
+
+        assertThat(resolvedReport.conflicts.map { it.laterSessionId }).containsExactly("later")
+        assertThat(memo.sessionMuscleBuildCount).isEqualTo(3)
+    }
+
     private fun twoPhaseProgram(): Program =
         program(
             day("day-1", session("first")),

@@ -49,8 +49,8 @@ fun ProgramPanes(
     conventionLabel: @Composable (WeightConvention) -> String,
     modifier: Modifier = Modifier,
 ) {
-    val sharedFile by viewModel.shares.file.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val sharedFile by viewModel.shares.file.collectAsStateWithLifecycle()
     val currentNavigation by rememberUpdatedState(navigation)
     LaunchedEffect(sharedFile) {
         sharedFile?.let {

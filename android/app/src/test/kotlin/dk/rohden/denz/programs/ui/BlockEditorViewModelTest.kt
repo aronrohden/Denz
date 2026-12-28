@@ -81,7 +81,7 @@ class BlockEditorViewModelTest {
                     data.gymSupport,
                     data.planSharing,
                     testWording(),
-                    data.preferences,
+                    data.localUserEdits,
                     clock = Clock.systemUTC(),
                 ),
             ).also { viewModel ->

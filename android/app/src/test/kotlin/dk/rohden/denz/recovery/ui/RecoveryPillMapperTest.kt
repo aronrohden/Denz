@@ -1,11 +1,14 @@
 package dk.rohden.denz.recovery.ui
 
 import assertk.assertThat
+import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNull
 import dk.rohden.denz.domain.exercise.ExerciseName
+import dk.rohden.denz.domain.exercise.NAME_MAX_CODE_POINTS
 import dk.rohden.denz.domain.exercise.TrackingType
+import dk.rohden.denz.domain.exercise.cutForDisplay
 import dk.rohden.denz.domain.program.Block
 import dk.rohden.denz.domain.program.Day
 import dk.rohden.denz.domain.program.Lifecycle
@@ -168,6 +171,85 @@ class RecoveryPillMapperTest {
             )
 
         assertThat(RecoveryPillMapper.map(twoSessionProgram, report, inputs, Locale.US).warningCount).isEqualTo(2)
+    }
+
+    @Test
+    fun thePillRetainsEachConflictButCountsEachMuscleOnlyOnce() {
+        val report =
+            RecoveryReport(
+                listOf(
+                    conflict(CHEST, "upper", "push", elapsed = 24 * 60, required = 48 * 60),
+                    conflict(CHEST, "earlier-chest", "push", elapsed = 12 * 60, required = 48 * 60),
+                ),
+            )
+
+        val pill = RecoveryPillMapper.map(program, report, inputs, Locale.US).sessionPills.getValue("push")
+
+        assertThat(pill.furtherGroups).isEqualTo(0)
+        assertThat(pill.conflicts.map { it.earlierSessionId }).containsExactly("earlier-chest", "upper")
+    }
+
+    @Test
+    fun mappedNamesAreLimitedForThePillAndEachConflictDetail() {
+        val longName = "A".repeat(NAME_MAX_CODE_POINTS + 5)
+        val longProgram = "P".repeat(dk.rohden.denz.domain.program.PROGRAM_NAME_MAX_CODE_POINTS + 5)
+        val namedProgram =
+            program.copy(
+                phases =
+                    program.phases.map { phase ->
+                        phase.copy(
+                            name = longName,
+                            days =
+                                phase.days.map { day ->
+                                    day.copy(
+                                        sessions = day.sessions.map { session -> session.copy(name = longName) },
+                                    )
+                                },
+                        )
+                    },
+            )
+        val crossProgram =
+            conflict(CHEST, "elsewhere", "push", elapsed = 24 * 60, required = 48 * 60).copy(
+                key = ConflictKey(CHEST, "elsewhere", "push", ConflictKind.CROSS_PROGRAM),
+                otherProgramName = longProgram,
+                otherSessionName = longName,
+                otherDate = java.time.LocalDate.of(2026, 12, 22),
+            )
+        val namedInputs =
+            inputs.copy(
+                muscles =
+                    inputs.muscles.map { muscle ->
+                        if (muscle.id ==
+                            CHEST
+                        ) {
+                            muscle.copy(name = longName)
+                        } else {
+                            muscle
+                        }
+                    },
+            )
+
+        val presentation =
+            RecoveryPillMapper.map(namedProgram, RecoveryReport(listOf(crossProgram)), namedInputs, Locale.US)
+        val detail =
+            presentation.sessionPills
+                .getValue("push")
+                .conflicts
+                .single()
+
+        assertThat(detail.muscleName).isEqualTo(longName.cutForDisplay(NAME_MAX_CODE_POINTS))
+        assertThat(
+            detail.earlierSessionName,
+        ).isEqualTo(longName.cutForDisplay(dk.rohden.denz.domain.program.PLAN_NAME_MAX_CODE_POINTS))
+        assertThat(
+            detail.otherProgramName,
+        ).isEqualTo(longProgram.cutForDisplay(dk.rohden.denz.domain.program.PROGRAM_NAME_MAX_CODE_POINTS))
+        assertThat(
+            detail.otherSessionName,
+        ).isEqualTo(longName.cutForDisplay(dk.rohden.denz.domain.program.PLAN_NAME_MAX_CODE_POINTS))
+        assertThat(
+            detail.laterSessionName,
+        ).isEqualTo(longName.cutForDisplay(dk.rohden.denz.domain.program.PLAN_NAME_MAX_CODE_POINTS))
     }
 
     private fun conflict(

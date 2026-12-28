@@ -126,25 +126,51 @@ internal class PlanEdits(
         prompt: (implied: Boolean) -> PlanUndo?,
     ) {
         flush()
-        val before = shown ?: return
-        if (!PlanInvariants.allows(before, edit) || edit.apply(before) == before) return
-        val full = PlanInvariants.normalise(before, edit)
-        val refusal =
-            if (RecoveryEditPolicy.requiresCheck(full)) {
-                refusalFor(before, full, lastPromptId + 1)
+        var before = shown
+        var complete = false
+        while (!complete && before != null) {
+            if (!PlanInvariants.allows(before, edit) || edit.apply(before) == before) {
+                complete = true
             } else {
-                null
-            }
-        if (refusal != null) {
-            lastPromptId = refusal.id
-            mutableState.update { it.copy(refusal = refusal) }
-        } else {
-            val offer =
-                prompt(full != edit)?.let {
-                    Undo(it.copy(id = ++lastPromptId), full.inverse(before), state.value.overlay.lastSequence + 1)
+                val full = PlanInvariants.normalise(before, edit)
+                val refusal =
+                    if (RecoveryEditPolicy.requiresCheck(full)) {
+                        refusalFor(before, full, lastPromptId + 1)
+                    } else {
+                        null
+                    }
+                flush()
+                val current = shown
+                when {
+                    current == null -> {
+                        complete = true
+                    }
+
+                    current != before -> {
+                        before = current
+                    }
+
+                    refusal != null -> {
+                        lastPromptId = refusal.id
+                        mutableState.update { it.copy(refusal = refusal) }
+                        complete = true
+                    }
+
+                    else -> {
+                        val offer =
+                            prompt(full != edit)?.let {
+                                Undo(
+                                    it.copy(id = ++lastPromptId),
+                                    full.inverse(before),
+                                    state.value.overlay.lastSequence + 1,
+                                )
+                            }
+                        mutableState.update { it.copy(undo = offer ?: it.undo) }
+                        store(full)
+                        complete = true
+                    }
                 }
-            mutableState.update { it.copy(undo = offer ?: it.undo) }
-            store(full)
+            }
         }
     }
 
@@ -168,10 +194,11 @@ internal class PlanEdits(
         @StringRes failure: Int = R.string.program_save_failed,
         write: () -> Deferred<Boolean>,
     ) {
-        flush()
-        val written = write()
-        scope.launch {
-            if (!written.await()) mutableState.update { it.withMessage(++lastPromptId, failure) }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            changeMutex.withLock {
+                flush()
+                if (!write().await()) mutableState.update { it.withMessage(++lastPromptId, failure) }
+            }
         }
     }
 

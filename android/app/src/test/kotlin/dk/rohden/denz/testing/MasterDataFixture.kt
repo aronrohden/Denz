@@ -38,6 +38,7 @@ import dk.rohden.denz.data.program.ProgramSessionEntity
 import dk.rohden.denz.data.program.ProgramSetEntity
 import dk.rohden.denz.data.recovery.RecoveryInputsReader
 import dk.rohden.denz.data.sync.DefaultIds
+import dk.rohden.denz.data.user.LocalUserEdits
 import dk.rohden.denz.data.user.LocalUserRepository
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.data.user.UserPreferencesRepository
@@ -112,6 +113,7 @@ class MasterDataFixture(
     val programRepository = ProgramRepository(database, exerciseRepository, Dispatchers.Default)
     val planWriter = PlanWriter(database, queue, clock, ids)
     val users = LocalUserRepository(database, clock, ids)
+    val localUserEdits by lazy { LocalUserEdits(users, preferences, queue) }
     val planSharing by lazy {
         PlanSharing(context, queue, database, programRepository, users, shareFiles, Dispatchers.Default)
     }

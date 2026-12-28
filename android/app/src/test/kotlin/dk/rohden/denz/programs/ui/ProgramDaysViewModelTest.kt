@@ -63,7 +63,7 @@ class ProgramDaysViewModelTest {
                     data.gymSupport,
                     data.planSharing,
                     testWording(),
-                    data.preferences,
+                    data.localUserEdits,
                     clock = Clock.systemUTC(),
                 ),
             )
@@ -133,13 +133,32 @@ class ProgramDaysViewModelTest {
         harness.awaitTrue { viewModel.uiState.value.time != null }
         viewModel.callbacks.sessions.onTimeChange(added, 420)
         harness.awaitTrue { viewModel.uiState.value.time == null }
+        awaitStoredTime(added, 420)
 
         assertThat(stored().map { it.timeOfDayMinutes }).containsExactly(null, 420)
         assertThat(stored().map { it.id }).containsExactly("run", added)
 
         viewModel.callbacks.sessions.onTimeChange(added, null)
+        awaitStoredTime(added, null)
 
         assertThat(stored().map { it.timeOfDayMinutes }).containsExactly(null, null)
+    }
+
+    private fun awaitStoredTime(
+        sessionId: String,
+        expected: Int?,
+    ) {
+        harness.awaitTrue {
+            data
+                .storedPlan()
+                .phases
+                .single()
+                .days
+                .single()
+                .sessions
+                .single { it.id == sessionId }
+                .timeOfDayMinutes == expected
+        }
     }
 
     @Test

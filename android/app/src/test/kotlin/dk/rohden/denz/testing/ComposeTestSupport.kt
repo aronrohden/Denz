@@ -343,7 +343,7 @@ private fun programEditorViewModel(
             data.gymSupport,
             data.planSharing,
             testWording(),
-            data.preferences,
+            data.localUserEdits,
             clock = Clock.systemUTC(),
         )
     }
