@@ -113,7 +113,7 @@ class ProgramEditorViewModel
         clock: Clock,
     ) : ViewModel() {
         private val programId: String = checkNotNull(savedState[PROGRAM_ID])
-        private val recoveryEvaluator = RecoveryEvaluator()
+        private val recoveryEvaluator = RecoveryEvaluator(dispatcher = dispatcher)
         private val crossProgramFindings = CrossProgramFindings(source, projectedSessionsSource, clock, dispatcher)
         private val edits =
             PlanEdits(programId, editing, viewModelScope, ::written, ::rejected) { before, edit, promptId ->

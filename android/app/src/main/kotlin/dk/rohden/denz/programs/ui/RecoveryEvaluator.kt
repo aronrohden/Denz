@@ -10,22 +10,28 @@ import dk.rohden.denz.domain.recovery.RecoveryMode
 import dk.rohden.denz.domain.recovery.RecoveryReport
 import dk.rohden.denz.recovery.ui.RecoveryConflictDetail
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** The memo belongs to one editor and is accessed only on this evaluator's confined dispatcher. */
+/** The memo belongs to one editor; the mutex serializes checks even when the dispatcher is parallel. */
 internal class RecoveryEvaluator(
     private val memo: RecoveryMemo = RecoveryMemo(),
-    private val dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
+    private val dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.Default,
 ) {
+    private val memoMutex = Mutex()
+
     suspend fun evaluate(
         program: Program?,
         inputs: RecoveryInputs,
     ): RecoveryReport =
         withContext(dispatcher) {
-            if (program == null || inputs.mode == dk.rohden.denz.domain.recovery.RecoveryMode.OFF) {
-                RecoveryReport()
-            } else {
-                memo.check(program, inputs)
+            memoMutex.withLock {
+                if (program == null || inputs.mode == dk.rohden.denz.domain.recovery.RecoveryMode.OFF) {
+                    RecoveryReport()
+                } else {
+                    memo.check(program, inputs)
+                }
             }
         }
 
@@ -37,21 +43,23 @@ internal class RecoveryEvaluator(
         conflicts: List<RecoveryConflictDetail>,
     ): List<MoveDayEvaluation> =
         withContext(dispatcher) {
-            val phase = program.phases.firstOrNull { it.id == phaseId } ?: return@withContext emptyList()
-            val currentDays = phase.days
-            val movingDay = currentDays.firstOrNull { it.id == dayId } ?: return@withContext emptyList()
-            val remaining = currentDays.filterNot { it.id == dayId }
-            val existing = if (inputs.mode == RecoveryMode.REFUSE) memo.check(program, inputs) else null
-            currentDays.indices.map { position ->
-                val order =
-                    (remaining.take(position) + movingDay + remaining.drop(position)).map { it.id }
-                val candidate = PlanEdit.Reorder(phaseId, order).apply(program)
-                val report = memo.check(candidate, inputs)
-                MoveDayEvaluation(
-                    clearsConflict =
-                        conflicts.none { conflict -> report.conflicts.any { it.continues(conflict) } },
-                    unavailable = existing != null && NewConflicts.between(existing, report).isNotEmpty(),
-                )
+            memoMutex.withLock {
+                val phase = program.phases.firstOrNull { it.id == phaseId } ?: return@withLock emptyList()
+                val currentDays = phase.days
+                val movingDay = currentDays.firstOrNull { it.id == dayId } ?: return@withLock emptyList()
+                val remaining = currentDays.filterNot { it.id == dayId }
+                val existing = if (inputs.mode == RecoveryMode.REFUSE) memo.check(program, inputs) else null
+                currentDays.indices.map { position ->
+                    val order =
+                        (remaining.take(position) + movingDay + remaining.drop(position)).map { it.id }
+                    val candidate = PlanEdit.Reorder(phaseId, order).apply(program)
+                    val report = memo.check(candidate, inputs)
+                    MoveDayEvaluation(
+                        clearsConflict =
+                            conflicts.none { conflict -> report.conflicts.any { it.continues(conflict) } },
+                        unavailable = existing != null && NewConflicts.between(existing, report).isNotEmpty(),
+                    )
+                }
             }
         }
 
@@ -61,7 +69,9 @@ internal class RecoveryEvaluator(
         inputs: RecoveryInputs,
     ): List<RecoveryConflict> =
         withContext(dispatcher) {
-            NewConflicts.between(memo.check(before, inputs), memo.check(candidate, inputs))
+            memoMutex.withLock {
+                NewConflicts.between(memo.check(before, inputs), memo.check(candidate, inputs))
+            }
         }
 }
 

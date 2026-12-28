@@ -100,17 +100,20 @@ data class MuscleOccurrences(
     val last: SessionSlot,
 )
 
-/** Per-editor cache. Callers keep it confined to one evaluator dispatcher. */
+/** Per-owner cache. Access is serialized on this instance. */
 class RecoveryMemo {
     private val sessionMuscles = mutableMapOf<String, SessionCacheEntry>()
     private val phases = mutableMapOf<String, PhaseCacheEntry>()
 
+    @Volatile
     internal var sessionMuscleBuildCount = 0
         private set
 
+    @Volatile
     internal var phaseBuildCount = 0
         private set
 
+    @Synchronized
     fun check(
         program: Program,
         inputs: RecoveryInputs,
@@ -176,10 +179,12 @@ class RecoveryMemo {
         return RecoveryReport(conflicts)
     }
 
+    @Synchronized
     fun retainSessions(sessionIds: Set<String>) {
         sessionMuscles.keys.retainAll(sessionIds)
     }
 
+    @Synchronized
     fun musclesFor(
         session: Session,
         inputs: RecoveryInputs,
