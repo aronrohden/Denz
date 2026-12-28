@@ -80,16 +80,16 @@ A new day SHALL hold one empty session (assumed). A day SHALL hold at most 5 ses
 - **THEN** it is not offered
 
 ### Requirement: A session can have a time of day
-Each session SHALL have an optional time of day, shown in the region's 12- or 24-hour format. Sessions without a time SHALL be shown in their list order. Setting a time SHALL NOT reorder sessions by itself (assumed).
+Each session SHALL have an optional time of day, shown in the region's time format (for example "07.00" for da-DK and "7:00 AM" for en-US). Sessions without a time SHALL be shown in their list order. Setting a time SHALL NOT reorder sessions by itself (assumed).
 
 #### Scenario: Morning run and evening lift
 - **GIVEN** Day 1 has the sessions "Run" and "Lift"
-- **WHEN** the user sets "Run" to 07:00 and "Lift" to 18:30 on a da-DK device
-- **THEN** Day 1 shows "Run 07:00" and "Lift 18:30"
+- **WHEN** the user sets "Run" to seven in the morning and "Lift" to half past six in the evening on a da-DK device
+- **THEN** Day 1 shows "Run" with "07.00" and "Lift" with "18.30"
 - **AND** on an en-US device the times show as "7:00 AM" and "6:30 PM"
 
 #### Scenario: Clear a time
-- **GIVEN** "Run" has the time 07:00
+- **GIVEN** "Run" has a time of day
 - **WHEN** the user clears the time
 - **THEN** "Run" is shown without a time
 
@@ -227,6 +227,24 @@ Default programs from the default content SHALL be offered as a catalogue only w
 - **GIVEN** the default content has no program
 - **WHEN** the user opens New program
 - **THEN** "From catalogue" is not offered
+
+### Requirement: A copy of a default program gets a numbered name
+The copy made from a default program by "Use this program" or "Start" SHALL be named "<name> (2)". If a live program of the user already has that name, the next free number SHALL be used ("(3)", "(4)" and so on). A long name SHALL be shortened so that the result stays within 60 characters.
+
+#### Scenario: Name of the copy
+- **GIVEN** the catalogue has the default program "Demo" and the user has no program "Demo (2)"
+- **WHEN** the user chooses "Use this program" or "Start" on "Demo"
+- **THEN** the copy is named "Demo (2)"
+
+#### Scenario: Name already taken
+- **GIVEN** the user has the live programs "Demo (2)" and "Demo (3)"
+- **WHEN** the user chooses "Use this program" or "Start" on "Demo"
+- **THEN** the copy is named "Demo (4)"
+
+#### Scenario: Long name
+- **GIVEN** a default program whose name has 60 characters
+- **WHEN** the user chooses "Use this program"
+- **THEN** the copy's name is the shortened name followed by " (2)" and has at most 60 characters
 
 ### Requirement: Programs have a lifecycle of draft, active and completed
 A new, copied or imported program SHALL be a draft. Start SHALL make a draft active. A program that runs for a fixed length SHALL become completed when it ends (detected by scheduling, assumed). A completed program SHALL keep its plan and history and stay editable. Several programs SHALL be allowed to be active at the same time.
@@ -463,7 +481,7 @@ When signed in, programs and all their phases, days, sessions, blocks, sets, lif
 - **THEN** all changes stay on the device and are uploaded after a later sign-in
 
 ### Requirement: Plan data from storage, files or sync is treated as untrusted
-Plan data that breaks the rules SHALL NOT crash the app or change meaning. Items whose parent is missing or deleted SHALL be hidden. A block whose exercise is missing SHALL show "Missing exercise" with a swap action. Unknown codes SHALL be kept and shown read-only. Values out of range SHALL be shown as stored but not used for estimates, and over-long names SHALL be cut with an ellipsis.
+Plan data that breaks the rules SHALL NOT crash the app or change meaning. Items whose parent is missing or deleted SHALL be hidden. A block whose exercise is missing SHALL show "Missing exercise" with a swap action. Unknown codes SHALL be kept and shown read-only. Target values out of range SHALL be shown as stored but not used for estimates, and over-long names SHALL be cut with an ellipsis.
 
 #### Scenario: Set arrives before its block
 - **GIVEN** a sync brings in a set whose block has not arrived yet
@@ -475,6 +493,20 @@ Plan data that breaks the rules SHALL NOT crash the app or change meaning. Items
 - **WHEN** the user opens its block
 - **THEN** the set is shown read-only
 - **AND** editing other sets never changes that set's kind
+
+### Requirement: Stored plan settings outside their ranges are shown safely
+A stored time of day that is impossible SHALL be hidden. A stored gap, repeat count or cooldown outside its range SHALL be brought into range for display. The stored value SHALL stay unchanged until the user edits it.
+
+#### Scenario: Impossible time of day
+- **GIVEN** a stored session "Run" has a time of day of 1,500 minutes after midnight
+- **WHEN** the user opens the program
+- **THEN** "Run" is shown without a time
+
+#### Scenario: Phase settings and cooldown outside their ranges
+- **GIVEN** a stored phase has a gap of 500 days and repeats 500 times, and a stored set has a cooldown of 900 s
+- **WHEN** the user opens the phase's settings and the set's block
+- **THEN** the gap shows 90 days, the repeat count 99 and the cooldown 10:00
+- **BUT** the stored values are unchanged
 
 ### Requirement: Plans work offline and signed out
 Creating, editing, reordering, duplicating, deleting, starting, sharing and importing programs SHALL work with no network and without sign-in, and SHALL never show a network message.

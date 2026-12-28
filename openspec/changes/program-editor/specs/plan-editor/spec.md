@@ -50,6 +50,26 @@ When the user has no programs, the Programs tab SHALL show the catalogue's defau
 - **WHEN** the user chooses Import file and picks a program file
 - **THEN** the import preview for that file is shown
 
+### Requirement: A program can be renamed
+The program screen SHALL show a "Program name" field at the top for the user's own programs. A valid name SHALL be stored automatically without a Save action, under the same rules as every other program name (1–60 characters, no line breaks or control characters). An invalid name SHALL show an inline error and SHALL NOT be stored. The read-only preview of a default program SHALL NOT show the field.
+
+#### Scenario: Rename a program
+- **GIVEN** the user opened the own program "Strength"
+- **WHEN** the user changes the "Program name" field to "Strength 2027"
+- **THEN** the program is stored as "Strength 2027" without a Save action
+- **AND** the top bar and the Programs tab show "Strength 2027"
+
+#### Scenario: Invalid name
+- **GIVEN** the user opened the own program "Strength"
+- **WHEN** the user clears the "Program name" field or enters more than 60 characters
+- **THEN** an inline error is shown
+- **BUT** the stored name is unchanged
+
+#### Scenario: Default program preview
+- **WHEN** the user opens a default program from the catalogue
+- **THEN** its name is shown in the top bar
+- **BUT** no "Program name" field is shown
+
 ### Requirement: The program screen shows a phase timeline
 A program with two or more phases SHALL show a timeline at the top: one segment per phase in order, sized by its length, with gaps shown as breaks, a "repeats forever" phase shown open-ended, and the current phase marked. Tapping a segment SHALL scroll to and open that phase.
 
@@ -154,8 +174,9 @@ Each day SHALL offer "Rest day" and "Training day" actions. A rest day SHALL be 
 Each training day SHALL list its sessions with name, optional time, block count and estimated duration. The user SHALL be able to add a session, set or clear its time with the system time picker, rename, reorder, duplicate and delete it (with undo), keeping at least one session on a training day.
 
 #### Scenario: Second session with a time
-- **WHEN** the user adds a session "Run" to Day 1 and sets its time to 07:00
-- **THEN** Day 1 lists "Run 07:00" with its block count and estimated duration
+- **GIVEN** the device region is da-DK
+- **WHEN** the user adds a session "Run" to Day 1 and sets its time to seven in the morning
+- **THEN** Day 1 lists "Run" with the time "07.00", its block count and estimated duration
 
 #### Scenario: Delete the only session
 - **GIVEN** Day 1 has one session
