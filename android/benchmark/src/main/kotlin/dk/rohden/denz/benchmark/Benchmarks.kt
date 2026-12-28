@@ -24,7 +24,11 @@ class StartupBenchmark {
             startupMode = StartupMode.COLD,
             iterations = STARTUP_ITERATIONS,
             setupBlock = {
-                if (iteration == 0) signInWithUnsyncedChanges()
+                if (iteration == 0) {
+                    // Without what earlier classes left behind, such as the large program.
+                    device.executeShellCommand("pm clear $TARGET_PACKAGE")
+                    signInWithUnsyncedChanges()
+                }
                 pressHome()
             },
         ) {
