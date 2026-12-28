@@ -50,6 +50,7 @@ import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.program.PlanEdit
 import dk.rohden.denz.domain.program.PlanExercise
 import dk.rohden.denz.domain.program.Program
+import dk.rohden.denz.domain.recovery.RecoveryMode
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.WeightUnit
@@ -515,6 +516,14 @@ private class TestSettingsPreferences : SettingsPreferences {
 
     override suspend fun setPbMinRepsDefault(reps: Int) {
         values.value = values.value!!.copy(pbMinRepsDefault = reps)
+    }
+
+    override suspend fun setRecoveryMode(mode: RecoveryMode) {
+        values.value = values.value!!.copy(recoveryMode = mode)
+    }
+
+    override suspend fun setCrossProgramRecovery(enabled: Boolean) {
+        values.value = values.value!!.copy(crossProgramRecovery = enabled)
     }
 }
 

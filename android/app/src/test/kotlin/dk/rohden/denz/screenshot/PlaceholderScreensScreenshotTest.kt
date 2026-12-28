@@ -17,7 +17,7 @@ import dk.rohden.denz.settings.ui.LicenceUiState
 import dk.rohden.denz.settings.ui.LicencesScreen
 import dk.rohden.denz.settings.ui.LicencesUiState
 import dk.rohden.denz.settings.ui.SETTINGS_CONTENT_TAG
-import dk.rohden.denz.settings.ui.SETTINGS_PB_MIN_REPS_ROW_TAG
+import dk.rohden.denz.settings.ui.SETTINGS_RECOVERY_MODE_ROW_TAG
 import dk.rohden.denz.settings.ui.SettingsScreen
 import dk.rohden.denz.settings.ui.SettingsUiState
 import org.junit.Rule
@@ -119,7 +119,7 @@ class PlaceholderScreensScreenshotTest(
                 )
             }
         }
-        rule.onNodeWithTag(SETTINGS_CONTENT_TAG).performScrollToNode(hasTestTag(SETTINGS_PB_MIN_REPS_ROW_TAG))
+        rule.onNodeWithTag(SETTINGS_CONTENT_TAG).performScrollToNode(hasTestTag(SETTINGS_RECOVERY_MODE_ROW_TAG))
 
         rule.checkAccessibility()
         rule.captureMatrixScreenshot("SettingsPlanning", case)

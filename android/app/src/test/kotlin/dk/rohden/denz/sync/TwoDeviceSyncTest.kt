@@ -8,6 +8,7 @@ import assertk.assertions.isNull
 import dk.rohden.denz.data.device.ThemePreference
 import dk.rohden.denz.data.sync.SyncField
 import dk.rohden.denz.data.sync.SyncRegistry
+import dk.rohden.denz.domain.recovery.RecoveryMode
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.sync.data.SyncOutcome
@@ -100,6 +101,8 @@ class TwoDeviceSyncTest {
                     "weight_unit",
                     "distance_unit",
                     "pb_min_reps_default",
+                    "recovery_mode",
+                    "cross_program_recovery",
                     "show_default_exercises",
                     "show_default_programs",
                     "default_gym_id",
@@ -112,6 +115,84 @@ class TwoDeviceSyncTest {
 
     @Test
     fun editsOfDifferentFieldsAreBothKeptWhenTheTabletSyncsFirst() = differentFields(phoneFirst = false)
+
+    @Test
+    fun differentRecoverySettingsChangedOnTwoDevicesAreBothKept() =
+        runTest {
+            signInBoth()
+            later()
+            phone.fixture.preferences.setRecoveryMode(RecoveryMode.OFF)
+            tablet.fixture.preferences.setCrossProgramRecovery(true)
+
+            sync(phone, tablet)
+            sync(tablet, phone)
+
+            listOf(phone, tablet).forEach { device ->
+                val stored =
+                    device.fixture.database
+                        .userPreferencesDao()
+                        .findLive()!!
+                assertThat(stored.recoveryMode).isEqualTo(RecoveryMode.OFF.code)
+                assertThat(stored.crossProgramRecovery).isEqualTo(true)
+            }
+            val cloud = server.row("user_preferences")!!.fields
+            assertThat(cloud.getValue("recovery_mode").v).isEqualTo(RecoveryMode.OFF.code)
+            assertThat(cloud.getValue("cross_program_recovery").v).isEqualTo(true)
+        }
+
+    @Test
+    fun laterRecoveryModeChangeWinsWhenBothDevicesSync() =
+        runTest {
+            signInBoth()
+            later()
+            phone.fixture.preferences.setRecoveryMode(RecoveryMode.REFUSE)
+            sync(phone, tablet)
+            later()
+            tablet.fixture.preferences.setRecoveryMode(RecoveryMode.OFF)
+
+            sync(tablet, phone)
+
+            listOf(phone, tablet).forEach { device ->
+                assertThat(
+                    device.fixture.database
+                        .userPreferencesDao()
+                        .findLive()
+                        ?.recoveryMode,
+                ).isEqualTo(RecoveryMode.OFF.code)
+            }
+        }
+
+    @Test
+    fun aFreshDeviceDoesNotOverrideTheAccountRecoverySettingsWithItsDefaults() =
+        runTest {
+            phone.signIn()
+            later()
+            phone.fixture.preferences.setRecoveryMode(RecoveryMode.REFUSE)
+            phone.fixture.preferences.setCrossProgramRecovery(true)
+            sync(phone)
+            val fresh = SyncDevice(folder.root.resolve("fresh"), server)
+            try {
+                fresh.signIn()
+
+                sync(fresh)
+
+                val stored =
+                    fresh.fixture.database
+                        .userPreferencesDao()
+                        .findLive()!!
+                assertThat(stored.recoveryMode).isEqualTo(RecoveryMode.REFUSE.code)
+                assertThat(stored.crossProgramRecovery).isEqualTo(true)
+                assertThat(
+                    server
+                        .row("user_preferences")!!
+                        .fields
+                        .getValue("recovery_mode")
+                        .v,
+                ).isEqualTo(RecoveryMode.REFUSE.code)
+            } finally {
+                fresh.close()
+            }
+        }
 
     @Test
     fun theLaterEditOfAFieldWinsWhenTheEarlierOneSyncsFirst() = sameField(earlierFirst = true)

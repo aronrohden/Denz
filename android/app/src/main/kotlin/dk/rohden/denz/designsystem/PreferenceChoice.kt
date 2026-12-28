@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dk.rohden.denz.R
@@ -51,6 +52,7 @@ fun <T> PreferenceChoice(
     var showChoices by remember { mutableStateOf(false) }
     BoxWithConstraints(modifier) {
         val availableWidth = maxWidth
+        val showRadioChoices = stackWhenNarrow && availableWidth < segmentedWidth(choices)
         Column(Modifier.fillMaxWidth()) {
             Text(
                 text = title,
@@ -58,8 +60,8 @@ fun <T> PreferenceChoice(
                 modifier = Modifier.padding(bottom = 4.dp),
             )
             when {
-                stackWhenNarrow && availableWidth < segmentedWidth(choices) -> {
-                    RadioPreferenceChoices(title, selected, choices, onSelect)
+                showRadioChoices -> {
+                    RadioPreferenceChoices(title, selected, choices, onSelect, showSupportingText = true)
                 }
 
                 !stackWhenNarrow && availableWidth < 260.dp * fontScale -> {
@@ -68,6 +70,17 @@ fun <T> PreferenceChoice(
 
                 else -> {
                     SegmentedPreferenceChoice(title, selected, choices, onSelect)
+                }
+            }
+            if (!showRadioChoices) {
+                choices.first { it.value == selected }.supportingText?.let { supportingText ->
+                    Text(
+                        text = supportingText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
@@ -180,6 +193,7 @@ private fun <T> PreferenceChoiceSheet(
                 onDismiss()
             },
             horizontalPadding = 24.dp,
+            showSupportingText = true,
         )
     }
 }
@@ -191,10 +205,21 @@ private fun <T> RadioPreferenceChoices(
     choices: List<PreferenceChoiceOption<T>>,
     onSelect: (T) -> Unit,
     horizontalPadding: Dp = 0.dp,
+    showSupportingText: Boolean = false,
 ) {
     Column(Modifier.selectableGroup()) {
         choices.forEach { choice ->
-            val description = stringResource(R.string.preference_choice_accessibility_description, title, choice.label)
+            val description =
+                if (showSupportingText && choice.supportingText != null) {
+                    stringResource(
+                        R.string.preference_choice_accessibility_description_with_supporting,
+                        title,
+                        choice.label,
+                        choice.supportingText,
+                    )
+                } else {
+                    stringResource(R.string.preference_choice_accessibility_description, title, choice.label)
+                }
             Row(
                 modifier =
                     Modifier
@@ -208,7 +233,20 @@ private fun <T> RadioPreferenceChoices(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(selected = choice.value == selected, onClick = null)
-                Text(choice.label, modifier = Modifier.padding(start = 16.dp))
+                Column(Modifier.padding(start = 16.dp)) {
+                    Text(choice.label)
+                    if (showSupportingText) {
+                        choice.supportingText?.let { supportingText ->
+                            Text(
+                                text = supportingText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
             }
         }
     }

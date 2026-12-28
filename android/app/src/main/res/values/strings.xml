@@ -436,6 +436,15 @@
     <string name="settings_section_planning">Planning</string>
     <string name="settings_pb_min_reps">PB minimum reps (default)</string>
     <string name="settings_pb_min_reps_supporting">1 = any set counts</string>
+    <string name="settings_recovery_mode">Recovery check</string>
+    <string name="settings_recovery_mode_off">Off</string>
+    <string name="settings_recovery_mode_off_supporting">Never warn or block</string>
+    <string name="settings_recovery_mode_warn">Warn</string>
+    <string name="settings_recovery_mode_warn_supporting">Warn, but allow changes</string>
+    <string name="settings_recovery_mode_refuse">Refuse</string>
+    <string name="settings_recovery_mode_refuse_supporting">Block new conflicts</string>
+    <string name="settings_cross_program_recovery">Programs affect each other</string>
+    <string name="settings_cross_program_recovery_supporting">Check recovery between active programs using their calendar dates</string>
     <string name="settings_section_default_content">Default content</string>
     <string name="settings_show_default_exercises">Show default exercises</string>
     <string name="settings_show_default_exercises_supporting">In the Exercises list and pickers</string>
@@ -468,6 +477,7 @@
     <string name="theme_dark">Dark</string>
     <string name="choice_value_change">%1$s · %2$s</string>
     <string name="preference_choice_accessibility_description">%1$s, %2$s</string>
+    <string name="preference_choice_accessibility_description_with_supporting">%1$s, %2$s: %3$s</string>
     <string name="preference_choice_change_accessibility_description">%1$s, %2$s, %3$s</string>
     <string name="action_settings">Settings</string>
     <string name="action_navigate_up">Navigate up</string>

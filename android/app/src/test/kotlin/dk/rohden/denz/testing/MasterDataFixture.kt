@@ -159,6 +159,12 @@ class MasterDataFixture(
             override suspend fun setDistanceUnit(distanceUnit: DistanceUnit) = preferences.setDistanceUnit(distanceUnit)
 
             override suspend fun setPbMinRepsDefault(reps: Int) = preferences.setPbMinRepsDefault(reps)
+
+            override suspend fun setRecoveryMode(mode: dk.rohden.denz.domain.recovery.RecoveryMode) =
+                preferences.setRecoveryMode(mode)
+
+            override suspend fun setCrossProgramRecovery(enabled: Boolean) =
+                preferences.setCrossProgramRecovery(enabled)
         }
 
     fun useDistanceUnit(unit: DistanceUnit) = runBlocking(Dispatchers.IO) { preferences.setDistanceUnit(unit) }

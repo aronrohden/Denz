@@ -7,9 +7,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.exercises.ui.ExercisesTab
@@ -22,8 +23,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.ParameterizedRobolectricTestRunner.Parameters
-
-private const val DEFAULT_CONTENT_ITEM_INDEX = 6
 
 @RunWith(ParameterizedRobolectricTestRunner::class)
 class DefaultContentScreenshotTest(
@@ -38,7 +37,7 @@ class DefaultContentScreenshotTest(
 
     @Test
     fun theSettingsSectionMatchesItsGoldensAndIsAccessible() {
-        var uiState by mutableStateOf(SettingsUiState())
+        var uiState by mutableStateOf(SettingsUiState(offersDefaultPrograms = true))
         rule.setContent {
             MatrixHost {
                 SettingsScreen(
@@ -52,11 +51,15 @@ class DefaultContentScreenshotTest(
                 )
             }
         }
-        rule.onNodeWithTag(SETTINGS_CONTENT_TAG).performScrollToIndex(DEFAULT_CONTENT_ITEM_INDEX)
+        rule.onNodeWithTag(SETTINGS_CONTENT_TAG).performScrollToNode(hasText("Privacy policy"))
         rule.checkAccessibility()
         rule.captureMatrixScreenshot("SettingsDefaultContent", case)
 
-        uiState = SettingsUiState(undoPrompt = UndoPrompt(1, R.string.settings_defaults_restored, ""))
+        uiState =
+            SettingsUiState(
+                offersDefaultPrograms = true,
+                undoPrompt = UndoPrompt(1, R.string.settings_defaults_restored, ""),
+            )
         rule.checkAccessibility()
         rule.captureMatrixScreenshot("SettingsDefaultsRestored", case)
     }

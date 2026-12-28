@@ -188,6 +188,10 @@ class LicencesNavigationTest {
                     override suspend fun setDistanceUnit(distanceUnit: DistanceUnit) = Unit
 
                     override suspend fun setPbMinRepsDefault(reps: Int) = Unit
+
+                    override suspend fun setRecoveryMode(mode: dk.rohden.denz.domain.recovery.RecoveryMode) = Unit
+
+                    override suspend fun setCrossProgramRecovery(enabled: Boolean) = Unit
                 },
             themePreferences =
                 object : SettingsThemePreferences {

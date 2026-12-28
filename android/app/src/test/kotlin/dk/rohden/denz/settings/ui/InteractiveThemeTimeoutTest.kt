@@ -151,5 +151,10 @@ class InteractiveThemeTimeoutTest {
         override suspend fun setDistanceUnit(distanceUnit: DistanceUnit) = error("Unexpected distance-unit write")
 
         override suspend fun setPbMinRepsDefault(reps: Int) = error("Unexpected PB minimum reps write")
+
+        override suspend fun setRecoveryMode(mode: dk.rohden.denz.domain.recovery.RecoveryMode) =
+            error("Unexpected recovery mode write")
+
+        override suspend fun setCrossProgramRecovery(enabled: Boolean) = error("Unexpected cross-program write")
     }
 }

@@ -33,6 +33,14 @@ data class UserPreferencesEntity(
     val pbMinRepsDefault: Int,
     @ColumnInfo(name = "pb_min_reps_default_changed_at", defaultValue = "0")
     val pbMinRepsDefaultChangedAt: Instant,
+    @ColumnInfo(name = "recovery_mode", defaultValue = "'warn'")
+    val recoveryMode: String = "warn",
+    @ColumnInfo(name = "recovery_mode_changed_at", defaultValue = "0")
+    val recoveryModeChangedAt: Instant = Instant.EPOCH,
+    @ColumnInfo(name = "cross_program_recovery", defaultValue = "0")
+    val crossProgramRecovery: Boolean = false,
+    @ColumnInfo(name = "cross_program_recovery_changed_at", defaultValue = "0")
+    val crossProgramRecoveryChangedAt: Instant = Instant.EPOCH,
     @ColumnInfo(name = "show_default_exercises", defaultValue = "1")
     val showDefaultExercises: Boolean,
     @ColumnInfo(name = "show_default_exercises_changed_at", defaultValue = "0")

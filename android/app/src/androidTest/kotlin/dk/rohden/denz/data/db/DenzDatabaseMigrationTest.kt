@@ -256,6 +256,35 @@ class DenzDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun versionSixPreferencesGainUnchosenRecoveryDefaults() {
+        helper.createDatabase(TEST_DATABASE_NAME, 6).use { database ->
+            database.execSQL(
+                "INSERT INTO user_preferences (id, created_at, updated_at, local_revision, synced_revision, " +
+                    "weight_unit, weight_unit_changed_at, distance_unit, distance_unit_changed_at, " +
+                    "pb_min_reps_default, pb_min_reps_default_changed_at, show_default_exercises, " +
+                    "show_default_exercises_changed_at, show_default_programs, show_default_programs_changed_at) " +
+                    "VALUES ('preferences', 1, 2, 3, 2, 'lb', 2, 'mi', 2, 5, 2, 0, 2, 1, 0)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(TEST_DATABASE_NAME, 7, true).use { database ->
+            database
+                .query(
+                    "SELECT recovery_mode, recovery_mode_changed_at, cross_program_recovery, " +
+                        "cross_program_recovery_changed_at, local_revision, synced_revision FROM user_preferences",
+                ).use { cursor ->
+                    assertThat(cursor.moveToFirst()).isTrue()
+                    assertThat(cursor.getString(0)).isEqualTo("warn")
+                    assertThat(cursor.getLong(1)).isEqualTo(0L)
+                    assertThat(cursor.getInt(2)).isEqualTo(0)
+                    assertThat(cursor.getLong(3)).isEqualTo(0L)
+                    assertThat(cursor.getLong(4)).isEqualTo(3L)
+                    assertThat(cursor.getLong(5)).isEqualTo(2L)
+                }
+        }
+    }
+
     private companion object {
         const val TEST_DATABASE_NAME = "migration-test"
     }
