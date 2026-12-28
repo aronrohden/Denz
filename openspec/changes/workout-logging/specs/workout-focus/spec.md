@@ -174,7 +174,7 @@ The workout screen, mini bar and list SHALL:
 - **THEN** the new weight is announced
 
 ### Requirement: Workout screen performance
-The workout screen SHALL meet these targets on the S26 Ultra (release build), measured by benchmarks:
+The workout screen SHALL meet these targets on the S25 Ultra (release build), measured by benchmarks:
 - SET DONE visible on screen within 50 ms of the tap, never waiting for storage;
 - stepper, jump, Do now and reorder visible in the next frame;
 - at least 95% of frames within the 120 Hz deadline while logging, scrolling, expanding the list and dragging, with P99 at most 50 ms;

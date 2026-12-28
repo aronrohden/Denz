@@ -372,7 +372,7 @@ Seated,
   - The lists are lazy, with stable keys and content types, and their row models are stable for Compose skipping.
   - Usage counts are indexed SQL aggregates, re-emitted only when their tables change.
 - **Expected latency** (assumed targets):
-  - Filtered results within 16 ms of a keystroke for 1,000 exercises on the S26 Ultra (filtering itself < 1 ms).
+  - Filtered results within 16 ms of a keystroke for 1,000 exercises on the S25 Ultra (filtering itself < 1 ms).
   - Plan first frame with the list from a warm database < 50 ms after navigation.
   - Seeding transaction < 100 ms once on first launch.
   - The app-wide frame target (≥ 95% of frames within the deadline, P99 ≤ 50 ms) while scrolling and searching.

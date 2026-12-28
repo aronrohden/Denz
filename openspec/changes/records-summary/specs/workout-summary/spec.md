@@ -255,7 +255,7 @@ The summary SHALL be built entirely on the device from local logs, with no netwo
 - **THEN** the full summary with victories, stats and volume is shown
 
 ### Requirement: Summary performance
-Measured on the S26 Ultra with a release build: the summary SHALL show its first content within the screen transition, under 300 ms after Finish, with no spinner and with at least 95% of frames on time during its celebration and scrolling.
+Measured on the S25 Ultra with a release build: the summary SHALL show its first content within the screen transition, under 300 ms after Finish, with no spinner and with at least 95% of frames on time during its celebration and scrolling.
 
 #### Scenario: Fast first content
 - **GIVEN** a finished workout of 15 exercises and 90 sets with 10 years of earlier logs

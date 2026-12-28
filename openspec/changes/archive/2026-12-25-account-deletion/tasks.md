@@ -104,7 +104,7 @@
 - [x] 8.2 Verify the remaining performance criteria per the design's Performance section: the Azurite 1,000-record timing test within 10 s, the guard overhead within 50 ms median, the page warm median under 1 s from the host smoke, and the status appearing within 100 ms in the ViewModel test with a controlled clock. Record the numbers in the PR
 - [x] 8.3 Verify offline that the foundation configuration adds only the table and owner grant, that the compute plan covers only the application setting for this change and that the deployment smoke rejects missing pages, incorrect email or unexpected access
 - [x] 8.4 Add owner checkpoint instructions to the PR description per the design's Migration Plan step 5:
-  - real sign-up, sync and deletion with Keep on the S26 Ultra,
+  - real sign-up, sync and deletion with Keep on the S25 Ultra,
   - `AccountTool pending` and `complete`,
   - the identity gone from the tenant and the recycle bin,
   - signing up again gives an empty account,
@@ -117,6 +117,6 @@
 
 ## Workflow follow-up
 
-- Owner hands-on checkpoint (real account deletion on the S26 Ultra and the Tab S9). Record the results in the PR.
+- Owner hands-on checkpoint (real account deletion on the S25 Ultra and the Tab S9). Record the results in the PR.
 - Before Play release, `play-readiness` uses the two page URLs in the Data safety form and needs the owner's final privacy policy text.
 - Archive the change after the PR is merged and the checkpoint is done.

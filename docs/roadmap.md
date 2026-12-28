@@ -20,7 +20,7 @@ Each change is applied as its own change and PR, and depends only on changes abo
 
 | # | Change | Depends on | Owner input before or during apply |
 |---|---|---|---|
-| 1 | `app-shell` (done, archived 2026-12-17) | - | Owner checkpoint passed on the S25 Ultra. Tab S9 and the S26 Ultra reference-device benchmark are still to do |
+| 1 | `app-shell` (done, archived 2026-12-17) | - | Owner checkpoint passed on the S25 Ultra. Tab S9 and the S25 Ultra reference-device benchmark are still to do |
 | 2 | `local-user-settings` (done, archived 2026-12-21) | 1 | - |
 | 3 | `azure-foundation` (done, archived 2026-12-23) | 1 | Approve the OpenAPI extension; owner runs the bootstrap apply |
 | 4 | `sign-in` (done, archived 2026-12-24) | 2, 3 | Approve the shared debug keystore; confirm tenant name `ciamdenzdeveu` |
@@ -34,7 +34,7 @@ Each change is applied as its own change and PR, and depends only on changes abo
 | 12 | `recovery-validation` | 8, 11 | - |
 | 13 | `scheduling-calendar` | 11, 12 | Confirm Push / Skip / Pick up the slack split |
 | 14 | `workout-logging` | 10, 12, 13 | Approve the upload key; owner checkpoint (real gym session); Play internal track starts |
-| 15 | `timers-notifications` | 14 | Samsung Now Bar check on S26 Ultra |
+| 15 | `timers-notifications` | 14 | Samsung Now Bar check on S25 Ultra |
 | 16 | `records-summary` | 14 | - |
 | 17 | `home-current` | 13, 14, 15, 16 | Owner checkpoint (daily use for a week) |
 | 18 | `progress-views` | 16, 17 | - |

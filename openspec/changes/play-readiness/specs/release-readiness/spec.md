@@ -210,10 +210,10 @@ Release bundles SHALL target an API level at or above Google Play's current mini
 - **THEN** the target API check passes
 
 ### Requirement: Release build performance targets are re-verified
-Startup and frame timing SHALL be measured on a build with the same optimisation and profiles as the release bundle, on the reference device, before the first closed testing release. Targets: median cold start at most 500 ms on the S26 Ultra; at least 95% of frames within the deadline and P99 frame time at most 50 ms during navigation and scrolling.
+Startup and frame timing SHALL be measured on a build with the same optimisation and profiles as the release bundle, on the reference device, before the first closed testing release. Targets: median cold start at most 500 ms on the S25 Ultra; at least 95% of frames within the deadline and P99 frame time at most 50 ms during navigation and scrolling.
 
 #### Scenario: Reference device measurement
-- **GIVEN** a release-equivalent build on the S26 Ultra
+- **GIVEN** a release-equivalent build on the S25 Ultra
 - **WHEN** the startup and frame-timing benchmarks run
 - **THEN** the median cold start is at most 500 ms
 - **AND** at least 95% of frames meet the deadline with P99 at most 50 ms

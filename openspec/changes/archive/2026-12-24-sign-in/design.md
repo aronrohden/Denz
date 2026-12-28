@@ -403,7 +403,7 @@ Without cloud storage, every account reports `hasCloudData = false`, so in produ
 | Owner tooling: targets, shared inventory, time limit, readback over a new connection after a long apply, tainted tenant refused. A planned import of the tenant is covered only as a refusal: native planning stops with `established state changed` and leaves state and attempt record unchanged (D3). | `test-owner.ps1` fixtures | local |
 | Deployed `/api/me` rejects anonymous calls; median latency is reported only | `smoke-health.ps1` extended (10 unauthenticated calls) with its own fixtures | `deploy-dev` |
 | Live issuer equals the pinned issuer | `check-user-flow.ps1` against public metadata, after the identity apply | manual run, verdict in the PR |
-| Real email-OTP sign-in end to end | Owner manual check on the S26 Ultra, recorded in the PR | manual |
+| Real email-OTP sign-in end to end | Owner manual check on the S25 Ultra, recorded in the PR | manual |
 
 **`e2e` build type**: `initWith(debug)`, signed with the shared keystore. `initWith` copies settings but no source sets or `debugImplementation` dependencies, so:
 - `e2e` adds `src/debug/kotlin` (StrictMode setup and classification) to its sources next to `src/e2e/kotlin`. `ui-test-manifest` is not needed, because no Compose test runs on `e2e`. Its unit and instrumented test variants are disabled.
@@ -431,7 +431,7 @@ The owner decided on 2026-12-23 that bootstrap code is merged before it is plann
 | 1 Foundation | Slices 1–2: `GET /api/me`, tenant and identity Terraform, policy, owner tooling, runbook, CI wiring, shared debug keystore | the whole-change review is clear and every required check is green | `deploy-dev` may be approved: no infrastructure change, and `/api/me` answers 401 to everyone. Once that run has ended, the tenant is planned and applied from this commit |
 | 2 Record | `infra/owner/bootstrap-applied.json` and `external_tenant_id` in `infra/identity/env/dev.tfvars` | the tenant apply succeeded, the re-plan from the corrected commit (D3) shows no changes and the owner confirmed the record | Clean drift check and `StateStorage`. Then identity state setup, identity apply, user flow and its check |
 | 3 API settings | D13: variables, values and `AzureAd__*` settings | the identity re-plan is clean and the user-flow check passed | The owner approves `deploy-dev`. The API accepts Denz tokens |
-| 4 App | Slices 3–8 with the real `dev.properties` | the owner's full sign-in check on the S26 Ultra, with a build of this PR | Nothing to deploy |
+| 4 App | Slices 3–8 with the real `dev.properties` | the owner's full sign-in check on the S25 Ultra, with a build of this PR | Nothing to deploy |
 
 - **Users never see a broken Sign in**: until PR 4 merges, the app on `main` keeps its disabled button. When it merges, the tenant, the registrations and the API already work and have been checked with that app.
 - All code is written and reviewed on one working branch before PR 1. PR 1 is cut from it, and the rest is rebased. CI is green on every PR without the tenant: offline tests use their own values, `infra-plan` shows no diff before PR 3, and PR 4 is a draft with placeholders until PR 3 is deployed.
@@ -533,7 +533,7 @@ No new running cost. The only new Azure resource, the external tenant (`ciamdenz
 - [MSAL refuses to build its client from the placeholder values] → The smoke test shows it while the slice is written. Fallback: use a real-looking random GUID on the branch.
 - [The user flow is not in Terraform, so it can drift] → The check script, run on setup and on every identity change, with its result in the PR. Accepted by the owner on 2026-12-23 (D4).
 - [Wrong identity values are copied into tfvars or Android properties] → The real-values test catches placeholders and a wrong hash. A wrong API client id fails the owner's sign-in check before PR 4 merges.
-- [MSAL behaviour with `Prompt.LOGIN` or CIAM authority on Samsung browsers] → Owner check on the S26 Ultra with Samsung Internet and Chrome as default browser, before PR 4 merges.
+- [MSAL behaviour with `Prompt.LOGIN` or CIAM authority on Samsung browsers] → Owner check on the S25 Ultra with Samsung Internet and Chrome as default browser, before PR 4 merges.
 - [Tokens of an interrupted sign-out stay on the device until Profile is next shown] → They are encrypted, app-private and unused, because no link exists. Accepted, so MSAL never starts at launch.
 - [Drift is reported between the tenant apply and PR 2] → Expected and short. No deployment is approved in that window.
 - [Device storage keeps refusing the removal] → The app stays usable and says that new changes are not saved yet. They are lost if the app closes first, and the old data stays on the device and visible until a retry succeeds (accepted by the owner on 2026-12-23). Sign-in cannot complete until then, but it never hangs (D9).
@@ -556,7 +556,7 @@ Steps 1–2 need nothing from Azure. Steps 3–5 follow the runbook's order for 
 5. **PR 2**: update the applied record, naming the corrected commit (D3), and add the tenant id. The owner confirms the record before the merge. Require a clean drift check, and run `StateStorage`. The deployment that this merge queues may be approved or rejected: nothing changes.
 6. **Identity**: from that `main` commit, set up the state, then plan, check, approve, apply and re-plan (D5). The user flow is created and its two responses are exported (D4), and `check-user-flow.ps1` passes.
 7. **PR 3**: add the settings and values. After the merge the owner approves `deploy-dev`. The smoke confirms that anonymous calls get 401, and protected verification is clean.
-8. **PR 4**: replace the placeholders, add the real-values test and rerun the affected checks. With a build of this PR the owner checks real sign-in on the S26 Ultra, including restart, airplane mode, both sign-out choices and a second email address. Then merge.
+8. **PR 4**: replace the placeholders, add the real-values test and rerun the affected checks. With a build of this PR the owner checks real sign-in on the S25 Ultra, including restart, airplane mode, both sign-out choices and a second email address. Then merge.
 
 Rollback:
 - PR 4: revert it. The app returns to the disabled Sign in button. Stored account keys in DataStore are ignored by the old code, and MSAL's cache is removed with the app's data or left unused. A pending removal would not be finished, so revert only builds that are not in that state (dev only, one user).

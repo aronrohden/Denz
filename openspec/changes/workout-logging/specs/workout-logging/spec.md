@@ -949,5 +949,5 @@ Play-installed builds SHALL sign in to dev until prod exists (assumed).
 
 #### Scenario: Owner installs from Play
 - **GIVEN** the owner uploaded a signed bundle to the internal testing track
-- **WHEN** the owner installs Denz from Play on the S26 Ultra and signs in
+- **WHEN** the owner installs Denz from Play on the S25 Ultra and signs in
 - **THEN** the app starts, sign-in succeeds and a workout can be logged

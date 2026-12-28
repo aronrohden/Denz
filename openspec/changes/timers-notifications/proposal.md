@@ -29,7 +29,7 @@ After `workout-logging` the owner can log a real gym session, but Denz does noth
   - It has **Set done** and **Skip** actions ("Skip rest" during rest, "Skip set" otherwise) that change the log directly, without opening the app.
   - Older Android versions get a standard ongoing notification with the same content and actions.
   - There is **no foreground service**. When the user swipes the card away, it stays away until the next interaction with the session.
-  - Samsung Now Bar behaviour is checked by the owner on the S26 Ultra during implementation.
+  - Samsung Now Bar behaviour is checked by the owner on the S25 Ultra during implementation.
 - **Pin before start** (optional, off by default): a standard pinned notification for today's next planned session, shown shortly before it starts.
 - **Cooldown finished**: when rest ends while Denz is not on screen, a notification alerts the user.
 - **Permission**: the Android 13+ notification permission is never requested on first launch. It is requested only when something that needs it is turned on or first used. In that case it is asked once, at the first workout start (assumed). Denz never asks for the exact-alarm permission. All timing uses inexact system scheduling.
@@ -91,4 +91,4 @@ After `workout-logging` the owner can log a real gym session, but Denz does noth
   - New permissions: posting notifications (runtime, requested in context), promoted notifications and vibration (install-time).
   - No secrets, accounts or network.
 - **Cost**: no Azure or paid-service cost.
-- **Owner hands-on check**: during implementation the owner verifies on the S26 Ultra how the pinned card appears in Samsung's Now Bar and on the lock screen, that the actions work, and how the end-of-rest alert behaves with the screen off. The findings are recorded in the PR.
+- **Owner hands-on check**: during implementation the owner verifies on the S25 Ultra how the pinned card appears in Samsung's Now Bar and on the lock screen, that the actions work, and how the end-of-rest alert behaves with the screen off. The findings are recorded in the PR.

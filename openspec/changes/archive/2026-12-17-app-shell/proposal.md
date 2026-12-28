@@ -55,4 +55,4 @@ Denz has no app yet. All 20 later feature changes need the same things: an insta
 - **Performance**: sets the baseline every later change must hold. Cold start, frame timing and startup profiles are measured, and no main-thread I/O is enforced by architecture rules and debug checks.
 - **Security**: small surface. No accounts, secrets, network access by the app or stored user data. The app declares no `INTERNET` permission and requests no runtime permissions, and CI uses no repository secrets.
 - **Cost**: no Azure or paid-service cost. CI runs on GitHub-hosted runners.
-- **Owner hands-on checkpoint**: after this change is applied, the owner installs the app on the S26 Ultra and the Tab S9 and judges navigation feel, transitions, predictive back, the tablet rail, and system bar handling with 3-button and gesture navigation before `local-user-settings` starts.
+- **Owner hands-on checkpoint**: after this change is applied, the owner installs the app on the S25 Ultra and the Tab S9 and judges navigation feel, transitions, predictive back, the tablet rail, and system bar handling with 3-button and gesture navigation before `local-user-settings` starts.
