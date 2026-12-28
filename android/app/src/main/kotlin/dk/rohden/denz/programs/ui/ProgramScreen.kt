@@ -169,6 +169,10 @@ private fun ProgramList(
         onSessionScroll = { scrollToSession = null },
     )
     val reorder = rememberReorderState(listState, callbacks.days.onReorder)
+    val refusalId = uiState.refusal?.id
+    LaunchedEffect(refusalId) {
+        if (refusalId != null) reorder.reset()
+    }
     val items =
         reorder.ordered(uiState.items, ProgramItem::key) {
             (it as? ProgramItem.Day)?.phaseId.takeUnless { uiState.readOnly }

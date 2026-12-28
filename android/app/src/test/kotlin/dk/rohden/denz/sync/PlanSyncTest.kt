@@ -10,6 +10,7 @@ import dk.rohden.denz.data.program.DeletedProgram
 import dk.rohden.denz.data.program.PlanWriter
 import dk.rohden.denz.data.program.ProgramRepository
 import dk.rohden.denz.data.program.start
+import dk.rohden.denz.data.recovery.RecoveryInputsReader
 import dk.rohden.denz.data.sync.SyncRegistry
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.program.Block
@@ -23,9 +24,12 @@ import dk.rohden.denz.domain.program.Program
 import dk.rohden.denz.domain.program.Session
 import dk.rohden.denz.domain.program.SetKind
 import dk.rohden.denz.domain.program.TargetField
+import dk.rohden.denz.domain.recovery.RecoveryMode
+import dk.rohden.denz.programs.ui.RecoveryEvaluator
 import dk.rohden.denz.programs.ui.workingSets
 import dk.rohden.denz.sync.data.afterBurstsOfChanges
 import dk.rohden.denz.testing.FakeSyncServer
+import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.MutableClock
 import dk.rohden.denz.testing.SyncDevice
 import dk.rohden.denz.testing.SyncedLibrary
@@ -143,6 +147,59 @@ class PlanSyncTest {
 
             assertThat(phone.tree(built.id)).isNull()
             assertThat(phone.names()).isEmpty()
+        }
+
+    @Test
+    fun aSyncedEditIsStillFlaggedAndCanStartWhenRefuseIsOn() =
+        runTest {
+            signInBoth()
+            val phoneLibrary = SyncedLibrary(phone.device)
+            val tabletLibrary = SyncedLibrary(tablet.device)
+            phoneLibrary.seed()
+            tabletLibrary.seed()
+            phoneLibrary.await()
+            tabletLibrary.await()
+
+            val id = tablet.create("Recovery")
+            sync(tablet, phone)
+            phone.device.fixture.preferences
+                .setRecoveryMode(RecoveryMode.REFUSE)
+            phone.device.fixture.drain()
+            sync(phone, tablet)
+
+            val original = checkNotNull(tablet.tree(id))
+            val phase = original.phases.single()
+            val earlierSession =
+                phase.days
+                    .single()
+                    .sessions
+                    .single()
+            val exerciseId = MasterDataFixture.exerciseId("chest_press")
+            val firstBlock = Block(newId(), exerciseId, null, null, null, null, false, emptyList())
+            val secondSession =
+                Session(
+                    newId(),
+                    "Pull",
+                    null,
+                    listOf(Block(newId(), exerciseId, null, null, null, null, false, emptyList())),
+                )
+            val secondDay = Day(newId(), false, listOf(secondSession))
+            tablet.write(
+                id,
+                PlanEdit.InsertBlock(earlierSession.id, firstBlock, 0),
+                PlanEdit.InsertDay(phase.id, secondDay, phase.days.size),
+            )
+            sync(tablet, phone)
+
+            val pulled = checkNotNull(phone.tree(id))
+            val inputs = RecoveryInputsReader(phone.device.fixture.database, Dispatchers.Default).observe().first()
+            assertThat(inputs.mode).isEqualTo(RecoveryMode.REFUSE)
+            assertThat(RecoveryEvaluator().evaluate(pulled, inputs).conflicts.isNotEmpty()).isEqualTo(true)
+            assertThat(phone.writer.start(id).await()).isEqualTo(true)
+
+            val started = checkNotNull(phone.tree(id))
+            assertThat(started.lifecycle).isEqualTo(Lifecycle.Known.ACTIVE)
+            assertThat(RecoveryEvaluator().evaluate(started, inputs).conflicts.isNotEmpty()).isEqualTo(true)
         }
 
     @Test

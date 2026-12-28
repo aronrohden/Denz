@@ -66,6 +66,7 @@ class ProgramLifecycleViewModelTest {
                     data.gymSupport,
                     data.planSharing,
                     testWording(),
+                    data.preferences,
                 ),
             )
         viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)

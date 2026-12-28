@@ -7,7 +7,11 @@ import dk.rohden.denz.designsystem.MessagePrompt
 import dk.rohden.denz.domain.program.PlanEdit
 import dk.rohden.denz.domain.program.PlanInvariants
 import dk.rohden.denz.domain.program.Program
+import dk.rohden.denz.domain.recovery.RecoveryEditPolicy
+import dk.rohden.denz.domain.recovery.RecoveryMode
+import dk.rohden.denz.recovery.ui.RefusalUiState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -16,6 +20,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private const val DEBOUNCE_MILLIS = 300L
 
@@ -32,6 +38,7 @@ internal data class PlanState(
     val overlay: PlanOverlay = PlanOverlay(),
     val undo: Undo? = null,
     val message: MessagePrompt? = null,
+    val refusal: RefusalUiState? = null,
 )
 
 private fun PlanState.withMessage(
@@ -48,6 +55,7 @@ internal class PlanEdits(
     private val scope: CoroutineScope,
     private val onWritten: (PlanEdit) -> Unit,
     private val onRejected: (PlanEdit) -> Unit,
+    private val refusalFor: suspend (Program, PlanEdit, Long) -> RefusalUiState? = { _, _, _ -> null },
 ) {
     private val mutableState = MutableStateFlow(PlanState())
     val state: StateFlow<PlanState> = mutableState.asStateFlow()
@@ -55,6 +63,7 @@ internal class PlanEdits(
     private var debounce: Job? = null
     private var lastPromptId = 0L
     private var typedField: Any? = null
+    private val changeMutex = Mutex()
 
     val shown: Program?
         get() = state.value.overlay.shown
@@ -107,24 +116,48 @@ internal class PlanEdits(
         edit: PlanEdit,
         prompt: (implied: Boolean) -> PlanUndo? = { null },
     ) {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            changeMutex.withLock { applyChange(edit, prompt) }
+        }
+    }
+
+    private suspend fun applyChange(
+        edit: PlanEdit,
+        prompt: (implied: Boolean) -> PlanUndo?,
+    ) {
         flush()
         val before = shown ?: return
         if (!PlanInvariants.allows(before, edit) || edit.apply(before) == before) return
         val full = PlanInvariants.normalise(before, edit)
-        val offer =
-            prompt(full != edit)?.let {
-                Undo(it.copy(id = ++lastPromptId), full.inverse(before), state.value.overlay.lastSequence + 1)
+        val refusal =
+            if (RecoveryEditPolicy.requiresCheck(full)) {
+                refusalFor(before, full, lastPromptId + 1)
+            } else {
+                null
             }
-        mutableState.update { it.copy(undo = offer ?: it.undo) }
-        store(full)
+        if (refusal != null) {
+            lastPromptId = refusal.id
+            mutableState.update { it.copy(refusal = refusal) }
+        } else {
+            val offer =
+                prompt(full != edit)?.let {
+                    Undo(it.copy(id = ++lastPromptId), full.inverse(before), state.value.overlay.lastSequence + 1)
+                }
+            mutableState.update { it.copy(undo = offer ?: it.undo) }
+            store(full)
+        }
     }
 
     fun undo(promptId: Long) {
-        val offer = state.value.undo?.takeIf { it.prompt.id == promptId } ?: return
-        flush()
-        val before = shown ?: return
-        mutableState.update { it.copy(undo = null) }
-        store(PlanInvariants.normalise(before, offer.inverse))
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            changeMutex.withLock {
+                val offer = state.value.undo?.takeIf { it.prompt.id == promptId } ?: return@withLock
+                flush()
+                val before = shown ?: return@withLock
+                mutableState.update { it.copy(undo = null) }
+                store(PlanInvariants.normalise(before, offer.inverse))
+            }
+        }
     }
 
     /**
@@ -148,8 +181,16 @@ internal class PlanEdits(
             it.copy(
                 undo = it.undo?.takeUnless { offer -> offer.prompt.id == promptId },
                 message = it.message?.takeUnless { message -> message.id == promptId },
+                refusal = it.refusal?.takeUnless { refusal -> refusal.id == promptId },
             )
         }
+
+    fun updateRefusalMode(
+        promptId: Long,
+        mode: RecoveryMode,
+    ) = mutableState.update { state ->
+        state.copy(refusal = state.refusal?.takeIf { it.id == promptId }?.copy(recoveryMode = mode))
+    }
 
     private fun store(edit: PlanEdit) {
         mutableState.update { it.copy(overlay = it.overlay.added(edit)) }
@@ -162,24 +203,18 @@ internal class PlanEdits(
     private fun send(pending: PendingEdit) {
         val written = editing.write(programId, pending.edit)
         scope.launch {
-            if (written.await()) committed(pending) else rejected(pending)
-        }
-    }
-
-    private fun committed(written: PendingEdit) {
-        onWritten(written.edit)
-        val revision = editing.revision
-        mutableState.update { it.copy(overlay = it.overlay.committed(written.sequence, revision)) }
-    }
-
-    // The stored state shows again.
-    private fun rejected(written: PendingEdit) {
-        onRejected(written.edit)
-        mutableState.update {
-            it.withSaveFailure(++lastPromptId).copy(
-                overlay = it.overlay.dropped(written.sequence),
-                undo = it.undo?.takeUnless { offer -> offer.sequence == written.sequence },
-            )
+            if (written.await()) {
+                onWritten(pending.edit)
+                mutableState.update { it.copy(overlay = it.overlay.committed(pending.sequence, editing.revision)) }
+            } else {
+                onRejected(pending.edit)
+                mutableState.update {
+                    it.withSaveFailure(++lastPromptId).copy(
+                        overlay = it.overlay.dropped(pending.sequence),
+                        undo = it.undo?.takeUnless { offer -> offer.sequence == pending.sequence },
+                    )
+                }
+            }
         }
     }
 }

@@ -31,6 +31,7 @@ import dk.rohden.denz.domain.program.validateProgramName
 import dk.rohden.denz.recovery.ui.MoveDaySheetState
 import dk.rohden.denz.recovery.ui.RecoveryPillModel
 import dk.rohden.denz.recovery.ui.RecoveryWarningRow
+import dk.rohden.denz.recovery.ui.RefusalUiState
 
 /** A row of the program screen. */
 @Immutable
@@ -201,6 +202,7 @@ data class ProgramUiState(
     val recoveryCount: Int = 0,
     val recoveryWarnings: List<RecoveryWarningRow> = emptyList(),
     val moveDay: MoveDaySheetState? = null,
+    val refusal: RefusalUiState? = null,
 ) {
     /** The items of the list before the program's own: the timeline, always there with phases, and what precedes it. */
     val itemsBeforePhases: Int
@@ -255,6 +257,7 @@ internal fun programUiState(
         message = state.message,
         recoveryCount = context.recovery.warningCount,
         recoveryWarnings = context.recovery.warnings,
+        refusal = state.refusal,
     )
 }
 

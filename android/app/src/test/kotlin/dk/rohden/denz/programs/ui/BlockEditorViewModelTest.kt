@@ -80,6 +80,7 @@ class BlockEditorViewModelTest {
                     data.gymSupport,
                     data.planSharing,
                     testWording(),
+                    data.preferences,
                 ),
             ).also { viewModel ->
                 viewModel.formatIn(Locale.US)

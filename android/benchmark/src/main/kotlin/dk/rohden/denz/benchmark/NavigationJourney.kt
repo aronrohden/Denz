@@ -14,6 +14,7 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import java.io.File
+import java.util.regex.Pattern
 
 const val TARGET_PACKAGE = "dk.rohden.denz"
 
@@ -91,6 +92,25 @@ fun MacrobenchmarkScope.navigationAndScrollJourney() {
     device.pressBack()
     device.waitForIdle()
     requireObject(By.text("About"))
+    device.pressBack()
+    device.waitForIdle()
+    openTopLevel("Home")
+}
+
+/** Sets Refuse through Settings without including the navigation in a measured journey. */
+fun MacrobenchmarkScope.useRefuseRecoveryMode() {
+    openTopLevel("Profile")
+    click(By.desc("Settings"))
+    requireObject(By.text("Settings"))
+    scrollDownTo(By.text("Recovery check"))
+    val refusalOption = By.desc("Recovery check, Refuse")
+    if (device.hasObject(refusalOption)) {
+        click(refusalOption)
+    } else {
+        click(By.desc(Pattern.compile("Recovery check, (Off|Warn|Refuse), Change")))
+        click(By.desc("Recovery check, Refuse: Block new conflicts"))
+    }
+    device.waitForIdle()
     device.pressBack()
     device.waitForIdle()
     openTopLevel("Home")
@@ -327,7 +347,7 @@ private fun Bitmap.hasNonBlackPixel(): Boolean =
 // A screen is not scrollable when its content fits the window, so the target may already be on screen.
 internal fun MacrobenchmarkScope.scrollDownTo(target: BySelector) = scrollTo(target, Direction.DOWN)
 
-private fun MacrobenchmarkScope.scrollUpTo(target: BySelector) = scrollTo(target, Direction.UP)
+internal fun MacrobenchmarkScope.scrollUpTo(target: BySelector) = scrollTo(target, Direction.UP)
 
 private fun MacrobenchmarkScope.scrollTo(
     target: BySelector,

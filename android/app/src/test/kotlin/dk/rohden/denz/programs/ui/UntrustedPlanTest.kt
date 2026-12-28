@@ -61,6 +61,7 @@ class UntrustedPlanTest {
                     data.gymSupport,
                     data.planSharing,
                     testWording(),
+                    data.preferences,
                 ),
             )
         viewModel.formatIn(Locale.US)

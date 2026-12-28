@@ -14,6 +14,8 @@ private const val EXERCISE = "Chest Press"
 // Either what an empty tab offers or the heading of the drafts, so that the programs have been loaded.
 private val PROGRAMS_SHOWN: BySelector = By.text(Pattern.compile("Start blank|Drafts"))
 private val SESSION: BySelector = By.desc(Pattern.compile("P\\d D\\d S\\d, Day \\d.*"))
+private val RECOVERY_COUNT: BySelector = By.text(Pattern.compile("\\d+ recovery warnings?"))
+private val RECOVERY_PILL: BySelector = By.desc(Pattern.compile("Recovery warning: Chest.*"))
 
 /** Imports the large program through the app's own import, unless it is there already. */
 fun MacrobenchmarkScope.ensureLargeProgram() {
@@ -34,8 +36,9 @@ fun MacrobenchmarkScope.programsJourney() {
     openProgramsTab()
     click(By.text(LARGE_PROGRAM))
     requireObject(By.desc("Reorder Day 1"))
-    // While the list is at its start, where the first two days are on screen.
-    dragFirstDayDown()
+    openRecoveryWarningAndMoveDay()
+    scrollUpTo(By.desc("Reorder Day 1"))
+    refuseDraggedDay()
     // The later phases are folded until opened.
     openPhase("Phase 2")
     openPhase("Phase 3")
@@ -44,6 +47,10 @@ fun MacrobenchmarkScope.programsJourney() {
     val block = By.desc(Pattern.compile("Actions for .*$EXERCISE"))
     requireObject(block)
     check(device.wait(Until.gone(By.text("Program name")), IMPORT_TIMEOUT_MS)) { "The session did not open" }
+    // Removing one repeated block is allowed, but passes through the gate and re-checks the recovery keys.
+    click(block)
+    click(By.text("Remove"))
+    device.waitForIdle()
     scrollContent()
     // The title of a block is read as the exercise's full name.
     click(By.desc(Pattern.compile("(?!Actions|Reorder).*$EXERCISE")))
@@ -78,11 +85,32 @@ private fun MacrobenchmarkScope.openVisibleSession() {
     device.findObjects(SESSION).minBy { abs(it.visibleCenter.y - device.displayHeight / 2) }.click()
 }
 
-private fun MacrobenchmarkScope.dragFirstDayDown() {
+private fun MacrobenchmarkScope.openRecoveryWarningAndMoveDay() {
+    click(RECOVERY_COUNT)
+    requireObject(By.text("Recovery warnings"))
+    click(By.text(Pattern.compile("P1 D.* · Day 1 · Phase 1")))
+    requireObject(RECOVERY_PILL)
+    click(RECOVERY_PILL)
+    click(By.text("Move day"))
+    requireObject(By.text(Pattern.compile("Move Day \\d+")))
+    requireObject(By.textContains("Unavailable: would add a new conflict"))
+    device.pressBack()
+    device.waitForIdle()
+}
+
+private fun MacrobenchmarkScope.refuseDraggedDay() {
     device.waitForIdle()
     val handle = requireObject(By.desc("Reorder Day 1")).visibleCenter
     // A day with its sessions is tall, so this also takes it to the end of the list, which then scrolls by itself.
     device.swipe(handle.x, handle.y, handle.x, handle.y + device.displayHeight / 3, DRAG_STEPS)
-    requireObject(By.textContains("moved to position"))
+    requireObject(By.text("Not saved"))
+    val modeOption = By.desc(Pattern.compile("Recovery check, Refuse(?:, Change)?"))
+    if (device.hasObject(modeOption)) {
+        click(modeOption)
+        val detailedRefuseOption = By.desc("Recovery check, Refuse: Block new conflicts")
+        if (device.hasObject(detailedRefuseOption)) click(detailedRefuseOption)
+    }
     device.waitForIdle()
+    device.pressBack()
+    check(device.wait(Until.gone(By.text("Not saved")), IMPORT_TIMEOUT_MS)) { "The refusal sheet stayed open" }
 }

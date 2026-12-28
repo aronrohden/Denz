@@ -13,6 +13,7 @@ import dk.rohden.denz.data.program.PlanSource
 import dk.rohden.denz.data.program.restart
 import dk.rohden.denz.data.program.start
 import dk.rohden.denz.data.recovery.RecoveryInputsReader
+import dk.rohden.denz.data.user.UserPreferencesRepository
 import dk.rohden.denz.designsystem.RegionalSettings
 import dk.rohden.denz.di.DefaultDispatcher
 import dk.rohden.denz.di.IdGenerator
@@ -21,6 +22,7 @@ import dk.rohden.denz.domain.program.PlanEdit
 import dk.rohden.denz.domain.program.Program
 import dk.rohden.denz.domain.program.SummaryUnits
 import dk.rohden.denz.domain.program.validateProgramName
+import dk.rohden.denz.domain.recovery.RecoveryConflict
 import dk.rohden.denz.domain.recovery.RecoveryInputs
 import dk.rohden.denz.domain.recovery.RecoveryMode
 import dk.rohden.denz.domain.recovery.RecoveryReport
@@ -32,6 +34,7 @@ import dk.rohden.denz.recovery.ui.RecoveryConflictDetail
 import dk.rohden.denz.recovery.ui.RecoveryPillMapper
 import dk.rohden.denz.recovery.ui.RecoveryPillModel
 import dk.rohden.denz.recovery.ui.RecoveryPresentation
+import dk.rohden.denz.recovery.ui.RefusalUiState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -82,6 +85,8 @@ data class ProgramCallbacks(
 data class RecoveryCallbacks(
     val onMoveDay: (RecoveryPillModel) -> Unit = {},
     val onMoveDayDismiss: () -> Unit = {},
+    val onRefusalDismiss: (Long) -> Unit = {},
+    val onRecoveryModeSelect: (Long, RecoveryMode) -> Unit = { _, _ -> },
 )
 
 /** One view model for the whole editor of a program, so that all its screens share one tree and one order of writes. */
@@ -98,10 +103,17 @@ class ProgramEditorViewModel
         gymSupport: GymSupportReader,
         sharing: PlanShare,
         wording: SessionWording,
+        private val userPreferences: UserPreferencesRepository,
     ) : ViewModel() {
         private val programId: String = checkNotNull(savedState[PROGRAM_ID])
-        private val edits = PlanEdits(programId, editing, viewModelScope, ::written, ::rejected)
         private val recoveryEvaluator = RecoveryEvaluator()
+        private val edits =
+            PlanEdits(programId, editing, viewModelScope, ::written, ::rejected) { before, edit, promptId ->
+                refusalGate.refusalFor(before, edit, promptId)
+            }
+        private val refusalGate by lazy {
+            RecoveryRefusalGate(recoveryEvaluator, { recoveryState.value }, { locale.value })
+        }
         private val programName = TypedName(savedState, NAME, ::nameEdit)
         private val phases = PhaseActions(savedState, edits, ids)
 
@@ -191,6 +203,11 @@ class ProgramEditorViewModel
                     RecoveryCallbacks(
                         onMoveDay = { model -> moveDayActions.open(model, recoveryState.value) },
                         onMoveDayDismiss = moveDayActions::dismiss,
+                        onRefusalDismiss = edits::dismiss,
+                        onRecoveryModeSelect = { promptId, mode ->
+                            edits.updateRefusalMode(promptId, mode)
+                            viewModelScope.launch { userPreferences.setRecoveryMode(mode) }
+                        },
                     ),
             )
 
@@ -302,6 +319,40 @@ private data class EditorRecoveryState(
     val inputs: RecoveryInputs = RecoveryInputs.empty(),
 )
 
+private class RecoveryRefusalGate(
+    private val evaluator: RecoveryEvaluator,
+    private val recovery: () -> EditorRecoveryState,
+    private val locale: () -> Locale,
+) {
+    suspend fun refusalFor(
+        before: Program,
+        edit: PlanEdit,
+        promptId: Long,
+    ): RefusalUiState? {
+        val inputs = recovery().inputs
+        val candidate = edit.apply(before)
+        val newConflict =
+            if (inputs.mode == RecoveryMode.REFUSE) {
+                evaluator
+                    .newConflicts(before, candidate, inputs)
+                    .minWithOrNull { left, right ->
+                        (left.elapsedMinutes.toLong() * right.requiredMinutes)
+                            .compareTo(right.elapsedMinutes.toLong() * left.requiredMinutes)
+                    }
+            } else {
+                null
+            }
+        val conflict =
+            newConflict?.let {
+                RecoveryPillMapper
+                    .map(candidate, RecoveryReport(listOf(it)), inputs, locale())
+                    .warnings
+                    .firstNotNullOfOrNull { warning -> warning.conflicts.firstOrNull() }
+            }
+        return conflict?.let { RefusalUiState(promptId, it, inputs.mode) }
+    }
+}
+
 private class RecoveryMoveDayActions(
     private val scope: CoroutineScope,
     private val evaluator: RecoveryEvaluator,
@@ -318,7 +369,7 @@ private class RecoveryMoveDayActions(
         calculationId = nextCalculationId
         state.value = calculation.sheet
         scope.launch {
-            val clearsConflict =
+            val evaluations =
                 evaluator.evaluateMoveDayPositions(
                     program = calculation.program,
                     phaseId = calculation.phaseId,
@@ -333,7 +384,12 @@ private class RecoveryMoveDayActions(
                     pending.copy(
                         positions =
                             pending.positions.mapIndexed { index, position ->
-                                position.copy(clearsConflict = clearsConflict.getOrNull(index))
+                                evaluations.getOrNull(index)?.let { evaluation ->
+                                    position.copy(
+                                        clearsConflict = evaluation.clearsConflict,
+                                        unavailable = evaluation.unavailable,
+                                    )
+                                } ?: position
                             },
                     )
                 }

@@ -98,6 +98,7 @@ class LargeProgramFrameTimingBenchmark {
                 launchHome()
                 requireAppDrawn()
                 if (iteration == 0) ensureLargeProgram()
+                useRefuseRecoveryMode()
             },
         ) {
             programsJourney()

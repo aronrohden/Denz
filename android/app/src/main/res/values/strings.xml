@@ -748,6 +748,8 @@
     <string name="recovery_position_clears">Clears conflict</string>
     <string name="recovery_position_still_conflicts">Still conflicts</string>
     <string name="recovery_position_checking">Checking recovery</string>
+    <string name="recovery_position_unavailable">Unavailable: would add a new conflict</string>
+    <string name="recovery_refusal_title">Not saved</string>
     <string name="program_edit_number">Edit</string>
     <string name="program_number_of">%1$s: %2$s, %3$s</string>
     <string name="program_add_exercise_to">Add exercise to %1$s</string>

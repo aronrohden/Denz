@@ -26,6 +26,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
@@ -33,6 +34,7 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isNull
 import dk.rohden.denz.R
 import dk.rohden.denz.domain.program.Day
+import dk.rohden.denz.domain.recovery.RecoveryMode
 import dk.rohden.denz.navigation.turnOnTalkBack
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.blockRow
@@ -41,6 +43,7 @@ import dk.rohden.denz.testing.phaseRow
 import dk.rohden.denz.testing.programRow
 import dk.rohden.denz.testing.sessionRow
 import dk.rohden.denz.testing.string
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -253,6 +256,41 @@ class ProgramDayScreensTest {
             .onNode(hasText(message) and hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)))
             .assertExists()
         assertThat(names()).containsExactly(listOf("Push"), listOf("Legs"), listOf("Pull"))
+    }
+
+    @Test
+    fun refusingADragResetsTheLocalOrderAndDoesNotOfferUndo() {
+        data.seed()
+        data.addChestExercise("press", "Chest Press")
+        runBlocking {
+            data.preferences.setRecoveryMode(RecoveryMode.REFUSE)
+            data.awaitWrites()
+        }
+        data.insert(programRow("p", "Split"))
+        data.insertPhases(phaseRow("ph", "p"))
+        data.insertDays(dayRow("d1", "p", "ph"), dayRow("d2", "p", "ph", 1), dayRow("d3", "p", "ph", 2))
+        data.insertSessions(
+            sessionRow("s1", "p", "d1", name = "Push"),
+            sessionRow("s2", "p", "d2", name = "Pull"),
+            sessionRow("s3", "p", "d3", name = "Legs"),
+        )
+        data.insertBlocks(
+            blockRow("b1", "p", "s1", "press"),
+            blockRow("b2", "p", "s2", "press"),
+            blockRow("b3", "p", "s3", "press"),
+        )
+        open()
+
+        dragToTop(3)
+
+        rule.await(hasText("Not saved"))
+        rule.onNodeWithText("Not saved").assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.action_undo)).assertDoesNotExist()
+        assertThat(days().map { it.id }).containsExactly("d1", "d2", "d3")
+        Espresso.pressBack()
+        rule.waitForIdle()
+        assertThat(names()).containsExactly(listOf("Push"), listOf("Pull"), listOf("Legs"))
+        assertThat(top(handle(1)) < top(handle(2)) && top(handle(2)) < top(handle(3))).isEqualTo(true)
     }
 
     @Test

@@ -22,6 +22,7 @@ class BaselineProfileGenerator {
             openAccountDeletion()
             hideAndRestoreDefaults()
             ensureLargeProgram()
+            useRefuseRecoveryMode()
             programsJourney()
             openImportPreview()
         }

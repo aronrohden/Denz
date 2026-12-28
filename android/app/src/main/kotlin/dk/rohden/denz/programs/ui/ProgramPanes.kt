@@ -16,6 +16,7 @@ import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.portable.data.ImportTarget
 import dk.rohden.denz.portable.data.TargetKind
 import dk.rohden.denz.recovery.ui.MoveDaySheet
+import dk.rohden.denz.recovery.ui.RefusalSheet
 
 const val STRUCTURE_PANE_TAG = "structure_pane"
 const val SESSION_PANE_TAG = "session_pane"
@@ -72,11 +73,19 @@ fun ProgramPanes(
             state = state,
             onDismiss = viewModel.callbacks.recovery.onMoveDayDismiss,
             onChoose = { position ->
-                if (position.clearsConflict != null) {
+                if (position.clearsConflict != null && !position.unavailable) {
                     viewModel.callbacks.recovery.onMoveDayDismiss()
                     viewModel.callbacks.days.onReorder(state.dayId, position.orderedDayIds)
                 }
             },
+        )
+    }
+    uiState.refusal?.let { state ->
+        RefusalSheet(
+            state = state,
+            onDismiss = viewModel.callbacks.recovery.onRefusalDismiss,
+            onChangeRecovery = navigation.onChangeRecovery,
+            onRecoveryModeSelect = viewModel.callbacks.recovery.onRecoveryModeSelect,
         )
     }
 }

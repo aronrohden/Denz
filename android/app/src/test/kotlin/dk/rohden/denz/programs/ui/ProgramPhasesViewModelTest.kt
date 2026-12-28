@@ -76,6 +76,7 @@ class ProgramPhasesViewModelTest {
                         data.gymSupport,
                         data.planSharing,
                         testWording(),
+                        data.preferences,
                     )
                 }
             },

@@ -134,6 +134,12 @@ class ReorderState internal constructor(
         localOrder = null
     }
 
+    internal fun reset() {
+        draggedKey = null
+        localOrder = null
+        distance = 0f
+    }
+
     /** How far the dragged item is drawn from its place in the list. */
     internal fun translation(key: String): Float = listState.visible(key)?.let { startTop + distance - it.offset } ?: 0f
 
