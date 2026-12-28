@@ -43,6 +43,9 @@ interface ProgramDao {
     )
     fun observeSummaries(catalogue: Boolean = false): Flow<List<ProgramSummaryRow>>
 
+    @Query("SELECT name FROM program WHERE deleted_at IS NULL AND default_key IS NULL")
+    suspend fun findOwnLiveNames(): List<String>
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(program: ProgramEntity)
 

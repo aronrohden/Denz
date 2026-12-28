@@ -433,6 +433,20 @@ class ProgramDayScreensTest {
     ) = string(R.string.program_session_timed, session, time)
 
     @Test
+    fun theTimeSheetOfASessionWithAnImpossibleStoredTimeOpensAsForNoTime() {
+        program()
+        data.insertDays(dayRow("d0", "p", "ph", 0))
+        data.insertSessions(sessionRow("s0", "p", "d0", name = "Run").copy(timeOfDayMinutes = 1_500))
+        open()
+
+        rule.choose(sessionOfDay("Run", 1), R.string.program_session_set_time)
+        rule.await(hasText(string(R.string.time_set)))
+
+        absent(hasText(string(R.string.time_clear)))
+        assertThat(times()).containsExactly(1_500)
+    }
+
+    @Test
     fun timesAreShownIn24HoursOnADanishDevice() {
         RuntimeEnvironment.setQualifiers("+da-rDK")
         Settings.System.putString(

@@ -646,7 +646,13 @@ private class ProgramWrites(
         start: Boolean,
     ): String {
         val tree = checkNotNull(PlanTreeBuilder.build(rows.dao.liveRows(program)))
-        val name = checkNotNull(PlanCopier.copyName(program.name, PROGRAM_NAME_MAX_CODE_POINTS))
+        val name =
+            if (program.defaultKey == null) {
+                checkNotNull(PlanCopier.copyName(program.name, PROGRAM_NAME_MAX_CODE_POINTS))
+            } else {
+                val taken = database.programDao().findOwnLiveNames()
+                PlanCopier.numberedName(program.name, PROGRAM_NAME_MAX_CODE_POINTS, taken)
+            }
         val now = rows.now()
         val lifecycle = if (start) Lifecycle.Known.ACTIVE else Lifecycle.Known.DRAFT
         val copy =

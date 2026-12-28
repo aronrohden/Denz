@@ -205,6 +205,7 @@ class DefaultProgramScreensTest {
         rule.await(hasSetTextAction() and hasText(string(R.string.program_name)))
         data.awaitWrites()
         val copy = data.storedPrograms().single()
+        assertThat(copy.name).isEqualTo("$DEMO_PROGRAM (2)")
         assertThat(copy.lifecycle).isEqualTo("draft")
         assertThat(copy.creditName).isEqualTo(DEMO_CREDIT)
         assertThat(copy.defaultKey).isNull()
@@ -294,6 +295,7 @@ class DefaultProgramScreensTest {
         rule.await(hasSetTextAction() and hasText(string(R.string.program_name)))
         data.awaitWrites()
         assertThat(data.storedPrograms().single().lifecycle).isEqualTo("active")
+        assertThat(data.storedPrograms().single().name).isEqualTo("$DEMO_PROGRAM (2)")
         assertThat(checkNotNull(data.programRow(DEMO_PROGRAM_ID)).lifecycle).isEqualTo("draft")
     }
 
@@ -308,6 +310,7 @@ class DefaultProgramScreensTest {
         rule.await(hasText(string(R.string.program_group_active)))
         data.awaitWrites()
         val copy = data.storedPrograms().single()
+        assertThat(copy.name).isEqualTo("$DEMO_PROGRAM (2)")
         assertThat(copy.lifecycle).isEqualTo("active")
         assertThat(copy.creditName).isEqualTo(DEMO_CREDIT)
         assertThat(tree(copy.id).shape()).isEqualTo(tree(DEMO_PROGRAM_ID).shape())

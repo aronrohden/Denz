@@ -269,6 +269,58 @@ class ProgramOperationsTest {
         assertThat(tree("strength")).isEqualTo(before)
     }
 
+    private fun insertDefault(name: String) =
+        data.insert(programRow("template", name).copy(defaultKey = "program.demo"))
+
+    private fun copiedName(id: String) = checkNotNull(data.programRow(checkNotNull(copy(id)))).name
+
+    @Test
+    fun copiesOfADefaultProgramAreNumberedFromTwo() {
+        insertDefault("Demo")
+
+        assertThat(copiedName("template")).isEqualTo("Demo (2)")
+        assertThat(copiedName("template")).isEqualTo("Demo (3)")
+    }
+
+    @Test
+    fun theNumberOfADeletedProgramIsUsedAgain() {
+        insertDefault("Demo")
+        val first = checkNotNull(copy("template"))
+        copy("template")
+
+        checkNotNull(delete(first))
+
+        assertThat(copiedName("template")).isEqualTo("Demo (2)")
+        assertThat(copiedName("template")).isEqualTo("Demo (4)")
+    }
+
+    @Test
+    fun aNameThatAProgramOfTheUserHasIsPassedOverAndADefaultProgramHoldsNone() {
+        insertDefault("Demo")
+        data.insert(programRow("mine", "demo (2)"))
+        data.insert(programRow("other", "Demo (3)").copy(defaultKey = "program.other"))
+
+        assertThat(copiedName("template")).isEqualTo("Demo (3)")
+    }
+
+    @Test
+    fun aNumberedNameIsCutToStayWithinTheLimitWithoutSplittingACharacter() {
+        val long = "a".repeat(55) + "\uD83C\uDFCB" + "b".repeat(4)
+        insertDefault(long)
+
+        val name = copiedName("template")
+
+        assertThat(name).isEqualTo("a".repeat(55) + "\uD83C\uDFCB (2)")
+        assertThat(name.codePointCount(0, name.length)).isEqualTo(60)
+    }
+
+    @Test
+    fun aCopyOfAProgramOfTheUserIsNotNumbered() {
+        data.insert(programRow("mine", "Demo"))
+
+        assertThat(copiedName("mine")).isEqualTo("Demo (copy)")
+    }
+
     @Test
     fun aCopyThatCannotBeStoredAddsNothing() {
         data.insertPlanned()

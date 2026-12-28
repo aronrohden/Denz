@@ -134,5 +134,6 @@ internal fun Program.time(sessionId: String?): SessionTime? {
     val day = sessionId?.let { dayOfSession(it) } ?: return null
     val index = day.sessions.indexOfFirst { it.id == sessionId }
     val session = day.sessions[index]
-    return SessionTime(session.id, index + 1, session.name?.shownPlanName(), session.timeOfDayMinutes)
+    val minutes = session.timeOfDayMinutes?.takeIf { it in TIME_OF_DAY_MINUTES }
+    return SessionTime(session.id, index + 1, session.name?.shownPlanName(), minutes)
 }

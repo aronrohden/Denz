@@ -1,5 +1,7 @@
 package dk.rohden.denz.domain.program
 
+import dk.rohden.denz.domain.exercise.ignoringCase
+
 private const val COPY_SUFFIX = " (copy)"
 
 /** Copies a part of a plan with everything in it under new ids. */
@@ -30,13 +32,23 @@ object PlanCopier {
         maxCodePoints: Int,
     ): String? {
         if (name == null) return null
-        val room = maxCodePoints - COPY_SUFFIX.length
-        val kept =
-            if (name.codePointCount(0, name.length) <= room) {
-                name
-            } else {
-                name.substring(0, name.offsetByCodePoints(0, room)).trimEnd()
-            }
-        return kept + COPY_SUFFIX
+        return name.cut(maxCodePoints - COPY_SUFFIX.length).trimEnd() + COPY_SUFFIX
     }
+
+    /** The name of a copy of a default program: [name] with the first number from 2 that no [taken] name has. */
+    fun numberedName(
+        name: String,
+        maxCodePoints: Int,
+        taken: Collection<String>,
+    ): String {
+        val used = taken.mapTo(mutableSetOf()) { it.trim().ignoringCase() }
+        return generateSequence(2) { it + 1 }
+            .map {
+                val suffix = " ($it)"
+                name.cut(maxCodePoints - suffix.length).trim() + suffix
+            }.first { it.ignoringCase() !in used }
+    }
+
+    private fun String.cut(codePoints: Int): String =
+        if (codePointCount(0, length) <= codePoints) this else substring(0, offsetByCodePoints(0, codePoints))
 }

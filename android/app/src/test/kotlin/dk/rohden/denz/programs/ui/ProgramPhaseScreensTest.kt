@@ -292,6 +292,25 @@ class ProgramPhaseScreensTest {
     }
 
     @Test
+    fun aStoredGapAndRepeatCountOutsideTheirRangesAreShownInRangeAndKept() {
+        data.insert(programRow("p", "Strength"))
+        data.insertPhase("p", "base", 0, "Base", days = 7, lengthKind = "repeat", repeatCount = 500, gapDays = 500)
+        data.insertPhase("p", "peak", 1, "Peak")
+        open("Strength")
+
+        val repeats = plural(R.plurals.program_repeats_times, 99)
+        val days = plural(R.plurals.program_days, 693)
+        val gap = plural(R.plurals.program_break_days, 90)
+        rule
+            .onNodeWithText(summary(repeats, days, plural(R.plurals.program_training_days, 7), gap))
+            .assertIsDisplayed()
+        val base = string(R.string.program_timeline_current, "Base", summary(repeats, days))
+        assertThat(timelineDescriptions().startsWith("$base. $gap. ")).isEqualTo(true)
+        assertThat(phases().first().length).isEqualTo(PhaseLength.Repeat(500))
+        assertThat(phases().first().gapDays).isEqualTo(500)
+    }
+
+    @Test
     fun aForeverPhaseHasNoGapSetting() {
         data.insertStrength()
         open("Strength")

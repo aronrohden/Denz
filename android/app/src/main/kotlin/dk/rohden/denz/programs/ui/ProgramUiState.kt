@@ -9,12 +9,14 @@ import dk.rohden.denz.domain.exercise.cutForDisplay
 import dk.rohden.denz.domain.portable.Limits
 import dk.rohden.denz.domain.program.Day
 import dk.rohden.denz.domain.program.DurationEstimate
+import dk.rohden.denz.domain.program.GAP_DAYS
 import dk.rohden.denz.domain.program.Lifecycle
 import dk.rohden.denz.domain.program.PLAN_NAME_MAX_CODE_POINTS
 import dk.rohden.denz.domain.program.PROGRAM_NAME_MAX_CODE_POINTS
 import dk.rohden.denz.domain.program.Phase
 import dk.rohden.denz.domain.program.PhaseLength
 import dk.rohden.denz.domain.program.Program
+import dk.rohden.denz.domain.program.REPEAT_COUNT
 import dk.rohden.denz.domain.program.TIME_OF_DAY_MINUTES
 import dk.rohden.denz.domain.program.canAddDay
 import dk.rohden.denz.domain.program.canAddPhase
@@ -255,8 +257,19 @@ private fun Lifecycle.action(): ProgramAction? =
         Lifecycle.Known.ACTIVE, is Lifecycle.Unknown -> null
     }
 
+// A stored repeat count or gap outside its range is brought into range for display only.
+private val Phase.shownLength: PhaseLength
+    get() =
+        when (val stored = length) {
+            is PhaseLength.Repeat -> PhaseLength.Repeat(stored.count?.coerceIn(REPEAT_COUNT) ?: REPEAT_COUNT.first)
+            else -> stored
+        }
+
+private val Phase.shownGapDays: Int
+    get() = gapDays.coerceIn(GAP_DAYS)
+
 private val Phase.runDays: Int
-    get() = days.size * ((length as? PhaseLength.Repeat)?.count?.coerceAtLeast(1) ?: 1)
+    get() = days.size * ((shownLength as? PhaseLength.Repeat)?.count ?: 1)
 
 private fun Program.timeline(): List<TimelinePhase> {
     if (phases.size < 2) return emptyList()
@@ -266,9 +279,9 @@ private fun Program.timeline(): List<TimelinePhase> {
             id = phase.id,
             number = index + 1,
             name = phase.name?.shownPlanName(),
-            length = phase.length,
+            length = phase.shownLength,
             days = phase.runDays,
-            gapDays = phase.gapDays,
+            gapDays = phase.shownGapDays,
             current = phase.id == current,
         )
     }
@@ -285,10 +298,10 @@ private fun Program.items(
                 key = phase.id,
                 number = index + 1,
                 name = phase.name?.shownPlanName(),
-                length = phase.length,
+                length = phase.shownLength,
                 days = phase.runDays,
                 trainingDays = phase.days.count { !it.rest },
-                gapDays = phase.gapDays,
+                gapDays = phase.shownGapDays,
                 open = phase.id in open,
                 canMoveUp = index > 0,
                 canMoveDown = index < phases.lastIndex,
