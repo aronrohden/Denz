@@ -76,7 +76,7 @@
 ## 10. Plans sync between the user's phone and tablet, with different edits kept, deletes winning and the same order on both devices
 
 - [x] 10.1 Register the six plan types in `SyncRegistry` and `backend/contracts/sync-types.json` per design D18 with their field kinds and limits. Verify with the schema ↔ registry ↔ contract checks, mapping round-trip tests for every field including nulls, and the generic backend tests over `sync-types.json`
-- [ ] 10.2 Deliver the "Plan data syncs with the account" and "Plan data from storage, files or sync is treated as untrusted" requirements: built on one device and shown on the other, different sets edited offline both kept, delete of a phase winning over a set edit, concurrent reorders converging, children before parents hidden, unknown codes read-only, untouched templates never uploaded, and signed-out changes uploaded after sign-in. Verified with `sync`'s two-device fake-server harness and Robolectric reader tests with corrupt rows
+- [x] 10.2 Deliver the "Plan data syncs with the account" and "Plan data from storage, files or sync is treated as untrusted" requirements: built on one device and shown on the other, different sets edited offline both kept, delete of a phase winning over a set edit, concurrent reorders converging, children before parents hidden, unknown codes read-only, untouched templates never uploaded, and signed-out changes uploaded after sign-in. Verified with `sync`'s two-device fake-server harness and Robolectric reader tests with corrupt rows
 - [ ] 10.3 Run `.\gradlew.bat quickCheck` and `dotnet test backend` and confirm both pass
 
 ## 11. The whole program-building journey runs end to end offline with smooth frames on a large program, ready for the owner checkpoint
