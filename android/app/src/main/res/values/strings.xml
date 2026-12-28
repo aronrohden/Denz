@@ -737,6 +737,9 @@
     <string name="recovery_detail_reason">%1$s was trained in %2$s %3$s hours earlier and needs %4$s hours.</string>
     <string name="recovery_detail_previous_repetition">%1$s was trained in %2$s of the previous repetition %3$s hours earlier and needs %4$s hours.</string>
     <string name="recovery_detail_previous_phase">%1$s was trained in %2$s of an earlier phase %3$s hours earlier and needs %4$s hours.</string>
+    <string name="recovery_detail_cross_program_timed">%1$s was planned in %2$s · %3$s on %4$s at %5$s, %6$s hours earlier and needs %7$s hours.</string>
+    <string name="recovery_detail_cross_program_date">%1$s was planned in %2$s · %3$s on %4$s, %5$s hours earlier and needs %6$s hours.</string>
+    <string name="recovery_other_session_unknown">an unnamed session</string>
     <string name="recovery_move_day">Move day</string>
     <string name="recovery_change">Change recovery</string>
     <string name="recovery_change_group">Change recovery: %1$s</string>

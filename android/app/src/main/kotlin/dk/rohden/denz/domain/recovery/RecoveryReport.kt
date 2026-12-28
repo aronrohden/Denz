@@ -1,5 +1,8 @@
 package dk.rohden.denz.domain.recovery
 
+import java.time.LocalDate
+import java.time.LocalTime
+
 enum class ConflictKind {
     IN_PHASE,
     WRAP_AROUND,
@@ -12,6 +15,7 @@ data class ConflictKey(
     val earlierSessionId: String,
     val laterSessionId: String,
     val kind: ConflictKind,
+    val otherProgramId: String? = null,
 )
 
 data class RecoveryConflict(
@@ -21,6 +25,10 @@ data class RecoveryConflict(
     val laterSessionId: String,
     val elapsedMinutes: Int,
     val requiredMinutes: Int,
+    val otherProgramName: String? = null,
+    val otherSessionName: String? = null,
+    val otherDate: LocalDate? = null,
+    val otherTime: LocalTime? = null,
 )
 
 data class RecoveryReport(

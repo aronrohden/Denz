@@ -26,6 +26,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.time.Clock
 import java.util.Locale
 
 /** Stored rows that break the rules, as storage, a file or sync can bring them. */
@@ -62,6 +63,7 @@ class UntrustedPlanTest {
                     data.planSharing,
                     testWording(),
                     data.preferences,
+                    clock = Clock.systemUTC(),
                 ),
             )
         viewModel.formatIn(Locale.US)

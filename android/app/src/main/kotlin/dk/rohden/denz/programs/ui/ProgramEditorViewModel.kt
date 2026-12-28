@@ -12,6 +12,9 @@ import dk.rohden.denz.data.program.PlanShare
 import dk.rohden.denz.data.program.PlanSource
 import dk.rohden.denz.data.program.restart
 import dk.rohden.denz.data.program.start
+import dk.rohden.denz.data.recovery.CrossProgramFindings
+import dk.rohden.denz.data.recovery.CrossProgramFindingsResult
+import dk.rohden.denz.data.recovery.ProjectedSessionsSource
 import dk.rohden.denz.data.recovery.RecoveryInputsReader
 import dk.rohden.denz.data.user.UserPreferencesRepository
 import dk.rohden.denz.designsystem.RegionalSettings
@@ -49,7 +52,9 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Clock
 import java.util.Locale
+import java.util.Optional
 import javax.inject.Inject
 
 /** The route argument of the editor's graph. */
@@ -104,9 +109,12 @@ class ProgramEditorViewModel
         sharing: PlanShare,
         wording: SessionWording,
         private val userPreferences: UserPreferencesRepository,
+        projectedSessionsSource: Optional<ProjectedSessionsSource> = Optional.empty(),
+        clock: Clock,
     ) : ViewModel() {
         private val programId: String = checkNotNull(savedState[PROGRAM_ID])
         private val recoveryEvaluator = RecoveryEvaluator()
+        private val crossProgramFindings = CrossProgramFindings(source, projectedSessionsSource, clock, dispatcher)
         private val edits =
             PlanEdits(programId, editing, viewModelScope, ::written, ::rejected) { before, edit, promptId ->
                 refusalGate.refusalFor(before, edit, promptId)
@@ -135,23 +143,35 @@ class ProgramEditorViewModel
         private val sessionStates = mutableMapOf<String, StateFlow<SessionUiState>>()
         private val blockStates = mutableMapOf<String, StateFlow<BlockEditorUiState>>()
 
+        private val recoveryInputs =
+            recoveryInputsReader
+                .observe()
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), RecoveryInputs.empty())
+        private val crossProgramReport = crossProgramFindings.observe(programId, recoveryInputs)
+
         @OptIn(ExperimentalCoroutinesApi::class)
         private val recoveryState: StateFlow<EditorRecoveryState> =
-            combine(edits.state, recoveryInputsReader.observe(), locale) { state, inputs, locale ->
-                Triple(state, inputs, locale)
-            }.mapLatest { (state, inputs, locale) ->
-                val program = state.overlay.shown
-                val report =
-                    if (program == null || inputs.mode == RecoveryMode.OFF) {
+            combine(edits.state, recoveryInputs, crossProgramReport, locale) { state, inputs, cross, locale ->
+                RecoveryEmission(state, inputs, cross, locale)
+            }.mapLatest { emission ->
+                val program = emission.plan.overlay.shown
+                val withinProgram =
+                    if (program == null || emission.inputs.mode == RecoveryMode.OFF) {
                         RecoveryReport()
                     } else {
-                        recoveryEvaluator.evaluate(program, inputs)
+                        recoveryEvaluator.evaluate(program, emission.inputs)
                     }
+                val cross =
+                    emission.crossProgram
+                        .takeIf { it.inputsVersion == emission.inputs.version }
+                        ?.report
+                        ?: RecoveryReport()
+                val report = RecoveryReport(withinProgram.conflicts + cross.conflicts)
                 EditorRecoveryState(
-                    plan = state,
-                    presentation = RecoveryPillMapper.map(program, report, inputs, locale),
+                    plan = emission.plan,
+                    presentation = RecoveryPillMapper.map(program, report, emission.inputs, emission.locale),
                     report = report,
-                    inputs = inputs,
+                    inputs = emission.inputs,
                 )
             }.flowOn(dispatcher)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), EditorRecoveryState())
@@ -311,6 +331,13 @@ class ProgramEditorViewModel
             editor.notes.rejected(edit)
         }
     }
+
+private data class RecoveryEmission(
+    val plan: PlanState,
+    val inputs: RecoveryInputs,
+    val crossProgram: CrossProgramFindingsResult,
+    val locale: Locale,
+)
 
 private data class EditorRecoveryState(
     val plan: PlanState = PlanState(),

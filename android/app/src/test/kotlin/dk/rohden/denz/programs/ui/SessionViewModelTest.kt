@@ -26,6 +26,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.time.Clock
 import java.util.Locale
 
 /** The editing of the blocks of a session, read back from storage. */
@@ -71,6 +72,7 @@ class SessionViewModelTest {
                     data.planSharing,
                     testWording(),
                     data.preferences,
+                    clock = Clock.systemUTC(),
                 ),
             )
         viewModel.formatIn(Locale.US)

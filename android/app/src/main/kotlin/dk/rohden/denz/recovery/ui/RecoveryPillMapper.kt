@@ -9,6 +9,8 @@ import dk.rohden.denz.domain.recovery.RecoveryConflict
 import dk.rohden.denz.domain.recovery.RecoveryInputs
 import dk.rohden.denz.domain.recovery.RecoveryReport
 import java.text.Collator
+import java.time.LocalDate
+import java.time.LocalTime
 import java.util.Locale
 
 @Immutable
@@ -43,6 +45,11 @@ data class RecoveryConflictDetail(
     val requiredHours: Int,
     val previousRepetition: Boolean,
     val previousPhase: Boolean,
+    val crossProgram: Boolean = false,
+    val otherProgramName: String? = null,
+    val otherSessionName: String? = null,
+    val otherDate: LocalDate? = null,
+    val otherTime: LocalTime? = null,
 )
 
 @Immutable
@@ -152,35 +159,99 @@ object RecoveryPillMapper {
                     findings.minWithOrNull { left, right ->
                         compareSeverity(left, right, context.collator, context.inputs)
                     } ?: return@mapNotNull null
-                val earlier = context.locations[conflict.earlierSessionId] ?: return@mapNotNull null
-                val later = context.locations[conflict.laterSessionId] ?: return@mapNotNull null
-                conflict to
-                    RecoveryConflictDetail(
-                        muscleId = muscleId,
-                        muscleName = muscle.name,
-                        earlierSessionId = conflict.earlierSessionId,
-                        earlierSessionName = earlier.sessionName,
-                        earlierSessionNumber = earlier.sessionNumber,
-                        earlierDayNumber = earlier.dayNumber,
-                        earlierPhaseName = earlier.phaseName,
-                        earlierPhaseNumber = earlier.phaseNumber,
-                        laterSessionId = conflict.laterSessionId,
-                        laterSessionName = later.sessionName,
-                        laterSessionNumber = later.sessionNumber,
-                        laterDayId = later.dayId,
-                        laterDayNumber = later.dayNumber,
-                        laterPhaseId = later.phaseId,
-                        laterPhaseName = later.phaseName,
-                        laterPhaseNumber = later.phaseNumber,
-                        laterPhaseDayCount = later.phaseDayCount,
-                        elapsedHours = conflict.elapsedMinutes / 60,
-                        requiredHours = conflict.requiredMinutes / 60,
-                        previousRepetition = conflict.key.kind == ConflictKind.WRAP_AROUND,
-                        previousPhase = earlier.phaseId != later.phaseId,
-                    )
+                mapDetail(conflict, muscleId, muscle.name, context)
             }.sortedWith { left, right ->
                 compareSeverity(left.first, right.first, context.collator, context.inputs)
             }.map { it.second }
+
+    private fun mapDetail(
+        conflict: RecoveryConflict,
+        muscleId: String,
+        muscleName: String,
+        context: MappingContext,
+    ): Pair<RecoveryConflict, RecoveryConflictDetail>? {
+        val later = context.locations[conflict.laterSessionId]
+        val earlier = context.locations[conflict.earlierSessionId]
+        val detail =
+            if (later == null) {
+                null
+            } else if (conflict.key.kind == ConflictKind.CROSS_PROGRAM) {
+                crossProgramDetail(conflict, muscleId, muscleName, later)
+            } else if (earlier != null) {
+                withinProgramDetail(conflict, muscleId, muscleName, earlier, later)
+            } else {
+                null
+            }
+        return detail?.let { conflict to it }
+    }
+
+    private fun crossProgramDetail(
+        conflict: RecoveryConflict,
+        muscleId: String,
+        muscleName: String,
+        later: SessionLocation,
+    ): RecoveryConflictDetail? {
+        val otherProgramName = conflict.otherProgramName ?: return null
+        return RecoveryConflictDetail(
+            muscleId = muscleId,
+            muscleName = muscleName,
+            earlierSessionId = conflict.earlierSessionId,
+            earlierSessionName = conflict.otherSessionName,
+            earlierSessionNumber = 1,
+            earlierDayNumber = 1,
+            earlierPhaseName = null,
+            earlierPhaseNumber = 1,
+            laterSessionId = conflict.laterSessionId,
+            laterSessionName = later.sessionName,
+            laterSessionNumber = later.sessionNumber,
+            laterDayId = later.dayId,
+            laterDayNumber = later.dayNumber,
+            laterPhaseId = later.phaseId,
+            laterPhaseName = later.phaseName,
+            laterPhaseNumber = later.phaseNumber,
+            laterPhaseDayCount = 1,
+            elapsedHours = conflict.elapsedMinutes / 60,
+            requiredHours = conflict.requiredMinutes / 60,
+            previousRepetition = false,
+            previousPhase = false,
+            crossProgram = true,
+            otherProgramName = otherProgramName,
+            otherSessionName = conflict.otherSessionName,
+            otherDate = conflict.otherDate,
+            otherTime = conflict.otherTime,
+        )
+    }
+
+    private fun withinProgramDetail(
+        conflict: RecoveryConflict,
+        muscleId: String,
+        muscleName: String,
+        earlier: SessionLocation,
+        later: SessionLocation,
+    ): RecoveryConflictDetail =
+        RecoveryConflictDetail(
+            muscleId = muscleId,
+            muscleName = muscleName,
+            earlierSessionId = conflict.earlierSessionId,
+            earlierSessionName = earlier.sessionName,
+            earlierSessionNumber = earlier.sessionNumber,
+            earlierDayNumber = earlier.dayNumber,
+            earlierPhaseName = earlier.phaseName,
+            earlierPhaseNumber = earlier.phaseNumber,
+            laterSessionId = conflict.laterSessionId,
+            laterSessionName = later.sessionName,
+            laterSessionNumber = later.sessionNumber,
+            laterDayId = later.dayId,
+            laterDayNumber = later.dayNumber,
+            laterPhaseId = later.phaseId,
+            laterPhaseName = later.phaseName,
+            laterPhaseNumber = later.phaseNumber,
+            laterPhaseDayCount = later.phaseDayCount,
+            elapsedHours = conflict.elapsedMinutes / 60,
+            requiredHours = conflict.requiredMinutes / 60,
+            previousRepetition = conflict.key.kind == ConflictKind.WRAP_AROUND,
+            previousPhase = earlier.phaseId != later.phaseId,
+        )
 
     private fun compareSeverity(
         left: RecoveryConflict,

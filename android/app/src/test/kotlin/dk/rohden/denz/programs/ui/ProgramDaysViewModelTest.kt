@@ -25,6 +25,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.time.Clock
 
 @RunWith(RobolectricTestRunner::class)
 class ProgramDaysViewModelTest {
@@ -63,6 +64,7 @@ class ProgramDaysViewModelTest {
                     data.planSharing,
                     testWording(),
                     data.preferences,
+                    clock = Clock.systemUTC(),
                 ),
             )
         viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)

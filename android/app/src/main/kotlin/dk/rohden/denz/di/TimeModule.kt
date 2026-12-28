@@ -12,7 +12,7 @@ import javax.inject.Singleton
 object TimeModule {
     @Provides
     @Singleton
-    fun provideClock(): Clock = Clock.systemUTC()
+    fun provideClock(): Clock = Clock.systemDefaultZone()
 
     @Provides
     @Singleton

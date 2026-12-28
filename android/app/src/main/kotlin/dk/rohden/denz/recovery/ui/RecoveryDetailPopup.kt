@@ -7,6 +7,7 @@ import dk.rohden.denz.designsystem.DetailAction
 import dk.rohden.denz.designsystem.LocalRegionalSettings
 import dk.rohden.denz.designsystem.PillDetail
 import dk.rohden.denz.domain.format.formatNumber
+import java.time.format.DateTimeFormatter
 
 internal data class RecoveryDetailPopup(
     val detail: PillDetail,
@@ -22,10 +23,11 @@ internal fun recoveryDetailContent(
     onChangeRecovery: ((String) -> Unit)?,
 ): RecoveryDetailPopup {
     val conflicts = model.conflicts
+    val hasWithinProgramMoveDay = conflicts.none { it.crossProgram } && conflicts.any { it.laterPhaseDayCount > 1 }
     val actions =
         buildList {
-            if (!readOnly && onMoveDay != null && conflicts.any { it.laterPhaseDayCount > 1 }) {
-                add(DetailAction(stringResource(R.string.recovery_move_day), onMoveDay))
+            if (!readOnly && hasWithinProgramMoveDay) {
+                onMoveDay?.let { add(DetailAction(stringResource(R.string.recovery_move_day), it)) }
             }
             if (!readOnly && onSwapExercise != null) {
                 add(DetailAction(stringResource(R.string.program_swap_exercise), onSwapExercise))
@@ -51,7 +53,53 @@ internal fun recoveryDetailContent(
 }
 
 @Composable
-internal fun recoveryConflictReason(conflict: RecoveryConflictDetail): String {
+internal fun recoveryConflictReason(conflict: RecoveryConflictDetail): String =
+    if (conflict.crossProgram) {
+        crossProgramReason(conflict)
+    } else {
+        withinProgramReason(conflict)
+    }
+
+@Composable
+private fun crossProgramReason(conflict: RecoveryConflictDetail): String {
+    val locale = LocalRegionalSettings.current.locale
+    val date = conflict.otherDate
+    val program = conflict.otherProgramName
+    return if (date == null || program == null) {
+        stringResource(R.string.recovery_detail_unavailable)
+    } else {
+        val session = conflict.otherSessionName ?: stringResource(R.string.recovery_other_session_unknown)
+        val day = date.format(DateTimeFormatter.ofPattern("EEEE", locale))
+        val formattedElapsed = formatNumber(conflict.elapsedHours.toBigDecimal(), locale, maxFractionDigits = 0)
+        val formattedRequired = formatNumber(conflict.requiredHours.toBigDecimal(), locale, maxFractionDigits = 0)
+        conflict.otherTime?.let { time ->
+            stringResource(
+                R.string.recovery_detail_cross_program_timed,
+                conflict.muscleName,
+                program,
+                session,
+                day,
+                time.format(DateTimeFormatter.ofPattern("HH:mm", locale)),
+                formattedElapsed,
+                formattedRequired,
+            )
+        } ?: stringResource(
+            R.string.recovery_detail_cross_program_date,
+            conflict.muscleName,
+            program,
+            session,
+            day,
+            formattedElapsed,
+            formattedRequired,
+        )
+    }
+}
+
+@Composable
+private fun withinProgramReason(conflict: RecoveryConflictDetail): String {
+    val locale = LocalRegionalSettings.current.locale
+    val formattedElapsed = formatNumber(conflict.elapsedHours.toBigDecimal(), locale, maxFractionDigits = 0)
+    val formattedRequired = formatNumber(conflict.requiredHours.toBigDecimal(), locale, maxFractionDigits = 0)
     val day = stringResource(R.string.program_day, conflict.earlierDayNumber)
     val phase = conflict.earlierPhaseName ?: stringResource(R.string.program_phase, conflict.earlierPhaseNumber)
     val session =
@@ -62,11 +110,6 @@ internal fun recoveryConflictReason(conflict: RecoveryConflictDetail): String {
         } else {
             stringResource(R.string.recovery_location_day_phase_session, day, phase, session)
         }
-    val elapsed = conflict.elapsedHours
-    val required = conflict.requiredHours
-    val locale = LocalRegionalSettings.current.locale
-    val formattedElapsed = formatNumber(elapsed.toBigDecimal(), locale, maxFractionDigits = 0)
-    val formattedRequired = formatNumber(required.toBigDecimal(), locale, maxFractionDigits = 0)
     return when {
         conflict.previousRepetition -> {
             stringResource(

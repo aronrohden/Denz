@@ -54,6 +54,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.ParameterizedRobolectricTestRunner.Parameters
+import java.time.LocalDate
+import java.time.LocalTime
 
 @OptIn(ExperimentalRoborazziApi::class)
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -154,6 +156,8 @@ class RecoveryPillsScreenshotTest(
         rule
             .onNodeWithText("Chest was trained in Day 1 · Upper 24 hours earlier and needs 48 hours.")
             .assertIsDisplayed()
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
         rule
             .onNodeWithText("Change recovery")
             .assertIsDisplayed()
@@ -182,6 +186,8 @@ class RecoveryPillsScreenshotTest(
         rule
             .onNodeWithText("Chest was trained in Day 1 · Upper 24 hours earlier and needs 48 hours.")
             .assertIsDisplayed()
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
         listOf("Move day", "Swap exercise", "Change recovery").forEach { label ->
             rule
                 .onNodeWithText(label)
@@ -191,6 +197,46 @@ class RecoveryPillsScreenshotTest(
         }
         rule.onNodeWithText("Change recovery").checkAccessibility()
         rule.captureMatrixScreenshot("ThreeRecoveryFixes", case)
+    }
+
+    @Test
+    fun crossProgramReasonNamesTheOtherProgramDateAndOffersOnlyCrossProgramActions() {
+        val conflict =
+            recoveryConflict().copy(
+                muscleId = "quads",
+                muscleName = "Quads",
+                earlierSessionName = "Intervals",
+                laterSessionName = "Legs",
+                elapsedHours = 11,
+                crossProgram = true,
+                otherProgramName = "Run plan",
+                otherSessionName = "Intervals",
+                otherDate = LocalDate.of(2026, 12, 22),
+                otherTime = LocalTime.of(7, 0),
+            )
+        rule.setContent {
+            MatrixHost {
+                ProvideRegionalSettings {
+                    RecoveryWarningPill(
+                        RecoveryPillModel("Quads", 11, 48, 0, listOf(conflict)),
+                        onMoveDay = {},
+                        onSwapExercise = {},
+                        onChangeRecovery = {},
+                    )
+                }
+            }
+        }
+
+        rule.onNodeWithText("Quads 11h/48h").performClick()
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+        rule
+            .onNodeWithText(
+                "Quads was planned in Run plan · Intervals on Tuesday at 07:00, 11 hours earlier and needs 48 hours.",
+            ).assertIsDisplayed()
+        rule.onNodeWithText("Swap exercise").assertIsDisplayed()
+        rule.onNodeWithText("Change recovery").assertIsDisplayed()
+        rule.onNodeWithText("Move day").assertDoesNotExist()
     }
 
     @Test

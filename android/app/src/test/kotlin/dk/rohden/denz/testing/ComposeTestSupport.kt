@@ -90,6 +90,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import java.time.Clock
 import kotlin.math.abs
 
 /** Row index the scroll-position tests scroll to; far enough down that row 1 is off screen. */
@@ -343,6 +344,7 @@ private fun programEditorViewModel(
             data.planSharing,
             testWording(),
             data.preferences,
+            clock = Clock.systemUTC(),
         )
     }
 

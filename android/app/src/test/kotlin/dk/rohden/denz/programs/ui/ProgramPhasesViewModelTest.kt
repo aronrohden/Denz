@@ -40,6 +40,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.time.Clock
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -77,6 +78,7 @@ class ProgramPhasesViewModelTest {
                         data.planSharing,
                         testWording(),
                         data.preferences,
+                        clock = Clock.systemUTC(),
                     )
                 }
             },

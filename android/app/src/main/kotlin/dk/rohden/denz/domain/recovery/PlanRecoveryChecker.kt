@@ -3,6 +3,7 @@ package dk.rohden.denz.domain.recovery
 import dk.rohden.denz.domain.program.Phase
 import dk.rohden.denz.domain.program.PhaseLength
 import dk.rohden.denz.domain.program.Program
+import dk.rohden.denz.domain.program.Session
 
 object PlanRecoveryChecker {
     fun check(
@@ -116,7 +117,7 @@ class RecoveryMemo {
     ): RecoveryReport {
         val liveSessionIds =
             program.phases.flatMap { phase -> phase.days.flatMap { day -> day.sessions.map { it.id } } }.toSet()
-        sessionMuscles.keys.retainAll(liveSessionIds)
+        retainSessions(liveSessionIds)
         val livePhaseIds = program.phases.mapTo(mutableSetOf()) { it.id }
         phases.keys.retainAll(livePhaseIds)
         val conflicts = mutableListOf<RecoveryConflict>()
@@ -175,8 +176,17 @@ class RecoveryMemo {
         return RecoveryReport(conflicts)
     }
 
+    fun retainSessions(sessionIds: Set<String>) {
+        sessionMuscles.keys.retainAll(sessionIds)
+    }
+
+    fun musclesFor(
+        session: Session,
+        inputs: RecoveryInputs,
+    ): MuscleSet = muscles(session, inputs)
+
     private fun muscles(
-        session: dk.rohden.denz.domain.program.Session,
+        session: Session,
         inputs: RecoveryInputs,
     ): MuscleSet {
         val exerciseIds = session.blocks.map { it.exerciseId }

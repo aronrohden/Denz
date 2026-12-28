@@ -37,6 +37,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.time.Clock
 import java.util.Locale
 import kotlin.time.Duration.Companion.seconds
 
@@ -81,6 +82,7 @@ class BlockEditorViewModelTest {
                     data.planSharing,
                     testWording(),
                     data.preferences,
+                    clock = Clock.systemUTC(),
                 ),
             ).also { viewModel ->
                 viewModel.formatIn(Locale.US)

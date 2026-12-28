@@ -41,6 +41,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.time.Clock
 
 @RunWith(RobolectricTestRunner::class)
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -653,6 +654,8 @@ class RecoveryProgramViewModelTest {
                 data.planSharing,
                 testWording(),
                 data.preferences,
+                java.util.Optional.empty(),
+                Clock.systemUTC(),
             ),
         )
 

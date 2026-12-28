@@ -280,6 +280,7 @@ class ProgramDayScreensTest {
             blockRow("b3", "p", "s3", "press"),
         )
         open()
+        rule.await(hasText("2 recovery warnings"))
 
         dragToTop(3)
 
