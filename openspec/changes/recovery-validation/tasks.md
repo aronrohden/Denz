@@ -46,3 +46,29 @@
 - [ ] 6.3 Deliver the "Execution-time checks only warn" requirement per design D10: `RecoveryExecutionCheck` with earlier and later warnings, timed and date-only candidates and planned sessions, performed sessions from any program, other programs' planned sessions only with the setting on, empty results when Off, and no blocking result in any mode. Driven first by pure JUnit tests for every scenario, and document the call contract for `scheduling-calendar` and `workout-logging` (inputs, caller-chosen windows, date-only untimed sessions) in the function's KDoc
 - [ ] 6.4 Deliver the security review per `docs/foundation/security.md`, run by a reviewer separate from the implementer: map each threat in design.md's Security section to its mitigation and the test that proves it, check untrusted-input validation, secrets and personal data in code/logs/fixtures, permissions, exported components and RBAC, and new dependencies and actions, and confirm `security-scan`, `dependency-review` and `codeql` are green with no new suppression. Record findings with severity, status and evidence in the PR body; an open HIGH or CRITICAL finding blocks the PR. Verified by the findings table in the PR and the green scan checks
 - [ ] 6.5 Run `.\gradlew.bat quickCheck` and confirm it passes, and confirm all required CI checks are green on the PR
+
+## Notes
+
+### Implementer baseline: compare when this change is finished
+
+This change is the first trial of `openrouter/openai/gpt-6-luna#xhigh` as `openspec-implementer`. The baseline is `program-editor` (27-28 Dec 2026) with `openrouter/anthropic/claude-sonnet-5.6#medium`. When the change is finished, report the same figures for Luna beside these.
+
+| Measure | Sonnet baseline |
+|---|---|
+| Slice sessions (10 slices and benchmark code) | 11 |
+| Slice cost, total / per session | $48.36 / $4.40 |
+| Slice cost per task (54 tasks) | $0.90 |
+| Model calls per slice session | 59 |
+| Model time per slice session | 12 min |
+| Foreground tool time per slice session | 38 min |
+| Elapsed time per slice session | 54 min |
+| Fix rounds after review and tests | 2 sessions, $5.35, 11 min model time, 67 min tool time |
+| Code and spec review findings | 0 Critical, 5 Important (1 of them open gates), 8 Minor |
+| Security review findings | 0 High or Critical, 1 Medium, 4 Low, 2 Info |
+
+For context, the whole change cost $90.45 across 22 sessions, with Sonnet orchestrating and Opus reviewing.
+
+- Slices differ in size and difficulty, so compare per task as well as per session, and treat the result as indicative.
+- Also report escalations to Opus and any weakened or removed assertions.
+- Check which model each implementer session actually ran on.
+- Figures come from the apply session and its subagent sessions (`opencode api get /api/session`, and `/api/session/<id>/message` for times).
