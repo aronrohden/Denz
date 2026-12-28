@@ -10,6 +10,11 @@ internal val VALID_SESSION_MINUTES = 0 until MINUTES_PER_DAY
 internal val VALID_GAP_DAYS = 0..90
 private val VALID_REPEAT_COUNT = 2..99
 
+internal fun sanitizedRepeatCount(length: PhaseLength): Int? =
+    (length as? PhaseLength.Repeat)?.let { repeat ->
+        (repeat.count ?: VALID_REPEAT_COUNT.first).coerceIn(VALID_REPEAT_COUNT)
+    }
+
 data class SessionSlot(
     val phaseId: String,
     val dayIndex: Int,
@@ -71,26 +76,25 @@ object SequenceCompiler {
                     }
                 }
             }
-        val (repetitions, forever) =
+        val repetitions =
             when (val length = phase.length) {
                 PhaseLength.Once, is PhaseLength.Unknown -> {
-                    1 to false
+                    1
                 }
 
                 is PhaseLength.Repeat -> {
-                    (length.count ?: VALID_REPEAT_COUNT.first).coerceIn(VALID_REPEAT_COUNT) to
-                        false
+                    sanitizedRepeatCount(length)!!
                 }
 
                 PhaseLength.Forever -> {
-                    null to true
+                    null
                 }
             }
         return CompiledPhase(
             phaseId = phase.id,
             cycleDays = phase.days.size,
             repetitions = repetitions,
-            forever = forever,
+            forever = phase.length == PhaseLength.Forever,
             gapDays = phase.gapDays.coerceIn(VALID_GAP_DAYS),
             slots = slots,
         )

@@ -17,8 +17,8 @@
 
 ## 3. Repeating phases are flagged where the last day wraps back to Day 1, and the move into the next phase is checked with its gap
 
-- [ ] 3.1 Deliver the "Repeating phases wrap around to Day 1" and "Phase transitions and gaps are checked" requirements in `PlanRecoveryChecker` per design D4: wrap-around for repeat N and forever (including a single occurrence and one-day phases), transition carry from the last repetition, gap days, phases in between that do not train the muscle, and unknown lengths, invalid repeat counts and gaps sanitised. Driven first by pure JUnit tests for every scenario plus a property test against a brute-force reference that unrolls repetitions explicitly
-- [ ] 3.2 Extend the phase cache fingerprint and the transition pass in `RecoveryMemo` to cover length, repeat count and gap per design D5, and verify with memo property tests that changing any of them gives cold-evaluation results
+- [x] 3.1 Deliver the "Repeating phases wrap around to Day 1" and "Phase transitions and gaps are checked" requirements in `PlanRecoveryChecker` per design D4: wrap-around for repeat N and forever (including a single occurrence and one-day phases), transition carry from the last repetition, gap days, phases in between that do not train the muscle, and unknown lengths, invalid repeat counts and gaps sanitised. Driven first by pure JUnit tests for every scenario plus a property test against a brute-force reference that unrolls repetitions explicitly
+- [x] 3.2 Extend the phase cache fingerprint and the transition pass in `RecoveryMemo` to cover length, repeat count and gap per design D5, and verify with memo property tests that changing any of them gives cold-evaluation results
 - [ ] 3.3 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 4. Tapping a recovery pill explains the conflict, and Move day, Swap exercise and Change recovery each lead to a fix

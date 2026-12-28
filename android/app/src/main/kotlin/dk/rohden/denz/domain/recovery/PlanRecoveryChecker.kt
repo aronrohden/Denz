@@ -21,25 +21,53 @@ object PlanRecoveryChecker {
                 val muscle = inputs.muscleAt(muscleIndex)
                 val earlier = previous[muscleIndex]
                 if (earlier != null) {
-                    val elapsed = elapsedMinutes(earlier, later)
-                    val required = muscle.recoveryHours * 60
-                    if (elapsed < required) {
-                        val key = ConflictKey(muscle.id, earlier.sessionId, later.sessionId, ConflictKind.IN_PHASE)
-                        conflicts +=
-                            RecoveryConflict(
-                                key = key,
-                                muscleId = muscle.id,
-                                earlierSessionId = earlier.sessionId,
-                                laterSessionId = later.sessionId,
-                                elapsedMinutes = elapsed,
-                                requiredMinutes = required,
-                            )
-                    }
+                    conflict(earlier, later, muscle, ConflictKind.IN_PHASE)?.let(conflicts::add)
                 }
                 previous[muscleIndex] = later
             }
         }
         return conflicts
+    }
+
+    internal fun wrapAroundConflicts(
+        phase: PhaseRecoveryResult,
+        inputs: RecoveryInputs,
+    ): List<RecoveryConflict> {
+        val compiled = phase.compiled
+        if (!compiled.forever && (compiled.repetitions ?: 1) <= 1) return emptyList()
+
+        return phase.firstAndLastOccurrences.mapNotNull { (muscleIndex, occurrences) ->
+            val earlier = occurrences.last
+            val later = occurrences.first.copy(dayIndex = compiled.cycleDays + occurrences.first.dayIndex)
+            val muscle = inputs.muscleAt(muscleIndex)
+            conflict(earlier, later, muscle, ConflictKind.WRAP_AROUND)
+        }
+    }
+
+    internal fun transitionConflict(
+        earlier: SessionSlot,
+        later: SessionSlot,
+        muscle: RecoveryMuscle,
+    ): RecoveryConflict? = conflict(earlier, later, muscle, ConflictKind.TRANSITION)
+
+    private fun conflict(
+        earlier: SessionSlot,
+        later: SessionSlot,
+        muscle: RecoveryMuscle,
+        kind: ConflictKind,
+    ): RecoveryConflict? {
+        val elapsed = elapsedMinutes(earlier, later)
+        val required = muscle.recoveryHours * 60
+        if (elapsed >= required) return null
+
+        return RecoveryConflict(
+            key = ConflictKey(muscle.id, earlier.sessionId, later.sessionId, kind),
+            muscleId = muscle.id,
+            earlierSessionId = earlier.sessionId,
+            laterSessionId = later.sessionId,
+            elapsedMinutes = elapsed,
+            requiredMinutes = required,
+        )
     }
 }
 
@@ -48,6 +76,7 @@ data class PhaseFingerprint(
     val restDays: List<Boolean>,
     val orderedSessions: List<SessionFingerprint>,
     val length: PhaseLength,
+    val repeatCount: Int?,
     val gapDays: Int,
     val inputsVersion: Long,
 )
@@ -90,31 +119,59 @@ class RecoveryMemo {
         sessionMuscles.keys.retainAll(liveSessionIds)
         val livePhaseIds = program.phases.mapTo(mutableSetOf()) { it.id }
         phases.keys.retainAll(livePhaseIds)
-        val conflicts =
-            program.phases.flatMap { phase ->
-                val sessionSets =
-                    phase.days
-                        .flatMap { day -> day.sessions.map { it.id to muscles(it, inputs) } }
-                        .toMap()
-                val fingerprint = fingerprint(phase, inputs, sessionSets)
-                val cached = phases[phase.id]?.takeIf { it.fingerprint == fingerprint }
-                val result =
-                    cached?.result ?: run {
-                        val compiled =
-                            SequenceCompiler.compile(phase) { session ->
-                                sessionSets[session.id] ?: MuscleSet.EMPTY
-                            }
-                        PhaseRecoveryResult(
-                            compiled = compiled,
-                            inPhaseConflicts = PlanRecoveryChecker.checkPhase(compiled, inputs),
-                            firstAndLastOccurrences = occurrences(compiled),
-                        ).also {
-                            phaseBuildCount++
-                            phases[phase.id] = PhaseCacheEntry(fingerprint, it)
+        val conflicts = mutableListOf<RecoveryConflict>()
+        var phaseStartDay = 0
+        val lastSeen = mutableMapOf<Int, SessionSlot>()
+        program.phases.forEach { phase ->
+            val sessionSets =
+                phase.days
+                    .flatMap { day -> day.sessions.map { it.id to muscles(it, inputs) } }
+                    .toMap()
+            val fingerprint = fingerprint(phase, inputs, sessionSets)
+            val cached = phases[phase.id]?.takeIf { it.fingerprint == fingerprint }
+            val result =
+                cached?.result ?: run {
+                    val compiled =
+                        SequenceCompiler.compile(phase) { session ->
+                            sessionSets[session.id] ?: MuscleSet.EMPTY
                         }
+                    PhaseRecoveryResult(
+                        compiled = compiled,
+                        inPhaseConflicts = PlanRecoveryChecker.checkPhase(compiled, inputs),
+                        firstAndLastOccurrences = occurrences(compiled),
+                    ).also {
+                        phaseBuildCount++
+                        phases[phase.id] = PhaseCacheEntry(fingerprint, it)
                     }
-                result.inPhaseConflicts
+                }
+            conflicts += result.inPhaseConflicts
+            conflicts += PlanRecoveryChecker.wrapAroundConflicts(result, inputs)
+
+            result.firstAndLastOccurrences.forEach { (muscleIndex, occurrences) ->
+                val earlier = lastSeen[muscleIndex]
+                if (earlier != null) {
+                    val first = occurrences.first
+                    val later = first.copy(dayIndex = phaseStartDay + first.dayIndex)
+                    PlanRecoveryChecker
+                        .transitionConflict(earlier, later, inputs.muscleAt(muscleIndex))
+                        ?.let(conflicts::add)
+                }
             }
+
+            result.compiled.repetitions?.let { repetitions ->
+                result.firstAndLastOccurrences.forEach { (muscleIndex, occurrences) ->
+                    val last = occurrences.last
+                    lastSeen[muscleIndex] =
+                        last.copy(
+                            dayIndex =
+                                phaseStartDay +
+                                    (repetitions - 1) * result.compiled.cycleDays +
+                                    last.dayIndex,
+                        )
+                }
+                phaseStartDay += repetitions * result.compiled.cycleDays + result.compiled.gapDays
+            }
+        }
         return RecoveryReport(conflicts)
     }
 
@@ -154,6 +211,7 @@ class RecoveryMemo {
                     }
                 },
             length = phase.length,
+            repeatCount = sanitizedRepeatCount(phase.length),
             gapDays = phase.gapDays.coerceIn(VALID_GAP_DAYS),
             inputsVersion = inputs.version,
         )
