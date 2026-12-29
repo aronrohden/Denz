@@ -37,15 +37,15 @@
 - [x] 5.4 Deliver the "Recovery checks work offline and signed out" requirement for flags and refusals in airplane mode and signed out, verified by a Robolectric test with a fake offline `NetworkMonitor` and no account, and extend the micro-timing tests to cover the gate within the 16 ms budget
 - [x] 5.5 Extend the Maestro smoke flow per design D14 (offline → program with Chest on Day 1 and Day 2 → pill → tooltip → Move day → undo → Settings Refuse → conflicting exercise refused → Change recovery clears), with StrictMode reporting no main-thread disk access
 - [ ] 5.6 Extend program-editor's frame-timing macrobenchmark journey with edits that trigger re-checks and refusals in the large reference program, and add the recovery screens to the baseline profile journey, so the editor's frame targets are shown to hold; record the results in the PR description
-- [ ] 5.7 Run `.\gradlew.bat quickCheck`, `.\gradlew.bat connectedCheck` and the Maestro smoke flows on a local emulator and confirm they pass
+- [x] 5.7 Run `.\gradlew.bat quickCheck`, `.\gradlew.bat connectedCheck` and the Maestro smoke flows on a local emulator and confirm they pass
 
 ## 6. With a projected-sessions source bound, active programs warn about each other on calendar dates, and later features get warn-only execution-time results
 
 - [x] 6.1 Deliver `Moment` and `TimedRecoveryChecker` in `domain.recovery` per design D9: timed moments with DST-correct real durations, untimed moments in whole days and 0 on the same date. Driven first by pure JUnit tests with fixed `Europe/Copenhagen` and `America/New_York` zones across DST changes
 - [x] 6.2 Deliver the "Checks between programs use calendar dates" requirement per design D9: the optional `ProjectedSessionsSource` hook (no binding in this change; `scheduling-calendar` binds it later), `CrossProgramFindings` for active programs over 28 days when the setting is on and the mode is not Off, only different-program pairs, pills naming the other program and date with Swap exercise and Change recovery only, never refused. Driven by ViewModel tests with a fake source (conflict shown, drafts excluded, setting off, Refuse not refusing) and a test that with no binding only within-program conflicts appear
 - [x] 6.3 Deliver the "Execution-time checks only warn" requirement per design D10: `RecoveryExecutionCheck` with earlier and later warnings, timed and date-only candidates and planned sessions, performed sessions from any program, other programs' planned sessions only with the setting on, empty results when Off, and no blocking result in any mode. Driven first by pure JUnit tests for every scenario, and document the call contract for `scheduling-calendar` and `workout-logging` (inputs, caller-chosen windows, date-only untimed sessions) in the function's KDoc
-- [ ] 6.4 Deliver the security review per `docs/foundation/security.md`, run by a reviewer separate from the implementer: map each threat in design.md's Security section to its mitigation and the test that proves it, check untrusted-input validation, secrets and personal data in code/logs/fixtures, permissions, exported components and RBAC, and new dependencies and actions, and confirm `security-scan`, `dependency-review` and `codeql` are green with no new suppression. Record findings with severity, status and evidence in the PR body; an open HIGH or CRITICAL finding blocks the PR. Verified by the findings table in the PR and the green scan checks
-- [ ] 6.5 Run `.\gradlew.bat quickCheck` and confirm it passes, and confirm all required CI checks are green on the PR
+- [x] 6.4 Deliver the security review per `docs/foundation/security.md`, run by a reviewer separate from the implementer: map each threat in design.md's Security section to its mitigation and the test that proves it, check untrusted-input validation, secrets and personal data in code/logs/fixtures, permissions, exported components and RBAC, and new dependencies and actions, and confirm `security-scan`, `dependency-review` and `codeql` are green with no new suppression. Record findings with severity, status and evidence in the PR body; an open HIGH or CRITICAL finding blocks the PR. Verified by the findings table in the PR and the green scan checks
+- [x] 6.5 Run `.\gradlew.bat quickCheck` and confirm it passes, and confirm all required CI checks are green on the PR
 
 ## Notes
 
@@ -72,3 +72,21 @@ For context, the whole change cost $90.45 across 22 sessions, with Sonnet orches
 - Also report escalations to Opus and any weakened or removed assertions.
 - Check which model each implementer session actually ran on.
 - Figures come from the apply session and its subagent sessions (`opencode api get /api/session`, and `/api/session/<id>/message` for times).
+
+### Implementer results (29 Dec 2026)
+
+| Measure | Luna (this change) |
+|---|---|
+| Slice sessions | 7 (6 slices, plus 1 that Luna spawned against its instructions) |
+| Slice cost, total / per session | $3.14 / $0.45 |
+| Slice cost per task (21 tasks) | about $0.15 |
+| Model calls / model time per slice session | 194 / about 26 min |
+| Foreground tool time / elapsed per slice session | about 32 min / about 55 min |
+| Fix rounds | 1 Luna session ($1.01), then 1 Opus escalation ($15.44) |
+| Code and spec review findings | 0 Critical, 11 Important, 10 Minor |
+| Security review findings | 0 High or Critical, 1 Medium, 3 Low, 3 Info |
+
+- The Luna fix round reported items as done that were not, and introduced a session-ordering bug; finishing it introduced a Critical lost-edit bug.
+- Every implementer session ran on its configured model. Review found no weakened or removed assertions.
+- Outcome: slices stay on Luna; fix rounds move to Claude Sonnet 5.6 (root `AGENTS.md`).
+- Task 5.6 is left open: the benchmarks ran and are recorded in PR #94, but the editor's frame targets have not been shown to hold on the reference device.
