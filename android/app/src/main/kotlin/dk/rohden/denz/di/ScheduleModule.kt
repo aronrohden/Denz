@@ -5,7 +5,9 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dk.rohden.denz.data.schedule.NoWorkoutLogging
+import dk.rohden.denz.data.schedule.ProcessScheduleResumeEvents
 import dk.rohden.denz.data.schedule.ScheduleRepository
+import dk.rohden.denz.data.schedule.ScheduleResumeEvents
 import dk.rohden.denz.data.schedule.ScheduleSource
 import dk.rohden.denz.data.schedule.ScheduleZoneProvider
 import dk.rohden.denz.data.schedule.SystemScheduleZoneProvider
@@ -22,4 +24,7 @@ abstract class ScheduleModule {
 
     @Binds
     abstract fun bindScheduleZoneProvider(provider: SystemScheduleZoneProvider): ScheduleZoneProvider
+
+    @Binds
+    abstract fun bindScheduleResumeEvents(provider: ProcessScheduleResumeEvents): ScheduleResumeEvents
 }

@@ -10,18 +10,29 @@ import assertk.assertions.isNotEmpty
 import assertk.assertions.isSameInstanceAs
 import dk.rohden.denz.data.program.start
 import dk.rohden.denz.domain.program.PlanEdit
+import dk.rohden.denz.domain.schedule.OccurrenceKey
+import dk.rohden.denz.domain.schedule.Performed
+import dk.rohden.denz.domain.schedule.PerformedState
 import dk.rohden.denz.domain.schedule.ProgramRun
 import dk.rohden.denz.domain.schedule.ScheduleProjector
+import dk.rohden.denz.domain.schedule.SessionStatus
+import dk.rohden.denz.domain.schedule.SlotKey
+import dk.rohden.denz.testing.FakeWorkoutLoggingBridge
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.dayRow
 import dk.rohden.denz.testing.phaseRow
 import dk.rohden.denz.testing.programRow
 import dk.rohden.denz.testing.sessionRow
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -33,8 +44,18 @@ import java.util.concurrent.CopyOnWriteArrayList
 class ScheduleRepositoryTest {
     private val data = MasterDataFixture()
 
+    @Before
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun useUnconfinedMainForTickerLifecycleEvents() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+    }
+
     @After
-    fun close() = data.close()
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun close() {
+        Dispatchers.resetMain()
+        data.close()
+    }
 
     @Test
     fun projectionUsesThePersistedRunAndChangesWhenTheProgramSkeletonChanges() =
@@ -108,6 +129,50 @@ class ScheduleRepositoryTest {
         assertThat(bridge.logDestination("log")).isEqualTo(null)
     }
 
+    @Test(timeout = 30_000)
+    fun performedRecordsFromTheBridgeMoveTheRunAndDiscardingTheLogRestoresItsDates() =
+        runTest {
+            val startDay = LocalDate.of(2026, 12, 21)
+            insertStrengthProgramWithTwoSessions()
+            assertThat(data.planWriter.start("strength", startDay).await()).isEqualTo(true)
+            val run = storedRun()
+            val bridge = FakeWorkoutLoggingBridge()
+            val repository = repository(bridge)
+
+            repository.observeProjections(10).test {
+                val initial = awaitItem().projections.single()
+                assertThat(initial.sessions.map { it.name to it.date })
+                    .containsExactly("Push" to startDay, "Pull" to startDay.plusDays(1))
+
+                bridge.performedRecords.value =
+                    listOf(
+                        Performed(
+                            occurrence = OccurrenceKey(run.id, SlotKey("base", 0, "day"), "session"),
+                            programId = "strength",
+                            logId = "log-push",
+                            startedAt = LocalDate.of(2026, 12, 20).atTime(22, 30).toInstant(ZoneOffset.UTC),
+                            zoneId = ZoneOffset.UTC.id,
+                            state = PerformedState.STARTED,
+                            displayName = "Push snapshot",
+                            programName = "Strength snapshot",
+                            exerciseIds = setOf("bench"),
+                        ),
+                    )
+                val performed = awaitItem().projections.single()
+                assertThat(performed.sessions.map { it.date to it.status })
+                    .containsExactly(
+                        LocalDate.of(2026, 12, 20) to SessionStatus.DONE,
+                        LocalDate.of(2026, 12, 21) to SessionStatus.PLANNED,
+                    )
+
+                bridge.performedRecords.value = emptyList()
+                val discarded = awaitItem().projections.single()
+                assertThat(discarded.sessions.map { it.name to it.date })
+                    .containsExactly("Push" to startDay, "Pull" to startDay.plusDays(1))
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
     @Test
     fun changingOneProgramReusesTheOtherMemoizedProjectionAndMatchesFreshCalculation() =
         runTest {
@@ -153,10 +218,12 @@ class ScheduleRepositoryTest {
             assertThat(data.planWriter.start("strength", startDay).await()).isEqualTo(true)
             val projectionThreads = CopyOnWriteArrayList<Thread>()
             val repository =
-                repository { skeleton, run, today, horizon, zone, performed ->
-                    projectionThreads += Thread.currentThread()
-                    ScheduleProjector.project(skeleton, run, today, horizon, zone, performed = performed)
-                }
+                repository(
+                    projector = { skeleton, run, today, horizon, zone, performed ->
+                        projectionThreads += Thread.currentThread()
+                        ScheduleProjector.project(skeleton, run, today, horizon, zone, performed = performed)
+                    },
+                )
 
             repository.observeProjections(10).first()
 
@@ -178,6 +245,12 @@ class ScheduleRepositoryTest {
         data.insertSessions(sessionRow("running-session", "running", "running-day", name = "Run"))
     }
 
+    private suspend fun insertStrengthProgramWithTwoSessions() {
+        insertStrengthProgram()
+        data.insertDays(dayRow("day-2", "strength", "base", position = 1))
+        data.insertSessions(sessionRow("session-2", "strength", "day-2", name = "Pull"))
+    }
+
     private suspend fun storedRun(programId: String = "strength"): ProgramRun {
         val stored =
             data.database
@@ -187,22 +260,25 @@ class ScheduleRepositoryTest {
         return ProgramRun(stored.id, stored.programId, stored.createdAt, LocalDate.ofEpochDay(stored.startDay))
     }
 
-    private fun repository(projector: ProjectionCalculator? = null) =
-        ScheduleRepository(
-            database = data.database,
-            programs = data.programRepository,
-            ticker =
-                DayTicker(
-                    ApplicationProvider.getApplicationContext(),
-                    data.clock,
-                    Dispatchers.Default,
-                    ScheduleZoneProvider { ZoneOffset.UTC },
-                ),
-            workoutLogging = NoWorkoutLogging(),
-            dispatcher = Dispatchers.Default,
-            calculateProjection =
-                projector ?: { skeleton, run, today, horizon, zone, performed ->
-                    ScheduleProjector.project(skeleton, run, today, horizon, zone, performed = performed)
-                },
-        )
+    private fun repository(
+        workoutLogging: WorkoutLoggingBridge = NoWorkoutLogging(),
+        projector: ProjectionCalculator? = null,
+    ) = ScheduleRepository(
+        database = data.database,
+        programs = data.programRepository,
+        ticker =
+            DayTicker(
+                ApplicationProvider.getApplicationContext(),
+                data.clock,
+                Dispatchers.Default,
+                ScheduleZoneProvider { ZoneOffset.UTC },
+                ScheduleResumeEvents { {} },
+            ),
+        workoutLogging = workoutLogging,
+        dispatcher = Dispatchers.Default,
+        calculateProjection =
+            projector ?: { skeleton, run, today, horizon, zone, performed ->
+                ScheduleProjector.project(skeleton, run, today, horizon, zone, performed = performed)
+            },
+    )
 }

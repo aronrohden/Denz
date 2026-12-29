@@ -5,14 +5,17 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ProcessLifecycleOwner
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dk.rohden.denz.di.DefaultDispatcher
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
@@ -33,6 +36,25 @@ fun interface ScheduleZoneProvider {
     fun current(): ZoneId
 }
 
+fun interface ScheduleResumeEvents {
+    fun observe(onResume: () -> Unit): () -> Unit
+}
+
+@Singleton
+class ProcessScheduleResumeEvents
+    @Inject
+    constructor() : ScheduleResumeEvents {
+        override fun observe(onResume: () -> Unit): () -> Unit {
+            val lifecycle = ProcessLifecycleOwner.get().lifecycle
+            val observer =
+                LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) onResume()
+                }
+            lifecycle.addObserver(observer)
+            return { lifecycle.removeObserver(observer) }
+        }
+    }
+
 @Singleton
 class SystemScheduleZoneProvider
     @Inject
@@ -49,6 +71,7 @@ class DayTicker
         private val clock: Clock,
         @DefaultDispatcher private val dispatcher: CoroutineDispatcher,
         private val zones: ScheduleZoneProvider,
+        private val resumeEvents: ScheduleResumeEvents,
     ) {
         private val appContext = context.applicationContext
 
@@ -72,6 +95,10 @@ class DayTicker
                         addAction(Intent.ACTION_DATE_CHANGED)
                     }
                 ContextCompat.registerReceiver(appContext, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+                val removeResumeObserver =
+                    withContext(Dispatchers.Main.immediate) {
+                        resumeEvents.observe { changes.trySend(Unit) }
+                    }
                 try {
                     changes.trySend(Unit)
                     while (currentCoroutineContext().isActive) {
@@ -84,8 +111,9 @@ class DayTicker
                         withContext(dispatcher) { withTimeoutOrNull(waitMillis) { changes.receive() } }
                     }
                 } finally {
+                    withContext(Dispatchers.Main.immediate) { removeResumeObserver() }
                     appContext.unregisterReceiver(receiver)
                     changes.close()
                 }
-            }.distinctUntilChanged()
+            }
     }

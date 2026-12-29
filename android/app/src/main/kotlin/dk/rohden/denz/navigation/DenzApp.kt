@@ -24,6 +24,7 @@ import dk.rohden.denz.R
 import dk.rohden.denz.account.ui.AccountDeletionViewModel
 import dk.rohden.denz.calendar.ui.CalendarRoute
 import dk.rohden.denz.calendar.ui.CalendarViewModel
+import dk.rohden.denz.data.schedule.WorkoutLogDestination
 import dk.rohden.denz.designsystem.theme.DenzMotion
 import dk.rohden.denz.exercises.ui.EquipmentEditorViewModel
 import dk.rohden.denz.exercises.ui.EquipmentListViewModel
@@ -85,6 +86,7 @@ fun DenzApp(
     programsViewModelProvider: @Composable () -> ProgramsViewModel = { hiltViewModel() },
     programEditorViewModelProvider: @Composable (NavBackStackEntry) -> ProgramEditorViewModel = { hiltViewModel(it) },
     calendarViewModelProvider: @Composable (NavBackStackEntry) -> CalendarViewModel = { hiltViewModel(it) },
+    onOpenWorkoutLog: ((WorkoutLogDestination) -> Unit)? = null,
     exercisePickerViewModelProvider: @Composable () -> ExercisePickerViewModel = { hiltViewModel() },
     importRequest: ImportRequest? = null,
 ) {
@@ -117,6 +119,7 @@ fun DenzApp(
                 gymsViewModelProvider,
                 programsViewModelProvider,
                 calendarViewModelProvider,
+                onOpenWorkoutLog,
             ) {
                 programEditorDestination(navController, programEditorViewModelProvider, exercisePickerViewModelProvider)
                 exerciseEditorDestination(navController, exerciseEditorViewModelProvider)
@@ -182,6 +185,7 @@ private fun NavGraphBuilder.plan(
     gymsViewModelProvider: @Composable () -> GymsViewModel,
     programsViewModelProvider: @Composable () -> ProgramsViewModel,
     calendarViewModelProvider: @Composable (NavBackStackEntry) -> CalendarViewModel,
+    onOpenWorkoutLog: ((WorkoutLogDestination) -> Unit)?,
     managementDestinations: NavGraphBuilder.() -> Unit,
 ) {
     navigation<PlanGraph>(startDestination = PlanRoute) {
@@ -222,6 +226,7 @@ private fun NavGraphBuilder.plan(
                         viewModel = calendarViewModelProvider(entry),
                         contentPadding = padding,
                         onGoToPrograms = onGoToPrograms,
+                        onOpenWorkoutLog = onOpenWorkoutLog,
                     )
                 },
                 onNewGym = { navController.navigate(GymEditorRoute()) { launchSingleTop = true } },

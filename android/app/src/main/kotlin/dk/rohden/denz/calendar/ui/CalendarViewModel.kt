@@ -7,9 +7,13 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dk.rohden.denz.data.device.CalendarViewPreference
 import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.schedule.DEFAULT_SCHEDULE_HORIZON_DAYS
+import dk.rohden.denz.data.schedule.NoWorkoutLogging
 import dk.rohden.denz.data.schedule.ScheduleSnapshot
 import dk.rohden.denz.data.schedule.ScheduleSource
+import dk.rohden.denz.data.schedule.WorkoutLogDestination
+import dk.rohden.denz.data.schedule.WorkoutLoggingBridge
 import dk.rohden.denz.di.DefaultDispatcher
+import dk.rohden.denz.domain.schedule.Performed
 import dk.rohden.denz.domain.schedule.Projection
 import dk.rohden.denz.domain.schedule.ProjectionEntry
 import dk.rohden.denz.domain.schedule.SessionStatus
@@ -19,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -28,6 +33,7 @@ import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 import javax.inject.Inject
 
@@ -40,6 +46,7 @@ enum class CalendarViewMode {
 data class CalendarUiState(
     val today: LocalDate? = null,
     val hasActivePrograms: Boolean = false,
+    val hasPerformedSessions: Boolean = false,
     val agenda: List<CalendarAgendaRow> = emptyList(),
     val viewMode: CalendarViewMode = CalendarViewMode.MONTH,
     val visibleMonth: YearMonth? = null,
@@ -73,14 +80,16 @@ sealed interface CalendarAgendaRow {
 @Immutable
 data class CalendarSessionRow(
     val occurrenceKey: String,
+    val programId: String,
     val date: LocalDate,
     val programName: String,
     val sessionName: String,
     val timeOfDayMinutes: Int?,
     val status: SessionStatus,
-    val phaseName: String,
-    val dayNumber: Int,
-    val dayCount: Int,
+    val logId: String?,
+    val phaseName: String?,
+    val dayNumber: Int?,
+    val dayCount: Int?,
     val planOrder: Int,
     val programStartDay: LocalDate,
 )
@@ -93,16 +102,26 @@ class CalendarViewModel
         schedules: ScheduleSource,
         private val devicePreferences: DevicePreferencesRepository,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
+        private val workoutLogging: WorkoutLoggingBridge = NoWorkoutLogging(),
     ) : ViewModel() {
         private val horizonDays = MutableStateFlow(DEFAULT_SCHEDULE_HORIZON_DAYS)
         private val firstDayOfWeek = MutableStateFlow(DayOfWeek.MONDAY)
         private val requestedMonth = MutableStateFlow<YearMonth?>(null)
         private val selectedViewMode = MutableStateFlow<CalendarViewMode?>(null)
         private val monthModelCache = CalendarMonthModelCache()
+        private val performedInCalendarRange =
+            workoutLogging
+                .observePerformedInRange(LocalDate.MIN.toEpochDay(), LocalDate.MAX.toEpochDay())
+                .distinctUntilChanged()
 
         val uiState: StateFlow<CalendarUiState> =
             combine(
-                horizonDays.flatMapLatest { schedules.observeProjections(it) },
+                combine(horizonDays.flatMapLatest { schedules.observeProjections(it) }, performedInCalendarRange) {
+                    snapshot,
+                    performed,
+                    ->
+                    snapshot.copy(performed = performed)
+                },
                 firstDayOfWeek,
                 devicePreferences.observe(),
                 requestedMonth,
@@ -117,6 +136,8 @@ class CalendarViewModel
                 )
             }.flowOn(dispatcher)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), CalendarUiState())
+
+        fun logDestination(logId: String): WorkoutLogDestination? = workoutLogging.logDestination(logId)
 
         fun useFirstDayOfWeek(day: DayOfWeek) {
             firstDayOfWeek.value = day
@@ -162,10 +183,8 @@ internal fun ScheduleSnapshot.toCalendarUiState(
     requestedMonth: YearMonth? = null,
     monthModelCache: CalendarMonthModelCache = CalendarMonthModelCache(),
 ): CalendarUiState {
-    val sessionsByDate =
-        projections
-            .flatMap { projection -> projection.sessions.map { it.toRow(projection) } }
-            .groupBy(CalendarSessionRow::date)
+    val calendarRows = calendarSessionRows()
+    val sessionsByDate = calendarRows.groupBy(CalendarSessionRow::date)
     val restDates =
         projections
             .flatMap { it.entries }
@@ -176,6 +195,7 @@ internal fun ScheduleSnapshot.toCalendarUiState(
     return CalendarUiState(
         today = today.date,
         hasActivePrograms = projections.isNotEmpty(),
+        hasPerformedSessions = calendarRows.any { it.status == SessionStatus.DONE },
         agenda = agendaRows(sessionsByDate, restDates, firstDayOfWeek),
         viewMode = viewModeOverride ?: viewPreference.toCalendarViewMode(),
         visibleMonth = visibleMonth,
@@ -183,27 +203,97 @@ internal fun ScheduleSnapshot.toCalendarUiState(
     )
 }
 
-internal fun ProjectionEntry.Session.toRow(projection: Projection) =
-    CalendarSessionRow(
-        occurrenceKey =
-            listOf(
+internal const val OTHER_PROGRAM_ROW_ID = "__calendar_other__"
+internal const val OTHER_PROGRAM_ROW_NAME = "Other"
+
+internal fun ScheduleSnapshot.calendarSessionRows(): List<CalendarSessionRow> {
+    val activePrograms = projections.associateBy(Projection::programId)
+    val projectedOccurrences = projections.flatMap { it.sessions }.mapTo(mutableSetOf()) { it.occurrence }
+    val validPerformed =
+        performed
+            .distinctBy(Performed::logId)
+            .mapNotNull { record ->
+                runCatching { record.startedAt.atZone(ZoneId.of(record.zoneId)).toLocalDate() }
+                    .getOrNull()
+                    ?.let { DatedPerformed(record, it) }
+            }
+    val performedByOccurrence =
+        validPerformed
+            .mapNotNull { record -> record.performed.occurrence?.let { it to record } }
+            .toMap()
+    val representedLogIds = mutableSetOf<String>()
+    val projectedRows =
+        projections.flatMap { projection ->
+            projection.sessions.map { session ->
+                val logged = performedByOccurrence[session.occurrence]
+                if (logged != null) representedLogIds += logged.performed.logId
+                session.toRow(projection, logged)
+            }
+        }
+    val outsideRows =
+        validPerformed
+            .filter { it.performed.logId !in representedLogIds && it.performed.occurrence !in projectedOccurrences }
+            .sortedWith(compareBy<DatedPerformed> { it.date }.thenBy { it.performed.startedAt })
+            .mapIndexed { index, logged ->
+                val record = logged.performed
+                val activeProgram = activePrograms[record.programId]
+                CalendarSessionRow(
+                    occurrenceKey = record.performedRowKey(),
+                    programId = activeProgram?.programId ?: OTHER_PROGRAM_ROW_ID,
+                    date = logged.date,
+                    programName = activeProgram?.programName ?: OTHER_PROGRAM_ROW_NAME,
+                    sessionName = record.displayName.ifBlank { "Workout" },
+                    timeOfDayMinutes = null,
+                    status = SessionStatus.DONE,
+                    logId = record.logId,
+                    phaseName = null,
+                    dayNumber = null,
+                    dayCount = null,
+                    planOrder = Int.MAX_VALUE - validPerformed.size + index,
+                    programStartDay = activeProgram?.run?.startDay ?: logged.date,
+                )
+            }
+    return projectedRows + outsideRows
+}
+
+private data class DatedPerformed(
+    val performed: Performed,
+    val date: LocalDate,
+)
+
+internal fun ProjectionEntry.Session.toRow(projection: Projection): CalendarSessionRow = toRow(projection, null)
+
+private fun ProjectionEntry.Session.toRow(
+    projection: Projection,
+    logged: DatedPerformed?,
+) = CalendarSessionRow(
+    occurrenceKey =
+        logged?.performed?.performedRowKey()
+            ?: listOf(
                 occurrence.runId,
                 occurrence.slot.phaseId,
                 occurrence.slot.iteration,
                 occurrence.slot.dayId,
                 sessionId,
             ).joinToString(":"),
-        date = date,
-        programName = projection.programName,
-        sessionName = name,
-        timeOfDayMinutes = timeOfDayMinutes,
-        status = status,
-        phaseName = position.phaseName,
-        dayNumber = position.dayNumber,
-        dayCount = position.dayCount,
-        planOrder = planOrder,
-        programStartDay = projection.run.startDay,
-    )
+    programId = programId,
+    date = logged?.date ?: date,
+    programName = logged?.performed?.programName?.ifBlank { projection.programName } ?: projection.programName,
+    sessionName = logged?.performed?.displayName?.ifBlank { name } ?: name,
+    timeOfDayMinutes = timeOfDayMinutes,
+    status = status,
+    logId = logged?.performed?.logId,
+    phaseName = position.phaseName,
+    dayNumber = position.dayNumber,
+    dayCount = position.dayCount,
+    planOrder = planOrder,
+    programStartDay = projection.run.startDay,
+)
+
+private fun Performed.performedRowKey(): String =
+    occurrence?.let { key ->
+        listOf(key.runId, key.slot.phaseId, key.slot.iteration, key.slot.dayId, key.sessionId).joinToString(":")
+    } ?: "log:$logId"
 
 private val dayOrder =
     compareBy<CalendarSessionRow> { it.timeOfDayMinutes == null }

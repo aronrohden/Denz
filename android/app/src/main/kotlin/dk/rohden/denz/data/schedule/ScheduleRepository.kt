@@ -30,6 +30,7 @@ import javax.inject.Singleton
 data class ScheduleSnapshot(
     val today: ScheduleDay,
     val projections: List<Projection>,
+    val performed: List<Performed> = emptyList(),
 )
 
 const val DEFAULT_SCHEDULE_HORIZON_DAYS = 400L

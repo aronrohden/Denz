@@ -21,6 +21,7 @@ import dk.rohden.denz.R
 import dk.rohden.denz.data.schedule.ScheduleDay
 import dk.rohden.denz.data.schedule.ScheduleSnapshot
 import dk.rohden.denz.data.schedule.ScheduleSource
+import dk.rohden.denz.designsystem.DETAIL_SHEET_TAG
 import dk.rohden.denz.designsystem.LocalRegionalSettings
 import dk.rohden.denz.designsystem.RegionalSettings
 import dk.rohden.denz.domain.schedule.OccurrenceKey
@@ -179,6 +180,62 @@ class CalendarMonthScreenTest {
         rule.onNodeWithTag("calendar_session_row_${session.occurrenceKey}").performClick()
         rule.waitForIdle()
         assertThatEquals("Run", selectedSession.value)
+    }
+
+    @Test
+    fun skippedSessionOpensAStatusAndDateDetailPopup() {
+        val today = LocalDate.of(2027, 1, 6)
+        val skippedDate = today.minusDays(2)
+        val run = run("strength", today.minusDays(10))
+        val projection = projection(run, session(run, "push", "Push", skippedDate, null, SessionStatus.SKIPPED, 0))
+        show(viewModel(today, projection), mutableStateOf(regional("en-US")))
+
+        rule.onNodeWithTag(dayTag(skippedDate)).performClick()
+        rule
+            .onNodeWithTag("calendar_session_row_${projection.sessions.single().toRow(projection).occurrenceKey}")
+            .performClick()
+
+        rule.onNodeWithTag(DETAIL_SHEET_TAG).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.calendar_status_skipped)).assertIsDisplayed()
+        rule.onNodeWithText("Monday, 4 January 2027").assertIsDisplayed()
+    }
+
+    @Test
+    fun doneSessionWithoutALogDestinationShowsItsStatusAndDate() {
+        val today = LocalDate.of(2027, 1, 6)
+        val doneDate = today.minusDays(3)
+        val run = run("strength", today.minusDays(10))
+        val projection = projection(run, session(run, "push", "Push", doneDate, null, SessionStatus.DONE, 0))
+        show(viewModel(today, projection), mutableStateOf(regional("en-US")))
+
+        rule.onNodeWithTag(dayTag(doneDate)).performClick()
+        rule
+            .onNodeWithTag("calendar_session_row_${projection.sessions.single().toRow(projection).occurrenceKey}")
+            .performClick()
+
+        rule.onNodeWithTag(DETAIL_SHEET_TAG).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.calendar_status_done)).assertIsDisplayed()
+        rule.onNodeWithText("Sunday, 3 January 2027").assertIsDisplayed()
+    }
+
+    @Test
+    fun restDayOpensAStatusAndDateDetailPopup() {
+        val today = LocalDate.of(2027, 1, 6)
+        val restDate = today.minusDays(1)
+        val run = run("strength", today.minusDays(10))
+        val projection =
+            projection(
+                run,
+                ProjectionEntry.Rest(run.programId, "Strength", restDate, "rest", "Base"),
+            )
+        show(viewModel(today, projection), mutableStateOf(regional("en-US")))
+
+        rule.onNodeWithTag(dayTag(restDate)).performClick()
+        rule.onNodeWithText(string(R.string.calendar_session_heading, "Strength", "Rest")).performClick()
+
+        rule.onNodeWithTag(DETAIL_SHEET_TAG).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.calendar_status_rest)).assertIsDisplayed()
+        rule.onNodeWithText("Tuesday, 5 January 2027").assertIsDisplayed()
     }
 
     @Test

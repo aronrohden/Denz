@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzBottomSheet
 import dk.rohden.denz.designsystem.LocalRegionalSettings
+import dk.rohden.denz.schedule.ui.ScheduleStatus
 import dk.rohden.denz.schedule.ui.ScheduleStatusIcon
 import dk.rohden.denz.schedule.ui.asScheduleStatus
 import java.time.LocalTime
@@ -35,6 +36,7 @@ internal fun DaySheet(
     day: CalendarMonthDay,
     onDismiss: () -> Unit,
     onSessionSelect: (CalendarSessionRow) -> Unit,
+    onRestSelect: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val regional = LocalRegionalSettings.current
@@ -44,6 +46,7 @@ internal fun DaySheet(
             DateTimeFormatter.ofPattern(regional.timePattern, regional.locale)
         }
     val sessions = day.sessions.sortedWith(daySheetSessionOrder)
+    val restPrograms = day.programs.filter { it.sessions.isEmpty() }
     DenzBottomSheet(onDismiss = onDismiss, modifier = modifier.testTag("calendar_day_sheet")) {
         Column(
             Modifier
@@ -56,7 +59,7 @@ internal fun DaySheet(
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(bottom = 8.dp),
             )
-            if (sessions.isEmpty()) {
+            if (sessions.isEmpty() && restPrograms.isEmpty()) {
                 Text(
                     stringResource(R.string.calendar_day_no_sessions),
                     style = MaterialTheme.typography.bodyLarge,
@@ -70,7 +73,36 @@ internal fun DaySheet(
                     timePattern = timePattern,
                 )
             }
+            restPrograms.forEach { program ->
+                DaySheetRest(program.programName, onRestSelect)
+            }
         }
+    }
+}
+
+@Composable
+private fun DaySheetRest(
+    programName: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ScheduleStatusIcon(ScheduleStatus.REST, Modifier.size(24.dp), contentDescription = null)
+        Text(
+            stringResource(
+                R.string.calendar_session_heading,
+                programName,
+                stringResource(R.string.calendar_status_rest),
+            ),
+            style = MaterialTheme.typography.bodyLarge,
+        )
     }
 }
 

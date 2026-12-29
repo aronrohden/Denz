@@ -77,8 +77,20 @@ object ScheduleProjector {
         val performedDates =
             performed
                 .filter { it.programId == skeleton.programId && it.occurrence?.runId == run.id }
-                .associate { it.occurrence!! to it.startedAt.atZone(ZoneId.of(it.zoneId)).toLocalDate() }
-        val walk = ScheduleWalk(skeleton, visiblePhases, run, today, zone, performedDates)
+                .mapNotNull { record ->
+                    val occurrence = record.occurrence ?: return@mapNotNull null
+                    runCatching { occurrence to record.startedAt.atZone(ZoneId.of(record.zoneId)).toLocalDate() }
+                        .getOrNull()
+                }.groupBy({ it.first }, { it.second })
+                .mapNotNull { (occurrence, dates) -> dates.minOrNull()?.let { occurrence to it } }
+                .toMap()
+        val firstPerformedSlotDate =
+            (SequenceWalker.walk(skeleton, decisions).firstOrNull() as? ScheduleSlot.Day)?.let { day ->
+                day.day.sessions
+                    .mapNotNull { session -> performedDates[OccurrenceKey(run.id, day.key, session.id)] }
+                    .minOrNull()
+            }
+        val walk = ScheduleWalk(skeleton, visiblePhases, run, today, zone, performedDates, firstPerformedSlotDate)
         var finished = true
 
         for (slot in SequenceWalker.walk(skeleton, decisions)) {
@@ -138,6 +150,7 @@ private class ScheduleWalk(
     private val today: LocalDate,
     private val zone: ZoneId,
     private val performedDates: Map<OccurrenceKey, LocalDate>,
+    firstPerformedSlotDate: LocalDate?,
 ) {
     private val phaseNumbers = visiblePhases.withIndex().associate { it.value.id to it.index + 1 }
     private val phaseById = skeleton.phases.associateBy { it.id }
@@ -145,7 +158,7 @@ private class ScheduleWalk(
     private var nextSessionOrder = 0
 
     val entries = mutableListOf<ProjectionEntry>()
-    var cursor: LocalDate = if (hasPerformed || run.startDay >= today) run.startDay else today
+    var cursor: LocalDate = firstPerformedSlotDate ?: if (hasPerformed || run.startDay >= today) run.startDay else today
         private set
 
     fun add(slot: ScheduleSlot) {
@@ -161,7 +174,10 @@ private class ScheduleWalk(
                 .atZone(zone)
                 .toLocalDate()
         if (createdDay.isAfter(cursor)) return
-        val date = cursor
+        val performedInSlot =
+            slot.day.sessions
+                .mapNotNull { session -> performedDates[OccurrenceKey(run.id, slot.key, session.id)] }
+        val date = performedInSlot.minOrNull() ?: cursor
         val phase = phaseById.getValue(slot.phaseId)
         val position =
             SessionPosition(
@@ -175,7 +191,7 @@ private class ScheduleWalk(
                 dayCount = slot.dayCount,
             )
         if (slot.day.rest || slot.day.sessions.isEmpty()) addRest(date, slot.key, position.phaseName)
-        var lastSessionDay = date
+        var lastSessionDay = maxOf(cursor, date)
         slot.day.sessions.forEachIndexed { sessionIndex, session ->
             val occurrence = OccurrenceKey(run.id, slot.key, session.id)
             val actualDay = performedDates[occurrence]

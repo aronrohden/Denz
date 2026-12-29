@@ -20,6 +20,12 @@ internal object ScheduleGen {
     fun assertProperties(seed: Int) {
         val generated = generate(seed)
         verify(seed, "determinism", generated, ::deterministic)
+        verify(
+            seed,
+            "performed date independent of projection zone",
+            generated,
+            ::performedDateIndependentOfProjectionZone,
+        )
         verify(seed, "non-decreasing slot dates", generated, ::nonDecreasingDates)
         verify(seed, "finite occurrence conservation", generated, ::conservesOccurrences)
         verify(seed, "horizon prefix", generated, ::prefixIsStable)
@@ -65,6 +71,27 @@ internal object ScheduleGen {
                 case.performed.shuffled(random),
             )
         check(first == shuffled)
+    }
+
+    private fun performedDateIndependentOfProjectionZone(case: ScheduleGenCase) {
+        val run = run(case)
+        val zones = listOf(zone, ZoneId.of("UTC"), ZoneId.of("America/New_York"), ZoneId.of("Pacific/Auckland"))
+        val performedDatesByZone =
+            zones.map { currentZone ->
+                ScheduleProjector
+                    .project(
+                        case.skeleton,
+                        run,
+                        today,
+                        today.plusDays(120),
+                        currentZone,
+                        case.decisions,
+                        case.performed,
+                    ).sessions
+                    .filter { it.status == SessionStatus.DONE }
+                    .map { it.occurrence to it.date }
+            }
+        check(performedDatesByZone.distinct().size == 1)
     }
 
     private fun nonDecreasingDates(case: ScheduleGenCase) {

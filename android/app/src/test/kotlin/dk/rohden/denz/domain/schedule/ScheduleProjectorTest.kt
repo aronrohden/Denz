@@ -131,6 +131,118 @@ class ScheduleProjectorTest {
     }
 
     @Test
+    fun firstPerformedSessionAnchorsLateAndEarlyStartsAndDiscardingItRestoresTheChosenDates() {
+        val schedule = skeleton(listOf(phase(days = listOf(training("Push"), rest(), training("Pull")))))
+        val run = run(schedule)
+        val first = sessionOccurrence(run, "Push")
+        val lateToday = start.plusDays(1)
+        val late =
+            performed(
+                first,
+                startedAt = lateToday.atTime(22, 30).atZone(zone).toInstant(),
+                state = PerformedState.AUTO_FINISHED,
+            )
+        val lateProjection = project(schedule, run, lateToday, late)
+
+        assertThat(lateProjection.sessions.map { Triple(it.name, it.date, it.status) })
+            .containsExactly(
+                Triple("Push", lateToday, SessionStatus.DONE),
+                Triple("Pull", lateToday.plusDays(2), SessionStatus.PLANNED),
+            )
+
+        val earlyToday = start.minusDays(2)
+        val early = performed(first, startedAt = earlyToday.atTime(22, 30).atZone(zone).toInstant())
+        val earlyProjection = project(schedule, run, earlyToday, early)
+        val afterDiscard = project(schedule, runDate = earlyToday, run = run, today = earlyToday)
+
+        assertThat(earlyProjection.sessions.map { it.name to it.date })
+            .containsExactly("Push" to earlyToday, "Pull" to earlyToday.plusDays(2))
+        assertThat(afterDiscard.sessions.map { it.name to it.date })
+            .containsExactly("Push" to start, "Pull" to start.plusDays(2))
+    }
+
+    @Test
+    fun startedCompletedAndAutoFinishedRecordsAllCountAsPerformedOnTheirLoggedStartDate() {
+        val schedule =
+            skeleton(
+                listOf(phase(days = listOf(training("Started"), training("Completed"), training("Auto")))),
+            )
+        val run = run(schedule)
+        val records =
+            listOf(
+                performed(
+                    sessionOccurrence(run, "Started"),
+                    start.atTime(8, 0).atZone(zone).toInstant(),
+                    PerformedState.STARTED,
+                ),
+                performed(
+                    sessionOccurrence(run, "Completed"),
+                    start
+                        .plusDays(1)
+                        .atTime(9, 0)
+                        .atZone(zone)
+                        .toInstant(),
+                    PerformedState.COMPLETED,
+                ),
+                performed(
+                    sessionOccurrence(run, "Auto"),
+                    start
+                        .plusDays(2)
+                        .atTime(22, 30)
+                        .atZone(zone)
+                        .toInstant(),
+                    PerformedState.AUTO_FINISHED,
+                ),
+            )
+
+        val projection = project(schedule, run, start, records)
+
+        assertThat(projection.sessions.map { Triple(it.name, it.date, it.status) })
+            .containsExactly(
+                Triple("Started", start, SessionStatus.DONE),
+                Triple("Completed", start.plusDays(1), SessionStatus.DONE),
+                Triple("Auto", start.plusDays(2), SessionStatus.DONE),
+            )
+    }
+
+    @Test
+    fun performedLocalDateIsIndependentOfTheProjectionZone() {
+        val schedule = skeleton(listOf(phase(days = listOf(training("Push"), training("Pull")))))
+        val run = run(schedule)
+        val loggedZone = ZoneId.of("Europe/Copenhagen")
+        val record =
+            performed(
+                sessionOccurrence(run, "Push"),
+                Instant.parse("2027-01-05T00:30:00Z"),
+                PerformedState.STARTED,
+                zoneId = loggedZone.id,
+            )
+        val expectedDate = LocalDate.of(2027, 1, 5)
+        val projectedDates =
+            listOf("UTC", "America/New_York", "Pacific/Auckland").map { currentZone ->
+                ScheduleProjector
+                    .project(
+                        schedule,
+                        run,
+                        start,
+                        start.plusDays(5),
+                        ZoneId.of(currentZone),
+                        performed = listOf(record),
+                    ).sessions
+                    .first()
+                    .date
+            }
+
+        assertThat(projectedDates).containsExactly(expectedDate, expectedDate, expectedDate)
+    }
+
+    @Test
+    fun wallClockTimesStayOnTheirCalendarDatesAcrossBothDstTransitions() {
+        assertDstDate(ZoneId.of("Europe/Copenhagen"), LocalDate.of(2027, 3, 28))
+        assertDstDate(ZoneId.of("America/New_York"), LocalDate.of(2027, 3, 14))
+    }
+
+    @Test
     fun determinismMonotonicityConservationAndPrefixHoldForSeededSchedules() {
         repeat(500) { seed ->
             ScheduleGen.assertProperties(seed)
@@ -172,7 +284,79 @@ class ScheduleProjectorTest {
     private fun project(
         skeleton: ScheduleSkeleton,
         runDate: LocalDate = start,
-    ) = ScheduleProjector.project(skeleton, run(skeleton, runDate), start, start.plusDays(30), zone)
+        run: ProgramRun = run(skeleton, runDate),
+        today: LocalDate = start,
+        performed: List<Performed> = emptyList(),
+    ) = ScheduleProjector.project(skeleton, run, today, today.plusDays(30), zone, performed = performed)
+
+    private fun project(
+        skeleton: ScheduleSkeleton,
+        run: ProgramRun,
+        today: LocalDate,
+        performed: Performed,
+    ) = ScheduleProjector.project(skeleton, run, today, today.plusDays(30), zone, performed = listOf(performed))
+
+    private fun project(
+        skeleton: ScheduleSkeleton,
+        run: ProgramRun,
+        today: LocalDate,
+        performed: List<Performed>,
+    ) = ScheduleProjector.project(skeleton, run, today, today.plusDays(30), zone, performed = performed)
+
+    private fun assertDstDate(
+        zone: ZoneId,
+        date: LocalDate,
+    ) {
+        val schedule =
+            skeleton(
+                listOf(
+                    phase(
+                        days =
+                            listOf(
+                                ScheduleDay(
+                                    "dst-day",
+                                    Instant.EPOCH,
+                                    rest = false,
+                                    sessions = listOf(ScheduleSession("run", "Run", 7 * 60)),
+                                ),
+                                training("Next"),
+                            ),
+                    ),
+                ),
+            )
+        val projection =
+            ScheduleProjector.project(
+                schedule,
+                run(schedule, date),
+                date.minusDays(1),
+                date.plusDays(1),
+                zone,
+            )
+
+        assertThat(projection.sessions.map { it.date to it.timeOfDayMinutes })
+            .containsExactly(date to 420, date.plusDays(1) to null)
+    }
+
+    private fun sessionOccurrence(
+        run: ProgramRun,
+        sessionId: String,
+    ) = OccurrenceKey(run.id, SlotKey("phase", 0, "day-$sessionId"), sessionId)
+
+    private fun performed(
+        occurrence: OccurrenceKey,
+        startedAt: Instant,
+        state: PerformedState = PerformedState.COMPLETED,
+        zoneId: String = zone.id,
+    ) = Performed(
+        occurrence = occurrence,
+        programId = "strength",
+        logId = "log-${occurrence.sessionId}",
+        startedAt = startedAt,
+        zoneId = zoneId,
+        state = state,
+        displayName = occurrence.sessionId,
+        programName = "Strength",
+    )
 
     private fun run(
         skeleton: ScheduleSkeleton,

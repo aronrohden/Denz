@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -15,8 +16,12 @@ import dk.rohden.denz.R
 import dk.rohden.denz.data.schedule.ScheduleDay
 import dk.rohden.denz.data.schedule.ScheduleSnapshot
 import dk.rohden.denz.data.schedule.ScheduleSource
+import dk.rohden.denz.data.schedule.WorkoutLogDestination
+import dk.rohden.denz.designsystem.DETAIL_SHEET_TAG
 import dk.rohden.denz.designsystem.RegionalSettings
 import dk.rohden.denz.domain.schedule.OccurrenceKey
+import dk.rohden.denz.domain.schedule.Performed
+import dk.rohden.denz.domain.schedule.PerformedState
 import dk.rohden.denz.domain.schedule.ProgramRun
 import dk.rohden.denz.domain.schedule.Projection
 import dk.rohden.denz.domain.schedule.ProjectionEntry
@@ -24,10 +29,12 @@ import dk.rohden.denz.domain.schedule.SessionPosition
 import dk.rohden.denz.domain.schedule.SessionStatus
 import dk.rohden.denz.domain.schedule.SlotKey
 import dk.rohden.denz.navigation.navigationItem
+import dk.rohden.denz.testing.FakeWorkoutLoggingBridge
 import dk.rohden.denz.testing.showApp
 import dk.rohden.denz.testing.string
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -73,6 +80,49 @@ class CalendarScreenTest {
         rule.onNodeWithText(previousHeading).assertIsDisplayed()
         rule.onNodeWithTag("calendar_view_month").assertIsDisplayed()
         rule.onNodeWithTag("calendar_view_list").assertIsDisplayed()
+
+        rule.onNodeWithText(previousHeading).performClick()
+        rule.onNodeWithTag(DETAIL_SHEET_TAG).assertIsDisplayed()
+        rule.onAllNodesWithText(string(R.string.calendar_status_done)).assertCountEquals(2)
+    }
+
+    @Test
+    fun tappingDoneSessionPassesTheBridgeLogDestinationToNavigation() {
+        val occurrence = OccurrenceKey(RUN.id, SlotKey("base", 0, "day-push"), "push")
+        val performed =
+            Performed(
+                occurrence = occurrence,
+                programId = RUN.programId,
+                logId = "log-push",
+                startedAt = TODAY.atTime(8, 0).atZone(ZoneId.of("UTC")).toInstant(),
+                zoneId = "UTC",
+                state = PerformedState.COMPLETED,
+                displayName = "Push from log",
+                programName = "Strength snapshot",
+            )
+        val source =
+            object : ScheduleSource {
+                override fun observeProjections(horizonDays: Long): Flow<ScheduleSnapshot> =
+                    flowOf(
+                        ScheduleSnapshot(
+                            ScheduleDay(TODAY, ZoneId.of("UTC")),
+                            listOf(projection(session("push", "Push", TODAY, null, SessionStatus.DONE, 0))),
+                        ),
+                    )
+            }
+        val bridge = FakeWorkoutLoggingBridge(listOf(performed)) { WorkoutLogDestination(it) }
+        var opened: WorkoutLogDestination? = null
+        rule.showApp(
+            calendarSource = source,
+            workoutLoggingBridge = bridge,
+            onOpenWorkoutLog = { opened = it },
+        )
+        rule.navigationItem(R.string.plan_title).performClick()
+        val occurrenceKey = "${RUN.id}:base:0:day-push:push"
+        rule.onNodeWithTag("calendar_day_${TODAY.toEpochDay()}_2026-12").performClick()
+        rule.onNodeWithTag("calendar_session_row_$occurrenceKey").performClick()
+
+        rule.runOnIdle { assertEquals(WorkoutLogDestination("log-push"), opened) }
     }
 
     private companion object {
@@ -146,5 +196,16 @@ class CalendarScreenTest {
             position = POSITION,
             planOrder = planOrder,
         )
+
+        private fun projection(session: ProjectionEntry.Session) =
+            Projection(
+                programId = RUN.programId,
+                programName = "Strength",
+                run = RUN,
+                entries = listOf(session),
+                currentPhaseId = "base",
+                endDate = session.date,
+                isComplete = false,
+            )
     }
 }

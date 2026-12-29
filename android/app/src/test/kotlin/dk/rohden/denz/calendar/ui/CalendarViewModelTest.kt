@@ -12,12 +12,15 @@ import dk.rohden.denz.data.schedule.ScheduleDay
 import dk.rohden.denz.data.schedule.ScheduleSnapshot
 import dk.rohden.denz.data.schedule.ScheduleSource
 import dk.rohden.denz.domain.schedule.OccurrenceKey
+import dk.rohden.denz.domain.schedule.Performed
+import dk.rohden.denz.domain.schedule.PerformedState
 import dk.rohden.denz.domain.schedule.ProgramRun
 import dk.rohden.denz.domain.schedule.Projection
 import dk.rohden.denz.domain.schedule.ProjectionEntry
 import dk.rohden.denz.domain.schedule.SessionPosition
 import dk.rohden.denz.domain.schedule.SessionStatus
 import dk.rohden.denz.domain.schedule.SlotKey
+import dk.rohden.denz.testing.FakeWorkoutLoggingBridge
 import dk.rohden.denz.testing.ViewModelHarness
 import dk.rohden.denz.testing.memoryDevicePreferences
 import kotlinx.coroutines.Dispatchers
@@ -164,6 +167,175 @@ class CalendarViewModelTest {
     }
 
     @Test
+    fun performedRecordsOutsideCurrentRunsLoadHistoryIntoTheirProgramOrTheOtherRow() {
+        val today = LocalDate.of(2027, 1, 4)
+        val currentRun = run("strength", "Strength", today.minusDays(2))
+        val currentProjection =
+            Projection(
+                currentRun.programId,
+                "Strength",
+                currentRun,
+                listOf(session(currentRun, "today", "Today", today, null, 0).copy(status = SessionStatus.TODAY)),
+                "base",
+                null,
+                false,
+            )
+        val oldStrengthRecord =
+            performed("strength", "run-before-restart", "log-old", "Old Push", today.minusDays(34))
+        val completedProgramRecord =
+            performed("completed", "run-completed", "log-completed", "Finished Pull", today.minusDays(32))
+        val source =
+            RecordingScheduleSource(ScheduleSnapshot(ScheduleDay(today, ZoneId.of("UTC")), listOf(currentProjection)))
+        val bridge = FakeWorkoutLoggingBridge(listOf(oldStrengthRecord, completedProgramRecord))
+        val viewModel =
+            harness.register(
+                "calendar-history",
+                CalendarViewModel(source, memoryDevicePreferences(), Dispatchers.Default, bridge),
+            )
+        viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)
+        harness.awaitTrue { viewModel.uiState.value.hasPerformedSessions }
+
+        val state = viewModel.uiState.value
+        val oldStrength = monthDay(state, today.minusDays(34))
+        val completed = monthDay(state, today.minusDays(32))
+
+        assertThat(oldStrength.programs.map { it.programName }).containsExactly("Strength")
+        assertThat(
+            oldStrength.programs
+                .single()
+                .firstSession
+                ?.sessionName,
+        ).isEqualTo("Old Push")
+        assertThat(
+            oldStrength.programs
+                .single()
+                .firstSession
+                ?.logId,
+        ).isEqualTo("log-old")
+        assertThat(
+            oldStrength.programs
+                .single()
+                .firstSession
+                ?.status,
+        ).isEqualTo(SessionStatus.DONE)
+        val otherRow = completed.programs.single { it.isOther }
+        assertThat(otherRow.programName).isEqualTo(OTHER_PROGRAM_ROW_NAME)
+        assertThat(otherRow.firstSession?.sessionName).isEqualTo("Finished Pull")
+        assertThat(otherRow.firstSession?.status).isEqualTo(SessionStatus.DONE)
+        assertThat(state.agenda.filterIsInstance<CalendarAgendaRow.Day>().map { it.date })
+            .containsExactly(today.minusDays(34), today.minusDays(32), today)
+        assertRestartedRunIsStillToday(state, today)
+    }
+
+    private fun assertRestartedRunIsStillToday(
+        state: CalendarUiState,
+        today: LocalDate,
+    ) {
+        val restartedRunToday =
+            state.agenda
+                .filterIsInstance<CalendarAgendaRow.Day>()
+                .single { it.date == today }
+                .sessions
+                .single()
+        assertThat(restartedRunToday.sessionName).isEqualTo("Today")
+        assertThat(restartedRunToday.status).isEqualTo(SessionStatus.TODAY)
+    }
+
+    @Test
+    fun agendaIncludesHistoryBackToTheEarliestPerformedRecordAndCurrentRunStart() {
+        val today = LocalDate.of(2027, 1, 4)
+        val runStart = today.minusDays(10)
+        val earliestPerformedDate = today.minusDays(34)
+        val fixture = historyFixture(today, runStart, earliestPerformedDate)
+        val viewModel =
+            harness.register(
+                "calendar-earliest-history",
+                CalendarViewModel(
+                    RecordingScheduleSource(fixture.snapshot),
+                    memoryDevicePreferences(),
+                    Dispatchers.Default,
+                    FakeWorkoutLoggingBridge(fixture.performed),
+                ),
+            )
+        viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)
+        harness.awaitTrue {
+            viewModel.uiState.value.agenda
+                .filterIsInstance<CalendarAgendaRow.Day>()
+                .any { it.date == earliestPerformedDate }
+        }
+
+        val days =
+            viewModel.uiState.value.agenda
+                .filterIsInstance<CalendarAgendaRow.Day>()
+        assertThat(days.map { it.date }).containsExactly(earliestPerformedDate, runStart, today)
+        assertThat(
+            days
+                .first()
+                .sessions
+                .single()
+                .sessionName,
+        ).isEqualTo("Earlier Push")
+        assertThat(days[1].sessions.single().status).isEqualTo(SessionStatus.DONE)
+        assertThat(
+            days
+                .last()
+                .sessions
+                .single()
+                .sessionName,
+        ).isEqualTo("Today")
+    }
+
+    private data class CalendarHistoryFixture(
+        val snapshot: ScheduleSnapshot,
+        val performed: List<Performed>,
+    )
+
+    private fun historyFixture(
+        today: LocalDate,
+        runStart: LocalDate,
+        earliestPerformedDate: LocalDate,
+    ): CalendarHistoryFixture {
+        val currentRun = run("strength", "Strength", runStart)
+        val runStartSession =
+            session(
+                currentRun,
+                "start",
+                "First Push",
+                runStart,
+                null,
+                0,
+            ).copy(status = SessionStatus.DONE)
+        val todaySession = session(currentRun, "today", "Today", today, null, 1).copy(status = SessionStatus.TODAY)
+        val projection =
+            Projection(
+                currentRun.programId,
+                "Strength",
+                currentRun,
+                listOf(runStartSession, todaySession),
+                "base",
+                today,
+                false,
+            )
+        val startRecord =
+            Performed(
+                occurrence = runStartSession.occurrence,
+                programId = currentRun.programId,
+                logId = "log-run-start",
+                startedAt = runStart.atTime(23, 30).atZone(ZoneId.of("Europe/Copenhagen")).toInstant(),
+                zoneId = "Europe/Copenhagen",
+                state = PerformedState.STARTED,
+                displayName = "First Push",
+                programName = "Strength",
+            )
+        val earlierRecord =
+            performed("strength", "run-before-restart", "log-earlier", "Earlier Push", earliestPerformedDate)
+        return CalendarHistoryFixture(
+            ScheduleSnapshot(ScheduleDay(today, ZoneId.of("UTC")), listOf(projection)),
+            listOf(startRecord, earlierRecord),
+        )
+    }
+
+    @Test
     fun monthModelsKeepTheVisibleNeighbourhoodInAnLruOfFive() {
         val today = LocalDate.of(2027, 1, 4)
         val snapshot = snapshot(today)
@@ -274,6 +446,30 @@ class CalendarViewModelTest {
         programName: String,
         start: LocalDate,
     ) = ProgramRun("run-$id", id, Instant.EPOCH, start).also { check(programName.isNotBlank()) }
+
+    private fun performed(
+        programId: String,
+        runId: String,
+        logId: String,
+        name: String,
+        date: LocalDate,
+    ) = Performed(
+        occurrence = OccurrenceKey(runId, SlotKey("old", 0, "removed-day"), logId),
+        programId = programId,
+        logId = logId,
+        startedAt = date.atTime(23, 30).atZone(ZoneId.of("Europe/Copenhagen")).toInstant(),
+        zoneId = "Europe/Copenhagen",
+        state = PerformedState.COMPLETED,
+        displayName = name,
+        programName = programId,
+    )
+
+    private fun monthDay(
+        state: CalendarUiState,
+        date: LocalDate,
+    ) = state.monthModels
+        .flatMap(CalendarMonthModel::days)
+        .single { it.date == date }
 
     private fun session(
         run: ProgramRun,

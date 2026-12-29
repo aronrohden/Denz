@@ -46,9 +46,12 @@ import dk.rohden.denz.data.program.PlanShare
 import dk.rohden.denz.data.program.PlanSnapshot
 import dk.rohden.denz.data.program.PlanSource
 import dk.rohden.denz.data.program.ProgramSummary
+import dk.rohden.denz.data.schedule.NoWorkoutLogging
 import dk.rohden.denz.data.schedule.ScheduleDay
 import dk.rohden.denz.data.schedule.ScheduleSnapshot
 import dk.rohden.denz.data.schedule.ScheduleSource
+import dk.rohden.denz.data.schedule.WorkoutLogDestination
+import dk.rohden.denz.data.schedule.WorkoutLoggingBridge
 import dk.rohden.denz.data.user.UserPreferences
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DarkSurface
@@ -153,6 +156,8 @@ internal fun ComposeContentTestRule.showApp(
     settingsPreferences: SettingsPreferences? = null,
     importRequest: () -> ImportRequest? = { null },
     calendarSource: ScheduleSource = NoSchedules,
+    workoutLoggingBridge: WorkoutLoggingBridge = NoWorkoutLogging(),
+    onOpenWorkoutLog: ((WorkoutLogDestination) -> Unit)? = null,
 ): AppHandles {
     val handles = AppHandles()
     masterData?.let { registerIdlingResource(EditsInFlight(it)) }
@@ -178,7 +183,8 @@ internal fun ComposeContentTestRule.showApp(
                         exercisesViewModelProvider = { sources.exercises() },
                         gymsViewModelProvider = { sources.gyms() },
                         programsViewModelProvider = { sources.programs() },
-                        calendarViewModelProvider = { calendarViewModel(calendarSource) },
+                        calendarViewModelProvider = { calendarViewModel(calendarSource, workoutLoggingBridge) },
+                        onOpenWorkoutLog = onOpenWorkoutLog,
                     )
                 } else {
                     DenzApp(
@@ -191,7 +197,8 @@ internal fun ComposeContentTestRule.showApp(
                         exercisesViewModelProvider = { sources.exercises() },
                         gymsViewModelProvider = { sources.gyms() },
                         programsViewModelProvider = { sources.programs() },
-                        calendarViewModelProvider = { calendarViewModel(calendarSource) },
+                        calendarViewModelProvider = { calendarViewModel(calendarSource, workoutLoggingBridge) },
+                        onOpenWorkoutLog = onOpenWorkoutLog,
                         programEditorViewModelProvider = { sources.programEditor(it) },
                         exercisePickerViewModelProvider = { exercisePickerViewModel(masterData) },
                         muscleGroupsViewModelProvider = { muscleGroupsViewModel(masterData) },
@@ -215,12 +222,15 @@ internal fun ComposeContentTestRule.showApp(
 internal fun emptyCalendarViewModel(): CalendarViewModel = calendarViewModel(NoSchedules)
 
 @Composable
-internal fun calendarViewModel(source: ScheduleSource): CalendarViewModel =
+internal fun calendarViewModel(
+    source: ScheduleSource,
+    workoutLoggingBridge: WorkoutLoggingBridge = NoWorkoutLogging(),
+): CalendarViewModel =
     viewModel {
         val preferences = memoryDevicePreferences()
         // The agenda has rows to scroll; the month view, which the calendar opens on otherwise, has none.
         if (source === LongAgenda) runBlocking { preferences.setCalendarView(CalendarViewPreference.LIST) }
-        CalendarViewModel(source, preferences, Dispatchers.Unconfined)
+        CalendarViewModel(source, preferences, Dispatchers.Unconfined, workoutLoggingBridge)
     }
 
 private object NoSchedules : ScheduleSource {

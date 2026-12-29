@@ -55,6 +55,7 @@ import dk.rohden.denz.schedule.ui.ScheduleStatusIcon
 import dk.rohden.denz.schedule.ui.asScheduleStatus
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
+import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
@@ -95,6 +96,7 @@ internal fun MonthView(
     onMonthSelect: (YearMonth) -> Unit,
     onToday: () -> Unit,
     onSessionSelect: (CalendarSessionRow) -> Unit,
+    onRestSelect: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val todayMonth = state.today?.let(YearMonth::from) ?: state.visibleMonth ?: return
@@ -142,6 +144,10 @@ internal fun MonthView(
             onSessionSelect = { session ->
                 selectedDay = null
                 onSessionSelect(session)
+            },
+            onRestSelect = {
+                selectedDay = null
+                onRestSelect(day.date)
             },
         )
     }

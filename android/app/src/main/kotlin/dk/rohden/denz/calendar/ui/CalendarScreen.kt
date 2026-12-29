@@ -1,5 +1,6 @@
 package dk.rohden.denz.calendar.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
@@ -28,10 +30,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dk.rohden.denz.R
+import dk.rohden.denz.data.schedule.WorkoutLogDestination
+import dk.rohden.denz.designsystem.DetailPopup
 import dk.rohden.denz.designsystem.LocalRegionalSettings
+import dk.rohden.denz.designsystem.PillDetail
 import dk.rohden.denz.designsystem.ShowBarsAtContentTop
 import dk.rohden.denz.designsystem.cappedContentWidth
 import dk.rohden.denz.domain.schedule.SessionStatus
@@ -51,13 +57,23 @@ fun CalendarRoute(
     onGoToPrograms: () -> Unit,
     modifier: Modifier = Modifier,
     onSessionSelect: (CalendarSessionRow) -> Unit = {},
+    onOpenWorkoutLog: ((WorkoutLogDestination) -> Unit)? = null,
 ) {
     val regional = LocalRegionalSettings.current
     LaunchedEffect(viewModel, regional.firstDayOfWeek) {
         viewModel.useFirstDayOfWeek(regional.firstDayOfWeek)
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    if (state.hasActivePrograms) {
+    var detail by remember { mutableStateOf<CalendarDetail?>(null) }
+    val selectSession: (CalendarSessionRow) -> Unit = { session ->
+        selectCalendarSession(
+            session = session,
+            viewModel = viewModel,
+            onSessionSelect = onSessionSelect,
+            onOpenWorkoutLog = onOpenWorkoutLog,
+        ) { detail = it }
+    }
+    if (state.hasActivePrograms || state.hasPerformedSessions) {
         Column(modifier.fillMaxSize()) {
             CalendarViewPicker(
                 selected = state.viewMode,
@@ -76,12 +92,21 @@ fun CalendarRoute(
                             state = state,
                             onMonthSelect = viewModel::showMonth,
                             onToday = viewModel::showToday,
-                            onSessionSelect = onSessionSelect,
+                            onSessionSelect = selectSession,
+                            onRestSelect = { day -> detail = CalendarDetail(ScheduleStatus.REST, day, day) },
                         )
                     }
 
                     CalendarViewMode.LIST -> {
-                        AgendaList(state, PaddingValues(bottom = 0.dp), viewModel::extendHorizon)
+                        AgendaList(
+                            state,
+                            PaddingValues(bottom = 0.dp),
+                            viewModel::extendHorizon,
+                            onSessionSelect = selectSession,
+                            onRestSelect = { from, through ->
+                                detail = CalendarDetail(ScheduleStatus.REST, from, through)
+                            },
+                        )
                     }
                 }
             }
@@ -89,6 +114,61 @@ fun CalendarRoute(
     } else {
         CalendarEmptyState(contentPadding, onGoToPrograms, modifier)
     }
+    detail?.let { selected -> CalendarDetailPopup(selected) { detail = null } }
+}
+
+private fun selectCalendarSession(
+    session: CalendarSessionRow,
+    viewModel: CalendarViewModel,
+    onSessionSelect: (CalendarSessionRow) -> Unit,
+    onOpenWorkoutLog: ((WorkoutLogDestination) -> Unit)?,
+    showDetail: (CalendarDetail) -> Unit,
+) {
+    when (session.status) {
+        SessionStatus.DONE -> {
+            val destination = session.logId?.let(viewModel::logDestination)
+            if (destination != null && onOpenWorkoutLog != null) {
+                onOpenWorkoutLog(destination)
+            } else {
+                showDetail(CalendarDetail(ScheduleStatus.DONE, session.date, session.date))
+            }
+        }
+
+        SessionStatus.SKIPPED -> {
+            showDetail(CalendarDetail(ScheduleStatus.SKIPPED, session.date, session.date))
+        }
+
+        SessionStatus.MISSED, SessionStatus.TODAY, SessionStatus.PLANNED -> {
+            onSessionSelect(session)
+        }
+    }
+}
+
+private data class CalendarDetail(
+    val status: ScheduleStatus,
+    val from: LocalDate,
+    val through: LocalDate,
+)
+
+@Composable
+private fun CalendarDetailPopup(
+    detail: CalendarDetail,
+    onDismiss: () -> Unit,
+) {
+    val regional = LocalRegionalSettings.current
+    val datePattern = remember(regional.locale) { DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", regional.locale) }
+    val date =
+        if (detail.from == detail.through) {
+            detail.from.format(datePattern)
+        } else {
+            "${detail.from.format(datePattern)} – ${detail.through.format(datePattern)}"
+        }
+    DetailPopup(
+        detail = PillDetail(title = stringResource(detail.status.label), reason = date),
+        visible = true,
+        onDismiss = onDismiss,
+        forceSheet = true,
+    ) {}
 }
 
 @Composable
@@ -114,6 +194,8 @@ internal fun AgendaList(
     state: CalendarUiState,
     contentPadding: PaddingValues,
     onExtendHorizon: () -> Unit,
+    onSessionSelect: (CalendarSessionRow) -> Unit,
+    onRestSelect: (LocalDate, LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val todayIndex = state.agenda.indexOfFirst { row -> row.includes(state.today) }.coerceAtLeast(0)
@@ -141,9 +223,19 @@ internal fun AgendaList(
     ) {
         items(state.agenda, key = CalendarAgendaRow::stableKey, contentType = { it::class.simpleName }) { row ->
             when (row) {
-                is CalendarAgendaRow.Day -> AgendaDay(row, datePattern, timePattern)
-                is CalendarAgendaRow.RestRun -> AgendaRestRun(row, datePattern, shortDatePattern)
-                is CalendarAgendaRow.WeekHeader -> AgendaWeekHeader(row, shortDatePattern)
+                is CalendarAgendaRow.Day -> {
+                    AgendaDay(row, datePattern, timePattern, onSessionSelect)
+                }
+
+                is CalendarAgendaRow.RestRun -> {
+                    AgendaRestRun(row, datePattern, shortDatePattern) {
+                        onRestSelect(row.from, row.through)
+                    }
+                }
+
+                is CalendarAgendaRow.WeekHeader -> {
+                    AgendaWeekHeader(row, shortDatePattern)
+                }
             }
         }
     }
@@ -177,6 +269,7 @@ private fun AgendaDay(
     row: CalendarAgendaRow.Day,
     datePattern: DateTimeFormatter,
     timePattern: DateTimeFormatter,
+    onSessionSelect: (CalendarSessionRow) -> Unit,
 ) {
     Column(
         Modifier
@@ -192,7 +285,7 @@ private fun AgendaDay(
             color = MaterialTheme.colorScheme.onSurface,
         )
         row.sessions.forEach { session ->
-            AgendaSession(session, timePattern)
+            AgendaSession(session, timePattern) { onSessionSelect(session) }
         }
     }
 }
@@ -202,10 +295,13 @@ private fun AgendaRestRun(
     row: CalendarAgendaRow.RestRun,
     datePattern: DateTimeFormatter,
     shortDatePattern: DateTimeFormatter,
+    onClick: () -> Unit,
 ) {
     Row(
         Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
             .wrapContentWidth(Alignment.CenterHorizontally)
             .cappedContentWidth()
             .padding(horizontal = 24.dp, vertical = 12.dp),
@@ -251,9 +347,14 @@ private fun AgendaWeekHeader(
 private fun AgendaSession(
     session: CalendarSessionRow,
     timePattern: DateTimeFormatter,
+    onClick: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(top = 8.dp),
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(top = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Top,
     ) {
@@ -262,11 +363,13 @@ private fun AgendaSession(
                 stringResource(R.string.calendar_session_heading, session.programName, session.sessionName),
                 style = MaterialTheme.typography.bodyLarge,
             )
-            Text(
-                stringResource(R.string.calendar_phase_day, session.phaseName, session.dayNumber, session.dayCount),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (session.phaseName != null && session.dayNumber != null && session.dayCount != null) {
+                Text(
+                    stringResource(R.string.calendar_phase_day, session.phaseName, session.dayNumber, session.dayCount),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         Column(horizontalAlignment = Alignment.End) {
             session.timeOfDayMinutes?.let { minutes ->
