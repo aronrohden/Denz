@@ -8,10 +8,21 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isNull
 import dk.rohden.denz.data.recovery.ProjectedSession
 import dk.rohden.denz.data.recovery.ProjectedSessionsSource
+import dk.rohden.denz.data.schedule.ScheduleDay
+import dk.rohden.denz.data.schedule.ScheduleProjectedSessionsSource
+import dk.rohden.denz.data.schedule.ScheduleSnapshot
+import dk.rohden.denz.data.schedule.ScheduleSource
 import dk.rohden.denz.domain.program.Lifecycle
 import dk.rohden.denz.domain.program.PlanEdit
 import dk.rohden.denz.domain.program.session
 import dk.rohden.denz.domain.recovery.RecoveryMode
+import dk.rohden.denz.domain.schedule.OccurrenceKey
+import dk.rohden.denz.domain.schedule.ProgramRun
+import dk.rohden.denz.domain.schedule.Projection
+import dk.rohden.denz.domain.schedule.ProjectionEntry
+import dk.rohden.denz.domain.schedule.SessionPosition
+import dk.rohden.denz.domain.schedule.SessionStatus
+import dk.rohden.denz.domain.schedule.SlotKey
 import dk.rohden.denz.recovery.ui.RecoveryPillModel
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.ViewModelHarness
@@ -35,6 +46,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -139,6 +151,24 @@ class CrossProgramRecoveryViewModelTest {
             val pill = checkNotNull(viewModel.uiState.value.sessionPill("push"))
             assertThat(pill.elapsedHours).isEqualTo(24)
             assertThat(pill.conflicts.filter { it.crossProgram }).isEmpty()
+        }
+
+    @Test
+    fun sharedScheduleProjectionBindingFeedsCrossProgramFindings() =
+        runBlocking {
+            prepareCrossPrograms()
+            val viewModel = viewModel(scheduleProjectedSessionsSource())
+            viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)
+
+            harness.awaitTrue {
+                viewModel.uiState.value.loaded && viewModel.uiState.value
+                    .sessionPill("push")
+                    ?.elapsedHours == 11
+            }
+
+            val pill = checkNotNull(viewModel.uiState.value.sessionPill("push"))
+            val crossProgram = pill.conflicts.single { it.crossProgram }
+            assertThat(crossProgram.otherProgramName).isEqualTo("Run plan")
         }
 
     @Test
@@ -292,6 +322,67 @@ class CrossProgramRecoveryViewModelTest {
     }
 
     private fun crossProgramClock(): Clock = Clock.fixed(MasterDataFixture.NOW, ZoneId.of("Europe/Copenhagen"))
+
+    private fun scheduleProjectedSessionsSource(): ProjectedSessionsSource {
+        val zone = ZoneId.of("Europe/Copenhagen")
+        val today = LocalDate.now(crossProgramClock())
+        val sessionDate = today.plusDays(2)
+        val runs =
+            listOf(
+                ProgramRun("run-run", "run", Instant.EPOCH, today),
+                ProgramRun("run-strength", "p", Instant.EPOCH, today),
+            )
+        val entries =
+            listOf(
+                scheduledSession(runs[0], "run-phase", "run-day", "intervals", "Run plan", sessionDate, 7 * 60, 0),
+                scheduledSession(runs[1], "phase", "day-2", "push", "Strength", sessionDate, 18 * 60, 1),
+            )
+        val projections =
+            entries.groupBy(ProjectionEntry.Session::programId).map { (programId, sessions) ->
+                val run = runs.single { it.programId == programId }
+                Projection(
+                    programId = programId,
+                    programName = sessions.first().programName,
+                    run = run,
+                    entries = sessions,
+                    currentPhaseId = sessions.first().position.phaseId,
+                    endDate = sessionDate,
+                    isComplete = false,
+                )
+            }
+        val source =
+            object : ScheduleSource {
+                override fun observeProjections(horizonDays: Long) =
+                    flowOf(ScheduleSnapshot(ScheduleDay(today, zone), projections))
+            }
+        return ScheduleProjectedSessionsSource(
+            source,
+            crossProgramClock(),
+            UnconfinedTestDispatcher(),
+        )
+    }
+
+    private fun scheduledSession(
+        run: ProgramRun,
+        phaseId: String,
+        dayId: String,
+        sessionId: String,
+        programName: String,
+        date: LocalDate,
+        timeOfDayMinutes: Int,
+        order: Int,
+    ) = ProjectionEntry.Session(
+        programId = run.programId,
+        programName = programName,
+        date = date,
+        occurrence = OccurrenceKey(run.id, SlotKey(phaseId, 0, dayId), sessionId),
+        sessionId = sessionId,
+        name = if (sessionId == "push") "Push" else "Intervals",
+        timeOfDayMinutes = timeOfDayMinutes,
+        status = SessionStatus.PLANNED,
+        position = SessionPosition(programName, phaseId, "Base", 1, 1, 0, 1, 1),
+        planOrder = order,
+    )
 
     private class FakeProjectedSessionsSource(
         private val projections: (LocalDate, Int) -> List<ProjectedSession>,

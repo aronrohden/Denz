@@ -17,6 +17,7 @@ import dk.rohden.denz.domain.schedule.PerformedState
 import dk.rohden.denz.domain.schedule.ProgramRun
 import dk.rohden.denz.domain.schedule.Projection
 import dk.rohden.denz.domain.schedule.ProjectionEntry
+import dk.rohden.denz.domain.schedule.ScheduleScope
 import dk.rohden.denz.domain.schedule.SessionPosition
 import dk.rohden.denz.domain.schedule.SessionStatus
 import dk.rohden.denz.domain.schedule.SlotKey
@@ -84,6 +85,56 @@ class CalendarViewModelTest {
 
         assertThat(state.hasActivePrograms).isFalse()
         assertThat(state.agenda).isEqualTo(emptyList())
+    }
+
+    @Test
+    fun missedPromptsArePerProgramAndPushIsOfferedOnlyForTheEarliestMissedDayYesterday() {
+        val today = LocalDate.of(2027, 1, 4)
+        val strength = run("strength", "Strength", today.minusDays(5))
+        val sharedSlot = SlotKey("base", 0, "yesterday")
+        val yesterdayPush =
+            session(strength, "push", "Push", today.minusDays(1), null, 0)
+                .copy(
+                    occurrence = OccurrenceKey(strength.id, sharedSlot, "push"),
+                    status = SessionStatus.MISSED,
+                )
+        val yesterdayPull =
+            session(strength, "pull", "Pull", today.minusDays(1), null, 1)
+                .copy(
+                    occurrence = OccurrenceKey(strength.id, sharedSlot, "pull"),
+                    status = SessionStatus.MISSED,
+                )
+        val running = run("running", "Running", today.minusDays(5))
+        val olderMiss = session(running, "run", "Run", today.minusDays(2), null, 0).copy(status = SessionStatus.MISSED)
+        val snapshot =
+            ScheduleSnapshot(
+                ScheduleDay(today, ZoneId.of("UTC")),
+                listOf(
+                    Projection(
+                        strength.programId,
+                        "Strength",
+                        strength,
+                        listOf(yesterdayPush, yesterdayPull),
+                        "base",
+                        null,
+                        false,
+                    ),
+                    Projection(running.programId, "Running", running, listOf(olderMiss), "base", null, false),
+                ),
+            )
+
+        val prompts = snapshot.toCalendarUiState(DayOfWeek.MONDAY).missedPrompts
+
+        assertThat(prompts.map { it.programName }).containsExactly("Running", "Strength")
+        val strengthPrompt = prompts.single { it.programId == "strength" }
+        assertThat(strengthPrompt.missedCount).isEqualTo(2)
+        assertThat(strengthPrompt.earliestDate).isEqualTo(today.minusDays(1))
+        assertThat(strengthPrompt.pushOccurrence).isEqualTo(yesterdayPush.occurrence)
+        assertThat(strengthPrompt.pushScopes).containsExactly(ScheduleScope.SESSION, ScheduleScope.DAY)
+        val runningPrompt = prompts.single { it.programId == "running" }
+        assertThat(runningPrompt.missedCount).isEqualTo(1)
+        assertThat(runningPrompt.pushOccurrence).isEqualTo(null)
+        assertThat(runningPrompt.pushScopes).isEqualTo(emptyList())
     }
 
     @Test

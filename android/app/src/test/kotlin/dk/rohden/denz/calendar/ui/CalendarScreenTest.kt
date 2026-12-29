@@ -1,6 +1,7 @@
 package dk.rohden.denz.calendar.ui
 
 import android.content.Context
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -10,7 +11,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dk.rohden.denz.R
 import dk.rohden.denz.data.schedule.ScheduleDay
@@ -18,7 +21,10 @@ import dk.rohden.denz.data.schedule.ScheduleSnapshot
 import dk.rohden.denz.data.schedule.ScheduleSource
 import dk.rohden.denz.data.schedule.WorkoutLogDestination
 import dk.rohden.denz.designsystem.DETAIL_SHEET_TAG
+import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.RegionalSettings
+import dk.rohden.denz.designsystem.theme.DenzTheme
+import dk.rohden.denz.domain.recovery.RecoveryWarningDirection
 import dk.rohden.denz.domain.schedule.OccurrenceKey
 import dk.rohden.denz.domain.schedule.Performed
 import dk.rohden.denz.domain.schedule.PerformedState
@@ -29,9 +35,13 @@ import dk.rohden.denz.domain.schedule.SessionPosition
 import dk.rohden.denz.domain.schedule.SessionStatus
 import dk.rohden.denz.domain.schedule.SlotKey
 import dk.rohden.denz.navigation.navigationItem
+import dk.rohden.denz.recovery.ui.RecoveryConflictDetail
+import dk.rohden.denz.recovery.ui.RecoveryPillModel
 import dk.rohden.denz.testing.FakeWorkoutLoggingBridge
+import dk.rohden.denz.testing.memoryDevicePreferences
 import dk.rohden.denz.testing.showApp
 import dk.rohden.denz.testing.string
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
@@ -125,6 +135,163 @@ class CalendarScreenTest {
         rule.runOnIdle { assertEquals(WorkoutLogDestination("log-push"), opened) }
     }
 
+    @Test
+    fun tappingMissedSessionShowsItsResolutionSheetAndScopeChoice() {
+        val viewModel = CalendarViewModel(missedSchedule, memoryDevicePreferences(), Dispatchers.Unconfined)
+        viewModel.setViewMode(CalendarViewMode.LIST)
+        rule.setContent {
+            DenzTheme {
+                ProvideRegionalSettings {
+                    CalendarRoute(viewModel, PaddingValues(0.dp), onGoToPrograms = {})
+                }
+            }
+        }
+        rule.onNodeWithTag("calendar_view_list").assertIsDisplayed()
+        rule
+            .onNodeWithText(string(R.string.calendar_session_heading, "Strength", "Push"))
+            .performScrollTo()
+            .performClick()
+
+        rule.onNodeWithTag("calendar_missed_session_sheet").assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.schedule_missed_session_title, "Strength", "Push")).assertIsDisplayed()
+        rule.onNodeWithTag("calendar_missed_session_push").performClick()
+        rule.onNodeWithTag("schedule_push_scope_sheet").assertIsDisplayed()
+        rule.onNodeWithTag("schedule_scope_day").performClick()
+
+        rule.onNodeWithTag("schedule_push_scope_sheet").assertDoesNotExist()
+        rule.onNodeWithTag("calendar_missed_session_sheet").assertDoesNotExist()
+    }
+
+    @Test
+    fun agendaShowsRecoveryWarningPillAndItsReason() {
+        val otherDate = TODAY.plusDays(1)
+        val session = recoveryWarningRow(otherDate)
+        val expectedReason = recoveryWarningReason(otherDate)
+
+        rule.setContent {
+            DenzTheme {
+                ProvideRegionalSettings {
+                    AgendaList(
+                        state =
+                            CalendarUiState(
+                                today = TODAY,
+                                agenda = listOf(CalendarAgendaRow.Day(TODAY, listOf(session))),
+                                viewMode = CalendarViewMode.LIST,
+                            ),
+                        contentPadding = PaddingValues(),
+                        onExtendHorizon = {},
+                        onSessionSelect = {},
+                        onRestSelect = { _, _ -> },
+                    )
+                }
+            }
+        }
+
+        val pillText = string(R.string.recovery_pill_text, "Chest", 24, 48)
+        rule.onNodeWithText(pillText).assertIsDisplayed().performClick()
+        rule.onNodeWithText(expectedReason).assertIsDisplayed()
+    }
+
+    private fun recoveryWarningRow(otherDate: LocalDate): CalendarSessionRow {
+        val warning =
+            RecoveryPillModel(
+                muscleName = "Chest",
+                elapsedHours = 24,
+                requiredHours = 48,
+                furtherGroups = 0,
+                conflicts = listOf(recoveryWarningConflict(otherDate)),
+            )
+        return CalendarSessionRow(
+            occurrenceKey = "recovery-warning-row",
+            programId = "strength",
+            date = TODAY,
+            programName = "Strength",
+            sessionName = "Push",
+            timeOfDayMinutes = null,
+            status = SessionStatus.TODAY,
+            logId = null,
+            phaseName = "Base",
+            dayNumber = 1,
+            dayCount = 3,
+            planOrder = 0,
+            programStartDay = TODAY,
+            recoveryWarning = warning,
+        )
+    }
+
+    private fun recoveryWarningConflict(otherDate: LocalDate) =
+        RecoveryConflictDetail(
+            muscleId = "chest",
+            muscleName = "Chest",
+            earlierSessionId = "push",
+            earlierSessionName = "Push",
+            earlierSessionNumber = 1,
+            earlierDayNumber = 1,
+            earlierPhaseName = "Base",
+            earlierPhaseNumber = 1,
+            laterSessionId = "pull",
+            laterSessionName = "Pull",
+            laterSessionNumber = 1,
+            laterDayId = "day-pull",
+            laterDayNumber = 2,
+            laterPhaseId = "base",
+            laterPhaseName = "Base",
+            laterPhaseNumber = 1,
+            laterPhaseDayCount = 3,
+            elapsedHours = 24,
+            requiredHours = 48,
+            previousRepetition = false,
+            previousPhase = false,
+            crossProgram = true,
+            otherProgramName = "Running",
+            otherSessionName = "Pull",
+            otherDate = otherDate,
+            direction = RecoveryWarningDirection.AFTER,
+        )
+
+    private fun recoveryWarningReason(otherDate: LocalDate): String {
+        val regional = RegionalSettings.from(ApplicationProvider.getApplicationContext<Context>())
+        val otherDay = otherDate.format(DateTimeFormatter.ofPattern("EEEE", regional.locale))
+        return string(
+            R.string.recovery_detail_execution_after_date,
+            "Chest",
+            "Running",
+            "Pull",
+            otherDay,
+            "24",
+            "48",
+        )
+    }
+
+    @Test
+    fun missedPromptDoesNotBlockSelectingAPlannedSession() {
+        val viewModel = CalendarViewModel(missedSchedule, memoryDevicePreferences(), Dispatchers.Unconfined)
+        viewModel.setViewMode(CalendarViewMode.LIST)
+        var selected: CalendarSessionRow? = null
+        rule.setContent {
+            DenzTheme {
+                ProvideRegionalSettings {
+                    CalendarRoute(
+                        viewModel = viewModel,
+                        contentPadding = PaddingValues(0.dp),
+                        onGoToPrograms = {},
+                        onSessionSelect = { selected = it },
+                    )
+                }
+            }
+        }
+
+        rule.onNodeWithTag("missed_prompt_strength").assertIsDisplayed()
+        rule
+            .onNodeWithText(
+                string(R.string.calendar_session_heading, "Strength", "Next"),
+            ).performScrollTo()
+            .performClick()
+
+        rule.runOnIdle { assertEquals("next", selected?.sessionName?.lowercase()) }
+        rule.onNodeWithTag("missed_prompt_strength").assertIsDisplayed()
+    }
+
     private companion object {
         val TODAY = LocalDate.of(2026, 12, 29)
         val RUN = ProgramRun("run-strength", "strength", Instant.EPOCH, TODAY)
@@ -176,6 +343,43 @@ class CalendarScreenTest {
                         ),
                     )
             }
+
+        private val missedSchedule =
+            object : ScheduleSource {
+                override fun observeProjections(horizonDays: Long): Flow<ScheduleSnapshot> {
+                    val missedSlot = SlotKey("base", 0, "yesterday")
+                    val push =
+                        session("push", "Push", TODAY.minusDays(1), null, SessionStatus.MISSED, 0)
+                            .copy(occurrence = OccurrenceKey(RUN.id, missedSlot, "push"))
+                    val pull =
+                        session("pull", "Pull", TODAY.minusDays(1), null, SessionStatus.MISSED, 1)
+                            .copy(occurrence = OccurrenceKey(RUN.id, missedSlot, "pull"))
+                    val next = session("next", "Next", TODAY.plusDays(1), null, SessionStatus.PLANNED, 2)
+                    return flowOf(
+                        ScheduleSnapshot(
+                            ScheduleDay(TODAY, ZoneId.of("UTC")),
+                            listOf(
+                                projection(
+                                    push,
+                                    pull,
+                                    next,
+                                ),
+                            ),
+                        ),
+                    )
+                }
+            }
+
+        private fun projection(vararg sessions: ProjectionEntry.Session) =
+            Projection(
+                programId = RUN.programId,
+                programName = "Strength",
+                run = RUN,
+                entries = sessions.toList(),
+                currentPhaseId = "base",
+                endDate = sessions.maxOfOrNull(ProjectionEntry.Session::date),
+                isComplete = false,
+            )
 
         private fun session(
             id: String,

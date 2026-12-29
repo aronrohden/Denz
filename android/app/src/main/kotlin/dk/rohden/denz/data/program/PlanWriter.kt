@@ -665,17 +665,31 @@ private class ProgramWrites(
         val to = change.to
         if (program.lifecycle != change.from.code) return program.lifecycle == to.code
         val now = rows.now()
-        val updated =
-            changeField(program.metadata(), program.lifecycle, to.code, program.lifecycleChangedAt, now)?.let {
-                program
-                    .withMetadata(it.metadata)
-                    .copy(lifecycle = to.code, lifecycleChangedAt = it.changedAt)
-                    .also { updatedProgram -> database.programDao().update(updatedProgram) }
-            } ?: program
+        writeLifecycle(program, to, now)
         if (change == LifecycleChange.START || change == LifecycleChange.RESTART) {
-            insertRun(updated.id, startDay ?: rows.today(), now)
+            insertRun(program.id, startDay ?: rows.today(), now)
         }
         return true
+    }
+
+    suspend fun writeLifecycle(
+        program: ProgramEntity,
+        lifecycle: Lifecycle.Known,
+        now: Instant = rows.now(),
+    ) {
+        val changed =
+            changeField(
+                program.metadata(),
+                program.lifecycle,
+                lifecycle.code,
+                program.lifecycleChangedAt,
+                now,
+            ) ?: return
+        database.programDao().update(
+            program
+                .withMetadata(changed.metadata)
+                .copy(lifecycle = lifecycle.code, lifecycleChangedAt = changed.changedAt),
+        )
     }
 
     suspend fun copy(
@@ -966,6 +980,9 @@ class PlanWriter
         private val sessions by lazy { SessionWrites(rows) }
         private val blocks by lazy { BlockWrites(rows) }
         private val programs by lazy { ProgramWrites(database, rows, ids) }
+        internal val scheduleLifecycle: ScheduleLifecycleActions by lazy {
+            PlanScheduleLifecycleActions(database, programs)
+        }
 
         override val revision: Long
             get() = database.planRevision.get()
@@ -1052,3 +1069,40 @@ class PlanWriter
             return result
         }
     }
+
+internal interface ScheduleLifecycleActions {
+    suspend fun completeFromSchedule(programId: String)
+
+    suspend fun restoreActiveFromSchedule(programId: String)
+
+    suspend fun isActiveOwnProgram(programId: String): Boolean
+}
+
+/** Schedule-only lifecycle writes run inside ScheduleWriter's existing queued transaction. */
+private class PlanScheduleLifecycleActions(
+    private val database: DenzDatabase,
+    private val programs: ProgramWrites,
+) : ScheduleLifecycleActions {
+    override suspend fun completeFromSchedule(programId: String) {
+        val program = ownedLiveProgram(programId) ?: return
+        if (program.lifecycle != Lifecycle.Known.ACTIVE.code) return
+        if (programs.move(program, LifecycleChange.COMPLETE, startDay = null)) {
+            database.planRevision.incrementAndGet()
+        }
+    }
+
+    override suspend fun restoreActiveFromSchedule(programId: String) {
+        val program = ownedLiveProgram(programId) ?: return
+        if (program.lifecycle != Lifecycle.Known.COMPLETED.code) return
+        programs.writeLifecycle(program, Lifecycle.Known.ACTIVE)
+        database.planRevision.incrementAndGet()
+    }
+
+    override suspend fun isActiveOwnProgram(programId: String): Boolean =
+        ownedLiveProgram(programId)?.lifecycle == Lifecycle.Known.ACTIVE.code
+
+    private suspend fun ownedLiveProgram(programId: String): ProgramEntity? =
+        database.programDao().findByIdIncludingDeleted(programId)?.takeIf {
+            it.deletedAt == null && it.defaultKey == null
+        }
+}

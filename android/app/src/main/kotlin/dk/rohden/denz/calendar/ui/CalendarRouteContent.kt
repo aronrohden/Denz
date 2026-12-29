@@ -1,0 +1,221 @@
+package dk.rohden.denz.calendar.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import dk.rohden.denz.R
+import dk.rohden.denz.designsystem.DetailPopup
+import dk.rohden.denz.designsystem.LocalRegionalSettings
+import dk.rohden.denz.designsystem.PillDetail
+import dk.rohden.denz.domain.schedule.OccurrenceKey
+import dk.rohden.denz.schedule.ui.MissedPrompt
+import dk.rohden.denz.schedule.ui.MissedSessionSheet
+import dk.rohden.denz.schedule.ui.PushScopeSheet
+import dk.rohden.denz.schedule.ui.ScheduleStatus
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
+@Composable
+internal fun CalendarContent(
+    state: CalendarUiState,
+    contentPadding: PaddingValues,
+    onGoToPrograms: () -> Unit,
+    onViewModeSelect: (CalendarViewMode) -> Unit,
+    onSessionSelect: (CalendarSessionRow) -> Unit,
+    onMissedPush: (String, OccurrenceKey) -> Unit,
+    onSkipPendingMisses: (String) -> Unit,
+    onPickUpTheSlack: (String) -> Unit,
+    onRestSelect: (LocalDate, LocalDate) -> Unit,
+    onMonthSelect: (java.time.YearMonth) -> Unit,
+    onShowToday: () -> Unit,
+    onExtendHorizon: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (state.hasActivePrograms || state.hasPerformedSessions) {
+        CalendarActiveContent(
+            state = state,
+            contentPadding = contentPadding,
+            onViewModeSelect = onViewModeSelect,
+            onSessionSelect = onSessionSelect,
+            onMissedPush = onMissedPush,
+            onSkipPendingMisses = onSkipPendingMisses,
+            onPickUpTheSlack = onPickUpTheSlack,
+            onRestSelect = onRestSelect,
+            onMonthSelect = onMonthSelect,
+            onShowToday = onShowToday,
+            onExtendHorizon = onExtendHorizon,
+            modifier = modifier,
+        )
+    } else {
+        CalendarEmptyState(contentPadding, onGoToPrograms, modifier)
+    }
+}
+
+@Composable
+private fun CalendarActiveContent(
+    state: CalendarUiState,
+    contentPadding: PaddingValues,
+    onViewModeSelect: (CalendarViewMode) -> Unit,
+    onSessionSelect: (CalendarSessionRow) -> Unit,
+    onMissedPush: (String, OccurrenceKey) -> Unit,
+    onSkipPendingMisses: (String) -> Unit,
+    onPickUpTheSlack: (String) -> Unit,
+    onRestSelect: (LocalDate, LocalDate) -> Unit,
+    onMonthSelect: (java.time.YearMonth) -> Unit,
+    onShowToday: () -> Unit,
+    onExtendHorizon: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxSize()) {
+        CalendarViewPicker(
+            selected = state.viewMode,
+            onSelect = onViewModeSelect,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+        state.missedPrompts.forEach { prompt ->
+            MissedPrompt(
+                model = prompt,
+                onPush = onMissedPush,
+                onSkip = onSkipPendingMisses,
+                onPickUpTheSlack = onPickUpTheSlack,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(bottom = contentPadding.calculateBottomPadding()),
+        ) {
+            CalendarScheduleContent(
+                state = state,
+                onSessionSelect = onSessionSelect,
+                onRestSelect = onRestSelect,
+                onMonthSelect = onMonthSelect,
+                onShowToday = onShowToday,
+                onExtendHorizon = onExtendHorizon,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CalendarScheduleContent(
+    state: CalendarUiState,
+    onSessionSelect: (CalendarSessionRow) -> Unit,
+    onRestSelect: (LocalDate, LocalDate) -> Unit,
+    onMonthSelect: (java.time.YearMonth) -> Unit,
+    onShowToday: () -> Unit,
+    onExtendHorizon: () -> Unit,
+) {
+    when (state.viewMode) {
+        CalendarViewMode.MONTH -> {
+            MonthView(
+                state = state,
+                onMonthSelect = onMonthSelect,
+                onToday = onShowToday,
+                onSessionSelect = onSessionSelect,
+                onRestSelect = { day -> onRestSelect(day, day) },
+            )
+        }
+
+        CalendarViewMode.LIST -> {
+            AgendaList(
+                state = state,
+                contentPadding = PaddingValues(bottom = 0.dp),
+                onExtendHorizon = onExtendHorizon,
+                onSessionSelect = onSessionSelect,
+                onRestSelect = onRestSelect,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun CalendarOverlays(interactions: CalendarInteractionState) {
+    interactions.detail?.let { selected ->
+        CalendarDetailPopup(selected) { interactions.detail = null }
+    }
+    interactions.missedSession?.let { selected ->
+        val occurrence = selected.occurrence
+        val canPush =
+            occurrence?.let { interactions.scheduleScopes(selected.programId, it, push = true).isNotEmpty() } == true
+        MissedSessionSheet(
+            programName = selected.programName,
+            sessionName = selected.sessionName,
+            date = selected.date,
+            canPush = canPush,
+            onPush = {
+                occurrence?.let { interactions.requestScope(selected.programId, it, push = true) }
+            },
+            onSkip = {
+                if (occurrence == null) {
+                    interactions.missedSession = null
+                } else {
+                    interactions.requestScope(selected.programId, occurrence, push = false)
+                }
+            },
+            onPickUpTheSlack = { interactions.pickUpTheSlack(selected.programId) },
+            onDismiss = { interactions.missedSession = null },
+        )
+    }
+    interactions.scopeRequest?.let { request ->
+        PushScopeSheet(
+            scopes = request.scopes,
+            onSelect = { interactions.applyScope(request, it) },
+            onDismiss = { interactions.scopeRequest = null },
+        )
+    }
+}
+
+@Composable
+private fun CalendarDetailPopup(
+    detail: CalendarDetail,
+    onDismiss: () -> Unit,
+) {
+    val regional = LocalRegionalSettings.current
+    val datePattern = remember(regional.locale) { DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", regional.locale) }
+    val date =
+        if (detail.from == detail.through) {
+            detail.from.format(datePattern)
+        } else {
+            "${detail.from.format(datePattern)} – ${detail.through.format(datePattern)}"
+        }
+    DetailPopup(
+        detail = PillDetail(title = stringResource(detail.status.label), reason = date),
+        visible = true,
+        onDismiss = onDismiss,
+        forceSheet = true,
+    ) {}
+}
+
+@Composable
+private fun CalendarEmptyState(
+    contentPadding: PaddingValues,
+    onGoToPrograms: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier.fillMaxSize().padding(contentPadding).padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(stringResource(R.string.calendar_empty_message), style = MaterialTheme.typography.titleMedium)
+        Button(onClick = onGoToPrograms, modifier = Modifier.padding(top = 16.dp)) {
+            Text(stringResource(R.string.calendar_go_to_programs))
+        }
+    }
+}

@@ -28,6 +28,7 @@ import dk.rohden.denz.testing.dayRow
 import dk.rohden.denz.testing.phaseRow
 import dk.rohden.denz.testing.programRow
 import dk.rohden.denz.testing.sessionRow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Test
@@ -48,7 +49,7 @@ class ScheduleWriterTest {
             val start = LocalDate.now(data.clock)
             val run = activeProgram(start)
             val occurrence = OccurrenceKey(run.id, SlotKey("phase", 0, "day"), "session")
-            val writer = ScheduleWriter(data.database, data.queue, data.clock)
+            val writer = ScheduleWriter(data.database, data.queue, data.clock, data.planWriter)
             val plan =
                 ScheduleIntents.plan(
                     projection = project(start, run.id),
@@ -74,6 +75,12 @@ class ScheduleWriterTest {
             assertThat(tombstoned.deletedAt).isNotNull()
             assertThat(tombstoned.localRevision).isEqualTo(2L)
             assertThat(tombstoned.isDirty()).isTrue()
+            assertThat(
+                data.database
+                    .scheduleDecisionDao()
+                    .observeForRun(run.id)
+                    .first(),
+            ).isEqualTo(emptyList())
         }
     }
 
@@ -95,7 +102,7 @@ class ScheduleWriterTest {
             )
 
             val stored =
-                ScheduleWriter(data.database, data.queue, data.clock)
+                ScheduleWriter(data.database, data.queue, data.clock, data.planWriter)
                     .write(
                         "strength",
                         run.id,
@@ -128,13 +135,16 @@ class ScheduleWriterTest {
                 )
 
             assertThat(plan.completesRun).isTrue()
-            val writer = ScheduleWriter(data.database, data.queue, data.clock)
+            val revisionBefore = data.database.planRevision.get()
+            val writer = ScheduleWriter(data.database, data.queue, data.clock, data.planWriter)
             assertThat(writer.write("strength", run.id, plan).await()).isTrue()
             assertThat(checkNotNull(data.programRow("strength")).lifecycle).isEqualTo(Lifecycle.Known.COMPLETED.code)
+            assertThat(data.database.planRevision.get()).isEqualTo(revisionBefore + 1)
 
             assertThat(writer.undo("strength", plan.inverse).await()).isTrue()
 
             assertThat(checkNotNull(data.programRow("strength")).lifecycle).isEqualTo(Lifecycle.Known.ACTIVE.code)
+            assertThat(data.database.planRevision.get()).isEqualTo(revisionBefore + 2)
             assertThat(checkNotNull(data.database.scheduleDecisionDao().findByIdIncludingDeleted("skip")).deletedAt)
                 .isNotNull()
         }

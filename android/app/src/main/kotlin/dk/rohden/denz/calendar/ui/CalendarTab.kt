@@ -1,3 +1,4 @@
+// Calendar is a tab hosted by PlanScreen, not a separate top-level screen.
 package dk.rohden.denz.calendar.ui
 
 import androidx.compose.foundation.clickable
@@ -20,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,7 +42,14 @@ import dk.rohden.denz.designsystem.LocalRegionalSettings
 import dk.rohden.denz.designsystem.PillDetail
 import dk.rohden.denz.designsystem.ShowBarsAtContentTop
 import dk.rohden.denz.designsystem.cappedContentWidth
+import dk.rohden.denz.domain.schedule.OccurrenceKey
+import dk.rohden.denz.domain.schedule.ScheduleIntent
+import dk.rohden.denz.domain.schedule.ScheduleScope
 import dk.rohden.denz.domain.schedule.SessionStatus
+import dk.rohden.denz.recovery.ui.RecoveryWarningPill
+import dk.rohden.denz.schedule.ui.MissedPrompt
+import dk.rohden.denz.schedule.ui.MissedSessionSheet
+import dk.rohden.denz.schedule.ui.PushScopeSheet
 import dk.rohden.denz.schedule.ui.ScheduleStatus
 import dk.rohden.denz.schedule.ui.ScheduleStatusIcon
 import dk.rohden.denz.schedule.ui.asScheduleStatus
@@ -64,129 +73,40 @@ fun CalendarRoute(
         viewModel.useFirstDayOfWeek(regional.firstDayOfWeek)
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var detail by remember { mutableStateOf<CalendarDetail?>(null) }
-    val selectSession: (CalendarSessionRow) -> Unit = { session ->
-        selectCalendarSession(
-            session = session,
-            viewModel = viewModel,
-            onSessionSelect = onSessionSelect,
-            onOpenWorkoutLog = onOpenWorkoutLog,
-        ) { detail = it }
-    }
-    if (state.hasActivePrograms || state.hasPerformedSessions) {
-        Column(modifier.fillMaxSize()) {
-            CalendarViewPicker(
-                selected = state.viewMode,
-                onSelect = viewModel::setViewMode,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+    val interactions =
+        remember(viewModel) {
+            CalendarInteractionState(
+                getScheduleScopes = viewModel::scheduleScopes,
+                applyIntent = viewModel::applyScheduleIntent,
+                logDestination = viewModel::logDestination,
             )
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(bottom = contentPadding.calculateBottomPadding()),
-            ) {
-                when (state.viewMode) {
-                    CalendarViewMode.MONTH -> {
-                        MonthView(
-                            state = state,
-                            onMonthSelect = viewModel::showMonth,
-                            onToday = viewModel::showToday,
-                            onSessionSelect = selectSession,
-                            onRestSelect = { day -> detail = CalendarDetail(ScheduleStatus.REST, day, day) },
-                        )
-                    }
-
-                    CalendarViewMode.LIST -> {
-                        AgendaList(
-                            state,
-                            PaddingValues(bottom = 0.dp),
-                            viewModel::extendHorizon,
-                            onSessionSelect = selectSession,
-                            onRestSelect = { from, through ->
-                                detail = CalendarDetail(ScheduleStatus.REST, from, through)
-                            },
-                        )
-                    }
-                }
-            }
         }
-    } else {
-        CalendarEmptyState(contentPadding, onGoToPrograms, modifier)
-    }
-    detail?.let { selected -> CalendarDetailPopup(selected) { detail = null } }
-}
-
-private fun selectCalendarSession(
-    session: CalendarSessionRow,
-    viewModel: CalendarViewModel,
-    onSessionSelect: (CalendarSessionRow) -> Unit,
-    onOpenWorkoutLog: ((WorkoutLogDestination) -> Unit)?,
-    showDetail: (CalendarDetail) -> Unit,
-) {
-    when (session.status) {
-        SessionStatus.DONE -> {
-            val destination = session.logId?.let(viewModel::logDestination)
-            if (destination != null && onOpenWorkoutLog != null) {
-                onOpenWorkoutLog(destination)
-            } else {
-                showDetail(CalendarDetail(ScheduleStatus.DONE, session.date, session.date))
-            }
-        }
-
-        SessionStatus.SKIPPED -> {
-            showDetail(CalendarDetail(ScheduleStatus.SKIPPED, session.date, session.date))
-        }
-
-        SessionStatus.MISSED, SessionStatus.TODAY, SessionStatus.PLANNED -> {
-            onSessionSelect(session)
-        }
-    }
-}
-
-private data class CalendarDetail(
-    val status: ScheduleStatus,
-    val from: LocalDate,
-    val through: LocalDate,
-)
-
-@Composable
-private fun CalendarDetailPopup(
-    detail: CalendarDetail,
-    onDismiss: () -> Unit,
-) {
-    val regional = LocalRegionalSettings.current
-    val datePattern = remember(regional.locale) { DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", regional.locale) }
-    val date =
-        if (detail.from == detail.through) {
-            detail.from.format(datePattern)
-        } else {
-            "${detail.from.format(datePattern)} – ${detail.through.format(datePattern)}"
-        }
-    DetailPopup(
-        detail = PillDetail(title = stringResource(detail.status.label), reason = date),
-        visible = true,
-        onDismiss = onDismiss,
-        forceSheet = true,
-    ) {}
-}
-
-@Composable
-private fun CalendarEmptyState(
-    contentPadding: PaddingValues,
-    onGoToPrograms: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier.fillMaxSize().padding(contentPadding).padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(stringResource(R.string.calendar_empty_message), style = MaterialTheme.typography.titleMedium)
-        Button(onClick = onGoToPrograms, modifier = Modifier.padding(top = 16.dp)) {
-            Text(stringResource(R.string.calendar_go_to_programs))
-        }
-    }
+    CalendarContent(
+        state = state,
+        contentPadding = contentPadding,
+        onGoToPrograms = onGoToPrograms,
+        onViewModeSelect = viewModel::setViewMode,
+        onMonthSelect = viewModel::showMonth,
+        onShowToday = viewModel::showToday,
+        onExtendHorizon = viewModel::extendHorizon,
+        onSessionSelect = { session ->
+            interactions.selectSession(session, onSessionSelect, onOpenWorkoutLog)
+        },
+        onMissedPush = { programId, occurrence ->
+            interactions.requestScope(programId, occurrence, push = true)
+        },
+        onSkipPendingMisses = { programId ->
+            viewModel.applyScheduleIntent(programId, ScheduleIntent.SkipPendingMissed)
+        },
+        onPickUpTheSlack = { programId ->
+            viewModel.applyScheduleIntent(programId, ScheduleIntent.PickUpTheSlack)
+        },
+        onRestSelect = { from, through ->
+            interactions.showRest(from, through)
+        },
+        modifier = modifier,
+    )
+    CalendarOverlays(interactions)
 }
 
 @Composable
@@ -369,6 +289,9 @@ private fun AgendaSession(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            session.recoveryWarning?.let { warning ->
+                RecoveryWarningPill(warning, Modifier.padding(top = 4.dp))
             }
         }
         Column(horizontalAlignment = Alignment.End) {

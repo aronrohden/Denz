@@ -8,6 +8,8 @@ import dk.rohden.denz.data.device.CalendarViewPreference
 import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.schedule.DEFAULT_SCHEDULE_HORIZON_DAYS
 import dk.rohden.denz.data.schedule.NoWorkoutLogging
+import dk.rohden.denz.data.schedule.ScheduleRecoveryAdapter
+import dk.rohden.denz.data.schedule.ScheduleRecoveryState
 import dk.rohden.denz.data.schedule.ScheduleSnapshot
 import dk.rohden.denz.data.schedule.ScheduleSource
 import dk.rohden.denz.data.schedule.WorkoutLogDestination
@@ -18,7 +20,12 @@ import dk.rohden.denz.domain.schedule.Performed
 import dk.rohden.denz.domain.schedule.Projection
 import dk.rohden.denz.domain.schedule.ProjectionEntry
 import dk.rohden.denz.domain.schedule.ScheduleIntent
+import dk.rohden.denz.domain.schedule.ScheduleIntents
+import dk.rohden.denz.domain.schedule.ScheduleScope
 import dk.rohden.denz.domain.schedule.SessionStatus
+import dk.rohden.denz.recovery.ui.ExecutionRecoveryPillMapper
+import dk.rohden.denz.recovery.ui.RecoveryPillModel
+import dk.rohden.denz.schedule.ui.MissedPromptModel
 import dk.rohden.denz.schedule.ui.ScheduleActionReceipt
 import dk.rohden.denz.schedule.ui.ScheduleActions
 import kotlinx.coroutines.CoroutineDispatcher
@@ -28,6 +35,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -56,6 +64,7 @@ data class CalendarUiState(
     val viewMode: CalendarViewMode = CalendarViewMode.MONTH,
     val visibleMonth: YearMonth? = null,
     val monthModels: List<CalendarMonthModel> = emptyList(),
+    val missedPrompts: List<MissedPromptModel> = emptyList(),
     val undoPrompt: UndoPrompt? = null,
 )
 
@@ -98,6 +107,8 @@ data class CalendarSessionRow(
     val dayCount: Int?,
     val planOrder: Int,
     val programStartDay: LocalDate,
+    val occurrence: dk.rohden.denz.domain.schedule.OccurrenceKey? = null,
+    val recoveryWarning: RecoveryPillModel? = null,
 )
 
 @HiltViewModel
@@ -110,6 +121,7 @@ class CalendarViewModel
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
         private val workoutLogging: WorkoutLoggingBridge = NoWorkoutLogging(),
         private val scheduleActions: ScheduleActions? = null,
+        scheduleRecoveryAdapter: ScheduleRecoveryAdapter? = null,
     ) : ViewModel() {
         private val horizonDays = MutableStateFlow(DEFAULT_SCHEDULE_HORIZON_DAYS)
         private val firstDayOfWeek = MutableStateFlow(DayOfWeek.MONDAY)
@@ -121,6 +133,15 @@ class CalendarViewModel
                 .observePerformedInRange(LocalDate.MIN.toEpochDay(), LocalDate.MAX.toEpochDay())
                 .distinctUntilChanged()
         private val latestSchedule = MutableStateFlow<ScheduleSnapshot?>(null)
+        private val recoveryState =
+            (
+                scheduleRecoveryAdapter?.observeWarnings(latestSchedule.filterNotNull())
+                    ?: kotlinx.coroutines.flow.flowOf(ScheduleRecoveryState())
+            ).stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                ScheduleRecoveryState(),
+            )
         private val scheduleAndUndoPrompt =
             combine(
                 combine(horizonDays.flatMapLatest { schedules.observeProjections(it) }, performedInCalendarRange) {
@@ -131,15 +152,19 @@ class CalendarViewModel
                 }.onEach { latestSchedule.value = it },
                 scheduleActions?.undoPrompt ?: kotlinx.coroutines.flow.flowOf(null),
             ) { snapshot, undoPrompt -> snapshot to undoPrompt }
+        private val screenInputs =
+            combine(scheduleAndUndoPrompt, recoveryState) { (snapshot, undoPrompt), recovery ->
+                Triple(snapshot, undoPrompt, recovery)
+            }
 
         val uiState: StateFlow<CalendarUiState> =
             combine(
-                scheduleAndUndoPrompt,
+                screenInputs,
                 firstDayOfWeek,
                 devicePreferences.observe(),
                 requestedMonth,
                 selectedViewMode,
-            ) { (snapshot, undoPrompt), firstDay, preferences, month, selectedMode ->
+            ) { (snapshot, undoPrompt, recovery), firstDay, preferences, month, selectedMode ->
                 snapshot
                     .toCalendarUiState(
                         firstDayOfWeek = firstDay,
@@ -147,6 +172,7 @@ class CalendarViewModel
                         viewModeOverride = selectedMode,
                         requestedMonth = month,
                         monthModelCache = monthModelCache,
+                        recoveryState = recovery,
                     ).copy(undoPrompt = undoPrompt)
             }.flowOn(dispatcher)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), CalendarUiState())
@@ -163,6 +189,22 @@ class CalendarViewModel
                 scheduleActions?.apply(projection, intent, snapshot.today.date)
             } else {
                 null
+            }
+        }
+
+        fun scheduleScopes(
+            programId: String,
+            occurrence: dk.rohden.denz.domain.schedule.OccurrenceKey,
+            push: Boolean,
+        ): List<ScheduleScope> {
+            val snapshot = latestSchedule.value
+            val projection = snapshot?.projections?.firstOrNull { it.programId == programId }
+            return if (snapshot == null || projection == null) {
+                emptyList()
+            } else if (push) {
+                ScheduleIntents.pushScopes(projection, occurrence, snapshot.today.date)
+            } else {
+                ScheduleIntents.skipScopes(projection, occurrence)
             }
         }
 
@@ -217,8 +259,9 @@ internal fun ScheduleSnapshot.toCalendarUiState(
     viewModeOverride: CalendarViewMode? = null,
     requestedMonth: YearMonth? = null,
     monthModelCache: CalendarMonthModelCache = CalendarMonthModelCache(),
+    recoveryState: ScheduleRecoveryState = ScheduleRecoveryState(),
 ): CalendarUiState {
-    val calendarRows = calendarSessionRows()
+    val calendarRows = calendarSessionRows(recoveryState)
     val sessionsByDate = calendarRows.groupBy(CalendarSessionRow::date)
     val restDates =
         projections
@@ -227,6 +270,21 @@ internal fun ScheduleSnapshot.toCalendarUiState(
             .mapTo(mutableSetOf()) { it.date }
             .filterNot { it in sessionsByDate }
     val visibleMonth = requestedMonth ?: YearMonth.from(today.date)
+    val missedPrompts =
+        projections
+            .mapNotNull { projection ->
+                val missed = projection.pendingMissed
+                val earliest = missed.firstOrNull() ?: return@mapNotNull null
+                val pushScopes = ScheduleIntents.pushScopes(projection, earliest.occurrence, today.date)
+                MissedPromptModel(
+                    programId = projection.programId,
+                    programName = projection.programName,
+                    missedCount = missed.size,
+                    earliestDate = earliest.date,
+                    pushOccurrence = earliest.occurrence.takeIf { pushScopes.isNotEmpty() },
+                    pushScopes = pushScopes,
+                )
+            }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.programName })
     return CalendarUiState(
         today = today.date,
         hasActivePrograms = projections.isNotEmpty(),
@@ -234,14 +292,17 @@ internal fun ScheduleSnapshot.toCalendarUiState(
         agenda = agendaRows(sessionsByDate, restDates, firstDayOfWeek),
         viewMode = viewModeOverride ?: viewPreference.toCalendarViewMode(),
         visibleMonth = visibleMonth,
-        monthModels = monthModelCache.visibleModels(this, visibleMonth, firstDayOfWeek),
+        monthModels = monthModelCache.visibleModels(this, visibleMonth, firstDayOfWeek, calendarRows),
+        missedPrompts = missedPrompts,
     )
 }
 
 internal const val OTHER_PROGRAM_ROW_ID = "__calendar_other__"
 internal const val OTHER_PROGRAM_ROW_NAME = "Other"
 
-internal fun ScheduleSnapshot.calendarSessionRows(): List<CalendarSessionRow> {
+internal fun ScheduleSnapshot.calendarSessionRows(
+    recoveryState: ScheduleRecoveryState = ScheduleRecoveryState(),
+): List<CalendarSessionRow> {
     val activePrograms = projections.associateBy(Projection::programId)
     val projectedOccurrences = projections.flatMap { it.sessions }.mapTo(mutableSetOf()) { it.occurrence }
     val validPerformed =
@@ -262,7 +323,10 @@ internal fun ScheduleSnapshot.calendarSessionRows(): List<CalendarSessionRow> {
             projection.sessions.map { session ->
                 val logged = performedByOccurrence[session.occurrence]
                 if (logged != null) representedLogIds += logged.performed.logId
-                session.toRow(projection, logged)
+                val warnings = recoveryState.warningsByOccurrence[session.occurrence].orEmpty()
+                val recoveryWarning =
+                    ExecutionRecoveryPillMapper.map(session, warnings, recoveryState.inputs)
+                session.toRow(projection, logged, recoveryWarning)
             }
         }
     val outsideRows =
@@ -301,6 +365,7 @@ internal fun ProjectionEntry.Session.toRow(projection: Projection): CalendarSess
 private fun ProjectionEntry.Session.toRow(
     projection: Projection,
     logged: DatedPerformed?,
+    recoveryWarning: RecoveryPillModel? = null,
 ) = CalendarSessionRow(
     occurrenceKey =
         logged?.performed?.performedRowKey()
@@ -323,6 +388,8 @@ private fun ProjectionEntry.Session.toRow(
     dayCount = position.dayCount,
     planOrder = planOrder,
     programStartDay = projection.run.startDay,
+    occurrence = occurrence,
+    recoveryWarning = recoveryWarning,
 )
 
 private fun Performed.performedRowKey(): String =

@@ -50,6 +50,7 @@ internal class CalendarMonthModelCache(
         }
     private var lastSnapshot: ScheduleSnapshot? = null
     private var lastFirstDay: DayOfWeek? = null
+    private var lastSessionRows: List<CalendarSessionRow>? = null
 
     val cachedMonths: List<YearMonth>
         get() = models.keys.toList()
@@ -58,14 +59,16 @@ internal class CalendarMonthModelCache(
         snapshot: ScheduleSnapshot,
         visibleMonth: YearMonth,
         firstDayOfWeek: DayOfWeek,
+        sessionRows: List<CalendarSessionRow> = snapshot.calendarSessionRows(),
     ): List<CalendarMonthModel> {
-        if (lastSnapshot !== snapshot || lastFirstDay != firstDayOfWeek) {
+        if (lastSnapshot !== snapshot || lastFirstDay != firstDayOfWeek || lastSessionRows != sessionRows) {
             models.clear()
             lastSnapshot = snapshot
             lastFirstDay = firstDayOfWeek
+            lastSessionRows = sessionRows
         }
         listOf(visibleMonth.minusMonths(1), visibleMonth, visibleMonth.plusMonths(1)).forEach { month ->
-            if (models[month] == null) models[month] = buildMonthModel(snapshot, month, firstDayOfWeek)
+            if (models[month] == null) models[month] = buildMonthModel(snapshot, month, firstDayOfWeek, sessionRows)
         }
         return models.values.toList()
     }
@@ -74,10 +77,11 @@ internal class CalendarMonthModelCache(
         snapshot: ScheduleSnapshot,
         month: YearMonth,
         firstDayOfWeek: DayOfWeek,
+        sessionRows: List<CalendarSessionRow>,
     ): CalendarMonthModel {
         val firstVisibleDate = month.atDay(1).with(TemporalAdjusters.previousOrSame(firstDayOfWeek))
         val programs = snapshot.projections.sortedWith(programOrder)
-        val sessionsByDate = snapshot.calendarSessionRows().groupBy(CalendarSessionRow::date)
+        val sessionsByDate = sessionRows.groupBy(CalendarSessionRow::date)
         return CalendarMonthModel(
             month = month,
             weekdays = (0..6).map { firstDayOfWeek.plus(it.toLong()) },

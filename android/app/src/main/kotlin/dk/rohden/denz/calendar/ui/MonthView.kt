@@ -51,6 +51,7 @@ import dk.rohden.denz.designsystem.DenzIconButton
 import dk.rohden.denz.designsystem.DenzIcons
 import dk.rohden.denz.designsystem.LocalRegionalSettings
 import dk.rohden.denz.designsystem.NameHint
+import dk.rohden.denz.recovery.ui.RecoveryPillModel
 import dk.rohden.denz.schedule.ui.ScheduleStatusIcon
 import dk.rohden.denz.schedule.ui.asScheduleStatus
 import kotlinx.coroutines.flow.collect
@@ -284,36 +285,6 @@ private fun MonthDayCell(
             }
         }
     }
-}
-
-@Composable
-private fun monthDayDescription(
-    day: CalendarMonthDay,
-    datePattern: DateTimeFormatter,
-): String {
-    val descriptions = mutableListOf(day.date.format(datePattern))
-    if (day.isToday) descriptions += stringResource(R.string.calendar_day_today_marker)
-    day.programs.forEach { program ->
-        if (program.sessions.isEmpty()) {
-            descriptions +=
-                listOf(
-                    program.programName,
-                    stringResource(R.string.calendar_status_rest),
-                    stringResource(R.string.calendar_status_rest_spoken),
-                ).joinToString(", ")
-        } else {
-            program.sessions.forEach { session ->
-                descriptions +=
-                    listOf(
-                        program.programName,
-                        session.sessionName,
-                        stringResource(session.status.asScheduleStatus().spokenLabel),
-                    ).joinToString(", ")
-            }
-        }
-    }
-    if (day.programs.isEmpty()) descriptions += stringResource(R.string.calendar_day_no_sessions)
-    return descriptions.joinToString(", ")
 }
 
 @Composable

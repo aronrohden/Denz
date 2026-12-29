@@ -29,10 +29,13 @@ import dk.rohden.denz.domain.schedule.OccurrenceKey
 import dk.rohden.denz.domain.schedule.ProgramRun
 import dk.rohden.denz.domain.schedule.Projection
 import dk.rohden.denz.domain.schedule.ProjectionEntry
+import dk.rohden.denz.domain.schedule.ScheduleScope
 import dk.rohden.denz.domain.schedule.SessionPosition
 import dk.rohden.denz.domain.schedule.SessionStatus
 import dk.rohden.denz.domain.schedule.SlotKey
 import dk.rohden.denz.plan.ui.PlanScreen
+import dk.rohden.denz.schedule.ui.MissedPrompt
+import dk.rohden.denz.schedule.ui.MissedPromptModel
 import dk.rohden.denz.schedule.ui.StartDateSheet
 import dk.rohden.denz.testing.memoryDevicePreferences
 import dk.rohden.denz.testing.string
@@ -82,6 +85,42 @@ class CalendarScreenshotTest(
         rule.onNodeWithTag("calendar_month_pager").assertIsDisplayed()
         rule.checkAccessibility(monthAccessibility())
         rule.captureMatrixScreenshot("CalendarMonth", case)
+    }
+
+    @Test
+    fun missedPromptMatchesItsCalendarGoldenAndIsAccessible() {
+        showCalendar(source(missedProgram))
+
+        rule.onNodeWithTag("missed_prompt_strength").assertIsDisplayed()
+        rule.checkAccessibility(monthAccessibility())
+        rule.captureMatrixScreenshot("CalendarMissedPrompt", case)
+    }
+
+    @Test
+    fun missedPromptMatchesItsGoldenWhenHostedOutsideCalendar() {
+        val occurrence = OccurrenceKey(strengthRun.id, SlotKey("base", 0, "yesterday"), "push")
+        rule.setContent {
+            MatrixHost {
+                MissedPrompt(
+                    model =
+                        MissedPromptModel(
+                            programId = "strength",
+                            programName = "Strength",
+                            missedCount = 2,
+                            earliestDate = TODAY.minusDays(1),
+                            pushOccurrence = occurrence,
+                            pushScopes = listOf(ScheduleScope.SESSION, ScheduleScope.DAY),
+                        ),
+                    onPush = { _, _ -> },
+                    onSkip = {},
+                    onPickUpTheSlack = {},
+                )
+            }
+        }
+
+        rule.onNodeWithTag("missed_prompt_strength").assertIsDisplayed()
+        rule.checkAccessibility()
+        rule.captureMatrixScreenshot("MissedPrompt", case)
     }
 
     @Test
@@ -345,6 +384,46 @@ class CalendarScreenshotTest(
                         4,
                     ),
                     rest(strengthRun, "Strength", TODAY.plusDays(2)),
+                ),
+            )
+        val missedProgram =
+            projection(
+                strengthRun,
+                "Strength",
+                listOf(
+                    session(
+                        strengthRun,
+                        "Strength",
+                        strengthPosition,
+                        "missed-push",
+                        "Push",
+                        TODAY.minusDays(1),
+                        null,
+                        SessionStatus.MISSED,
+                        0,
+                    ),
+                    session(
+                        strengthRun,
+                        "Strength",
+                        strengthPosition.copy(dayNumber = 2),
+                        "missed-pull",
+                        "Pull",
+                        TODAY.minusDays(1),
+                        null,
+                        SessionStatus.MISSED,
+                        1,
+                    ),
+                    session(
+                        strengthRun,
+                        "Strength",
+                        strengthPosition.copy(dayNumber = 3),
+                        "today",
+                        "Today",
+                        TODAY,
+                        null,
+                        SessionStatus.TODAY,
+                        2,
+                    ),
                 ),
             )
 

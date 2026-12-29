@@ -33,6 +33,11 @@ class BaselineProfileCoverageTest {
         assertThat(baselineProfile.hasRulesFor("dk.rohden.denz.programs.ui.ProgramsTabKt")).isTrue()
     }
 
+    @Test
+    fun theCommittedProfileHasRulesForTheCalendarTab() {
+        assertThat(baselineProfile.hasRulesFor("dk.rohden.denz.calendar.ui.CalendarTabKt")).isTrue()
+    }
+
     private fun File.hasRulesFor(className: String): Boolean {
         val descriptor = "L${className.replace('.', '/')};"
         return readLines()

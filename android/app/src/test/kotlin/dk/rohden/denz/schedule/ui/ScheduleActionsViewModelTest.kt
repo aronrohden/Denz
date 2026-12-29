@@ -13,19 +13,27 @@ import dk.rohden.denz.calendar.ui.CalendarViewModel
 import dk.rohden.denz.data.program.start
 import dk.rohden.denz.data.schedule.DayTicker
 import dk.rohden.denz.data.schedule.NoWorkoutLogging
+import dk.rohden.denz.data.schedule.ScheduleRecoveryAdapter
 import dk.rohden.denz.data.schedule.ScheduleRepository
 import dk.rohden.denz.data.schedule.ScheduleResumeEvents
 import dk.rohden.denz.data.schedule.ScheduleWriter
 import dk.rohden.denz.data.schedule.ScheduleZoneProvider
+import dk.rohden.denz.data.schedule.WorkoutLoggingBridge
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.di.IdGenerator
+import dk.rohden.denz.domain.recovery.RecoveryExecutionCheck
 import dk.rohden.denz.domain.schedule.OccurrenceKey
+import dk.rohden.denz.domain.schedule.Performed
+import dk.rohden.denz.domain.schedule.PerformedState
 import dk.rohden.denz.domain.schedule.ScheduleIntent
 import dk.rohden.denz.domain.schedule.ScheduleProjector
 import dk.rohden.denz.domain.schedule.ScheduleScope
+import dk.rohden.denz.domain.schedule.SessionStatus
 import dk.rohden.denz.domain.schedule.SlotKey
 import dk.rohden.denz.testing.MasterDataFixture
+import dk.rohden.denz.testing.FakeWorkoutLoggingBridge
 import dk.rohden.denz.testing.ViewModelHarness
+import dk.rohden.denz.testing.blockRow
 import dk.rohden.denz.testing.dayRow
 import dk.rohden.denz.testing.memoryDevicePreferences
 import dk.rohden.denz.testing.phaseRow
@@ -84,10 +92,206 @@ class ScheduleActionsViewModelTest {
 
         assertOptimisticPush(pair, today, receipt)
         assertThat(completeQueuedWrite(receipt.completion)).isTrue()
+        val decisionId = liveDecisionIds(pair.runId).single()
         val undoCompletion = checkNotNull(pair.actions.undo(receipt.prompt.id))
         assertUndoOverlay(pair, today)
         assertThat(completeQueuedWrite(undoCompletion)).isTrue()
-        assertScheduleDecisionTombstoned(pair.runId)
+        assertScheduleDecisionTombstoned(decisionId)
+    }
+
+    @Test
+    fun newerDecisionReplacesUndoPromptWithoutUndoingTheEarlierDecision() {
+        val today = LocalDate.now(data.clock)
+        val pair = createCalendarPair(today)
+        val pushOccurrence = OccurrenceKey(pair.runId, SlotKey("base", 0, "day"), "push")
+        val pullOccurrence = OccurrenceKey(pair.runId, SlotKey("base", 0, "day-2"), "pull")
+        awaitPairDates(pair, listOf("Push" to today, "Pull" to today.plusDays(1)))
+
+        val push =
+            checkNotNull(
+                pair.first.applyScheduleIntent(
+                    "strength",
+                    ScheduleIntent.Push(pushOccurrence, ScheduleScope.SESSION),
+                ),
+            )
+        assertThat(completeQueuedWrite(push.completion)).isTrue()
+        awaitPairDates(pair, listOf("Push" to today.plusDays(1), "Pull" to today.plusDays(2)))
+
+        val skip =
+            checkNotNull(
+                pair.first.applyScheduleIntent(
+                    "strength",
+                    ScheduleIntent.Skip(pullOccurrence, ScheduleScope.SESSION),
+                ),
+            )
+        assertThat(skip.prompt.id == push.prompt.id).isFalse()
+        viewModels.awaitTrue {
+            pair.first.uiState.value.undoPrompt == skip.prompt && pair.second.uiState.value.undoPrompt == skip.prompt
+        }
+        assertThat(pair.first.uiState.value.undoPrompt).isEqualTo(skip.prompt)
+        assertThat(pair.second.uiState.value.undoPrompt).isEqualTo(skip.prompt)
+        assertThat(completeQueuedWrite(skip.completion)).isTrue()
+        val skippedDecisionId =
+            runBlocking {
+                data.database
+                    .scheduleDecisionDao()
+                    .observeForRun(pair.runId)
+                    .first()
+                    .single { it.kind == "skip_session" }
+                    .id
+            }
+
+        val undoCompletion = checkNotNull(pair.actions.undo(skip.prompt.id))
+        assertThat(completeQueuedWrite(undoCompletion)).isTrue()
+        awaitPairDates(pair, listOf("Push" to today.plusDays(1), "Pull" to today.plusDays(2)))
+
+        val decisions =
+            runBlocking {
+                data.database
+                    .scheduleDecisionDao()
+                    .observeForRun(pair.runId)
+                    .first()
+            }
+        assertThat(decisions.map { it.kind }).isEqualTo(listOf("move_session"))
+        assertScheduleDecisionTombstoned(skippedDecisionId)
+    }
+
+    @Test
+    fun undoingPickUpRestoresMissesAndEveryLaterSessionToItsOriginalDate() {
+        val today = LocalDate.now(data.clock)
+        val startDay = today.minusDays(3)
+        val pair = createCalendarPair(today, startDay = startDay, includeLegs = true, performedPush = true)
+        val originalDates = listOf("Push" to startDay, "Pull" to today.minusDays(2), "Legs" to today.minusDays(1))
+        viewModels.awaitTrue { sessionRows(pair.first).isNotEmpty() }
+        assertThat(sessionRows(pair.first).map { it.sessionName to it.date }).isEqualTo(originalDates)
+        viewModels.awaitTrue { sessionRows(pair.second).isNotEmpty() }
+        assertThat(sessionRows(pair.second).map { it.sessionName to it.date }).isEqualTo(originalDates)
+
+        val receipt = checkNotNull(pair.first.applyScheduleIntent("strength", ScheduleIntent.PickUpTheSlack))
+
+        assertThat(receipt.prompt.subject).isEqualTo("Picked up the slack")
+        awaitPairDates(pair, listOf("Push" to startDay, "Pull" to today, "Legs" to today.plusDays(1)))
+        assertThat(completeQueuedWrite(receipt.completion)).isTrue()
+        val decisionIds = liveDecisionIds(pair.runId)
+        assertThat(decisionIds.size).isEqualTo(1)
+
+        val undoCompletion = checkNotNull(pair.actions.undo(receipt.prompt.id))
+        awaitPairDates(pair, originalDates)
+        assertThat(
+            sessionRows(pair.first)
+                .filter { it.sessionName == "Pull" || it.sessionName == "Legs" }
+                .map { it.status },
+        ).isEqualTo(listOf(SessionStatus.MISSED, SessionStatus.MISSED))
+        assertThat(completeQueuedWrite(undoCompletion)).isTrue()
+        decisionIds.forEach(::assertScheduleDecisionTombstoned)
+    }
+
+    @Test
+    fun skippingMissedPromptResolvesItsSessionsAndShowsUndo() {
+        val today = LocalDate.now(data.clock)
+        val startDay = today.minusDays(3)
+        val pair = createCalendarPair(today, startDay = startDay, includeLegs = true, performedPush = true)
+        viewModels.awaitTrue { pair.first.uiState.value.missedPrompts.singleOrNull()?.missedCount == 2 }
+
+        val receipt = checkNotNull(pair.first.applyScheduleIntent("strength", ScheduleIntent.SkipPendingMissed))
+
+        viewModels.awaitTrue {
+            pair.first.uiState.value.missedPrompts.isEmpty() &&
+                pair.first.uiState.value.undoPrompt == receipt.prompt &&
+                pair.second.uiState.value.missedPrompts.isEmpty() &&
+                pair.second.uiState.value.undoPrompt == receipt.prompt
+        }
+        assertThat(completeQueuedWrite(receipt.completion)).isTrue()
+        assertThat(
+            sessionRows(pair.first)
+                .filter { it.sessionName == "Pull" || it.sessionName == "Legs" }
+                .map { it.status },
+        ).isEqualTo(listOf(SessionStatus.SKIPPED, SessionStatus.SKIPPED))
+    }
+
+    @Test
+    fun pickUpRecoveryWarningAppearsInUndoSubjectAndOnTheAffectedSession() {
+        data.seed()
+        data.addChestExercise("press", "Chest Press")
+        data.update(
+            checkNotNull(data.row(MasterDataFixture.defaultId("chest")))
+                .copy(recoverySeconds = 48.0 * 60 * 60),
+        )
+        val today = LocalDate.now(data.clock)
+        val startDay = today.minusDays(3)
+        val pair =
+            createCalendarPair(
+                today,
+                withRecovery = true,
+                startDay = startDay,
+                includeLegs = true,
+                performedPush = true,
+            )
+        awaitPairDates(pair, listOf("Push" to startDay, "Pull" to today.minusDays(2), "Legs" to today.minusDays(1)))
+
+        val receipt = checkNotNull(pair.first.applyScheduleIntent("strength", ScheduleIntent.PickUpTheSlack))
+
+        assertThat(completeQueuedWrite(receipt.completion)).isTrue()
+        viewModels.awaitTrue {
+            writeScheduler.advanceUntilIdle()
+            pair.actions.undoPrompt.value?.subject == "Picked up the slack · Chest 24 h/48 h"
+        }
+        assertThat(pair.actions.undoPrompt.value?.subject).isEqualTo("Picked up the slack · Chest 24 h/48 h")
+        assertThat(
+            sessionRows(pair.first)
+                .single { it.sessionName == "Pull" }
+                .recoveryWarning
+                ?.elapsedHours,
+        ).isEqualTo(24)
+    }
+
+    @Test
+    fun pushRecoveryWarningAppearsInUndoSubjectAndOnTheAffectedSession() {
+        data.seed()
+        data.addChestExercise("press", "Chest Press")
+        data.update(
+            checkNotNull(data.row(MasterDataFixture.defaultId("chest")))
+                .copy(recoverySeconds = 48.0 * 60 * 60),
+        )
+        val today = LocalDate.now(data.clock)
+        val pair = createCalendarPair(today, withRecovery = true)
+        awaitPairDates(pair, listOf("Push" to today, "Pull" to today.plusDays(1)))
+
+        val receipt =
+            checkNotNull(
+                pair.first.applyScheduleIntent(
+                    "strength",
+                    ScheduleIntent.Push(
+                        OccurrenceKey(pair.runId, SlotKey("base", 0, "day"), "push"),
+                        ScheduleScope.SESSION,
+                    ),
+                ),
+            )
+
+        assertThat(completeQueuedWrite(receipt.completion)).isTrue()
+        viewModels.awaitTrue {
+            writeScheduler.advanceUntilIdle()
+            pair.actions.undoPrompt.value
+                ?.subject == "Pushed · Chest 24 h/48 h" &&
+                pair.second.uiState.value.undoPrompt
+                    ?.subject == "Pushed · Chest 24 h/48 h"
+        }
+        assertThat(
+            pair.actions.undoPrompt.value
+                ?.subject,
+        ).isEqualTo("Pushed · Chest 24 h/48 h")
+        assertThat(
+            pair.first.uiState.value.agenda
+                .filterIsInstance<CalendarAgendaRow.Day>()
+                .flatMap { it.sessions }
+                .single { it.sessionName == "Push" }
+                .recoveryWarning
+                ?.elapsedHours,
+        ).isEqualTo(24)
+        assertThat(
+            pair.second.uiState.value.undoPrompt
+                ?.subject,
+        ).isEqualTo("Pushed · Chest 24 h/48 h")
     }
 
     private data class CalendarPair(
@@ -97,8 +301,14 @@ class ScheduleActionsViewModelTest {
         val actions: ScheduleActions,
     )
 
-    private fun createCalendarPair(today: LocalDate): CalendarPair {
-        insertActiveTwoSessionProgram(today)
+    private fun createCalendarPair(
+        today: LocalDate,
+        withRecovery: Boolean = false,
+        startDay: LocalDate = today,
+        includeLegs: Boolean = false,
+        performedPush: Boolean = false,
+    ): CalendarPair {
+        insertActiveTwoSessionProgram(today, withRecovery, startDay, includeLegs)
         val runId =
             runBlocking {
                 data.database
@@ -106,6 +316,25 @@ class ScheduleActionsViewModelTest {
                     .findLiveForProgram("strength")
                     .single()
                     .id
+            }
+        val workoutLogging =
+            if (performedPush) {
+                FakeWorkoutLoggingBridge(
+                    listOf(
+                        Performed(
+                            occurrence = OccurrenceKey(runId, SlotKey("base", 0, "day"), "push"),
+                            programId = "strength",
+                            logId = "push-performed",
+                            startedAt = startDay.atTime(8, 0).atOffset(ZoneOffset.UTC).toInstant(),
+                            zoneId = ZoneOffset.UTC.id,
+                            state = PerformedState.COMPLETED,
+                            displayName = "Push",
+                            programName = "Strength",
+                        ),
+                    ),
+                )
+            } else {
+                NoWorkoutLogging()
             }
         val ticker =
             DayTicker(
@@ -120,30 +349,50 @@ class ScheduleActionsViewModelTest {
                 database = data.database,
                 programs = data.programRepository,
                 ticker = ticker,
-                workoutLogging = NoWorkoutLogging(),
+                workoutLogging = workoutLogging,
                 dispatcher = Dispatchers.Default,
                 calculateProjection =
                     { skeleton, run, date, horizon, zone, decisions, performed ->
                         ScheduleProjector.project(skeleton, run, date, horizon, zone, decisions, performed)
                     },
             )
+        val recoveryAdapter = createRecoveryAdapter(withRecovery, workoutLogging)
         val actions =
             ScheduleActions(
                 repository,
-                ScheduleWriter(data.database, LocalUserWriteQueue(writeScope), data.clock),
+                ScheduleWriter(data.database, LocalUserWriteQueue(writeScope), data.clock, data.planWriter),
                 data.clock,
                 data.ids,
                 writeScope,
+                recoveryAdapter,
             )
-        val first = createCalendarViewModel(repository, actions, "calendar-first")
-        val second = createCalendarViewModel(repository, actions, "calendar-second")
+        val first = createCalendarViewModel(repository, actions, "calendar-first", recoveryAdapter, workoutLogging)
+        val second = createCalendarViewModel(repository, actions, "calendar-second", recoveryAdapter, workoutLogging)
         return CalendarPair(runId, first, second, actions)
     }
+
+    private fun createRecoveryAdapter(
+        enabled: Boolean,
+        workoutLogging: WorkoutLoggingBridge,
+    ): ScheduleRecoveryAdapter? =
+        if (enabled) {
+            ScheduleRecoveryAdapter(
+                data.programRepository,
+                data.recoveryInputsReader,
+                workoutLogging,
+                Dispatchers.Default,
+                RecoveryExecutionCheck::check,
+            )
+        } else {
+            null
+        }
 
     private fun createCalendarViewModel(
         repository: ScheduleRepository,
         actions: ScheduleActions,
         key: String,
+        recoveryAdapter: ScheduleRecoveryAdapter? = null,
+        workoutLogging: WorkoutLoggingBridge,
     ): CalendarViewModel =
         viewModels
             .register(
@@ -152,8 +401,9 @@ class ScheduleActionsViewModelTest {
                     repository,
                     memoryDevicePreferences(),
                     Dispatchers.Default,
-                    NoWorkoutLogging(),
+                    workoutLogging,
                     actions,
+                    recoveryAdapter,
                 ),
             ).also { it.uiState.onEach { }.launchIn(it.viewModelScope) }
 
@@ -195,33 +445,71 @@ class ScheduleActionsViewModelTest {
         viewModels.awaitTrue { hasDates(pair.second, expected) }
     }
 
-    private fun assertScheduleDecisionTombstoned(runId: String) {
+    private fun liveDecisionIds(runId: String): List<String> =
+        runBlocking {
+            data.database
+                .scheduleDecisionDao()
+                .observeForRun(runId)
+                .first()
+                .map { it.id }
+        }
+
+    private fun assertScheduleDecisionTombstoned(decisionId: String) {
         val storedDecision =
             runBlocking {
                 data.database
                     .scheduleDecisionDao()
-                    .observeForRun(runId)
-                    .first()
-                    .single()
+                    .findByIdIncludingDeleted(decisionId)
             }
-        assertThat(storedDecision.deletedAt).isNotNull()
+        assertThat(storedDecision?.deletedAt).isNotNull()
     }
 
     private fun hasDates(
         viewModel: CalendarViewModel,
         expected: List<Pair<String, LocalDate>>,
     ): Boolean =
+        sessionRows(viewModel)
+            .map { it.sessionName to it.date } == expected
+
+    private fun sessionRows(viewModel: CalendarViewModel) =
         viewModel.uiState.value.agenda
             .filterIsInstance<CalendarAgendaRow.Day>()
-            .flatMap { day -> day.sessions.map { it.sessionName to day.date } } == expected
+            .flatMap { day -> day.sessions }
 
-    private fun insertActiveTwoSessionProgram(today: LocalDate) {
+    private fun insertActiveTwoSessionProgram(
+        today: LocalDate,
+        withRecovery: Boolean = false,
+        startDay: LocalDate = today,
+        includeLegs: Boolean = false,
+    ) {
+        val planCreatedAt = startDay.atStartOfDay(ZoneOffset.UTC).toInstant()
         data.insert(programRow("strength", "Strength"))
         data.insertPhases(phaseRow("base", "strength", name = "Base"))
-        data.insertDays(dayRow("day", "strength", "base"))
+        data.insertDays(dayRow("day", "strength", "base").copy(createdAt = planCreatedAt))
         data.insertSessions(sessionRow("push", "strength", "day", name = "Push"))
-        data.insertDays(dayRow("day-2", "strength", "base", position = 1))
+        data.insertDays(dayRow("day-2", "strength", "base", position = 1).copy(createdAt = planCreatedAt))
         data.insertSessions(sessionRow("pull", "strength", "day-2", name = "Pull"))
+        if (includeLegs) {
+            data.insertDays(dayRow("day-3", "strength", "base", position = 2).copy(createdAt = planCreatedAt))
+            data.insertSessions(sessionRow("legs", "strength", "day-3", name = "Legs"))
+        }
+        if (withRecovery) {
+            val blocks =
+                buildList {
+                    add(blockRow("push-block", "strength", "push", "press"))
+                    add(blockRow("pull-block", "strength", "pull", "press"))
+                    if (includeLegs) add(blockRow("legs-block", "strength", "legs", "press"))
+                }
+            data.insertBlocks(*blocks.toTypedArray())
+        }
         assertThat(runBlocking { data.planWriter.start("strength", today).await() }).isTrue()
+        if (startDay != today) {
+            runBlocking {
+                val run = data.database.programRunDao().findLiveForProgram("strength").single()
+                data.database.programRunDao().update(
+                    run.copy(startDay = startDay.toEpochDay(), startDayChangedAt = data.clock.instant()),
+                )
+            }
+        }
     }
 }

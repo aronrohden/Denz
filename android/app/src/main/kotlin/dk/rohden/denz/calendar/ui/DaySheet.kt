@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzBottomSheet
 import dk.rohden.denz.designsystem.LocalRegionalSettings
+import dk.rohden.denz.recovery.ui.RecoveryWarningPill
 import dk.rohden.denz.schedule.ui.ScheduleStatus
 import dk.rohden.denz.schedule.ui.ScheduleStatusIcon
 import dk.rohden.denz.schedule.ui.asScheduleStatus
@@ -133,6 +134,9 @@ private fun DaySheetSession(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            session.recoveryWarning?.let { warning ->
+                RecoveryWarningPill(warning, Modifier.padding(top = 4.dp))
+            }
         }
         session.timeOfDayMinutes?.let { minutes ->
             val time = LocalTime.of(minutes / MINUTES_PER_HOUR, minutes % MINUTES_PER_HOUR)

@@ -15,7 +15,7 @@ interface ScheduleDecisionDao {
     @Query("SELECT * FROM schedule_decision WHERE program_id = :programId AND deleted_at IS NULL")
     suspend fun findLiveForProgram(programId: String): List<ScheduleDecisionEntity>
 
-    @Query("SELECT * FROM schedule_decision WHERE run_id = :runId ORDER BY created_at, id")
+    @Query("SELECT * FROM schedule_decision WHERE run_id = :runId AND deleted_at IS NULL ORDER BY created_at, id")
     fun observeForRun(runId: String): Flow<List<ScheduleDecisionEntity>>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)

@@ -21,7 +21,7 @@ internal fun UndoSnackbarEffect(
     val actionLabel = stringResource(R.string.action_undo)
     val currentOnUndo by rememberUpdatedState(onUndo)
     val currentOnDismiss by rememberUpdatedState(onDismiss)
-    LaunchedEffect(prompt?.id) {
+    LaunchedEffect(prompt, message) {
         if (prompt == null || message == null) return@LaunchedEffect
         when (hostState.showSnackbar(message, actionLabel, duration = SnackbarDuration.Long)) {
             SnackbarResult.ActionPerformed -> currentOnUndo(prompt.id)

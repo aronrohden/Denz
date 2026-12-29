@@ -7,11 +7,32 @@ import assertk.assertions.isNotNull
 import assertk.assertions.isNull
 import dk.rohden.denz.data.device.ThemePreference
 import dk.rohden.denz.data.program.PlanWriter
+import dk.rohden.denz.data.program.ProgramRepository
 import dk.rohden.denz.data.program.start
+import dk.rohden.denz.data.schedule.ScheduleWriter
+import dk.rohden.denz.data.schedule.toDecisionOrNull
 import dk.rohden.denz.data.sync.SyncField
 import dk.rohden.denz.data.sync.SyncRegistry
 import dk.rohden.denz.di.IdGenerator
+import dk.rohden.denz.domain.program.Day
+import dk.rohden.denz.domain.program.Lifecycle
+import dk.rohden.denz.domain.program.PlanEdit
+import dk.rohden.denz.domain.program.Session
 import dk.rohden.denz.domain.recovery.RecoveryMode
+import dk.rohden.denz.domain.schedule.Decision
+import dk.rohden.denz.domain.schedule.OccurrenceKey
+import dk.rohden.denz.domain.schedule.Performed
+import dk.rohden.denz.domain.schedule.PerformedState
+import dk.rohden.denz.domain.schedule.ProgramRun
+import dk.rohden.denz.domain.schedule.Projection
+import dk.rohden.denz.domain.schedule.ScheduleIntent
+import dk.rohden.denz.domain.schedule.ScheduleIntents
+import dk.rohden.denz.domain.schedule.ScheduleIntentPlan
+import dk.rohden.denz.domain.schedule.ScheduleInverse
+import dk.rohden.denz.domain.schedule.ScheduleProjector
+import dk.rohden.denz.domain.schedule.ScheduleScope
+import dk.rohden.denz.domain.schedule.SessionStatus
+import dk.rohden.denz.domain.schedule.SlotKey
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.sync.data.SyncOutcome
@@ -19,9 +40,12 @@ import dk.rohden.denz.testing.ACCOUNT_ID
 import dk.rohden.denz.testing.FakeSyncServer
 import dk.rohden.denz.testing.MutableClock
 import dk.rohden.denz.testing.SyncDevice
+import dk.rohden.denz.testing.SyncedLibrary
+import dk.rohden.denz.testing.account
 import dk.rohden.denz.testing.noteId
 import dk.rohden.denz.testing.noteType
 import dk.rohden.denz.testing.registryWithNotes
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -31,8 +55,10 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.IOException
 import java.time.Duration
 import java.time.LocalDate
+import java.time.ZoneOffset
 import java.util.UUID
 
 /** The scenarios of the `data-sync` spec that need two devices. */
@@ -87,6 +113,178 @@ class TwoDeviceSyncTest {
                     .single()
             assertThat(tabletRun.id to tabletRun.startDay).isEqualTo(phoneRun.id to startDay.toEpochDay())
             assertThat(server.row("program_run", phoneRun.id)).isNotNull()
+        }
+
+    @Test
+    fun aScheduleDecisionSyncsFromOneDeviceToAnother() =
+        runTest {
+            signInBoth()
+            val decisionId = createScheduleDecision(phone, "skip-from-phone")
+
+            sync(phone, tablet)
+
+            val tabletDecision =
+                checkNotNull(
+                    tablet.fixture.database
+                        .scheduleDecisionDao()
+                        .findByIdIncludingDeleted(decisionId),
+                )
+            assertThat(tabletDecision.kind).isEqualTo("skip_session")
+            assertThat(server.row("schedule_decision", decisionId)).isNotNull()
+        }
+
+    @Test
+    fun pushingOnThePhoneMovesTheTabletProjectionAndItsLaterSessions() =
+        runTest {
+            signInBoth()
+            val today = today(phone)
+            val programId = createScheduledProgram(phone, today)
+            sync(phone, tablet)
+            val original = projection(phone, programId, today)
+            assertThat(original.sessions.map { it.name to it.date })
+                .isEqualTo(listOf("Push" to today, "Pull" to today.plusDays(1), "Legs" to today.plusDays(2)))
+
+            val push = original.sessions.single { it.name == "Push" }
+            val plan =
+                writeIntent(
+                    phone,
+                    original,
+                    ScheduleIntent.Push(push.occurrence, ScheduleScope.SESSION),
+                    today,
+                )
+            sync(phone, tablet)
+
+            val received = projection(tablet, programId, today)
+            assertThat(received.sessions.map { it.name to it.date })
+                .isEqualTo(
+                    listOf(
+                        "Push" to today.plusDays(1),
+                        "Pull" to today.plusDays(2),
+                        "Legs" to today.plusDays(3),
+                    ),
+                )
+            assertThat(received.sessions.single { it.name == "Push" }.status).isEqualTo(SessionStatus.PLANNED)
+            assertThat(server.row("schedule_decision", plan.decisions.single().id)).isNotNull()
+        }
+
+    @Test
+    fun anOfflinePushAndLaterSkipConvergeOnBothDevices() =
+        runTest {
+            signInBoth()
+            val today = today(phone)
+            val startDay = today.minusDays(2)
+            val programId = createScheduledProgram(phone, startDay)
+            sync(phone, tablet)
+
+            val initial = projection(phone, programId, today)
+            assertThat(initial.sessions.map { it.name }).isEqualTo(listOf("Push", "Pull", "Legs"))
+            val pushSession = initial.sessions.single { it.name == "Push" }
+            val performed = performed(pushSession, startDay)
+            val phoneBefore = projection(phone, programId, today, listOf(performed))
+            val tabletBefore = projection(tablet, programId, today, listOf(performed))
+            assertThat(phoneBefore.sessions.map { it.name }).isEqualTo(listOf("Push", "Pull", "Legs"))
+            assertThat(tabletBefore.sessions.map { it.name }).isEqualTo(listOf("Push", "Pull", "Legs"))
+            val missed = phoneBefore.sessions.single { it.name == "Pull" }
+            assertThat(missed.date).isEqualTo(today.minusDays(1))
+            assertThat(missed.status).isEqualTo(SessionStatus.MISSED)
+            assertThat(tabletBefore.sessions.single { it.name == "Pull" }.status).isEqualTo(SessionStatus.MISSED)
+
+            phone.fixture.online = false
+            tablet.fixture.online = false
+            phone.clock.now = today.atTime(8, 0).atOffset(ZoneOffset.UTC).toInstant()
+            tablet.clock.now = today.atTime(9, 0).atOffset(ZoneOffset.UTC).toInstant()
+            server.before = { throw IOException("offline") }
+            val pushPlan =
+                writeIntent(
+                    phone,
+                    phoneBefore,
+                    ScheduleIntent.Push(missed.occurrence, ScheduleScope.SESSION),
+                    today,
+                )
+            val skipPlan =
+                writeIntent(
+                    tablet,
+                    tabletBefore,
+                    ScheduleIntent.Skip(missed.occurrence, ScheduleScope.SESSION),
+                    today,
+                )
+            assertThat(server.row("schedule_decision", pushPlan.decisions.single().id)).isNull()
+            assertThat(server.row("schedule_decision", skipPlan.decisions.single().id)).isNull()
+
+            server.before = {}
+            phone.fixture.online = true
+            tablet.fixture.online = true
+            sync(phone, tablet, phone, tablet)
+
+            listOf(phone, tablet).forEach { device ->
+                val converged = projection(device, programId, today, listOf(performed))
+                val resolved = converged.sessions.single { it.name == "Pull" }
+                assertThat(resolved.date).isEqualTo(today.minusDays(1))
+                assertThat(resolved.status).isEqualTo(SessionStatus.SKIPPED)
+                assertThat(converged.sessions.single { it.name == "Legs" }.date).isEqualTo(today)
+            }
+            assertThat(server.row("schedule_decision", pushPlan.decisions.single().id)).isNotNull()
+            assertThat(server.row("schedule_decision", skipPlan.decisions.single().id)).isNotNull()
+        }
+
+    @Test
+    fun startingOnTheTabletSyncsTheStartDateAndProjectedSessionsToThePhone() =
+        runTest {
+            signInBoth()
+            val startDay = today(tablet).plusDays(1)
+            val programId = createScheduledProgram(tablet, startDay)
+
+            sync(tablet, phone)
+
+            val phoneRun =
+                phone.fixture.database
+                    .programRunDao()
+                    .findLiveForProgram(programId)
+                    .single()
+            assertThat(phoneRun.startDay).isEqualTo(startDay.toEpochDay())
+            val phoneProgram = programRepository(phone).observeTree(programId).first()
+            assertThat(phoneProgram?.lifecycle).isEqualTo(Lifecycle.Known.ACTIVE)
+            assertThat(projection(phone, programId, today(phone)).sessions.map { it.name to it.date })
+                .isEqualTo(
+                    listOf(
+                        "Push" to startDay,
+                        "Pull" to startDay.plusDays(1),
+                        "Legs" to startDay.plusDays(2),
+                    ),
+                )
+        }
+
+    @Test
+    fun anOfflineScheduleDecisionSurvivesRestartAndUploadsWhenSyncRecovers() =
+        runTest {
+            phone.signIn()
+            sync(phone)
+            val decisionId = createScheduleDecision(phone, "skip-after-restart")
+            server.before = { throw IOException("offline") }
+
+            assertThat(phone.sync()).isEqualTo(SyncOutcome.RETRY)
+            assertThat(server.row("schedule_decision", decisionId)).isNull()
+            assertThat(
+                phone.fixture.database
+                    .scheduleDecisionDao()
+                    .findByIdIncludingDeleted(decisionId)
+                    ?.syncedRevision,
+            ).isEqualTo(0L)
+
+            server.before = {}
+            phone.fixture.restart()
+            phone.fixture.auth.cached = account()
+
+            assertThat(phone.sync()).isEqualTo(SyncOutcome.SUCCESS)
+
+            val stored =
+                checkNotNull(
+                    phone.fixture.database
+                        .scheduleDecisionDao()
+                        .findByIdIncludingDeleted(decisionId),
+                )
+            assertThat(stored.syncedRevision).isEqualTo(stored.localRevision)
+            assertThat(server.row("schedule_decision", decisionId)).isNotNull()
         }
 
     @Test
@@ -473,6 +671,209 @@ class TwoDeviceSyncTest {
     private fun later(duration: Duration = Duration.ofSeconds(10)) {
         listOf(phone.clock, tablet.clock, serverClock).forEach { it.advance(duration) }
     }
+
+    private suspend fun createScheduleDecision(
+        device: SyncDevice,
+        decisionId: String,
+    ): String {
+        val planWriter =
+            PlanWriter(
+                device.fixture.database,
+                device.fixture.queue,
+                device.clock,
+                IdGenerator { UUID.randomUUID().toString() },
+            )
+        val programId = checkNotNull(planWriter.createBlank("Strength").await())
+        val startDay = LocalDate.of(2026, 12, 25)
+        assertThat(planWriter.start(programId, startDay).await()).isEqualTo(true)
+        val run =
+            device.fixture.database
+                .programRunDao()
+                .findLiveForProgram(programId)
+                .single()
+        val decision =
+            Decision.SkipSession(
+                id = decisionId,
+                createdAt = device.clock.instant(),
+                occurrence =
+                    OccurrenceKey(
+                        run.id,
+                        SlotKey("base", 0, "day"),
+                        "press",
+                    ),
+                decidedDay = startDay,
+            )
+        val plan = ScheduleIntentPlan(listOf(decision), ScheduleInverse(setOf(decisionId)))
+
+        assertThat(
+            ScheduleWriter(
+                device.fixture.database,
+                device.fixture.queue,
+                device.clock,
+                PlanWriter(
+                    device.fixture.database,
+                    device.fixture.queue,
+                    device.clock,
+                    IdGenerator { UUID.randomUUID().toString() },
+                ),
+            ).write(programId, run.id, plan)
+                .await(),
+        ).isEqualTo(true)
+        return decisionId
+    }
+
+    private suspend fun createScheduledProgram(
+        device: SyncDevice,
+        startDay: LocalDate,
+    ): String {
+        val writer = planWriter(device)
+        val programId = checkNotNull(writer.createBlank("Strength").await())
+        val program = checkNotNull(programRepository(device).observeTree(programId).first())
+        val phase = program.phases.single()
+        val push = phase.days.single().sessions.single()
+        val edit =
+            PlanEdit.Batch(
+                listOf(
+                    PlanEdit.SetPhaseName(phase.id, "Base"),
+                    PlanEdit.SetSessionName(push.id, "Push"),
+                    PlanEdit.InsertDay(
+                        phase.id,
+                        Day("pull-day", false, listOf(Session("pull", "Pull", null, emptyList()))),
+                        1,
+                    ),
+                    PlanEdit.InsertDay(
+                        phase.id,
+                        Day("legs-day", false, listOf(Session("legs", "Legs", null, emptyList()))),
+                        2,
+                    ),
+                ),
+            )
+        assertThat(writer.write(programId, edit).await()).isEqualTo(true)
+        val deviceToday = today(device)
+        val storedStartDay = startDay.coerceAtLeast(deviceToday)
+        assertThat(writer.start(programId, storedStartDay).await()).isEqualTo(true)
+        if (storedStartDay != startDay) {
+            backdatePlanDays(device, programId, startDay)
+            backdateRun(device, programId, startDay)
+        }
+        return programId
+    }
+
+    private suspend fun backdatePlanDays(
+        device: SyncDevice,
+        programId: String,
+        createdAtDay: LocalDate,
+    ) {
+        val dao = device.fixture.database.planDao()
+        val days =
+            dao.findDaysIncludingDeleted(programId).map { day ->
+                day.copy(createdAt = createdAtDay.atStartOfDay(ZoneOffset.UTC).toInstant())
+            }
+        dao.update(emptyList(), days, emptyList(), emptyList(), emptyList())
+    }
+
+    private suspend fun backdateRun(
+        device: SyncDevice,
+        programId: String,
+        startDay: LocalDate,
+    ) {
+        val dao = device.fixture.database.programRunDao()
+        val run = dao.findLiveForProgram(programId).single()
+        val now = device.clock.instant()
+        dao.update(
+            run.copy(
+                updatedAt = now,
+                localRevision = run.localRevision + 1,
+                startDay = startDay.toEpochDay(),
+                startDayChangedAt = now,
+            ),
+        )
+    }
+
+    private suspend fun writeIntent(
+        device: SyncDevice,
+        projection: Projection,
+        intent: ScheduleIntent,
+        today: LocalDate,
+    ): ScheduleIntentPlan {
+        val plan =
+            checkNotNull(
+                ScheduleIntents.plan(
+                    projection,
+                    intent,
+                    today,
+                    device.clock.instant(),
+                    newId = { UUID.randomUUID().toString() },
+                ),
+            )
+        assertThat(
+            ScheduleWriter(
+                device.fixture.database,
+                device.fixture.queue,
+                device.clock,
+                planWriter(device),
+            ).write(projection.programId, projection.run.id, plan)
+                .await(),
+        ).isEqualTo(true)
+        return plan
+    }
+
+    private suspend fun projection(
+        device: SyncDevice,
+        programId: String,
+        today: LocalDate,
+        performed: List<Performed> = emptyList(),
+    ): Projection {
+        val runRow =
+            device.fixture.database
+                .programRunDao()
+                .findLiveForProgram(programId)
+                .single()
+        val run = ProgramRun(runRow.id, runRow.programId, runRow.createdAt, LocalDate.ofEpochDay(runRow.startDay))
+        val skeleton = checkNotNull(programRepository(device).observeSkeleton(programId).first())
+        val decisions =
+            device.fixture.database
+                .scheduleDecisionDao()
+                .observeForRun(run.id)
+                .first()
+                .mapNotNull { it.toDecisionOrNull() }
+        return ScheduleProjector.project(
+            skeleton,
+            run,
+            today,
+            today.plusDays(400),
+            ZoneOffset.UTC,
+            decisions,
+            performed,
+        )
+    }
+
+    private fun performed(
+        session: dk.rohden.denz.domain.schedule.ProjectionEntry.Session,
+        date: LocalDate,
+    ) = Performed(
+        occurrence = session.occurrence,
+        programId = session.programId,
+        logId = "performed-${session.sessionId}",
+        startedAt = date.atTime(8, 0).atOffset(ZoneOffset.UTC).toInstant(),
+        zoneId = ZoneOffset.UTC.id,
+        state = PerformedState.COMPLETED,
+        displayName = session.name,
+        programName = session.programName,
+    )
+
+    private fun planWriter(device: SyncDevice) =
+        PlanWriter(
+            device.fixture.database,
+            device.fixture.queue,
+            device.clock,
+            IdGenerator { UUID.randomUUID().toString() },
+        )
+
+    private fun programRepository(device: SyncDevice) =
+        ProgramRepository(device.fixture.database, SyncedLibrary(device).exercises, Dispatchers.Default)
+
+    private fun today(device: SyncDevice) = device.clock.instant().atZone(ZoneOffset.UTC).toLocalDate()
 
     private suspend fun sync(vararg devices: SyncDevice) {
         devices.forEach { assertThat(it.sync()).isEqualTo(SyncOutcome.SUCCESS) }

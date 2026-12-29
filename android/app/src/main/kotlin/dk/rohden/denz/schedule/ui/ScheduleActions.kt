@@ -2,20 +2,28 @@ package dk.rohden.denz.schedule.ui
 
 import androidx.annotation.StringRes
 import dk.rohden.denz.R
+import dk.rohden.denz.data.schedule.ScheduleRecoveryAdapter
 import dk.rohden.denz.data.schedule.ScheduleRepository
+import dk.rohden.denz.data.schedule.ScheduleSnapshot
 import dk.rohden.denz.data.schedule.ScheduleWriter
 import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.di.ApplicationScope
 import dk.rohden.denz.di.IdGenerator
+import dk.rohden.denz.domain.recovery.RecoveryWarning
 import dk.rohden.denz.domain.schedule.Projection
+import dk.rohden.denz.domain.schedule.ProjectionEntry
 import dk.rohden.denz.domain.schedule.ScheduleIntent
 import dk.rohden.denz.domain.schedule.ScheduleIntentPlan
 import dk.rohden.denz.domain.schedule.ScheduleIntents
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import java.time.Clock
 import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicLong
@@ -37,6 +45,7 @@ class ScheduleActions
         private val clock: Clock,
         private val ids: IdGenerator,
         @ApplicationScope private val applicationScope: CoroutineScope,
+        private val recoveryAdapter: ScheduleRecoveryAdapter? = null,
     ) {
         private val lock = Any()
         private val nextPromptId = AtomicLong()
@@ -69,7 +78,14 @@ class ScheduleActions
                 undo = PendingUndo(prompt, projection.programId, projection.run.id, plan.inverse)
                 mutableUndoPrompt.value = prompt
             }
-            return writeAndTrack(mutationId, prompt) { writer.write(projection.programId, projection.run.id, plan) }
+            val receipt =
+                writeAndTrack(mutationId, prompt) {
+                    writer.write(projection.programId, projection.run.id, plan)
+                }
+            if (intent == ScheduleIntent.PickUpTheSlack || intent is ScheduleIntent.Push) {
+                attachRecoveryWarning(projection, receipt)
+            }
+            return receipt
         }
 
         fun undo(promptId: Long): Deferred<Boolean>? {
@@ -121,6 +137,89 @@ class ScheduleActions
                 }
             }
             return ScheduleActionReceipt(prompt, completion)
+        }
+
+        private fun attachRecoveryWarning(
+            before: Projection,
+            receipt: ScheduleActionReceipt,
+        ) {
+            val adapter = recoveryAdapter ?: return
+            applicationScope.launch {
+                val updated = awaitMovedProjection(before, receipt.completion) ?: return@launch
+                val after = updated.projections.firstOrNull { it.programId == before.programId } ?: return@launch
+                val originalDates = before.sessions.associate { it.occurrence to it.date }
+                val changed =
+                    after.sessions
+                        .filter { originalDates[it.occurrence] != it.date }
+                        .sortedWith(compareBy<ProjectionEntry.Session> { it.date }.thenBy { it.planOrder })
+                if (changed.isEmpty()) return@launch
+                val recovery = adapter.warningsFor(updated)
+                val firstWarning =
+                    changed.firstNotNullOfOrNull { session ->
+                        recovery.warningsByOccurrence[session.occurrence]
+                            .orEmpty()
+                            .firstNotNullOfOrNull { warning ->
+                                recovery.inputs.muscles
+                                    .firstOrNull { it.id == warning.muscleId }
+                                    ?.let { it to warning }
+                            }
+                    } ?: return@launch
+                updatePromptWithWarning(receipt.prompt.id, firstWarning.first.name, firstWarning.second)
+            }
+        }
+
+        private suspend fun awaitMovedProjection(
+            before: Projection,
+            completion: Deferred<Boolean>,
+        ): ScheduleSnapshot? =
+            coroutineScope {
+                val projection =
+                    async {
+                        schedules.observeProjections().first { snapshot ->
+                            val after =
+                                snapshot.projections.firstOrNull {
+                                    it.programId == before.programId && it.run.id == before.run.id
+                                }
+                            after != null &&
+                                before.sessions.any { original ->
+                                    val movedSession =
+                                        after.sessions.firstOrNull {
+                                            it.occurrence == original.occurrence
+                                        }
+                                    movedSession?.date != original.date
+                                }
+                        }
+                    }
+                val writeResult = async { completion.await() }
+                try {
+                    select {
+                        projection.onAwait { it }
+                        writeResult.onAwait { committed -> if (committed) projection.await() else null }
+                    }
+                } finally {
+                    projection.cancel()
+                    writeResult.cancel()
+                }
+            }
+
+        private fun updatePromptWithWarning(
+            promptId: Long,
+            muscleName: String,
+            warning: RecoveryWarning,
+        ) {
+            synchronized(lock) {
+                val pending = undo?.takeIf { it.prompt.id == promptId } ?: return
+                val updated =
+                    pending.prompt.copy(
+                        subject =
+                            listOf(
+                                pending.prompt.subject,
+                                "· $muscleName ${warning.elapsed.toHours()} h/${warning.required.toHours()} h",
+                            ).joinToString(" "),
+                    )
+                undo = pending.copy(prompt = updated)
+                mutableUndoPrompt.value = updated
+            }
         }
 
         private val ScheduleIntent.subject: String

@@ -409,7 +409,7 @@ class ProgramOperationsTest {
             )
         val stored =
             runBlocking {
-                ScheduleWriter(data.database, data.queue, data.clock)
+                ScheduleWriter(data.database, data.queue, data.clock, data.planWriter)
                     .write(
                         "strength",
                         run.id,

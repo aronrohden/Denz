@@ -4,12 +4,10 @@ import androidx.room.withTransaction
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.masterdata.metadata
 import dk.rohden.denz.data.masterdata.unlessWriteFails
-import dk.rohden.denz.data.program.withMetadata
-import dk.rohden.denz.data.sync.changeField
+import dk.rohden.denz.data.program.PlanWriter
 import dk.rohden.denz.data.sync.deleteRecord
 import dk.rohden.denz.data.sync.restoreRecord
 import dk.rohden.denz.data.user.LocalUserWriteQueue
-import dk.rohden.denz.domain.program.Lifecycle
 import dk.rohden.denz.domain.schedule.ScheduleIntentPlan
 import dk.rohden.denz.domain.schedule.ScheduleInverse
 import kotlinx.coroutines.CompletableDeferred
@@ -24,6 +22,7 @@ class ScheduleWriter
         private val database: DenzDatabase,
         private val queue: LocalUserWriteQueue,
         private val clock: Clock,
+        private val planWriter: PlanWriter,
     ) {
         fun write(
             programId: String,
@@ -33,33 +32,9 @@ class ScheduleWriter
             enqueue {
                 val run = database.programRunDao().findByIdIncludingDeleted(runId) ?: return@enqueue false
                 if (run.deletedAt != null || run.programId != programId) return@enqueue false
-                val program = database.programDao().findByIdIncludingDeleted(programId) ?: return@enqueue false
-                if (
-                    program.deletedAt != null || program.defaultKey != null ||
-                    program.lifecycle != Lifecycle.Known.ACTIVE.code
-                ) {
-                    return@enqueue false
-                }
+                if (!planWriter.scheduleLifecycle.isActiveOwnProgram(programId)) return@enqueue false
                 plan.decisions.forEach { database.scheduleDecisionDao().insert(it.toEntity(programId, runId)) }
-                if (plan.completesRun) {
-                    val now = clock.instant()
-                    changeField(
-                        program.metadata(),
-                        program.lifecycle,
-                        Lifecycle.Known.COMPLETED.code,
-                        program.lifecycleChangedAt,
-                        now,
-                    )?.let { changed ->
-                        database.programDao().update(
-                            program
-                                .withMetadata(changed.metadata)
-                                .copy(
-                                    lifecycle = Lifecycle.Known.COMPLETED.code,
-                                    lifecycleChangedAt = changed.changedAt,
-                                ),
-                        )
-                    }
-                }
+                if (plan.completesRun) planWriter.scheduleLifecycle.completeFromSchedule(programId)
                 true
             }
 
@@ -79,30 +54,7 @@ class ScheduleWriter
                     }
                 }
                 if (inverse.restoreActiveProgram) {
-                    database
-                        .programDao()
-                        .findByIdIncludingDeleted(programId)
-                        ?.takeIf { it.deletedAt == null }
-                        ?.let { program ->
-                            if (program.lifecycle == Lifecycle.Known.COMPLETED.code) {
-                                changeField(
-                                    program.metadata(),
-                                    program.lifecycle,
-                                    Lifecycle.Known.ACTIVE.code,
-                                    program.lifecycleChangedAt,
-                                    now,
-                                )?.let { changed ->
-                                    database.programDao().update(
-                                        program
-                                            .withMetadata(changed.metadata)
-                                            .copy(
-                                                lifecycle = Lifecycle.Known.ACTIVE.code,
-                                                lifecycleChangedAt = changed.changedAt,
-                                            ),
-                                    )
-                                }
-                            }
-                        }
+                    planWriter.scheduleLifecycle.restoreActiveFromSchedule(programId)
                 }
                 true
             }

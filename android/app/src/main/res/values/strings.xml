@@ -639,6 +639,18 @@
     <string name="calendar_status_skipped">Skipped</string>
     <string name="calendar_status_today">Today</string>
     <string name="calendar_status_planned">Planned</string>
+    <plurals name="schedule_missed_prompt">
+        <item quantity="one">%1$d %2$s session was missed</item>
+        <item quantity="other">%1$d %2$s sessions were missed</item>
+    </plurals>
+    <string name="schedule_missed_push">Push</string>
+    <string name="schedule_missed_skip_all">Skip missed sessions</string>
+    <string name="schedule_missed_skip_session">Skip this session</string>
+    <string name="schedule_missed_pick_up">Pick up the slack</string>
+    <string name="schedule_missed_session_title">%1$s · %2$s was missed</string>
+    <string name="schedule_scope_title">Apply to</string>
+    <string name="schedule_scope_session">This session</string>
+    <string name="schedule_scope_day">Whole day</string>
     <string name="program_add_phase">Add phase</string>
     <string name="program_add_from_file">Add from file</string>
     <string name="program_share_failed">It could not be shared</string>
@@ -776,7 +788,12 @@
     <string name="recovery_detail_previous_phase">%1$s was trained in %2$s of an earlier phase %3$s hours earlier and needs %4$s hours.</string>
     <string name="recovery_detail_cross_program_timed">%1$s was planned in %2$s · %3$s on %4$s at %5$s, %6$s hours earlier and needs %7$s hours.</string>
     <string name="recovery_detail_cross_program_date">%1$s was planned in %2$s · %3$s on %4$s, %5$s hours earlier and needs %6$s hours.</string>
+    <string name="recovery_detail_execution_before_timed">%1$s was trained in %2$s · %3$s on %4$s at %5$s, %6$s hours ago and needs %7$s hours.</string>
+    <string name="recovery_detail_execution_before_date">%1$s was trained in %2$s · %3$s on %4$s, %5$s hours ago and needs %6$s hours.</string>
+    <string name="recovery_detail_execution_after_timed">%1$s is scheduled in %2$s · %3$s on %4$s at %5$s, %6$s hours later and needs %7$s hours of recovery.</string>
+    <string name="recovery_detail_execution_after_date">%1$s is scheduled in %2$s · %3$s on %4$s, %5$s hours later and needs %6$s hours of recovery.</string>
     <string name="recovery_other_session_unknown">an unnamed session</string>
+    <string name="recovery_other_program_unknown">another workout</string>
     <string name="recovery_move_day">Move day</string>
     <string name="recovery_change">Change recovery</string>
     <string name="recovery_change_group">Change recovery: %1$s</string>
