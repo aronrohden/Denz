@@ -24,7 +24,6 @@ import assertk.assertions.isFalse
 import assertk.assertions.isGreaterThanOrEqualTo
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DENZ_TAB_ROW_TAG
-import dk.rohden.denz.exercises.ui.EXERCISES_LIST_TAG
 import dk.rohden.denz.testing.showApp
 import dk.rohden.denz.testing.string
 import org.junit.Rule
@@ -49,7 +48,7 @@ class PlanTabsTest {
     private fun openPlan() = rule.navigationItem(R.string.plan_title).performClick()
 
     @Test
-    fun planShowsItsTabsInOrderAndOpensOnExercises() {
+    fun planShowsItsTabsInOrderAndOpensOnCalendar() {
         rule.showApp()
         openPlan()
 
@@ -62,26 +61,20 @@ class PlanTabsTest {
                     .boundsInRoot.left
             }
         assertThat(lefts).isEqualTo(lefts.sorted())
-        rule.planTab(R.string.plan_tab_exercises).assertIsSelected()
-        rule.onNodeWithTag(EXERCISES_LIST_TAG).assertIsDisplayed()
+        rule.planTab(R.string.plan_tab_calendar).assertIsSelected()
+        rule.onNodeWithText(string(R.string.calendar_empty_message)).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.calendar_go_to_programs)).assertIsDisplayed()
     }
 
     @Test
-    fun calendarSaysThatItArrivesLaterAndProgramsOffersANewOneWithoutAMenu() {
+    fun theCalendarEmptyStateOpensProgramsAndProgramsOffersANewOneWithoutAMenu() {
         rule.showApp()
         openPlan()
 
-        listOf(
-            R.string.plan_tab_calendar to R.string.plan_calendar_placeholder,
-            R.string.plan_tab_programs to R.string.program_new,
-        ).forEach { (tab, shown) ->
-            rule.planTab(tab).performClick()
-
-            rule.planTab(tab).assertIsSelected()
-            rule.waitForIdle()
-            rule.onNodeWithText(string(shown)).assertIsDisplayed()
-            rule.onNodeWithContentDescription(string(R.string.action_more_options)).assertDoesNotExist()
-        }
+        rule.onNodeWithText(string(R.string.calendar_go_to_programs)).performClick()
+        rule.planTab(R.string.plan_tab_programs).assertIsSelected()
+        rule.onNodeWithText(string(R.string.program_new)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(string(R.string.action_more_options)).assertDoesNotExist()
     }
 
     @Test
@@ -139,7 +132,7 @@ class PlanTabsTest {
                     hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup)),
             )
         assertThat(tabsInTheGroup.fetchSemanticsNodes().size).isEqualTo(TABS.size)
-        rule.planTab(R.string.plan_tab_exercises).assert(isTab).assertIsSelected()
-        rule.planTab(R.string.plan_tab_gyms).assert(isTab).assertIsNotSelected()
+        rule.planTab(R.string.plan_tab_calendar).assert(isTab).assertIsSelected()
+        rule.planTab(R.string.plan_tab_exercises).assert(isTab).assertIsNotSelected()
     }
 }

@@ -6,8 +6,11 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isNotNull
 import assertk.assertions.isNull
 import dk.rohden.denz.data.device.ThemePreference
+import dk.rohden.denz.data.program.PlanWriter
+import dk.rohden.denz.data.program.start
 import dk.rohden.denz.data.sync.SyncField
 import dk.rohden.denz.data.sync.SyncRegistry
+import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.recovery.RecoveryMode
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
@@ -29,6 +32,8 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.Duration
+import java.time.LocalDate
+import java.util.UUID
 
 /** The scenarios of the `data-sync` spec that need two devices. */
 @RunWith(RobolectricTestRunner::class)
@@ -52,6 +57,37 @@ class TwoDeviceSyncTest {
         tablet.close()
         phone.close()
     }
+
+    @Test
+    fun aNewlyRegisteredProgramRunSyncsItsChosenStartDateToAnotherDevice() =
+        runTest {
+            signInBoth()
+            val writer =
+                PlanWriter(
+                    phone.fixture.database,
+                    phone.fixture.queue,
+                    phone.clock,
+                    IdGenerator { UUID.randomUUID().toString() },
+                )
+            val programId = checkNotNull(writer.createBlank("Strength").await())
+            val startDay = LocalDate.of(2026, 12, 25)
+            assertThat(writer.start(programId, startDay).await()).isEqualTo(true)
+
+            sync(phone, tablet)
+
+            val phoneRun =
+                phone.fixture.database
+                    .programRunDao()
+                    .findLiveForProgram(programId)
+                    .single()
+            val tabletRun =
+                tablet.fixture.database
+                    .programRunDao()
+                    .findLiveForProgram(programId)
+                    .single()
+            assertThat(tabletRun.id to tabletRun.startDay).isEqualTo(phoneRun.id to startDay.toEpochDay())
+            assertThat(server.row("program_run", phoneRun.id)).isNotNull()
+        }
 
     @Test
     fun aNameChangedOnThePhoneReachesTheTablet() =

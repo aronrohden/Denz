@@ -22,6 +22,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import dk.rohden.denz.R
 import dk.rohden.denz.account.ui.AccountDeletionViewModel
+import dk.rohden.denz.calendar.ui.CalendarRoute
+import dk.rohden.denz.calendar.ui.CalendarViewModel
 import dk.rohden.denz.designsystem.theme.DenzMotion
 import dk.rohden.denz.exercises.ui.EquipmentEditorViewModel
 import dk.rohden.denz.exercises.ui.EquipmentListViewModel
@@ -82,6 +84,7 @@ fun DenzApp(
     importViewModelProvider: @Composable () -> ImportViewModel = { hiltViewModel() },
     programsViewModelProvider: @Composable () -> ProgramsViewModel = { hiltViewModel() },
     programEditorViewModelProvider: @Composable (NavBackStackEntry) -> ProgramEditorViewModel = { hiltViewModel(it) },
+    calendarViewModelProvider: @Composable (NavBackStackEntry) -> CalendarViewModel = { hiltViewModel(it) },
     exercisePickerViewModelProvider: @Composable () -> ExercisePickerViewModel = { hiltViewModel() },
     importRequest: ImportRequest? = null,
 ) {
@@ -108,7 +111,13 @@ fun DenzApp(
             navigation<HomeGraph>(startDestination = HomeRoute) {
                 composable<HomeRoute> { HomeScreenRoute(viewModel = homeViewModelProvider()) }
             }
-            plan(navController, exercisesViewModelProvider, gymsViewModelProvider, programsViewModelProvider) {
+            plan(
+                navController,
+                exercisesViewModelProvider,
+                gymsViewModelProvider,
+                programsViewModelProvider,
+                calendarViewModelProvider,
+            ) {
                 programEditorDestination(navController, programEditorViewModelProvider, exercisePickerViewModelProvider)
                 exerciseEditorDestination(navController, exerciseEditorViewModelProvider)
                 muscleGroupEditorDestination(
@@ -121,26 +130,14 @@ fun DenzApp(
                 gymEditorDestination(navController, gymEditorViewModelProvider)
             }
             importDestination(navController, importViewModelProvider)
-            navigation<ProfileGraph>(startDestination = ProfileRoute) {
-                composable<ProfileRoute> {
-                    val importFile = rememberImportNavigation(navController)
-                    ProfileScreenRoute(
-                        onImportFile = importFile,
-                        viewModel = profileViewModelProvider(),
-                        onOpenSettings = { navController.navigate(SettingsRoute) { launchSingleTop = true } },
-                        onDeleteAccount = { navController.navigate(AccountDeletionRoute) { launchSingleTop = true } },
-                    )
-                }
-                accountDeletion(navController, accountDeletionViewModelProvider)
-                composable<SettingsRoute> {
-                    SettingsScreenRoute(
-                        viewModel = settingsViewModelProvider(),
-                        onNavigateUp = { navController.popBackStack() },
-                        onOpenLicences = { navController.navigate(LicencesRoute) { launchSingleTop = true } },
-                    )
-                }
-                licences(navController, licencesViewModelProvider, licenceViewModelProvider)
-            }
+            profile(
+                navController,
+                profileViewModelProvider,
+                settingsViewModelProvider,
+                accountDeletionViewModelProvider,
+                licencesViewModelProvider,
+                licenceViewModelProvider,
+            )
         }
     }
 }
@@ -164,11 +161,27 @@ private fun gymPrompts(gyms: GymsViewModel): PlanPrompts {
     )
 }
 
+@Composable
+private fun exercisePrompts(exercises: ExercisesViewModel): PlanPrompts {
+    val state = exercises.uiState.collectAsStateWithLifecycle()
+    // Only a changed prompt recomposes the screen, not every change of the list.
+    val prompts by remember { derivedStateOf { state.value.prompts } }
+    return PlanPrompts(
+        undo = prompts.undo,
+        onUndo = exercises.callbacks.onUndo,
+        onUndoPromptDismiss = exercises.callbacks.onUndoPromptDismiss,
+        message = prompts.refused,
+        onMessageAction = exercises.callbacks.onArchiveInstead,
+        onMessageDismiss = exercises.callbacks.onRefusalDismiss,
+    )
+}
+
 private fun NavGraphBuilder.plan(
     navController: NavHostController,
     exercisesViewModelProvider: @Composable () -> ExercisesViewModel,
     gymsViewModelProvider: @Composable () -> GymsViewModel,
     programsViewModelProvider: @Composable () -> ProgramsViewModel,
+    calendarViewModelProvider: @Composable (NavBackStackEntry) -> CalendarViewModel,
     managementDestinations: NavGraphBuilder.() -> Unit,
 ) {
     navigation<PlanGraph>(startDestination = PlanRoute) {
@@ -180,19 +193,8 @@ private fun NavGraphBuilder.plan(
             val programPrompts = programPrompts(entry, programs)
             val importPlan = rememberImportNavigation(navController)
             val exercises = exercisesViewModelProvider()
-            val exercisesState = exercises.uiState.collectAsStateWithLifecycle()
-            // Only a changed prompt recomposes the screen, not every change of the list.
-            val prompts by remember { derivedStateOf { exercisesState.value.prompts } }
             PlanScreen(
-                prompts =
-                    PlanPrompts(
-                        undo = prompts.undo,
-                        onUndo = exercises.callbacks.onUndo,
-                        onUndoPromptDismiss = exercises.callbacks.onUndoPromptDismiss,
-                        message = prompts.refused,
-                        onMessageAction = exercises.callbacks.onArchiveInstead,
-                        onMessageDismiss = exercises.callbacks.onRefusalDismiss,
-                    ),
+                prompts = exercisePrompts(exercises),
                 onManageMuscleGroups = { navController.navigate(MuscleGroupsRoute) { launchSingleTop = true } },
                 onManageEquipment = { navController.navigate(EquipmentListRoute) { launchSingleTop = true } },
                 onManageVariations = { navController.navigate(VariationsRoute) { launchSingleTop = true } },
@@ -215,6 +217,13 @@ private fun NavGraphBuilder.plan(
                         onImportFile = importPlan,
                     )
                 },
+                calendarContent = { padding, onGoToPrograms ->
+                    CalendarRoute(
+                        viewModel = calendarViewModelProvider(entry),
+                        contentPadding = padding,
+                        onGoToPrograms = onGoToPrograms,
+                    )
+                },
                 onNewGym = { navController.navigate(GymEditorRoute()) { launchSingleTop = true } },
                 gymsContent = { padding ->
                     GymsRoute(
@@ -229,6 +238,42 @@ private fun NavGraphBuilder.plan(
             )
         }
         managementDestinations()
+    }
+}
+
+private fun NavGraphBuilder.profile(
+    navController: NavHostController,
+    profileViewModelProvider: @Composable () -> ProfileViewModel,
+    settingsViewModelProvider: @Composable () -> SettingsViewModel,
+    accountDeletionViewModelProvider: @Composable () -> AccountDeletionViewModel,
+    licencesViewModelProvider: @Composable () -> LicencesViewModel,
+    licenceViewModelProvider: @Composable (String) -> LicenceViewModel,
+) {
+    navigation<ProfileGraph>(startDestination = ProfileRoute) {
+        composable<ProfileRoute> {
+            val importFile = rememberImportNavigation(navController)
+            ProfileScreenRoute(
+                onImportFile = importFile,
+                viewModel = profileViewModelProvider(),
+                onOpenSettings = { navController.navigate(SettingsRoute) { launchSingleTop = true } },
+                onDeleteAccount = { navController.navigate(AccountDeletionRoute) { launchSingleTop = true } },
+            )
+        }
+        composable<AccountDeletionRoute> {
+            AccountDeletionScreenRoute(
+                viewModel = accountDeletionViewModelProvider(),
+                // By route, so that leaving twice never leaves Profile too.
+                onNavigateUp = { navController.popBackStack(AccountDeletionRoute, inclusive = true) },
+            )
+        }
+        composable<SettingsRoute> {
+            SettingsScreenRoute(
+                viewModel = settingsViewModelProvider(),
+                onNavigateUp = { navController.popBackStack() },
+                onOpenLicences = { navController.navigate(LicencesRoute) { launchSingleTop = true } },
+            )
+        }
+        licences(navController, licencesViewModelProvider, licenceViewModelProvider)
     }
 }
 
@@ -248,19 +293,6 @@ private fun NavGraphBuilder.licences(
         LicenceScreenRoute(
             viewModel = licenceViewModelProvider(entry.toRoute<LicenceRoute>().identifier),
             onNavigateUp = { navController.popBackStack() },
-        )
-    }
-}
-
-private fun NavGraphBuilder.accountDeletion(
-    navController: NavHostController,
-    viewModelProvider: @Composable () -> AccountDeletionViewModel,
-) {
-    composable<AccountDeletionRoute> {
-        AccountDeletionScreenRoute(
-            viewModel = viewModelProvider(),
-            // By route, so that leaving twice never leaves Profile too.
-            onNavigateUp = { navController.popBackStack(AccountDeletionRoute, inclusive = true) },
         )
     }
 }

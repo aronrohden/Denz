@@ -14,7 +14,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.test.espresso.Espresso
 import assertk.assertThat
+import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isGreaterThan
@@ -27,11 +29,15 @@ import dk.rohden.denz.testing.insertPlanned
 import dk.rohden.denz.testing.programRow
 import dk.rohden.denz.testing.showApp
 import dk.rohden.denz.testing.string
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.LocalDate
+import java.time.ZoneId
 
 /** Start, Restart, Copy and Delete on the Programs tab and the program screen, over real storage. */
 @RunWith(RobolectricTestRunner::class)
@@ -78,6 +84,11 @@ class ProgramLifecycleScreensTest {
 
     private fun heading(group: Int) = isHeading() and hasText(string(group))
 
+    private fun today() = LocalDate.ofInstant(data.clock.instant(), ZoneId.systemDefault()).toEpochDay()
+
+    private fun runStartDays(programId: String) =
+        runBlocking(Dispatchers.IO) { data.database.programRunDao().findLiveForProgram(programId) }.map { it.startDay }
+
     @Test
     fun aDraftHasStartPinnedAndItsOtherActionsInTheOverflow() {
         data.insert(programRow("r", "Running"))
@@ -95,18 +106,28 @@ class ProgramLifecycleScreensTest {
     }
 
     @Test
-    fun startingMakesTheProgramActiveWithoutAskingForADate() {
+    fun startingAsksForADateAndMakesTheProgramActiveFromToday() {
         data.insert(programRow("r", "Running"))
         data.insert(programRow("s", "Strength", "active"))
         openPrograms("Running")
         open("Running")
 
         click(R.string.program_start)
+        await(string(R.string.schedule_start_date_title))
+        Espresso.pressBack()
+        rule.awaitGone(hasText(string(R.string.schedule_start_date_title)))
+        data.awaitWrites()
+        assertThat(data.programRow("r")!!.lifecycle).isEqualTo("draft")
+        assertThat(runStartDays("r")).isEmpty()
+
+        click(R.string.program_start)
+        rule.confirmStartToday()
 
         rule.awaitGone(hasText(string(R.string.program_start)))
         assertThat(rule.onAllNodes(isDialog()).fetchSemanticsNodes()).isEmpty()
         data.awaitWrites()
         assertThat(data.programRow("r")!!.lifecycle).isEqualTo("active")
+        assertThat(runStartDays("r")).containsExactly(today())
         navigateUp()
         rule.await(heading(R.string.program_group_active))
         rule.awaitGone(heading(R.string.program_group_drafts))
@@ -122,10 +143,12 @@ class ProgramLifecycleScreensTest {
         absent(string(R.string.program_start))
 
         click(R.string.program_restart)
+        rule.confirmStartToday()
 
         rule.awaitGone(hasText(string(R.string.program_restart)))
         data.awaitWrites()
         assertThat(data.programRow("b")!!.lifecycle).isEqualTo("active")
+        assertThat(runStartDays("b")).containsExactly(today())
         navigateUp()
         rule.await(heading(R.string.program_group_active))
         assertThat(top(heading(R.string.program_group_active))).isLessThan(top(hasText("Base 2025")))

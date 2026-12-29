@@ -66,6 +66,7 @@ class ProgramsOfflineTest {
                     SavedStateHandle(),
                     Dispatchers.Default,
                     PlanShare { _, _ -> null },
+                    clock,
                 ),
             )
         viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)

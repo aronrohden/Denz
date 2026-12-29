@@ -32,6 +32,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.Clock
+import java.time.LocalDate
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** The editor with the application scope of the app, which runs on background threads. */
@@ -141,9 +142,10 @@ class RefuseGateThreadTest {
         override fun change(
             programId: String,
             change: LifecycleChange,
+            startDay: LocalDate?,
         ): Deferred<Boolean> {
             calls += change to Thread.currentThread()
-            return delegate.change(programId, change)
+            return delegate.change(programId, change, startDay)
         }
     }
 }

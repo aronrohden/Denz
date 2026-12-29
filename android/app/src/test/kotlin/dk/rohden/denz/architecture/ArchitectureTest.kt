@@ -60,6 +60,8 @@ class ArchitectureTest {
                 ::gymChildDeletionViolations,
                 ::programDomainViolations,
                 ::programWriteViolations,
+                ::scheduleWriteViolations,
+                ::scheduleTimeSourceViolations,
             )
 
         assertThat(rules.flatMap { it(production) }).isEmpty()

@@ -59,6 +59,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import java.time.Clock
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Locale
 import java.util.Optional
 import javax.inject.Inject
@@ -75,8 +77,11 @@ data class ProgramCallbacks(
     val onUndo: (Long) -> Unit = {},
     val onUndoDismiss: (Long) -> Unit = {},
     val onMessageDismiss: (Long) -> Unit = {},
+    /** Kept for ViewModel callers that intentionally use today's date without the screen. */
     val onStart: () -> Unit = {},
     val onRestart: () -> Unit = {},
+    val onStartWithDate: (LocalDate) -> Unit = {},
+    val onRestartWithDate: (LocalDate) -> Unit = {},
     val onCopy: () -> Unit = {},
     /** Starts a copy of a default program. */
     val onStartCopy: () -> Unit = {},
@@ -116,9 +121,11 @@ class ProgramEditorViewModel
         wording: SessionWording,
         private val localUserEdits: LocalUserEdits,
         projectedSessionsSource: Optional<ProjectedSessionsSource> = Optional.empty(),
-        clock: Clock,
+        private val clock: Clock,
         @ApplicationScope private val applicationScope: CoroutineScope,
     ) : ViewModel() {
+        fun todayIn(zone: ZoneId): LocalDate = LocalDate.now(clock.withZone(zone))
+
         private val programId: String = checkNotNull(savedState[PROGRAM_ID])
         private val recoveryEvaluator = RecoveryEvaluator(dispatcher = dispatcher)
         private val crossProgramFindings = CrossProgramFindings(source, projectedSessionsSource, clock, dispatcher)
@@ -224,8 +231,10 @@ class ProgramEditorViewModel
                 onUndo = ::undo,
                 onUndoDismiss = { edits.dismiss(it) },
                 onMessageDismiss = ::dismissMessage,
-                onStart = { edits.perform { editing.start(programId) } },
-                onRestart = { edits.perform { editing.restart(programId) } },
+                onStart = { edits.perform { editing.start(programId, LocalDate.now(clock)) } },
+                onRestart = { edits.perform { editing.restart(programId, LocalDate.now(clock)) } },
+                onStartWithDate = { startDay -> edits.perform { editing.start(programId, startDay) } },
+                onRestartWithDate = { startDay -> edits.perform { editing.restart(programId, startDay) } },
                 // Storing what is still typed comes first, so that it is part of what is shared.
                 onShare = { item -> edits.perform(R.string.program_share_failed) { shares.share(item) } },
                 phases = phases.callbacks,
@@ -327,9 +336,6 @@ class ProgramEditorViewModel
             return SummaryUnits(locale.value, defaults.weightUnit, defaults.distanceUnit)
         }
 
-        private fun nameEdit(input: String): PlanEdit? =
-            (validateProgramName(input) as? NameResult.Valid)?.let { PlanEdit.SetProgramName(it.name) }
-
         private fun written(edit: PlanEdit) {
             programName.written(edit)
             phases.name.written(edit)
@@ -345,6 +351,9 @@ class ProgramEditorViewModel
             editor.notes.rejected(edit)
         }
     }
+
+private fun nameEdit(input: String): PlanEdit? =
+    (validateProgramName(input) as? NameResult.Valid)?.let { PlanEdit.SetProgramName(it.name) }
 
 private data class RecoveryEmission(
     val plan: PlanState,

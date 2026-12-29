@@ -22,6 +22,7 @@ name: Sign in, keep the local user, sign out keeping and removing data
 - back
 - assertVisible: "Placeholder: Home.*"
 - tapOn: "Plan"
+- tapOn: "Exercises"
 - assertVisible: "Exercises"
 - launchApp
 - tapOn: "Profile"

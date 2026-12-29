@@ -25,6 +25,8 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
+import dk.rohden.denz.R
+import dk.rohden.denz.calendar.ui.CalendarViewModel
 import dk.rohden.denz.data.device.ThemePreference
 import dk.rohden.denz.data.gym.DeletedGym
 import dk.rohden.denz.data.gym.GymEditing
@@ -43,6 +45,9 @@ import dk.rohden.denz.data.program.PlanShare
 import dk.rohden.denz.data.program.PlanSnapshot
 import dk.rohden.denz.data.program.PlanSource
 import dk.rohden.denz.data.program.ProgramSummary
+import dk.rohden.denz.data.schedule.ScheduleDay
+import dk.rohden.denz.data.schedule.ScheduleSnapshot
+import dk.rohden.denz.data.schedule.ScheduleSource
 import dk.rohden.denz.data.user.UserPreferences
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DarkSurface
@@ -52,6 +57,13 @@ import dk.rohden.denz.domain.program.PlanEdit
 import dk.rohden.denz.domain.program.PlanExercise
 import dk.rohden.denz.domain.program.Program
 import dk.rohden.denz.domain.recovery.RecoveryMode
+import dk.rohden.denz.domain.schedule.OccurrenceKey
+import dk.rohden.denz.domain.schedule.ProgramRun
+import dk.rohden.denz.domain.schedule.Projection
+import dk.rohden.denz.domain.schedule.ProjectionEntry
+import dk.rohden.denz.domain.schedule.SessionPosition
+import dk.rohden.denz.domain.schedule.SessionStatus
+import dk.rohden.denz.domain.schedule.SlotKey
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.WeightUnit
@@ -92,6 +104,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.math.abs
 
 /** Row index the scroll-position tests scroll to; far enough down that row 1 is off screen. */
@@ -135,6 +150,7 @@ internal fun ComposeContentTestRule.showApp(
     masterData: MasterDataFixture? = null,
     settingsPreferences: SettingsPreferences? = null,
     importRequest: () -> ImportRequest? = { null },
+    calendarSource: ScheduleSource = NoSchedules,
 ): AppHandles {
     val handles = AppHandles()
     masterData?.let { registerIdlingResource(EditsInFlight(it)) }
@@ -148,20 +164,21 @@ internal fun ComposeContentTestRule.showApp(
         // Without master data the management screens ask Hilt, and there is none here.
         val request = importRequest()
         DenzTheme {
-            if (masterData == null) {
-                DenzApp(
-                    navController = handles.navController,
-                    importViewModelProvider = { importViewModel(checkNotNull(masterData)) },
-                    importRequest = request,
-                    homeViewModelProvider = { homeViewModel },
-                    profileViewModelProvider = { profileViewModel },
-                    settingsViewModelProvider = { settingsViewModel },
-                    exercisesViewModelProvider = { sources.exercises() },
-                    gymsViewModelProvider = { sources.gyms() },
-                    programsViewModelProvider = { sources.programs() },
-                )
-            } else {
-                ProvideRegionalSettings {
+            ProvideRegionalSettings {
+                if (masterData == null) {
+                    DenzApp(
+                        navController = handles.navController,
+                        importViewModelProvider = { importViewModel(checkNotNull(masterData)) },
+                        importRequest = request,
+                        homeViewModelProvider = { homeViewModel },
+                        profileViewModelProvider = { profileViewModel },
+                        settingsViewModelProvider = { settingsViewModel },
+                        exercisesViewModelProvider = { sources.exercises() },
+                        gymsViewModelProvider = { sources.gyms() },
+                        programsViewModelProvider = { sources.programs() },
+                        calendarViewModelProvider = { calendarViewModel(calendarSource) },
+                    )
+                } else {
                     DenzApp(
                         navController = handles.navController,
                         importViewModelProvider = { importViewModel(masterData) },
@@ -172,6 +189,7 @@ internal fun ComposeContentTestRule.showApp(
                         exercisesViewModelProvider = { sources.exercises() },
                         gymsViewModelProvider = { sources.gyms() },
                         programsViewModelProvider = { sources.programs() },
+                        calendarViewModelProvider = { calendarViewModel(calendarSource) },
                         programEditorViewModelProvider = { sources.programEditor(it) },
                         exercisePickerViewModelProvider = { exercisePickerViewModel(masterData) },
                         muscleGroupsViewModelProvider = { muscleGroupsViewModel(masterData) },
@@ -188,6 +206,53 @@ internal fun ComposeContentTestRule.showApp(
         }
     }
     return handles
+}
+
+/** For a host of the app that shows Plan and has no master data. */
+@Composable
+internal fun emptyCalendarViewModel(): CalendarViewModel = calendarViewModel(NoSchedules)
+
+@Composable
+internal fun calendarViewModel(source: ScheduleSource): CalendarViewModel =
+    viewModel { CalendarViewModel(source, Dispatchers.Unconfined) }
+
+private object NoSchedules : ScheduleSource {
+    override fun observeProjections(horizonDays: Long) =
+        flowOf(ScheduleSnapshot(ScheduleDay(AGENDA_TODAY, ZoneId.of("UTC")), emptyList()))
+}
+
+private val AGENDA_TODAY = LocalDate.of(2026, 12, 29)
+private const val AGENDA_WEEKS = 20
+
+/** Each week of [LongAgenda] is a week header followed by one day. */
+const val LONG_AGENDA_ROWS = AGENDA_WEEKS * 2
+
+/** The heading of the session in week [number] of [LongAgenda], counted from 1. */
+fun agendaSession(number: Int): String = string(R.string.calendar_session_heading, "Strength", "Session $number")
+
+/** A calendar that scrolls. All of it lies after today, so it opens at its first row. */
+internal object LongAgenda : ScheduleSource {
+    override fun observeProjections(horizonDays: Long): Flow<ScheduleSnapshot> {
+        val start = AGENDA_TODAY.plusWeeks(1)
+        val run = ProgramRun("run", "strength", Instant.EPOCH, start)
+        val sessions =
+            (1..AGENDA_WEEKS).map { number ->
+                ProjectionEntry.Session(
+                    programId = run.programId,
+                    programName = "Strength",
+                    date = start.plusWeeks(number - 1L),
+                    occurrence = OccurrenceKey(run.id, SlotKey("phase", number, "day"), "session"),
+                    sessionId = "session",
+                    name = "Session $number",
+                    timeOfDayMinutes = null,
+                    status = SessionStatus.PLANNED,
+                    position = SessionPosition("Strength", "phase", "Base", 1, 1, number, 1, 7),
+                    planOrder = 0,
+                )
+            }
+        val projection = Projection(run.programId, "Strength", run, sessions, "phase", null, false)
+        return flowOf(ScheduleSnapshot(ScheduleDay(AGENDA_TODAY, ZoneId.of("UTC")), listOf(projection)))
+    }
 }
 
 /**
@@ -228,6 +293,7 @@ private class AppSources(
             data?.programRepository ?: NoPlans,
             data?.planWriter ?: NoPlans,
             data?.planSharing ?: NoPlanSharing,
+            data?.clock ?: Clock.systemUTC(),
         )
 
     @Composable
@@ -315,12 +381,16 @@ private object NoPlans : PlanSource, PlanEditing {
     override fun change(
         programId: String,
         change: LifecycleChange,
+        startDay: LocalDate?,
     ) = CompletableDeferred(false)
 
     override fun copy(
         programId: String,
         start: Boolean,
+        startDay: LocalDate?,
     ) = CompletableDeferred<String?>(null)
+
+    override fun backfillRuns() = CompletableDeferred(Unit)
 
     override fun delete(programId: String) = CompletableDeferred<DeletedProgram?>(null)
 
@@ -336,8 +406,18 @@ private fun programsViewModel(
     source: PlanSource,
     editing: PlanEditing,
     sharing: PlanShare,
+    clock: Clock = Clock.systemUTC(),
 ): ProgramsViewModel =
-    viewModel { ProgramsViewModel(source, editing, createSavedStateHandle(), Dispatchers.Main, sharing) }
+    viewModel {
+        ProgramsViewModel(
+            source,
+            editing,
+            createSavedStateHandle(),
+            Dispatchers.Main,
+            sharing,
+            clock,
+        )
+    }
 
 // One per editor graph, whose saved state holds the program's id, as with Hilt.
 @Composable
@@ -357,7 +437,7 @@ private fun programEditorViewModel(
             data.planSharing,
             testWording(),
             data.localUserEdits,
-            clock = Clock.systemUTC(),
+            clock = data.clock,
             applicationScope = data.editorScope,
         )
     }

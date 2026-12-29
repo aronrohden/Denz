@@ -44,6 +44,9 @@ import dk.rohden.denz.designsystem.rememberReorderState
 import dk.rohden.denz.portable.data.ImportTarget
 import dk.rohden.denz.portable.data.TargetKind
 import dk.rohden.denz.recovery.ui.RecoveryWarningRow
+import dk.rohden.denz.schedule.ui.StartDateSheet
+import java.time.LocalDate
+import java.time.ZoneId
 
 const val PROGRAM_ITEMS_TAG = "program_items"
 
@@ -101,6 +104,7 @@ fun ProgramRoute(
         modifier,
         navigation.onOpenSession,
         navigation.onChangeRecovery,
+        viewModel::todayIn,
     )
 }
 
@@ -113,7 +117,11 @@ fun ProgramScreen(
     modifier: Modifier = Modifier,
     onOpenSession: (String) -> Unit = {},
     onChangeRecovery: (String) -> Unit = {},
+    todayInZone: (ZoneId) -> LocalDate,
 ) {
+    val regional = LocalRegionalSettings.current
+    var startDateAction by rememberSaveable { mutableStateOf<ProgramAction?>(null) }
+    var todayEpochDay by rememberSaveable { mutableStateOf(todayInZone(regional.zone).toEpochDay()) }
     DenzScaffold(
         title = uiState.title,
         modifier = modifier,
@@ -125,7 +133,14 @@ fun ProgramScreen(
             )
         },
         overflowActions = overflowActions(uiState, callbacks),
-        pinnedActions = { uiState.action?.let { LifecycleBar(it, callbacks) } },
+        pinnedActions = {
+            uiState.action?.let { action ->
+                LifecycleBar(action, callbacks) {
+                    todayEpochDay = todayInZone(regional.zone).toEpochDay()
+                    startDateAction = action
+                }
+            }
+        },
         // Under a sheet the offer could not be seen, so it waits until the sheet is closed.
         undoPrompt = uiState.undo?.takeUnless { uiState.sheetShown }?.let { undoPrompt(it) },
         onUndo = callbacks.onUndo,
@@ -142,6 +157,20 @@ fun ProgramScreen(
     uiState.settings?.let { PhaseSettingsSheet(it, callbacks.phases) }
     uiState.rename?.let { SessionRenameSheet(it, callbacks.sessions) }
     uiState.time?.let { SessionTimeSheet(it, callbacks.sessions) }
+    startDateAction?.let { action ->
+        StartDateSheet(
+            today = LocalDate.ofEpochDay(todayEpochDay),
+            onConfirm = { date ->
+                when (action) {
+                    ProgramAction.START -> callbacks.onStartWithDate(date)
+                    ProgramAction.RESTART -> callbacks.onRestartWithDate(date)
+                    ProgramAction.CHOOSE -> Unit
+                }
+                startDateAction = null
+            },
+            onDismiss = { startDateAction = null },
+        )
+    }
 }
 
 private val ProgramUiState.sheetShown: Boolean
@@ -275,11 +304,12 @@ private fun overflowActions(
 private fun LifecycleBar(
     action: ProgramAction,
     callbacks: ProgramCallbacks,
+    onChooseStartDate: () -> Unit,
 ) {
     val (label, onClick) =
         when (action) {
-            ProgramAction.START -> R.string.program_start to callbacks.onStart
-            ProgramAction.RESTART -> R.string.program_restart to callbacks.onRestart
+            ProgramAction.START -> R.string.program_start to onChooseStartDate
+            ProgramAction.RESTART -> R.string.program_restart to onChooseStartDate
             ProgramAction.CHOOSE -> R.string.program_start to callbacks.onStartCopy
         }
     PinnedActionBar {

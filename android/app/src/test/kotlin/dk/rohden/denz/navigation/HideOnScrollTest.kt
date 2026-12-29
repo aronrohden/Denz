@@ -34,6 +34,7 @@ import assertk.assertions.isGreaterThanOrEqualTo
 import assertk.assertions.isLessThan
 import dk.rohden.denz.R
 import dk.rohden.denz.testing.AppHandles
+import dk.rohden.denz.testing.LongAgenda
 import dk.rohden.denz.testing.screenTitle
 import dk.rohden.denz.testing.showApp
 import dk.rohden.denz.testing.string
@@ -200,7 +201,7 @@ class HideOnScrollTest {
 
     @Test
     fun openingAnotherScreenWhileBarsAreHiddenShowsBothBarsFully() {
-        val app = rule.showApp()
+        val app = rule.showApp(calendarSource = LongAgenda)
         val shownHomeTitleTop = rule.screenTitle(R.string.home_title).getBoundsInRoot().top
         rule.navigationItem(R.string.plan_title).performClick()
         // A tab with rows to scroll.
@@ -366,7 +367,7 @@ class HideOnScrollTest {
     private fun ComposeTestRule.titleTop(): Dp = screenTitle(R.string.plan_title).getBoundsInRoot().top
 
     private fun openPlan(): AppHandles {
-        val app = rule.showApp()
+        val app = rule.showApp(calendarSource = LongAgenda)
         rule.navigationItem(R.string.plan_title).performClick()
         rule.screenTitle(R.string.plan_title).assertIsDisplayed()
         // A tab with rows to scroll.

@@ -10,7 +10,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import dk.rohden.denz.R
+import dk.rohden.denz.testing.LongAgenda
 import dk.rohden.denz.testing.SCROLLED_ROW
+import dk.rohden.denz.testing.agendaSession
 import dk.rohden.denz.testing.screenTitle
 import dk.rohden.denz.testing.showApp
 import dk.rohden.denz.testing.string
@@ -26,7 +28,7 @@ class DestinationStateTest {
 
     @Test
     fun planKeepsItsScrollPositionAcrossSwitchingToHomeAndBack() {
-        rule.showApp()
+        rule.showApp(calendarSource = LongAgenda)
         rule.navigationItem(R.string.plan_title).performClick()
         rule.planTab(R.string.plan_tab_calendar).performClick()
         rule.onNode(hasScrollToIndexAction()).performScrollToIndex(SCROLLED_ROW)
@@ -35,8 +37,8 @@ class DestinationStateTest {
         rule.navigationItem(R.string.home_title).performClick()
         rule.navigationItem(R.string.plan_title).performClick()
 
-        rule.onNodeWithText(string(R.string.placeholder_row, SCROLLED_ROW)).assertIsDisplayed()
-        rule.onNodeWithText(string(R.string.placeholder_row, 1)).assertDoesNotExist()
+        rule.onNodeWithText(agendaSession(SCROLLED_ROW / 2 + 1)).assertIsDisplayed()
+        rule.onNodeWithText(agendaSession(1)).assertDoesNotExist()
     }
 
     @Test
@@ -69,7 +71,7 @@ class DestinationStateTest {
     @Test
     fun processDeathRestoresPlansScrollPosition() {
         val restoration = StateRestorationTester(rule)
-        rule.showApp(restoration::setContent)
+        rule.showApp(restoration::setContent, calendarSource = LongAgenda)
         rule.navigationItem(R.string.plan_title).performClick()
         rule.planTab(R.string.plan_tab_calendar).performClick()
         rule.onNode(hasScrollToIndexAction()).performScrollToIndex(SCROLLED_ROW)
@@ -78,7 +80,7 @@ class DestinationStateTest {
         restoration.emulateSavedInstanceStateRestore()
 
         rule.navigationItem(R.string.plan_title).assertIsSelected()
-        rule.onNodeWithText(string(R.string.placeholder_row, SCROLLED_ROW)).assertIsDisplayed()
-        rule.onNodeWithText(string(R.string.placeholder_row, 1)).assertDoesNotExist()
+        rule.onNodeWithText(agendaSession(SCROLLED_ROW / 2 + 1)).assertIsDisplayed()
+        rule.onNodeWithText(agendaSession(1)).assertDoesNotExist()
     }
 }

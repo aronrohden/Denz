@@ -4,9 +4,12 @@ import androidx.room.withTransaction
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.masterdata.metadata
 import dk.rohden.denz.data.masterdata.unlessWriteFails
+import dk.rohden.denz.data.schedule.ProgramRunEntity
+import dk.rohden.denz.data.schedule.withMetadata
 import dk.rohden.denz.data.sync.SyncedRecord
 import dk.rohden.denz.data.sync.changeField
 import dk.rohden.denz.data.sync.deleteRecord
+import dk.rohden.denz.data.sync.newSyncedMetadata
 import dk.rohden.denz.data.sync.restoreRecord
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.di.IdGenerator
@@ -49,7 +52,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import javax.inject.Inject
+
+private const val MAX_EPOCH_DAY = 2_932_896L
 
 /**
  * Writes are queued before the call returns and are finished also when nobody waits for them, one at a time in the
@@ -75,6 +81,7 @@ interface PlanEditing {
     fun change(
         programId: String,
         change: LifecycleChange,
+        startDay: LocalDate? = null,
     ): Deferred<Boolean>
 
     /**
@@ -84,7 +91,11 @@ interface PlanEditing {
     fun copy(
         programId: String,
         start: Boolean = false,
+        startDay: LocalDate? = null,
     ): Deferred<String?>
+
+    /** Gives each pre-existing active program without a live run a deterministic local start date. */
+    fun backfillRuns(): Deferred<Unit>
 
     /** Deletes the program with everything in it. Null when nothing was deleted. */
     fun delete(programId: String): Deferred<DeletedProgram?>
@@ -104,8 +115,20 @@ enum class LifecycleChange(
     COMPLETE(Lifecycle.Known.ACTIVE, Lifecycle.Known.COMPLETED),
 }
 
+fun PlanEditing.start(
+    programId: String,
+    startDay: LocalDate,
+) = change(programId, LifecycleChange.START, startDay)
+
+/** Convenience for callers that intentionally start today without presenting a date choice. */
 fun PlanEditing.start(programId: String) = change(programId, LifecycleChange.START)
 
+fun PlanEditing.restart(
+    programId: String,
+    startDay: LocalDate,
+) = change(programId, LifecycleChange.RESTART, startDay)
+
+/** Convenience for callers that intentionally restart today without presenting a date choice. */
 fun PlanEditing.restart(programId: String) = change(programId, LifecycleChange.RESTART)
 
 fun PlanEditing.complete(programId: String) = change(programId, LifecycleChange.COMPLETE)
@@ -115,6 +138,7 @@ data class DeletedProgram(
     val id: String,
     val name: String,
     val rowIds: Set<String>,
+    val runIds: Set<String> = emptySet(),
 )
 
 private fun validName(name: String?): String? =
@@ -143,6 +167,10 @@ private class PlanRowWrites(
     private val clock: Clock,
 ) {
     fun now(): Instant = clock.instant()
+
+    fun today(): LocalDate = LocalDate.now(clock)
+
+    fun localDate(instant: Instant): LocalDate = instant.atZone(clock.zone).toLocalDate()
 
     suspend fun insert(rows: PlanEntities) {
         dao.insertPhases(rows.phases)
@@ -630,13 +658,20 @@ private class ProgramWrites(
     suspend fun move(
         program: ProgramEntity,
         change: LifecycleChange,
+        startDay: LocalDate?,
     ): Boolean {
         val to = change.to
         if (program.lifecycle != change.from.code) return program.lifecycle == to.code
-        changeField(program.metadata(), program.lifecycle, to.code, program.lifecycleChangedAt, rows.now())?.let {
-            database.programDao().update(
-                program.withMetadata(it.metadata).copy(lifecycle = to.code, lifecycleChangedAt = it.changedAt),
-            )
+        val now = rows.now()
+        val updated =
+            changeField(program.metadata(), program.lifecycle, to.code, program.lifecycleChangedAt, now)?.let {
+                program
+                    .withMetadata(it.metadata)
+                    .copy(lifecycle = to.code, lifecycleChangedAt = it.changedAt)
+                    .also { updatedProgram -> database.programDao().update(updatedProgram) }
+            } ?: program
+        if (change == LifecycleChange.START || change == LifecycleChange.RESTART) {
+            insertRun(updated.id, startDay ?: rows.today(), now)
         }
         return true
     }
@@ -644,6 +679,7 @@ private class ProgramWrites(
     suspend fun copy(
         program: ProgramEntity,
         start: Boolean,
+        startDay: LocalDate?,
     ): String {
         val tree = checkNotNull(PlanTreeBuilder.build(rows.dao.liveRows(program)))
         val name =
@@ -656,26 +692,104 @@ private class ProgramWrites(
         val now = rows.now()
         val lifecycle = if (start) Lifecycle.Known.ACTIVE else Lifecycle.Known.DRAFT
         val copy =
-            newProgram(ids.newId(), name, now).copy(creditName = program.creditName, lifecycle = lifecycle.code)
+            newProgram(ids.newId(), name, now).copy(
+                creditName = program.creditName,
+                lifecycle = lifecycle.code,
+                lifecycleChangedAt = now,
+            )
         database.programDao().insert(copy)
         tree.phases.forEachIndexed { index, phase ->
             rows.insert(newPhaseRows(copy.id, PlanCopier.copy(phase, ids::newId), index, now))
         }
+        if (start) insertRun(copy.id, startDay ?: rows.today(), now)
         return copy.id
+    }
+
+    suspend fun backfillRuns() {
+        val programs = database.programDao().findLiveActive()
+        if (programs.isEmpty()) return
+        val existing =
+            database
+                .programRunDao()
+                .findLiveForPrograms(programs.map { it.id })
+                .mapTo(mutableSetOf()) { it.programId }
+        val now = rows.now()
+        programs.filterNot { it.id in existing }.forEach { program ->
+            insertRun(program.id, rows.localDate(program.lifecycleChangedAt), now, allowPast = true)
+        }
+    }
+
+    private suspend fun insertRun(
+        programId: String,
+        startDay: LocalDate,
+        now: Instant,
+        allowPast: Boolean = false,
+    ) {
+        if (!allowPast) require(!startDay.isBefore(rows.today()))
+        require(startDay.toEpochDay() in 0L..MAX_EPOCH_DAY)
+        val metadata = newSyncedMetadata(ids.newId(), now)
+        database.programRunDao().insert(
+            ProgramRunEntity(
+                id = metadata.id,
+                createdAt = metadata.createdAt,
+                updatedAt = metadata.updatedAt,
+                deletedAt = metadata.deletedAt,
+                localRevision = metadata.localRevision,
+                syncedRevision = metadata.syncedRevision,
+                programId = programId,
+                programIdChangedAt = now,
+                startDay = startDay.toEpochDay(),
+                startDayChangedAt = now,
+            ),
+        )
     }
 
     suspend fun delete(program: ProgramEntity): DeletedProgram {
         val below = rows.dao.rows(program.id).liveSubtree(program.id)
         rows.delete(below)
-        database.programDao().update(program.withMetadata(deleteRecord(program.metadata(), rows.now())))
-        return DeletedProgram(program.id, program.name, below.ids)
+        val now = rows.now()
+        database.programDao().update(program.withMetadata(deleteRecord(program.metadata(), now)))
+        val runs = database.programRunDao().findLiveForProgram(program.id)
+        runs.forEach { run ->
+            database.programRunDao().update(run.withMetadata(deleteRecord(run.metadata(), now)))
+        }
+        return DeletedProgram(program.id, program.name, below.ids, runs.mapTo(mutableSetOf()) { it.id })
     }
 
     suspend fun restore(deleted: DeletedProgram): Boolean {
         val program = database.programDao().findByIdIncludingDeleted(deleted.id) ?: return false
         database.programDao().update(program.withMetadata(restoreRecord(program.metadata(), rows.now())))
         rows.restore(deleted.id, deleted.rowIds)
+        deleted.runIds.forEach { id ->
+            database.programRunDao().findByIdIncludingDeleted(id)?.let { run ->
+                database.programRunDao().update(run.withMetadata(restoreRecord(run.metadata(), rows.now())))
+            }
+        }
         return true
+    }
+}
+
+private suspend fun PlanRowWrites.reorder(
+    programId: String,
+    edit: PlanEdit.Reorder,
+) {
+    val order = { ids: List<String> -> edit.orderedIds.filter(ids::contains) + (ids - edit.orderedIds.toSet()) }
+    when {
+        edit.parentId == programId -> {
+            orderPhases(programId, order)
+        }
+
+        dao.liveDays(programId).any { it.phaseId == edit.parentId } -> {
+            orderDays(programId, edit.parentId, order)
+        }
+
+        dao.liveSessions(programId).any { it.dayId == edit.parentId } -> {
+            orderSessions(programId, edit.parentId, order)
+        }
+
+        else -> {
+            orderBlocks(programId, edit.parentId, order)
+        }
     }
 }
 
@@ -850,13 +964,18 @@ class PlanWriter
         override fun change(
             programId: String,
             change: LifecycleChange,
-        ): Deferred<Boolean> = onOwnProgram(programId, failed = false) { programs.move(it, change) }
+            startDay: LocalDate?,
+        ): Deferred<Boolean> = onOwnProgram(programId, failed = false) { programs.move(it, change, startDay) }
 
         // A catalogue program can be copied, since copying does not write to it.
         override fun copy(
             programId: String,
             start: Boolean,
-        ): Deferred<String?> = enqueue<String?>(failed = null) { live(programId)?.let { programs.copy(it, start) } }
+            startDay: LocalDate?,
+        ): Deferred<String?> =
+            enqueue<String?>(failed = null) { live(programId)?.let { programs.copy(it, start, startDay) } }
+
+        override fun backfillRuns(): Deferred<Unit> = enqueue(failed = Unit) { programs.backfillRuns() }
 
         override fun delete(programId: String): Deferred<DeletedProgram?> =
             onOwnProgram<DeletedProgram?>(programId, failed = null) { programs.delete(it) }
@@ -890,31 +1009,7 @@ class PlanWriter
                 is PlanEdit.DayEdit -> days.apply(program.id, edit)
                 is PlanEdit.SessionEdit -> sessions.apply(program.id, edit)
                 is PlanEdit.BlockEdit -> blocks.apply(program.id, edit)
-                is PlanEdit.Reorder -> reorder(program.id, edit)
-            }
-        }
-
-        private suspend fun reorder(
-            programId: String,
-            edit: PlanEdit.Reorder,
-        ) {
-            val order = { ids: List<String> -> edit.orderedIds.filter(ids::contains) + (ids - edit.orderedIds.toSet()) }
-            when {
-                edit.parentId == programId -> {
-                    rows.orderPhases(programId, order)
-                }
-
-                rows.dao.liveDays(programId).any { it.phaseId == edit.parentId } -> {
-                    rows.orderDays(programId, edit.parentId, order)
-                }
-
-                rows.dao.liveSessions(programId).any { it.dayId == edit.parentId } -> {
-                    rows.orderSessions(programId, edit.parentId, order)
-                }
-
-                else -> {
-                    rows.orderBlocks(programId, edit.parentId, order)
-                }
+                is PlanEdit.Reorder -> rows.reorder(program.id, edit)
             }
         }
 

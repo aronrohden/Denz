@@ -1,0 +1,289 @@
+package dk.rohden.denz.domain.schedule
+
+import dk.rohden.denz.domain.program.PhaseLength
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlin.random.Random
+
+internal data class ScheduleGenCase(
+    val skeleton: ScheduleSkeleton,
+    val startDay: LocalDate,
+    val decisions: List<Decision>,
+    val performed: List<Performed>,
+)
+
+internal object ScheduleGen {
+    private val zone = ZoneId.of("Europe/Copenhagen")
+    private val today = LocalDate.of(2027, 1, 4)
+
+    fun assertProperties(seed: Int) {
+        val generated = generate(seed)
+        verify(seed, "determinism", generated, ::deterministic)
+        verify(seed, "non-decreasing slot dates", generated, ::nonDecreasingDates)
+        verify(seed, "finite occurrence conservation", generated, ::conservesOccurrences)
+        verify(seed, "horizon prefix", generated, ::prefixIsStable)
+    }
+
+    internal fun shrink(
+        original: ScheduleGenCase,
+        stillFails: (ScheduleGenCase) -> Boolean,
+    ): ScheduleGenCase {
+        var smallest = original
+        while (true) {
+            val smaller =
+                candidates(smallest).firstOrNull { candidate ->
+                    runCatching { stillFails(candidate) }.getOrDefault(false)
+                }
+                    ?: return smallest
+            smallest = smaller
+        }
+    }
+
+    private fun deterministic(case: ScheduleGenCase) {
+        val random = Random(case.skeleton.programId.hashCode())
+        val run = run(case)
+        val horizon = today.plusDays(120)
+        val first =
+            ScheduleProjector.project(
+                case.skeleton,
+                run,
+                today,
+                horizon,
+                zone,
+                case.decisions,
+                case.performed,
+            )
+        val shuffled =
+            ScheduleProjector.project(
+                case.skeleton,
+                run,
+                today,
+                horizon,
+                zone,
+                case.decisions.shuffled(random),
+                case.performed.shuffled(random),
+            )
+        check(first == shuffled)
+    }
+
+    private fun nonDecreasingDates(case: ScheduleGenCase) {
+        val projection =
+            project(
+                case.copy(performed = emptyList()),
+                case.skeleton,
+                case.startDay,
+                case.startDay.plusDays(500),
+            )
+        val entries = projection.entries
+        check(entries.zipWithNext().all { (first, second) -> !second.date.isBefore(first.date) })
+
+        val datesBySlot =
+            entries
+                .mapNotNull { entry ->
+                    when (entry) {
+                        is ProjectionEntry.Session -> entry.occurrence.slot to entry.date
+                        is ProjectionEntry.Rest -> (entry.key as? SlotKey)?.let { it to entry.date }
+                    }
+                }.groupBy({ it.first }, { it.second })
+        check(datesBySlot.values.all { dates -> dates.distinct().size == 1 })
+    }
+
+    private fun conservesOccurrences(case: ScheduleGenCase) {
+        val finiteSkeleton =
+            case.skeleton.copy(
+                phases =
+                    case.skeleton.phases.map { phase ->
+                        if (phase.length == PhaseLength.Forever) phase.copy(length = PhaseLength.Once) else phase
+                    },
+            )
+        val finiteSlots = SequenceWalker.walk(finiteSkeleton).toList()
+        val finiteRun =
+            ProgramRun(
+                "run-${finiteSkeleton.programId}",
+                finiteSkeleton.programId,
+                Instant.EPOCH,
+                case.startDay,
+            )
+        val horizon = case.startDay.plusDays(finiteSlots.size.toLong() + 1)
+        val projection =
+            ScheduleProjector.project(
+                finiteSkeleton,
+                finiteRun,
+                case.startDay,
+                horizon,
+                zone,
+            )
+        val expected =
+            finiteSlots
+                .filterIsInstance<ScheduleSlot.Day>()
+                .flatMap { slot -> slot.day.sessions.map { OccurrenceKey(finiteRun.id, slot.key, it.id) } }
+        check(projection.sessions.map { it.occurrence } == expected)
+        check(
+            projection.sessions
+                .map { it.occurrence }
+                .toSet()
+                .size == expected.size,
+        )
+    }
+
+    private fun prefixIsStable(case: ScheduleGenCase) {
+        val shorter = project(case, case.skeleton, today, today.plusDays(40), case.decisions)
+        val longer = project(case, case.skeleton, today, today.plusDays(120), case.decisions)
+        check(longer.entries.take(shorter.entries.size) == shorter.entries)
+    }
+
+    private fun project(
+        case: ScheduleGenCase,
+        skeleton: ScheduleSkeleton,
+        startDay: LocalDate,
+        horizon: LocalDate,
+        decisions: List<Decision> = emptyList(),
+    ) = ScheduleProjector.project(
+        skeleton,
+        ProgramRun("run-${skeleton.programId}", skeleton.programId, Instant.EPOCH, startDay),
+        today,
+        horizon,
+        zone,
+        decisions,
+        case.performed.filter { it.programId == skeleton.programId },
+    )
+
+    private fun run(case: ScheduleGenCase) =
+        ProgramRun("run-${case.skeleton.programId}", case.skeleton.programId, Instant.EPOCH, case.startDay)
+
+    private fun generate(seed: Int): ScheduleGenCase {
+        val random = Random(seed)
+        val phaseCount = random.nextInt(1, 6)
+        val phases =
+            (0 until phaseCount).map { phaseIndex ->
+                val dayCount = random.nextInt(1, 15)
+                val days =
+                    (0 until dayCount).map { dayIndex ->
+                        val rest = random.nextInt(4) == 0
+                        val sessions =
+                            if (rest) {
+                                emptyList()
+                            } else {
+                                List(random.nextInt(1, 4)) { sessionIndex ->
+                                    val time = if (random.nextBoolean()) random.nextInt(1_440) else null
+                                    ScheduleSession(
+                                        "p$phaseIndex-d$dayIndex-s$sessionIndex",
+                                        "Session $sessionIndex",
+                                        time,
+                                    )
+                                }
+                            }
+                        ScheduleDay("p$phaseIndex-d$dayIndex", Instant.EPOCH, rest, sessions)
+                    }
+                val length =
+                    if (phaseIndex == phaseCount - 1 && random.nextInt(5) == 0) {
+                        PhaseLength.Forever
+                    } else {
+                        PhaseLength.Repeat(random.nextInt(1, 6))
+                    }
+                SchedulePhase("phase-$phaseIndex", "Phase $phaseIndex", length, random.nextInt(8), days)
+            }
+        val skeleton = ScheduleSkeleton("program-$seed", "Program $seed", phases)
+        val startDay = today.plusDays(random.nextLong(-3, 4))
+        val decisions =
+            phases.mapIndexedNotNull { index, phase ->
+                when (random.nextInt(3)) {
+                    0 -> Decision.SkipPhase("skip-$index", Instant.ofEpochSecond(index.toLong()), phase.id)
+                    1 -> Decision.RepeatPhase("repeat-$index", Instant.ofEpochSecond(index.toLong()), phase.id)
+                    else -> null
+                }
+            }
+        val run = ProgramRun("run-${skeleton.programId}", skeleton.programId, Instant.EPOCH, startDay)
+        val preview = ScheduleProjector.project(skeleton, run, today, today.plusDays(120), zone, decisions)
+        val performed = generatePerformed(seed, random, skeleton, preview)
+        return ScheduleGenCase(skeleton, startDay, decisions, performed)
+    }
+
+    private fun generatePerformed(
+        seed: Int,
+        random: Random,
+        skeleton: ScheduleSkeleton,
+        preview: Projection,
+    ): List<Performed> =
+        preview.sessions
+            .filter { random.nextInt(4) == 0 }
+            .mapIndexed { index, session ->
+                Performed(
+                    occurrence = session.occurrence,
+                    programId = skeleton.programId,
+                    logId = "log-$seed-$index",
+                    startedAt = session.date.atStartOfDay(zone).toInstant(),
+                    zoneId = zone.id,
+                    state = PerformedState.COMPLETED,
+                    displayName = session.name,
+                    programName = skeleton.programName,
+                )
+            }
+
+    private fun verify(
+        seed: Int,
+        propertyName: String,
+        case: ScheduleGenCase,
+        property: (ScheduleGenCase) -> Unit,
+    ) {
+        try {
+            property(case)
+        } catch (failure: Throwable) {
+            val shrunk = shrink(case) { candidate -> runCatching { property(candidate) }.isFailure }
+            val report = "ScheduleGen property=$propertyName seed=$seed shrunk=$shrunk"
+            println(report)
+            throw AssertionError(report, failure)
+        }
+    }
+
+    private fun candidates(case: ScheduleGenCase): Sequence<ScheduleGenCase> =
+        sequence {
+            case.decisions.indices.forEach { index ->
+                val decisions = case.decisions.filterIndexed { decisionIndex, _ -> decisionIndex != index }
+                yield(case.copy(decisions = decisions))
+            }
+            case.skeleton.phases.indices.forEach { index ->
+                if (case.skeleton.phases.size > 1) {
+                    val phases = case.skeleton.phases.filterIndexed { at, _ -> at != index }
+                    yield(case.withSkeleton(case.skeleton.copy(phases = phases)))
+                }
+            }
+            case.skeleton.phases.forEachIndexed { phaseIndex, phase ->
+                if (phase.days.size > 1) {
+                    phase.days.indices.forEach { dayIndex ->
+                        val phases =
+                            case.skeleton.phases.mapIndexed { at, value ->
+                                if (at == phaseIndex) {
+                                    val days = value.days.filterIndexed { index, _ -> index != dayIndex }
+                                    value.copy(days = days)
+                                } else {
+                                    value
+                                }
+                            }
+                        yield(case.withSkeleton(case.skeleton.copy(phases = phases)))
+                    }
+                }
+            }
+        }
+
+    private fun ScheduleGenCase.withSkeleton(skeleton: ScheduleSkeleton): ScheduleGenCase {
+        val phaseIds = skeleton.phases.mapTo(mutableSetOf()) { it.id }
+        val dayIds = skeleton.phases.flatMapTo(mutableSetOf()) { phase -> phase.days.map { it.id } }
+        return copy(
+            skeleton = skeleton,
+            decisions =
+                decisions.filter { decision ->
+                    when (decision) {
+                        is Decision.SkipPhase -> decision.phaseId in phaseIds
+                        is Decision.RepeatPhase -> decision.phaseId in phaseIds
+                        is Decision.Unknown -> true
+                    }
+                },
+            performed =
+                performed.filter { record ->
+                    record.occurrence?.slot?.let { it.phaseId in phaseIds && it.dayId in dayIds } == true
+                },
+        )
+    }
+}

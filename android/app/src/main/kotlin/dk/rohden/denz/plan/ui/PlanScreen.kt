@@ -34,7 +34,7 @@ private enum class PlanTab(
     /** Null for the tabs with content. */
     @StringRes val placeholder: Int? = null,
 ) {
-    CALENDAR(R.string.plan_tab_calendar, R.string.plan_calendar_placeholder),
+    CALENDAR(R.string.plan_tab_calendar),
     PROGRAMS(R.string.plan_tab_programs),
     EXERCISES(R.string.plan_tab_exercises),
     GYMS(R.string.plan_tab_gyms),
@@ -74,11 +74,12 @@ fun PlanScreen(
     onNewProgram: () -> Unit,
     programsContent: @Composable (PaddingValues) -> Unit,
     modifier: Modifier = Modifier,
+    calendarContent: @Composable (PaddingValues, () -> Unit) -> Unit = { _, _ -> },
     prompts: PlanPrompts = PlanPrompts(),
     gymPrompts: PlanPrompts = PlanPrompts(),
     programPrompts: PlanPrompts = PlanPrompts(),
 ) {
-    var selected by rememberSaveable { mutableStateOf(PlanTab.EXERCISES) }
+    var selected by rememberSaveable { mutableStateOf(PlanTab.CALENDAR) }
     val shownPrompts = selected.shown(prompts, gymPrompts, programPrompts)
     // Keeps what a tab saved, such as its scroll position, while another tab is shown.
     val tabStates = rememberSaveableStateHolder()
@@ -116,26 +117,51 @@ fun PlanScreen(
             Box(Modifier.weight(1f)) {
                 val tabPadding = PaddingValues(bottom = padding.calculateBottomPadding())
                 tabStates.SaveableStateProvider(selected) {
-                    val placeholder = selected.placeholder
-                    when {
-                        placeholder != null -> {
-                            PlaceholderList(notice = stringResource(placeholder), contentPadding = tabPadding)
-                        }
-
-                        selected == PlanTab.PROGRAMS -> {
-                            programsContent(tabPadding)
-                        }
-
-                        selected == PlanTab.GYMS -> {
-                            gymsContent(tabPadding)
-                        }
-
-                        else -> {
-                            exercisesContent(tabPadding)
-                        }
-                    }
+                    PlanTabContent(
+                        tab = selected,
+                        contentPadding = tabPadding,
+                        onGoToPrograms = { selected = PlanTab.PROGRAMS },
+                        calendarContent = calendarContent,
+                        programsContent = programsContent,
+                        exercisesContent = exercisesContent,
+                        gymsContent = gymsContent,
+                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PlanTabContent(
+    tab: PlanTab,
+    contentPadding: PaddingValues,
+    onGoToPrograms: () -> Unit,
+    calendarContent: @Composable (PaddingValues, () -> Unit) -> Unit,
+    programsContent: @Composable (PaddingValues) -> Unit,
+    exercisesContent: @Composable (PaddingValues) -> Unit,
+    gymsContent: @Composable (PaddingValues) -> Unit,
+) {
+    val placeholder = tab.placeholder
+    when {
+        tab == PlanTab.CALENDAR -> {
+            calendarContent(contentPadding, onGoToPrograms)
+        }
+
+        placeholder != null -> {
+            PlaceholderList(notice = stringResource(placeholder), contentPadding = contentPadding)
+        }
+
+        tab == PlanTab.PROGRAMS -> {
+            programsContent(contentPadding)
+        }
+
+        tab == PlanTab.GYMS -> {
+            gymsContent(contentPadding)
+        }
+
+        else -> {
+            exercisesContent(contentPadding)
         }
     }
 }

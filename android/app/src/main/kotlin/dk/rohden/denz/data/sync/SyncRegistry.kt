@@ -379,4 +379,13 @@ private val denzTypes =
                     FieldSpec("default_key", FieldKind.TEXT, nullable = true, maxLength = 100),
                 ),
         ),
+        SyncEntityType(
+            code = "program_run",
+            singleton = false,
+            fields =
+                listOf(
+                    FieldSpec("program_id", FieldKind.REF),
+                    FieldSpec("start_day", FieldKind.INTEGER, min = BigDecimal.ZERO, max = BigDecimal(2_932_896)),
+                ),
+        ),
     )

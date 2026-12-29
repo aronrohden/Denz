@@ -12,6 +12,7 @@ import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import dk.rohden.denz.R
+import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.screenshot.Device
 import dk.rohden.denz.sync.data.SyncStatus
@@ -20,6 +21,7 @@ import dk.rohden.denz.testing.ACCOUNT_ID
 import dk.rohden.denz.testing.FakeSyncServer
 import dk.rohden.denz.testing.MutableClock
 import dk.rohden.denz.testing.SyncDevice
+import dk.rohden.denz.testing.emptyCalendarViewModel
 import dk.rohden.denz.testing.emptyExercisesViewModel
 import dk.rohden.denz.testing.emptyGymsViewModel
 import dk.rohden.denz.testing.emptyProgramsViewModel
@@ -131,14 +133,17 @@ class SyncAttentionDotTest(
             val home = rememberHomeViewModel()
             val profile = rememberProfileViewModel()
             DenzTheme {
-                DenzApp(
-                    syncNeedsAttention = attention,
-                    homeViewModelProvider = { home },
-                    profileViewModelProvider = { profile },
-                    exercisesViewModelProvider = { emptyExercisesViewModel() },
-                    gymsViewModelProvider = { emptyGymsViewModel() },
-                    programsViewModelProvider = { emptyProgramsViewModel() },
-                )
+                ProvideRegionalSettings {
+                    DenzApp(
+                        syncNeedsAttention = attention,
+                        homeViewModelProvider = { home },
+                        profileViewModelProvider = { profile },
+                        exercisesViewModelProvider = { emptyExercisesViewModel() },
+                        gymsViewModelProvider = { emptyGymsViewModel() },
+                        programsViewModelProvider = { emptyProgramsViewModel() },
+                        calendarViewModelProvider = { emptyCalendarViewModel() },
+                    )
+                }
             }
         }
     }

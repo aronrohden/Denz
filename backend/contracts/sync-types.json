@@ -191,6 +191,14 @@
         { "name": "cooldown_seconds", "kind": "real", "nullable": true, "min": 0, "max": 600 },
         { "name": "default_key", "kind": "text", "nullable": true, "maxLength": 100 }
       ]
+    },
+    {
+      "code": "program_run",
+      "singleton": false,
+      "fields": [
+        { "name": "program_id", "kind": "ref", "nullable": false },
+        { "name": "start_day", "kind": "integer", "nullable": false, "min": 0, "max": 2932896 }
+      ]
     }
   ]
 }

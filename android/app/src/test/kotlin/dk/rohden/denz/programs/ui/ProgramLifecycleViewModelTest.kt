@@ -17,11 +17,13 @@ import dk.rohden.denz.testing.testWording
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.Clock
+import java.time.LocalDate
 
 /** The lifecycle actions of the program screen, and copy, delete and undo on the Programs tab. */
 @RunWith(RobolectricTestRunner::class)
@@ -46,6 +48,7 @@ class ProgramLifecycleViewModelTest {
                     SavedStateHandle(),
                     Dispatchers.Default,
                     data.planSharing,
+                    data.clock,
                 ),
             )
         viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)
@@ -91,11 +94,21 @@ class ProgramLifecycleViewModelTest {
         val editor = editor("strength")
         assertThat(editor.uiState.value.action).isEqualTo(ProgramAction.START)
 
-        editor.callbacks.onStart()
+        val startDay = LocalDate.of(2026, 12, 21)
+        editor.callbacks.onStartWithDate(startDay)
 
         harness.awaitTrue { editor.uiState.value.action == null }
         harness.awaitTrue { list.names(ProgramGroup.ACTIVE) == listOf("Strength") }
         assertThat(data.programRow("strength")!!.lifecycle).isEqualTo("active")
+        assertThat(
+            runBlocking {
+                data.database
+                    .programRunDao()
+                    .findLiveForProgram("strength")
+                    .single()
+                    .startDay
+            },
+        ).isEqualTo(startDay.toEpochDay())
         assertThat(editor.uiState.value.message).isNull()
     }
 
@@ -105,10 +118,20 @@ class ProgramLifecycleViewModelTest {
         val editor = editor("base")
         assertThat(editor.uiState.value.action).isEqualTo(ProgramAction.RESTART)
 
-        editor.callbacks.onRestart()
+        val startDay = LocalDate.of(2026, 12, 22)
+        editor.callbacks.onRestartWithDate(startDay)
 
         harness.awaitTrue { editor.uiState.value.action == null }
         assertThat(data.programRow("base")!!.lifecycle).isEqualTo("active")
+        assertThat(
+            runBlocking {
+                data.database
+                    .programRunDao()
+                    .findLiveForProgram("base")
+                    .single()
+                    .startDay
+            },
+        ).isEqualTo(startDay.toEpochDay())
     }
 
     @Test

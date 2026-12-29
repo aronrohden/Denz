@@ -7,10 +7,15 @@ import dk.rohden.denz.data.masterdata.ExerciseLibrarySource
 import dk.rohden.denz.data.user.toUserPreferences
 import dk.rohden.denz.di.DefaultDispatcher
 import dk.rohden.denz.domain.program.Lifecycle
+import dk.rohden.denz.domain.program.PhaseLength
 import dk.rohden.denz.domain.program.PlanExercise
 import dk.rohden.denz.domain.program.PlanRows
 import dk.rohden.denz.domain.program.PlanTreeBuilder
 import dk.rohden.denz.domain.program.Program
+import dk.rohden.denz.domain.schedule.ScheduleDay
+import dk.rohden.denz.domain.schedule.SchedulePhase
+import dk.rohden.denz.domain.schedule.ScheduleSession
+import dk.rohden.denz.domain.schedule.ScheduleSkeleton
 import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.defaultUnitsFor
 import kotlinx.coroutines.CoroutineDispatcher
@@ -125,4 +130,79 @@ class ProgramRepository
                     )
                 }.distinctUntilChanged()
                 .flowOn(dispatcher)
+
+        /** The ordered scheduling shape, without blocks or sets and with dangling children left out. */
+        fun observeSkeleton(programId: String): Flow<ScheduleSkeleton?> =
+            database.invalidationTracker
+                .createFlow("program", "program_phase", "program_day", "program_session")
+                .conflate()
+                .map { readSkeleton(programId) }
+                .distinctUntilChanged()
+                .flowOn(dispatcher)
+
+        private suspend fun readSkeleton(programId: String): ScheduleSkeleton? =
+            database.withTransaction {
+                val program =
+                    database
+                        .programDao()
+                        .findByIdIncludingDeleted(programId)
+                        ?.takeIf { it.deletedAt == null } ?: return@withTransaction null
+                val phases =
+                    database
+                        .planDao()
+                        .findPhasesIncludingDeleted(programId)
+                        .filter { it.deletedAt == null && it.programId == programId }
+                        .sortedWith(compareBy(ProgramPhaseEntity::position, ProgramPhaseEntity::id))
+                val phaseIds = phases.mapTo(mutableSetOf()) { it.id }
+                val days =
+                    database
+                        .planDao()
+                        .findDaysIncludingDeleted(programId)
+                        .filter { it.deletedAt == null && it.programId == programId && it.phaseId in phaseIds }
+                        .sortedWith(compareBy(ProgramDayEntity::position, ProgramDayEntity::id))
+                val dayIds = days.mapTo(mutableSetOf()) { it.id }
+                val sessions =
+                    database
+                        .planDao()
+                        .findSessionsIncludingDeleted(programId)
+                        .filter { it.deletedAt == null && it.programId == programId && it.dayId in dayIds }
+                        .sortedWith(compareBy(ProgramSessionEntity::position, ProgramSessionEntity::id))
+                scheduleSkeleton(program, phases, days, sessions)
+            }
     }
+
+/** Takes rows that are already live and in order. */
+private fun scheduleSkeleton(
+    program: ProgramEntity,
+    phases: List<ProgramPhaseEntity>,
+    days: List<ProgramDayEntity>,
+    sessions: List<ProgramSessionEntity>,
+): ScheduleSkeleton {
+    val daysByPhase = days.groupBy(ProgramDayEntity::phaseId)
+    val sessionsByDay = sessions.groupBy(ProgramSessionEntity::dayId)
+    return ScheduleSkeleton(
+        programId = program.id,
+        programName = program.name,
+        phases =
+            phases.map { phase ->
+                SchedulePhase(
+                    id = phase.id,
+                    name = phase.name,
+                    length = PhaseLength.fromStored(phase.lengthKind, phase.repeatCount),
+                    gapDays = phase.gapDays,
+                    days =
+                        daysByPhase[phase.id].orEmpty().map { day ->
+                            ScheduleDay(
+                                id = day.id,
+                                createdAt = day.createdAt,
+                                rest = day.rest,
+                                sessions =
+                                    sessionsByDay[day.id].orEmpty().map { session ->
+                                        ScheduleSession(session.id, session.name, session.timeOfDayMinutes)
+                                    },
+                            )
+                        },
+                )
+            },
+    )
+}

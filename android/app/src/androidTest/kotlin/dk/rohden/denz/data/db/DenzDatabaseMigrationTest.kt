@@ -5,6 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import assertk.assertions.isFalse
 import assertk.assertions.isTrue
 import org.junit.Rule
 import org.junit.Test
@@ -282,6 +283,28 @@ class DenzDatabaseMigrationTest {
                     assertThat(cursor.getLong(4)).isEqualTo(3L)
                     assertThat(cursor.getLong(5)).isEqualTo(2L)
                 }
+        }
+    }
+
+    @Test
+    fun versionSevenDataSurvivesTheMigrationToProgramRuns() {
+        helper.createDatabase(TEST_DATABASE_NAME, 7).use { database ->
+            database.execSQL(
+                "INSERT INTO user_profile (id, created_at, updated_at, local_revision, synced_revision, " +
+                    "display_name, display_name_changed_at) VALUES ('profile', 1, 2, 3, 2, 'Aron', 2)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(TEST_DATABASE_NAME, 8, true).use { database ->
+            database.query("SELECT display_name, local_revision, synced_revision FROM user_profile").use { cursor ->
+                assertThat(cursor.moveToFirst()).isTrue()
+                assertThat(cursor.getString(0)).isEqualTo("Aron")
+                assertThat(cursor.getLong(1)).isEqualTo(3L)
+                assertThat(cursor.getLong(2)).isEqualTo(2L)
+            }
+            database.query("SELECT program_id, start_day FROM program_run").use { cursor ->
+                assertThat(cursor.moveToNext()).isFalse()
+            }
         }
     }
 

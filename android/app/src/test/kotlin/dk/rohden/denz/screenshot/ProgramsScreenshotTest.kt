@@ -161,6 +161,7 @@ class ProgramsScreenshotTest(
                         ),
                         onNavigateUp = {},
                         callbacks = ProgramCallbacks(),
+                        todayInZone = { java.time.LocalDate.of(2026, 12, 29) },
                     )
                 }
             }
@@ -212,6 +213,7 @@ class ProgramsScreenshotTest(
                         ),
                         onNavigateUp = {},
                         callbacks = ProgramCallbacks(),
+                        todayInZone = { java.time.LocalDate.of(2026, 12, 29) },
                     )
                 }
             }
@@ -224,30 +226,33 @@ class ProgramsScreenshotTest(
     fun phasesMatchTheirGoldenAndAreAccessible() {
         rule.setContent {
             MatrixHost {
-                ProgramScreen(
-                    ProgramUiState(
-                        loaded = true,
-                        title = "Strength",
-                        name = "Strength",
-                        timeline =
-                            listOf(
-                                TimelinePhase("base", 1, "Base", PhaseLength.Repeat(4), 28, 7, current = true),
-                                TimelinePhase("build", 2, "Build", PhaseLength.Repeat(3), 21, 0, current = false),
-                                TimelinePhase("peak", 3, "Peak", PhaseLength.Forever, 7, 0, current = false),
-                            ),
-                        items =
-                            listOf(
-                                header("base", 1, "Base", PhaseLength.Repeat(4), 28, 7, open = true),
-                                day(1, session("s1", 1, "Push", null, 4, only = true)),
-                                ProgramItem.AddDay("base", phaseNumber = 1, phaseName = "Base"),
-                                header("build", 2, "Build", PhaseLength.Repeat(3), 21, 0, open = false),
-                                header("peak", 3, "Peak", PhaseLength.Forever, 7, 0, open = false),
-                            ),
-                        canAddPhase = true,
-                    ),
-                    onNavigateUp = {},
-                    callbacks = ProgramCallbacks(),
-                )
+                ProvideRegionalSettings {
+                    ProgramScreen(
+                        ProgramUiState(
+                            loaded = true,
+                            title = "Strength",
+                            name = "Strength",
+                            timeline =
+                                listOf(
+                                    TimelinePhase("base", 1, "Base", PhaseLength.Repeat(4), 28, 7, current = true),
+                                    TimelinePhase("build", 2, "Build", PhaseLength.Repeat(3), 21, 0, current = false),
+                                    TimelinePhase("peak", 3, "Peak", PhaseLength.Forever, 7, 0, current = false),
+                                ),
+                            items =
+                                listOf(
+                                    header("base", 1, "Base", PhaseLength.Repeat(4), 28, 7, open = true),
+                                    day(1, session("s1", 1, "Push", null, 4, only = true)),
+                                    ProgramItem.AddDay("base", phaseNumber = 1, phaseName = "Base"),
+                                    header("build", 2, "Build", PhaseLength.Repeat(3), 21, 0, open = false),
+                                    header("peak", 3, "Peak", PhaseLength.Forever, 7, 0, open = false),
+                                ),
+                            canAddPhase = true,
+                        ),
+                        onNavigateUp = {},
+                        callbacks = ProgramCallbacks(),
+                        todayInZone = { java.time.LocalDate.of(2026, 12, 29) },
+                    )
+                }
             }
         }
 
@@ -368,21 +373,24 @@ class ProgramsScreenshotTest(
     fun gymSupportMatchesItsGoldenAndIsAccessible() {
         rule.setContent {
             MatrixHost {
-                ProgramScreen(
-                    ProgramUiState(
-                        loaded = true,
-                        title = "My split",
-                        name = "My split",
-                        gyms =
-                            listOf(
-                                GymItem("c", "Central", emptyList()),
-                                GymItem("h", "Home", listOf("Barbell", "Cable")),
-                            ),
-                        items = listOf(day(1, session("s1", 1, "Push", null, 4, only = true))),
-                    ),
-                    onNavigateUp = {},
-                    callbacks = ProgramCallbacks(),
-                )
+                ProvideRegionalSettings {
+                    ProgramScreen(
+                        ProgramUiState(
+                            loaded = true,
+                            title = "My split",
+                            name = "My split",
+                            gyms =
+                                listOf(
+                                    GymItem("c", "Central", emptyList()),
+                                    GymItem("h", "Home", listOf("Barbell", "Cable")),
+                                ),
+                            items = listOf(day(1, session("s1", 1, "Push", null, 4, only = true))),
+                        ),
+                        onNavigateUp = {},
+                        callbacks = ProgramCallbacks(),
+                        todayInZone = { java.time.LocalDate.of(2026, 12, 29) },
+                    )
+                }
             }
         }
 
