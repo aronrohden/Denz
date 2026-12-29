@@ -98,24 +98,13 @@ internal class RecoveryEvaluator(
                     .firstNotNullOfOrNull { warning -> warning.conflicts.firstOrNull() }
             }
         }
-
-    suspend fun newConflicts(
-        before: Program,
-        candidate: Program,
-        inputs: RecoveryInputs,
-    ): List<RecoveryConflict> =
-        withContext(dispatcher) {
-            memoMutex.withLock {
-                NewConflicts.between(memo.check(before, inputs), memo.check(candidate, inputs))
-            }
-        }
 }
 
 // Moved before the other session, the flagged one is the earlier of the same two sessions that are still too close.
 private fun RecoveryConflict.continues(conflict: RecoveryConflictDetail): Boolean =
     muscleId == conflict.muscleId &&
         (
-            laterSessionId == conflict.laterSessionId ||
+            (earlierSessionId == conflict.earlierSessionId && laterSessionId == conflict.laterSessionId) ||
                 (earlierSessionId == conflict.laterSessionId && laterSessionId == conflict.earlierSessionId)
         )
 

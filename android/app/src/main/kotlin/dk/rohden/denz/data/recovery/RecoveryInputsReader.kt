@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import kotlin.math.roundToInt
 
@@ -25,7 +24,8 @@ class RecoveryInputsReader
         private val database: DenzDatabase,
         @DefaultDispatcher private val dispatcher: CoroutineDispatcher,
     ) {
-        private val versions = AtomicLong()
+        private var versionedInputs: RecoveryInputs? = null
+        private var nextVersion = 0L
 
         fun observe(): Flow<RecoveryInputs> =
             combine(
@@ -35,8 +35,18 @@ class RecoveryInputsReader
                 ::RawInputs,
             ).map(::toInputs)
                 .distinctUntilChanged()
-                .map { inputs -> inputs.copy(version = versions.incrementAndGet()) }
+                .map(::versionIfChanged)
                 .flowOn(dispatcher)
+
+        private fun versionIfChanged(inputs: RecoveryInputs): RecoveryInputs =
+            synchronized(this) {
+                val previous = versionedInputs
+                if (previous?.copy(version = 0) == inputs) {
+                    previous
+                } else {
+                    inputs.copy(version = ++nextVersion).also { versionedInputs = it }
+                }
+            }
 
         private fun toInputs(raw: RawInputs): RecoveryInputs {
             val muscles =

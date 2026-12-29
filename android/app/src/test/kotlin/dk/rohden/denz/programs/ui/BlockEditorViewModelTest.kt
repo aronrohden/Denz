@@ -83,6 +83,7 @@ class BlockEditorViewModelTest {
                     testWording(),
                     data.localUserEdits,
                     clock = Clock.systemUTC(),
+                    applicationScope = data.scope,
                 ),
             ).also { viewModel ->
                 viewModel.formatIn(Locale.US)

@@ -20,6 +20,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -82,6 +85,105 @@ class PlanEditsTest {
             advanceUntilIdle()
 
             assertThat(editing.calls).containsExactly("write:SetProgramName", "change:START")
+        }
+
+    @Test
+    fun queuedRelativeEditsUseTheLatestPlanAfterTheRecoveryGateCompletes() =
+        runTest {
+            val editing = RecordingEditing()
+            val gateEntered = CompletableDeferred<Unit>()
+            val finishFirstGate = CompletableDeferred<Unit>()
+            val checkedGaps = mutableListOf<Int>()
+            val planEdits =
+                PlanEdits(
+                    programId = "program",
+                    editing = editing,
+                    scope = this,
+                    onWritten = {},
+                    onRejected = {},
+                    refusalFor = { before, _, _ ->
+                        checkedGaps += before.phases.single().gapDays
+                        if (checkedGaps.size == 1) {
+                            gateEntered.complete(Unit)
+                            finishFirstGate.await()
+                        }
+                        null
+                    },
+                )
+            planEdits.rebase(program(), revision = 0)
+
+            fun incrementGap() =
+                planEdits.changeLatest(editForCurrent = { before ->
+                    PlanEdit.SetPhaseGap("phase", before.phases.single().gapDays + 1)
+                })
+
+            incrementGap()
+            gateEntered.await()
+            incrementGap()
+            finishFirstGate.complete(Unit)
+            advanceUntilIdle()
+
+            assertThat(checkedGaps).containsExactly(0, 1)
+            assertThat(editing.writes).containsExactly(
+                PlanEdit.SetPhaseGap("phase", 1),
+                PlanEdit.SetPhaseGap("phase", 2),
+            )
+            assertThat(
+                planEdits.shown
+                    ?.phases
+                    ?.single()
+                    ?.gapDays,
+            ).isEqualTo(2)
+        }
+
+    @Test
+    fun allowedEditAndQueuedStartAndShareFinishAfterTheEditorClosesDuringItsGateCheck() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val editorScope = CoroutineScope(SupervisorJob() + dispatcher)
+            val operationScope = CoroutineScope(SupervisorJob() + dispatcher)
+            val editing = RecordingEditing()
+            val gateEntered = CompletableDeferred<Unit>()
+            val finishGate = CompletableDeferred<Unit>()
+            try {
+                val planEdits =
+                    PlanEdits(
+                        programId = "program",
+                        editing = editing,
+                        scope = editorScope,
+                        onWritten = {},
+                        onRejected = {},
+                        refusalFor = { _, _, _ ->
+                            gateEntered.complete(Unit)
+                            finishGate.await()
+                            null
+                        },
+                        operationScope = operationScope,
+                    )
+                planEdits.rebase(program(), revision = 0)
+
+                planEdits.change(PlanEdit.SetSessionTime("session", 7 * 60))
+                gateEntered.await()
+                planEdits.perform { editing.change("program", LifecycleChange.START) }
+                planEdits.perform {
+                    editing.calls += "share"
+                    CompletableDeferred(true)
+                }
+
+                editorScope.cancel()
+                finishGate.complete(Unit)
+                advanceUntilIdle()
+
+                assertThat(editing.writes).containsExactly(PlanEdit.SetSessionTime("session", 7 * 60))
+                assertThat(editing.calls).containsExactly(
+                    "write:SetSessionTime",
+                    "change:START",
+                    "share",
+                )
+            } finally {
+                editorScope.cancel()
+                operationScope.cancel()
+            }
         }
 
     private fun refusal(id: Long) = RefusalUiState(id, conflict(), RecoveryMode.REFUSE)

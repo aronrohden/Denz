@@ -18,9 +18,11 @@ import dk.rohden.denz.data.recovery.ProjectedSessionsSource
 import dk.rohden.denz.data.recovery.RecoveryInputsReader
 import dk.rohden.denz.data.user.LocalUserEdits
 import dk.rohden.denz.designsystem.RegionalSettings
+import dk.rohden.denz.di.ApplicationScope
 import dk.rohden.denz.di.DefaultDispatcher
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.exercise.NameResult
+import dk.rohden.denz.domain.program.MAX_DAYS_PER_PHASE
 import dk.rohden.denz.domain.program.PlanEdit
 import dk.rohden.denz.domain.program.Program
 import dk.rohden.denz.domain.program.SummaryUnits
@@ -113,6 +115,7 @@ class ProgramEditorViewModel
         private val localUserEdits: LocalUserEdits,
         projectedSessionsSource: Optional<ProjectedSessionsSource> = Optional.empty(),
         clock: Clock,
+        @ApplicationScope private val applicationScope: CoroutineScope,
     ) : ViewModel() {
         private val programId: String = checkNotNull(savedState[PROGRAM_ID])
         private val recoveryEvaluator = RecoveryEvaluator(dispatcher = dispatcher)
@@ -125,9 +128,10 @@ class ProgramEditorViewModel
                 ::written,
                 ::rejected,
                 refusalFor = { before, edit, promptId -> refusalGate.refusalFor(before, edit, promptId) },
+                operationScope = applicationScope,
             )
         private val refusalGate by lazy {
-            RecoveryRefusalGate(recoveryEvaluator, recoveryInputsReader, { locale.value })
+            RecoveryRefusalGate(recoveryEvaluator, { recoveryInputsReader.observe() }, { locale.value })
         }
         private val programName = TypedName(savedState, NAME, ::nameEdit)
         private val phases = PhaseActions(savedState, edits, ids)
@@ -185,7 +189,7 @@ class ProgramEditorViewModel
 
         private val moveDayActions = RecoveryMoveDayActions(viewModelScope, recoveryEvaluator)
 
-        internal val shares = ShareRequests(programId, sharing, viewModelScope)
+        internal val shares = ShareRequests(programId, sharing, applicationScope)
 
         val uiState: StateFlow<ProgramUiState> =
             combine(
@@ -346,16 +350,16 @@ private data class RecoveryEmission(
     val locale: Locale,
 )
 
-private data class EditorRecoveryState(
+internal data class EditorRecoveryState(
     val plan: PlanState = PlanState(),
     val presentation: RecoveryPresentation = RecoveryPresentation(),
     val report: RecoveryReport = RecoveryReport(),
     val inputs: RecoveryInputs = RecoveryInputs.empty(),
 )
 
-private class RecoveryRefusalGate(
+internal class RecoveryRefusalGate(
     private val evaluator: RecoveryEvaluator,
-    private val recoveryInputs: RecoveryInputsReader,
+    private val observeInputs: () -> kotlinx.coroutines.flow.Flow<RecoveryInputs>,
     private val locale: () -> Locale,
 ) {
     suspend fun refusalFor(
@@ -363,13 +367,13 @@ private class RecoveryRefusalGate(
         edit: PlanEdit,
         promptId: Long,
     ): RefusalUiState? {
-        val inputs = recoveryInputs.observe().first()
+        val inputs = observeInputs().first()
         val conflict = evaluator.refusalConflict(before, edit, inputs, locale())
         return conflict?.let { RefusalUiState(promptId, it, inputs.mode) }
     }
 }
 
-private class RecoveryMoveDayActions(
+internal class RecoveryMoveDayActions(
     private val scope: CoroutineScope,
     private val evaluator: RecoveryEvaluator,
 ) {
@@ -381,11 +385,14 @@ private class RecoveryMoveDayActions(
         model: RecoveryPillModel,
         recovery: EditorRecoveryState,
     ) {
-        calculation?.cancel()
-        calculation = null
+        recovery.moveDayCalculation(model, calculationId + 1)?.let(::open)
+    }
+
+    internal fun open(calculation: PendingMoveDayCalculation) {
+        this.calculation?.cancel()
+        this.calculation = null
         state.value = null
-        val nextCalculationId = calculationId + 1
-        val calculation = recovery.moveDayCalculation(model, nextCalculationId) ?: return
+        val nextCalculationId = calculation.sheet.calculationId
         calculationId = nextCalculationId
         state.value = calculation.sheet
         this.calculation =
@@ -425,7 +432,7 @@ private class RecoveryMoveDayActions(
     }
 }
 
-private data class PendingMoveDayCalculation(
+internal data class PendingMoveDayCalculation(
     val sheet: MoveDaySheetState,
     val program: Program,
     val phaseId: String,
@@ -450,7 +457,7 @@ private fun EditorRecoveryState.moveDayCalculation(
                 program.phases
                     .firstOrNull { it.id == detail.laterPhaseId }
                     ?.takeIf { phase ->
-                        phase.days.size in 2..dk.rohden.denz.domain.program.MAX_DAYS_PER_PHASE &&
+                        phase.days.size in 2..MAX_DAYS_PER_PHASE &&
                             phase.days.any { it.id == detail.laterDayId }
                     }?.let { phase ->
                         val remaining = phase.days.filterNot { it.id == detail.laterDayId }

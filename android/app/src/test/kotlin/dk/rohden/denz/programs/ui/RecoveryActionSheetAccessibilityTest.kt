@@ -18,12 +18,15 @@ import assertk.assertions.isEqualTo
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.domain.recovery.RecoveryMode
+import dk.rohden.denz.recovery.ui.CONFLICT_LIST_SHEET_TAG
+import dk.rohden.denz.recovery.ui.ConflictListSheet
 import dk.rohden.denz.recovery.ui.MOVE_DAY_SHEET_TAG
 import dk.rohden.denz.recovery.ui.MoveDayPosition
 import dk.rohden.denz.recovery.ui.MoveDaySheet
 import dk.rohden.denz.recovery.ui.MoveDaySheetState
 import dk.rohden.denz.recovery.ui.REFUSAL_SHEET_TAG
 import dk.rohden.denz.recovery.ui.RecoveryConflictDetail
+import dk.rohden.denz.recovery.ui.RecoveryWarningRow
 import dk.rohden.denz.recovery.ui.RefusalSheet
 import dk.rohden.denz.recovery.ui.RefusalUiState
 import org.junit.After
@@ -80,6 +83,37 @@ class RecoveryActionSheetAccessibilityTest {
             .assertHeightIsAtLeast(48.dp)
         rule.onNode(unavailable).performClick()
         rule.runOnIdle { assertThat(chosen).isEqualTo(0) }
+    }
+
+    @Test
+    fun longConflictListKeepsFarRowsLazyAndScrollsToTheSelectedSession() {
+        val warnings =
+            (1..40).map { number ->
+                val sessionId = "session-$number"
+                val name = "Session $number"
+                RecoveryWarningRow(
+                    sessionId = sessionId,
+                    sessionName = name,
+                    sessionNumber = number,
+                    dayNumber = 2,
+                    phaseId = "phase",
+                    phaseName = "Upper",
+                    phaseNumber = 1,
+                    conflicts = listOf(conflict().copy(laterSessionId = sessionId, laterSessionName = name)),
+                )
+            }
+        rule.setContent {
+            DenzTheme {
+                ProvideRegionalSettings {
+                    ConflictListSheet(warnings = warnings, onDismiss = {})
+                }
+            }
+        }
+
+        rule.onNodeWithTag(CONFLICT_LIST_SHEET_TAG).assertIsDisplayed()
+        rule.onNodeWithText("Session 40 · Day 2 · Upper").assertDoesNotExist()
+        rule.onNodeWithTag(CONFLICT_LIST_SHEET_TAG).performScrollToNode(hasText("Session 40 · Day 2 · Upper"))
+        rule.onNodeWithText("Session 40 · Day 2 · Upper").assertIsDisplayed()
     }
 
     @Test

@@ -92,6 +92,23 @@ class RecoveryExecutionCheckTest {
     }
 
     @Test
+    fun dateOnlyCandidateWarnsAboutSameDayPerformedSessionAtZeroHours() {
+        val candidate =
+            RecoveryCandidate("push", "Strength", Moment.dateOnly(LocalDate.of(2026, 12, 22)), listOf("press"))
+        val performed = performed("log-today", "Chest", "Strength", "strength", "2026-12-22T10:00:00Z")
+
+        val warning =
+            RecoveryExecutionCheck
+                .check(candidate, listOf(performed), emptyList(), inputs, crossProgram = false)
+                .single()
+
+        assertThat(warning.direction).isEqualTo(RecoveryWarningDirection.BEFORE)
+        assertThat(warning.elapsed).isEqualTo(Duration.ZERO)
+        assertThat(warning.required).isEqualTo(Duration.ofHours(48))
+        assertThat(warning.otherRef.id).isEqualTo("log-today")
+    }
+
+    @Test
     fun refuseModeStillReturnsOnlyAWarningWhenTheCandidateIsPushedTooSoon() {
         val candidate = RecoveryCandidate("push", "Strength", Moment.at(now, zone), listOf("press"))
         val performed =

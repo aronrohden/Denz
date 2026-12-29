@@ -7,6 +7,7 @@ import dk.rohden.denz.designsystem.DetailAction
 import dk.rohden.denz.designsystem.LocalRegionalSettings
 import dk.rohden.denz.designsystem.PillDetail
 import dk.rohden.denz.domain.format.formatNumber
+import dk.rohden.denz.domain.program.MAX_DAYS_PER_PHASE
 import java.time.format.DateTimeFormatter
 
 internal data class RecoveryDetailPopup(
@@ -23,7 +24,8 @@ internal fun recoveryDetailContent(
     onChangeRecovery: ((String) -> Unit)?,
 ): RecoveryDetailPopup {
     val conflicts = model.conflicts
-    val hasWithinProgramMoveDay = conflicts.any { !it.crossProgram && it.laterPhaseDayCount > 1 }
+    val hasWithinProgramMoveDay =
+        conflicts.any { !it.crossProgram && it.laterPhaseDayCount in 2..MAX_DAYS_PER_PHASE }
     val actions =
         buildList {
             if (!readOnly && hasWithinProgramMoveDay) {

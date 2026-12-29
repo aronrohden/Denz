@@ -40,12 +40,14 @@ fun IntStepper(
     onValueChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
     supportingText: String? = null,
+    onStep: ((Int) -> Unit)? = null,
 ) {
     var entering by rememberSaveable { mutableStateOf(false) }
     val change = { next: Int ->
         val bounded = next.coerceIn(min, max)
         if (bounded != value) onValueChange(bounded)
     }
+    val step: (Int) -> Unit = { amount -> onStep?.invoke(amount) ?: change(value + amount) }
     val increase = stringResource(R.string.stepper_increase, label)
     val decrease = stringResource(R.string.stepper_decrease, label)
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -55,7 +57,7 @@ fun IntStepper(
             modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
         )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            StepButton(DenzIcons.Remove, decrease, enabled = value > min) { change(value - 1) }
+            StepButton(DenzIcons.Remove, decrease, enabled = value > min) { step(-1) }
             StepperValue(
                 label = label,
                 value = value,
@@ -66,10 +68,11 @@ fun IntStepper(
                 supportingText = null,
                 spokenValue = valueText,
                 onChange = change,
+                onStep = onStep,
                 onEnter = { entering = true },
                 modifier = Modifier.weight(1f),
             )
-            StepButton(DenzIcons.Add, increase, enabled = value < max) { change(value + 1) }
+            StepButton(DenzIcons.Add, increase, enabled = value < max) { step(1) }
         }
         if (supportingText != null) {
             Text(

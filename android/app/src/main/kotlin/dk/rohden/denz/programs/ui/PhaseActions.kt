@@ -7,6 +7,7 @@ import dk.rohden.denz.R
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.exercise.NameResult
 import dk.rohden.denz.domain.program.Day
+import dk.rohden.denz.domain.program.GAP_DAYS
 import dk.rohden.denz.domain.program.PLAN_NAME_MAX_CODE_POINTS
 import dk.rohden.denz.domain.program.Phase
 import dk.rohden.denz.domain.program.PhaseLength
@@ -39,6 +40,7 @@ data class PhaseCallbacks(
     val onNameChange: (String) -> Unit = {},
     val onLengthChange: (String, PhaseLength) -> Unit = { _, _ -> },
     val onGapChange: (String, Int) -> Unit = { _, _ -> },
+    val onGapStep: (String, Int) -> Unit = { _, _ -> },
 )
 
 internal data class PhaseView(
@@ -76,6 +78,7 @@ internal class PhaseActions(
             },
             onLengthChange = ::setLength,
             onGapChange = { id, days -> edits.change(PlanEdit.SetPhaseGap(id, days)) },
+            onGapStep = { phaseId, delta -> edits.stepGap(phaseId, delta) },
         )
 
     /** Takes in a newly read plan, which opens the current phase of a program that was just opened. */
@@ -181,4 +184,14 @@ internal class PhaseActions(
         number = program.phases.indexOf(phase) + 1,
         position = position,
     )
+}
+
+private fun PlanEdits.stepGap(
+    phaseId: String,
+    delta: Int,
+) {
+    changeLatest(editForCurrent = { program ->
+        val phase = program.phases.firstOrNull { it.id == phaseId }
+        phase?.let { PlanEdit.SetPhaseGap(phaseId, (it.gapDays + delta).coerceIn(GAP_DAYS)) }
+    })
 }

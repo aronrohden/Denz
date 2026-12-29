@@ -26,13 +26,15 @@ data class Moment(
             Duration.ofDays(ChronoUnit.DAYS.between(earlier.date, date))
         }
 
-    override fun compareTo(other: Moment): Int =
-        date.compareTo(other.date).takeIf { it != 0 }
-            ?: if (dateTime != null && other.dateTime != null) {
-                dateTime.toInstant().compareTo(other.dateTime.toInstant())
-            } else {
-                0
-            }
+    override fun compareTo(other: Moment): Int {
+        val dateOrder = date.compareTo(other.date)
+        if (dateOrder != 0) return dateOrder
+        return when {
+            dateTime == null -> if (other.dateTime == null) 0 else -1
+            other.dateTime == null -> 1
+            else -> dateTime.compareTo(other.dateTime)
+        }
+    }
 
     companion object {
         fun at(

@@ -685,6 +685,7 @@ class RecoveryProgramViewModelTest {
                 data.localUserEdits,
                 java.util.Optional.empty(),
                 Clock.systemUTC(),
+                data.scope,
             ),
         )
 

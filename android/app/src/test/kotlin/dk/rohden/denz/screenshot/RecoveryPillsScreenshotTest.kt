@@ -111,6 +111,7 @@ class RecoveryPillsScreenshotTest(
         rule.onNodeWithText("Chest 24h/48h +1").assertIsDisplayed()
         rule.onNodeWithText("2 recovery warnings").assertIsDisplayed()
         rule.checkAccessibility(exemptingSmallProgramTextContrast("Program name", "My split", "Add day"))
+        settleCapture()
         rule.captureMatrixScreenshot("ProgramRecoveryPills", case)
     }
 
@@ -156,8 +157,7 @@ class RecoveryPillsScreenshotTest(
         rule
             .onNodeWithText("Chest was trained in Day 1 · Upper 24 hours earlier and needs 48 hours.")
             .assertIsDisplayed()
-        rule.mainClock.advanceTimeBy(1_000)
-        rule.waitForIdle()
+        settleCapture()
         rule
             .onNodeWithText("Change recovery")
             .assertIsDisplayed()
@@ -186,8 +186,7 @@ class RecoveryPillsScreenshotTest(
         rule
             .onNodeWithText("Chest was trained in Day 1 · Upper 24 hours earlier and needs 48 hours.")
             .assertIsDisplayed()
-        rule.mainClock.advanceTimeBy(1_000)
-        rule.waitForIdle()
+        settleCapture()
         listOf("Move day", "Swap exercise", "Change recovery").forEach { label ->
             rule
                 .onNodeWithText(label)
@@ -237,6 +236,7 @@ class RecoveryPillsScreenshotTest(
         rule.onNodeWithText("Swap exercise").assertIsDisplayed()
         rule.onNodeWithText("Change recovery").assertIsDisplayed()
         rule.onNodeWithText("Move day").assertDoesNotExist()
+        settleCapture()
     }
 
     @Test
@@ -263,6 +263,7 @@ class RecoveryPillsScreenshotTest(
         rule
             .onNodeWithText("Triceps was trained in Day 1 · Upper 24 hours earlier and needs 36 hours.")
             .assertIsDisplayed()
+        settleCapture()
         rule.captureMatrixScreenshot("MultipleRecoveryReasons", case)
         val actions = listOf("Move day", "Swap exercise", "Change recovery: Chest", "Change recovery: Triceps")
         if (case.fontScale >= 2f) {
@@ -311,6 +312,7 @@ class RecoveryPillsScreenshotTest(
         listOf("Checking recovery", "Still conflicts", "Clears conflict").forEach {
             rule.onNodeWithText(it).assertIsDisplayed()
         }
+        settleCapture()
         rule.onNodeWithTag(MOVE_DAY_SHEET_TAG).checkAccessibility()
         rule
             .onNode(hasContentDescription("Move to Day 1, Checking recovery") and hasClickAction())
@@ -376,7 +378,13 @@ class RecoveryPillsScreenshotTest(
 
         rule.onNodeWithText("Chest 24h/48h").assertIsDisplayed()
         rule.checkAccessibility(exemptingSmallProgramTextContrast("+ Exercise"))
+        settleCapture()
         rule.captureMatrixScreenshot("SessionRecoveryPill", case)
+    }
+
+    private fun settleCapture() {
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
     }
 
     private fun session(

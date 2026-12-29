@@ -65,6 +65,7 @@ class ProgramDaysViewModelTest {
                     testWording(),
                     data.localUserEdits,
                     clock = Clock.systemUTC(),
+                    applicationScope = data.scope,
                 ),
             )
         viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)

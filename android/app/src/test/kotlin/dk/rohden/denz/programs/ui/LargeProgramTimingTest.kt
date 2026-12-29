@@ -19,10 +19,11 @@ import dk.rohden.denz.domain.program.mapSessions
 import dk.rohden.denz.domain.recovery.RecoveryInputs
 import dk.rohden.denz.domain.recovery.RecoveryMode
 import dk.rohden.denz.domain.recovery.RecoveryMuscle
-import dk.rohden.denz.programs.ui.RecoveryEvaluator
 import dk.rohden.denz.recovery.ui.RecoveryPresentation
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
+import java.util.Locale
 import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -99,14 +100,15 @@ class LargeProgramTimingTest {
                 .days
                 .first()
         val reordered = firstDay.sessions.map { it.id }.reversed()
-        val candidate = PlanEdit.Reorder(firstDay.id, reordered).apply(before)
+        val edit = PlanEdit.Reorder(firstDay.id, reordered)
         val evaluator = RecoveryEvaluator()
-        val initial = runBlocking { evaluator.newConflicts(before, candidate, inputs) }
-        assertThat(initial.isNotEmpty()).isEqualTo(true)
+        val gate = RecoveryRefusalGate(evaluator, { flowOf(inputs) }, { Locale.US })
+        val initial = runBlocking { gate.refusalFor(before, edit, promptId = 1) }
+        assertThat(initial != null).isEqualTo(true)
 
-        val time = median { runBlocking { evaluator.newConflicts(before, candidate, inputs) } }
+        val time = median { runBlocking { gate.refusalFor(before, edit, promptId = 2) } }
 
-        println("Refuse gate on typical program (${initial.size} new conflict keys): $time")
+        println("Refuse gate on typical program (refusal=${checkNotNull(initial).conflict.muscleName}): $time")
         assertThat(time).isLessThan(16.milliseconds)
     }
 

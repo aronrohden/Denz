@@ -465,6 +465,34 @@ class RecoveryPillScreenTest {
     }
 
     @Test
+    fun oversizedPhaseDoesNotOfferMoveDay() {
+        rule.setContent {
+            DenzTheme {
+                ProvideRegionalSettings {
+                    RecoveryWarningPill(
+                        RecoveryPillModel(
+                            "Chest",
+                            24,
+                            48,
+                            0,
+                            listOf(conflict().copy(laterPhaseDayCount = 61)),
+                        ),
+                        onMoveDay = {},
+                        onSwapExercise = {},
+                        onChangeRecovery = {},
+                    )
+                }
+            }
+        }
+
+        rule.onNodeWithText("Chest 24h/48h").performClick()
+
+        rule.onNodeWithText("Move day").assertDoesNotExist()
+        rule.onNodeWithText("Swap exercise").assertIsDisplayed()
+        rule.onNodeWithText("Change recovery").assertIsDisplayed()
+    }
+
+    @Test
     fun moveDaySheetExposesCheckingClearsAndStillConflictsForEachPosition() {
         var chosen: MoveDayPosition? = null
         rule.setContent {

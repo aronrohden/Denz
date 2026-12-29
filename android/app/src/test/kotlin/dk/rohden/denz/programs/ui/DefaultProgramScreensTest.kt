@@ -146,6 +146,12 @@ class DefaultProgramScreensTest {
 
     private fun seedDemo() = data.seed(demoBundle())
 
+    private fun seedDemoWithRecoveryWarnings() {
+        seedDemo()
+        data.update(checkNotNull(data.storedNamed("Chest")).copy(recoverySeconds = 168.0 * 60 * 60))
+        data.awaitWrites()
+    }
+
     private fun openPreview() {
         click(R.string.program_new)
         click(R.string.program_from_catalogue)
@@ -216,6 +222,35 @@ class DefaultProgramScreensTest {
         back()
         rule.await(hasText(copy.name))
         none(hasText(string(R.string.program_use)))
+    }
+
+    @Test
+    fun defaultProgramPreviewUsesTheRealRecoveryChecker() {
+        seedDemoWithRecoveryWarnings()
+        openPrograms()
+        openPreview()
+
+        rule.await(hasContentDescription("Recovery warning: Chest, 48 of 168 hours"))
+        rule.onNodeWithText("Chest 48h/168h").assertIsDisplayed()
+        rule.onNodeWithText("Move day").assertDoesNotExist()
+        assertNothingToChange()
+    }
+
+    @Test
+    fun copyingAFlaggedDefaultProgramKeepsItsRecoveryWarning() {
+        seedDemoWithRecoveryWarnings()
+        openPrograms()
+        openPreview()
+        rule.await(hasContentDescription("Recovery warning: Chest, 48 of 168 hours"))
+
+        click(R.string.program_use)
+
+        rule.await(hasSetTextAction() and hasText(string(R.string.program_name)))
+        data.awaitWrites()
+        val copy = data.storedPrograms().single()
+        assertThat(copy.defaultKey).isNull()
+        rule.await(hasContentDescription("Recovery warning: Chest, 48 of 168 hours"))
+        rule.onNodeWithText("Chest 48h/168h").assertIsDisplayed()
     }
 
     @Test

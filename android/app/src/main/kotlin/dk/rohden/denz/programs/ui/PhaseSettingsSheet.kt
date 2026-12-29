@@ -97,6 +97,7 @@ private fun GapStepper(
                 pluralStringResource(R.plurals.program_days, days, days)
             },
         onValueChange = { callbacks.onGapChange(settings.phaseId, it) },
+        onStep = { callbacks.onGapStep(settings.phaseId, it) },
         modifier = modifier,
     )
 }

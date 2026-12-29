@@ -111,6 +111,39 @@ class TimedRecoveryCheckerTest {
     }
 
     @Test
+    fun thirtyTwoMixedTimedAndDateOnlySessionsSortInOneConsistentOrder() {
+        val sessions =
+            (0 until 8).flatMap { dayIndex ->
+                val date = LocalDate.of(2026, 12, 1).plusDays(dayIndex.toLong())
+                listOf(
+                    Moment.dateOnly(date),
+                    Moment.at(date, LocalTime.of(6, 0), copenhagen),
+                    Moment.at(date, LocalTime.NOON, copenhagen),
+                    Moment.at(date, LocalTime.of(18, 0), copenhagen),
+                ).mapIndexed { withinDay, moment ->
+                    TimedRecoverySession(
+                        programId = "program-${dayIndex * 4 + withinDay}",
+                        programName = "Program ${dayIndex * 4 + withinDay}",
+                        sessionId = "session-${dayIndex * 4 + withinDay}",
+                        sessionName = null,
+                        moment = moment,
+                        muscles = chest,
+                    )
+                }
+            }
+        val expectedOrder = sessions.sortedWith(compareBy<TimedRecoverySession> { it.moment }.thenBy { it.programId })
+
+        val report = TimedRecoveryChecker.check(sessions.reversed(), inputs)
+
+        assertThat(report.conflicts.map { it.laterSessionId }).isEqualTo(expectedOrder.drop(1).map { it.sessionId })
+        assertThat(
+            expectedOrder.zipWithNext().all { (earlier, later) ->
+                earlier.moment < later.moment
+            },
+        ).isEqualTo(true)
+    }
+
+    @Test
     fun offModeAndDisabledCrossProgramSettingReturnNoConflicts() {
         val date = LocalDate.of(2026, 12, 22)
         val sessions =

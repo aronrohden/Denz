@@ -37,6 +37,7 @@ class DefaultContentScreenshotTest(
 
     @Test
     fun theSettingsSectionMatchesItsGoldensAndIsAccessible() {
+        // Exercise the optional programs switch, shown only for default-content bundles that include programs.
         var uiState by mutableStateOf(SettingsUiState(offersDefaultPrograms = true))
         rule.setContent {
             MatrixHost {

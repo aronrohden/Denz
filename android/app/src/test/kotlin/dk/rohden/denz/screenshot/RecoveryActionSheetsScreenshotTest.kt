@@ -59,7 +59,9 @@ class RecoveryActionSheetsScreenshotTest(
         rule.onNodeWithTag(CONFLICT_LIST_SHEET_TAG).assertIsDisplayed()
         rule.onNodeWithText("Recovery warnings").assertIsDisplayed()
         rule.onNodeWithText("Push · Day 2 · Upper").assertIsDisplayed()
+        rule.onNodeWithTag(CONFLICT_LIST_SHEET_TAG).checkAccessibility()
         assertDeterministicCapture()
+        rule.captureMatrixScreenshot("RecoveryConflictListSheet", case)
     }
 
     @Test
@@ -82,7 +84,9 @@ class RecoveryActionSheetsScreenshotTest(
             .onNodeWithText(
                 "Chest was trained in Day 1 · Upper 24 hours earlier and needs 48 hours.",
             ).assertIsDisplayed()
+        rule.onNodeWithTag(REFUSAL_SHEET_TAG).checkAccessibility()
         assertDeterministicCapture()
+        rule.captureMatrixScreenshot("RecoveryRefusalSheet", case)
     }
 
     @Test
@@ -115,7 +119,9 @@ class RecoveryActionSheetsScreenshotTest(
             .onNode(hasContentDescription("Move to Day 1, Unavailable: would add a new conflict"))
             .assertIsDisplayed()
             .assertIsNotEnabled()
+        rule.onNodeWithTag(MOVE_DAY_SHEET_TAG).checkAccessibility()
         assertDeterministicCapture()
+        rule.captureMatrixScreenshot("RecoveryMoveDaySheet", case)
     }
 
     private fun assertDeterministicCapture() {

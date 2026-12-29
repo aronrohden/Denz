@@ -56,6 +56,7 @@ internal class PlanEdits(
     private val onWritten: (PlanEdit) -> Unit,
     private val onRejected: (PlanEdit) -> Unit,
     private val refusalFor: suspend (Program, PlanEdit, Long) -> RefusalUiState? = { _, _, _ -> null },
+    private val operationScope: CoroutineScope = scope,
 ) {
     private val mutableState = MutableStateFlow(PlanState())
     val state: StateFlow<PlanState> = mutableState.asStateFlow()
@@ -108,28 +109,26 @@ internal class PlanEdits(
         send(waiting)
     }
 
-    /**
-     * A change that is stored at once, with whatever it implies. [prompt] is told whether it implies anything and
-     * gives what to offer the undo with, or null to leave the offer as it is.
-     */
-    fun change(
-        edit: PlanEdit,
+    /** A change derived from the latest shown plan, after any queued edits have been applied. */
+    fun changeLatest(
+        editForCurrent: (Program) -> PlanEdit?,
         prompt: (implied: Boolean) -> PlanUndo? = { null },
     ) {
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            changeMutex.withLock { applyChange(edit, prompt) }
+        operationScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            changeMutex.withLock { applyChange(editForCurrent, prompt) }
         }
     }
 
     private suspend fun applyChange(
-        edit: PlanEdit,
+        editForCurrent: (Program) -> PlanEdit?,
         prompt: (implied: Boolean) -> PlanUndo?,
     ) {
         flush()
         var before = shown
         var complete = false
         while (!complete && before != null) {
-            if (!PlanInvariants.allows(before, edit) || edit.apply(before) == before) {
+            val edit = editForCurrent(before)
+            if (edit == null || !PlanInvariants.allows(before, edit) || edit.apply(before) == before) {
                 complete = true
             } else {
                 val full = PlanInvariants.normalise(before, edit)
@@ -175,7 +174,7 @@ internal class PlanEdits(
     }
 
     fun undo(promptId: Long) {
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        operationScope.launch(start = CoroutineStart.UNDISPATCHED) {
             changeMutex.withLock {
                 val offer = state.value.undo?.takeIf { it.prompt.id == promptId } ?: return@withLock
                 flush()
@@ -194,7 +193,7 @@ internal class PlanEdits(
         @StringRes failure: Int = R.string.program_save_failed,
         write: () -> Deferred<Boolean>,
     ) {
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        operationScope.launch(start = CoroutineStart.UNDISPATCHED) {
             changeMutex.withLock {
                 flush()
                 if (!write().await()) mutableState.update { it.withMessage(++lastPromptId, failure) }
@@ -245,3 +244,12 @@ internal class PlanEdits(
         }
     }
 }
+
+/**
+ * A change that is stored at once, with whatever it implies. [prompt] is told whether it implies anything and gives
+ * what to offer the undo with, or null to leave the offer as it is.
+ */
+internal fun PlanEdits.change(
+    edit: PlanEdit,
+    prompt: (implied: Boolean) -> PlanUndo? = { null },
+) = changeLatest({ edit }, prompt)

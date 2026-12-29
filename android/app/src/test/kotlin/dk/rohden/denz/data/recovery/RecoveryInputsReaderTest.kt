@@ -108,9 +108,13 @@ class RecoveryInputsReaderTest {
         runBlocking {
             data.seed()
             val chestId = MasterDataFixture.defaultId("chest")
+            val firstRead = reader.observe().first()
+            val sameInputsReadAgain = reader.observe().first()
+            assertThat(sameInputsReadAgain.version).isEqualTo(firstRead.version)
 
             reader.observe().test {
                 val initial = awaitItem()
+                assertThat(initial.version).isEqualTo(firstRead.version)
                 data.repository.setRecoveryHours(chestId, 24)
                 data.awaitWrites()
                 val changed = awaitItem()

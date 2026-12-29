@@ -83,7 +83,7 @@ class MasterDataFixture(
             .allowMainThreadQueries()
             .apply { if (onQuery != null) setQueryCallback({ sql, _ -> onQuery(sql) }, { it.run() }) }
             .build()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val dataStore = MemoryDataStore()
     private val generated = AtomicInteger()
 

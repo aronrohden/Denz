@@ -3,6 +3,7 @@ package dk.rohden.denz.programs.ui
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import assertk.assertThat
+import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isInstanceOf
 import assertk.assertions.isNull
@@ -28,12 +29,14 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.Clock
+import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -117,6 +120,194 @@ class RecoveryProgramRecoveryViewModelTest {
             assertThat(session.value.timeOfDayMinutes).isNull()
         }
 
+    @Test
+    fun removingTheLastConflictingBlockDoesNotEmitAnEmptySessionWithItsOldPill() =
+        runBlocking {
+            val viewModel = viewModel()
+            val session = viewModel.session("push")
+            viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)
+            session.onEach { }.launchIn(viewModel.viewModelScope)
+            harness.awaitTrue {
+                viewModel.uiState.value.loaded &&
+                    viewModel.uiState.value.sessionPill("push") != null &&
+                    session.value.onlyBlockPill() != null
+            }
+            val inconsistentEmissions = mutableListOf<Boolean>()
+            viewModel.uiState
+                .onEach { state ->
+                    inconsistentEmissions += session.value.blocks.isEmpty() && state.sessionPill("push") != null
+                }.launchIn(viewModel.viewModelScope)
+            session
+                .onEach { state ->
+                    inconsistentEmissions +=
+                        state.blocks.isEmpty() && viewModel.uiState.value.sessionPill("push") != null
+                }.launchIn(viewModel.viewModelScope)
+
+            viewModel.callbacks.blocks.onRemove("push-block")
+
+            harness.awaitTrue {
+                session.value.blocks.isEmpty() && viewModel.uiState.value.sessionPill("push") == null
+            }
+            data.awaitWrites()
+            val stored = checkNotNull(data.programRepository.observeTree("p").first())
+            assertThat(checkNotNull(stored.session("push")).blocks).isEmpty()
+            assertThat(inconsistentEmissions.any { it }).isEqualTo(false)
+        }
+
+    @Test
+    fun swappingToADifferentMuscleClearsBothSessionAndBlockPills() =
+        runBlocking {
+            data.addChestExercise("extension", "Triceps Extension")
+            data.update(
+                checkNotNull(data.exerciseRow("extension")).copy(
+                    primaryMuscleId = MasterDataFixture.defaultId("triceps"),
+                ),
+            )
+            data.preferences.setRecoveryMode(RecoveryMode.REFUSE)
+            data.awaitWrites()
+            val viewModel = viewModel()
+            val session = viewModel.session("push")
+            viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)
+            session.onEach { }.launchIn(viewModel.viewModelScope)
+            harness.awaitTrue {
+                viewModel.uiState.value.loaded &&
+                    viewModel.uiState.value.sessionPill("push") != null &&
+                    session.value.onlyBlockPill() != null
+            }
+
+            viewModel.callbacks.blocks.onSwap("push-block", "extension", "extension-option")
+
+            harness.awaitTrue {
+                viewModel.uiState.value.sessionPill("push") == null &&
+                    session.value.blocks
+                        .singleOrNull()
+                        ?.recoveryPill == null &&
+                    session.value.blocks
+                        .singleOrNull()
+                        ?.name
+                        ?.movement == "Triceps Extension"
+            }
+            data.awaitWrites()
+            val stored = checkNotNull(data.programRepository.observeTree("p").first())
+            assertThat(stored.block("push-block")?.exerciseId).isEqualTo("extension")
+            assertThat(viewModel.uiState.value.sessionPill("push")).isNull()
+            assertThat(session.value.onlyBlockPill()).isNull()
+        }
+
+    @Test
+    fun movingADayShortensAnExistingConflictInRefuseModeAndSavesTheUpdatedPill() =
+        runBlocking {
+            assertThat(
+                data.planWriter.write("p", PlanEdit.Reorder("phase", listOf("day-1", "day-3", "day-2"))).await(),
+            ).isEqualTo(true)
+            data.update(checkNotNull(data.storedNamed("Chest")).copy(recoverySeconds = 72.0 * 60 * 60))
+            data.preferences.setRecoveryMode(RecoveryMode.REFUSE)
+            data.awaitWrites()
+            val viewModel = viewModel()
+            viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)
+            harness.awaitTrue {
+                viewModel.uiState.value.loaded && viewModel.uiState.value
+                    .sessionPill("push")
+                    ?.elapsedHours == 48
+            }
+            val pill = checkNotNull(viewModel.uiState.value.sessionPill("push"))
+
+            viewModel.callbacks.recovery.onMoveDay(pill)
+            harness.awaitTrue {
+                viewModel.uiState.value.moveDay
+                    ?.positions
+                    ?.all { it.clearsConflict != null } == true
+            }
+            val sheet = checkNotNull(viewModel.uiState.value.moveDay)
+            val shorterPosition = sheet.positions[1]
+            assertThat(shorterPosition.unavailable).isEqualTo(false)
+            assertThat(shorterPosition.clearsConflict).isEqualTo(false)
+            assertThat(shorterPosition.orderedDayIds).isEqualTo(listOf("day-1", "day-2", "day-3"))
+
+            viewModel.callbacks.recovery.onMoveDayDismiss()
+            viewModel.callbacks.days.onReorder(sheet.dayId, shorterPosition.orderedDayIds)
+            harness.awaitTrue {
+                viewModel.uiState.value.sessionPill("push")?.let {
+                    it.elapsedHours == 24 && it.requiredHours == 72
+                } == true
+            }
+            data.awaitWrites()
+            val stored = checkNotNull(data.programRepository.observeTree("p").first())
+            assertThat(
+                stored.phases
+                    .single()
+                    .days
+                    .map { it.id },
+            ).isEqualTo(listOf("day-1", "day-2", "day-3"))
+            assertThat(
+                viewModel.uiState.value
+                    .sessionPill("push")
+                    ?.withoutDetails(),
+            ).isEqualTo(RecoveryPillModel("Chest", 24, 72, 0))
+        }
+
+    @Test
+    fun aRecoveryPeriodChangeWhileTheEditorIsOpenInRefuseFlagsDayThree() =
+        runBlocking {
+            data.update(checkNotNull(data.storedNamed("Chest")).copy(recoverySeconds = 24.0 * 60 * 60))
+            data.preferences.setRecoveryMode(RecoveryMode.REFUSE)
+            data.awaitWrites()
+            val viewModel = viewModel()
+            viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)
+            harness.awaitTrue { viewModel.uiState.value.loaded && viewModel.uiState.value.recoveryCount == 0 }
+            val dayThreeSession = makeDayThreeTraining(viewModel)
+            viewModel.callbacks.blocks.onAdd(dayThreeSession, "press", "press-option")
+            harness.awaitTrue {
+                data
+                    .storedPlan()
+                    .session(dayThreeSession)
+                    ?.blocks
+                    ?.singleOrNull()
+                    ?.exerciseId == "press" &&
+                    viewModel.uiState.value.sessionPill(dayThreeSession) == null
+            }
+
+            data.update(checkNotNull(data.storedNamed("Chest")).copy(recoverySeconds = 72.0 * 60 * 60))
+            data.awaitWrites()
+
+            harness.awaitTrue {
+                viewModel.uiState.value.sessionPill(dayThreeSession)?.let {
+                    it.elapsedHours == 24 && it.requiredHours == 72
+                } == true
+            }
+            val stored = checkNotNull(data.programRepository.observeTree("p").first())
+            assertThat(
+                stored
+                    .session(dayThreeSession)
+                    ?.blocks
+                    ?.singleOrNull()
+                    ?.exerciseId,
+            ).isEqualTo("press")
+            assertThat(checkNotNull(data.storedNamed("Chest")).recoverySeconds).isEqualTo(72.0 * 60 * 60)
+            assertThat(viewModel.uiState.value.refusal).isNull()
+        }
+
+    @Test
+    fun aColdUnsubscribedRecoveryInputFlowRefusesWithinTheGateTimeout() =
+        runBlocking {
+            data.update(checkNotNull(data.storedNamed("Chest")).copy(recoverySeconds = 24.0 * 60 * 60))
+            assertThat(data.planWriter.write("p", PlanEdit.SetSessionTime("upper", 18 * 60)).await())
+                .isEqualTo(true)
+            data.preferences.setRecoveryMode(RecoveryMode.REFUSE)
+            data.awaitWrites()
+            val before = checkNotNull(data.programRepository.observeTree("p").first())
+            val gate = RecoveryRefusalGate(RecoveryEvaluator(), { data.recoveryInputsReader.observe() }, { Locale.US })
+
+            val refusal =
+                withTimeout(5_000) {
+                    gate.refusalFor(before, PlanEdit.SetSessionTime("push", 7 * 60), promptId = 19)
+                }
+
+            assertThat(checkNotNull(refusal).id).isEqualTo(19)
+            assertThat(refusal.conflict.elapsedHours).isEqualTo(13)
+            assertThat(refusal.recoveryMode).isEqualTo(RecoveryMode.REFUSE)
+        }
+
     private fun viewModel(editing: PlanEditing = data.planWriter): ProgramEditorViewModel =
         harness.register(
             "recovery-validation-${models++}",
@@ -132,6 +323,7 @@ class RecoveryProgramRecoveryViewModelTest {
                 testWording(),
                 data.localUserEdits,
                 clock = Clock.systemUTC(),
+                applicationScope = data.scope,
             ),
         )
 
@@ -141,6 +333,31 @@ class RecoveryProgramRecoveryViewModelTest {
             .flatMap { it.sessions }
             .single { it.id == sessionId }
             .recoveryPill
+
+    private fun SessionUiState.onlyBlockPill(): RecoveryPillModel? = blocks.singleOrNull()?.recoveryPill
+
+    private fun RecoveryPillModel?.withoutDetails(): RecoveryPillModel? = this?.copy(conflicts = emptyList())
+
+    private fun makeDayThreeTraining(viewModel: ProgramEditorViewModel): String {
+        val day =
+            viewModel.uiState.value.items
+                .filterIsInstance<ProgramItem.Day>()
+                .single { it.key == "day-3" }
+        if (day.rest) viewModel.callbacks.days.onTraining("day-3")
+        harness.awaitTrue {
+            viewModel.uiState.value.items
+                .filterIsInstance<ProgramItem.Day>()
+                .single { it.key == "day-3" }
+                .sessions
+                .isNotEmpty()
+        }
+        return viewModel.uiState.value.items
+            .filterIsInstance<ProgramItem.Day>()
+            .single { it.key == "day-3" }
+            .sessions
+            .single()
+            .id
+    }
 
     private class RecordingPlanEditing(
         private val delegate: PlanEditing,

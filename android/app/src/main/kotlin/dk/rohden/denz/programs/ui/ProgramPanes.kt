@@ -17,6 +17,7 @@ import dk.rohden.denz.portable.data.ImportTarget
 import dk.rohden.denz.portable.data.TargetKind
 import dk.rohden.denz.recovery.ui.MoveDaySheet
 import dk.rohden.denz.recovery.ui.RefusalSheet
+import kotlinx.coroutines.flow.StateFlow
 
 const val STRUCTURE_PANE_TAG = "structure_pane"
 const val SESSION_PANE_TAG = "session_pane"
@@ -49,7 +50,6 @@ fun ProgramPanes(
     conventionLabel: @Composable (WeightConvention) -> String,
     modifier: Modifier = Modifier,
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val sharedFile by viewModel.shares.file.collectAsStateWithLifecycle()
     val currentNavigation by rememberUpdatedState(navigation)
     LaunchedEffect(sharedFile) {
@@ -68,24 +68,39 @@ fun ProgramPanes(
         detailPane = sessionPane(viewModel, navigation, exerciseTitle),
         extraPane = blockPane(viewModel, navigation, exerciseTitle, conventionLabel),
     )
-    uiState.moveDay?.let { state ->
+    ProgramRecoverySheets(
+        uiState = viewModel.uiState,
+        callbacks = viewModel.callbacks,
+        onChangeRecovery = navigation.onChangeRecovery,
+    )
+}
+
+/** Collect modal recovery state separately so opening or updating a sheet does not rebuild the pane lambdas. */
+@Composable
+private fun ProgramRecoverySheets(
+    uiState: StateFlow<ProgramUiState>,
+    callbacks: ProgramCallbacks,
+    onChangeRecovery: (String) -> Unit,
+) {
+    val state by uiState.collectAsStateWithLifecycle()
+    state.moveDay?.let { moveDay ->
         MoveDaySheet(
-            state = state,
-            onDismiss = viewModel.callbacks.recovery.onMoveDayDismiss,
+            state = moveDay,
+            onDismiss = callbacks.recovery.onMoveDayDismiss,
             onChoose = { position ->
                 if (position.clearsConflict != null && !position.unavailable) {
-                    viewModel.callbacks.recovery.onMoveDayDismiss()
-                    viewModel.callbacks.days.onReorder(state.dayId, position.orderedDayIds)
+                    callbacks.recovery.onMoveDayDismiss()
+                    callbacks.days.onReorder(moveDay.dayId, position.orderedDayIds)
                 }
             },
         )
     }
-    uiState.refusal?.let { state ->
+    state.refusal?.let { refusal ->
         RefusalSheet(
-            state = state,
-            onDismiss = viewModel.callbacks.recovery.onRefusalDismiss,
-            onChangeRecovery = navigation.onChangeRecovery,
-            onRecoveryModeSelect = viewModel.callbacks.recovery.onRecoveryModeSelect,
+            state = refusal,
+            onDismiss = callbacks.recovery.onRefusalDismiss,
+            onChangeRecovery = onChangeRecovery,
+            onRecoveryModeSelect = callbacks.recovery.onRecoveryModeSelect,
         )
     }
 }

@@ -137,6 +137,7 @@ internal fun StepperValue(
     onChange: (Int) -> Unit,
     onEnter: () -> Unit,
     modifier: Modifier = Modifier,
+    onStep: ((Int) -> Unit)? = null,
 ) {
     val increase = stringResource(R.string.stepper_increase, label)
     val decrease = stringResource(R.string.stepper_decrease, label)
@@ -162,11 +163,11 @@ internal fun StepperValue(
                     customActions =
                         listOf(
                             CustomAccessibilityAction(increase) {
-                                onChange(value + step)
+                                if (onStep != null) onStep(step) else onChange(value + step)
                                 true
                             },
                             CustomAccessibilityAction(decrease) {
-                                onChange(value - step)
+                                if (onStep != null) onStep(-step) else onChange(value - step)
                                 true
                             },
                         )

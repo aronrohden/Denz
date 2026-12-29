@@ -3,6 +3,7 @@ package dk.rohden.denz.programs.ui
 import android.content.Context
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
@@ -278,14 +279,29 @@ class ProgramPhaseScreensTest {
         step(R.string.program_gap, 7)
         closeSheet()
 
-        await(
+        val expectedSummary =
             summary(
                 string(R.string.program_length_once),
                 plural(R.plurals.program_days, 3),
                 plural(R.plurals.program_training_days, 3),
                 plural(R.plurals.program_break_days, 7),
-            ),
-        )
+            )
+        try {
+            await(expectedSummary)
+        } catch (failure: Throwable) {
+            val visibleText =
+                rule
+                    .onAllNodes(hasText("", substring = true), useUnmergedTree = true)
+                    .fetchSemanticsNodes()
+                    .mapNotNull { node ->
+                        node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
+                    }
+            throw AssertionError(
+                "Never showed summary=[$expectedSummary]; storedGap=${phases().first().gapDays}; " +
+                    "visibleText=$visibleText",
+                failure,
+            )
+        }
         rule.onNodeWithTag(TIMELINE_BREAK_TAG, useUnmergedTree = true).assertIsDisplayed()
         assertThat(phases().first().gapDays).isEqualTo(7)
         assertThat(phases().first().days.size).isEqualTo(3)

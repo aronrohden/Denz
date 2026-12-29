@@ -345,6 +345,7 @@ private fun programEditorViewModel(
             testWording(),
             data.localUserEdits,
             clock = Clock.systemUTC(),
+            applicationScope = data.scope,
         )
     }
 

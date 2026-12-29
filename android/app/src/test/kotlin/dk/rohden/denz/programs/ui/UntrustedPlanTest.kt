@@ -64,6 +64,7 @@ class UntrustedPlanTest {
                     testWording(),
                     data.localUserEdits,
                     clock = Clock.systemUTC(),
+                    applicationScope = data.scope,
                 ),
             )
         viewModel.formatIn(Locale.US)

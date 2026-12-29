@@ -175,12 +175,62 @@ class CrossProgramRecoveryViewModelTest {
             assertThat(viewModel.uiState.value.refusal).isNull()
         }
 
+    @Test
+    fun movingADayCanClearItsWithinConflictWhileKeepingTheCrossProgramConflict() =
+        runBlocking {
+            val source = prepareCrossPrograms(mode = RecoveryMode.REFUSE)
+            val viewModel = viewModel(source)
+            viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)
+            harness.awaitTrue {
+                val conflicts =
+                    viewModel.uiState.value
+                        .sessionPill("push")
+                        ?.conflicts
+                        .orEmpty()
+                viewModel.uiState.value.loaded && conflicts.any { !it.crossProgram } &&
+                    conflicts.any { it.crossProgram }
+            }
+            val pill = checkNotNull(viewModel.uiState.value.sessionPill("push"))
+
+            viewModel.callbacks.recovery.onMoveDay(pill)
+            harness.awaitTrue {
+                viewModel.uiState.value.moveDay
+                    ?.positions
+                    ?.all { it.clearsConflict != null } == true
+            }
+            val sheet = checkNotNull(viewModel.uiState.value.moveDay)
+            val clearsWithinConflict = sheet.positions.last()
+            assertThat(clearsWithinConflict.clearsConflict).isEqualTo(true)
+            assertThat(clearsWithinConflict.unavailable).isEqualTo(false)
+
+            viewModel.callbacks.recovery.onMoveDayDismiss()
+            viewModel.callbacks.days.onReorder(sheet.dayId, clearsWithinConflict.orderedDayIds)
+            harness.awaitTrue {
+                viewModel.uiState.value.sessionPill("push")?.conflicts?.let { conflicts ->
+                    conflicts.size == 1 && conflicts.single().crossProgram
+                } == true
+            }
+            data.awaitWrites()
+            val stored = checkNotNull(data.programRepository.observeTree("p").first())
+            assertThat(
+                stored.phases
+                    .single()
+                    .days
+                    .map { it.id },
+            ).isEqualTo(listOf("day-1", "day-3", "day-2"))
+            assertThat(
+                viewModel.uiState.value
+                    .sessionPill("push")
+                    ?.elapsedHours,
+            ).isEqualTo(11)
+        }
+
     private fun ProgramUiState.sessionPill(sessionId: String): RecoveryPillModel? =
         items
             .filterIsInstance<ProgramItem.Day>()
             .flatMap { it.sessions }
-            .single { it.id == sessionId }
-            .recoveryPill
+            .singleOrNull { it.id == sessionId }
+            ?.recoveryPill
 
     private fun viewModel(source: ProjectedSessionsSource? = null): ProgramEditorViewModel =
         harness.register(
@@ -198,6 +248,7 @@ class CrossProgramRecoveryViewModelTest {
                 data.localUserEdits,
                 Optional.ofNullable(source),
                 crossProgramClock(),
+                data.scope,
             ),
         )
 

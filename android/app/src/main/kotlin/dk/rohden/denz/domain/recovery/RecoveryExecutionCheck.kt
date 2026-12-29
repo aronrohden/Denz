@@ -147,7 +147,7 @@ object RecoveryExecutionCheck {
             performed
                 .asSequence()
                 .filter {
-                    it.moment <= candidate.moment &&
+                    it.moment.compareForCandidateOrder(candidate.moment) <= 0 &&
                         it.exerciseIds.any { id -> inputs.musclesForExercise(id).contains(muscleIndex) }
                 }.map { session ->
                     NearbySession(
@@ -164,8 +164,10 @@ object RecoveryExecutionCheck {
         val plannedMatches =
             planned
                 .asSequence()
-                .filter { it.muscles.contains(muscleIndex) && it.moment <= candidate.moment }
-                .map { session -> session.nearby() }
+                .filter {
+                    it.muscles.contains(muscleIndex) &&
+                        it.moment.compareForCandidateOrder(candidate.moment) <= 0
+                }.map { session -> session.nearby() }
         return (performedMatches + plannedMatches).maxWithOrNull(
             compareBy<NearbySession> {
                 it.moment
@@ -180,8 +182,10 @@ object RecoveryExecutionCheck {
     ): NearbySession? =
         planned
             .asSequence()
-            .filter { it.muscles.contains(muscleIndex) && it.moment > candidate.moment }
-            .map { it.nearby() }
+            .filter {
+                it.muscles.contains(muscleIndex) &&
+                    it.moment.compareForCandidateOrder(candidate.moment) > 0
+            }.map { it.nearby() }
             .minWithOrNull(compareBy<NearbySession> { it.moment }.thenBy { it.reference.id })
 
     private fun PlannedRecoverySession.nearby() =
@@ -217,3 +221,11 @@ object RecoveryExecutionCheck {
         val reference: RecoverySessionReference,
     )
 }
+
+/** An untimed candidate identifies a calendar day, so timed sessions on that day have no known order against it. */
+private fun Moment.compareForCandidateOrder(other: Moment): Int =
+    if (!isTimed || !other.isTimed) {
+        date.compareTo(other.date)
+    } else {
+        compareTo(other)
+    }
