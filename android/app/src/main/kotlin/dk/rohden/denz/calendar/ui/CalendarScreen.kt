@@ -1,6 +1,7 @@
 package dk.rohden.denz.calendar.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -34,6 +35,9 @@ import dk.rohden.denz.designsystem.LocalRegionalSettings
 import dk.rohden.denz.designsystem.ShowBarsAtContentTop
 import dk.rohden.denz.designsystem.cappedContentWidth
 import dk.rohden.denz.domain.schedule.SessionStatus
+import dk.rohden.denz.schedule.ui.ScheduleStatus
+import dk.rohden.denz.schedule.ui.ScheduleStatusIcon
+import dk.rohden.denz.schedule.ui.asScheduleStatus
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.time.LocalDate
@@ -46,25 +50,42 @@ fun CalendarRoute(
     contentPadding: PaddingValues,
     onGoToPrograms: () -> Unit,
     modifier: Modifier = Modifier,
+    onSessionSelect: (CalendarSessionRow) -> Unit = {},
 ) {
     val regional = LocalRegionalSettings.current
     LaunchedEffect(viewModel, regional.firstDayOfWeek) {
         viewModel.useFirstDayOfWeek(regional.firstDayOfWeek)
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    CalendarAgenda(state, contentPadding, onGoToPrograms, viewModel::extendHorizon, modifier)
-}
-
-@Composable
-private fun CalendarAgenda(
-    state: CalendarUiState,
-    contentPadding: PaddingValues,
-    onGoToPrograms: () -> Unit,
-    onExtendHorizon: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
     if (state.hasActivePrograms) {
-        AgendaList(state, contentPadding, onExtendHorizon, modifier)
+        Column(modifier.fillMaxSize()) {
+            CalendarViewPicker(
+                selected = state.viewMode,
+                onSelect = viewModel::setViewMode,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(bottom = contentPadding.calculateBottomPadding()),
+            ) {
+                when (state.viewMode) {
+                    CalendarViewMode.MONTH -> {
+                        MonthView(
+                            state = state,
+                            onMonthSelect = viewModel::showMonth,
+                            onToday = viewModel::showToday,
+                            onSessionSelect = onSessionSelect,
+                        )
+                    }
+
+                    CalendarViewMode.LIST -> {
+                        AgendaList(state, PaddingValues(bottom = 0.dp), viewModel::extendHorizon)
+                    }
+                }
+            }
+        }
     } else {
         CalendarEmptyState(contentPadding, onGoToPrograms, modifier)
     }
@@ -89,7 +110,7 @@ private fun CalendarEmptyState(
 }
 
 @Composable
-private fun AgendaList(
+internal fun AgendaList(
     state: CalendarUiState,
     contentPadding: PaddingValues,
     onExtendHorizon: () -> Unit,
@@ -182,26 +203,30 @@ private fun AgendaRestRun(
     datePattern: DateTimeFormatter,
     shortDatePattern: DateTimeFormatter,
 ) {
-    Text(
-        text =
-            if (row.from == row.through) {
-                stringResource(R.string.calendar_rest_day, row.from.format(datePattern))
-            } else {
-                stringResource(
-                    R.string.calendar_rest_run,
-                    row.from.format(shortDatePattern),
-                    row.through.format(shortDatePattern),
-                )
-            },
-        style = MaterialTheme.typography.bodyLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .wrapContentWidth(Alignment.CenterHorizontally)
-                .cappedContentWidth()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
-    )
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .wrapContentWidth(Alignment.CenterHorizontally)
+            .cappedContentWidth()
+            .padding(horizontal = 24.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ScheduleStatusIcon(ScheduleStatus.REST, Modifier.padding(end = 8.dp), contentDescription = null)
+        Text(
+            text =
+                if (row.from == row.through) {
+                    stringResource(R.string.calendar_rest_day, row.from.format(datePattern))
+                } else {
+                    stringResource(
+                        R.string.calendar_rest_run,
+                        row.from.format(shortDatePattern),
+                        row.through.format(shortDatePattern),
+                    )
+                },
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @Composable
@@ -250,11 +275,18 @@ private fun AgendaSession(
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            Text(
-                stringResource(session.status.stringResource),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ScheduleStatusIcon(
+                    session.status.asScheduleStatus(),
+                    Modifier.padding(end = 4.dp),
+                    contentDescription = null,
+                )
+                Text(
+                    stringResource(session.status.stringResource),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

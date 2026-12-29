@@ -1,6 +1,9 @@
 package dk.rohden.denz.screenshot
 
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -16,6 +19,7 @@ import com.google.android.apps.common.testing.accessibility.framework.checks.Tex
 import com.google.android.apps.common.testing.accessibility.framework.matcher.ElementMatchers.withText
 import dk.rohden.denz.R
 import dk.rohden.denz.calendar.ui.CalendarRoute
+import dk.rohden.denz.calendar.ui.CalendarViewMode
 import dk.rohden.denz.calendar.ui.CalendarViewModel
 import dk.rohden.denz.data.schedule.ScheduleDay
 import dk.rohden.denz.data.schedule.ScheduleSnapshot
@@ -30,6 +34,7 @@ import dk.rohden.denz.domain.schedule.SessionStatus
 import dk.rohden.denz.domain.schedule.SlotKey
 import dk.rohden.denz.plan.ui.PlanScreen
 import dk.rohden.denz.schedule.ui.StartDateSheet
+import dk.rohden.denz.testing.memoryDevicePreferences
 import dk.rohden.denz.testing.string
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -60,13 +65,46 @@ class CalendarScreenshotTest(
 
     @Test
     fun agendaMatchesItsGoldenAndIsAccessible() {
-        showCalendar(source(strength, running))
+        showCalendar(source(strength, running), viewMode = CalendarViewMode.LIST)
 
         rule.onNodeWithText("Strength · Push").assertIsDisplayed()
         rule.onNodeWithText("Running · Intervals").assertIsDisplayed()
         rule.onNodeWithText("Base · Day 1 of 3").assertIsDisplayed()
         rule.checkAccessibility(exemptingSmallCalendarTextContrast("7:00 AM", "6:30 PM", "Today"))
         rule.captureMatrixScreenshot("CalendarAgenda", case)
+    }
+
+    @Test
+    fun monthMatchesItsGoldenAndIsAccessible() {
+        showCalendar(source(strength, running))
+
+        rule.onNodeWithTag("calendar_view_month").assertIsDisplayed()
+        rule.onNodeWithTag("calendar_month_pager").assertIsDisplayed()
+        rule.checkAccessibility()
+        rule.captureMatrixScreenshot("CalendarMonth", case)
+    }
+
+    @Test
+    fun greyscaleMonthShowsAllSixStatusesByTheirIcons() {
+        showCalendar(source(statusProgram), grayscale = true)
+
+        rule.onNodeWithTag("calendar_month_pager").assertIsDisplayed()
+        listOf(
+            "done" to TODAY.minusDays(3),
+            "missed" to TODAY.minusDays(2),
+            "skipped" to TODAY.minusDays(1),
+            "today" to TODAY,
+            "planned" to TODAY.plusDays(1),
+            "rest" to TODAY.plusDays(2),
+        ).forEach { (status, date) ->
+            rule
+                .onNodeWithTag(
+                    "calendar_status_${status}_${date.toEpochDay()}_strength_2026-12",
+                    useUnmergedTree = true,
+                ).assertIsDisplayed()
+        }
+        rule.checkAccessibility()
+        rule.captureMatrixScreenshot("CalendarMonthGreyscale", case)
     }
 
     @Test
@@ -100,8 +138,13 @@ class CalendarScreenshotTest(
         rule.captureMatrixScreenshot("ScheduleStartDateSheet", case)
     }
 
-    private fun showCalendar(source: ScheduleSource) {
-        val viewModel = CalendarViewModel(source, Dispatchers.Unconfined)
+    private fun showCalendar(
+        source: ScheduleSource,
+        viewMode: CalendarViewMode = CalendarViewMode.MONTH,
+        grayscale: Boolean = false,
+    ) {
+        val viewModel = CalendarViewModel(source, memoryDevicePreferences(), Dispatchers.Unconfined)
+        if (viewMode != CalendarViewMode.MONTH) viewModel.setViewMode(viewMode)
         rule.setContent {
             MatrixHost {
                 ProvideRegionalSettings {
@@ -116,7 +159,20 @@ class CalendarScreenshotTest(
                         onNewProgram = {},
                         programsContent = {},
                         calendarContent = { padding, onGoToPrograms ->
-                            CalendarRoute(viewModel, padding, onGoToPrograms)
+                            CalendarRoute(
+                                viewModel,
+                                padding,
+                                onGoToPrograms,
+                                modifier =
+                                    if (grayscale) {
+                                        Modifier.graphicsLayer {
+                                            colorFilter =
+                                                ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+                                        }
+                                    } else {
+                                        Modifier
+                                    },
+                            )
                         },
                     )
                 }
@@ -216,6 +272,69 @@ class CalendarScreenshotTest(
                         SessionStatus.PLANNED,
                         1,
                     ),
+                ),
+            )
+        val statusProgram =
+            projection(
+                strengthRun,
+                "Strength",
+                listOf(
+                    session(
+                        strengthRun,
+                        "Strength",
+                        strengthPosition,
+                        "done",
+                        "Done",
+                        TODAY.minusDays(3),
+                        null,
+                        SessionStatus.DONE,
+                        0,
+                    ),
+                    session(
+                        strengthRun,
+                        "Strength",
+                        strengthPosition.copy(dayNumber = 2),
+                        "missed",
+                        "Missed",
+                        TODAY.minusDays(2),
+                        null,
+                        SessionStatus.MISSED,
+                        1,
+                    ),
+                    session(
+                        strengthRun,
+                        "Strength",
+                        strengthPosition.copy(dayNumber = 3),
+                        "skipped",
+                        "Skipped",
+                        TODAY.minusDays(1),
+                        null,
+                        SessionStatus.SKIPPED,
+                        2,
+                    ),
+                    session(
+                        strengthRun,
+                        "Strength",
+                        strengthPosition.copy(dayNumber = 4),
+                        "today",
+                        "Today",
+                        TODAY,
+                        null,
+                        SessionStatus.TODAY,
+                        3,
+                    ),
+                    session(
+                        strengthRun,
+                        "Strength",
+                        strengthPosition.copy(dayNumber = 5),
+                        "planned",
+                        "Planned",
+                        TODAY.plusDays(1),
+                        null,
+                        SessionStatus.PLANNED,
+                        4,
+                    ),
+                    rest(strengthRun, "Strength", TODAY.plusDays(2)),
                 ),
             )
 

@@ -4,6 +4,8 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dk.rohden.denz.data.device.CalendarViewPreference
+import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.schedule.DEFAULT_SCHEDULE_HORIZON_DAYS
 import dk.rohden.denz.data.schedule.ScheduleSnapshot
 import dk.rohden.denz.data.schedule.ScheduleSource
@@ -22,16 +24,26 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.temporal.TemporalAdjusters
 import javax.inject.Inject
 
+internal enum class CalendarViewMode {
+    MONTH,
+    LIST,
+}
+
 @Immutable
-data class CalendarUiState(
+internal data class CalendarUiState(
     val today: LocalDate? = null,
     val hasActivePrograms: Boolean = false,
     val agenda: List<CalendarAgendaRow> = emptyList(),
+    val viewMode: CalendarViewMode = CalendarViewMode.MONTH,
+    val visibleMonth: YearMonth? = null,
+    val monthModels: List<CalendarMonthModel> = emptyList(),
 )
 
 sealed interface CalendarAgendaRow {
@@ -79,26 +91,62 @@ class CalendarViewModel
     @Inject
     constructor(
         schedules: ScheduleSource,
+        private val devicePreferences: DevicePreferencesRepository,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
     ) : ViewModel() {
         private val horizonDays = MutableStateFlow(DEFAULT_SCHEDULE_HORIZON_DAYS)
         private val firstDayOfWeek = MutableStateFlow(DayOfWeek.MONDAY)
+        private val requestedMonth = MutableStateFlow<YearMonth?>(null)
+        private val selectedViewMode = MutableStateFlow<CalendarViewMode?>(null)
+        private val monthModelCache = CalendarMonthModelCache()
 
-        val uiState: StateFlow<CalendarUiState> =
+        internal val uiState: StateFlow<CalendarUiState> =
             combine(
                 horizonDays.flatMapLatest { schedules.observeProjections(it) },
                 firstDayOfWeek,
-                ScheduleSnapshot::toCalendarUiState,
-            ).flowOn(dispatcher)
+                devicePreferences.observe(),
+                requestedMonth,
+                selectedViewMode,
+            ) { snapshot, firstDay, preferences, month, selectedMode ->
+                snapshot.toCalendarUiState(
+                    firstDayOfWeek = firstDay,
+                    viewPreference = preferences.calendarView,
+                    viewModeOverride = selectedMode,
+                    requestedMonth = month,
+                    monthModelCache = monthModelCache,
+                )
+            }.flowOn(dispatcher)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), CalendarUiState())
 
         fun useFirstDayOfWeek(day: DayOfWeek) {
             firstDayOfWeek.value = day
         }
 
+        internal fun setViewMode(mode: CalendarViewMode) {
+            selectedViewMode.value = mode
+            viewModelScope.launch {
+                devicePreferences.setCalendarView(mode.preference)
+            }
+        }
+
+        fun showMonth(month: YearMonth) {
+            requestedMonth.value = month
+        }
+
+        fun showToday() {
+            uiState.value.today?.let { requestedMonth.value = YearMonth.from(it) }
+        }
+
         fun extendHorizon() {
             horizonDays.update { (it + HORIZON_EXTENSION_DAYS).coerceAtMost(MAX_HORIZON_DAYS) }
         }
+
+        private val CalendarViewMode.preference: CalendarViewPreference
+            get() =
+                when (this) {
+                    CalendarViewMode.MONTH -> CalendarViewPreference.MONTH
+                    CalendarViewMode.LIST -> CalendarViewPreference.LIST
+                }
 
         private companion object {
             const val STOP_TIMEOUT_MILLIS = 5_000L
@@ -107,7 +155,13 @@ class CalendarViewModel
         }
     }
 
-internal fun ScheduleSnapshot.toCalendarUiState(firstDayOfWeek: DayOfWeek): CalendarUiState {
+internal fun ScheduleSnapshot.toCalendarUiState(
+    firstDayOfWeek: DayOfWeek,
+    viewPreference: CalendarViewPreference = CalendarViewPreference.MONTH,
+    viewModeOverride: CalendarViewMode? = null,
+    requestedMonth: YearMonth? = null,
+    monthModelCache: CalendarMonthModelCache = CalendarMonthModelCache(),
+): CalendarUiState {
     val sessionsByDate =
         projections
             .flatMap { projection -> projection.sessions.map { it.toRow(projection) } }
@@ -118,14 +172,18 @@ internal fun ScheduleSnapshot.toCalendarUiState(firstDayOfWeek: DayOfWeek): Cale
             .filterIsInstance<ProjectionEntry.Rest>()
             .mapTo(mutableSetOf()) { it.date }
             .filterNot { it in sessionsByDate }
+    val visibleMonth = requestedMonth ?: YearMonth.from(today.date)
     return CalendarUiState(
-        today.date,
-        projections.isNotEmpty(),
-        agendaRows(sessionsByDate, restDates, firstDayOfWeek),
+        today = today.date,
+        hasActivePrograms = projections.isNotEmpty(),
+        agenda = agendaRows(sessionsByDate, restDates, firstDayOfWeek),
+        viewMode = viewModeOverride ?: viewPreference.toCalendarViewMode(),
+        visibleMonth = visibleMonth,
+        monthModels = monthModelCache.visibleModels(this, visibleMonth, firstDayOfWeek),
     )
 }
 
-private fun ProjectionEntry.Session.toRow(projection: Projection) =
+internal fun ProjectionEntry.Session.toRow(projection: Projection) =
     CalendarSessionRow(
         occurrenceKey =
             listOf(
@@ -184,3 +242,9 @@ private fun agendaRows(
     }
     return rows
 }
+
+private fun CalendarViewPreference.toCalendarViewMode(): CalendarViewMode =
+    when (this) {
+        CalendarViewPreference.MONTH -> CalendarViewMode.MONTH
+        CalendarViewPreference.LIST -> CalendarViewMode.LIST
+    }

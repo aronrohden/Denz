@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
@@ -47,6 +48,7 @@ class CalendarScreenTest {
     fun agendaShowsSessionDetailsStatusesAndGroupedRestDays() {
         rule.showApp(calendarSource = agendaSchedule)
         rule.navigationItem(R.string.plan_title).performClick()
+        rule.onNodeWithTag("calendar_view_list").performClick()
 
         val regional = RegionalSettings.from(ApplicationProvider.getApplicationContext<Context>())
         val datePattern = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", regional.locale)
@@ -69,6 +71,8 @@ class CalendarScreenTest {
         val weekStart = TODAY.with(TemporalAdjusters.previousOrSame(regional.firstDayOfWeek))
         rule.onNodeWithText(string(R.string.calendar_week_of, weekStart.format(weekPattern))).assertIsDisplayed()
         rule.onNodeWithText(previousHeading).assertIsDisplayed()
+        rule.onNodeWithTag("calendar_view_month").assertIsDisplayed()
+        rule.onNodeWithTag("calendar_view_list").assertIsDisplayed()
     }
 
     private companion object {

@@ -214,7 +214,7 @@ internal fun emptyCalendarViewModel(): CalendarViewModel = calendarViewModel(NoS
 
 @Composable
 internal fun calendarViewModel(source: ScheduleSource): CalendarViewModel =
-    viewModel { CalendarViewModel(source, Dispatchers.Unconfined) }
+    viewModel { CalendarViewModel(source, memoryDevicePreferences(), Dispatchers.Unconfined) }
 
 private object NoSchedules : ScheduleSource {
     override fun observeProjections(horizonDays: Long) =

@@ -3,9 +3,11 @@ package dk.rohden.denz.calendar.ui
 import androidx.lifecycle.viewModelScope
 import assertk.assertThat
 import assertk.assertions.containsExactly
+import assertk.assertions.hasSize
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isTrue
+import dk.rohden.denz.data.device.CalendarViewPreference
 import dk.rohden.denz.data.schedule.ScheduleDay
 import dk.rohden.denz.data.schedule.ScheduleSnapshot
 import dk.rohden.denz.data.schedule.ScheduleSource
@@ -17,16 +19,20 @@ import dk.rohden.denz.domain.schedule.SessionPosition
 import dk.rohden.denz.domain.schedule.SessionStatus
 import dk.rohden.denz.domain.schedule.SlotKey
 import dk.rohden.denz.testing.ViewModelHarness
+import dk.rohden.denz.testing.memoryDevicePreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Test
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 
 class CalendarViewModelTest {
@@ -78,13 +84,139 @@ class CalendarViewModelTest {
     }
 
     @Test
+    fun monthModelHasSixWeeksStartingOnTheRequestedRegionalDay() {
+        val today = LocalDate.of(2027, 1, 4)
+        val monday = snapshot(today).toCalendarUiState(DayOfWeek.MONDAY)
+        val sunday = snapshot(today).toCalendarUiState(DayOfWeek.SUNDAY)
+        val january = YearMonth.from(today)
+
+        assertThat(monday.monthModels.single { it.month == january }.days).hasSize(42)
+        assertThat(monday.monthModels.single { it.month == january }.weekdays)
+            .isEqualTo(
+                listOf(
+                    DayOfWeek.MONDAY,
+                    DayOfWeek.TUESDAY,
+                    DayOfWeek.WEDNESDAY,
+                    DayOfWeek.THURSDAY,
+                    DayOfWeek.FRIDAY,
+                    DayOfWeek.SATURDAY,
+                    DayOfWeek.SUNDAY,
+                ),
+            )
+        assertThat(
+            monday.monthModels
+                .single { it.month == january }
+                .days
+                .first()
+                .date,
+        ).isEqualTo(LocalDate.of(2026, 12, 28))
+        assertThat(
+            sunday.monthModels
+                .single { it.month == january }
+                .days
+                .first()
+                .date,
+        ).isEqualTo(LocalDate.of(2026, 12, 27))
+        assertThat(
+            monday.monthModels
+                .single { it.month == january }
+                .days
+                .first { it.isToday }
+                .date,
+        ).isEqualTo(today)
+    }
+
+    @Test
+    fun monthRowsAreOrderedByProgramStartThenNameAndKeepOneRowPerProgram() {
+        val today = LocalDate.of(2027, 1, 4)
+        val earlyZulu = run("zulu", "Zulu", today.minusDays(10))
+        val earlyAlpha = run("alpha", "Alpha", today.minusDays(10))
+        val later = run("later", "Later", today.minusDays(2))
+        val runs = listOf(earlyZulu, later, earlyAlpha)
+        val projections =
+            runs.map { run ->
+                Projection(
+                    run.programId,
+                    run.programId.replaceFirstChar(Char::uppercase),
+                    run,
+                    listOf(session(run, "session-${run.programId}", "Push", today, null, 0)),
+                    "base",
+                    null,
+                    false,
+                )
+            }
+        val snapshot = ScheduleSnapshot(ScheduleDay(today, ZoneId.of("UTC")), projections)
+        val day =
+            snapshot
+                .toCalendarUiState(
+                    DayOfWeek.MONDAY,
+                ).monthModels
+                .single { it.month == YearMonth.from(today) }
+                .days
+                .single {
+                    it.date ==
+                        today
+                }
+
+        assertThat(day.programs.map { it.programName }).isEqualTo(listOf("Alpha", "Zulu", "Later"))
+        assertThat(day.programs.map { it.firstSession?.sessionName }).isEqualTo(listOf("Push", "Push", "Push"))
+        assertThat(day.programs.size).isEqualTo(3)
+    }
+
+    @Test
+    fun monthModelsKeepTheVisibleNeighbourhoodInAnLruOfFive() {
+        val today = LocalDate.of(2027, 1, 4)
+        val snapshot = snapshot(today)
+        val cache = CalendarMonthModelCache()
+        val january = YearMonth.from(today)
+
+        cache.visibleModels(snapshot, january, DayOfWeek.MONDAY)
+        cache.visibleModels(snapshot, january.plusMonths(1), DayOfWeek.MONDAY)
+        cache.visibleModels(snapshot, january.plusMonths(2), DayOfWeek.MONDAY)
+        cache.visibleModels(snapshot, january.plusMonths(3), DayOfWeek.MONDAY)
+
+        assertThat(cache.cachedMonths.size).isEqualTo(5)
+        assertThat(cache.cachedMonths).isEqualTo(
+            listOf(january, january.plusMonths(1), january.plusMonths(2), january.plusMonths(3), january.plusMonths(4)),
+        )
+        assertThat(january.minusMonths(1) in cache.cachedMonths).isFalse()
+    }
+
+    @Test
+    fun selectedViewAndVisibleMonthUpdateInTheViewModelAndViewChoiceIsStored() {
+        val today = LocalDate.of(2027, 1, 4)
+        val preferences = memoryDevicePreferences()
+        val viewModel =
+            harness.register(
+                "calendar-view",
+                CalendarViewModel(RecordingScheduleSource(snapshot(today)), preferences, Dispatchers.Default),
+            )
+        viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)
+        harness.awaitTrue { viewModel.uiState.value.today == today }
+
+        viewModel.setViewMode(CalendarViewMode.LIST)
+        viewModel.showMonth(YearMonth.from(today).plusMonths(3))
+        harness.awaitTrue {
+            viewModel.uiState.value.viewMode == CalendarViewMode.LIST &&
+                viewModel.uiState.value.visibleMonth == YearMonth.from(today).plusMonths(3)
+        }
+        harness.runCurrent()
+        runBlocking {
+            assertThat(preferences.observe().first().calendarView).isEqualTo(CalendarViewPreference.LIST)
+        }
+
+        viewModel.showToday()
+        harness.awaitTrue { viewModel.uiState.value.visibleMonth == YearMonth.from(today) }
+    }
+
+    @Test
     fun extendingTheAgendaRequestsAnotherYearWithoutChangingItsCurrentRows() {
         val today = LocalDate.of(2026, 12, 21)
         val source = RecordingScheduleSource(snapshot(today))
         val viewModel =
             harness.register(
                 "calendar",
-                CalendarViewModel(source, Dispatchers.Default),
+                CalendarViewModel(source, memoryDevicePreferences(), Dispatchers.Default),
             )
         viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)
         harness.awaitTrue { viewModel.uiState.value.today == today }
