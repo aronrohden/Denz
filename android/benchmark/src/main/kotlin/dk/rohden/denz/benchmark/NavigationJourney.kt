@@ -11,9 +11,11 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.StaleObjectException
+import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import java.io.File
+import java.util.regex.Pattern
 
 const val TARGET_PACKAGE = "dk.rohden.denz"
 
@@ -37,6 +39,13 @@ private const val OTHER_GYMS = 18
 internal const val FILES_URI = "content://dk.rohden.denz.benchmark.files"
 private const val SAMPLE_FILE_URI = "$FILES_URI/landmine-press.denz.json"
 
+/** Removes what earlier runs, other tests or a person left in the app, such as an account or an edited program. */
+fun clearApp() {
+    UiDevice
+        .getInstance(InstrumentationRegistry.getInstrumentation())
+        .executeShellCommand("pm clear $TARGET_PACKAGE")
+}
+
 fun MacrobenchmarkScope.launchHome() {
     device.wakeUp()
     pressHome()
@@ -45,7 +54,8 @@ fun MacrobenchmarkScope.launchHome() {
 
 /**
  * Leaves the app signed in to a fake account whose changes the fake cloud refuses, so a changed name stays unsynced and
- * every app start runs a sync over it. Does nothing when that is already so.
+ * every app start runs a sync over it. Does nothing when that is already so. An account that is signed in otherwise keeps
+ * syncing, so start from [clearApp].
  */
 fun MacrobenchmarkScope.signInWithUnsyncedChanges() {
     pressHome()
@@ -57,6 +67,8 @@ fun MacrobenchmarkScope.signInWithUnsyncedChanges() {
             .putExtra("fakeRefuseChanges", true),
     )
     openTopLevel("Profile")
+    // The account is read after the screen is shown.
+    requireObject(By.text(Pattern.compile("Sign in|Signed in")))
     if (device.hasObject(By.text("Sign in"))) {
         retryWhenStale { requireObject(By.text("Sign in")).click() }
         requireObject(By.text("Signed in"))
@@ -91,6 +103,25 @@ fun MacrobenchmarkScope.navigationAndScrollJourney() {
     device.pressBack()
     device.waitForIdle()
     requireObject(By.text("About"))
+    device.pressBack()
+    device.waitForIdle()
+    openTopLevel("Home")
+}
+
+/** Sets Refuse through Settings without including the navigation in a measured journey. */
+fun MacrobenchmarkScope.useRefuseRecoveryMode() {
+    openTopLevel("Profile")
+    click(By.desc("Settings"))
+    requireObject(By.text("Settings"))
+    scrollDownTo(By.text("Recovery check"))
+    val refusalOption = By.desc("Recovery check, Refuse")
+    if (device.hasObject(refusalOption)) {
+        click(refusalOption)
+    } else {
+        click(By.desc(Pattern.compile("Recovery check, (Off|Warn|Refuse), Change")))
+        click(By.desc("Recovery check, Refuse: Block new conflicts"))
+    }
+    device.waitForIdle()
     device.pressBack()
     device.waitForIdle()
     openTopLevel("Home")
@@ -327,7 +358,7 @@ private fun Bitmap.hasNonBlackPixel(): Boolean =
 // A screen is not scrollable when its content fits the window, so the target may already be on screen.
 internal fun MacrobenchmarkScope.scrollDownTo(target: BySelector) = scrollTo(target, Direction.DOWN)
 
-private fun MacrobenchmarkScope.scrollUpTo(target: BySelector) = scrollTo(target, Direction.UP)
+internal fun MacrobenchmarkScope.scrollUpTo(target: BySelector) = scrollTo(target, Direction.UP)
 
 private fun MacrobenchmarkScope.scrollTo(
     target: BySelector,

@@ -9,7 +9,8 @@ class BaselineProfileGenerator {
     val baselineProfileRule = BaselineProfileRule()
 
     @Test
-    fun generate() =
+    fun generate() {
+        clearApp()
         baselineProfileRule.collect(packageName = TARGET_PACKAGE, includeInStartupProfile = true) {
             launchHome()
             requireAppDrawn()
@@ -22,7 +23,9 @@ class BaselineProfileGenerator {
             openAccountDeletion()
             hideAndRestoreDefaults()
             ensureLargeProgram()
+            useRefuseRecoveryMode()
             programsJourney()
             openImportPreview()
         }
+    }
 }

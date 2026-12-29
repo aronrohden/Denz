@@ -360,11 +360,13 @@ class SessionScreenTest {
         open()
 
         choose("Barbell Press", R.string.action_duplicate)
-        rule.waitUntil { names().size == 3 }
+        rule.awaitTrue { names().size == 3 }
         assertThat(names()).containsExactly("Barbell Press", "Barbell Press", "Barbell Fly")
         assertThat(blocks()[1].sets.map { it.reps }).containsExactly(8, 8, 8)
 
         choose("Barbell Fly", R.string.action_remove)
+        // The undo of the duplication can still show, so wait for the removal itself.
+        rule.awaitGone(hasContentDescription("Barbell Fly"))
         rule.await(hasText(string(R.string.action_undo)))
         assertThat(names()).containsExactly("Barbell Press", "Barbell Press")
 
@@ -381,12 +383,12 @@ class SessionScreenTest {
         block("b", "Fly", position = 1)
         open()
 
-        choose("Barbell Fly", R.string.action_move_up)
-        rule.waitForIdle()
-        assertThat(names()).containsExactly("Barbell Fly", "Barbell Press")
-
         val handle = hasContentDescription(string(R.string.program_reorder, "Barbell Press"))
         val other = hasContentDescription(string(R.string.program_reorder, "Barbell Fly"))
+        choose("Barbell Fly", R.string.action_move_up)
+        rule.awaitTrue { top(other) < top(handle) }
+        assertThat(names()).containsExactly("Barbell Fly", "Barbell Press")
+
         val distance = top(handle) - top(other)
         rule.onNode(handle).performTouchInput {
             down(center)

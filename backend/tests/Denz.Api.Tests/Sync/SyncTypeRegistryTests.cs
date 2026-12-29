@@ -42,7 +42,7 @@ public sealed class SyncTypeRegistryTests
             ["program_id", "block_id", "position", "kind", "reps", "weight_kg", "duration_seconds", "distance_m", "cooldown_seconds", "default_key"],
             types[12].Fields.Select(field => field.Name));
         Assert.Equal(
-            [new FieldSpec("weight_unit", FieldKind.Code, false), new FieldSpec("distance_unit", FieldKind.Code, false), new FieldSpec("pb_min_reps_default", FieldKind.Integer, false, Min: 1, Max: 50), new FieldSpec("show_default_exercises", FieldKind.Boolean, false), new FieldSpec("show_default_programs", FieldKind.Boolean, false), new FieldSpec("default_gym_id", FieldKind.Ref, true)],
+            [new FieldSpec("weight_unit", FieldKind.Code, false), new FieldSpec("distance_unit", FieldKind.Code, false), new FieldSpec("pb_min_reps_default", FieldKind.Integer, false, Min: 1, Max: 50), new FieldSpec("recovery_mode", FieldKind.Code, false), new FieldSpec("cross_program_recovery", FieldKind.Boolean, false), new FieldSpec("show_default_exercises", FieldKind.Boolean, false), new FieldSpec("show_default_programs", FieldKind.Boolean, false), new FieldSpec("default_gym_id", FieldKind.Ref, true)],
             types[13].Fields);
         Assert.Equal([new FieldSpec("display_name", FieldKind.Text, true, MaxLength: 40)], types[14].Fields);
         Assert.Equal(["name", "archived", "default_key"], types[15].Fields.Select(field => field.Name));

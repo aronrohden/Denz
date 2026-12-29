@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.IdlingResource
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.captureToImage
@@ -50,6 +51,7 @@ import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.program.PlanEdit
 import dk.rohden.denz.domain.program.PlanExercise
 import dk.rohden.denz.domain.program.Program
+import dk.rohden.denz.domain.recovery.RecoveryMode
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.WeightUnit
@@ -89,6 +91,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import java.time.Clock
 import kotlin.math.abs
 
 /** Row index the scroll-position tests scroll to; far enough down that row 1 is off screen. */
@@ -134,6 +137,7 @@ internal fun ComposeContentTestRule.showApp(
     importRequest: () -> ImportRequest? = { null },
 ): AppHandles {
     val handles = AppHandles()
+    masterData?.let { registerIdlingResource(EditsInFlight(it)) }
     setContent {
         handles.backDispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
         handles.navController = rememberNavController()
@@ -186,6 +190,17 @@ internal fun ComposeContentTestRule.showApp(
     return handles
 }
 
+/**
+ * An edit of a program is checked and stored on other threads and goes on on the main thread, which the clock of the
+ * rule does not see. With this the rule is idle only when the edits are done.
+ */
+private class EditsInFlight(
+    private val data: MasterDataFixture,
+) : IdlingResource {
+    override val isIdleNow: Boolean
+        get() = !data.editing
+}
+
 /** The view models over what the screens read, which is empty without master data. */
 private class AppSources(
     private val data: MasterDataFixture?,
@@ -216,16 +231,10 @@ private class AppSources(
         )
 
     @Composable
-    fun programEditor(graph: NavBackStackEntry) =
-        programEditorViewModel(
-            graph,
-            data?.programRepository ?: NoPlans,
-            data?.planWriter ?: NoPlans,
-            data?.ids ?: NoIds,
-            // The editor opens only for a stored program.
-            checkNotNull(data).gymSupport,
-            data.planSharing,
-        )
+    fun programEditor(graph: NavBackStackEntry): ProgramEditorViewModel {
+        val masterData = checkNotNull(data)
+        return programEditorViewModel(graph, masterData)
+    }
 }
 
 @Composable
@@ -334,22 +343,22 @@ private fun programsViewModel(
 @Composable
 private fun programEditorViewModel(
     graph: NavBackStackEntry,
-    source: PlanSource,
-    editing: PlanEditing,
-    ids: IdGenerator,
-    gymSupport: GymSupportReader,
-    sharing: PlanShare,
+    data: MasterDataFixture,
 ): ProgramEditorViewModel =
     viewModel(graph) {
         ProgramEditorViewModel(
-            source,
-            editing,
+            data.programRepository,
+            data.planWriter,
+            data.recoveryInputsReader,
             createSavedStateHandle(),
             Dispatchers.Main,
-            ids,
-            gymSupport,
-            sharing,
+            data.ids,
+            data.gymSupport,
+            data.planSharing,
             testWording(),
+            data.localUserEdits,
+            clock = Clock.systemUTC(),
+            applicationScope = data.editorScope,
         )
     }
 
@@ -515,6 +524,14 @@ private class TestSettingsPreferences : SettingsPreferences {
 
     override suspend fun setPbMinRepsDefault(reps: Int) {
         values.value = values.value!!.copy(pbMinRepsDefault = reps)
+    }
+
+    override suspend fun setRecoveryMode(mode: RecoveryMode) {
+        values.value = values.value!!.copy(recoveryMode = mode)
+    }
+
+    override suspend fun setCrossProgramRecovery(enabled: Boolean) {
+        values.value = values.value!!.copy(crossProgramRecovery = enabled)
     }
 }
 

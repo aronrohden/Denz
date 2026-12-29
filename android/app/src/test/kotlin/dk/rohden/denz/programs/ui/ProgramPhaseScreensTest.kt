@@ -3,6 +3,7 @@ package dk.rohden.denz.programs.ui
 import android.content.Context
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
@@ -167,6 +168,17 @@ class ProgramPhaseScreensTest {
         rule.waitForIdle()
     }
 
+    /** Taps in one go on the main thread, so that every tap meets the value of before the first. */
+    private fun tapBeforeTheScreenFollows(
+        button: Int,
+        label: Int,
+        times: Int,
+    ) {
+        val node = rule.onNodeWithContentDescription(string(button, string(label))).performScrollTo()
+        val tap = checkNotNull(node.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        rule.runOnUiThread { repeat(times) { assertThat(tap()).isEqualTo(true) } }
+    }
+
     private fun closeSheet() {
         rule
             .onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss))
@@ -226,6 +238,25 @@ class ProgramPhaseScreensTest {
     }
 
     @Test
+    fun rapidTapsOnTheRepeatCountAllCount() {
+        data.insert(programRow("p", "Strength"))
+        data.insertPhase("p", "base", 0, "Base", lengthKind = "repeat", repeatCount = 2)
+        data.insertPhase("p", "peak", 1, "Peak")
+        open("Strength")
+        settings("Base")
+
+        tapBeforeTheScreenFollows(R.string.stepper_increase, R.string.program_repeat_count, times = 4)
+
+        await(hasStateDescription(plural(R.plurals.program_times, 6)))
+        assertThat(phases().first().length).isEqualTo(PhaseLength.Repeat(6))
+
+        tapBeforeTheScreenFollows(R.string.stepper_decrease, R.string.program_repeat_count, times = 3)
+
+        await(hasStateDescription(plural(R.plurals.program_times, 3)))
+        assertThat(phases().first().length).isEqualTo(PhaseLength.Repeat(3))
+    }
+
+    @Test
     fun foreverIsOfferedOnlyForTheLastPhase() {
         data.insert(programRow("p", "Strength"))
         data.insertPhase("p", "base", 0, "Base")
@@ -278,14 +309,29 @@ class ProgramPhaseScreensTest {
         step(R.string.program_gap, 7)
         closeSheet()
 
-        await(
+        val expectedSummary =
             summary(
                 string(R.string.program_length_once),
                 plural(R.plurals.program_days, 3),
                 plural(R.plurals.program_training_days, 3),
                 plural(R.plurals.program_break_days, 7),
-            ),
-        )
+            )
+        try {
+            await(expectedSummary)
+        } catch (failure: Throwable) {
+            val visibleText =
+                rule
+                    .onAllNodes(hasText("", substring = true), useUnmergedTree = true)
+                    .fetchSemanticsNodes()
+                    .mapNotNull { node ->
+                        node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
+                    }
+            throw AssertionError(
+                "Never showed summary=[$expectedSummary]; storedGap=${phases().first().gapDays}; " +
+                    "visibleText=$visibleText",
+                failure,
+            )
+        }
         rule.onNodeWithTag(TIMELINE_BREAK_TAG, useUnmergedTree = true).assertIsDisplayed()
         assertThat(phases().first().gapDays).isEqualTo(7)
         assertThat(phases().first().days.size).isEqualTo(3)
@@ -565,7 +611,7 @@ class ProgramPhaseScreensTest {
 
         undo()
 
-        showItem(header("Build"))
+        rule.awaitItem(header("Build"))
         assertThat(phases()).isEqualTo(before)
     }
 

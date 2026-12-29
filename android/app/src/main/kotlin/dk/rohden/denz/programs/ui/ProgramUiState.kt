@@ -25,10 +25,13 @@ import dk.rohden.denz.domain.program.canRemoveDay
 import dk.rohden.denz.domain.program.canRemovePhase
 import dk.rohden.denz.domain.program.canRemoveSession
 import dk.rohden.denz.domain.program.currentPhase
-import dk.rohden.denz.domain.program.dayOfSession
 import dk.rohden.denz.domain.program.session
 import dk.rohden.denz.domain.program.validatePlanName
 import dk.rohden.denz.domain.program.validateProgramName
+import dk.rohden.denz.recovery.ui.MoveDaySheetState
+import dk.rohden.denz.recovery.ui.RecoveryPillModel
+import dk.rohden.denz.recovery.ui.RecoveryWarningRow
+import dk.rohden.denz.recovery.ui.RefusalUiState
 
 /** A row of the program screen. */
 @Immutable
@@ -93,6 +96,7 @@ data class SessionItem(
     val canDuplicate: Boolean,
     val canDelete: Boolean,
     val texts: SessionTexts = SessionTexts(),
+    val recoveryPill: RecoveryPillModel? = null,
 )
 
 /** The sheet with the name of a session. */
@@ -195,10 +199,14 @@ data class ProgramUiState(
     val time: SessionTime? = null,
     val undo: PlanUndo? = null,
     val message: MessagePrompt? = null,
+    val recoveryCount: Int = 0,
+    val recoveryWarnings: List<RecoveryWarningRow> = emptyList(),
+    val moveDay: MoveDaySheetState? = null,
+    val refusal: RefusalUiState? = null,
 ) {
     /** The items of the list before the program's own: the timeline, always there with phases, and what precedes it. */
     val itemsBeforePhases: Int
-        get() = 1 + listOf(!readOnly, credit != null, gyms.isNotEmpty()).count { it }
+        get() = 1 + listOf(!readOnly, credit != null, gyms.isNotEmpty() || recoveryCount > 0).count { it }
 }
 
 internal fun String.shownPlanName(): String? = takeIf { it.isNotBlank() }?.cutForDisplay(PLAN_NAME_MAX_CODE_POINTS)
@@ -208,7 +216,7 @@ internal fun programUiState(
     programName: NameField,
     phaseName: NameField,
     view: PhaseView,
-    sheets: SessionSheets,
+    context: EditorUiContext,
     texts: (dayNumber: Int, session: SessionItem) -> SessionTexts,
 ): ProgramUiState {
     val program = state.overlay.shown
@@ -231,7 +239,7 @@ internal fun programUiState(
         timeline = program?.timeline().orEmpty(),
         items =
             program
-                ?.items(view.open.orEmpty(), texts)
+                ?.items(view.open.orEmpty(), texts, context.recovery.sessionPills)
                 .orEmpty()
                 .filterNot { readOnly && it is ProgramItem.AddDay },
         canAddPhase = !readOnly && program != null && canAddPhase(program),
@@ -243,10 +251,13 @@ internal fun programUiState(
                 ?.id
                 .takeUnless { readOnly },
         settings = program?.settings(view.settingsId, phaseName),
-        rename = program?.rename(sheets),
-        time = program?.time(sheets.view.timedId),
+        rename = program?.rename(context.sheets),
+        time = program?.time(context.sheets.view.timedId),
         undo = state.undo?.prompt,
         message = state.message,
+        recoveryCount = context.recovery.warningCount,
+        recoveryWarnings = context.recovery.warnings,
+        refusal = state.refusal,
     )
 }
 
@@ -290,8 +301,9 @@ private fun Program.timeline(): List<TimelinePhase> {
 private fun Program.items(
     open: Set<String>,
     texts: (Int, SessionItem) -> SessionTexts,
+    recoveryPills: Map<String, RecoveryPillModel>,
 ): List<ProgramItem> {
-    if (phases.size < 2) return phases.flatMap { it.dayItems(number = null, texts) }
+    if (phases.size < 2) return phases.flatMap { it.dayItems(number = null, texts, recoveryPills) }
     return phases.flatMapIndexed { index, phase ->
         val header =
             ProgramItem.PhaseHeader(
@@ -308,7 +320,7 @@ private fun Program.items(
                 canDuplicate = canAddPhase(this),
                 canDelete = canRemovePhase(this),
             )
-        listOf(header) + if (header.open) phase.dayItems(header.number, texts) else emptyList()
+        listOf(header) + if (header.open) phase.dayItems(header.number, texts, recoveryPills) else emptyList()
     }
 }
 
@@ -316,6 +328,7 @@ private fun Program.items(
 private fun Phase.dayItems(
     number: Int?,
     texts: (Int, SessionItem) -> SessionTexts,
+    recoveryPills: Map<String, RecoveryPillModel>,
 ): List<ProgramItem> {
     val items =
         days.mapIndexed { index, day ->
@@ -331,6 +344,7 @@ private fun Phase.dayItems(
                         day.sessionItems().map {
                             it.copy(
                                 texts = texts(index + 1, it),
+                                recoveryPill = recoveryPills[it.id],
                             )
                         }
                     },

@@ -1,5 +1,6 @@
 package dk.rohden.denz.data.user
 
+import dk.rohden.denz.domain.recovery.RecoveryMode
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
 import kotlinx.coroutines.CancellationException
@@ -23,7 +24,14 @@ class LocalUserEdits
         internal val name = NameEdits(queue, user.observe(), user::setDisplayName)
         internal val units =
             UnitEdits(queue, preferences.observe(), preferences::setWeightUnit, preferences::setDistanceUnit)
-        internal val planning = PlanningEdits(queue, preferences.observe(), preferences::setPbMinRepsDefault)
+        internal val planning =
+            PlanningEdits(
+                queue,
+                preferences.observe(),
+                preferences::setPbMinRepsDefault,
+                preferences::setRecoveryMode,
+                preferences::setCrossProgramRecovery,
+            )
     }
 
 internal class NameEdits(
@@ -62,13 +70,41 @@ internal class UnitEdits(
 internal class PlanningEdits(
     queue: LocalUserWriteQueue,
     observed: Flow<UserPreferences?>,
-    private val write: suspend (Int) -> Unit,
+    private val writePbMinReps: suspend (Int) -> Unit,
+    private val writeRecoveryMode: suspend (RecoveryMode) -> Unit,
+    private val writeCrossProgramRecovery: suspend (Boolean) -> Unit,
 ) {
-    private val edits = RoomEdits(queue, null, observed.map { it?.pbMinRepsDefault })
+    private val edits =
+        RoomEdits(
+            queue,
+            PlanningSelections(),
+            observed.map {
+                PlanningSelections(
+                    it?.pbMinRepsDefault,
+                    it?.recoveryMode,
+                    it?.crossProgramRecovery,
+                )
+            },
+        )
     val state = edits.state
 
-    fun selectPbMinReps(reps: Int) = edits.submit(EditField.PB_MIN_REPS, { write(reps) }) { reps }
+    fun selectPbMinReps(reps: Int) =
+        edits.submit(EditField.PB_MIN_REPS, { writePbMinReps(reps) }) { it.copy(pbMinRepsDefault = reps) }
+
+    fun selectRecoveryMode(mode: RecoveryMode) =
+        edits.submit(EditField.RECOVERY_MODE, { writeRecoveryMode(mode) }) { it.copy(recoveryMode = mode) }
+
+    fun selectCrossProgramRecovery(enabled: Boolean) =
+        edits.submit(EditField.CROSS_PROGRAM_RECOVERY, { writeCrossProgramRecovery(enabled) }) {
+            it.copy(crossProgramRecovery = enabled)
+        }
 }
+
+internal data class PlanningSelections(
+    val pbMinRepsDefault: Int? = null,
+    val recoveryMode: RecoveryMode? = null,
+    val crossProgramRecovery: Boolean? = null,
+)
 
 // Keep identity so a fast rollback still wakes collectors that last saw the same confirmed value.
 internal class EditState<T>(
@@ -81,6 +117,8 @@ private enum class EditField {
     WEIGHT,
     DISTANCE,
     PB_MIN_REPS,
+    RECOVERY_MODE,
+    CROSS_PROGRAM_RECOVERY,
 }
 
 private class RoomEdits<T>(

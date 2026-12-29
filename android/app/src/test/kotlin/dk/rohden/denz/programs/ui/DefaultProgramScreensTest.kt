@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -31,8 +32,10 @@ import assertk.assertions.isGreaterThan
 import assertk.assertions.isNull
 import dk.rohden.denz.R
 import dk.rohden.denz.domain.program.Program
+import dk.rohden.denz.domain.recovery.RecoveryMode
 import dk.rohden.denz.navigation.navigationItem
 import dk.rohden.denz.navigation.showPlanTab
+import dk.rohden.denz.recovery.ui.REFUSAL_SHEET_TAG
 import dk.rohden.denz.testing.DEMO_CREDIT
 import dk.rohden.denz.testing.DEMO_PROGRAM
 import dk.rohden.denz.testing.DEMO_PROGRAM_ID
@@ -146,6 +149,17 @@ class DefaultProgramScreensTest {
 
     private fun seedDemo() = data.seed(demoBundle())
 
+    private fun seedDemoWithRecoveryWarnings() {
+        seedDemo()
+        data.update(checkNotNull(data.storedNamed("Chest")).copy(recoverySeconds = 168.0 * 60 * 60))
+        data.awaitWrites()
+    }
+
+    private fun refuseNewConflicts() {
+        runBlocking { data.preferences.setRecoveryMode(RecoveryMode.REFUSE) }
+        data.awaitWrites()
+    }
+
     private fun openPreview() {
         click(R.string.program_new)
         click(R.string.program_from_catalogue)
@@ -216,6 +230,57 @@ class DefaultProgramScreensTest {
         back()
         rule.await(hasText(copy.name))
         none(hasText(string(R.string.program_use)))
+    }
+
+    @Test
+    fun defaultProgramPreviewUsesTheRealRecoveryChecker() {
+        seedDemoWithRecoveryWarnings()
+        openPrograms()
+        openPreview()
+
+        rule.await(hasContentDescription("Recovery warning: Chest, 48 of 168 hours"))
+        rule.onNodeWithText("Chest 48h/168h").assertIsDisplayed()
+        rule.onNodeWithText("Move day").assertDoesNotExist()
+        assertNothingToChange()
+    }
+
+    @Test
+    fun copyingAFlaggedDefaultProgramKeepsItsRecoveryWarning() {
+        seedDemoWithRecoveryWarnings()
+        refuseNewConflicts()
+        openPrograms()
+        openPreview()
+        rule.await(hasContentDescription("Recovery warning: Chest, 48 of 168 hours"))
+
+        click(R.string.program_use)
+
+        rule.await(hasSetTextAction() and hasText(string(R.string.program_name)))
+        data.awaitWrites()
+        val copy = data.storedPrograms().single()
+        assertThat(copy.defaultKey).isNull()
+        rule.await(hasContentDescription("Recovery warning: Chest, 48 of 168 hours"))
+        rule.onNodeWithText("Chest 48h/168h").assertIsDisplayed()
+    }
+
+    @Test
+    fun startingAFlaggedDefaultProgramInRefuseModeCreatesAnActiveCopyWithTheSameWarning() {
+        seedDemoWithRecoveryWarnings()
+        refuseNewConflicts()
+        openPrograms()
+        openPreview()
+        rule.await(hasContentDescription("Recovery warning: Chest, 48 of 168 hours"))
+
+        rule.onNodeWithText(string(R.string.program_start)).performClick()
+
+        rule.await(hasSetTextAction() and hasText(string(R.string.program_name)))
+        data.awaitWrites()
+        val copy = data.storedPrograms().single()
+        assertThat(copy.lifecycle).isEqualTo("active")
+        assertThat(copy.defaultKey).isNull()
+        assertThat(tree(copy.id).shape()).isEqualTo(tree(DEMO_PROGRAM_ID).shape())
+        rule.await(hasContentDescription("Recovery warning: Chest, 48 of 168 hours"))
+        rule.onNodeWithText("Chest 48h/168h").assertIsDisplayed()
+        none(hasTestTag(REFUSAL_SHEET_TAG))
     }
 
     @Test

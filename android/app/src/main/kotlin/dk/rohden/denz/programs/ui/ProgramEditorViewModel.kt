@@ -12,27 +12,55 @@ import dk.rohden.denz.data.program.PlanShare
 import dk.rohden.denz.data.program.PlanSource
 import dk.rohden.denz.data.program.restart
 import dk.rohden.denz.data.program.start
+import dk.rohden.denz.data.recovery.CrossProgramFindings
+import dk.rohden.denz.data.recovery.CrossProgramFindingsResult
+import dk.rohden.denz.data.recovery.ProjectedSessionsSource
+import dk.rohden.denz.data.recovery.RecoveryInputsReader
+import dk.rohden.denz.data.user.LocalUserEdits
 import dk.rohden.denz.designsystem.RegionalSettings
+import dk.rohden.denz.di.ApplicationScope
 import dk.rohden.denz.di.DefaultDispatcher
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.exercise.NameResult
+import dk.rohden.denz.domain.program.MAX_DAYS_PER_PHASE
 import dk.rohden.denz.domain.program.PlanEdit
+import dk.rohden.denz.domain.program.Program
 import dk.rohden.denz.domain.program.SummaryUnits
 import dk.rohden.denz.domain.program.validateProgramName
+import dk.rohden.denz.domain.recovery.RecoveryConflict
+import dk.rohden.denz.domain.recovery.RecoveryInputs
+import dk.rohden.denz.domain.recovery.RecoveryMode
+import dk.rohden.denz.domain.recovery.RecoveryReport
 import dk.rohden.denz.domain.units.defaultUnitsFor
 import dk.rohden.denz.portable.data.ImportTarget
+import dk.rohden.denz.recovery.ui.MoveDayPosition
+import dk.rohden.denz.recovery.ui.MoveDaySheetState
+import dk.rohden.denz.recovery.ui.RecoveryConflictDetail
+import dk.rohden.denz.recovery.ui.RecoveryPillMapper
+import dk.rohden.denz.recovery.ui.RecoveryPillModel
+import dk.rohden.denz.recovery.ui.RecoveryPresentation
+import dk.rohden.denz.recovery.ui.RefusalUiState
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
+import java.time.Clock
 import java.util.Locale
+import java.util.Optional
 import javax.inject.Inject
 
 /** The route argument of the editor's graph. */
@@ -61,6 +89,15 @@ data class ProgramCallbacks(
     val sessions: SessionCallbacks = SessionCallbacks(),
     val blocks: BlockCallbacks = BlockCallbacks(),
     val editor: BlockEditorCallbacks = BlockEditorCallbacks(),
+    val recovery: RecoveryCallbacks = RecoveryCallbacks(),
+)
+
+@Immutable
+data class RecoveryCallbacks(
+    val onMoveDay: (RecoveryPillModel) -> Unit = {},
+    val onMoveDayDismiss: () -> Unit = {},
+    val onRefusalDismiss: (Long) -> Unit = {},
+    val onRecoveryModeSelect: (Long, RecoveryMode) -> Unit = { _, _ -> },
 )
 
 /** One view model for the whole editor of a program, so that all its screens share one tree and one order of writes. */
@@ -70,15 +107,35 @@ class ProgramEditorViewModel
     constructor(
         private val source: PlanSource,
         editing: PlanEditing,
+        recoveryInputsReader: RecoveryInputsReader,
         savedState: SavedStateHandle,
         @DefaultDispatcher private val dispatcher: CoroutineDispatcher,
         ids: IdGenerator,
         gymSupport: GymSupportReader,
         sharing: PlanShare,
         wording: SessionWording,
+        private val localUserEdits: LocalUserEdits,
+        projectedSessionsSource: Optional<ProjectedSessionsSource> = Optional.empty(),
+        clock: Clock,
+        @ApplicationScope private val applicationScope: CoroutineScope,
     ) : ViewModel() {
         private val programId: String = checkNotNull(savedState[PROGRAM_ID])
-        private val edits = PlanEdits(programId, editing, viewModelScope, ::written, ::rejected)
+        private val recoveryEvaluator = RecoveryEvaluator(dispatcher = dispatcher)
+        private val crossProgramFindings = CrossProgramFindings(source, projectedSessionsSource, clock, dispatcher)
+        private val edits =
+            PlanEdits(
+                programId,
+                editing,
+                viewModelScope,
+                ::written,
+                ::rejected,
+                refusalFor = { before, edit, promptId -> refusalGate.refusalFor(before, edit, promptId) },
+                // Outlives the editor, on the main thread that typing changes the same state from.
+                operationScope = applicationScope + Dispatchers.Main.immediate,
+            )
+        private val refusalGate by lazy {
+            RecoveryRefusalGate(recoveryEvaluator, { recoveryInputsReader.observe() }, { locale.value })
+        }
         private val programName = TypedName(savedState, NAME, ::nameEdit)
         private val phases = PhaseActions(savedState, edits, ids)
 
@@ -100,22 +157,64 @@ class ProgramEditorViewModel
         private val sessionStates = mutableMapOf<String, StateFlow<SessionUiState>>()
         private val blockStates = mutableMapOf<String, StateFlow<BlockEditorUiState>>()
 
-        internal val shares = ShareRequests(programId, sharing, viewModelScope)
+        private val recoveryInputs =
+            recoveryInputsReader
+                .observe()
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), RecoveryInputs.empty())
+        private val crossProgramReport = crossProgramFindings.observe(programId, recoveryInputs)
+
+        @OptIn(ExperimentalCoroutinesApi::class)
+        private val recoveryState: StateFlow<EditorRecoveryState> =
+            combine(edits.state, recoveryInputs, crossProgramReport, locale) { state, inputs, cross, locale ->
+                RecoveryEmission(state, inputs, cross, locale)
+            }.mapLatest { emission ->
+                val program = emission.plan.overlay.shown
+                val withinProgram =
+                    if (program == null || emission.inputs.mode == RecoveryMode.OFF) {
+                        RecoveryReport()
+                    } else {
+                        recoveryEvaluator.evaluate(program, emission.inputs)
+                    }
+                val cross =
+                    emission.crossProgram
+                        .takeIf { it.inputsVersion == emission.inputs.version }
+                        ?.report
+                        ?: RecoveryReport()
+                val report = RecoveryReport(withinProgram.conflicts + cross.conflicts)
+                EditorRecoveryState(
+                    plan = emission.plan,
+                    presentation = RecoveryPillMapper.map(program, report, emission.inputs, emission.locale),
+                    report = report,
+                    inputs = emission.inputs,
+                )
+            }.flowOn(dispatcher)
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), EditorRecoveryState())
+
+        private val moveDayActions = RecoveryMoveDayActions(viewModelScope, recoveryEvaluator)
+
+        internal val shares = ShareRequests(programId, sharing, applicationScope)
 
         val uiState: StateFlow<ProgramUiState> =
             combine(
-                edits.state,
+                recoveryState,
                 programName.field,
                 phases.name.field,
                 phases.view,
                 combine(sessions.sheets, regional, ::Pair),
-            ) { state, name, phaseName, view, (sheets, settings) ->
-                programUiState(state, name, phaseName, view, sheets) { day, session ->
+            ) { recovery, name, phaseName, view, (sheets, settings) ->
+                programUiState(
+                    recovery.plan,
+                    name,
+                    phaseName,
+                    view,
+                    EditorUiContext(sheets, recovery.presentation),
+                ) { day, session ->
                     wording.of(day, session, settings)
                 }
             }.combine(
                 gymItems(edits.state.map { it.overlay.shown }, gymSupport).onStart { emit(emptyList()) },
             ) { state, gyms -> state.copy(gyms = gyms) }
+                .combine(moveDayActions.state) { state, moveDayState -> state.copy(moveDay = moveDayState) }
                 .flowOn(dispatcher)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), ProgramUiState())
 
@@ -134,6 +233,16 @@ class ProgramEditorViewModel
                 sessions = sessions.callbacks,
                 blocks = blocks.callbacks,
                 editor = editor.callbacks,
+                recovery =
+                    RecoveryCallbacks(
+                        onMoveDay = { model -> moveDayActions.open(model, recoveryState.value) },
+                        onMoveDayDismiss = moveDayActions::dismiss,
+                        onRefusalDismiss = edits::dismiss,
+                        onRecoveryModeSelect = { promptId, mode ->
+                            edits.updateRefusalMode(promptId, mode)
+                            localUserEdits.planning.selectRecoveryMode(mode)
+                        },
+                    ),
             )
 
         init {
@@ -170,8 +279,14 @@ class ProgramEditorViewModel
         /** The state of the screen of one session. */
         fun session(sessionId: String): StateFlow<SessionUiState> =
             sessionStates.getOrPut(sessionId) {
-                combine(edits.state, inline.view, sessions.sheets, units) { state, view, sheets, units ->
-                    sessionUiState(sessionId, state, view, sheets, units)
+                combine(recoveryState, inline.view, sessions.sheets, units) { recovery, view, sheets, units ->
+                    sessionUiState(
+                        sessionId,
+                        recovery.plan,
+                        view,
+                        EditorUiContext(sheets, recovery.presentation),
+                        units,
+                    )
                 }.flowOn(dispatcher)
                     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), SessionUiState())
             }
@@ -230,3 +345,147 @@ class ProgramEditorViewModel
             editor.notes.rejected(edit)
         }
     }
+
+private data class RecoveryEmission(
+    val plan: PlanState,
+    val inputs: RecoveryInputs,
+    val crossProgram: CrossProgramFindingsResult,
+    val locale: Locale,
+)
+
+internal data class EditorRecoveryState(
+    val plan: PlanState = PlanState(),
+    val presentation: RecoveryPresentation = RecoveryPresentation(),
+    val report: RecoveryReport = RecoveryReport(),
+    val inputs: RecoveryInputs = RecoveryInputs.empty(),
+)
+
+internal class RecoveryRefusalGate(
+    private val evaluator: RecoveryEvaluator,
+    private val observeInputs: () -> kotlinx.coroutines.flow.Flow<RecoveryInputs>,
+    private val locale: () -> Locale,
+) {
+    suspend fun refusalFor(
+        before: Program,
+        edit: PlanEdit,
+        promptId: Long,
+    ): RefusalUiState? {
+        val inputs = observeInputs().first()
+        val conflict = evaluator.refusalConflict(before, edit, inputs, locale())
+        return conflict?.let { RefusalUiState(promptId, it, inputs.mode) }
+    }
+}
+
+internal class RecoveryMoveDayActions(
+    private val scope: CoroutineScope,
+    private val evaluator: RecoveryEvaluator,
+) {
+    val state = MutableStateFlow<MoveDaySheetState?>(null)
+    private var calculationId = 0L
+    private var calculation: Job? = null
+
+    fun open(
+        model: RecoveryPillModel,
+        recovery: EditorRecoveryState,
+    ) {
+        recovery.moveDayCalculation(model, calculationId + 1)?.let(::open)
+    }
+
+    internal fun open(calculation: PendingMoveDayCalculation) {
+        this.calculation?.cancel()
+        this.calculation = null
+        state.value = null
+        val nextCalculationId = calculation.sheet.calculationId
+        calculationId = nextCalculationId
+        state.value = calculation.sheet
+        this.calculation =
+            scope.launch {
+                val evaluations =
+                    evaluator.evaluateMoveDayPositions(
+                        program = calculation.program,
+                        phaseId = calculation.phaseId,
+                        dayId = calculation.sheet.dayId,
+                        inputs = calculation.inputs,
+                        conflicts = calculation.conflicts,
+                    )
+                state.update { pending ->
+                    if (pending?.calculationId != nextCalculationId) {
+                        pending
+                    } else {
+                        pending.copy(
+                            positions =
+                                pending.positions.mapIndexed { index, position ->
+                                    evaluations.getOrNull(index)?.let { evaluation ->
+                                        position.copy(
+                                            clearsConflict = evaluation.clearsConflict,
+                                            unavailable = evaluation.unavailable,
+                                        )
+                                    } ?: position
+                                },
+                        )
+                    }
+                }
+            }
+    }
+
+    fun dismiss() {
+        calculation?.cancel()
+        calculation = null
+        state.value = null
+    }
+}
+
+internal data class PendingMoveDayCalculation(
+    val sheet: MoveDaySheetState,
+    val program: Program,
+    val phaseId: String,
+    val inputs: RecoveryInputs,
+    val conflicts: List<RecoveryConflictDetail>,
+)
+
+private fun EditorRecoveryState.moveDayCalculation(
+    model: RecoveryPillModel,
+    calculationId: Long,
+): PendingMoveDayCalculation? =
+    plan.overlay.shown
+        ?.takeIf { it.defaultKey == null && inputs.mode != RecoveryMode.OFF }
+        ?.let { program ->
+            val currentConflicts =
+                model.conflicts.filter { detail ->
+                    report.conflicts.any {
+                        it.laterSessionId == detail.laterSessionId && it.muscleId == detail.muscleId
+                    }
+                }
+            currentConflicts.firstOrNull { it.laterPhaseDayCount > 1 }?.let { detail ->
+                program.phases
+                    .firstOrNull { it.id == detail.laterPhaseId }
+                    ?.takeIf { phase ->
+                        phase.days.size in 2..MAX_DAYS_PER_PHASE &&
+                            phase.days.any { it.id == detail.laterDayId }
+                    }?.let { phase ->
+                        val remaining = phase.days.filterNot { it.id == detail.laterDayId }
+                        val movingDay = phase.days.first { it.id == detail.laterDayId }
+                        val positions =
+                            phase.days.indices.map { position ->
+                                MoveDayPosition(
+                                    number = position + 1,
+                                    orderedDayIds =
+                                        (remaining.take(position) + movingDay + remaining.drop(position)).map { it.id },
+                                )
+                            }
+                        PendingMoveDayCalculation(
+                            sheet =
+                                MoveDaySheetState(
+                                    calculationId = calculationId,
+                                    dayId = detail.laterDayId,
+                                    dayNumber = detail.laterDayNumber,
+                                    positions = positions,
+                                ),
+                            program = program,
+                            phaseId = detail.laterPhaseId,
+                            inputs = inputs,
+                            conflicts = currentConflicts,
+                        )
+                    }
+            }
+        }

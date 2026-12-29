@@ -26,6 +26,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
@@ -33,6 +34,7 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isNull
 import dk.rohden.denz.R
 import dk.rohden.denz.domain.program.Day
+import dk.rohden.denz.domain.recovery.RecoveryMode
 import dk.rohden.denz.navigation.turnOnTalkBack
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.blockRow
@@ -41,6 +43,7 @@ import dk.rohden.denz.testing.phaseRow
 import dk.rohden.denz.testing.programRow
 import dk.rohden.denz.testing.sessionRow
 import dk.rohden.denz.testing.string
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -256,6 +259,42 @@ class ProgramDayScreensTest {
     }
 
     @Test
+    fun refusingADragResetsTheLocalOrderAndDoesNotOfferUndo() {
+        data.seed()
+        data.addChestExercise("press", "Chest Press")
+        runBlocking {
+            data.preferences.setRecoveryMode(RecoveryMode.REFUSE)
+            data.awaitWrites()
+        }
+        data.insert(programRow("p", "Split"))
+        data.insertPhases(phaseRow("ph", "p"))
+        data.insertDays(dayRow("d1", "p", "ph"), dayRow("d2", "p", "ph", 1), dayRow("d3", "p", "ph", 2))
+        data.insertSessions(
+            sessionRow("s1", "p", "d1", name = "Push"),
+            sessionRow("s2", "p", "d2", name = "Pull"),
+            sessionRow("s3", "p", "d3", name = "Legs"),
+        )
+        data.insertBlocks(
+            blockRow("b1", "p", "s1", "press"),
+            blockRow("b2", "p", "s2", "press"),
+            blockRow("b3", "p", "s3", "press"),
+        )
+        open()
+        rule.await(hasText("2 recovery warnings"))
+
+        dragToTop(3)
+
+        rule.await(hasText("Not saved"))
+        rule.onNodeWithText("Not saved").assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.action_undo)).assertDoesNotExist()
+        assertThat(days().map { it.id }).containsExactly("d1", "d2", "d3")
+        Espresso.pressBack()
+        rule.waitForIdle()
+        assertThat(names()).containsExactly(listOf("Push"), listOf("Pull"), listOf("Legs"))
+        assertThat(top(handle(1)) < top(handle(2)) && top(handle(2)) < top(handle(3))).isEqualTo(true)
+    }
+
+    @Test
     fun aDayIsAlsoMovedFromItsActions() {
         program("Push", "Pull")
         open()
@@ -301,6 +340,7 @@ class ProgramDayScreensTest {
 
         undo()
 
+        rule.await(hasText("Legs"))
         assertThat(days()).isEqualTo(before)
         assertThat(
             days()[1]
@@ -344,6 +384,7 @@ class ProgramDayScreensTest {
             .onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss))
             .performSemanticsAction(SemanticsActions.Dismiss)
         rule.awaitGone(hasText(string(R.string.program_session_name)))
+        rule.await(hasText("Lift"))
 
         assertThat(names()).containsExactly(listOf("Run", "Lift"))
         assertThat(top(hasText("Run"))).isEqualTo(minOf(top(hasText("Run")), top(hasText("Lift"))))
@@ -462,6 +503,8 @@ class ProgramDayScreensTest {
         setTime("Lift", "18 timer", "30 minutter")
 
         assertThat(times()).containsExactly(420, 1_110)
+        rule.await(hasText(timed("Run", "07.00")))
+        rule.await(hasText(timed("Lift", "18.30")))
         rule.onAllNodesWithText(timed("Run", "07.00")).assertCountEquals(1)
         rule.onNodeWithText(timed("Lift", "18.30")).assertIsDisplayed()
         assertThat(names()).containsExactly(listOf("Run", "Lift"))
@@ -478,6 +521,8 @@ class ProgramDayScreensTest {
         setTime("Lift", "6 o'clock", "30 minutes", period = "PM")
 
         assertThat(times()).containsExactly(420, 1_110)
+        rule.await(hasText(timed("Run", "7:00 AM")))
+        rule.await(hasText(timed("Lift", "6:30 PM")))
         rule.onNodeWithText(timed("Run", "7:00 AM")).assertIsDisplayed()
         rule.onNodeWithText(timed("Lift", "6:30 PM")).assertIsDisplayed()
 
@@ -498,7 +543,7 @@ class ProgramDayScreensTest {
         setTime(string(R.string.program_session, 2), "7 o'clock", "0 minutes", period = "AM")
 
         val row = hasText(timed(string(R.string.program_session, 2), "7:00 AM"))
-        rule.showItem(row)
+        rule.awaitItem(row)
         rule.onNode(row and hasText(string(R.string.program_no_exercises))).assertIsDisplayed()
         assertThat(days().single().sessions[0].timeOfDayMinutes).isNull()
         assertThat(days().single().sessions[1].timeOfDayMinutes).isEqualTo(420)

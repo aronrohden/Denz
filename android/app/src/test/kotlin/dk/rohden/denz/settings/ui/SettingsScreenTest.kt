@@ -16,6 +16,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasSetTextAction
@@ -46,6 +48,7 @@ import dk.rohden.denz.R
 import dk.rohden.denz.data.device.ThemePreference
 import dk.rohden.denz.data.user.UserPreferences
 import dk.rohden.denz.designsystem.theme.DenzTheme
+import dk.rohden.denz.domain.recovery.RecoveryMode
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.navigation.DenzApp
@@ -87,7 +90,8 @@ class SettingsScreenTest {
         rule.onNodeWithText("kg").assertIsDisplayed()
         rule.onNodeWithText("km").assertIsDisplayed()
         rule.onNodeWithContentDescription("Theme, System").assertIsDisplayed().assertIsSelected()
-        rule.onNodeWithText("About").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag(SETTINGS_CONTENT_TAG).performScrollToNode(hasText("About"))
+        rule.onNodeWithText("About").assertIsDisplayed()
         val about = rule.onNodeWithText("About").fetchSemanticsNode().boundsInRoot
 
         assertThat(general.top < about.top).isTrue()
@@ -105,7 +109,7 @@ class SettingsScreenTest {
                 .config[SemanticsProperties.CollectionInfo]
                 .rowCount
 
-        assertThat(settingsItemCount).isEqualTo(13)
+        assertThat(settingsItemCount).isEqualTo(15)
     }
 
     @Test
@@ -122,10 +126,10 @@ class SettingsScreenTest {
         val pbMinReps = rule.onNodeWithContentDescription("PB minimum reps (default)").performScrollTo()
         pbMinReps.assert(hasStateDescription("1"))
         rule.onNodeWithText("1 = any set counts").assertExists()
+        rule.onNodeWithTag(SETTINGS_CONTENT_TAG).performScrollToNode(hasText("About"))
         val about =
             rule
                 .onNodeWithText("About")
-                .performScrollTo()
                 .fetchSemanticsNode()
                 .positionInRoot.y
         assertThat(general < planningTop).isTrue()
@@ -135,6 +139,48 @@ class SettingsScreenTest {
                 .fetchSemanticsNode()
                 .positionInRoot.y < about,
         ).isTrue()
+    }
+
+    @Test
+    fun recoverySettingsShowTheirDefaultsAndSelectionsUpdateAtOnce() {
+        showSettings()
+        rule
+            .onNodeWithTag(SETTINGS_CONTENT_TAG)
+            .performScrollToNode(hasTestTag(SETTINGS_CROSS_PROGRAM_RECOVERY_ROW_TAG))
+
+        rule.onNodeWithContentDescription("Recovery check, Warn").assertIsSelected()
+        rule.onNodeWithText("Warn, but allow changes").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag(SETTINGS_CROSS_PROGRAM_RECOVERY_ROW_TAG).assertIsOff()
+        rule.onNodeWithText("Check recovery between active programs using their calendar dates").assertExists()
+
+        rule.onNodeWithContentDescription("Recovery check, Off").performClick()
+
+        rule.onNodeWithContentDescription("Recovery check, Off").assertIsSelected()
+        rule.onNodeWithText("Never warn or block").assertIsDisplayed()
+
+        rule.onNodeWithContentDescription("Recovery check, Refuse").performClick()
+
+        rule.onNodeWithContentDescription("Recovery check, Refuse").assertIsSelected()
+        rule.onNodeWithText("Block new conflicts").assertIsDisplayed()
+        rule.onNodeWithTag(SETTINGS_CROSS_PROGRAM_RECOVERY_ROW_TAG).performClick().assertIsOn()
+    }
+
+    @Test
+    fun recoveryModeChoicesExplainEveryOptionAtTwoHundredPercentFontScale() {
+        RuntimeEnvironment.setFontScale(2f)
+        showSettings()
+        rule
+            .onNodeWithTag(SETTINGS_CONTENT_TAG)
+            .performScrollToNode(hasTestTag(SETTINGS_RECOVERY_MODE_ROW_TAG))
+
+        rule.onNodeWithContentDescription("Recovery check, Warn, Change").performClick()
+
+        rule.onNodeWithText("Choose Recovery check").assertIsDisplayed()
+        listOf(
+            "Recovery check, Off: Never warn or block",
+            "Recovery check, Warn: Warn, but allow changes",
+            "Recovery check, Refuse: Block new conflicts",
+        ).forEach { rule.onNodeWithContentDescription(it).assertIsDisplayed() }
     }
 
     @Test
@@ -264,7 +310,8 @@ class SettingsScreenTest {
         assertThat(railBounds.map { it.left }.distinct().size).isEqualTo(1)
         assertThat(railBounds.map { it.top }.distinct().size).isEqualTo(3)
         rule.onNodeWithText("General").assertIsDisplayed()
-        rule.onNodeWithText("About").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag(SETTINGS_CONTENT_TAG).performScrollToNode(hasText("About"))
+        rule.onNodeWithText("About").assertIsDisplayed()
         rule.navigationItem(R.string.profile_title).assertIsSelected()
         assertThat(content.width <= 600.dp.value * rule.density.density).isTrue()
         assertThat(content.left >= railRight).isTrue()
@@ -350,8 +397,7 @@ class SettingsScreenTest {
         showSettings()
 
         rule
-            .onNodeWithText("Version")
-            .performScrollTo()
+            .scrollToRow("Version")
             .assertIsDisplayed()
             .assertTextEquals("Version", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
     }
@@ -433,6 +479,8 @@ class SettingsScreenTest {
                     onThemeSelect = {},
                     onOpenLicences = { openedLicences += 1 },
                     onPbMinRepsSelect = {},
+                    onRecoveryModeSelect = {},
+                    onCrossProgramRecoveryChange = {},
                 )
             }
         }
@@ -464,6 +512,8 @@ class SettingsScreenTest {
                     onThemeSelect = { state = state.copy(theme = it) },
                     onOpenLicences = {},
                     onPbMinRepsSelect = { state = state.copy(pbMinRepsDefault = it) },
+                    onRecoveryModeSelect = { state = state.copy(recoveryMode = it) },
+                    onCrossProgramRecoveryChange = { state = state.copy(crossProgramRecovery = it) },
                 )
             }
         }
@@ -487,6 +537,14 @@ class SettingsScreenTest {
 
         override suspend fun setPbMinRepsDefault(reps: Int) {
             values.value = values.value!!.copy(pbMinRepsDefault = reps)
+        }
+
+        override suspend fun setRecoveryMode(mode: RecoveryMode) {
+            values.value = values.value!!.copy(recoveryMode = mode)
+        }
+
+        override suspend fun setCrossProgramRecovery(enabled: Boolean) {
+            values.value = values.value!!.copy(crossProgramRecovery = enabled)
         }
     }
 

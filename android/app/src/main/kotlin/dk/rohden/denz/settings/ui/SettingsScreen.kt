@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,6 +50,7 @@ import dk.rohden.denz.designsystem.ShowBarsAtContentTop
 import dk.rohden.denz.designsystem.WeightUnitChoice
 import dk.rohden.denz.designsystem.cappedContentWidth
 import dk.rohden.denz.domain.exercise.PB_MIN_REPS
+import dk.rohden.denz.domain.recovery.RecoveryMode
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
 
@@ -66,6 +69,8 @@ fun SettingsRoute(
         onDistanceUnitSelect = viewModel::selectDistanceUnit,
         onThemeSelect = viewModel::selectTheme,
         onPbMinRepsSelect = viewModel::selectPbMinRepsDefault,
+        onRecoveryModeSelect = viewModel::selectRecoveryMode,
+        onCrossProgramRecoveryChange = viewModel::selectCrossProgramRecovery,
         onOpenLicences = onOpenLicences,
         modifier = modifier,
         defaultContent =
@@ -100,6 +105,8 @@ fun SettingsScreen(
     onOpenLicences: () -> Unit,
     onPbMinRepsSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    onRecoveryModeSelect: (RecoveryMode) -> Unit = {},
+    onCrossProgramRecoveryChange: (Boolean) -> Unit = {},
     defaultContent: DefaultContentActions = DefaultContentActions(),
 ) {
     val context = LocalContext.current
@@ -142,7 +149,14 @@ fun SettingsScreen(
                 contentPadding = padding,
             ) {
                 settingsRows(uiState, onWeightUnitSelect, onDistanceUnitSelect, onThemeSelect)
-                planningSection(uiState.pbMinRepsDefault, onPbMinRepsSelect)
+                planningSection(
+                    recoveryMode = uiState.recoveryMode,
+                    crossProgramRecovery = uiState.crossProgramRecovery,
+                    pbMinReps = uiState.pbMinRepsDefault,
+                    onPbMinRepsSelect = onPbMinRepsSelect,
+                    onRecoveryModeSelect = onRecoveryModeSelect,
+                    onCrossProgramRecoveryChange = onCrossProgramRecoveryChange,
+                )
                 defaultContentSection(uiState, defaultContent)
                 aboutSection(uiState.versionName, uiState.versionCode, onOpenLicences, openPrivacyPolicy)
             }
@@ -228,8 +242,12 @@ private fun LazyListScope.themeRow(
 }
 
 private fun LazyListScope.planningSection(
+    recoveryMode: RecoveryMode,
+    crossProgramRecovery: Boolean,
     pbMinReps: Int,
     onPbMinRepsSelect: (Int) -> Unit,
+    onRecoveryModeSelect: (RecoveryMode) -> Unit,
+    onCrossProgramRecoveryChange: (Boolean) -> Unit,
 ) {
     item {
         SettingsSectionTitle(
@@ -251,6 +269,57 @@ private fun LazyListScope.planningSection(
                     .testTag(SETTINGS_PB_MIN_REPS_ROW_TAG)
                     .padding(horizontal = 24.dp, vertical = 12.dp),
             supportingText = stringResource(R.string.settings_pb_min_reps_supporting),
+        )
+    }
+    recoveryModeRow(recoveryMode, onRecoveryModeSelect)
+    item {
+        SettingsRow(
+            title = stringResource(R.string.settings_cross_program_recovery),
+            supportingText = stringResource(R.string.settings_cross_program_recovery_supporting),
+            modifier =
+                Modifier
+                    .toggleable(
+                        value = crossProgramRecovery,
+                        role = Role.Switch,
+                        onValueChange = onCrossProgramRecoveryChange,
+                    ).testTag(SETTINGS_CROSS_PROGRAM_RECOVERY_ROW_TAG),
+            trailingContent = { Switch(checked = crossProgramRecovery, onCheckedChange = null) },
+        )
+    }
+}
+
+private fun LazyListScope.recoveryModeRow(
+    selected: RecoveryMode,
+    onSelect: (RecoveryMode) -> Unit,
+) {
+    item {
+        PreferenceChoice(
+            title = stringResource(R.string.settings_recovery_mode),
+            selected = selected,
+            choices =
+                listOf(
+                    PreferenceChoiceOption(
+                        RecoveryMode.OFF,
+                        stringResource(R.string.settings_recovery_mode_off),
+                        stringResource(R.string.settings_recovery_mode_off_supporting),
+                    ),
+                    PreferenceChoiceOption(
+                        RecoveryMode.WARN,
+                        stringResource(R.string.settings_recovery_mode_warn),
+                        stringResource(R.string.settings_recovery_mode_warn_supporting),
+                    ),
+                    PreferenceChoiceOption(
+                        RecoveryMode.REFUSE,
+                        stringResource(R.string.settings_recovery_mode_refuse),
+                        stringResource(R.string.settings_recovery_mode_refuse_supporting),
+                    ),
+                ),
+            onSelect = onSelect,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .testTag(SETTINGS_RECOVERY_MODE_ROW_TAG)
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
         )
     }
 }
@@ -350,3 +419,5 @@ const val SETTINGS_WEIGHT_ROW_TAG = "settings_weight_row"
 const val SETTINGS_DISTANCE_ROW_TAG = "settings_distance_row"
 const val SETTINGS_THEME_ROW_TAG = "settings_theme_row"
 const val SETTINGS_PB_MIN_REPS_ROW_TAG = "settings_pb_min_reps_row"
+const val SETTINGS_RECOVERY_MODE_ROW_TAG = "settings_recovery_mode_row"
+const val SETTINGS_CROSS_PROGRAM_RECOVERY_ROW_TAG = "settings_cross_program_recovery_row"

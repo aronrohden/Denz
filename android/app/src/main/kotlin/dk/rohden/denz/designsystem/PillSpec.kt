@@ -7,4 +7,5 @@ data class PillSpec(
     val detail: PillDetail,
     val text: String? = null,
     val description: String = name,
+    val onClick: (() -> Unit)? = null,
 )

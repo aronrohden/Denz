@@ -26,7 +26,7 @@ class StartupBenchmark {
             setupBlock = {
                 if (iteration == 0) {
                     // Without what earlier classes left behind, such as the large program.
-                    device.executeShellCommand("pm clear $TARGET_PACKAGE")
+                    clearApp()
                     signInWithUnsyncedChanges()
                 }
                 pressHome()
@@ -52,7 +52,7 @@ class FreshInstallStartupBenchmark {
             iterations = STARTUP_ITERATIONS,
             setupBlock = {
                 pressHome()
-                device.executeShellCommand("pm clear $TARGET_PACKAGE")
+                clearApp()
             },
         ) {
             startActivityAndWait()
@@ -95,9 +95,11 @@ class LargeProgramFrameTimingBenchmark {
             startupMode = null,
             iterations = FRAME_TIMING_ITERATIONS,
             setupBlock = {
+                if (iteration == 0) clearApp()
                 launchHome()
                 requireAppDrawn()
                 if (iteration == 0) ensureLargeProgram()
+                useRefuseRecoveryMode()
             },
         ) {
             programsJourney()

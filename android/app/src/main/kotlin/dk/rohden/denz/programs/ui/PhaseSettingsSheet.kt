@@ -97,6 +97,7 @@ private fun GapStepper(
                 pluralStringResource(R.plurals.program_days, days, days)
             },
         onValueChange = { callbacks.onGapChange(settings.phaseId, it) },
+        onStep = { callbacks.onGapStep(settings.phaseId, it) },
         modifier = modifier,
     )
 }
@@ -134,6 +135,7 @@ private fun LengthChoice(
                 max = REPEAT_COUNT.last,
                 valueText = pluralStringResource(R.plurals.program_times, count, count),
                 onValueChange = { callbacks.onLengthChange(settings.phaseId, PhaseLength.Repeat(it)) },
+                onStep = { callbacks.onRepeatStep(settings.phaseId, it) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
             )
         }

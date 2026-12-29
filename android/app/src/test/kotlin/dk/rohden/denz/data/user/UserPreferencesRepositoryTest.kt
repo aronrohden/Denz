@@ -16,6 +16,7 @@ import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.device.ThemePreference
 import dk.rohden.denz.data.sync.isDirty
 import dk.rohden.denz.di.IdGenerator
+import dk.rohden.denz.domain.recovery.RecoveryMode
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
 import kotlinx.coroutines.CoroutineScope
@@ -206,6 +207,92 @@ class UserPreferencesRepositoryTest {
                 )
                 assertThat(observed().showDefaultExercises).isTrue()
                 assertThat(observed().showDefaultPrograms).isTrue()
+            } finally {
+                database.close()
+            }
+        }
+
+    @Test
+    fun recoverySettingsDefaultToUnchosenValuesAndTrackChangesIndependently() =
+        runBlocking(Dispatchers.IO) {
+            val database = openInMemoryDatabase()
+            val repositories = repositories(database)
+            try {
+                repositories.localUser.ensureLocalUser()
+                val created = database.userPreferencesDao().findLive()!!
+                assertThat(created.recoveryMode).isEqualTo(RecoveryMode.WARN.code)
+                assertThat(created.recoveryModeChangedAt).isEqualTo(Instant.EPOCH)
+                assertThat(created.crossProgramRecovery).isFalse()
+                assertThat(created.crossProgramRecoveryChangedAt).isEqualTo(Instant.EPOCH)
+                assertThat(
+                    repositories.preferences
+                        .observe()
+                        .first()
+                        ?.recoveryMode,
+                ).isEqualTo(RecoveryMode.WARN)
+                assertThat(
+                    repositories.preferences
+                        .observe()
+                        .first()
+                        ?.crossProgramRecovery,
+                ).isEqualTo(false)
+                database.userPreferencesDao().update(created.copy(syncedRevision = created.localRevision))
+
+                repositories.preferences.setRecoveryMode(RecoveryMode.REFUSE)
+
+                val recoveryChanged = database.userPreferencesDao().findLive()!!
+                assertThat(recoveryChanged.recoveryMode).isEqualTo(RecoveryMode.REFUSE.code)
+                assertThat(recoveryChanged.recoveryModeChangedAt).isEqualTo(CREATED_AT)
+                assertThat(recoveryChanged.crossProgramRecoveryChangedAt).isEqualTo(Instant.EPOCH)
+                assertThat(recoveryChanged.isDirty()).isTrue()
+                assertThat(
+                    repositories.preferences
+                        .observe()
+                        .first()
+                        ?.recoveryMode,
+                ).isEqualTo(RecoveryMode.REFUSE)
+
+                repositories.preferences.setCrossProgramRecovery(true)
+
+                val crossProgramChanged = database.userPreferencesDao().findLive()!!
+                assertThat(crossProgramChanged.crossProgramRecovery).isTrue()
+                assertThat(crossProgramChanged.crossProgramRecoveryChangedAt).isEqualTo(CREATED_AT)
+                assertThat(crossProgramChanged.recoveryModeChangedAt).isEqualTo(recoveryChanged.recoveryModeChangedAt)
+                assertThat(crossProgramChanged.localRevision).isEqualTo(recoveryChanged.localRevision + 1)
+                assertThat(
+                    repositories.preferences
+                        .observe()
+                        .first()
+                        ?.crossProgramRecovery,
+                ).isEqualTo(true)
+            } finally {
+                database.close()
+            }
+        }
+
+    @Test
+    fun anUnknownRecoveryModeReadsAsWarnWithoutChangingTheStoredCode() =
+        runBlocking(Dispatchers.IO) {
+            val database = openInMemoryDatabase()
+            val repositories = repositories(database)
+            try {
+                repositories.localUser.ensureLocalUser()
+                val created = database.userPreferencesDao().findLive()!!
+                database.userPreferencesDao().update(created.copy(recoveryMode = "future-mode"))
+
+                assertThat(
+                    repositories.preferences
+                        .observe()
+                        .first()
+                        ?.recoveryMode,
+                ).isEqualTo(RecoveryMode.WARN)
+                assertThat(database.userPreferencesDao().findLive()?.recoveryMode).isEqualTo("future-mode")
+
+                repositories.preferences.setRecoveryMode(RecoveryMode.WARN)
+
+                val changed = database.userPreferencesDao().findLive()!!
+                assertThat(changed.recoveryMode).isEqualTo(RecoveryMode.WARN.code)
+                assertThat(changed.recoveryModeChangedAt).isEqualTo(CREATED_AT)
             } finally {
                 database.close()
             }

@@ -300,7 +300,7 @@ class BlockEditorScreenTest {
         assertThat(stored().sets.map { it.reps to it.weightKg }).containsExactly(*Array(4) { 10 to 60.0 })
         rule.await(hasText(string(R.string.action_undo)))
         click(hasText(string(R.string.action_undo)))
-        rule.waitUntil { stored().customised }
+        rule.awaitTrue { stored().customised }
         assertThat(stored().sets.map { it.reps }).containsExactly(10, 8, 8, 6)
     }
 

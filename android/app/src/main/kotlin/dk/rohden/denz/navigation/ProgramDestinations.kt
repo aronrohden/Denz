@@ -1,5 +1,6 @@
 package dk.rohden.denz.navigation
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -7,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
@@ -19,6 +21,7 @@ import dk.rohden.denz.exercises.ui.ExercisePickerViewModel
 import dk.rohden.denz.exercises.ui.ExerciseTitle
 import dk.rohden.denz.exercises.ui.labelResourceId
 import dk.rohden.denz.plan.ui.PlanPrompts
+import dk.rohden.denz.portable.data.ImportTarget
 import dk.rohden.denz.portable.ui.rememberImportPicker
 import dk.rohden.denz.portable.ui.rememberShareSheet
 import dk.rohden.denz.programs.ui.ProgramEditorViewModel
@@ -76,7 +79,6 @@ internal fun NavGraphBuilder.programEditorDestination(
             val programId = remember(graph) { graph.toRoute<ProgramEditorRoute>().programId }
             val viewModel = viewModelProvider(graph)
             val close: () -> Unit = { navController.popBackStack<ProgramEditorRoute>(inclusive = true) }
-            val closeAsking = { request: String -> navController.askOpener(request, programId, close) }
             var addingTo by rememberSaveable { mutableStateOf<String?>(null) }
             var swapping by rememberSaveable { mutableStateOf<String?>(null) }
             // Kept while the file picker is open, which the system may show over a destroyed app.
@@ -86,47 +88,83 @@ internal fun NavGraphBuilder.programEditorDestination(
                 rememberImportPicker {
                     navController.navigate(ImportRoute(it, targetKind, targetId)) { launchSingleTop = true }
                 }
+            val navigation =
+                programPanesNavigation(
+                    navController = navController,
+                    programId = programId,
+                    close = close,
+                    onMissing = close,
+                    onAddExercise = { addingTo = it },
+                    onSwapExercise = { swapping = it },
+                    onAddFromFile = {
+                        viewModel.flush()
+                        targetKind = it.kind.name
+                        targetId = it.id
+                        pickFile()
+                    },
+                    onShare = rememberShareSheet(),
+                )
             ProgramPanes(
                 viewModel = viewModel,
-                navigation =
-                    ProgramPanesNavigation(
-                        onNavigateUp = { navController.popBackStack() },
-                        onMissing = close,
-                        onCopy = { closeAsking(COPIED_PROGRAM_ID) },
-                        onStartCopy = { closeAsking(STARTED_PROGRAM_ID) },
-                        onDelete = { closeAsking(DELETED_PROGRAM_ID) },
-                        onAddExercise = { addingTo = it },
-                        onSwapExercise = { swapping = it },
-                        onAddFromFile = {
-                            viewModel.flush()
-                            targetKind = it.kind.name
-                            targetId = it.id
-                            pickFile()
-                        },
-                        onShare = rememberShareSheet(),
-                    ),
+                navigation = navigation,
                 exerciseTitle = { ExerciseTitle(it) },
                 conventionLabel = { stringResource(it.labelResourceId) },
             )
-            if (addingTo != null || swapping != null) {
-                ExercisePicker(
-                    navController = navController,
-                    opener = entry,
-                    viewModelProvider = pickerViewModelProvider,
-                    onPick = { picked ->
-                        addingTo?.let { viewModel.callbacks.blocks.onAdd(it, picked.exerciseId, picked.optionId) }
-                        swapping?.let { viewModel.callbacks.blocks.onSwap(it, picked.exerciseId, picked.optionId) }
-                        addingTo = null
-                        swapping = null
-                    },
-                    onDismiss = {
-                        addingTo = null
-                        swapping = null
-                    },
-                )
-            }
+            ProgramExercisePickerOverlay(
+                visible = addingTo != null || swapping != null,
+                content = {
+                    ExercisePicker(
+                        navController = navController,
+                        opener = entry,
+                        viewModelProvider = pickerViewModelProvider,
+                        onPick = { picked ->
+                            addingTo?.let { viewModel.callbacks.blocks.onAdd(it, picked.exerciseId, picked.optionId) }
+                            swapping?.let { viewModel.callbacks.blocks.onSwap(it, picked.exerciseId, picked.optionId) }
+                            addingTo = null
+                            swapping = null
+                        },
+                        onDismiss = {
+                            addingTo = null
+                            swapping = null
+                        },
+                    )
+                },
+            )
         }
     }
+}
+
+private fun programPanesNavigation(
+    navController: NavHostController,
+    programId: String,
+    close: () -> Unit,
+    onMissing: () -> Unit,
+    onAddExercise: (String) -> Unit,
+    onSwapExercise: (String) -> Unit,
+    onAddFromFile: (ImportTarget) -> Unit,
+    onShare: (String) -> Unit,
+) = ProgramPanesNavigation(
+    onNavigateUp = { navController.popBackStack() },
+    onMissing = onMissing,
+    onCopy = { navController.askOpener(COPIED_PROGRAM_ID, programId, close) },
+    onStartCopy = { navController.askOpener(STARTED_PROGRAM_ID, programId, close) },
+    onDelete = { navController.askOpener(DELETED_PROGRAM_ID, programId, close) },
+    onAddExercise = onAddExercise,
+    onSwapExercise = onSwapExercise,
+    onChangeRecovery = { muscleId ->
+        navController.navigate(MuscleGroupEditorRoute(muscleId)) { launchSingleTop = true }
+    },
+    onAddFromFile = onAddFromFile,
+    onShare = onShare,
+)
+
+@Composable
+private fun ProgramExercisePickerOverlay(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    if (visible) Box(modifier) { content() }
 }
 
 internal fun NavHostController.openProgram(programId: String) {

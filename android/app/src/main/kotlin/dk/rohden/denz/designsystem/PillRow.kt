@@ -1,8 +1,11 @@
 package dk.rohden.denz.designsystem
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -65,6 +68,7 @@ fun PillRow(
                         pill.detail,
                         text = pill.text,
                         description = pill.description,
+                        onClick = pill.onClick,
                     )
                 }.first().measure(loose)
             }
@@ -153,7 +157,15 @@ private fun IndicatorListSheet(
         ) {
             Text(stringResource(R.string.pill_overflow_title), style = MaterialTheme.typography.titleLarge)
             pills.forEach { pill ->
+                val open =
+                    pill.onClick?.let { onClick ->
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) {
+                            onDismiss()
+                            onClick()
+                        }
+                    }
                 Row(
+                    modifier = open ?: Modifier,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

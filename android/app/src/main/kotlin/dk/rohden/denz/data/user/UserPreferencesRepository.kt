@@ -7,6 +7,7 @@ import dk.rohden.denz.data.sync.SyncedMetadata
 import dk.rohden.denz.data.sync.changeField
 import dk.rohden.denz.domain.exercise.DEFAULT_PB_MIN_REPS
 import dk.rohden.denz.domain.exercise.PB_MIN_REPS
+import dk.rohden.denz.domain.recovery.RecoveryMode
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.domain.units.defaultUnitsFor
@@ -20,6 +21,8 @@ data class UserPreferences(
     val weightUnit: WeightUnit,
     val distanceUnit: DistanceUnit,
     val pbMinRepsDefault: Int = DEFAULT_PB_MIN_REPS,
+    val recoveryMode: RecoveryMode = RecoveryMode.WARN,
+    val crossProgramRecovery: Boolean = false,
     val showDefaultExercises: Boolean = true,
     val showDefaultPrograms: Boolean = true,
     /** The user's choice, which may name a gym that is gone; see DefaultGymResolver. */
@@ -52,6 +55,20 @@ class UserPreferencesRepository
                 copy(pbMinRepsDefault = value, pbMinRepsDefaultChangedAt = at)
             }
         }
+
+        suspend fun setRecoveryMode(mode: RecoveryMode) =
+            change(mode.code, { recoveryMode }, { recoveryModeChangedAt }) { value, at ->
+                copy(recoveryMode = value, recoveryModeChangedAt = at)
+            }
+
+        suspend fun setCrossProgramRecovery(enabled: Boolean) =
+            change(
+                enabled,
+                { crossProgramRecovery },
+                { crossProgramRecoveryChangedAt },
+            ) { value, at ->
+                copy(crossProgramRecovery = value, crossProgramRecoveryChangedAt = at)
+            }
 
         suspend fun setShowDefaultExercises(show: Boolean) =
             change(
@@ -115,6 +132,8 @@ internal fun UserPreferencesEntity.toUserPreferences() =
         weightUnit.toWeightUnit(),
         distanceUnit.toDistanceUnit(),
         pbMinRepsDefault.takeIf { it in PB_MIN_REPS } ?: DEFAULT_PB_MIN_REPS,
+        RecoveryMode.fromCode(recoveryMode),
+        crossProgramRecovery,
         showDefaultExercises.chosenOrShown(showDefaultExercisesChangedAt),
         showDefaultPrograms.chosenOrShown(showDefaultProgramsChangedAt),
         defaultGymId,

@@ -1,9 +1,7 @@
 package dk.rohden.denz.designsystem
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,29 +13,17 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dk.rohden.denz.domain.exercise.SearchKey
 import dk.rohden.denz.domain.exercise.capSearchText
 import dk.rohden.denz.domain.exercise.searchWords
-
-private const val DISABLED_ALPHA = 0.38f
-
-/** [supportingText] can say why the option cannot be picked. */
-@Immutable
-data class PickerOption(
-    val option: SelectOption,
-    val enabled: Boolean = true,
-    val supportingText: String? = null,
-)
 
 /**
  * One choice out of [options], which can be searched. [footer] follows the options and is told the search text and
@@ -83,37 +69,16 @@ fun SearchPickerSheet(
                 )
             }
             LazyColumn {
-                items(shown, key = { it.option.id }) { PickerRow(it, onChoose) }
+                items(shown, key = { it.option.id }) { item ->
+                    SheetRow(
+                        text = item.option.label,
+                        onClick = { onChoose(item.option.id) },
+                        enabled = item.enabled,
+                        supportingTexts = listOfNotNull(item.supportingText),
+                    )
+                }
                 item { footer(query, shown.isNotEmpty()) }
             }
-        }
-    }
-}
-
-@Composable
-private fun PickerRow(
-    item: PickerOption,
-    onChoose: (String) -> Unit,
-) {
-    val colour = MaterialTheme.colorScheme.onSurface
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clickable(enabled = item.enabled, role = Role.Button) { onChoose(item.option.id) }
-            .heightIn(min = 48.dp)
-            .padding(horizontal = 24.dp, vertical = 12.dp),
-    ) {
-        Text(
-            text = item.option.label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = if (item.enabled) colour else colour.copy(alpha = DISABLED_ALPHA),
-        )
-        item.supportingText?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }

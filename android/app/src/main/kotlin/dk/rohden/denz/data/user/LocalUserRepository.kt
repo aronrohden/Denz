@@ -8,6 +8,7 @@ import dk.rohden.denz.data.sync.changeField
 import dk.rohden.denz.data.sync.newSyncedMetadata
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.exercise.DEFAULT_PB_MIN_REPS
+import dk.rohden.denz.domain.recovery.RecoveryMode
 import dk.rohden.denz.domain.units.defaultUnitsFor
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -98,6 +99,10 @@ class LocalUserRepository
                     distanceUnitChangedAt = now,
                     pbMinRepsDefault = DEFAULT_PB_MIN_REPS,
                     pbMinRepsDefaultChangedAt = now,
+                    recoveryMode = RecoveryMode.WARN.code,
+                    recoveryModeChangedAt = Instant.EPOCH,
+                    crossProgramRecovery = false,
+                    crossProgramRecoveryChangedAt = Instant.EPOCH,
                     showDefaultExercises = true,
                     showDefaultExercisesChangedAt = now,
                     showDefaultPrograms = true,

@@ -36,7 +36,9 @@ import dk.rohden.denz.data.program.ProgramPhaseEntity
 import dk.rohden.denz.data.program.ProgramRepository
 import dk.rohden.denz.data.program.ProgramSessionEntity
 import dk.rohden.denz.data.program.ProgramSetEntity
+import dk.rohden.denz.data.recovery.RecoveryInputsReader
 import dk.rohden.denz.data.sync.DefaultIds
+import dk.rohden.denz.data.user.LocalUserEdits
 import dk.rohden.denz.data.user.LocalUserRepository
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.data.user.UserPreferencesRepository
@@ -58,6 +60,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.junit.rules.ExternalResource
 import java.time.Clock
@@ -81,7 +84,16 @@ class MasterDataFixture(
             .allowMainThreadQueries()
             .apply { if (onQuery != null) setQueryCallback({ sql, _ -> onQuery(sql) }, { it.run() }) }
             .build()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+
+    /** The application scope of a program editor, apart from [scope], where some work never ends. */
+    val editorScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+
+    /** Whether an edit is still being checked or stored. */
+    val editing: Boolean
+        get() =
+            editorScope.coroutineContext.job.children
+                .any()
     private val dataStore = MemoryDataStore()
     private val generated = AtomicInteger()
 
@@ -111,10 +123,12 @@ class MasterDataFixture(
     val programRepository = ProgramRepository(database, exerciseRepository, Dispatchers.Default)
     val planWriter = PlanWriter(database, queue, clock, ids)
     val users = LocalUserRepository(database, clock, ids)
+    val localUserEdits by lazy { LocalUserEdits(users, preferences, queue) }
     val planSharing by lazy {
         PlanSharing(context, queue, database, programRepository, users, shareFiles, Dispatchers.Default)
     }
     val gymSupport = GymSupportReader(database, preferences, Dispatchers.Default)
+    val recoveryInputsReader = RecoveryInputsReader(database, Dispatchers.Unconfined)
 
     fun storedPrograms(): List<ProgramEntity> =
         runBlocking(Dispatchers.IO) {
@@ -159,6 +173,12 @@ class MasterDataFixture(
             override suspend fun setDistanceUnit(distanceUnit: DistanceUnit) = preferences.setDistanceUnit(distanceUnit)
 
             override suspend fun setPbMinRepsDefault(reps: Int) = preferences.setPbMinRepsDefault(reps)
+
+            override suspend fun setRecoveryMode(mode: dk.rohden.denz.domain.recovery.RecoveryMode) =
+                preferences.setRecoveryMode(mode)
+
+            override suspend fun setCrossProgramRecovery(enabled: Boolean) =
+                preferences.setCrossProgramRecovery(enabled)
         }
 
     fun useDistanceUnit(unit: DistanceUnit) = runBlocking(Dispatchers.IO) { preferences.setDistanceUnit(unit) }
@@ -280,6 +300,7 @@ class MasterDataFixture(
 
     override fun close() {
         awaitWrites()
+        editorScope.cancel()
         scope.cancel()
         database.close()
     }

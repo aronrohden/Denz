@@ -217,13 +217,18 @@ With Recovery check set to Warn or Refuse, the program editor SHALL show a recov
 - **THEN** the Chest pill disappears from "Push" in the same moment the blocks disappear
 
 ### Requirement: A pill explains the conflict and offers fixes
-Tapping a recovery pill SHALL show, per conflict, the group, the earlier session with its day and phase (and whether it is the previous repetition or phase), and elapsed and required time, with Move day, Swap exercise and Change recovery. One conflict SHALL use a rich tooltip, several a bottom sheet. Long-press SHALL show the pill's name. Dismissing SHALL change nothing.
+Tapping a recovery pill SHALL show, per conflict, the group, the earlier session with its day, its phase if the program has more than one (and whether it is the previous repetition or phase), and elapsed and required time, with Move day, Swap exercise and Change recovery. One conflict SHALL use a rich tooltip, or a bottom sheet when its reason is too long for the shared tooltip; several a bottom sheet. Long-press SHALL show the pill's name. Dismissing SHALL change nothing.
 
 #### Scenario: One conflict in a rich tooltip
 - **GIVEN** "Push" on Day 2 has a Chest conflict from "Upper" on Day 1
 - **WHEN** the user taps the pill
 - **THEN** a rich tooltip says Chest was trained in Day 1 · Upper 24 h earlier and needs 48 h
 - **AND** it offers Move day, Swap exercise and Change recovery
+
+#### Scenario: One conflict with a long reason
+- **GIVEN** "Push" has one conflict whose reason is too long for the shared tooltip
+- **WHEN** the user taps the pill
+- **THEN** a bottom sheet shows the full reason and the same actions
 
 #### Scenario: Several conflicts in a bottom sheet
 - **GIVEN** "Push" has conflicts for Chest and Triceps

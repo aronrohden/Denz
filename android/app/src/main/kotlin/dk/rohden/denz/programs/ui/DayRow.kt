@@ -29,6 +29,7 @@ import dk.rohden.denz.designsystem.screenReaderActions
 import dk.rohden.denz.domain.format.formatTime
 import dk.rohden.denz.portable.data.ImportTarget
 import dk.rohden.denz.portable.data.TargetKind
+import dk.rohden.denz.recovery.ui.RecoveryWarningPill
 import java.time.Instant
 import java.time.ZoneOffset
 
@@ -40,6 +41,7 @@ internal fun DayRow(
     day: ProgramItem.Day,
     callbacks: ProgramCallbacks,
     onOpenSession: (String) -> Unit,
+    onChangeRecovery: (String) -> Unit,
     modifier: Modifier = Modifier,
     handleModifier: Modifier = Modifier,
     readOnly: Boolean = false,
@@ -50,7 +52,7 @@ internal fun DayRow(
         DayHeading(day, label, callbacks.days, addFromFile, readOnly) {
             DragHandle(stringResource(R.string.program_reorder, label), handleModifier)
         }
-        day.sessions.forEach { SessionRow(it, day, callbacks, onOpenSession, readOnly) }
+        day.sessions.forEach { SessionRow(it, day, callbacks, onOpenSession, onChangeRecovery, readOnly) }
         if (day.canAddSession && !readOnly) {
             val description = stringResource(R.string.program_add_session_to, label)
             TextButton(
@@ -135,6 +137,7 @@ private fun SessionRow(
     day: ProgramItem.Day,
     callbacks: ProgramCallbacks,
     onOpenSession: (String) -> Unit,
+    onChangeRecovery: (String) -> Unit,
     readOnly: Boolean,
 ) {
     val moves =
@@ -148,25 +151,37 @@ private fun SessionRow(
         Modifier.fillMaxWidth().padding(start = 60.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(
-            Modifier
-                .weight(1f)
-                .heightIn(min = 48.dp)
-                .clickable(role = Role.Button) { onOpenSession(session.id) }
-                .semantics(mergeDescendants = true) { contentDescription = texts.description }
-                .screenReaderActions(moves)
-                .padding(vertical = 4.dp),
-        ) {
-            Text(
-                text = texts.title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = texts.details,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Column(Modifier.weight(1f)) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable(role = Role.Button) { onOpenSession(session.id) }
+                    .semantics(mergeDescendants = true) { contentDescription = texts.description }
+                    .screenReaderActions(moves)
+                    .padding(vertical = 4.dp),
+            ) {
+                Text(
+                    text = texts.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = texts.details,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            session.recoveryPill?.let {
+                RecoveryWarningPill(
+                    model = it,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                    readOnly = readOnly,
+                    onMoveDay = callbacks.recovery.onMoveDay,
+                    onSwapExercise = { onOpenSession(session.id) },
+                    onChangeRecovery = onChangeRecovery,
+                )
+            }
         }
         if (!readOnly) {
             DeferredItemMenu(texts.menuLabel) { sessionActions(session, day, moves, callbacks) }

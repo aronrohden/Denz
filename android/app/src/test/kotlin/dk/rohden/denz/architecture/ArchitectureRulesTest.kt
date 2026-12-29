@@ -296,6 +296,34 @@ class ArchitectureTextAndLayerRulesTest : ArchitectureRulesTestSupport() {
     }
 
     @Test
+    fun featureMayImportRecoveryUiButRecoveryUiCannotImportAFeature() {
+        val allowed =
+            scopeOf(
+                "programs/ui/ProgramScreen.kt",
+                """
+                package dk.rohden.denz.programs.ui
+
+                import dk.rohden.denz.recovery.ui.RecoveryWarningPill
+                """.trimIndent(),
+            )
+
+        assertThat(layerDirectionViolations(allowed)).isEmpty()
+
+        val forbidden =
+            scopeOf(
+                "recovery/ui/RecoveryWarningPill.kt",
+                """
+                package dk.rohden.denz.recovery.ui
+
+                import dk.rohden.denz.programs.ui.ProgramScreen
+                """.trimIndent(),
+            )
+
+        assertThat(layerDirectionViolations(forbidden)).hasSize(1)
+        assertThat(layerDirectionViolations(forbidden).single()).contains("RecoveryWarningPill.kt")
+    }
+
+    @Test
     fun profileMayHostTheAccountUi() {
         val scope =
             scopeOf(

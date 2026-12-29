@@ -1,0 +1,167 @@
+appId: dk.rohden.denz
+name: Recovery journey
+tags:
+  - smoke
+onFlowComplete:
+  - stopRecording
+  - setAirplaneMode: disabled
+---
+# Chest Fly (Chest, Front delts) and Pullover (Lats, Chest) share only Chest, so each conflict is about one muscle group.
+- setAirplaneMode: enabled
+- launchApp:
+    clearState: true
+- startRecording: recovery
+- tapOn: "Later"
+- tapOn: "Plan"
+- tapOn: "Programs"
+- tapOn: "Start blank"
+- assertVisible: "Program name"
+- inputText: "Chest block"
+- pressKey: Enter
+
+# Chest on Day 1 and on Day 2. Day 3 is a rest day.
+- tapOn: "Session 1, Day 1, No exercises"
+- tapOn: "\\+ Exercise"
+- tapOn: "Search exercises"
+- inputText: "chest fly"
+- pressKey: Enter
+- assertNotVisible: "Ab Wheel Rollout"
+- tapOn: "Cable Chest Fly"
+- assertVisible: "Actions for Cable Chest Fly"
+- tapOn: "Navigate up"
+- assertVisible: "Session 1, Day 1, 1 exercise .*"
+- assertNotVisible: "Recovery warning.*"
+- tapOn: "Add day"
+- tapOn: "Session 1, Day 2, No exercises"
+- tapOn: "\\+ Exercise"
+- tapOn: "Search exercises"
+- inputText: "pullover"
+- pressKey: Enter
+- assertNotVisible: "Ab Wheel Rollout"
+- tapOn: "Dumbbell Pullover"
+- assertVisible: "Actions for Dumbbell Pullover"
+- assertVisible: "Chest 24h/48h"
+- tapOn: "Navigate up"
+- assertVisible: "Session 1, Day 2, 1 exercise .*"
+- tapOn: "Add day"
+- tapOn: "Actions for Day 3"
+- tapOn: "Rest day"
+- assertVisible: "Rest"
+
+# Only the later session is flagged, and its pill explains why.
+- assertVisible: "1 recovery warning"
+- assertVisible:
+    text: "Chest 24h/48h"
+    below: "Session 1, Day 2, 1 exercise .*"
+- assertNotVisible:
+    text: "Chest 24h/48h"
+    above: "Session 1, Day 2, 1 exercise .*"
+- tapOn: "Chest 24h/48h"
+- assertVisible: "Chest was trained in Day 1 . Session 1 24 hours earlier and needs 48 hours\\."
+- assertVisible: "Swap exercise"
+- assertVisible: "Change recovery"
+
+# Moved after the rest day, the session has its recovery. Undo brings the conflict back.
+- tapOn: "Move day"
+- assertVisible: "Move Day 2"
+- assertVisible: "Move to Day 1, Still conflicts"
+- tapOn: "Move to Day 3, Clears conflict"
+- assertNotVisible: "Move Day 2"
+- assertVisible: "Day 2 moved to position 3"
+- assertVisible: "Session 1, Day 3, 1 exercise .*"
+- assertNotVisible: "Chest 24h/48h"
+- assertNotVisible: "1 recovery warning"
+- tapOn: "Undo"
+- assertVisible: "Session 1, Day 2, 1 exercise .*"
+- assertVisible: "Chest 24h/48h"
+- assertVisible: "1 recovery warning"
+
+# Refuse, instead of the default Warn.
+- tapOn: "Profile"
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Programs affect each other"
+    centerElement: true
+- assertVisible:
+    checked: true
+    containsChild: "Recovery check, Warn"
+- tapOn: "Recovery check, Refuse"
+- assertVisible:
+    checked: true
+    containsChild: "Recovery check, Refuse"
+- back
+
+# The conflict that is there stays. Another one, on Day 3, is not saved.
+- tapOn: "Plan"
+- assertVisible: "Chest 24h/48h"
+- tapOn: "Actions for Day 3"
+- tapOn: "Training day"
+- tapOn: "Session 1, Day 3, No exercises"
+- tapOn: "\\+ Exercise"
+- tapOn: "Search exercises"
+- inputText: "chest fly"
+- pressKey: Enter
+- assertNotVisible: "Ab Wheel Rollout"
+- tapOn: "Cable Chest Fly"
+- assertVisible: "Not saved"
+- assertVisible: "Chest was trained in Day 2 . Session 1 24 hours earlier and needs 48 hours\\."
+- assertVisible: "Recovery check, Refuse.*"
+- tapOn: "Close sheet"
+- assertNotVisible: "Not saved"
+- assertVisible: "No exercises"
+- assertNotVisible: "Actions for Cable Chest Fly"
+
+# Refused again, and answered with a shorter recovery period for Chest.
+- tapOn: "\\+ Exercise"
+- tapOn: "Search exercises"
+- inputText: "chest fly"
+- pressKey: Enter
+- assertNotVisible: "Ab Wheel Rollout"
+- tapOn: "Cable Chest Fly"
+- assertVisible: "Not saved"
+- tapOn: "Change recovery"
+- assertVisible: "Muscle group"
+- assertVisible: "Chest"
+- tapOn: "Recovery period"
+- assertVisible: "Hours"
+- tapOn: "48"
+- eraseText
+- inputText: "24"
+- tapOn: "OK"
+- assertNotVisible: "Hours"
+- tapOn: "Navigate up"
+- assertNotVisible: "Not saved"
+- assertVisible: "No exercises"
+- tapOn: "Navigate up"
+- assertVisible: "Session 1, Day 2, 1 exercise .*"
+- assertNotVisible: "Chest [0-9]+h/[0-9]+h"
+- assertNotVisible: "[0-9]+ recovery warnings?"
+
+# The same exercise is saved now, still in Refuse.
+- tapOn: "Session 1, Day 3, No exercises"
+- tapOn: "\\+ Exercise"
+- tapOn: "Search exercises"
+- inputText: "chest fly"
+- pressKey: Enter
+- assertNotVisible: "Ab Wheel Rollout"
+- tapOn: "Cable Chest Fly"
+- assertVisible: "Actions for Cable Chest Fly"
+- assertNotVisible: "Not saved"
+
+# Everything is still there after a restart.
+- launchApp
+- tapOn: "Plan"
+- tapOn: "Programs"
+- tapOn: "Chest block"
+- assertVisible: "Session 1, Day 1, 1 exercise .*"
+- assertVisible: "Session 1, Day 2, 1 exercise .*"
+- assertVisible: "Session 1, Day 3, 1 exercise .*"
+- assertNotVisible: "Chest [0-9]+h/[0-9]+h"
+- tapOn: "Profile"
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Programs affect each other"
+    centerElement: true
+- assertVisible:
+    checked: true
+    containsChild: "Recovery check, Refuse"

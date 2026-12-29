@@ -15,6 +15,7 @@ import dk.rohden.denz.data.device.ThemeApplier
 import dk.rohden.denz.data.device.ThemePreference
 import dk.rohden.denz.data.device.ThemeWriteQueue
 import dk.rohden.denz.data.user.UserPreferences
+import dk.rohden.denz.domain.recovery.RecoveryMode
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
 import kotlinx.coroutines.CompletableDeferred
@@ -748,6 +749,40 @@ class SettingsUnitPreferencesViewModelTest {
             assertThat(preferences.pbMinRepsWrites).containsExactly(5)
             assertThat(viewModel.uiState.value.pbMinRepsDefault).isEqualTo(5)
         }
+
+    @Test
+    fun recoverySettingsChangeOptimisticallyOfflineAndSignedOut() =
+        runTest {
+            val preferences = FakeSettingsPreferences(UserPreferences(WeightUnit.KG, DistanceUnit.KM))
+            val viewModel =
+                SettingsViewModel(
+                    preferences,
+                    FakeThemePreferences(ThemePreference.SYSTEM),
+                    backgroundScope,
+                    observationScope = backgroundScope,
+                )
+
+            viewModel.uiState.test {
+                assertThat(awaitItem().recoveryMode).isEqualTo(RecoveryMode.WARN)
+                runCurrent()
+
+                viewModel.selectRecoveryMode(RecoveryMode.REFUSE)
+
+                assertThat(awaitItem().recoveryMode).isEqualTo(RecoveryMode.REFUSE)
+                assertThat(preferences.recoveryModeWrites).isEqualTo(emptyList())
+                runCurrent()
+                assertThat(preferences.recoveryModeWrites).containsExactly(RecoveryMode.REFUSE)
+                assertThat(preferences.values.value?.recoveryMode).isEqualTo(RecoveryMode.REFUSE)
+
+                viewModel.selectCrossProgramRecovery(true)
+
+                assertThat(awaitItem().crossProgramRecovery).isTrue()
+                assertThat(preferences.crossProgramRecoveryWrites).isEqualTo(emptyList())
+                runCurrent()
+                assertThat(preferences.crossProgramRecoveryWrites).containsExactly(true)
+                assertThat(preferences.values.value?.crossProgramRecovery).isEqualTo(true)
+            }
+        }
 }
 
 private class FakeSettingsPreferences(
@@ -757,6 +792,8 @@ private class FakeSettingsPreferences(
     val weightWrites = mutableListOf<WeightUnit>()
     val distanceWrites = mutableListOf<DistanceUnit>()
     val pbMinRepsWrites = mutableListOf<Int>()
+    val recoveryModeWrites = mutableListOf<RecoveryMode>()
+    val crossProgramRecoveryWrites = mutableListOf<Boolean>()
     var failNextWeightWrite = false
     var weightWriteGate: CompletableDeferred<Unit>? = null
 
@@ -783,6 +820,16 @@ private class FakeSettingsPreferences(
     override suspend fun setPbMinRepsDefault(reps: Int) {
         pbMinRepsWrites += reps
         values.value = values.value!!.copy(pbMinRepsDefault = reps)
+    }
+
+    override suspend fun setRecoveryMode(mode: RecoveryMode) {
+        recoveryModeWrites += mode
+        values.value = values.value!!.copy(recoveryMode = mode)
+    }
+
+    override suspend fun setCrossProgramRecovery(enabled: Boolean) {
+        crossProgramRecoveryWrites += enabled
+        values.value = values.value!!.copy(crossProgramRecovery = enabled)
     }
 }
 

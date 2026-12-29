@@ -10,6 +10,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** A sheet that opens fully. */
@@ -17,14 +18,19 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun DenzBottomSheet(
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    dragHandleWidth: Dp = 32.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        modifier = modifier,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         // Material's own handle is narrower than a touch target.
         dragHandle = {
-            Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) { BottomSheetDefaults.DragHandle() }
+            Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) {
+                BottomSheetDefaults.DragHandle(width = dragHandleWidth)
+            }
         },
         content = content,
     )

@@ -21,6 +21,7 @@ import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.time.Clock
 
 /** The lifecycle actions of the program screen, and copy, delete and undo on the Programs tab. */
 @RunWith(RobolectricTestRunner::class)
@@ -59,12 +60,16 @@ class ProgramLifecycleViewModelTest {
                 ProgramEditorViewModel(
                     data.programRepository,
                     data.planWriter,
+                    data.recoveryInputsReader,
                     SavedStateHandle(mapOf("programId" to id)),
                     Dispatchers.Default,
                     data.ids,
                     data.gymSupport,
                     data.planSharing,
                     testWording(),
+                    data.localUserEdits,
+                    clock = Clock.systemUTC(),
+                    applicationScope = data.scope,
                 ),
             )
         viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)

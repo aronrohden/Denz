@@ -40,6 +40,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.time.Clock
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -69,12 +70,16 @@ class ProgramPhasesViewModelTest {
                     ProgramEditorViewModel(
                         data.programRepository,
                         data.planWriter,
+                        data.recoveryInputsReader,
                         savedState,
                         Dispatchers.Unconfined,
                         data.ids,
                         data.gymSupport,
                         data.planSharing,
                         testWording(),
+                        data.localUserEdits,
+                        clock = Clock.systemUTC(),
+                        applicationScope = data.scope,
                     )
                 }
             },
@@ -325,6 +330,23 @@ class ProgramPhasesViewModelTest {
             assertThat(state.undo).isNull()
             assertThat(stored()[1].gapDays).isEqualTo(7)
             assertThat(stored()[1].days.size).isEqualTo(7)
+        }
+    }
+
+    @Test
+    fun aStepGoesOnFromTheShownValueWhenTheStoredOneIsOutOfRange() {
+        data.insert(programRow("strength", "My split"))
+        data.insertPhase("strength", "base", 0, "Base", lengthKind = "repeat", repeatCount = 500, gapDays = 500)
+        data.insertPhase("strength", "peak", 1, "Peak")
+
+        editing { viewModel, _ ->
+            viewModel.phases.onRepeatStep("base", -1)
+            viewModel.phases.onGapStep("base", -1)
+
+            val state = await { state -> state.headers().first().gapDays == 89 }
+            assertThat(state.undo?.message).isEqualTo(R.string.program_phase_length_changed)
+            assertThat(stored().first().length).isEqualTo(PhaseLength.Repeat(98))
+            assertThat(stored().first().gapDays).isEqualTo(89)
         }
     }
 

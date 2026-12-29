@@ -17,6 +17,7 @@ import dk.rohden.denz.data.user.UserPreferences
 import dk.rohden.denz.designsystem.MessagePrompt
 import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.domain.exercise.DEFAULT_PB_MIN_REPS
+import dk.rohden.denz.domain.recovery.RecoveryMode
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.WeightUnit
@@ -42,6 +43,8 @@ data class SettingsUiState(
     val versionName: String = BuildConfig.VERSION_NAME,
     val versionCode: Int = BuildConfig.VERSION_CODE,
     val pbMinRepsDefault: Int = DEFAULT_PB_MIN_REPS,
+    val recoveryMode: RecoveryMode = RecoveryMode.WARN,
+    val crossProgramRecovery: Boolean = false,
     val showDefaultExercises: Boolean = true,
     val showDefaultPrograms: Boolean = true,
     val offersDefaultPrograms: Boolean = DEFAULT_CONTENT_HAS_PROGRAMS,
@@ -59,6 +62,10 @@ internal interface SettingsPreferences {
     suspend fun setDistanceUnit(distanceUnit: DistanceUnit)
 
     suspend fun setPbMinRepsDefault(reps: Int)
+
+    suspend fun setRecoveryMode(mode: RecoveryMode)
+
+    suspend fun setCrossProgramRecovery(enabled: Boolean)
 }
 
 internal interface SettingsThemePreferences {
@@ -101,7 +108,14 @@ class SettingsViewModel private constructor(
         defaultContent: DefaultContentControls? = null,
     ) : this(
         units = UnitEdits(queue, preferences.observe(), preferences::setWeightUnit, preferences::setDistanceUnit),
-        planning = PlanningEdits(queue, preferences.observe(), preferences::setPbMinRepsDefault),
+        planning =
+            PlanningEdits(
+                queue,
+                preferences.observe(),
+                preferences::setPbMinRepsDefault,
+                preferences::setRecoveryMode,
+                preferences::setCrossProgramRecovery,
+            ),
         themePreferences = themePreferences,
         themeWriteQueue = themeWriteQueue,
         initialUnits = initialUnits,
@@ -167,10 +181,26 @@ class SettingsViewModel private constructor(
         publishPlanning()
     }
 
+    fun selectRecoveryMode(mode: RecoveryMode) {
+        planning.selectRecoveryMode(mode)
+        publishPlanning()
+    }
+
+    fun selectCrossProgramRecovery(enabled: Boolean) {
+        planning.selectCrossProgramRecovery(enabled)
+        publishPlanning()
+    }
+
     private fun publishPlanning() {
         synchronized(lock) {
             val shown = planning.state.value.value
-            mutableUiState.update { it.copy(pbMinRepsDefault = shown ?: DEFAULT_PB_MIN_REPS) }
+            mutableUiState.update {
+                it.copy(
+                    pbMinRepsDefault = shown.pbMinRepsDefault ?: DEFAULT_PB_MIN_REPS,
+                    recoveryMode = shown.recoveryMode ?: RecoveryMode.WARN,
+                    crossProgramRecovery = shown.crossProgramRecovery ?: false,
+                )
+            }
         }
     }
 

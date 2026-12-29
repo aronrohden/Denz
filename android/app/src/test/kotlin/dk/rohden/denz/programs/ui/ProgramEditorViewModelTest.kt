@@ -19,6 +19,7 @@ import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.time.Clock
 
 @RunWith(RobolectricTestRunner::class)
 class ProgramEditorViewModelTest {
@@ -43,12 +44,16 @@ class ProgramEditorViewModelTest {
                 ProgramEditorViewModel(
                     data.programRepository,
                     data.planWriter,
+                    data.recoveryInputsReader,
                     savedState,
                     Dispatchers.Default,
                     data.ids,
                     data.gymSupport,
                     data.planSharing,
                     testWording(),
+                    data.localUserEdits,
+                    clock = Clock.systemUTC(),
+                    applicationScope = data.scope,
                 ),
             )
         viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)
