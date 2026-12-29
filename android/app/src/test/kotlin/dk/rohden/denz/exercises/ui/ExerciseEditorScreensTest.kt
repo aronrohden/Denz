@@ -27,6 +27,7 @@ import assertk.assertions.isGreaterThan
 import dk.rohden.denz.R
 import dk.rohden.denz.data.masterdata.NewExercise
 import dk.rohden.denz.navigation.navigationItem
+import dk.rohden.denz.navigation.openPlanExercises
 import dk.rohden.denz.testing.AppHandles
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.MasterDataFixture.Companion.defaultId
@@ -61,7 +62,7 @@ class ExerciseEditorScreensTest {
 
     private fun openExercises(): AppHandles {
         val app = rule.showApp(masterData = data)
-        rule.navigationItem(R.string.plan_title).performClick()
+        rule.openPlanExercises()
         awaitNode(hasContentDescription("Back Squat"))
         return app
     }
@@ -144,7 +145,7 @@ class ExerciseEditorScreensTest {
     @Test
     fun newExerciseIsPinnedAndTheTypedExerciseIsStoredAndListedAsIncomplete() {
         val app = rule.showApp(masterData = data)
-        rule.navigationItem(R.string.plan_title).performClick()
+        rule.openPlanExercises()
         awaitName("Back Squat")
         val pinned = rule.onNodeWithText(string(R.string.exercise_new)).assertIsDisplayed()
         assertThat(pinned.getBoundsInRoot().top.value).isGreaterThan(

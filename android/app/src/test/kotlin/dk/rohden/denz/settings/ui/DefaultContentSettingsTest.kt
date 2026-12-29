@@ -25,6 +25,7 @@ import dk.rohden.denz.data.masterdata.NewExercise
 import dk.rohden.denz.designsystem.MessagePrompt
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.navigation.navigationItem
+import dk.rohden.denz.navigation.openPlanExercises
 import dk.rohden.denz.testing.FIRST_DEFAULT_EXERCISE
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.MasterDataFixture.Companion.exerciseId
@@ -169,7 +170,7 @@ class DefaultContentSettingsTest {
     }
 
     private fun openExercises() {
-        rule.navigationItem(R.string.plan_title).performClick()
+        rule.openPlanExercises()
     }
 
     private fun awaitExercise(name: String) =

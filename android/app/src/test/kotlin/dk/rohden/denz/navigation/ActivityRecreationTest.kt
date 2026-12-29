@@ -17,8 +17,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextReplacement
+import androidx.test.core.app.ApplicationProvider
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import dk.rohden.denz.DenzApplication
 import dk.rohden.denz.MainActivity
 import dk.rohden.denz.R
 import dk.rohden.denz.exercises.ui.EXERCISES_LIST_TAG
@@ -27,6 +29,7 @@ import dk.rohden.denz.testing.SCROLLED_ROW
 import dk.rohden.denz.testing.renderedRootColor
 import dk.rohden.denz.testing.screenTitle
 import dk.rohden.denz.testing.string
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -131,6 +134,11 @@ class ActivityRecreationTest {
 
     @Test
     fun recreationKeepsPlansScrollPosition() {
+        // The preferences store is one per JVM, so an earlier test can leave the mark that the default content is in,
+        // and then this test's empty database gets no exercises to scroll.
+        runBlocking {
+            ApplicationProvider.getApplicationContext<DenzApplication>().defaultContentImporter.importAgain()
+        }
         rule.navigationItem(R.string.plan_title).performClick()
         rule.planTab(R.string.plan_tab_exercises).performClick()
         rule.waitUntil(TIMEOUT_MILLIS) { exerciseRows().size > 1 }

@@ -38,6 +38,7 @@ import dk.rohden.denz.data.masterdata.NewOption
 import dk.rohden.denz.domain.exercise.ExerciseIcon
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.navigation.navigationItem
+import dk.rohden.denz.navigation.openPlanExercises
 import dk.rohden.denz.navigation.turnOnTalkBack
 import dk.rohden.denz.testing.AppHandles
 import dk.rohden.denz.testing.MasterDataFixture
@@ -74,7 +75,7 @@ class ExerciseEquipmentScreensTest {
 
     private fun openExercises(): AppHandles {
         val app = rule.showApp(masterData = data)
-        rule.navigationItem(R.string.plan_title).performClick()
+        rule.openPlanExercises()
         awaitNode(hasContentDescription("Back Squat"))
         return app
     }

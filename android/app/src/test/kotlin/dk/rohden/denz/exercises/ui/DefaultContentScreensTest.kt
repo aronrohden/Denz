@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import dk.rohden.denz.R
 import dk.rohden.denz.navigation.navigationItem
+import dk.rohden.denz.navigation.openPlanExercises
 import dk.rohden.denz.testing.FIRST_DEFAULT_EXERCISE
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.showApp
@@ -36,7 +37,7 @@ class DefaultContentScreensTest {
 
     private fun openExercises() {
         rule.showApp(masterData = data)
-        rule.navigationItem(R.string.plan_title).performClick()
+        rule.openPlanExercises()
         rule.waitUntil(TIMEOUT_MILLIS) {
             rule
                 .onAllNodes(hasSetTextAction() and hasText(string(R.string.exercise_search_label)))

@@ -32,6 +32,7 @@ import dk.rohden.denz.data.masterdata.NewExercise
 import dk.rohden.denz.data.masterdata.NewOption
 import dk.rohden.denz.domain.exercise.WeightConvention.Known
 import dk.rohden.denz.navigation.navigationItem
+import dk.rohden.denz.navigation.openPlanExercises
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.blockRow
 import dk.rohden.denz.testing.dayRow
@@ -111,7 +112,7 @@ class ArchiveScreensTest {
 
     private fun openPlan() {
         rule.showApp(masterData = data)
-        rule.navigationItem(R.string.plan_title).performClick()
+        rule.openPlanExercises()
     }
 
     private fun openList(

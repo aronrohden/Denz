@@ -12,14 +12,14 @@ import java.time.YearMonth
 import java.time.temporal.TemporalAdjusters
 
 @Immutable
-internal data class CalendarMonthModel(
+data class CalendarMonthModel(
     val month: YearMonth,
     val weekdays: List<DayOfWeek>,
     val days: List<CalendarMonthDay>,
 )
 
 @Immutable
-internal data class CalendarMonthDay(
+data class CalendarMonthDay(
     val date: LocalDate,
     val belongsToMonth: Boolean,
     val isToday: Boolean,
@@ -30,7 +30,7 @@ internal data class CalendarMonthDay(
 }
 
 @Immutable
-internal data class CalendarProgramDay(
+data class CalendarProgramDay(
     val programId: String,
     val programName: String,
     val sessions: List<CalendarSessionRow>,

@@ -27,6 +27,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import dk.rohden.denz.R
 import dk.rohden.denz.calendar.ui.CalendarViewModel
+import dk.rohden.denz.data.device.CalendarViewPreference
 import dk.rohden.denz.data.device.ThemePreference
 import dk.rohden.denz.data.gym.DeletedGym
 import dk.rohden.denz.data.gym.GymEditing
@@ -103,6 +104,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -214,7 +216,12 @@ internal fun emptyCalendarViewModel(): CalendarViewModel = calendarViewModel(NoS
 
 @Composable
 internal fun calendarViewModel(source: ScheduleSource): CalendarViewModel =
-    viewModel { CalendarViewModel(source, memoryDevicePreferences(), Dispatchers.Unconfined) }
+    viewModel {
+        val preferences = memoryDevicePreferences()
+        // The agenda has rows to scroll; the month view, which the calendar opens on otherwise, has none.
+        if (source === LongAgenda) runBlocking { preferences.setCalendarView(CalendarViewPreference.LIST) }
+        CalendarViewModel(source, preferences, Dispatchers.Unconfined)
+    }
 
 private object NoSchedules : ScheduleSource {
     override fun observeProjections(horizonDays: Long) =

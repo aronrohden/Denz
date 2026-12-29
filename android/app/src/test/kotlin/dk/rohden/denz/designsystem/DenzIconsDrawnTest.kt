@@ -1,6 +1,6 @@
 package dk.rohden.denz.designsystem
 
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.ui.Modifier
@@ -31,7 +31,8 @@ class DenzIconsDrawnTest {
     fun everyIconIsDrawnFromItsOwnResourceWithoutNetwork() {
         rule.setContent {
             DenzTheme {
-                Row {
+                // Wraps, so every icon keeps its size however many there are.
+                FlowRow {
                     DenzIcons.entries.forEach { icon ->
                         Icon(painterResource(icon.drawable), contentDescription = icon.name, Modifier.size(48.dp))
                     }

@@ -5,7 +5,7 @@ import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzIcons
 import dk.rohden.denz.domain.schedule.SessionStatus
 
-internal enum class ScheduleStatus(
+enum class ScheduleStatus(
     val icon: DenzIcons,
     @StringRes val label: Int,
     @StringRes val spokenLabel: Int,

@@ -46,11 +46,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzIconButton
 import dk.rohden.denz.designsystem.DenzIcons
 import dk.rohden.denz.designsystem.LocalRegionalSettings
+import dk.rohden.denz.designsystem.NameHint
 import dk.rohden.denz.schedule.ui.ScheduleStatusIcon
 import dk.rohden.denz.schedule.ui.asScheduleStatus
 import kotlinx.coroutines.flow.collect
@@ -169,8 +169,8 @@ private fun MonthControls(
             text = month.format(monthPattern),
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            // At large font sizes the year moves to a second line instead of being cut off.
+            maxLines = 2,
             modifier = Modifier.weight(1f).padding(horizontal = 4.dp).testTag("calendar_month_title"),
         )
         DenzIconButton(
@@ -273,6 +273,7 @@ private fun MonthDayCell(
                     showSessionName = tablet,
                     overflowCount = overflowCount,
                     showOverflow = index == visiblePrograms.lastIndex,
+                    onClick = onClick,
                 )
             }
         }
@@ -348,21 +349,25 @@ private fun MonthCellProgramRow(
     showSessionName: Boolean,
     overflowCount: Int,
     showOverflow: Boolean,
+    onClick: () -> Unit,
 ) {
     Row(
         Modifier.fillMaxWidth().height(rowHeight),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(1.dp),
     ) {
-        ScheduleStatusIcon(
-            status = program.status,
-            modifier = Modifier.size(15.dp).testTag(calendarStatusTag(day, program, month)),
-            showTooltip = true,
-        )
+        // The day cell announces every status; the icon only names it for the eye.
+        NameHint(stringResource(program.status.label), onTap = onClick) {
+            ScheduleStatusIcon(
+                status = program.status,
+                modifier = Modifier.size(15.dp).testTag(calendarStatusTag(day, program, month)),
+                contentDescription = null,
+            )
+        }
         if (showSessionName) {
             Text(
                 text = program.firstSession?.sessionName ?: stringResource(R.string.calendar_status_rest),
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                style = MaterialTheme.typography.labelSmall,
                 color =
                     if (day.belongsToMonth) {
                         MaterialTheme.colorScheme.onSurface
@@ -378,7 +383,7 @@ private fun MonthCellProgramRow(
         }
         if (overflowCount > 0 && showOverflow) {
             Text(
-                text = "+$overflowCount",
+                text = stringResource(R.string.calendar_more_programs, overflowCount),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

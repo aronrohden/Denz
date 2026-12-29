@@ -620,6 +620,7 @@
     <string name="calendar_open_day">Open day</string>
     <string name="calendar_day_sheet_title">%1$s</string>
     <string name="calendar_day_no_sessions">No sessions scheduled</string>
+    <string name="calendar_more_programs">+%1$d</string>
     <string name="calendar_day_today_marker">today</string>
     <string name="calendar_status_done_spoken">done</string>
     <string name="calendar_status_missed_spoken">missed</string>

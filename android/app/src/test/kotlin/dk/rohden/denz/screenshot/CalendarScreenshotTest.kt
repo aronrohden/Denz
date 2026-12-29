@@ -80,7 +80,7 @@ class CalendarScreenshotTest(
 
         rule.onNodeWithTag("calendar_view_month").assertIsDisplayed()
         rule.onNodeWithTag("calendar_month_pager").assertIsDisplayed()
-        rule.checkAccessibility()
+        rule.checkAccessibility(monthAccessibility())
         rule.captureMatrixScreenshot("CalendarMonth", case)
     }
 
@@ -103,7 +103,7 @@ class CalendarScreenshotTest(
                     useUnmergedTree = true,
                 ).assertIsDisplayed()
         }
-        rule.checkAccessibility()
+        rule.checkAccessibility(monthAccessibility())
         rule.captureMatrixScreenshot("CalendarMonthGreyscale", case)
     }
 
@@ -186,6 +186,16 @@ class CalendarScreenshotTest(
             override fun observeProjections(horizonDays: Long): Flow<ScheduleSnapshot> =
                 flowOf(ScheduleSnapshot(ScheduleDay(TODAY, ZoneId.of("UTC")), projections.toList()))
         }
+
+    // The same estimate flags the month's small labels at 85% only. ColourContrastTest checks their colour pairs.
+    private fun monthAccessibility(): RoborazziATFAccessibilityCheckOptions {
+        if (case.fontScale >= 1f) return strictAccessibility()
+        val weekdays = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+        val dates = (1..31).map(Int::toString)
+        val names = listOf("Today", "Rest", "Push", "Pull", "Intervals", "Easy run")
+        val statuses = listOf("Done", "Missed", "Skipped", "Planned")
+        return exemptingSmallCalendarTextContrast(*(weekdays + dates + names + statuses).toTypedArray())
+    }
 
     // At 85% font scale, ATF's raster-based contrast estimate flags the small time and status labels.
     private fun exemptingSmallCalendarTextContrast(vararg texts: String) =

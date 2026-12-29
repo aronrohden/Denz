@@ -31,13 +31,13 @@ import java.time.YearMonth
 import java.time.temporal.TemporalAdjusters
 import javax.inject.Inject
 
-internal enum class CalendarViewMode {
+enum class CalendarViewMode {
     MONTH,
     LIST,
 }
 
 @Immutable
-internal data class CalendarUiState(
+data class CalendarUiState(
     val today: LocalDate? = null,
     val hasActivePrograms: Boolean = false,
     val agenda: List<CalendarAgendaRow> = emptyList(),
@@ -100,7 +100,7 @@ class CalendarViewModel
         private val selectedViewMode = MutableStateFlow<CalendarViewMode?>(null)
         private val monthModelCache = CalendarMonthModelCache()
 
-        internal val uiState: StateFlow<CalendarUiState> =
+        val uiState: StateFlow<CalendarUiState> =
             combine(
                 horizonDays.flatMapLatest { schedules.observeProjections(it) },
                 firstDayOfWeek,

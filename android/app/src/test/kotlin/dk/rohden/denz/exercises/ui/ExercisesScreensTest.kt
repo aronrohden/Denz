@@ -31,6 +31,7 @@ import dk.rohden.denz.R
 import dk.rohden.denz.data.masterdata.NewEquipment
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.navigation.navigationItem
+import dk.rohden.denz.navigation.openPlanExercises
 import dk.rohden.denz.navigation.planTab
 import dk.rohden.denz.testing.AppHandles
 import dk.rohden.denz.testing.MasterDataFixture
@@ -70,7 +71,7 @@ class ExercisesScreensTest {
             } else {
                 rule.showApp(setContent::setContent, masterData = data)
             }
-        rule.navigationItem(R.string.plan_title).performClick()
+        rule.openPlanExercises()
         awaitExercise("Back Squat")
         return app
     }
@@ -175,7 +176,7 @@ class ExercisesScreensTest {
     fun showArchivedListsTheArchivedExerciseWithItsPill() {
         data.update(checkNotNull(data.exerciseRow(exerciseId("back_squat"))).copy(archived = true))
         rule.showApp(masterData = data)
-        rule.navigationItem(R.string.plan_title).performClick()
+        rule.openPlanExercises()
         awaitExercise("Biceps Curl")
         exercise("Back Squat").assertDoesNotExist()
 

@@ -19,6 +19,7 @@ import dk.rohden.denz.data.masterdata.NewExercise
 import dk.rohden.denz.data.masterdata.NewOption
 import dk.rohden.denz.domain.exercise.WeightConvention.Known
 import dk.rohden.denz.navigation.navigationItem
+import dk.rohden.denz.navigation.openPlanExercises
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.ShadowShareProvider
 import dk.rohden.denz.testing.showApp
@@ -80,7 +81,7 @@ class ShareExerciseScreensTest {
 
     private fun openPlan() {
         rule.showApp(masterData = data)
-        rule.navigationItem(R.string.plan_title).performSemanticsAction(SemanticsActions.OnClick)
+        rule.openPlanExercises()
     }
 
     private fun openRowActions(name: String) = click(hasContentDescription(string(R.string.item_actions, name)))
