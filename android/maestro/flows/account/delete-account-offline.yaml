@@ -7,7 +7,7 @@ onFlowComplete:
 - launchApp:
     clearState: true
 - tapOn: "Profile"
-- runFlow: subflows/sign-in.yaml
+- runFlow: ../../subflows/sign-in.yaml
 - assertVisible: "Signed in"
 - setAirplaneMode: enabled
 - tapOn: "Delete account"

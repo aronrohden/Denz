@@ -1,0 +1,3 @@
+# Which files "maestro test maestro" runs: every flow of every section. CI runs one folder of flows/ per job.
+flows:
+  - "flows/*/*"

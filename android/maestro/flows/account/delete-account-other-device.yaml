@@ -9,7 +9,7 @@ name: Sign out a device whose account was deleted on another one
       # The cloud refuses the account as gone once this device uploads a name.
       fakeDeletedElsewhere: true
 - tapOn: "Profile"
-- runFlow: subflows/sign-in.yaml
+- runFlow: ../../subflows/sign-in.yaml
 - assertVisible: "Signed in"
 - tapOn: "Add your name"
 - inputText: "Aron"
@@ -26,7 +26,7 @@ name: Sign out a device whose account was deleted on another one
       fakeAccountGone: true
 - tapOn: "Profile"
 - assertVisible: "Local only"
-- runFlow: subflows/sign-in.yaml
+- runFlow: ../../subflows/sign-in.yaml
 - assertVisible: "This account was deleted"
 - assertVisible: "Local only"
 - assertVisible: "Aron"

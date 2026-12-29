@@ -1,7 +1,5 @@
 appId: dk.rohden.denz
 name: Delete the account and keep the data on the device
-tags:
-  - smoke
 ---
 - setAirplaneMode: disabled
 - launchApp:
@@ -12,7 +10,7 @@ tags:
 - tapOn: "Add your name"
 - inputText: "Aron"
 - pressKey: Enter
-- runFlow: subflows/sign-in.yaml
+- runFlow: ../../subflows/sign-in.yaml
 - assertVisible: "Signed in"
 - tapOn: "Delete account"
 - assertVisible: "Your Denz account and all of its data in the cloud are deleted permanently.*"
@@ -40,7 +38,7 @@ tags:
 - tapOn: "Profile"
 - assertVisible: "Local only"
 - assertVisible: "Aron"
-- runFlow: subflows/sign-in.yaml
+- runFlow: ../../subflows/sign-in.yaml
 - assertVisible: "Use this data with the new account\\?"
 - tapOn: "Use it with this account"
 - assertVisible: "Signed in"

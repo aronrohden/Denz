@@ -1,7 +1,5 @@
 appId: dk.rohden.denz
 name: Sign in to an account with cloud data while the device has local data
-tags:
-  - smoke
 ---
 - setAirplaneMode: disabled
 - launchApp:
@@ -13,13 +11,13 @@ tags:
 - tapOn: "Add your name"
 - inputText: "Aron"
 - pressKey: Enter
-- runFlow: subflows/sign-in.yaml
+- runFlow: ../../subflows/sign-in.yaml
 - assertVisible: "This account already has cloud data"
 - assertNotVisible: "Export local data first"
 - tapOn: "Stay signed out"
 - assertVisible: "Local only"
 - assertVisible: "Aron"
-- runFlow: subflows/sign-in.yaml
+- runFlow: ../../subflows/sign-in.yaml
 - assertVisible: "This account already has cloud data"
 - tapOn: "Use my cloud data.*"
 - assertVisible: "Signed in"

@@ -13,7 +13,7 @@ name: Delete the account and remove the data from the device
 - tapOn: "Settings"
 - tapOn: "Theme, Dark"
 - back
-- runFlow: subflows/sign-in.yaml
+- runFlow: ../../subflows/sign-in.yaml
 - assertVisible: "Signed in"
 - tapOn: "Delete account"
 - tapOn: "Remove data from this device"

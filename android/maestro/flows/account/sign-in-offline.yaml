@@ -1,7 +1,5 @@
 appId: dk.rohden.denz
 name: Sign in while offline
-tags:
-  - smoke
 onFlowComplete:
   - setAirplaneMode: disabled
 ---
