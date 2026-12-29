@@ -31,7 +31,7 @@ Each change is applied as its own change and PR, and depends only on changes abo
 | 9 | `portable-format` (done, archived 2026-12-27) | 8 | - |
 | 10 | `gyms` (done, archived 2026-12-27) | 8, 9 | Owner review of the assumed defaults and derived child ids is still to do |
 | 11 | `program-editor` (done, archived 2026-12-28) | 8, 9, 10 | Owner checkpoint (build a real program) and the large-program speed check on the S25 Ultra are still to do, before `recovery-validation`; demo program (non-blocking) |
-| 12 | `recovery-validation` | 8, 11 | - |
+| 12 | `recovery-validation` (done, archived 2026-12-29) | 8, 11 | The editor's frame targets with recovery checks are still to be shown on the S25 Ultra |
 | 13 | `scheduling-calendar` | 11, 12 | Confirm Push / Skip / Pick up the slack split |
 | 14 | `workout-logging` | 10, 12, 13 | Approve the upload key; owner checkpoint (real gym session); Play internal track starts |
 | 15 | `timers-notifications` | 14 | Samsung Now Bar check on S25 Ultra |
