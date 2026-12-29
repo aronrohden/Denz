@@ -2,6 +2,7 @@ package dk.rohden.denz.domain.schedule
 
 import assertk.assertThat
 import assertk.assertions.containsExactly
+import assertk.assertions.hasSize
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNotEqualTo
 import assertk.assertions.isNull
@@ -195,6 +196,87 @@ class ScheduleIntentsTest {
                 Triple("Lift", start.plusDays(1), SessionStatus.SKIPPED),
                 Triple("Swim", start.plusDays(2), SessionStatus.PLANNED),
             )
+    }
+
+    @Test
+    fun startingTheNextPlannedSessionNeedsNoStartAheadChoice() {
+        val schedule = skeleton(listOf(phase(days = listOf(training("Pull"), training("Legs")))))
+        val today = start.minusDays(1)
+        val projection = project(schedule, today)
+
+        val result = StartAheadRule.evaluate(projection, projection.sessions.first().occurrence)
+
+        assertThat(result is StartAheadRule.Result.Allowed).isEqualTo(true)
+        assertThat((result as StartAheadRule.Result.Allowed).needsChoice).isEqualTo(false)
+        assertThat(result.skippedOver).isEqualTo(emptyList())
+    }
+
+    @Test
+    fun movingAheadPlacesTheStartedSlotBeforeSkippedOverSessionsAndPreservesSpacing() {
+        val schedule =
+            skeleton(
+                listOf(
+                    phase(days = listOf(training("Pull"), rest(), training("Legs"), rest(), training("Next"))),
+                ),
+            )
+        val today = start.minusDays(1)
+        val original = project(schedule, today)
+        val target = original.sessions.single { it.name == "Legs" }
+        val rule = StartAheadRule.evaluate(original, target.occurrence) as StartAheadRule.Result.Allowed
+        val intent = ScheduleIntent.StartAhead(target.occurrence, StartAheadChoice.MOVE_SKIPPED_OVER)
+        val plan = requirePlan(original, intent, today)
+        val started = performed(run(schedule, today), schedule, "Legs", today)
+
+        val moved = project(schedule, today, performed = listOf(started), decisions = plan.decisions)
+
+        assertThat(rule.skippedOver.map { it.name }).containsExactly("Pull")
+        assertThat(plan.decisions.filterIsInstance<Decision.StartAhead>()).hasSize(1)
+        assertThat(moved.sessions.map { it.name to it.date })
+            .containsExactly("Legs" to today, "Pull" to today.plusDays(1), "Next" to today.plusDays(4))
+    }
+
+    @Test
+    fun skippingAheadMovesTargetFirstAndMarksOnlyTheInterveningSessionSkipped() {
+        val schedule =
+            skeleton(
+                listOf(
+                    phase(days = listOf(training("Pull"), rest(), training("Legs"), rest(), training("Next"))),
+                ),
+            )
+        val today = start.minusDays(1)
+        val original = project(schedule, today)
+        val target = original.sessions.single { it.name == "Legs" }
+        val intent = ScheduleIntent.StartAhead(target.occurrence, StartAheadChoice.SKIP_SKIPPED_OVER)
+        val plan = requirePlan(original, intent, today)
+        val started = performed(run(schedule, today), schedule, "Legs", today)
+
+        val skipped = project(schedule, today, performed = listOf(started), decisions = plan.decisions)
+
+        assertThat(plan.decisions.filterIsInstance<Decision.SkipSession>().map { it.occurrence.sessionId })
+            .containsExactly("Pull")
+        assertThat(skipped.sessions.map { it.name to it.status })
+            .containsExactly(
+                "Legs" to SessionStatus.DONE,
+                "Pull" to SessionStatus.SKIPPED,
+                "Next" to SessionStatus.PLANNED,
+            )
+        assertThat(skipped.sessions.last().date).isEqualTo(today.plusDays(4))
+    }
+
+    @Test
+    fun missedSessionsBeforeTheNextPlannedSessionAreNotStartAheadCandidates() {
+        val schedule = skeleton(listOf(phase(days = listOf(training("First"), training("Push"), training("Pull")))))
+        val run = run(schedule)
+        val first = performed(run, schedule, "First", start)
+        val today = start.plusDays(2)
+        val projection = project(schedule, today, performed = listOf(first))
+        val target = projection.sessions.single { it.name == "Pull" }
+
+        val result = StartAheadRule.evaluate(projection, target.occurrence) as StartAheadRule.Result.Allowed
+
+        assertThat(projection.pendingMissed.map { it.name }).containsExactly("Push")
+        assertThat(result.needsChoice).isEqualTo(false)
+        assertThat(result.skippedOver).isEqualTo(emptyList())
     }
 
     @Test

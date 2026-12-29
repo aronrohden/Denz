@@ -1,6 +1,7 @@
 package dk.rohden.denz.data.schedule
 
 import assertk.assertThat
+import assertk.assertions.hasSize
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isNotNull
@@ -83,6 +84,77 @@ class ScheduleWriterTest {
             ).isEqualTo(emptyList())
         }
     }
+
+    @Test
+    fun startAheadChoiceStoresItsReorderAndSkipDecisionsAndUndoRestoresBoth() {
+        runBlocking {
+            val today = LocalDate.now(data.clock)
+            val run = activeProgram(today, sessions = listOf("Pull", "Legs", "Next"))
+            val skeleton = startAheadSkeleton()
+            val projection =
+                ScheduleProjector.project(
+                    skeleton,
+                    run,
+                    today,
+                    today.plusDays(5),
+                    java.time.ZoneOffset.UTC,
+                )
+            val target = projection.sessions.single { it.name == "Legs" }
+            var nextId = 0
+            val plan =
+                checkNotNull(
+                    ScheduleIntents.plan(
+                        projection,
+                        ScheduleIntent.StartAhead(
+                            target.occurrence,
+                            dk.rohden.denz.domain.schedule.StartAheadChoice.SKIP_SKIPPED_OVER,
+                        ),
+                        today,
+                        data.clock.instant(),
+                    ) { "ahead-${nextId++}" },
+                )
+            val writer = ScheduleWriter(data.database, data.queue, data.clock, data.planWriter)
+
+            assertThat(writer.write("strength", run.id, plan).await()).isTrue()
+
+            val stored = data.database.scheduleDecisionDao().findLiveForProgram("strength")
+            assertThat(stored.map { it.kind }.toSet()).isEqualTo(setOf("start_ahead", "skip_session"))
+            val startAhead = stored.single { it.kind == "start_ahead" }
+            assertThat(startAhead.dayId to startAhead.beforeDayId).isEqualTo("day-Legs" to "day-Pull")
+            assertThat(stored.single { it.kind == "skip_session" }.sessionId).isEqualTo("Pull")
+
+            assertThat(writer.undo("strength", plan.inverse).await()).isTrue()
+            assertThat(data.database.scheduleDecisionDao().findLiveForProgram("strength")).isEqualTo(emptyList())
+            for (row in stored) {
+                assertThat(checkNotNull(data.database.scheduleDecisionDao().findByIdIncludingDeleted(row.id)).deletedAt)
+                    .isNotNull()
+            }
+        }
+    }
+
+    private fun startAheadSkeleton() =
+        ScheduleSkeleton(
+            programId = "strength",
+            programName = "Strength",
+            phases =
+                listOf(
+                    SchedulePhase(
+                        id = "phase",
+                        name = "Base",
+                        length = PhaseLength.Once,
+                        gapDays = 0,
+                        days =
+                            listOf("Pull", "Legs", "Next").map { name ->
+                                ScheduleDay(
+                                    id = "day-$name",
+                                    createdAt = java.time.Instant.EPOCH,
+                                    rest = false,
+                                    sessions = listOf(ScheduleSession(name, name, null)),
+                                )
+                            },
+                    ),
+                ),
+        )
 
     @Test
     fun aRejectedMultiDecisionIntentLeavesNoRowsBehind() {

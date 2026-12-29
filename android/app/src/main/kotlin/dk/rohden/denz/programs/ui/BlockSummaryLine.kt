@@ -100,6 +100,20 @@ internal fun BlockSummaryLine(
     }
 }
 
+/** The same summary as a session row, without edit affordances. */
+@Composable
+internal fun ReadOnlyBlockSummaryLine(
+    summary: BlockSummary,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = summaryParts(summary).joinToString(" ") { it.text },
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp).wrapContentHeight(Alignment.CenterVertically),
+    )
+}
+
 @Composable
 private fun NumberButton(
     text: String,

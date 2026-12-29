@@ -22,6 +22,7 @@ import dk.rohden.denz.data.schedule.WorkoutLoggingBridge
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.recovery.RecoveryExecutionCheck
+import dk.rohden.denz.domain.recovery.RecoveryMode
 import dk.rohden.denz.domain.schedule.OccurrenceKey
 import dk.rohden.denz.domain.schedule.Performed
 import dk.rohden.denz.domain.schedule.PerformedState
@@ -30,8 +31,9 @@ import dk.rohden.denz.domain.schedule.ScheduleProjector
 import dk.rohden.denz.domain.schedule.ScheduleScope
 import dk.rohden.denz.domain.schedule.SessionStatus
 import dk.rohden.denz.domain.schedule.SlotKey
-import dk.rohden.denz.testing.MasterDataFixture
+import dk.rohden.denz.domain.schedule.StartAheadChoice
 import dk.rohden.denz.testing.FakeWorkoutLoggingBridge
+import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.ViewModelHarness
 import dk.rohden.denz.testing.blockRow
 import dk.rohden.denz.testing.dayRow
@@ -191,14 +193,20 @@ class ScheduleActionsViewModelTest {
         val today = LocalDate.now(data.clock)
         val startDay = today.minusDays(3)
         val pair = createCalendarPair(today, startDay = startDay, includeLegs = true, performedPush = true)
-        viewModels.awaitTrue { pair.first.uiState.value.missedPrompts.singleOrNull()?.missedCount == 2 }
+        viewModels.awaitTrue {
+            pair.first.uiState.value.missedPrompts
+                .singleOrNull()
+                ?.missedCount == 2
+        }
 
         val receipt = checkNotNull(pair.first.applyScheduleIntent("strength", ScheduleIntent.SkipPendingMissed))
 
         viewModels.awaitTrue {
-            pair.first.uiState.value.missedPrompts.isEmpty() &&
+            pair.first.uiState.value.missedPrompts
+                .isEmpty() &&
                 pair.first.uiState.value.undoPrompt == receipt.prompt &&
-                pair.second.uiState.value.missedPrompts.isEmpty() &&
+                pair.second.uiState.value.missedPrompts
+                    .isEmpty() &&
                 pair.second.uiState.value.undoPrompt == receipt.prompt
         }
         assertThat(completeQueuedWrite(receipt.completion)).isTrue()
@@ -234,9 +242,14 @@ class ScheduleActionsViewModelTest {
         assertThat(completeQueuedWrite(receipt.completion)).isTrue()
         viewModels.awaitTrue {
             writeScheduler.advanceUntilIdle()
-            pair.actions.undoPrompt.value?.subject == "Picked up the slack · Chest 24 h/48 h"
+            pair.actions.undoPrompt.value
+                ?.subject == "Picked up the slack · Chest 24 h/48 h" &&
+                sessionRows(pair.first).singleOrNull { it.sessionName == "Pull" }?.recoveryWarning?.elapsedHours == 24
         }
-        assertThat(pair.actions.undoPrompt.value?.subject).isEqualTo("Picked up the slack · Chest 24 h/48 h")
+        assertThat(
+            pair.actions.undoPrompt.value
+                ?.subject,
+        ).isEqualTo("Picked up the slack · Chest 24 h/48 h")
         assertThat(
             sessionRows(pair.first)
                 .single { it.sessionName == "Pull" }
@@ -274,7 +287,8 @@ class ScheduleActionsViewModelTest {
             pair.actions.undoPrompt.value
                 ?.subject == "Pushed · Chest 24 h/48 h" &&
                 pair.second.uiState.value.undoPrompt
-                    ?.subject == "Pushed · Chest 24 h/48 h"
+                    ?.subject == "Pushed · Chest 24 h/48 h" &&
+                sessionRows(pair.first).singleOrNull { it.sessionName == "Push" }?.recoveryWarning?.elapsedHours == 24
         }
         assertThat(
             pair.actions.undoPrompt.value
@@ -292,6 +306,56 @@ class ScheduleActionsViewModelTest {
             pair.second.uiState.value.undoPrompt
                 ?.subject,
         ).isEqualTo("Pushed · Chest 24 h/48 h")
+    }
+
+    @Test
+    fun startAheadRecoveryWarningAppearsOnMovedSessionAndInUndoSubject() {
+        data.seed()
+        data.addChestExercise("press", "Chest Press")
+        data.update(
+            checkNotNull(data.row(MasterDataFixture.defaultId("chest")))
+                .copy(recoverySeconds = 48.0 * 60 * 60),
+        )
+        runBlocking {
+            data.preferences.setRecoveryMode(RecoveryMode.WARN)
+            data.awaitWrites()
+        }
+        val today = LocalDate.now(data.clock)
+        val pair = createCalendarPair(today, withRecovery = true, includeLegs = true)
+        awaitPairDates(
+            pair,
+            listOf("Push" to today, "Pull" to today.plusDays(1), "Legs" to today.plusDays(2)),
+        )
+
+        val receipt =
+            checkNotNull(
+                pair.first.applyScheduleIntent(
+                    "strength",
+                    ScheduleIntent.StartAhead(
+                        OccurrenceKey(pair.runId, SlotKey("base", 0, "day-3"), "legs"),
+                        StartAheadChoice.MOVE_SKIPPED_OVER,
+                    ),
+                ),
+            )
+
+        assertThat(completeQueuedWrite(receipt.completion)).isTrue()
+        viewModels.awaitTrue {
+            writeScheduler.advanceUntilIdle()
+            pair.actions.undoPrompt.value
+                ?.subject == "Started early · Chest 24 h/48 h" &&
+                sessionRows(pair.first).singleOrNull { it.sessionName == "Push" }?.recoveryWarning?.elapsedHours == 24
+        }
+
+        assertThat(
+            pair.actions.undoPrompt.value
+                ?.subject,
+        ).isEqualTo("Started early · Chest 24 h/48 h")
+        assertThat(
+            sessionRows(pair.first)
+                .single { it.sessionName == "Push" }
+                .recoveryWarning
+                ?.elapsedHours,
+        ).isEqualTo(24)
     }
 
     private data class CalendarPair(
@@ -317,25 +381,7 @@ class ScheduleActionsViewModelTest {
                     .single()
                     .id
             }
-        val workoutLogging =
-            if (performedPush) {
-                FakeWorkoutLoggingBridge(
-                    listOf(
-                        Performed(
-                            occurrence = OccurrenceKey(runId, SlotKey("base", 0, "day"), "push"),
-                            programId = "strength",
-                            logId = "push-performed",
-                            startedAt = startDay.atTime(8, 0).atOffset(ZoneOffset.UTC).toInstant(),
-                            zoneId = ZoneOffset.UTC.id,
-                            state = PerformedState.COMPLETED,
-                            displayName = "Push",
-                            programName = "Strength",
-                        ),
-                    ),
-                )
-            } else {
-                NoWorkoutLogging()
-            }
+        val workoutLogging = workoutLogging(runId, startDay, performedPush)
         val ticker =
             DayTicker(
                 ApplicationProvider.getApplicationContext<Context>(),
@@ -370,6 +416,30 @@ class ScheduleActionsViewModelTest {
         val second = createCalendarViewModel(repository, actions, "calendar-second", recoveryAdapter, workoutLogging)
         return CalendarPair(runId, first, second, actions)
     }
+
+    private fun workoutLogging(
+        runId: String,
+        startDay: LocalDate,
+        performedPush: Boolean,
+    ): WorkoutLoggingBridge =
+        if (performedPush) {
+            FakeWorkoutLoggingBridge(
+                listOf(
+                    Performed(
+                        occurrence = OccurrenceKey(runId, SlotKey("base", 0, "day"), "push"),
+                        programId = "strength",
+                        logId = "push-performed",
+                        startedAt = startDay.atTime(8, 0).atOffset(ZoneOffset.UTC).toInstant(),
+                        zoneId = ZoneOffset.UTC.id,
+                        state = PerformedState.COMPLETED,
+                        displayName = "Push",
+                        programName = "Strength",
+                    ),
+                ),
+            )
+        } else {
+            NoWorkoutLogging()
+        }
 
     private fun createRecoveryAdapter(
         enabled: Boolean,
@@ -505,7 +575,11 @@ class ScheduleActionsViewModelTest {
         assertThat(runBlocking { data.planWriter.start("strength", today).await() }).isTrue()
         if (startDay != today) {
             runBlocking {
-                val run = data.database.programRunDao().findLiveForProgram("strength").single()
+                val run =
+                    data.database
+                        .programRunDao()
+                        .findLiveForProgram("strength")
+                        .single()
                 data.database.programRunDao().update(
                     run.copy(startDay = startDay.toEpochDay(), startDayChangedAt = data.clock.instant()),
                 )

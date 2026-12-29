@@ -82,7 +82,10 @@ class ScheduleActions
                 writeAndTrack(mutationId, prompt) {
                     writer.write(projection.programId, projection.run.id, plan)
                 }
-            if (intent == ScheduleIntent.PickUpTheSlack || intent is ScheduleIntent.Push) {
+            if (
+                intent == ScheduleIntent.PickUpTheSlack || intent is ScheduleIntent.Push ||
+                intent is ScheduleIntent.StartAhead
+            ) {
                 attachRecoveryWarning(projection, receipt)
             }
             return receipt
@@ -229,6 +232,7 @@ class ScheduleActions
                     is ScheduleIntent.Skip -> "Skipped"
                     ScheduleIntent.SkipPendingMissed -> "Skipped missed sessions"
                     ScheduleIntent.PickUpTheSlack -> "Picked up the slack"
+                    is ScheduleIntent.StartAhead -> "Started early"
                 }
     }
 

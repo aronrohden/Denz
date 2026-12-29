@@ -66,6 +66,16 @@ data class ProgramEditorRoute(
     val programId: String,
 )
 
+/** Read-only preview for one projected occurrence in the current run. */
+@Serializable
+data class SessionPreviewDestination(
+    val runId: String,
+    val phaseId: String,
+    val iteration: Int,
+    val dayId: String,
+    val sessionId: String,
+)
+
 @Serializable
 data object ProgramHomeRoute
 

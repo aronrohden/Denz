@@ -54,7 +54,37 @@ object ScheduleIntents {
             is ScheduleIntent.Skip -> projection.skipDecisions(this, today, createdAt, newId)
             ScheduleIntent.SkipPendingMissed -> projection.skipPendingMissed(createdAt, today, newId)
             ScheduleIntent.PickUpTheSlack -> projection.pickUpSlack(today, createdAt, newId)
+            is ScheduleIntent.StartAhead -> projection.startAheadDecisions(this, today, createdAt, newId)
         }
+
+    private fun Projection.startAheadDecisions(
+        intent: ScheduleIntent.StartAhead,
+        today: LocalDate,
+        createdAt: Instant,
+        newId: () -> String,
+    ): List<Decision>? {
+        val allowed = StartAheadRule.evaluate(this, intent.occurrence) as? StartAheadRule.Result.Allowed ?: return null
+        return allowed.before?.let { before ->
+            val startAhead =
+                Decision.StartAhead(
+                    id = newId(),
+                    createdAt = createdAt,
+                    targetSlot = allowed.target.occurrence.slot,
+                    beforeSlot = before.occurrence.slot,
+                    targetDay = today,
+                    decidedDay = today,
+                )
+            val skipped =
+                if (intent.choice == StartAheadChoice.SKIP_SKIPPED_OVER) {
+                    allowed.skippedOver.map { ScheduleIntentRules.skipDecision(it.occurrence, createdAt, today, newId) }
+                } else {
+                    emptyList()
+                }
+            // The target must move ahead of the in-between slots for either choice. The choice controls whether those
+            // slots follow it or are marked skipped; the performed record anchors the target itself to its actual day.
+            listOf(startAhead) + skipped
+        }
+    }
 
     private fun Projection.pushDecisions(
         intent: ScheduleIntent.Push,

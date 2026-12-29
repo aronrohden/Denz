@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
@@ -21,10 +22,16 @@ import dk.rohden.denz.R
 import dk.rohden.denz.calendar.ui.CalendarRoute
 import dk.rohden.denz.calendar.ui.CalendarViewMode
 import dk.rohden.denz.calendar.ui.CalendarViewModel
+import dk.rohden.denz.calendar.ui.SessionPreviewBlock
+import dk.rohden.denz.calendar.ui.SessionPreviewScreen
+import dk.rohden.denz.calendar.ui.SessionPreviewUiState
 import dk.rohden.denz.data.schedule.ScheduleDay
 import dk.rohden.denz.data.schedule.ScheduleSnapshot
 import dk.rohden.denz.data.schedule.ScheduleSource
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
+import dk.rohden.denz.domain.exercise.ExerciseName
+import dk.rohden.denz.domain.program.BlockSummary
+import dk.rohden.denz.domain.recovery.RecoveryWarningDirection
 import dk.rohden.denz.domain.schedule.OccurrenceKey
 import dk.rohden.denz.domain.schedule.ProgramRun
 import dk.rohden.denz.domain.schedule.Projection
@@ -34,8 +41,12 @@ import dk.rohden.denz.domain.schedule.SessionPosition
 import dk.rohden.denz.domain.schedule.SessionStatus
 import dk.rohden.denz.domain.schedule.SlotKey
 import dk.rohden.denz.plan.ui.PlanScreen
+import dk.rohden.denz.recovery.ui.RecoveryConflictDetail
+import dk.rohden.denz.recovery.ui.RecoveryPillModel
 import dk.rohden.denz.schedule.ui.MissedPrompt
 import dk.rohden.denz.schedule.ui.MissedPromptModel
+import dk.rohden.denz.schedule.ui.StartAheadSessionModel
+import dk.rohden.denz.schedule.ui.StartAheadSheetModel
 import dk.rohden.denz.schedule.ui.StartDateSheet
 import dk.rohden.denz.testing.memoryDevicePreferences
 import dk.rohden.denz.testing.string
@@ -177,6 +188,78 @@ class CalendarScreenshotTest(
         rule.captureMatrixScreenshot("ScheduleStartDateSheet", case)
     }
 
+    @Test
+    fun sessionPreviewMatchesItsGoldenAndIsAccessible() {
+        rule.setContent {
+            MatrixHost {
+                ProvideRegionalSettings {
+                    SessionPreviewScreen(
+                        state = previewState(),
+                        contentPadding =
+                            androidx.compose.foundation.layout
+                                .PaddingValues(),
+                        onNavigateUp = {},
+                        onOpenInProgram = {},
+                        onStart = {},
+                        onPush = {},
+                        onSkip = {},
+                        onScopeSelect = {},
+                        onScopeDismiss = {},
+                        onStartAhead = {},
+                        onStartAheadDismiss = {},
+                        onUndo = {},
+                        onUndoDismiss = {},
+                    )
+                }
+            }
+        }
+
+        rule.onNodeWithTag("session_preview_screen").assertIsDisplayed()
+        rule.onNodeWithText("Strength").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Barbell Bench press").assertIsDisplayed()
+        rule.checkAccessibility()
+        rule.captureMatrixScreenshot("SessionPreview", case)
+    }
+
+    @Test
+    fun sessionPreviewStartAheadSheetMatchesItsGoldenAndIsAccessible() {
+        rule.setContent {
+            MatrixHost {
+                ProvideRegionalSettings {
+                    SessionPreviewScreen(
+                        state =
+                            previewState().copy(
+                                startAheadSheet =
+                                    StartAheadSheetModel(
+                                        targetName = "Legs",
+                                        skippedOver = listOf(StartAheadSessionModel("Pull", TODAY.plusDays(1))),
+                                    ),
+                            ),
+                        contentPadding =
+                            androidx.compose.foundation.layout
+                                .PaddingValues(),
+                        onNavigateUp = {},
+                        onOpenInProgram = {},
+                        onStart = {},
+                        onPush = {},
+                        onSkip = {},
+                        onScopeSelect = {},
+                        onScopeDismiss = {},
+                        onStartAhead = {},
+                        onStartAheadDismiss = {},
+                        onUndo = {},
+                        onUndoDismiss = {},
+                    )
+                }
+            }
+        }
+
+        rule.onNodeWithTag("schedule_start_ahead_sheet").assertIsDisplayed()
+        rule.onNodeWithText("Move skipped-over sessions after it").assertIsDisplayed()
+        rule.onNodeWithTag("schedule_start_ahead_sheet").checkAccessibility()
+        rule.captureMatrixScreenshot("SessionPreviewStartAhead", case)
+    }
+
     private fun showCalendar(
         source: ScheduleSource,
         viewMode: CalendarViewMode = CalendarViewMode.MONTH,
@@ -225,6 +308,73 @@ class CalendarScreenshotTest(
             override fun observeProjections(horizonDays: Long): Flow<ScheduleSnapshot> =
                 flowOf(ScheduleSnapshot(ScheduleDay(TODAY, ZoneId.of("UTC")), projections.toList()))
         }
+
+    private fun previewState() =
+        SessionPreviewUiState(
+            loaded = true,
+            programId = "strength",
+            programName = "Strength",
+            sessionName = "Legs",
+            phaseName = "Base",
+            dayNumber = 3,
+            dayCount = 5,
+            date = TODAY.plusDays(2),
+            timeOfDayMinutes = 480,
+            estimateMinutes = 42,
+            blocks =
+                listOf(
+                    SessionPreviewBlock(
+                        id = "press",
+                        name = ExerciseName("Barbell", "Bench press", "Barbell Bench press"),
+                        summary = BlockSummary(sets = 3, differ = false, warmups = 1, reps = "8"),
+                    ),
+                    SessionPreviewBlock(
+                        id = "squat",
+                        name = ExerciseName("", "Squat", "Squat"),
+                        summary = BlockSummary(sets = 4, differ = true, warmups = 0, reps = "5/5/4/4"),
+                    ),
+                ),
+            canStart = true,
+            isFuture = true,
+            canPush = true,
+            canSkip = true,
+            recoveryWarning = previewRecoveryWarning(),
+        )
+
+    private fun previewRecoveryWarning() =
+        RecoveryPillModel(
+            muscleName = "Chest",
+            elapsedHours = 24,
+            requiredHours = 48,
+            furtherGroups = 0,
+            conflicts =
+                listOf(
+                    RecoveryConflictDetail(
+                        muscleId = "chest",
+                        muscleName = "Chest",
+                        earlierSessionId = "previous",
+                        earlierSessionName = "Upper body",
+                        earlierSessionNumber = 1,
+                        earlierDayNumber = 1,
+                        earlierPhaseName = "Base",
+                        earlierPhaseNumber = 1,
+                        laterSessionId = "legs",
+                        laterSessionName = "Legs",
+                        laterSessionNumber = 1,
+                        laterDayId = "legs-day",
+                        laterDayNumber = 3,
+                        laterPhaseId = "base",
+                        laterPhaseName = "Base",
+                        laterPhaseNumber = 1,
+                        laterPhaseDayCount = 5,
+                        elapsedHours = 24,
+                        requiredHours = 48,
+                        previousRepetition = false,
+                        previousPhase = false,
+                        direction = RecoveryWarningDirection.BEFORE,
+                    ),
+                ),
+        )
 
     // The same estimate flags the month's small labels at 85% only. ColourContrastTest checks their colour pairs.
     private fun monthAccessibility(): RoborazziATFAccessibilityCheckOptions {

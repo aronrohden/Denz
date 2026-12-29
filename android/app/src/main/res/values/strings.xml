@@ -639,6 +639,12 @@
     <string name="calendar_status_skipped">Skipped</string>
     <string name="calendar_status_today">Today</string>
     <string name="calendar_status_planned">Planned</string>
+    <string name="schedule_start_early">Start early</string>
+    <string name="schedule_open_in_program">Open in program</string>
+    <string name="schedule_start_ahead_title">Start %1$s ahead?</string>
+    <string name="schedule_start_ahead_session">%1$s · %2$s</string>
+    <string name="schedule_start_ahead_move">Move skipped-over sessions after it</string>
+    <string name="schedule_start_ahead_skip">Skip them</string>
     <plurals name="schedule_missed_prompt">
         <item quantity="one">%1$d %2$s session was missed</item>
         <item quantity="other">%1$d %2$s sessions were missed</item>

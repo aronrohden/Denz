@@ -142,6 +142,16 @@ sealed interface ScheduleIntent {
     data object SkipPendingMissed : ScheduleIntent
 
     data object PickUpTheSlack : ScheduleIntent
+
+    data class StartAhead(
+        val occurrence: OccurrenceKey,
+        val choice: StartAheadChoice,
+    ) : ScheduleIntent
+}
+
+enum class StartAheadChoice {
+    MOVE_SKIPPED_OVER,
+    SKIP_SKIPPED_OVER,
 }
 
 data class ScheduleInverse(

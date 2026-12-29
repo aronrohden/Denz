@@ -173,9 +173,14 @@ private class ScheduleWalk(
     private val hasPerformed = performedDates.isNotEmpty()
     private val slotMoves =
         decisions
-            .filterIsInstance<Decision.MoveDay>()
-            .groupBy(Decision.MoveDay::slot)
-            .mapValues { (_, moves) -> moves.maxWithOrNull(decisionOrder) }
+            .filter { it is Decision.MoveDay || it is Decision.StartAhead }
+            .groupBy {
+                when (it) {
+                    is Decision.MoveDay -> it.slot
+                    is Decision.StartAhead -> it.targetSlot
+                    else -> error("Only slot moves are grouped here")
+                }
+            }.mapValues { (_, moves) -> moves.maxWithOrNull(decisionOrder) }
     private val occurrenceDecisions =
         decisions
             .filter { it is Decision.MoveSession || it is Decision.SkipSession }
@@ -208,7 +213,7 @@ private class ScheduleWalk(
         val performedInSlot =
             slot.day.sessions
                 .mapNotNull { session -> performedDates[OccurrenceKey(run.id, slot.key, session.id)] }
-        val movedDay = slotMoves[slot.key]?.targetDay
+        val movedDay = slotMoves[slot.key].targetDay()
         val date = performedInSlot.minOrNull() ?: movedDay?.let { maxOf(cursor, it) } ?: cursor
         val phase = phaseById.getValue(slot.phaseId)
         val position =
@@ -271,6 +276,13 @@ private class ScheduleWalk(
         addRest(cursor, slot.key, phaseById[slot.phaseId]?.let(::phaseName).orEmpty())
         cursor = cursor.plusDays(1)
     }
+
+    private fun Decision?.targetDay(): LocalDate? =
+        when (this) {
+            is Decision.MoveDay -> targetDay
+            is Decision.StartAhead -> targetDay
+            else -> null
+        }
 
     private fun addRest(
         date: LocalDate,

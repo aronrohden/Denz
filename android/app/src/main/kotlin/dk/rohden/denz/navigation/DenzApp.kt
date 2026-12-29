@@ -22,38 +22,34 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import dk.rohden.denz.R
 import dk.rohden.denz.account.ui.AccountDeletionViewModel
-import dk.rohden.denz.calendar.ui.CalendarRoute
 import dk.rohden.denz.calendar.ui.CalendarViewModel
+import dk.rohden.denz.calendar.ui.SessionPreviewViewModel
 import dk.rohden.denz.data.schedule.WorkoutLogDestination
 import dk.rohden.denz.designsystem.theme.DenzMotion
 import dk.rohden.denz.exercises.ui.EquipmentEditorViewModel
 import dk.rohden.denz.exercises.ui.EquipmentListViewModel
 import dk.rohden.denz.exercises.ui.ExerciseEditorViewModel
 import dk.rohden.denz.exercises.ui.ExercisePickerViewModel
-import dk.rohden.denz.exercises.ui.ExercisesRoute
 import dk.rohden.denz.exercises.ui.ExercisesViewModel
 import dk.rohden.denz.exercises.ui.MuscleGroupEditorViewModel
 import dk.rohden.denz.exercises.ui.MuscleGroupsViewModel
 import dk.rohden.denz.exercises.ui.VariationEditorViewModel
 import dk.rohden.denz.exercises.ui.VariationsViewModel
 import dk.rohden.denz.gyms.ui.GymEditorViewModel
-import dk.rohden.denz.gyms.ui.GymsRoute
 import dk.rohden.denz.gyms.ui.GymsViewModel
 import dk.rohden.denz.home.ui.HomeViewModel
 import dk.rohden.denz.plan.ui.PlanPrompts
-import dk.rohden.denz.plan.ui.PlanScreen
 import dk.rohden.denz.portable.ui.ImportRequest
 import dk.rohden.denz.portable.ui.ImportViewModel
 import dk.rohden.denz.portable.ui.rememberImportPicker
-import dk.rohden.denz.portable.ui.rememberShareSheet
 import dk.rohden.denz.profile.ui.ProfileViewModel
 import dk.rohden.denz.programs.ui.ProgramEditorViewModel
-import dk.rohden.denz.programs.ui.ProgramsRoute
 import dk.rohden.denz.programs.ui.ProgramsViewModel
 import dk.rohden.denz.settings.ui.LicenceViewModel
 import dk.rohden.denz.settings.ui.LicencesViewModel
 import dk.rohden.denz.settings.ui.SettingsViewModel
 import dk.rohden.denz.account.ui.AccountDeletionRoute as AccountDeletionScreenRoute
+import dk.rohden.denz.calendar.ui.SessionPreviewRoute as SessionPreviewScreenRoute
 import dk.rohden.denz.home.ui.HomeRoute as HomeScreenRoute
 import dk.rohden.denz.profile.ui.ProfileRoute as ProfileScreenRoute
 import dk.rohden.denz.settings.ui.LicenceRoute as LicenceScreenRoute
@@ -86,6 +82,7 @@ fun DenzApp(
     programsViewModelProvider: @Composable () -> ProgramsViewModel = { hiltViewModel() },
     programEditorViewModelProvider: @Composable (NavBackStackEntry) -> ProgramEditorViewModel = { hiltViewModel(it) },
     calendarViewModelProvider: @Composable (NavBackStackEntry) -> CalendarViewModel = { hiltViewModel(it) },
+    sessionPreviewViewModelProvider: @Composable (NavBackStackEntry) -> SessionPreviewViewModel = { hiltViewModel(it) },
     onOpenWorkoutLog: ((WorkoutLogDestination) -> Unit)? = null,
     exercisePickerViewModelProvider: @Composable () -> ExercisePickerViewModel = { hiltViewModel() },
     importRequest: ImportRequest? = null,
@@ -119,6 +116,7 @@ fun DenzApp(
                 gymsViewModelProvider,
                 programsViewModelProvider,
                 calendarViewModelProvider,
+                sessionPreviewViewModelProvider,
                 onOpenWorkoutLog,
             ) {
                 programEditorDestination(navController, programEditorViewModelProvider, exercisePickerViewModelProvider)
@@ -147,11 +145,11 @@ fun DenzApp(
 
 /** Opens the system file picker, and the import of what is picked. Outlives a sheet that asks for it. */
 @Composable
-private fun rememberImportNavigation(navController: NavHostController) =
+internal fun rememberImportNavigation(navController: NavHostController) =
     rememberImportPicker { navController.navigate(ImportRoute(it)) { launchSingleTop = true } }
 
 @Composable
-private fun gymPrompts(gyms: GymsViewModel): PlanPrompts {
+internal fun gymPrompts(gyms: GymsViewModel): PlanPrompts {
     val state = gyms.uiState.collectAsStateWithLifecycle()
     val undo by remember { derivedStateOf { state.value.undo } }
     val message by remember { derivedStateOf { state.value.message } }
@@ -165,7 +163,7 @@ private fun gymPrompts(gyms: GymsViewModel): PlanPrompts {
 }
 
 @Composable
-private fun exercisePrompts(exercises: ExercisesViewModel): PlanPrompts {
+internal fun exercisePrompts(exercises: ExercisesViewModel): PlanPrompts {
     val state = exercises.uiState.collectAsStateWithLifecycle()
     // Only a changed prompt recomposes the screen, not every change of the list.
     val prompts by remember { derivedStateOf { state.value.prompts } }
@@ -185,65 +183,20 @@ private fun NavGraphBuilder.plan(
     gymsViewModelProvider: @Composable () -> GymsViewModel,
     programsViewModelProvider: @Composable () -> ProgramsViewModel,
     calendarViewModelProvider: @Composable (NavBackStackEntry) -> CalendarViewModel,
+    sessionPreviewViewModelProvider: @Composable (NavBackStackEntry) -> SessionPreviewViewModel,
     onOpenWorkoutLog: ((WorkoutLogDestination) -> Unit)?,
     managementDestinations: NavGraphBuilder.() -> Unit,
 ) {
     navigation<PlanGraph>(startDestination = PlanRoute) {
-        composable<PlanRoute> { entry ->
-            val gyms = gymsViewModelProvider()
-            val gymPrompts = gymPrompts(gyms)
-            DeleteFromGymEditor(entry, gyms::delete)
-            val programs = programsViewModelProvider()
-            val programPrompts = programPrompts(entry, programs)
-            val importPlan = rememberImportNavigation(navController)
-            val exercises = exercisesViewModelProvider()
-            val calendar = calendarViewModelProvider(entry)
-            PlanScreen(
-                calendarPrompts = calendarPrompts(calendar),
-                prompts = exercisePrompts(exercises),
-                onManageMuscleGroups = { navController.navigate(MuscleGroupsRoute) { launchSingleTop = true } },
-                onManageEquipment = { navController.navigate(EquipmentListRoute) { launchSingleTop = true } },
-                onManageVariations = { navController.navigate(VariationsRoute) { launchSingleTop = true } },
-                onNewExercise = { navController.navigate(ExerciseEditorRoute()) { launchSingleTop = true } },
-                exercisesContent = { padding ->
-                    ExercisesRoute(
-                        viewModel = exercises,
-                        contentPadding = padding,
-                        onOpen = { navController.navigate(ExerciseEditorRoute(it)) { launchSingleTop = true } },
-                        onShare = rememberShareSheet(),
-                    )
-                },
-                onNewProgram = programs::startNewProgram,
-                programsContent = {
-                    ProgramsRoute(
-                        viewModel = programs,
-                        contentPadding = it,
-                        onOpen = navController::openProgram,
-                        onShare = rememberShareSheet(),
-                        onImportFile = importPlan,
-                    )
-                },
-                calendarContent = { padding, onGoToPrograms ->
-                    CalendarRoute(
-                        viewModel = calendar,
-                        contentPadding = padding,
-                        onGoToPrograms = onGoToPrograms,
-                        onOpenWorkoutLog = onOpenWorkoutLog,
-                    )
-                },
-                onNewGym = { navController.navigate(GymEditorRoute()) { launchSingleTop = true } },
-                gymsContent = { padding ->
-                    GymsRoute(
-                        viewModel = gyms,
-                        contentPadding = padding,
-                        onOpen = { navController.navigate(GymEditorRoute(it)) { launchSingleTop = true } },
-                        onShare = rememberShareSheet(),
-                    )
-                },
-                programPrompts = programPrompts,
-                gymPrompts = gymPrompts,
-            )
-        }
+        planHomeRoute(
+            navController,
+            exercisesViewModelProvider,
+            gymsViewModelProvider,
+            programsViewModelProvider,
+            calendarViewModelProvider,
+            onOpenWorkoutLog,
+        )
+        sessionPreviewRoute(navController, sessionPreviewViewModelProvider)
         managementDestinations()
     }
 }

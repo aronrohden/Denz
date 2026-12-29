@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -87,6 +88,52 @@ class ScheduleRecoveryAdapter internal constructor(
     suspend fun warningsFor(snapshot: ScheduleSnapshot): ScheduleRecoveryState =
         withContext(dispatcher) {
             observeWarnings(flowOf(snapshot)).first()
+        }
+
+    /** Checks the selected session at the instant it would start, rather than on its scheduled date. */
+    suspend fun warningsForStarting(
+        snapshot: ScheduleSnapshot,
+        candidate: ProjectionEntry.Session,
+        startedAt: Instant,
+    ): ScheduleRecoveryState =
+        withContext(dispatcher) {
+            val inputs = recoveryInputs.observe().first()
+            if (inputs.mode == RecoveryMode.OFF) return@withContext ScheduleRecoveryState(inputs)
+            val projection =
+                snapshot.projections.firstOrNull {
+                    it.programId == candidate.programId && it.run.id == candidate.occurrence.runId
+                } ?: return@withContext ScheduleRecoveryState(inputs)
+            val scheduled =
+                projection.sessions.firstOrNull { it.occurrence == candidate.occurrence }
+                    ?: return@withContext ScheduleRecoveryState(inputs)
+            val plans = observePlans(snapshot.projections).first().filterNotNull().associateBy(Program::id)
+            val candidatePlan =
+                plans[candidate.programId]?.session(candidate.sessionId)
+                    ?: return@withContext ScheduleRecoveryState(inputs)
+            val exerciseIds = candidatePlan.blocks.filter { it.exercise != null }.map { it.exerciseId }
+            val zone = snapshot.today.zone
+            val startDate = startedAt.atZone(zone).toLocalDate()
+            val windowStart = startDate.minusDays(RECOVERY_HISTORY_DAYS)
+            val windowEnd = startDate.plusDays(RECOVERY_PROJECTION_DAYS)
+            val planned =
+                snapshot.projections
+                    .flatMap { it.recoveryCandidates(plans, windowStart, windowEnd, zone, inputs) }
+                    .filterNot { it.session.occurrence == scheduled.occurrence }
+                    .map { it.planned.session }
+            val performed =
+                workoutLogging
+                    .observePerformedInRange(windowStart.toEpochDay(), startDate.toEpochDay())
+                    .first()
+                    .toRecoverySessions(zone)
+            val immediate =
+                RecoveryCandidate(
+                    sessionId = scheduled.sessionId,
+                    programId = scheduled.programId,
+                    moment = Moment.at(startedAt, zone),
+                    exerciseIds = exerciseIds,
+                )
+            val warnings = check(immediate, performed, planned, inputs, true)
+            ScheduleRecoveryState(inputs, mapOf(scheduled.occurrence to warnings))
         }
 
     private fun observePlans(projections: List<Projection>): Flow<List<Program?>> {

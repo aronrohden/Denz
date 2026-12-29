@@ -12,6 +12,8 @@ import dk.rohden.denz.domain.program.PlanExercise
 import dk.rohden.denz.domain.program.PlanRows
 import dk.rohden.denz.domain.program.PlanTreeBuilder
 import dk.rohden.denz.domain.program.Program
+import dk.rohden.denz.domain.program.Session
+import dk.rohden.denz.domain.program.session
 import dk.rohden.denz.domain.schedule.ScheduleDay
 import dk.rohden.denz.domain.schedule.SchedulePhase
 import dk.rohden.denz.domain.schedule.ScheduleSession
@@ -19,12 +21,16 @@ import dk.rohden.denz.domain.schedule.ScheduleSkeleton
 import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.defaultUnitsFor
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import javax.inject.Inject
 
 /** A program as a list shows it. */
@@ -104,6 +110,31 @@ class ProgramRepository
             }.distinctUntilChanged()
                 .flowOn(dispatcher)
         }
+
+        /** The latest blocks and sets of one session, including edits made while its preview is open. */
+        @OptIn(ExperimentalCoroutinesApi::class)
+        fun observeSession(sessionId: String): Flow<Session?> =
+            database.invalidationTracker
+                .createFlow(*PLAN_TABLES)
+                .conflate()
+                .mapLatest {
+                    database.withTransaction {
+                        database
+                            .planDao()
+                            .findProgramIdIncludingDeleted(sessionId)
+                            ?.takeIf { programId ->
+                                database.programDao().findByIdIncludingDeleted(programId)?.deletedAt == null
+                            }
+                    }
+                }.distinctUntilChanged()
+                .flatMapLatest { programId ->
+                    if (programId == null) {
+                        flowOf(null)
+                    } else {
+                        observePlan(programId).map { it.program?.session(sessionId) }.distinctUntilChanged()
+                    }
+                }.distinctUntilChanged()
+                .flowOn(dispatcher)
 
         private suspend fun read(programId: String): Pair<PlanRows?, Long> =
             database.withTransaction {
