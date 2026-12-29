@@ -11,6 +11,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.StaleObjectException
+import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import java.io.File
@@ -38,6 +39,13 @@ private const val OTHER_GYMS = 18
 internal const val FILES_URI = "content://dk.rohden.denz.benchmark.files"
 private const val SAMPLE_FILE_URI = "$FILES_URI/landmine-press.denz.json"
 
+/** Removes what earlier runs, other tests or a person left in the app, such as an account or an edited program. */
+fun clearApp() {
+    UiDevice
+        .getInstance(InstrumentationRegistry.getInstrumentation())
+        .executeShellCommand("pm clear $TARGET_PACKAGE")
+}
+
 fun MacrobenchmarkScope.launchHome() {
     device.wakeUp()
     pressHome()
@@ -46,7 +54,8 @@ fun MacrobenchmarkScope.launchHome() {
 
 /**
  * Leaves the app signed in to a fake account whose changes the fake cloud refuses, so a changed name stays unsynced and
- * every app start runs a sync over it. Does nothing when that is already so.
+ * every app start runs a sync over it. Does nothing when that is already so. An account that is signed in otherwise keeps
+ * syncing, so start from [clearApp].
  */
 fun MacrobenchmarkScope.signInWithUnsyncedChanges() {
     pressHome()
@@ -58,6 +67,8 @@ fun MacrobenchmarkScope.signInWithUnsyncedChanges() {
             .putExtra("fakeRefuseChanges", true),
     )
     openTopLevel("Profile")
+    // The account is read after the screen is shown.
+    requireObject(By.text(Pattern.compile("Sign in|Signed in")))
     if (device.hasObject(By.text("Sign in"))) {
         retryWhenStale { requireObject(By.text("Sign in")).click() }
         requireObject(By.text("Signed in"))

@@ -1,5 +1,7 @@
 package dk.rohden.denz.screenshot
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -10,6 +12,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
@@ -153,7 +156,7 @@ class RecoveryPillsScreenshotTest(
         }
 
         rule.onNodeWithText("1 recovery warning").assertIsDisplayed()
-        rule.onNodeWithText("Chest 24h/48h").performClick()
+        rule.onNodeWithText("Chest 24h/48h").openWithoutTouch()
         rule
             .onNodeWithText("Chest was trained in Day 1 · Upper 24 hours earlier and needs 48 hours.")
             .assertIsDisplayed()
@@ -182,7 +185,7 @@ class RecoveryPillsScreenshotTest(
             }
         }
 
-        rule.onNodeWithText("Chest 24h/48h").performClick()
+        rule.onNodeWithText("Chest 24h/48h").openWithoutTouch()
         rule
             .onNodeWithText("Chest was trained in Day 1 · Upper 24 hours earlier and needs 48 hours.")
             .assertIsDisplayed()
@@ -381,6 +384,9 @@ class RecoveryPillsScreenshotTest(
         settleCapture()
         rule.captureMatrixScreenshot("SessionRecoveryPill", case)
     }
+
+    // The platform draws the ripple of a touch, on a clock of its own that the test does not control.
+    private fun SemanticsNodeInteraction.openWithoutTouch() = performSemanticsAction(SemanticsActions.OnClick)
 
     private fun settleCapture() {
         rule.mainClock.advanceTimeBy(1_000)

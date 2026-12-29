@@ -55,7 +55,22 @@ internal fun GymSupportRow(
     onSelectRecoveryWarning: (RecoveryWarningRow) -> Unit = {},
 ) {
     var warningsVisible by remember { mutableStateOf(false) }
-    val pills =
+    val warningPill =
+        if (recoveryCount == 0) {
+            null
+        } else {
+            val label = pluralStringResource(R.plurals.recovery_warning_count, recoveryCount, recoveryCount)
+            PillSpec(
+                meaning = FitnessMeaning.Missed,
+                icon = DenzIcons.Warning,
+                name = stringResource(R.string.recovery_warning_label),
+                detail = PillDetail(stringResource(R.string.recovery_warning_label), label),
+                text = label,
+                description = label,
+                onClick = { warningsVisible = true },
+            )
+        }
+    val gymPills =
         gyms.map { gym ->
             if (gym.missing.isEmpty()) {
                 PillSpec(
@@ -77,23 +92,9 @@ internal fun GymSupportRow(
                     description = stringResource(R.string.program_gym_missing, gym.name, missing),
                 )
             }
-        } +
-            listOfNotNull(
-                if (recoveryCount == 0) {
-                    null
-                } else {
-                    val label = pluralStringResource(R.plurals.recovery_warning_count, recoveryCount, recoveryCount)
-                    PillSpec(
-                        meaning = FitnessMeaning.Missed,
-                        icon = DenzIcons.Warning,
-                        name = stringResource(R.string.recovery_warning_label),
-                        detail = PillDetail(stringResource(R.string.recovery_warning_label), label),
-                        text = label,
-                        description = label,
-                        onClick = { warningsVisible = true },
-                    )
-                },
-            )
+        }
+    // First, as only the pills that fit are shown and the others can be many gyms.
+    val pills = listOfNotNull(warningPill) + gymPills
     PillRow(pills, modifier)
     if (warningsVisible) {
         ConflictListSheet(

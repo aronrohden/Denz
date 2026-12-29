@@ -9,6 +9,9 @@ import kotlin.math.abs
 
 private const val IMPORT_TIMEOUT_MS = 30_000L
 private const val DRAG_STEPS = 100
+
+// The part of a day's height that it is dragged further than needed.
+private const val DRAG_MARGIN = 5
 private const val EXERCISE = "Chest Press"
 
 // Either what an empty tab offers or the heading of the drafts, so that the programs have been loaded.
@@ -47,14 +50,19 @@ fun MacrobenchmarkScope.programsJourney() {
     val block = By.desc(Pattern.compile("Actions for .*$EXERCISE"))
     requireObject(block)
     check(device.wait(Until.gone(By.text("Program name")), IMPORT_TIMEOUT_MS)) { "The session did not open" }
-    // Removing one repeated block is allowed, but passes through the gate and re-checks the recovery keys.
+    // Removing one repeated block is allowed, but passes through the gate and re-checks the recovery keys. Undone, so
+    // that every iteration has the same program.
     click(block)
     click(By.text("Remove"))
+    click(By.text("Undo"))
+    check(device.wait(Until.gone(By.text("Undo")), IMPORT_TIMEOUT_MS)) { "The removal was not undone" }
     device.waitForIdle()
     scrollContent()
     // The title of a block is read as the exercise's full name.
     click(By.desc(Pattern.compile("(?!Actions|Reorder).*$EXERCISE")))
     requireObject(By.text("Edit exercise"))
+    // The session is still there, and scrollable, while the editor comes in.
+    check(device.wait(Until.gone(block), IMPORT_TIMEOUT_MS)) { "The block editor did not open" }
     device.waitForIdle()
     // Sets that are all the same fit on a tall screen.
     if (device.hasObject(By.scrollable(true))) scrollContent()
@@ -101,8 +109,10 @@ private fun MacrobenchmarkScope.openRecoveryWarningAndMoveDay() {
 private fun MacrobenchmarkScope.refuseDraggedDay() {
     device.waitForIdle()
     val handle = requireObject(By.desc("Reorder Day 1")).visibleCenter
-    // A day with its sessions is tall, so this also takes it to the end of the list, which then scrolls by itself.
-    device.swipe(handle.x, handle.y, handle.x, handle.y + device.displayHeight / 3, DRAG_STEPS)
+    // Day 1 takes the place of Day 2 once it has moved by the height of Day 2, which grows with its recovery pills. The
+    // days are equally tall. This also takes it to the end of the list, which then scrolls by itself.
+    val dayHeight = requireObject(By.desc("Reorder Day 2")).visibleCenter.y - handle.y
+    device.swipe(handle.x, handle.y, handle.x, handle.y + dayHeight + dayHeight / DRAG_MARGIN, DRAG_STEPS)
     requireObject(By.text("Not saved"))
     val modeOption = By.desc(Pattern.compile("Recovery check, Refuse(?:, Change)?"))
     if (device.hasObject(modeOption)) {
