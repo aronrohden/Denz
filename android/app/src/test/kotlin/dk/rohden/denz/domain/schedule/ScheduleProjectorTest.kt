@@ -77,7 +77,7 @@ class ScheduleProjectorTest {
                 start,
                 start.plusDays(3),
                 zone,
-                decisions = listOf(Decision.SkipPhase("skip", Instant.EPOCH, "base")),
+                decisions = listOf(Decision.SkipPhase("skip", Instant.EPOCH, "base", start)),
             )
 
         val unnamedPosition = projection.sessions.first { it.sessionId == "B1" }.position
@@ -159,6 +159,91 @@ class ScheduleProjectorTest {
             .containsExactly("Push" to earlyToday, "Pull" to earlyToday.plusDays(2))
         assertThat(afterDiscard.sessions.map { it.name to it.date })
             .containsExactly("Push" to start, "Pull" to start.plusDays(2))
+    }
+
+    @Test
+    fun missedSessionsStayOnTheirDatesAndDoNotMoveLaterSessions() {
+        val schedule = skeleton(listOf(phase(days = listOf(training("First"), training("Missed"), training("Later")))))
+        val run = run(schedule)
+        val first =
+            performed(
+                sessionOccurrence(run, "First"),
+                start.atTime(8, 0).atZone(zone).toInstant(),
+            )
+        val today = start.plusDays(2)
+
+        val projection = project(schedule, run, today, listOf(first))
+
+        assertThat(projection.sessions.map { Triple(it.name, it.date, it.status) })
+            .containsExactly(
+                Triple("First", start, SessionStatus.DONE),
+                Triple("Missed", start.plusDays(1), SessionStatus.MISSED),
+                Triple("Later", start.plusDays(2), SessionStatus.TODAY),
+            )
+        assertThat(projection.pendingMissed.map { it.name }).containsExactly("Missed")
+    }
+
+    @Test
+    fun performingALaterSessionDoesNotResolveAnEarlierMiss() {
+        val schedule = skeleton(listOf(phase(days = listOf(training("First"), training("Missed"), training("Later")))))
+        val run = run(schedule)
+        val performed =
+            listOf(
+                performed(sessionOccurrence(run, "First"), start.atTime(8, 0).atZone(zone).toInstant()),
+                performed(
+                    sessionOccurrence(run, "Later"),
+                    start
+                        .plusDays(2)
+                        .atTime(8, 0)
+                        .atZone(zone)
+                        .toInstant(),
+                ),
+            )
+
+        val projection = project(schedule, run, start.plusDays(2), performed)
+
+        assertThat(projection.sessions.map { Triple(it.name, it.date, it.status) })
+            .containsExactly(
+                Triple("First", start, SessionStatus.DONE),
+                Triple("Missed", start.plusDays(1), SessionStatus.MISSED),
+                Triple("Later", start.plusDays(2), SessionStatus.DONE),
+            )
+        assertThat(
+            projection.pendingMissed
+                .single()
+                .occurrence.sessionId,
+        ).isEqualTo("Missed")
+    }
+
+    @Test
+    fun missedStateIsAvailablePerProgramAndOrderedByDate() {
+        val strength = skeleton(listOf(phase(days = listOf(training("First"), training("Second"), training("Third")))))
+        val strengthRun = run(strength)
+        val strengthProjection =
+            project(
+                strength,
+                strengthRun,
+                start.plusDays(3),
+                listOf(performed(sessionOccurrence(strengthRun, "First"), start.atStartOfDay(zone).toInstant())),
+            )
+        val running = skeleton(listOf(phase(id = "running", days = listOf(training("Run")))), id = "running")
+        val runningProjection =
+            ScheduleProjector.project(running, run(running), start.plusDays(3), start.plusDays(10), zone)
+
+        assertThat(strengthProjection.pendingMissed.map { it.name }).containsExactly("Second", "Third")
+        assertThat(runningProjection.pendingMissed).isEqualTo(emptyList())
+    }
+
+    @Test
+    fun anUnperformedRunNeverShowsMissedSessionsWhenItsStartDateHasPassed() {
+        val schedule = skeleton(listOf(phase(days = listOf(training("Push"), rest(), training("Pull")))))
+        val today = start.plusDays(3)
+
+        val projection = project(schedule, runDate = start, today = today)
+
+        assertThat(projection.sessions.map { it.date to it.status })
+            .containsExactly(today to SessionStatus.TODAY, today.plusDays(2) to SessionStatus.PLANNED)
+        assertThat(projection.pendingMissed).isEqualTo(emptyList())
     }
 
     @Test
@@ -264,8 +349,8 @@ class ScheduleProjectorTest {
                 startDay = start,
                 decisions =
                     listOf(
-                        Decision.SkipPhase("skip", Instant.EPOCH, "base"),
-                        Decision.RepeatPhase("repeat", Instant.EPOCH.plusSeconds(1), "peak"),
+                        Decision.SkipPhase("skip", Instant.EPOCH, "base", start),
+                        Decision.RepeatPhase("repeat", Instant.EPOCH.plusSeconds(1), "peak", start),
                     ),
                 performed = emptyList(),
             )
@@ -301,7 +386,8 @@ class ScheduleProjectorTest {
         run: ProgramRun,
         today: LocalDate,
         performed: List<Performed>,
-    ) = ScheduleProjector.project(skeleton, run, today, today.plusDays(30), zone, performed = performed)
+        decisions: List<Decision> = emptyList(),
+    ) = ScheduleProjector.project(skeleton, run, today, today.plusDays(30), zone, decisions, performed)
 
     private fun assertDstDate(
         zone: ZoneId,

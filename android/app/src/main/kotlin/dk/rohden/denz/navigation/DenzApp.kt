@@ -197,7 +197,9 @@ private fun NavGraphBuilder.plan(
             val programPrompts = programPrompts(entry, programs)
             val importPlan = rememberImportNavigation(navController)
             val exercises = exercisesViewModelProvider()
+            val calendar = calendarViewModelProvider(entry)
             PlanScreen(
+                calendarPrompts = calendarPrompts(calendar),
                 prompts = exercisePrompts(exercises),
                 onManageMuscleGroups = { navController.navigate(MuscleGroupsRoute) { launchSingleTop = true } },
                 onManageEquipment = { navController.navigate(EquipmentListRoute) { launchSingleTop = true } },
@@ -223,7 +225,7 @@ private fun NavGraphBuilder.plan(
                 },
                 calendarContent = { padding, onGoToPrograms ->
                     CalendarRoute(
-                        viewModel = calendarViewModelProvider(entry),
+                        viewModel = calendar,
                         contentPadding = padding,
                         onGoToPrograms = onGoToPrograms,
                         onOpenWorkoutLog = onOpenWorkoutLog,

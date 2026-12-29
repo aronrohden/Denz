@@ -52,7 +52,10 @@ data class Projection(
     val sessions: List<ProjectionEntry.Session> get() = entries.filterIsInstance<ProjectionEntry.Session>()
 
     val pendingMissed: List<ProjectionEntry.Session>
-        get() = sessions.filter { it.status == SessionStatus.MISSED }.sortedBy { it.date }
+        get() =
+            sessions.filter { it.status == SessionStatus.MISSED }.sortedWith(
+                compareBy({ it.date }, { it.planOrder }),
+            )
 
     val nextPlannedSession: ProjectionEntry.Session?
         get() = sessions.firstOrNull { it.status == SessionStatus.TODAY || it.status == SessionStatus.PLANNED }
@@ -72,7 +75,8 @@ object ScheduleProjector {
         require(run.programId == skeleton.programId)
         require(!horizon.isBefore(today))
 
-        val skippedPhases = decisions.filterIsInstance<Decision.SkipPhase>().mapTo(mutableSetOf()) { it.phaseId }
+        val validDecisions = decisions.filter { it.isUsableDecision(today) }
+        val skippedPhases = validDecisions.filterIsInstance<Decision.SkipPhase>().mapTo(mutableSetOf()) { it.phaseId }
         val visiblePhases = skeleton.phases.filterNot { it.id in skippedPhases }
         val performedDates =
             performed
@@ -85,15 +89,25 @@ object ScheduleProjector {
                 .mapNotNull { (occurrence, dates) -> dates.minOrNull()?.let { occurrence to it } }
                 .toMap()
         val firstPerformedSlotDate =
-            (SequenceWalker.walk(skeleton, decisions).firstOrNull() as? ScheduleSlot.Day)?.let { day ->
+            (SequenceWalker.walk(skeleton, validDecisions).firstOrNull() as? ScheduleSlot.Day)?.let { day ->
                 day.day.sessions
                     .mapNotNull { session -> performedDates[OccurrenceKey(run.id, day.key, session.id)] }
                     .minOrNull()
             }
-        val walk = ScheduleWalk(skeleton, visiblePhases, run, today, zone, performedDates, firstPerformedSlotDate)
+        val walk =
+            ScheduleWalk(
+                skeleton,
+                visiblePhases,
+                run,
+                today,
+                zone,
+                performedDates,
+                firstPerformedSlotDate,
+                validDecisions,
+            )
         var finished = true
 
-        for (slot in SequenceWalker.walk(skeleton, decisions)) {
+        for (slot in SequenceWalker.walk(skeleton, validDecisions)) {
             if (walk.cursor.isAfter(horizon)) {
                 finished = false
                 break
@@ -103,7 +117,8 @@ object ScheduleProjector {
 
         val hasForever = visiblePhases.any { it.length == PhaseLength.Forever }
         val sessions = walk.entries.filterIsInstance<ProjectionEntry.Session>()
-        val allResolved = finished && sessions.all { it.status == SessionStatus.DONE }
+        val allResolved =
+            finished && sessions.all { it.status == SessionStatus.DONE || it.status == SessionStatus.SKIPPED }
         return Projection(
             programId = skeleton.programId,
             programName = skeleton.programName,
@@ -151,10 +166,26 @@ private class ScheduleWalk(
     private val zone: ZoneId,
     private val performedDates: Map<OccurrenceKey, LocalDate>,
     firstPerformedSlotDate: LocalDate?,
+    decisions: List<Decision>,
 ) {
     private val phaseNumbers = visiblePhases.withIndex().associate { it.value.id to it.index + 1 }
     private val phaseById = skeleton.phases.associateBy { it.id }
     private val hasPerformed = performedDates.isNotEmpty()
+    private val slotMoves =
+        decisions
+            .filterIsInstance<Decision.MoveDay>()
+            .groupBy(Decision.MoveDay::slot)
+            .mapValues { (_, moves) -> moves.maxWithOrNull(decisionOrder) }
+    private val occurrenceDecisions =
+        decisions
+            .filter { it is Decision.MoveSession || it is Decision.SkipSession }
+            .groupBy {
+                when (it) {
+                    is Decision.MoveSession -> it.occurrence
+                    is Decision.SkipSession -> it.occurrence
+                    else -> error("Only occurrence decisions are grouped here")
+                }
+            }.mapValues { (_, actions) -> actions.maxWithOrNull(decisionOrder) }
     private var nextSessionOrder = 0
 
     val entries = mutableListOf<ProjectionEntry>()
@@ -177,7 +208,8 @@ private class ScheduleWalk(
         val performedInSlot =
             slot.day.sessions
                 .mapNotNull { session -> performedDates[OccurrenceKey(run.id, slot.key, session.id)] }
-        val date = performedInSlot.minOrNull() ?: cursor
+        val movedDay = slotMoves[slot.key]?.targetDay
+        val date = performedInSlot.minOrNull() ?: movedDay?.let { maxOf(cursor, it) } ?: cursor
         val phase = phaseById.getValue(slot.phaseId)
         val position =
             SessionPosition(
@@ -195,7 +227,10 @@ private class ScheduleWalk(
         slot.day.sessions.forEachIndexed { sessionIndex, session ->
             val occurrence = OccurrenceKey(run.id, slot.key, session.id)
             val actualDay = performedDates[occurrence]
-            val sessionDay = actualDay ?: date
+            val occurrenceDecision = occurrenceDecisions[occurrence]
+            val sessionDay =
+                actualDay
+                    ?: (occurrenceDecision as? Decision.MoveSession)?.targetDay?.let { maxOf(date, it) } ?: date
             if (sessionDay.isAfter(lastSessionDay)) lastSessionDay = sessionDay
             entries +=
                 ProjectionEntry.Session(
@@ -206,7 +241,12 @@ private class ScheduleWalk(
                     sessionId = session.id,
                     name = session.name?.takeIf(String::isNotBlank) ?: "Session ${sessionIndex + 1}",
                     timeOfDayMinutes = session.timeOfDayMinutes?.takeIf { it in TIME_OF_DAY_MINUTES },
-                    status = status(date, performed = actualDay != null),
+                    status =
+                        status(
+                            sessionDay,
+                            performed = actualDay != null,
+                            skipped = occurrenceDecision is Decision.SkipSession,
+                        ),
                     position = position,
                     planOrder = nextSessionOrder++,
                 )
@@ -217,9 +257,11 @@ private class ScheduleWalk(
     private fun status(
         date: LocalDate,
         performed: Boolean,
+        skipped: Boolean,
     ): SessionStatus =
         when {
             performed -> SessionStatus.DONE
+            skipped -> SessionStatus.SKIPPED
             date.isBefore(today) && hasPerformed -> SessionStatus.MISSED
             date == today -> SessionStatus.TODAY
             else -> SessionStatus.PLANNED
@@ -241,3 +283,23 @@ private class ScheduleWalk(
     private fun phaseName(phase: SchedulePhase): String =
         phase.name?.takeIf(String::isNotBlank) ?: "Phase ${phaseNumbers[phase.id] ?: 1}"
 }
+
+private val decisionOrder = compareBy<Decision>(Decision::createdAt, Decision::id)
+
+private fun Decision.isUsableDecision(today: LocalDate): Boolean =
+    decidedDay.isUsableDecisionDay(today) &&
+        when (this) {
+            is Decision.MoveDay -> targetDay.isUsableDecisionDay(today)
+            is Decision.MoveSession -> targetDay.isUsableDecisionDay(today)
+            is Decision.StartAhead -> targetDay.isUsableDecisionDay(today)
+            else -> true
+        }
+
+private fun LocalDate.isUsableDecisionDay(today: LocalDate): Boolean =
+    toEpochDay() in MIN_DECISION_EPOCH_DAY..MAX_DECISION_EPOCH_DAY &&
+        !isBefore(today.minusYears(MAX_DECISION_YEARS)) &&
+        !isAfter(today.plusYears(MAX_DECISION_YEARS))
+
+private const val MIN_DECISION_EPOCH_DAY = 0L
+private const val MAX_DECISION_EPOCH_DAY = 2_932_896L
+private const val MAX_DECISION_YEARS = 10L

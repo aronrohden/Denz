@@ -219,9 +219,9 @@ class ScheduleRepositoryTest {
             val projectionThreads = CopyOnWriteArrayList<Thread>()
             val repository =
                 repository(
-                    projector = { skeleton, run, today, horizon, zone, performed ->
+                    projector = { skeleton, run, today, horizon, zone, decisions, performed ->
                         projectionThreads += Thread.currentThread()
-                        ScheduleProjector.project(skeleton, run, today, horizon, zone, performed = performed)
+                        ScheduleProjector.project(skeleton, run, today, horizon, zone, decisions, performed)
                     },
                 )
 
@@ -277,8 +277,8 @@ class ScheduleRepositoryTest {
         workoutLogging = workoutLogging,
         dispatcher = Dispatchers.Default,
         calculateProjection =
-            projector ?: { skeleton, run, today, horizon, zone, performed ->
-                ScheduleProjector.project(skeleton, run, today, horizon, zone, performed = performed)
+            projector ?: { skeleton, run, today, horizon, zone, decisions, performed ->
+                ScheduleProjector.project(skeleton, run, today, horizon, zone, decisions, performed)
             },
     )
 }

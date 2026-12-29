@@ -388,4 +388,41 @@ private val denzTypes =
                     FieldSpec("start_day", FieldKind.INTEGER, min = BigDecimal.ZERO, max = BigDecimal(2_932_896)),
                 ),
         ),
+        SyncEntityType(
+            code = "schedule_decision",
+            singleton = false,
+            fields =
+                listOf(
+                    FieldSpec("program_id", FieldKind.REF),
+                    FieldSpec("run_id", FieldKind.REF),
+                    FieldSpec("kind", FieldKind.CODE),
+                    FieldSpec("phase_id", FieldKind.REF, nullable = true),
+                    FieldSpec("day_id", FieldKind.REF, nullable = true),
+                    FieldSpec("session_id", FieldKind.REF, nullable = true),
+                    FieldSpec("before_phase_id", FieldKind.REF, nullable = true),
+                    FieldSpec("before_day_id", FieldKind.REF, nullable = true),
+                    FieldSpec(
+                        "iteration",
+                        FieldKind.INTEGER,
+                        nullable = true,
+                        min = BigDecimal.ZERO,
+                        max = BigDecimal(10_000),
+                    ),
+                    FieldSpec(
+                        "before_iteration",
+                        FieldKind.INTEGER,
+                        nullable = true,
+                        min = BigDecimal.ZERO,
+                        max = BigDecimal(10_000),
+                    ),
+                    FieldSpec(
+                        "target_day",
+                        FieldKind.INTEGER,
+                        nullable = true,
+                        min = BigDecimal.ZERO,
+                        max = BigDecimal(2_932_896),
+                    ),
+                    FieldSpec("decided_day", FieldKind.INTEGER, min = BigDecimal.ZERO, max = BigDecimal(2_932_896)),
+                ),
+        ),
     )

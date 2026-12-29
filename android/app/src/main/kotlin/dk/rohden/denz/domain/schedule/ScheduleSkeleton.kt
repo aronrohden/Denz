@@ -2,6 +2,7 @@ package dk.rohden.denz.domain.schedule
 
 import dk.rohden.denz.domain.program.PhaseLength
 import java.time.Instant
+import java.time.LocalDate
 
 data class ScheduleSkeleton(
     val programId: String,
@@ -59,25 +60,100 @@ data class OccurrenceKey(
 sealed interface Decision {
     val id: String
     val createdAt: Instant
+    val decidedDay: LocalDate
+
+    data class MoveDay(
+        override val id: String,
+        override val createdAt: Instant,
+        val slot: SlotKey,
+        val targetDay: LocalDate,
+        override val decidedDay: LocalDate,
+    ) : Decision
+
+    data class MoveSession(
+        override val id: String,
+        override val createdAt: Instant,
+        val occurrence: OccurrenceKey,
+        val targetDay: LocalDate,
+        override val decidedDay: LocalDate,
+    ) : Decision
+
+    data class SkipSession(
+        override val id: String,
+        override val createdAt: Instant,
+        val occurrence: OccurrenceKey,
+        override val decidedDay: LocalDate,
+    ) : Decision
+
+    data class EndPhase(
+        override val id: String,
+        override val createdAt: Instant,
+        val firstDroppedSlot: SlotKey,
+        override val decidedDay: LocalDate,
+    ) : Decision
 
     data class SkipPhase(
         override val id: String,
         override val createdAt: Instant,
         val phaseId: String,
+        override val decidedDay: LocalDate,
     ) : Decision
 
     data class RepeatPhase(
         override val id: String,
         override val createdAt: Instant,
         val phaseId: String,
+        override val decidedDay: LocalDate,
+    ) : Decision
+
+    data class StartAhead(
+        override val id: String,
+        override val createdAt: Instant,
+        val targetSlot: SlotKey,
+        val beforeSlot: SlotKey,
+        val targetDay: LocalDate,
+        override val decidedDay: LocalDate,
     ) : Decision
 
     data class Unknown(
         override val id: String,
         override val createdAt: Instant,
         val kind: String,
+        override val decidedDay: LocalDate,
     ) : Decision
 }
+
+enum class ScheduleScope {
+    SESSION,
+    DAY,
+}
+
+sealed interface ScheduleIntent {
+    data class Push(
+        val occurrence: OccurrenceKey,
+        val scope: ScheduleScope,
+    ) : ScheduleIntent
+
+    data class Skip(
+        val occurrence: OccurrenceKey,
+        val scope: ScheduleScope,
+    ) : ScheduleIntent
+
+    data object SkipPendingMissed : ScheduleIntent
+
+    data object PickUpTheSlack : ScheduleIntent
+}
+
+data class ScheduleInverse(
+    val decisionIds: Set<String>,
+    val restoreActiveProgram: Boolean = false,
+)
+
+data class ScheduleIntentPlan(
+    val decisions: List<Decision>,
+    val inverse: ScheduleInverse,
+    val completesRun: Boolean = false,
+)
 
 data class Performed(
     val occurrence: OccurrenceKey?,

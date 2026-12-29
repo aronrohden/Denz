@@ -54,6 +54,7 @@ import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import javax.inject.Inject
+import dk.rohden.denz.data.schedule.withMetadata as withScheduleDecisionMetadata
 
 private const val MAX_EPOCH_DAY = 2_932_896L
 
@@ -139,6 +140,7 @@ data class DeletedProgram(
     val name: String,
     val rowIds: Set<String>,
     val runIds: Set<String> = emptySet(),
+    val scheduleDecisionIds: Set<String> = emptySet(),
 )
 
 private fun validName(name: String?): String? =
@@ -753,7 +755,19 @@ private class ProgramWrites(
         runs.forEach { run ->
             database.programRunDao().update(run.withMetadata(deleteRecord(run.metadata(), now)))
         }
-        return DeletedProgram(program.id, program.name, below.ids, runs.mapTo(mutableSetOf()) { it.id })
+        val decisions = database.scheduleDecisionDao().findLiveForProgram(program.id)
+        decisions.forEach { decision ->
+            database.scheduleDecisionDao().update(
+                decision.withScheduleDecisionMetadata(deleteRecord(decision.metadata(), now)),
+            )
+        }
+        return DeletedProgram(
+            program.id,
+            program.name,
+            below.ids,
+            runs.mapTo(mutableSetOf()) { it.id },
+            decisions.mapTo(mutableSetOf()) { it.id },
+        )
     }
 
     suspend fun restore(deleted: DeletedProgram): Boolean {
@@ -763,6 +777,13 @@ private class ProgramWrites(
         deleted.runIds.forEach { id ->
             database.programRunDao().findByIdIncludingDeleted(id)?.let { run ->
                 database.programRunDao().update(run.withMetadata(restoreRecord(run.metadata(), rows.now())))
+            }
+        }
+        deleted.scheduleDecisionIds.forEach { id ->
+            database.scheduleDecisionDao().findByIdIncludingDeleted(id)?.let { decision ->
+                database.scheduleDecisionDao().update(
+                    decision.withScheduleDecisionMetadata(restoreRecord(decision.metadata(), rows.now())),
+                )
             }
         }
         return true

@@ -216,8 +216,8 @@ internal object ScheduleGen {
         val decisions =
             phases.mapIndexedNotNull { index, phase ->
                 when (random.nextInt(3)) {
-                    0 -> Decision.SkipPhase("skip-$index", Instant.ofEpochSecond(index.toLong()), phase.id)
-                    1 -> Decision.RepeatPhase("repeat-$index", Instant.ofEpochSecond(index.toLong()), phase.id)
+                    0 -> Decision.SkipPhase("skip-$index", Instant.ofEpochSecond(index.toLong()), phase.id, today)
+                    1 -> Decision.RepeatPhase("repeat-$index", Instant.ofEpochSecond(index.toLong()), phase.id, today)
                     else -> null
                 }
             }
@@ -299,18 +299,31 @@ internal object ScheduleGen {
         val dayIds = skeleton.phases.flatMapTo(mutableSetOf()) { phase -> phase.days.map { it.id } }
         return copy(
             skeleton = skeleton,
-            decisions =
-                decisions.filter { decision ->
-                    when (decision) {
-                        is Decision.SkipPhase -> decision.phaseId in phaseIds
-                        is Decision.RepeatPhase -> decision.phaseId in phaseIds
-                        is Decision.Unknown -> true
-                    }
-                },
+            decisions = decisions.filter { it.references(phaseIds, dayIds) },
             performed =
                 performed.filter { record ->
                     record.occurrence?.slot?.let { it.phaseId in phaseIds && it.dayId in dayIds } == true
                 },
         )
     }
+
+    private fun Decision.references(
+        phaseIds: Set<String>,
+        dayIds: Set<String>,
+    ): Boolean =
+        when (this) {
+            is Decision.MoveDay -> slot.references(phaseIds, dayIds)
+            is Decision.MoveSession -> occurrence.slot.references(phaseIds, dayIds)
+            is Decision.SkipSession -> occurrence.slot.references(phaseIds, dayIds)
+            is Decision.EndPhase -> firstDroppedSlot.references(phaseIds, dayIds)
+            is Decision.SkipPhase -> phaseId in phaseIds
+            is Decision.RepeatPhase -> phaseId in phaseIds
+            is Decision.StartAhead -> targetSlot.references(phaseIds, dayIds) && beforeSlot.references(phaseIds, dayIds)
+            is Decision.Unknown -> true
+        }
+
+    private fun SlotKey.references(
+        phaseIds: Set<String>,
+        dayIds: Set<String>,
+    ): Boolean = phaseId in phaseIds && dayId in dayIds
 }

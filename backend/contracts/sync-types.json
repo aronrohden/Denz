@@ -199,6 +199,24 @@
         { "name": "program_id", "kind": "ref", "nullable": false },
         { "name": "start_day", "kind": "integer", "nullable": false, "min": 0, "max": 2932896 }
       ]
+    },
+    {
+      "code": "schedule_decision",
+      "singleton": false,
+      "fields": [
+        { "name": "program_id", "kind": "ref", "nullable": false },
+        { "name": "run_id", "kind": "ref", "nullable": false },
+        { "name": "kind", "kind": "code", "nullable": false },
+        { "name": "phase_id", "kind": "ref", "nullable": true },
+        { "name": "day_id", "kind": "ref", "nullable": true },
+        { "name": "session_id", "kind": "ref", "nullable": true },
+        { "name": "before_phase_id", "kind": "ref", "nullable": true },
+        { "name": "before_day_id", "kind": "ref", "nullable": true },
+        { "name": "iteration", "kind": "integer", "nullable": true, "min": 0, "max": 10000 },
+        { "name": "before_iteration", "kind": "integer", "nullable": true, "min": 0, "max": 10000 },
+        { "name": "target_day", "kind": "integer", "nullable": true, "min": 0, "max": 2932896 },
+        { "name": "decided_day", "kind": "integer", "nullable": false, "min": 0, "max": 2932896 }
+      ]
     }
   ]
 }

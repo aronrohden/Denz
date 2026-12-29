@@ -1,0 +1,193 @@
+package dk.rohden.denz.data.schedule
+
+import assertk.assertThat
+import assertk.assertions.isEqualTo
+import assertk.assertions.isFalse
+import assertk.assertions.isNotNull
+import assertk.assertions.isTrue
+import dk.rohden.denz.data.program.start
+import dk.rohden.denz.data.sync.isDirty
+import dk.rohden.denz.domain.program.Lifecycle
+import dk.rohden.denz.domain.program.PhaseLength
+import dk.rohden.denz.domain.schedule.Decision
+import dk.rohden.denz.domain.schedule.OccurrenceKey
+import dk.rohden.denz.domain.schedule.ProgramRun
+import dk.rohden.denz.domain.schedule.ScheduleDay
+import dk.rohden.denz.domain.schedule.ScheduleIntent
+import dk.rohden.denz.domain.schedule.ScheduleIntentPlan
+import dk.rohden.denz.domain.schedule.ScheduleIntents
+import dk.rohden.denz.domain.schedule.ScheduleInverse
+import dk.rohden.denz.domain.schedule.SchedulePhase
+import dk.rohden.denz.domain.schedule.ScheduleProjector
+import dk.rohden.denz.domain.schedule.ScheduleScope
+import dk.rohden.denz.domain.schedule.ScheduleSession
+import dk.rohden.denz.domain.schedule.ScheduleSkeleton
+import dk.rohden.denz.domain.schedule.SlotKey
+import dk.rohden.denz.testing.MasterDataFixture
+import dk.rohden.denz.testing.dayRow
+import dk.rohden.denz.testing.phaseRow
+import dk.rohden.denz.testing.programRow
+import dk.rohden.denz.testing.sessionRow
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.time.LocalDate
+
+@RunWith(RobolectricTestRunner::class)
+class ScheduleWriterTest {
+    private val data = MasterDataFixture()
+
+    @After
+    fun close() = data.close()
+
+    @Test
+    fun writeStoresAndUndoTombstonesTheExactDecision() {
+        runBlocking {
+            val start = LocalDate.now(data.clock)
+            val run = activeProgram(start)
+            val occurrence = OccurrenceKey(run.id, SlotKey("phase", 0, "day"), "session")
+            val writer = ScheduleWriter(data.database, data.queue, data.clock)
+            val plan =
+                ScheduleIntents.plan(
+                    projection = project(start, run.id),
+                    intent = ScheduleIntent.Push(occurrence, ScheduleScope.SESSION),
+                    today = start,
+                    createdAt = data.clock.instant(),
+                    newId = { "move" },
+                )!!
+
+            assertThat(writer.write("strength", run.id, plan).await()).isTrue()
+
+            val stored =
+                checkNotNull(data.database.scheduleDecisionDao().findByIdIncludingDeleted(plan.decisions.single().id))
+            assertThat(stored.kind).isEqualTo("move_session")
+            assertThat(stored.programId to stored.runId).isEqualTo("strength" to run.id)
+            assertThat(stored.targetDay).isEqualTo(start.plusDays(1).toEpochDay())
+            assertThat(stored.isDirty()).isTrue()
+
+            assertThat(writer.undo("strength", plan.inverse).await()).isTrue()
+
+            val tombstoned =
+                checkNotNull(data.database.scheduleDecisionDao().findByIdIncludingDeleted(plan.decisions.single().id))
+            assertThat(tombstoned.deletedAt).isNotNull()
+            assertThat(tombstoned.localRevision).isEqualTo(2L)
+            assertThat(tombstoned.isDirty()).isTrue()
+        }
+    }
+
+    @Test
+    fun aRejectedMultiDecisionIntentLeavesNoRowsBehind() {
+        runBlocking {
+            val start = LocalDate.now(data.clock)
+            val run = activeProgram(start, sessions = listOf("First", "Second"))
+            val first = OccurrenceKey(run.id, SlotKey("phase", 0, "day-First"), "First")
+            val second = OccurrenceKey(run.id, SlotKey("phase", 0, "day-Second"), "Second")
+            val decisions =
+                listOf(
+                    Decision.SkipSession("skip-first", data.clock.instant(), first, start),
+                    Decision.SkipSession("skip-second", data.clock.instant(), second, start),
+                )
+            data.database.openHelper.writableDatabase.execSQL(
+                "CREATE TRIGGER fail_schedule_decisions BEFORE INSERT ON schedule_decision " +
+                    "BEGIN SELECT RAISE(ABORT, 'full'); END",
+            )
+
+            val stored =
+                ScheduleWriter(data.database, data.queue, data.clock)
+                    .write(
+                        "strength",
+                        run.id,
+                        ScheduleIntentPlan(
+                            decisions,
+                            ScheduleInverse(decisions.mapTo(mutableSetOf(), Decision::id)),
+                        ),
+                    ).await()
+
+            assertThat(stored).isFalse()
+            assertThat(data.database.scheduleDecisionDao().findLiveForProgram("strength")).isEqualTo(emptyList())
+        }
+    }
+
+    @Test
+    fun skippingTheLastFiniteSessionCompletesTheProgramAndUndoRestoresIt() {
+        runBlocking {
+            val start = LocalDate.now(data.clock)
+            val run = activeProgram(start)
+            val occurrence = OccurrenceKey(run.id, SlotKey("phase", 0, "day"), "session")
+            val projection = project(start, run.id)
+            val plan =
+                checkNotNull(
+                    ScheduleIntents.plan(
+                        projection,
+                        ScheduleIntent.Skip(occurrence, ScheduleScope.SESSION),
+                        start,
+                        data.clock.instant(),
+                    ) { "skip" },
+                )
+
+            assertThat(plan.completesRun).isTrue()
+            val writer = ScheduleWriter(data.database, data.queue, data.clock)
+            assertThat(writer.write("strength", run.id, plan).await()).isTrue()
+            assertThat(checkNotNull(data.programRow("strength")).lifecycle).isEqualTo(Lifecycle.Known.COMPLETED.code)
+
+            assertThat(writer.undo("strength", plan.inverse).await()).isTrue()
+
+            assertThat(checkNotNull(data.programRow("strength")).lifecycle).isEqualTo(Lifecycle.Known.ACTIVE.code)
+            assertThat(checkNotNull(data.database.scheduleDecisionDao().findByIdIncludingDeleted("skip")).deletedAt)
+                .isNotNull()
+        }
+    }
+
+    private suspend fun activeProgram(
+        start: LocalDate,
+        sessions: List<String> = listOf("session"),
+    ): ProgramRun {
+        data.insert(programRow("strength", "Strength"))
+        data.insertPhases(phaseRow("phase", "strength"))
+        sessions.forEachIndexed { index, sessionId ->
+            val dayId = if (sessions.size == 1) "day" else "day-$sessionId"
+            data.insertDays(dayRow(dayId, "strength", "phase", position = index))
+            data.insertSessions(sessionRow(sessionId, "strength", dayId, position = 0, name = sessionId))
+        }
+        assertThat(data.planWriter.start("strength", start).await()).isTrue()
+        val row =
+            data.database
+                .programRunDao()
+                .findLiveForProgram("strength")
+                .single()
+        return ProgramRun(row.id, row.programId, row.createdAt, LocalDate.ofEpochDay(row.startDay))
+    }
+
+    private fun project(
+        start: LocalDate,
+        runId: String,
+    ) = ScheduleProjector.project(
+        skeleton =
+            ScheduleSkeleton(
+                "strength",
+                "Strength",
+                listOf(
+                    SchedulePhase(
+                        "phase",
+                        "Base",
+                        PhaseLength.Once,
+                        0,
+                        listOf(
+                            ScheduleDay(
+                                "day",
+                                java.time.Instant.EPOCH,
+                                false,
+                                listOf(ScheduleSession("session", "Push", null)),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        run = ProgramRun(runId, "strength", data.clock.instant(), start),
+        today = start,
+        horizon = start.plusDays(5),
+        zone = java.time.ZoneOffset.UTC,
+    )
+}

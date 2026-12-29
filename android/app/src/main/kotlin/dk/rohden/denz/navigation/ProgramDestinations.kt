@@ -17,6 +17,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
 import androidx.navigation.toRoute
+import dk.rohden.denz.calendar.ui.CalendarViewModel
 import dk.rohden.denz.exercises.ui.ExercisePickerViewModel
 import dk.rohden.denz.exercises.ui.ExerciseTitle
 import dk.rohden.denz.exercises.ui.labelResourceId
@@ -54,6 +55,17 @@ internal fun programPrompts(
         onUndoPromptDismiss = actions::dismiss,
         message = message,
         onMessageDismiss = actions::dismiss,
+    )
+}
+
+@Composable
+internal fun calendarPrompts(calendar: CalendarViewModel): PlanPrompts {
+    val state = calendar.uiState.collectAsStateWithLifecycle()
+    val undo by remember { derivedStateOf { state.value.undoPrompt } }
+    return PlanPrompts(
+        undo = undo,
+        onUndo = calendar::undoScheduleAction,
+        onUndoPromptDismiss = calendar::dismissSchedulePrompt,
     )
 }
 

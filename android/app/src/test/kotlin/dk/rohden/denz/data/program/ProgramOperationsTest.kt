@@ -10,12 +10,20 @@ import assertk.assertions.isFalse
 import assertk.assertions.isNotNull
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
+import dk.rohden.denz.data.schedule.ProgramRunEntity
+import dk.rohden.denz.data.schedule.ScheduleWriter
+import dk.rohden.denz.data.schedule.toDecisionOrNull
 import dk.rohden.denz.data.sync.isDirty
 import dk.rohden.denz.domain.program.Lifecycle
 import dk.rohden.denz.domain.program.PhaseLength
 import dk.rohden.denz.domain.program.PlanEdit
 import dk.rohden.denz.domain.program.Program
 import dk.rohden.denz.domain.program.ids
+import dk.rohden.denz.domain.schedule.Decision
+import dk.rohden.denz.domain.schedule.OccurrenceKey
+import dk.rohden.denz.domain.schedule.ScheduleIntentPlan
+import dk.rohden.denz.domain.schedule.ScheduleInverse
+import dk.rohden.denz.domain.schedule.SlotKey
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.MasterDataFixture.Companion.NOW
 import dk.rohden.denz.testing.insertPlanned
@@ -355,6 +363,7 @@ class ProgramOperationsTest {
                     .findLiveForProgram("strength")
                     .single()
             }
+        val decision = addScheduleDecision(runBefore)
 
         val deleted = checkNotNull(delete("strength"))
 
@@ -365,6 +374,7 @@ class ProgramOperationsTest {
         assertThat(summaries()).isEmpty()
         assertThat(tree("strength")).isNull()
         assertThat(deleted.runIds).containsExactlyInAnyOrder(runBefore.id)
+        assertThat(deleted.scheduleDecisionIds).containsExactlyInAnyOrder(decision.id)
         assertThat(
             runBlocking {
                 data.database
@@ -373,6 +383,7 @@ class ProgramOperationsTest {
                     .deletedAt
             },
         ).isNotNull()
+        assertScheduleDecisionIsDeleted(decision.id)
 
         assertThat(restore(deleted)).isTrue()
 
@@ -383,6 +394,48 @@ class ProgramOperationsTest {
             checkNotNull(runBlocking { data.database.programRunDao().findByIdIncludingDeleted(runBefore.id) })
         assertThat(restoredRun.id to restoredRun.startDay).isEqualTo(runBefore.id to runBefore.startDay)
         assertThat(restoredRun.deletedAt).isNull()
+        assertScheduleDecisionIsRestored(decision)
+    }
+
+    private fun addScheduleDecision(run: ProgramRunEntity): Decision.MoveSession {
+        val runStart = LocalDate.ofEpochDay(run.startDay)
+        val decision =
+            Decision.MoveSession(
+                id = "schedule-decision",
+                createdAt = NOW,
+                occurrence = OccurrenceKey(run.id, SlotKey("base", 0, "base-d1"), "push"),
+                targetDay = runStart.plusDays(1),
+                decidedDay = runStart,
+            )
+        val stored =
+            runBlocking {
+                ScheduleWriter(data.database, data.queue, data.clock)
+                    .write(
+                        "strength",
+                        run.id,
+                        ScheduleIntentPlan(listOf(decision), ScheduleInverse(setOf(decision.id))),
+                    ).await()
+            }
+        assertThat(stored).isTrue()
+        return decision
+    }
+
+    private fun assertScheduleDecisionIsDeleted(id: String) {
+        val deletedAt =
+            runBlocking {
+                data.database
+                    .scheduleDecisionDao()
+                    .findByIdIncludingDeleted(id)
+                    ?.deletedAt
+            }
+        assertThat(deletedAt).isNotNull()
+    }
+
+    private fun assertScheduleDecisionIsRestored(decision: Decision.MoveSession) {
+        val restored =
+            checkNotNull(runBlocking { data.database.scheduleDecisionDao().findByIdIncludingDeleted(decision.id) })
+        assertThat(restored.deletedAt).isNull()
+        assertThat(restored.toDecisionOrNull()).isEqualTo(decision)
     }
 
     @Test

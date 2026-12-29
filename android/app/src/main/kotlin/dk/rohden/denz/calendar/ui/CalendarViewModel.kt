@@ -12,11 +12,15 @@ import dk.rohden.denz.data.schedule.ScheduleSnapshot
 import dk.rohden.denz.data.schedule.ScheduleSource
 import dk.rohden.denz.data.schedule.WorkoutLogDestination
 import dk.rohden.denz.data.schedule.WorkoutLoggingBridge
+import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.di.DefaultDispatcher
 import dk.rohden.denz.domain.schedule.Performed
 import dk.rohden.denz.domain.schedule.Projection
 import dk.rohden.denz.domain.schedule.ProjectionEntry
+import dk.rohden.denz.domain.schedule.ScheduleIntent
 import dk.rohden.denz.domain.schedule.SessionStatus
+import dk.rohden.denz.schedule.ui.ScheduleActionReceipt
+import dk.rohden.denz.schedule.ui.ScheduleActions
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +31,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -51,6 +56,7 @@ data class CalendarUiState(
     val viewMode: CalendarViewMode = CalendarViewMode.MONTH,
     val visibleMonth: YearMonth? = null,
     val monthModels: List<CalendarMonthModel> = emptyList(),
+    val undoPrompt: UndoPrompt? = null,
 )
 
 sealed interface CalendarAgendaRow {
@@ -103,6 +109,7 @@ class CalendarViewModel
         private val devicePreferences: DevicePreferencesRepository,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
         private val workoutLogging: WorkoutLoggingBridge = NoWorkoutLogging(),
+        private val scheduleActions: ScheduleActions? = null,
     ) : ViewModel() {
         private val horizonDays = MutableStateFlow(DEFAULT_SCHEDULE_HORIZON_DAYS)
         private val firstDayOfWeek = MutableStateFlow(DayOfWeek.MONDAY)
@@ -113,31 +120,59 @@ class CalendarViewModel
             workoutLogging
                 .observePerformedInRange(LocalDate.MIN.toEpochDay(), LocalDate.MAX.toEpochDay())
                 .distinctUntilChanged()
-
-        val uiState: StateFlow<CalendarUiState> =
+        private val latestSchedule = MutableStateFlow<ScheduleSnapshot?>(null)
+        private val scheduleAndUndoPrompt =
             combine(
                 combine(horizonDays.flatMapLatest { schedules.observeProjections(it) }, performedInCalendarRange) {
                     snapshot,
                     performed,
                     ->
                     snapshot.copy(performed = performed)
-                },
+                }.onEach { latestSchedule.value = it },
+                scheduleActions?.undoPrompt ?: kotlinx.coroutines.flow.flowOf(null),
+            ) { snapshot, undoPrompt -> snapshot to undoPrompt }
+
+        val uiState: StateFlow<CalendarUiState> =
+            combine(
+                scheduleAndUndoPrompt,
                 firstDayOfWeek,
                 devicePreferences.observe(),
                 requestedMonth,
                 selectedViewMode,
-            ) { snapshot, firstDay, preferences, month, selectedMode ->
-                snapshot.toCalendarUiState(
-                    firstDayOfWeek = firstDay,
-                    viewPreference = preferences.calendarView,
-                    viewModeOverride = selectedMode,
-                    requestedMonth = month,
-                    monthModelCache = monthModelCache,
-                )
+            ) { (snapshot, undoPrompt), firstDay, preferences, month, selectedMode ->
+                snapshot
+                    .toCalendarUiState(
+                        firstDayOfWeek = firstDay,
+                        viewPreference = preferences.calendarView,
+                        viewModeOverride = selectedMode,
+                        requestedMonth = month,
+                        monthModelCache = monthModelCache,
+                    ).copy(undoPrompt = undoPrompt)
             }.flowOn(dispatcher)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), CalendarUiState())
 
         fun logDestination(logId: String): WorkoutLogDestination? = workoutLogging.logDestination(logId)
+
+        fun applyScheduleIntent(
+            programId: String,
+            intent: ScheduleIntent,
+        ): ScheduleActionReceipt? {
+            val snapshot = latestSchedule.value
+            val projection = snapshot?.projections?.firstOrNull { it.programId == programId }
+            return if (snapshot != null && projection != null) {
+                scheduleActions?.apply(projection, intent, snapshot.today.date)
+            } else {
+                null
+            }
+        }
+
+        fun undoScheduleAction(promptId: Long) {
+            scheduleActions?.undo(promptId)
+        }
+
+        fun dismissSchedulePrompt(promptId: Long) {
+            scheduleActions?.dismiss(promptId)
+        }
 
         fun useFirstDayOfWeek(day: DayOfWeek) {
             firstDayOfWeek.value = day
