@@ -2,10 +2,10 @@
 
 ## 1. Settings > Planning shows "Recovery check" (Off | Warn | Refuse, default Warn) and "Programs affect each other" (off), stored offline and synced with the account
 
-- [ ] 1.1 Add `recovery_mode` and `cross_program_recovery` to `user_preferences` per design D11 (defaults `warn` and off, change time 0 for the existing row, unknown mode code preserved and read as Warn per D3), with the `DenzDatabase` version bump and migration. Verify with repository tests for defaults, per-field change times and the unknown code, the schema convention test, and a `MigrationTestHelper` test in `connectedCheck`
+- [x] 1.1 Add `recovery_mode` and `cross_program_recovery` to `user_preferences` per design D11 (defaults `warn` and off, change time 0 for the existing row, unknown mode code preserved and read as Warn per D3), with the `DenzDatabase` version bump and migration. Verify with repository tests for defaults, per-field change times and the unknown code, the schema convention test, and a `MigrationTestHelper` test in `connectedCheck`
 - [x] 1.2 Register both fields in `SyncRegistry` and `backend/contracts/sync-types.json` per design D11, delivering the "Recovery settings are synced user preferences" requirement. Verify with mapping round-trip tests, the schema ↔ registry ↔ contract checks, `dotnet test backend`, and two-device harness tests for different settings both kept, same setting latest wins, and a fresh device not overriding the account's choice
 - [x] 1.3 Deliver the "Recovery check setting" and "Programs affect each other setting" rows in Settings > Planning per design D11: single-choice row with supporting text per option, switch with supporting text, optimistic writes, current value shown. Driven by ViewModel tests with Turbine (including offline and signed-out changes) and Compose tests plus Roborazzi screenshots (light/dark, phone/tablet, 200%) with ATF checks
-- [ ] 1.4 Run `.\gradlew.bat quickCheck`, `dotnet test backend` and `.\gradlew.bat connectedCheck` (migration test) and confirm they pass
+- [x] 1.4 Run `.\gradlew.bat quickCheck`, `dotnet test backend` and `.\gradlew.bat connectedCheck` (migration test) and confirm they pass
 
 ## 2. A program that trains a muscle group again too soon shows "Chest 24h/48h" pills on its session and block rows and a warning count, which follow every edit at once and disappear when the check is Off
 
@@ -13,13 +13,13 @@
 - [x] 2.2 Deliver the plan-sequence check in `domain.recovery` per design D4 for the "Sessions are checked against muscle group recovery periods", "Every muscle tag counts for recovery" and "Elapsed time follows the plan sequence" requirements: slot compilation, same-day ordering, elapsed with and without session times, rest days, in-phase conflicts with keys, unresolved and untagged exercises skipped, invalid times treated as untimed. Driven first by pure JUnit tests for every scenario of those requirements
 - [x] 2.3 Deliver `RecoveryMemo` and `RecoveryEvaluator` per design D5 (session and phase caches, inputs-version invalidation, confined dispatcher), proving with seeded property tests that memoised results equal a cold evaluation and with JVM micro-timing tests that an incremental check on the typical program and a full check on the large reference program stay within the "Recovery checks keep the editor fast" budgets. Add the Konsist rules of design D13 (allowed recovery packages, pure `domain.recovery`, no Room in `recovery.ui`, `RecoveryEvaluator` never used from composables)
 - [x] 2.4 Deliver the "Conflicts show as pills grouped per row" requirement per design D6: report combined into `ProgramEditorViewModel`'s row mapping in the same emission as the edit, `RecoveryPillMapper` (worst conflict, rounded-down hours, "+N"), session and block row pills, the header "N recovery warnings" pill beside gym support, no pills in Off mode and live mode switching. Driven by ViewModel tests with Turbine and Compose tests plus Roborazzi screenshots, including the "Recovery pills and messages are accessible" TalkBack descriptions, 48 dp targets and 200% font
-- [ ] 2.5 Run `.\gradlew.bat quickCheck` and confirm it passes
+- [x] 2.5 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 3. Repeating phases are flagged where the last day wraps back to Day 1, and the move into the next phase is checked with its gap
 
 - [x] 3.1 Deliver the "Repeating phases wrap around to Day 1" and "Phase transitions and gaps are checked" requirements in `PlanRecoveryChecker` per design D4: wrap-around for repeat N and forever (including a single occurrence and one-day phases), transition carry from the last repetition, gap days, phases in between that do not train the muscle, and unknown lengths, invalid repeat counts and gaps sanitised. Driven first by pure JUnit tests for every scenario plus a property test against a brute-force reference that unrolls repetitions explicitly
 - [x] 3.2 Extend the phase cache fingerprint and the transition pass in `RecoveryMemo` to cover length, repeat count and gap per design D5, and verify with memo property tests that changing any of them gives cold-evaluation results
-- [ ] 3.3 Run `.\gradlew.bat quickCheck` and confirm it passes
+- [x] 3.3 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 4. Tapping a recovery pill explains the conflict, and Move day, Swap exercise and Change recovery each lead to a fix
 
@@ -27,7 +27,7 @@
 - [x] 4.2 Deliver the "Move day offers positions that clear the conflict" requirement per design D7: `MoveDaySheet` with per-position candidate evaluation (clears, still conflicts), placeholders until ready, the same `Reorder` edit and undo prompt as a drag, and no Move day for one-day phases, read-only previews or cross-program conflicts. Driven by ViewModel tests and Compose tests for each scenario
 - [x] 4.3 Deliver the "Swap exercise leads to the block to change" and "Change recovery opens the muscle group editor" requirements per design D7: block pill to the editor's exercise swap, session pill to the session screen, `muscleGroupEditorDestination` included in the `ProgramEditor` graph with back returning to the editor, and pills updating when a period changes. Driven by Compose navigation tests and ViewModel tests with Turbine
 - [x] 4.4 Deliver the "Default program previews show recovery conflicts" requirement: pills, count and reasons in the read-only preview with only Change recovery offered. Verified by Compose tests and a screenshot
-- [ ] 4.5 Run `.\gradlew.bat quickCheck` and confirm it passes
+- [x] 4.5 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 5. In Refuse mode, an edit that would add a new conflict is not saved and is explained, while existing, imported, copied and synced conflicts stay flagged and usable
 

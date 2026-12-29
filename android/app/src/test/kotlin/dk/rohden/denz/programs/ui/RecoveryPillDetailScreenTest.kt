@@ -3,8 +3,14 @@ package dk.rohden.denz.programs.ui
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import assertk.assertThat
+import assertk.assertions.isEqualTo
+import dk.rohden.denz.designsystem.DETAIL_SHEET_TAG
 import dk.rohden.denz.designsystem.LocalRegionalSettings
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.RegionalSettings
@@ -85,6 +91,37 @@ class RecoveryPillDetailScreenTest {
             .onNodeWithText(
                 "Chest was planned in Run plan · Intervals on Tuesday at 7:00 AM, 24 hours earlier and needs 48 hours.",
             ).assertIsDisplayed()
+    }
+
+    @Test
+    fun oneConflictWithLongReasonOpensSheetWithFullReasonAndReachableActions() {
+        val longSessionName =
+            "Upper-body session with a deliberately long name so the full recovery reason exceeds the shared tooltip limit"
+        val fullReason = "Chest was trained in Day 1 · $longSessionName 24 hours earlier and needs 48 hours."
+        assertThat(fullReason.length > 120).isEqualTo(true)
+
+        val model = RecoveryPillModel("Chest", 24, 48, 0, listOf(conflict().copy(earlierSessionName = longSessionName)))
+        rule.setContent {
+            DenzTheme {
+                ProvideRegionalSettings {
+                    RecoveryWarningPill(
+                        model,
+                        onMoveDay = {},
+                        onSwapExercise = {},
+                        onChangeRecovery = {},
+                    )
+                }
+            }
+        }
+
+        rule.onNodeWithText("Chest 24h/48h").performClick()
+        rule.onNodeWithTag(DETAIL_SHEET_TAG).assertIsDisplayed()
+        rule.onNodeWithText(fullReason).assertIsDisplayed()
+
+        rule.onNodeWithTag(DETAIL_SHEET_TAG).performTouchInput { swipeUp() }
+        listOf("Move day", "Swap exercise", "Change recovery").forEach { action ->
+            rule.onNodeWithText(action).assertIsDisplayed()
+        }
     }
 
     private fun conflict() =
