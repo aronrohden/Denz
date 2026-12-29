@@ -88,6 +88,7 @@ class RecoveryPillScreenTest {
 
         val sessionPill = hasContentDescription("Recovery warning: Chest, 24 of 48 hours") and hasClickAction()
         rule.onNodeWithTag(PROGRAM_ITEMS_TAG).performScrollToNode(hasText("Push"))
+        rule.await(sessionPill)
         rule
             .onNode(sessionPill)
             .assertIsDisplayed()
@@ -96,6 +97,7 @@ class RecoveryPillScreenTest {
 
         rule.onNode(hasText("Push") and hasClickAction()).performClick()
         rule.await(hasTestTag(SESSION_ITEMS_TAG))
+        rule.await(sessionPill)
         rule
             .onNode(sessionPill)
             .assertIsDisplayed()
@@ -142,6 +144,7 @@ class RecoveryPillScreenTest {
         )
         rule.openProgram(data, "Strength")
 
+        rule.await(hasText("2 recovery warnings"))
         rule.onNodeWithText("Push").assertDoesNotExist()
         rule.onNodeWithText("2 recovery warnings").performClick()
         rule.onNodeWithText("Push · Day 1 · Build").assertIsDisplayed()
@@ -173,10 +176,12 @@ class RecoveryPillScreenTest {
         )
         rule.openProgram(data, "Strength")
 
+        rule.await(hasText("Chest 24h/48h"))
         rule.onNodeWithText("Chest 24h/48h").performClick()
         rule.onNodeWithText("Swap exercise").performClick()
         rule.await(hasTestTag(SESSION_ITEMS_TAG))
         val warning = hasContentDescription("Recovery warning: Chest, 24 of 48 hours")
+        rule.await(warning)
         rule.onAllNodes(warning).assertCountEquals(2)
 
         rule.onAllNodes(warning)[0].performClick()
@@ -201,6 +206,7 @@ class RecoveryPillScreenTest {
         )
         rule.openProgram(data, "Strength")
 
+        rule.await(hasText("Chest 24h/48h"))
         rule.onNodeWithText("Chest 24h/48h").performClick()
         rule.onNodeWithText("Change recovery").performClick()
         val recoveryValue = hasContentDescription(string(R.string.muscle_group_recovery))
@@ -212,6 +218,7 @@ class RecoveryPillScreenTest {
         rule.onNodeWithContentDescription(string(R.string.action_navigate_up)).performClick()
 
         rule.await(isHeading() and hasText("Strength"))
+        rule.await(hasText("Push") and hasClickAction())
         rule.awaitGone(hasContentDescription("Recovery warning: Chest, 24 of 48 hours"))
         assertThat(checkNotNull(data.storedNamed("Chest")).recoverySeconds).isEqualTo(24.0 * 60 * 60)
     }
@@ -548,6 +555,7 @@ class RecoveryPillScreenTest {
         rule.openProgram(data, "Strength")
 
         rule.showItem(hasText("Push"))
+        rule.await(hasText("Chest 24h/48h"))
         rule.onNodeWithText("Chest 24h/48h").performClick()
         rule.onNodeWithText("Move day").performClick()
         rule.await(hasTestTag(MOVE_DAY_SHEET_TAG))

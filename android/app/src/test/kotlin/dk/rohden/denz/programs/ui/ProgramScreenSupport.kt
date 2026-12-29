@@ -56,6 +56,10 @@ fun ComposeContentTestRule.openProgram(
 fun ComposeContentTestRule.showItem(matcher: SemanticsMatcher) =
     onNodeWithTag(PROGRAM_ITEMS_TAG).performScrollToNode(matcher)
 
+/** Waits until the program's list has the item, which an edit or a recovery result adds off the main thread. */
+fun ComposeContentTestRule.awaitItem(matcher: SemanticsMatcher) =
+    waitUntil(TIMEOUT_MILLIS) { runCatching { showItem(matcher) }.isSuccess }
+
 fun itemActions(name: String): SemanticsMatcher = hasContentDescription(string(R.string.item_actions, name))
 
 /** Opens the actions of the item called [name], as a screen reader does, since a row can lie behind a bar. */

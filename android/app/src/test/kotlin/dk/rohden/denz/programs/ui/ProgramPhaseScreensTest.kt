@@ -611,7 +611,7 @@ class ProgramPhaseScreensTest {
 
         undo()
 
-        showItem(header("Build"))
+        rule.awaitItem(header("Build"))
         assertThat(phases()).isEqualTo(before)
     }
 

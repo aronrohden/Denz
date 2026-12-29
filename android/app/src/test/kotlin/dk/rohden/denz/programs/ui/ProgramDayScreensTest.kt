@@ -340,6 +340,7 @@ class ProgramDayScreensTest {
 
         undo()
 
+        rule.await(hasText("Legs"))
         assertThat(days()).isEqualTo(before)
         assertThat(
             days()[1]
@@ -383,6 +384,7 @@ class ProgramDayScreensTest {
             .onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss))
             .performSemanticsAction(SemanticsActions.Dismiss)
         rule.awaitGone(hasText(string(R.string.program_session_name)))
+        rule.await(hasText("Lift"))
 
         assertThat(names()).containsExactly(listOf("Run", "Lift"))
         assertThat(top(hasText("Run"))).isEqualTo(minOf(top(hasText("Run")), top(hasText("Lift"))))
@@ -501,6 +503,8 @@ class ProgramDayScreensTest {
         setTime("Lift", "18 timer", "30 minutter")
 
         assertThat(times()).containsExactly(420, 1_110)
+        rule.await(hasText(timed("Run", "07.00")))
+        rule.await(hasText(timed("Lift", "18.30")))
         rule.onAllNodesWithText(timed("Run", "07.00")).assertCountEquals(1)
         rule.onNodeWithText(timed("Lift", "18.30")).assertIsDisplayed()
         assertThat(names()).containsExactly(listOf("Run", "Lift"))
@@ -517,6 +521,8 @@ class ProgramDayScreensTest {
         setTime("Lift", "6 o'clock", "30 minutes", period = "PM")
 
         assertThat(times()).containsExactly(420, 1_110)
+        rule.await(hasText(timed("Run", "7:00 AM")))
+        rule.await(hasText(timed("Lift", "6:30 PM")))
         rule.onNodeWithText(timed("Run", "7:00 AM")).assertIsDisplayed()
         rule.onNodeWithText(timed("Lift", "6:30 PM")).assertIsDisplayed()
 
@@ -537,7 +543,7 @@ class ProgramDayScreensTest {
         setTime(string(R.string.program_session, 2), "7 o'clock", "0 minutes", period = "AM")
 
         val row = hasText(timed(string(R.string.program_session, 2), "7:00 AM"))
-        rule.showItem(row)
+        rule.awaitItem(row)
         rule.onNode(row and hasText(string(R.string.program_no_exercises))).assertIsDisplayed()
         assertThat(days().single().sessions[0].timeOfDayMinutes).isNull()
         assertThat(days().single().sessions[1].timeOfDayMinutes).isEqualTo(420)
