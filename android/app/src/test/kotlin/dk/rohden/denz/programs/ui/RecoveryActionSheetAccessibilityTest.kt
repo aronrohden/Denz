@@ -5,6 +5,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -83,6 +84,23 @@ class RecoveryActionSheetAccessibilityTest {
             .assertHeightIsAtLeast(48.dp)
         rule.onNode(unavailable).performClick()
         rule.runOnIdle { assertThat(chosen).isEqualTo(0) }
+    }
+
+    @Test
+    fun aRowReachesTheEdgesOfTheSheetSoNoneOfItsLinesAreCutOffAtLargeText() {
+        RuntimeEnvironment.setFontScale(2f)
+        val position = MoveDayPosition(1, listOf("day-2", "day-1"), clearsConflict = true, unavailable = true)
+        rule.setContent {
+            DenzTheme { MoveDaySheet(MoveDaySheetState(5, "day-2", 2, listOf(position)), onDismiss = {}) }
+        }
+
+        val sheet = rule.onNodeWithTag(MOVE_DAY_SHEET_TAG).getUnclippedBoundsInRoot()
+        val row = rule.onNode(hasContentDescription("Move to Day 1", substring = true)).getUnclippedBoundsInRoot()
+        assertThat(row.left to row.right).isEqualTo(sheet.left to sheet.right)
+        listOf("Day 1", "Unavailable: would add a new conflict").forEach { line ->
+            val text = rule.onNodeWithText(line, useUnmergedTree = true).getUnclippedBoundsInRoot()
+            assertThat(text.left - row.left).isEqualTo(24.dp)
+        }
     }
 
     @Test

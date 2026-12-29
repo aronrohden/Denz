@@ -28,6 +28,7 @@ import dk.rohden.denz.designsystem.DenzBottomSheet
 import dk.rohden.denz.designsystem.KeepListItem
 import dk.rohden.denz.designsystem.PreferenceChoice
 import dk.rohden.denz.designsystem.PreferenceChoiceOption
+import dk.rohden.denz.designsystem.SheetRow
 import dk.rohden.denz.domain.recovery.RecoveryMode
 
 const val MOVE_DAY_SHEET_TAG = "recovery_move_day_sheet"
@@ -74,11 +75,14 @@ fun MoveDaySheet(
             Modifier
                 .testTag(MOVE_DAY_SHEET_TAG)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(vertical = 8.dp),
         ) {
             val day = stringResource(R.string.program_day, state.dayNumber)
-            Text(stringResource(R.string.recovery_move_day_title, day), style = MaterialTheme.typography.titleLarge)
+            Text(
+                stringResource(R.string.recovery_move_day_title, day),
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(horizontal = 24.dp),
+            )
             state.positions.forEach { position ->
                 val status =
                     when {
@@ -89,20 +93,13 @@ fun MoveDaySheet(
                     }
                 val day = stringResource(R.string.recovery_move_day_position, position.number)
                 val description = stringResource(R.string.recovery_move_day_position_description, day, status)
-                TextButton(
+                SheetRow(
+                    text = day,
                     onClick = { onChoose(position) },
+                    modifier = Modifier.semantics { contentDescription = description },
                     enabled = position.clearsConflict != null && !position.unavailable,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .semantics { contentDescription = description },
-                ) {
-                    Column(Modifier.fillMaxWidth()) {
-                        Text(day)
-                        Text(status, style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
+                    supportingTexts = listOf(status),
+                )
             }
         }
     }
@@ -204,11 +201,14 @@ fun ConflictListSheet(
         LazyColumn(
             Modifier
                 .testTag(CONFLICT_LIST_SHEET_TAG)
-                .padding(horizontal = 24.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(vertical = 8.dp),
         ) {
             item {
-                Text(stringResource(R.string.recovery_conflict_list_title), style = MaterialTheme.typography.titleLarge)
+                Text(
+                    stringResource(R.string.recovery_conflict_list_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                )
             }
             items(warnings, key = { it.sessionId }) { warning ->
                 val session =
@@ -216,23 +216,14 @@ fun ConflictListSheet(
                 val day = stringResource(R.string.program_day, warning.dayNumber)
                 val phase =
                     warning.phaseName ?: stringResource(R.string.program_phase, warning.phaseNumber)
-                TextButton(
+                SheetRow(
+                    text = stringResource(R.string.recovery_warning_row, session, day, phase),
                     onClick = {
                         onDismiss()
                         onSelect(warning)
                     },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                ) {
-                    Column(Modifier.fillMaxWidth()) {
-                        Text(
-                            stringResource(R.string.recovery_warning_row, session, day, phase),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        warning.conflicts.forEach { conflict ->
-                            Text(recoveryConflictReason(conflict), style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                }
+                    supportingTexts = warning.conflicts.map { recoveryConflictReason(it) },
+                )
             }
         }
     }
