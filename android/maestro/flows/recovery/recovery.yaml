@@ -1,7 +1,5 @@
 appId: dk.rohden.denz
 name: Recovery journey
-tags:
-  - smoke
 onFlowComplete:
   - stopRecording
   - setAirplaneMode: disabled

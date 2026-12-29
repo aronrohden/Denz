@@ -1,7 +1,5 @@
 appId: dk.rohden.denz
 name: Another account signs in to kept data
-tags:
-  - smoke
 ---
 - setAirplaneMode: disabled
 - launchApp:
@@ -12,7 +10,7 @@ tags:
 - tapOn: "Add your name"
 - inputText: "Aron"
 - pressKey: Enter
-- runFlow: subflows/sign-in.yaml
+- runFlow: ../../subflows/sign-in.yaml
 - assertVisible: "Signed in"
 - tapOn: "Sign out"
 - tapOn: "Sign out now"
@@ -21,12 +19,12 @@ tags:
     arguments:
       fakeAccount: "b"
 - tapOn: "Profile"
-- runFlow: subflows/sign-in.yaml
+- runFlow: ../../subflows/sign-in.yaml
 - assertVisible: "Use this data with the new account\\?"
 - tapOn: "Stay signed out"
 - assertVisible: "Local only"
 - assertVisible: "Aron"
-- runFlow: subflows/sign-in.yaml
+- runFlow: ../../subflows/sign-in.yaml
 - tapOn: "Use it with this account"
 - assertVisible: "Signed in"
 - assertVisible: "b@example.com"

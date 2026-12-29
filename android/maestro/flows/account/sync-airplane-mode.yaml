@@ -1,7 +1,5 @@
 appId: dk.rohden.denz
 name: Sync through airplane mode and explain a refused change
-tags:
-  - smoke
 onFlowComplete:
   - setAirplaneMode: disabled
 ---
@@ -9,7 +7,7 @@ onFlowComplete:
 - launchApp:
     clearState: true
 - tapOn: "Profile"
-- runFlow: subflows/sign-in.yaml
+- runFlow: ../../subflows/sign-in.yaml
 - assertVisible: "Signed in"
 # The line counts from the last success: once that is a minute old, only a new sync brings back "just now".
 - extendedWaitUntil:
@@ -32,7 +30,7 @@ onFlowComplete:
     arguments:
       fakeRefuseChanges: true
 - tapOn: "Profile"
-- runFlow: subflows/sign-in.yaml
+- runFlow: ../../subflows/sign-in.yaml
 - assertVisible: "Signed in"
 - tapOn: "Add your name"
 - inputText: "Aron"

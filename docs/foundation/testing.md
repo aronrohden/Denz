@@ -13,7 +13,7 @@ Principle: most checks run on the JVM in seconds with no emulator. Emulator and 
 | Room / WorkManager | Robolectric, in-memory Room, `work-testing` (TestDriver) | JVM | Required |
 | Compose UI + screenshots | compose-ui-test on Robolectric + **Roborazzi** (light/dark, phone/tablet; a11y checks) | JVM | Required (`verifyRoborazziDebug`) |
 | Instrumented (Room migrations, MSAL smoke) | Gradle Managed Devices (ATD) / `reactivecircus/android-emulator-runner` | Linux KVM emulator | Required, small suite |
-| E2E user journeys | **Maestro** YAML flows (incl. airplane-mode offline flow) on the `e2e` build; fake auth via Hilt | Emulator | Smoke set required (every journey today); no nightly Maestro run |
+| E2E user journeys | **Maestro** YAML flows (incl. airplane-mode offline flow) on the `e2e` build; fake auth via Hilt | Emulator | Every flow required, one CI job per section; no nightly Maestro run |
 | Performance | Baseline Profile generation; Compose stability report diff; Macrobenchmark (startup, frame timing) | GMD; real device / Firebase Test Lab | Stability + profile freshness on PR; benchmarks nightly on the CI emulator, monitoring deterioration against a baseline (10% alert, no absolute targets there); absolute targets on the reference device; local benchmarks once per change or direct PR, at the end, and only if it touches a performance-sensitive path |
 | Backend unit / integration | xUnit + Azurite (service container) | Linux runner | Required |
 | API contract | OpenAPI spec committed; Spectral lint; oasdiff breaking-change gate; the app's Kotlin client generated from the committed spec; contract fixtures, merge vectors and the sync registry checked by both sides | Runner | Required |
@@ -52,6 +52,20 @@ The request limits on state are covered by `-CaseFilter 'state request*'`, and t
 
 Agent assist: Maestro MCP (`maestro mcp`) and mobile-mcp let agents inspect and drive the emulator while authoring flows. Explored flows are committed as Maestro YAML so they run deterministically in CI.
 
+## Maestro sections
+
+A section is a folder of flows under `android/maestro/flows/`. Each one is its own `android-device-flows` job, so sections run in parallel and a flow cannot rely on another section's flows.
+
+| Section | Journeys |
+|---|---|
+| `account` | Sign-in and sign-out, sync, account deletion, offline sign-in |
+| `programs` | Program editor, share and import |
+| `recovery` | Recovery check |
+| `gyms` | Gyms and equipment |
+| `core` | Smoke journey; the job also verifies install-replace |
+
+To extend a journey, edit its flow. To add a flow, put it in the section it belongs to. To add a section, create `flows/<name>/` (lowercase letters, digits and `-`) with a flow and add a row above: the job matrix comes from the folders (`android/ci/maestro-sections.mjs`), and branch protection only lists `android-device`, so no workflow or settings change is needed. `android/maestro/config.yaml` makes `maestro test android\maestro` select every section; CI does not read it, so keep other settings out of it. Commands are in `android/AGENTS.md`.
+
 ## Branch protection (main)
 
 Status: enabled from the start (2026-12-14). Required status checks are added by the CI change as each check comes into existence.
@@ -77,10 +91,10 @@ Branch protection lists only the checks that exist. Current list on `main`:
 - `backend-test`
 - `backend-contract`
 
-In `.github/workflows/android.yml`, `android-quick` runs `quickCheck` (which includes `verifyNoFakeSignIn`), `android-assemble` builds debug and release, and `android-device` runs the instrumented tests on an emulator with gesture and 3-button navigation, then the Maestro smoke set on the `e2e` build (locally: `.\gradlew.bat installE2e`). The security checks are described in `security.md`. Add a check here in the same PR that adds it to branch protection.
+In `.github/workflows/android.yml`, `android-quick` runs `quickCheck` (which includes `verifyNoFakeSignIn`), `android-assemble` builds debug and release, and `android-device` is the one required check over three parallel jobs: `android-device-instrumented` (the instrumented tests on an emulator with gesture and 3-button navigation), `android-device-build` (the `e2e` and debug APKs) and `android-device-flows` (all Maestro flows on the `e2e` build with 3-button navigation, one job and emulator for each [section](#maestro-sections)). Locally all flows run on one emulator (`.\gradlew.bat installE2e`, then `maestro test android\maestro`). The security checks are described in `security.md`. Add a check here in the same PR that adds it to branch protection.
 
 ## When Android CI runs
 
-On pull requests and pushes to `main`, the `changes` job checks the full Git diff. It skips the three Android jobs only when every changed path is allowlisted in `.github/scripts/android-scope.sh`: root Markdown, documentation, agent instructions and configuration, OpenSpec artifacts, `backend/` (except `backend/openapi/`, which the app's API client is generated from, and `backend/contracts/`, which its sync tests read), `infra/`, or explicitly listed CI-only files. The classifier's own fixtures always run. Any Android file, Android workflow, or unknown path runs the full Android suite, even in a mixed PR. Both sides of a rename must qualify.
+On pull requests and pushes to `main`, the `changes` job checks the full Git diff. It skips the Android jobs only when every changed path is allowlisted in `.github/scripts/android-scope.sh`: root Markdown, documentation, agent instructions and configuration, OpenSpec artifacts, `backend/` (except `backend/openapi/`, which the app's API client is generated from, and `backend/contracts/`, which its sync tests read), `infra/`, or explicitly listed CI-only files. The classifier's own fixtures always run. Any Android file, Android workflow, or unknown path runs the full Android suite, even in a mixed PR. Both sides of a rename must qualify.
 
 Changes to OpenSpec or `android.yml` also run `openspec validate --all --strict` using the checksum-pinned CLI in `android.yml`. If the diff is unavailable, both Android and OpenSpec checks run. A failure in `changes` fails the required `android-quick` check. The workflow itself always starts so required checks can report their status. Security checks and nightly benchmarks keep their existing triggers.

@@ -110,18 +110,53 @@ jobs:
           path: android/**/build/reports/
           if-no-files-found: ignore
 
-  # Instrumented tests on an emulator: all of them with gesture navigation, then the insets tests again with 3-button
-  # navigation. Navigation mode and cutout are test assumptions, so a test skipped in both passes fails the job.
-  # Then the Maestro smoke flows run against the installed e2e build: the debug build with a fake sign-in, whose
-  # StrictMode crashes on main-thread disk or network access from app code. Last, the debug APK replaces itself.
-  android-device:
+  # Builds the APKs of the Maestro jobs once, and lists their sections: the folders of maestro/flows.
+  android-device-build:
     needs: changes
     if: needs.changes.outputs.skip_android != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      MAESTRO_CLI_NO_ANALYTICS: "true"
-      MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: "true"
+    timeout-minutes: 20
+    outputs:
+      sections: ${{ steps.sections.outputs.sections }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node --test ci/assert-every-test-ran.test.mjs ci/verify-install-replace.test.mjs ci/maestro-sections.test.mjs
+      - name: List the Maestro sections
+        id: sections
+        run: |
+          sections=$(node ci/maestro-sections.mjs)
+          echo "sections=$sections" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: microsoft
+          java-version: "21"
+          cache: gradle
+      - run: chmod +x gradlew
+      - run: ./gradlew assembleE2e assembleDebug --console=plain
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-device-apks
+          path: |
+            android/app/build/outputs/apk/e2e/app-e2e.apk
+            android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - name: Upload failure reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-device-build-reports
+          path: android/**/build/reports/
+          if-no-files-found: ignore
+
+  # Instrumented tests on an emulator: all of them with gesture navigation, then the insets tests again with 3-button
+  # navigation. Navigation mode and cutout are test assumptions, so a test skipped in both passes fails the job.
+  android-device-instrumented:
+    needs: changes
+    if: needs.changes.outputs.skip_android != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -132,16 +167,6 @@ jobs:
           java-version: "21"
           cache: gradle
       - run: chmod +x gradlew
-      - run: node --test ci/assert-every-test-ran.test.mjs ci/verify-install-replace.test.mjs
-      - name: Install Maestro
-        env:
-          MAESTRO_VERSION: "2.14.0"
-          MAESTRO_ZIP_SHA256: 8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/maestro.zip" "https://github.com/mobile-dev-inc/Maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip"
-          echo "${MAESTRO_ZIP_SHA256}  $RUNNER_TEMP/maestro.zip" | sha256sum --check -
-          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -165,18 +190,6 @@ jobs:
             ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dk.rohden.denz.ContentRespectsSystemBarsTest,dk.rohden.denz.designsystem.PinnedActionsRespectSystemBarsTest --console=plain
             cp -r app/build/outputs/androidTest-results/connected/debug build/device-test-results/three-button
             node ci/assert-every-test-ran.mjs build/device-test-results/gesture build/device-test-results/three-button
-            ./gradlew assembleDebug installE2e --console=plain
-            adb push maestro/fixtures/sled-push.denz.json maestro/fixtures/my-split.denz.json /sdcard/Download/
-            adb shell touch /sdcard/Download/sled-push.denz.json /sdcard/Download/my-split.denz.json
-            maestro test --include-tags=smoke --test-output-dir=build/maestro-results maestro
-            ANDROID_SERIAL=emulator-5554 node ci/verify-install-replace.mjs
-      - name: Upload Maestro recordings
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: android-maestro-recordings
-          path: android/build/maestro-results/
-          if-no-files-found: warn
       - name: Upload failure reports
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -187,3 +200,88 @@ jobs:
             android/**/build/outputs/androidTest-results/
             android/build/device-test-results/
           if-no-files-found: ignore
+
+  # One job and emulator per section of the Maestro flows (maestro/flows/<section>/), against the e2e build: the debug build with a fake
+  # sign-in, whose StrictMode crashes on main-thread disk or network access from app code. They run with 3-button
+  # navigation. In the core section, the debug APK then replaces itself.
+  android-device-flows:
+    needs: android-device-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        section: ${{ fromJSON(needs.android-device-build.outputs.sections) }}
+    env:
+      SECTION: ${{ matrix.section }}
+      MAESTRO_CLI_NO_ANALYTICS: "true"
+      MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: microsoft
+          java-version: "21"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-device-apks
+          path: android/app/build/outputs/apk
+      - name: Install Maestro
+        env:
+          MAESTRO_VERSION: "2.14.0"
+          MAESTRO_ZIP_SHA256: 8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/maestro.zip" "https://github.com/mobile-dev-inc/Maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip"
+          echo "${MAESTRO_ZIP_SHA256}  $RUNNER_TEMP/maestro.zip" | sha256sum --check -
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: "37.0"
+          target: google_apis
+          arch: x86_64
+          profile: pixel_9_pro_xl
+          working-directory: android
+          script: |
+            adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton
+            timeout 60 sh -c 'until [ "$(adb shell settings get secure navigation_mode)" = "0" ]; do sleep 1; done' || { echo "navigation_mode did not switch to 0 (3-button)"; exit 1; }
+            adb install -r app/build/outputs/apk/e2e/app-e2e.apk
+            adb push maestro/fixtures/sled-push.denz.json maestro/fixtures/my-split.denz.json /sdcard/Download/
+            adb shell touch /sdcard/Download/sled-push.denz.json /sdcard/Download/my-split.denz.json
+            maestro test --test-output-dir=build/maestro-results "maestro/flows/$SECTION"
+            if [ "$SECTION" = core ]; then ANDROID_SERIAL=emulator-5554 node ci/verify-install-replace.mjs; fi
+      - name: Upload Maestro recordings
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-maestro-recordings-${{ matrix.section }}
+          path: android/build/maestro-results/
+          if-no-files-found: warn
+
+  # The required check for the three jobs above. A skipped required check counts as passed, so this one runs also
+  # when a job before it failed, and is skipped only when change detection says so.
+  android-device:
+    needs: [changes, android-device-build, android-device-instrumented, android-device-flows]
+    if: always() && (needs.changes.result != 'success' || needs.changes.outputs.skip_android != 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every device job to pass
+        working-directory: .
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            if [[ "$result" != success ]]; then
+              echo "::error::A job that android-device depends on did not pass. See its logs for details."
+              exit 1
+            fi
+          done

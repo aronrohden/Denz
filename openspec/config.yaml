@@ -40,6 +40,7 @@ rules:
   tasks:
     - "MANDATORY: Invoke the 'openspec-plus-tasks' skill BEFORE writing the tasks file."
     - "Each slice includes automated tests covering its specified behaviors and ends with the relevant local verification command from AGENTS.md."
+    - "A change that affects a user journey names, in the task for it, the Maestro flow it adds or extends and its section folder (android/maestro/flows/<section>/, listed in docs/foundation/testing.md). This does not change when the emulator may be used."
     - "One behaviour per task. Name the requirement or scenarios a task delivers and the kind of test that covers them; keep detailed proof obligations in the spec scenarios, not in the task text."
     - "Before the final verification task, include a 'Security review' task per docs/foundation/security.md: map each threat in the design to its mitigation and test, review inputs, secrets, permissions and dependencies, and confirm CI scanning is green. Add CodeQL for C# in the same change; add java-kotlin when CodeQL supports the project's pinned Kotlin version. Until then, document the limitation and require the compensating Detekt, Lint, Trivy and dependency-review checks."
 
