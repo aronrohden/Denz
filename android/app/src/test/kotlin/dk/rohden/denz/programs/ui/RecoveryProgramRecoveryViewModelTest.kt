@@ -8,17 +8,23 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isInstanceOf
 import assertk.assertions.isNull
 import dk.rohden.denz.data.program.PlanEditing
+import dk.rohden.denz.domain.portable.PortableFileV3
+import dk.rohden.denz.domain.portable.RoutineDayV3
+import dk.rohden.denz.domain.portable.formatReaders
 import dk.rohden.denz.domain.program.PhaseLength
 import dk.rohden.denz.domain.program.PlanEdit
 import dk.rohden.denz.domain.program.block
 import dk.rohden.denz.domain.program.session
 import dk.rohden.denz.domain.recovery.RecoveryMode
+import dk.rohden.denz.portable.data.ImportResult
 import dk.rohden.denz.recovery.ui.RecoveryPillModel
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.ViewModelHarness
+import dk.rohden.denz.testing.accepted
 import dk.rohden.denz.testing.blockRow
 import dk.rohden.denz.testing.dayRow
 import dk.rohden.denz.testing.phaseRow
+import dk.rohden.denz.testing.portableResource
 import dk.rohden.denz.testing.programRow
 import dk.rohden.denz.testing.sessionRow
 import dk.rohden.denz.testing.testWording
@@ -308,14 +314,70 @@ class RecoveryProgramRecoveryViewModelTest {
             assertThat(refusal.recoveryMode).isEqualTo(RecoveryMode.REFUSE)
         }
 
-    private fun viewModel(editing: PlanEditing = data.planWriter): ProgramEditorViewModel =
+    @Test
+    fun importedConflictsAreFlaggedAndDoNotPassThroughTheRefuseGate() =
+        runBlocking {
+            data.preferences.setRecoveryMode(RecoveryMode.REFUSE)
+            data.awaitWrites()
+            val plan = data.importing.planner.plan(accepted(programFileWithChestOnTwoDaysInARow()))
+            val receipt = checkNotNull((data.importing.writer.write(plan) as? ImportResult.Saved)?.receipt)
+            data.awaitWrites()
+            val stored = checkNotNull(data.programRepository.observeTree(receipt.rootId).first())
+            val days = stored.phases.single().days
+            assertThat(stored.name).isEqualTo("My split")
+            assertThat(days.map { day -> day.sessions.map { it.name to it.blocks.size } })
+                .isEqualTo(listOf(listOf("Push" to 3), listOf("Push again" to 1), emptyList()))
+
+            val imported = viewModel(programId = receipt.rootId)
+            imported.uiState.onEach { }.launchIn(imported.viewModelScope)
+            harness.awaitTrue { imported.uiState.value.loaded && imported.uiState.value.recoveryCount > 0 }
+
+            val flagged = days[1].sessions.single().id
+            assertThat(
+                imported.uiState.value
+                    .sessionPill(flagged)
+                    ?.withoutDetails(),
+            ).isEqualTo(RecoveryPillModel("Chest", 24, 48, 0))
+            assertThat(imported.uiState.value.recoveryCount).isEqualTo(1)
+            assertThat(imported.uiState.value.refusal).isNull()
+        }
+
+    /** The committed program with a chest session on the day after "Push", then a rest day, run once. */
+    private fun programFileWithChestOnTwoDaysInARow(): PortableFileV3 {
+        val file = formatReaders.getValue(3)(portableResource("v3/program.denz.json"))
+        val push = file.sessions.single()
+        val squeeze = file.exerciseBlocks.single { it.exercise == "x3" }
+        val base = file.routines.single()
+        return file.copy(
+            exerciseBlocks = file.exerciseBlocks + squeeze.copy(ref = "b4"),
+            sessions = file.sessions + push.copy(ref = "s2", name = "Push again", blocks = listOf("b4")),
+            routines =
+                listOf(
+                    base.copy(
+                        length = "once",
+                        repeatCount = null,
+                        days =
+                            listOf(
+                                RoutineDayV3(rest = false, sessions = listOf(push.ref)),
+                                RoutineDayV3(rest = false, sessions = listOf("s2")),
+                                RoutineDayV3(rest = true),
+                            ),
+                    ),
+                ),
+        )
+    }
+
+    private fun viewModel(
+        editing: PlanEditing = data.planWriter,
+        programId: String = "p",
+    ): ProgramEditorViewModel =
         harness.register(
             "recovery-validation-${models++}",
             ProgramEditorViewModel(
                 data.programRepository,
                 editing,
                 data.recoveryInputsReader,
-                SavedStateHandle(mapOf("programId" to "p")),
+                SavedStateHandle(mapOf("programId" to programId)),
                 UnconfinedTestDispatcher(),
                 data.ids,
                 data.gymSupport,

@@ -18,7 +18,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -48,7 +50,10 @@ private fun PlanState.withMessage(
 
 private fun PlanState.withSaveFailure(promptId: Long) = withMessage(promptId, R.string.program_save_failed)
 
-/** The edits of one program on their way from the screen to storage. */
+/**
+ * The edits of one program on their way from the screen to storage. Used on the main thread only, which both scopes
+ * have to run on; [operationScope] is for what is finished also when the editor is closed.
+ */
 internal class PlanEdits(
     private val programId: String,
     private val editing: PlanEditing,
@@ -104,9 +109,11 @@ internal class PlanEdits(
 
     /** Stores what is still waiting. The write is finished also when nobody waits for it. */
     fun flush() {
-        val waiting = state.value.overlay.unsent ?: return
-        mutableState.update { it.copy(overlay = it.overlay.sent(waiting.sequence)) }
-        send(waiting)
+        val before =
+            mutableState.getAndUpdate { state ->
+                state.overlay.unsent?.let { state.copy(overlay = state.overlay.sent(it.sequence)) } ?: state
+            }
+        before.overlay.unsent?.let(::send)
     }
 
     /** A change derived from the latest shown plan, after any queued edits have been applied. */
@@ -219,11 +226,8 @@ internal class PlanEdits(
     }
 
     private fun store(edit: PlanEdit) {
-        mutableState.update { it.copy(overlay = it.overlay.added(edit)) }
-        send(
-            state.value.overlay.pending
-                .last(),
-        )
+        val added = mutableState.updateAndGet { it.copy(overlay = it.overlay.added(edit)) }
+        send(added.overlay.pending.last())
     }
 
     private fun send(pending: PendingEdit) {

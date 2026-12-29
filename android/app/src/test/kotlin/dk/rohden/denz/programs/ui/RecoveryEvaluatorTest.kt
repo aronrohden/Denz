@@ -25,6 +25,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -188,8 +189,13 @@ class RecoveryEvaluatorTest {
 
             actions.open(PendingMoveDayCalculation(sheet, program, "phase", RecoveryInputs.empty(), emptyList()))
             assertThat(actions.state.value).isEqualTo(sheet)
+            val calculation =
+                editorScope.coroutineContext.job.children
+                    .single()
+            assertThat(calculation.isActive).isEqualTo(true)
 
             actions.dismiss()
+            assertThat(calculation.isCancelled).isEqualTo(true)
             runCurrent()
 
             assertThat(actions.state.value).isEqualTo(null)

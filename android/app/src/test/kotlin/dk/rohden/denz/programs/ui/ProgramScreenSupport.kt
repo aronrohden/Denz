@@ -29,6 +29,16 @@ fun ComposeContentTestRule.await(matcher: SemanticsMatcher) =
 fun ComposeContentTestRule.awaitGone(matcher: SemanticsMatcher) =
     waitUntil(TIMEOUT_MILLIS) { onAllNodes(matcher).fetchSemanticsNodes().isEmpty() }
 
+/**
+ * Waits for something other than the screen, such as what is stored. The main thread is the thread of the test, so
+ * what an edit still has to do there only runs while the rule waits to be idle.
+ */
+fun ComposeContentTestRule.awaitTrue(condition: () -> Boolean) =
+    waitUntil(TIMEOUT_MILLIS) {
+        waitForIdle()
+        condition()
+    }
+
 /** Goes from the start of the app to the screen of the program called [name]. */
 fun ComposeContentTestRule.openProgram(
     data: MasterDataFixture,

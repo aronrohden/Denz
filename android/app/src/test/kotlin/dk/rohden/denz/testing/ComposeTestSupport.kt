@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.IdlingResource
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.captureToImage
@@ -136,6 +137,7 @@ internal fun ComposeContentTestRule.showApp(
     importRequest: () -> ImportRequest? = { null },
 ): AppHandles {
     val handles = AppHandles()
+    masterData?.let { registerIdlingResource(EditsInFlight(it)) }
     setContent {
         handles.backDispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
         handles.navController = rememberNavController()
@@ -186,6 +188,17 @@ internal fun ComposeContentTestRule.showApp(
         }
     }
     return handles
+}
+
+/**
+ * An edit of a program is checked and stored on other threads and goes on on the main thread, which the clock of the
+ * rule does not see. With this the rule is idle only when the edits are done.
+ */
+private class EditsInFlight(
+    private val data: MasterDataFixture,
+) : IdlingResource {
+    override val isIdleNow: Boolean
+        get() = !data.editing
 }
 
 /** The view models over what the screens read, which is empty without master data. */
@@ -345,7 +358,7 @@ private fun programEditorViewModel(
             testWording(),
             data.localUserEdits,
             clock = Clock.systemUTC(),
-            applicationScope = data.scope,
+            applicationScope = data.editorScope,
         )
     }
 

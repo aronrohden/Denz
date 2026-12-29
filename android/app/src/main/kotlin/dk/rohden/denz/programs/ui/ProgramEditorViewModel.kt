@@ -42,6 +42,7 @@ import dk.rohden.denz.recovery.ui.RecoveryPresentation
 import dk.rohden.denz.recovery.ui.RefusalUiState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,6 +57,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import java.time.Clock
 import java.util.Locale
 import java.util.Optional
@@ -128,7 +130,8 @@ class ProgramEditorViewModel
                 ::written,
                 ::rejected,
                 refusalFor = { before, edit, promptId -> refusalGate.refusalFor(before, edit, promptId) },
-                operationScope = applicationScope,
+                // Outlives the editor, on the main thread that typing changes the same state from.
+                operationScope = applicationScope + Dispatchers.Main.immediate,
             )
         private val refusalGate by lazy {
             RecoveryRefusalGate(recoveryEvaluator, { recoveryInputsReader.observe() }, { locale.value })

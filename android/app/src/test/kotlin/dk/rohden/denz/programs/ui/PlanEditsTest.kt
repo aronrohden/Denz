@@ -19,9 +19,11 @@ import dk.rohden.denz.recovery.ui.RefusalUiState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -70,6 +72,32 @@ class PlanEditsTest {
                 PlanEdit.SetProgramName::class,
                 PlanEdit.SetProgramName::class,
                 PlanEdit.SetSessionTime::class,
+            )
+        }
+
+    @Test
+    fun aChangeIsSentItselfAlsoWhenSomethingIsTypedAsItIsAdded() =
+        runTest {
+            val editing = RecordingEditing()
+            val planEdits = PlanEdits("program", editing, this, onWritten = {}, onRejected = {})
+            planEdits.rebase(program(), revision = 0)
+            var typed = false
+            // Unconfined, so that it types before the change that it sees added goes on.
+            backgroundScope.launch(Dispatchers.Unconfined) {
+                planEdits.state.collect { state ->
+                    if (!typed && state.overlay.pending.any { it.edit is PlanEdit.SetSessionTime }) {
+                        typed = true
+                        planEdits.typed("name", PlanEdit.SetProgramName("Typed"))
+                    }
+                }
+            }
+
+            planEdits.change(PlanEdit.SetSessionTime("session", 7 * 60))
+            advanceUntilIdle()
+
+            assertThat(editing.writes).containsExactly(
+                PlanEdit.SetSessionTime("session", 7 * 60),
+                PlanEdit.SetProgramName("Typed"),
             )
         }
 

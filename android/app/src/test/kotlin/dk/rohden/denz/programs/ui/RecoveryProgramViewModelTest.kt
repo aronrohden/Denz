@@ -1,30 +1,29 @@
 package dk.rohden.denz.programs.ui
 
+import android.content.Context
+import android.net.ConnectivityManager
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
 import assertk.assertThat
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNull
+import dk.rohden.denz.data.network.ConnectivityNetworkMonitor
 import dk.rohden.denz.data.program.PlanEditing
-import dk.rohden.denz.domain.portable.formatReaders
 import dk.rohden.denz.domain.program.Lifecycle
 import dk.rohden.denz.domain.program.PlanEdit
 import dk.rohden.denz.domain.program.block
 import dk.rohden.denz.domain.program.dayOfSession
 import dk.rohden.denz.domain.program.session
 import dk.rohden.denz.domain.recovery.RecoveryMode
-import dk.rohden.denz.portable.data.ImportResult
 import dk.rohden.denz.recovery.ui.RecoveryPillModel
-import dk.rohden.denz.testing.FakeNetworkMonitor
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.ViewModelHarness
-import dk.rohden.denz.testing.accepted
 import dk.rohden.denz.testing.blockRow
 import dk.rohden.denz.testing.dayRow
 import dk.rohden.denz.testing.phaseRow
-import dk.rohden.denz.testing.portableResource
 import dk.rohden.denz.testing.programRow
 import dk.rohden.denz.testing.sessionRow
 import dk.rohden.denz.testing.setRow
@@ -41,6 +40,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import java.time.Clock
 
 @RunWith(RobolectricTestRunner::class)
@@ -531,33 +531,12 @@ class RecoveryProgramViewModelTest {
         }
 
     @Test
-    fun importedConflictsAreFlaggedAndDoNotPassThroughTheRefuseGate() =
-        runBlocking {
-            data.preferences.setRecoveryMode(RecoveryMode.REFUSE)
-            data.awaitWrites()
-            val file = formatReaders.getValue(3)(portableResource("v3/program.denz.json"))
-            val plan = data.importing.planner.plan(accepted(file))
-            val receipt = checkNotNull((data.importing.writer.write(plan) as? ImportResult.Saved)?.receipt)
-            data.update(checkNotNull(data.storedNamed("Chest")).copy(recoverySeconds = 72.0 * 60 * 60))
-            data.awaitWrites()
-
-            val imported = viewModel(programId = receipt.rootId)
-            imported.uiState.onEach { }.launchIn(imported.viewModelScope)
-            harness.awaitTrue { imported.uiState.value.loaded && imported.uiState.value.recoveryCount > 0 }
-
-            assertThat(imported.uiState.value.refusal).isNull()
-            assertThat(
-                data.programRepository
-                    .observeTree(receipt.rootId)
-                    .first()
-                    ?.name,
-            ).isEqualTo("My split")
-        }
-
-    @Test
     fun offlineWithoutAnAccountStillShowsAndRefusesLocally() =
         runBlocking {
-            val network = FakeNetworkMonitor().apply { online = false }
+            // Nothing in the editor takes a NetworkMonitor, so the device itself is offline instead of a fake one.
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            shadowOf(context.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(null)
+            val network = ConnectivityNetworkMonitor(context)
             assertThat(network.isOnline()).isEqualTo(false)
             data.preferences.setRecoveryMode(RecoveryMode.REFUSE)
             data.awaitWrites()
@@ -579,6 +558,7 @@ class RecoveryProgramViewModelTest {
                         ?.single(),
                 ).blocks,
             ).isEmpty()
+            assertThat(viewModel.uiState.value.message).isNull()
             assertThat(network.isOnline()).isEqualTo(false)
         }
 

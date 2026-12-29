@@ -584,7 +584,7 @@ class RecoveryPillScreenTest {
     }
 
     private fun awaitDayOrder(expected: List<String>) {
-        rule.waitUntil(10_000) {
+        rule.awaitTrue {
             data
                 .storedPlan()
                 .phases

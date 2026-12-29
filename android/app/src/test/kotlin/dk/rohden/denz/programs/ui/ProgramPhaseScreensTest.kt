@@ -168,6 +168,17 @@ class ProgramPhaseScreensTest {
         rule.waitForIdle()
     }
 
+    /** Taps in one go on the main thread, so that every tap meets the value of before the first. */
+    private fun tapBeforeTheScreenFollows(
+        button: Int,
+        label: Int,
+        times: Int,
+    ) {
+        val node = rule.onNodeWithContentDescription(string(button, string(label))).performScrollTo()
+        val tap = checkNotNull(node.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        rule.runOnUiThread { repeat(times) { assertThat(tap()).isEqualTo(true) } }
+    }
+
     private fun closeSheet() {
         rule
             .onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss))
@@ -224,6 +235,25 @@ class ProgramPhaseScreensTest {
         rule.onNodeWithText(expected).assertIsDisplayed()
         assertThat(phases().first().length).isEqualTo(PhaseLength.Repeat(4))
         assertThat(timelineDescriptions().contains(plural(R.plurals.program_repeats_times, 4))).isEqualTo(true)
+    }
+
+    @Test
+    fun rapidTapsOnTheRepeatCountAllCount() {
+        data.insert(programRow("p", "Strength"))
+        data.insertPhase("p", "base", 0, "Base", lengthKind = "repeat", repeatCount = 2)
+        data.insertPhase("p", "peak", 1, "Peak")
+        open("Strength")
+        settings("Base")
+
+        tapBeforeTheScreenFollows(R.string.stepper_increase, R.string.program_repeat_count, times = 4)
+
+        await(hasStateDescription(plural(R.plurals.program_times, 6)))
+        assertThat(phases().first().length).isEqualTo(PhaseLength.Repeat(6))
+
+        tapBeforeTheScreenFollows(R.string.stepper_decrease, R.string.program_repeat_count, times = 3)
+
+        await(hasStateDescription(plural(R.plurals.program_times, 3)))
+        assertThat(phases().first().length).isEqualTo(PhaseLength.Repeat(3))
     }
 
     @Test

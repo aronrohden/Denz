@@ -60,6 +60,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.junit.rules.ExternalResource
 import java.time.Clock
@@ -84,6 +85,15 @@ class MasterDataFixture(
             .apply { if (onQuery != null) setQueryCallback({ sql, _ -> onQuery(sql) }, { it.run() }) }
             .build()
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+
+    /** The application scope of a program editor, apart from [scope], where some work never ends. */
+    val editorScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+
+    /** Whether an edit is still being checked or stored. */
+    val editing: Boolean
+        get() =
+            editorScope.coroutineContext.job.children
+                .any()
     private val dataStore = MemoryDataStore()
     private val generated = AtomicInteger()
 
@@ -290,6 +300,7 @@ class MasterDataFixture(
 
     override fun close() {
         awaitWrites()
+        editorScope.cancel()
         scope.cancel()
         database.close()
     }

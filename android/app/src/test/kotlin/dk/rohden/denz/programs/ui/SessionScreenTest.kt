@@ -360,7 +360,7 @@ class SessionScreenTest {
         open()
 
         choose("Barbell Press", R.string.action_duplicate)
-        rule.waitUntil { names().size == 3 }
+        rule.awaitTrue { names().size == 3 }
         assertThat(names()).containsExactly("Barbell Press", "Barbell Press", "Barbell Fly")
         assertThat(blocks()[1].sets.map { it.reps }).containsExactly(8, 8, 8)
 

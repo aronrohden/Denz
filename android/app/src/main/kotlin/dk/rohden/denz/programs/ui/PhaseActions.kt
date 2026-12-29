@@ -14,6 +14,7 @@ import dk.rohden.denz.domain.program.PhaseLength
 import dk.rohden.denz.domain.program.PlanCopier
 import dk.rohden.denz.domain.program.PlanEdit
 import dk.rohden.denz.domain.program.Program
+import dk.rohden.denz.domain.program.REPEAT_COUNT
 import dk.rohden.denz.domain.program.Session
 import dk.rohden.denz.domain.program.currentPhase
 import dk.rohden.denz.domain.program.validatePlanName
@@ -39,6 +40,8 @@ data class PhaseCallbacks(
     val onSettingsClose: () -> Unit = {},
     val onNameChange: (String) -> Unit = {},
     val onLengthChange: (String, PhaseLength) -> Unit = { _, _ -> },
+    /** The phase, and how many times more or fewer it repeats. */
+    val onRepeatStep: (String, Int) -> Unit = { _, _ -> },
     val onGapChange: (String, Int) -> Unit = { _, _ -> },
     val onGapStep: (String, Int) -> Unit = { _, _ -> },
 )
@@ -77,6 +80,7 @@ internal class PhaseActions(
                 edits.typed(PHASE_NAME to view.value.settingsId, name.type(it.take(MAX_RETAINED_PHASE_NAME_LENGTH)))
             },
             onLengthChange = ::setLength,
+            onRepeatStep = { phaseId, delta -> edits.stepRepeat(phaseId, delta) },
             onGapChange = { id, days -> edits.change(PlanEdit.SetPhaseGap(id, days)) },
             onGapStep = { phaseId, delta -> edits.stepGap(phaseId, delta) },
         )
@@ -165,25 +169,45 @@ internal class PhaseActions(
     ) {
         val program = edits.shown ?: return
         val phase = program.phases.firstOrNull { it.id == phaseId } ?: return
-        edits.change(PlanEdit.SetPhaseLength(phaseId, length)) {
-            val single = program.phases.size == 1
-            val message = if (single) R.string.program_length_changed else R.string.program_phase_length_changed
-            undoOf(program, phase, message)
-        }
+        edits.change(PlanEdit.SetPhaseLength(phaseId, length)) { undoOfLength(program, phase) }
     }
+}
 
-    private fun undoOf(
-        program: Program,
-        phase: Phase,
-        @StringRes message: Int,
-        position: Int = 0,
-    ) = PlanUndo(
-        message = message,
-        subject = PlanSubject.PHASE,
-        name = phase.name?.shownPlanName(),
-        number = program.phases.indexOf(phase) + 1,
-        position = position,
-    )
+private fun undoOf(
+    program: Program,
+    phase: Phase,
+    @StringRes message: Int,
+    position: Int = 0,
+) = PlanUndo(
+    message = message,
+    subject = PlanSubject.PHASE,
+    name = phase.name?.shownPlanName(),
+    number = program.phases.indexOf(phase) + 1,
+    position = position,
+)
+
+private fun undoOfLength(
+    program: Program,
+    phase: Phase,
+): PlanUndo {
+    val single = program.phases.size == 1
+    val message = if (single) R.string.program_length_changed else R.string.program_phase_length_changed
+    return undoOf(program, phase, message)
+}
+
+private fun PlanEdits.stepRepeat(
+    phaseId: String,
+    delta: Int,
+) {
+    val program = shown ?: return
+    val phase = program.phases.firstOrNull { it.id == phaseId } ?: return
+    changeLatest(editForCurrent = { latest ->
+        val length = latest.phases.firstOrNull { it.id == phaseId }?.length as? PhaseLength.Repeat
+        length?.let {
+            val count = (it.count ?: REPEAT_COUNT.first).stepped(delta, REPEAT_COUNT)
+            PlanEdit.SetPhaseLength(phaseId, PhaseLength.Repeat(count))
+        }
+    }) { undoOfLength(program, phase) }
 }
 
 private fun PlanEdits.stepGap(
@@ -192,6 +216,12 @@ private fun PlanEdits.stepGap(
 ) {
     changeLatest(editForCurrent = { program ->
         val phase = program.phases.firstOrNull { it.id == phaseId }
-        phase?.let { PlanEdit.SetPhaseGap(phaseId, (it.gapDays + delta).coerceIn(GAP_DAYS)) }
+        phase?.let { PlanEdit.SetPhaseGap(phaseId, it.gapDays.stepped(delta, GAP_DAYS)) }
     })
 }
+
+// From the value that is shown, which is in range also when the stored one is not.
+private fun Int.stepped(
+    delta: Int,
+    range: IntRange,
+) = (coerceIn(range) + delta).coerceIn(range)
