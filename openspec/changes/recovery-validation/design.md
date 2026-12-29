@@ -41,7 +41,7 @@ No new dependency needs owner approval.
 | Need | Provided by | Status |
 |---|---|---|
 | Pure engine, bitsets, time arithmetic | Kotlin stdlib, `java.time` (`LocalDate`, `ZonedDateTime`, `Duration`) | JDK |
-| Off-main-thread confined evaluation | kotlinx.coroutines (`Dispatchers.Default.limitedParallelism(1)`) | Exists |
+| Off-main-thread, serialised evaluation | kotlinx.coroutines (injected `Dispatchers.Default`, `Mutex`) | Exists |
 | Optional projection provider (D9) | Hilt `@BindsOptionalOf` | Platform |
 | Pills, tooltip, sheet | app-shell `StatusPill`, `PillRow`, `DetailPopup` (Material 3 rich tooltip and modal bottom sheet) | Exists |
 | Settings rows | local-user-settings single-choice component, Material 3 `Switch` | Exists / Platform |
@@ -90,11 +90,11 @@ dk.rohden.denz.settings.ui        (exists) two rows in the Planning section
 
 - `Conflict(key, muscleId, earlierSlotRef, laterSessionId, elapsedMinutes, requiredMinutes)` with `ConflictKey(muscleId, earlierSessionId, laterSessionId, kind)`. Repeated repetitions are identical, so checking one repetition plus wrap and carry covers every repetition.
 - `RecoveryReport` indexes conflicts by later session id, and the count of distinct sessions with conflicts feeds the program pill.
-- Cost is O(slots × muscles per slot + phases × muscles), bounded by program-editor's limits (D11).
+- Cost is O(slots × muscles per slot + phases × muscles), linear in plan size (see Security, "Bounded work").
 
 ### D5. Memoisation and incremental evaluation (`RecoveryMemo`, `RecoveryEvaluator`)
 
-- `RecoveryEvaluator` lives in the `ProgramEditorViewModel` and runs on one confined dispatcher (`Dispatchers.Default.limitedParallelism(1)`), so the memo needs no locks.
+- `RecoveryEvaluator` lives in the `ProgramEditorViewModel` and runs on the ViewModel's injected dispatcher (`Dispatchers.Default` in production). A lock (`Mutex`) runs one check at a time, so two checks never use the memo at once.
 - **Session cache**: `sessionId → (blockExerciseIds, inputs.version) → MuscleSet`. A field edit on a set leaves the key unchanged, and nothing is recomputed.
 - **Phase cache**: `phaseId → fingerprint → PhaseResult` (in-phase conflicts with carried entry state excluded, wrap conflicts, first and last occurrence per muscle, cycle length). The fingerprint covers ordered `(day id, rest, session ids, times, session MuscleSet identity)`, length, repeat count and inputs version. After an edit, only phases whose fingerprint changed are recompiled. The transition pass (step 3 of D4, plus first-occurrence comparisons against carried state) is always rerun, at O(phases × muscles).
 - Results are plain immutable values, so a candidate evaluation (D8) uses the same caches without disturbing the current report.
@@ -104,14 +104,14 @@ dk.rohden.denz.settings.ui        (exists) two rows in the Planning section
 
 - `ProgramEditorViewModel` (program-editor D6) combines the overlay tree, `RecoveryInputs` and `CrossProgramFindings` (D9). Whenever any of them emits, it asks the evaluator for a `RecoveryReport`, and the report goes into the same `Dispatchers.Default` mapping that builds the row models. A pill therefore appears and disappears in the same emission as the edit that caused it (spec "Pills follow edits at once").
 - Row models gain `recoveryPill: RecoveryPillModel?` (session rows on the program screen, block rows on the session screen) and `ProgramUiState.recoveryCount`. `RecoveryPillMapper` picks the worst conflict (lowest elapsed/required ratio, ties by name in region collation), and builds "Chest 24h/48h", "+N", the TalkBack description and the warning icon. Elapsed hours are rounded down and required hours are whole hours. A block row is flagged when its exercise `MuscleSet` intersects the conflicting muscles of its session.
-- The header `PillRow` (next to gym support pills) gains a `StatusPill` "N recovery warnings". Tapping it opens `ConflictListSheet`. Choosing a line uses the program screen's existing fold state and `LazyListState` to open the phase and scroll to the session item.
-- A pill tap opens `DetailPopup` with `RecoveryDetailContent`: one conflict → rich tooltip; several → bottom sheet with one line per conflict and a Change recovery action per muscle group. Reasons use program-editor's derived day, phase and session labels (D8) and say "previous repetition" for `WrapAround`.
+- The header `PillRow` gains a `StatusPill` "N recovery warnings". It comes first, before the gym support pills, so they do not push it behind "+N". Tapping it opens `ConflictListSheet`. If the pill itself does not fit (for example at 200% font), choosing it in the "+N" list opens the same sheet. Choosing a line uses the program screen's existing fold state and `LazyListState` to open the phase and scroll to the session item.
+- A pill tap opens `DetailPopup` with `RecoveryDetailContent`: one conflict → rich tooltip, or the bottom sheet when the reason is longer than `DetailPopup` allows in a tooltip (120 characters); several → bottom sheet with one line per conflict and a Change recovery action per muscle group. Reasons use program-editor's derived day, phase and session labels (D8) and say "previous repetition" for `WrapAround`. A reason names the phase only when the program has more than one phase, as the editor hides phase headers for one-phase programs.
 - Mode `Off`: the evaluator is not called, and the report is empty.
 - The read-only template preview (program-editor D4) runs the same check. `RecoveryDetailContent` hides Move day and Swap exercise when `readOnly`.
 
 ### D7. Actions
 
-- **Move day** (`MoveDaySheet`): offered for within-program conflicts when the phase has ≥ 2 days and the program is editable. When the sheet opens, the evaluator computes, for every target position, the report after a candidate `Reorder(phaseId, order)`. Each position is marked "clears", "still conflicts" or, in Refuse mode, "unavailable" when `NewConflicts` (D8) is not empty. Up to 59 candidates, each a single-phase recompile plus the carry pass, fit well inside the budget. Positions show a placeholder until ready. Choosing a position enqueues the same `Reorder` edit as a drag (program-editor D7/D9), with its undo prompt.
+- **Move day** (`MoveDaySheet`): offered for within-program conflicts when the phase has from 2 days up to the per-phase day limit (60, program-editor D11) and the program is editable. When the sheet opens, the evaluator computes, for every target position, the report after a candidate `Reorder(phaseId, order)`. Each position is marked "clears", "still conflicts" or, in Refuse mode, "unavailable" when `NewConflicts` (D8) is not empty. Up to 59 candidates, each a single-phase recompile plus the carry pass, fit well inside the budget. Positions show a placeholder until ready. Choosing a position enqueues the same `Reorder` edit as a drag (program-editor D7/D9), with its undo prompt.
 - **Swap exercise**: from a block pill it opens program-editor's exercise swap for that block. From a session row pill it navigates to `SessionEditor(sessionId)`, where the block pills mark the blocks to change. A swap passes through the Refuse gate like any edit.
 - **Change recovery**: navigates to `muscleGroupEditorDestination(muscleId)`, which the `ProgramEditor` graph includes (exercise-master-data D11). Back returns to the editor. A changed period flows through `RecoveryInputsReader` and updates every pill.
 - Cross-program conflicts offer Swap exercise and Change recovery only.
@@ -124,13 +124,17 @@ dk.rohden.denz.settings.ui        (exists) two rows in the Planning section
 - **Conflict identity**: `ConflictKey(muscle, earlier session id, later session id, kind)`. Moving a day keeps existing keys, so a shorter existing conflict is not new (assumed). Duplicates create new ids and therefore new keys, so a duplicate that conflicts is refused.
 - **Drag**: the drag's local order lives in UI state (program-editor D9). On refusal the local order resets to the tree's order, and `animateItem` moves the day back.
 - **Explanation** (`RefusalSheet` through `DetailPopup` as a bottom sheet): "Not saved", the muscle group, elapsed and required time and the earlier session, a Change recovery action, and the Recovery check single-choice inline (the same preference). Changing it there does not retry the edit (assumed). The title is a polite live region, so TalkBack announces it.
-- **Ordering**: edits are already serialised (sequence numbers). The gate suspends the edit coroutine on the evaluator dispatcher and never blocks the main thread. The next edit waits for the gate, so order is kept.
+- **Ordering**: edits are already serialised (sequence numbers). The check runs on the evaluator's dispatcher and never blocks the main thread. Editor state is changed only on the main thread.
+  - While a check runs, later gated edits wait in a queue and are applied in order.
+  - Typed edits made meanwhile are kept. If the plan changed during the check, the gate checks the edit again against the current plan.
+  - Accepted edits are still saved if the editor closes during the check.
 
 ### D9. Cross-program checks
 
 - `ProjectedSessionsSource` (in `data.recovery`): `observeUpcoming(from: LocalDate, days: Int): Flow<List<ProjectedSession>>` with `(programId, programName, sessionId, date, timeOfDayMinutes?)`. It is declared with `@BindsOptionalOf`. No binding exists in this change, so cross-program findings are empty and checks stay within each program. This is an explicit hook that **adds to `scheduling-calendar`**: that change binds it to `ScheduleRepository.observeProjections` (its D7), mapping each projected occurrence to a `ProjectedSession` and keeping an untimed session untimed (`timeOfDayMinutes = null`). `scheduling-calendar` names this binding as `ScheduleProjectedSessionsSource` (its D12). `workout-logging` reads the same source.
 - `CrossProgramFindings`: when the mode is not `Off`, `cross_program_recovery` is on and a source is bound, it observes the next 28 days (assumed) from today in the phone's zone for programs whose lifecycle is `active`. It resolves each projected session's muscles from `ProgramRepository.observeTree` of the active programs (through the session cache), and runs `TimedRecoveryChecker`. It keeps only pairs from different programs (`kind = CrossProgram`, key includes the other program id), indexed by the later session id. The editor shows them on the session row of the program being viewed. They never enter `NewConflicts`.
 - **Moments** (`Moment`): a projected session is `(date, time?)`. A performed session is an exact `Instant` converted to the phone's zone, so it is always timed. Elapsed between two timed moments is the real `Duration` between their zoned date-times (DST-correct). Otherwise it is `days between dates × 24 h`, and 0 on the same date, matching the plan rule.
+- The app `Clock` uses the phone's zone, read at process start. A zone change while the app runs takes effect at the next process start.
 - Recomputation is off the main thread, `distinctUntilChanged` on inputs, and only for active programs.
 
 ### D10. Execution-time check (`RecoveryExecutionCheck`, pure)
@@ -179,7 +183,7 @@ dk.rohden.denz.settings.ui        (exists) two rows in the Planning section
 
 ## Performance
 
-- **Main-thread impact**: none. The check runs on the evaluator's confined `Dispatchers.Default` slice. Pill strings are precomputed in row models. The Refuse gate suspends the edit coroutine and never blocks the main thread. Composables only render pill models.
+- **Main-thread impact**: none. The check runs on the ViewModel's injected dispatcher (`Dispatchers.Default` in production), one at a time behind a lock. Pill strings are precomputed in row models. The Refuse gate suspends the edit coroutine and never blocks the main thread. Composables only render pill models.
 - **Expected latency** (assumed targets, S25 Ultra):
   - Incremental check after one edit on a typical program (3 phases × 7 days × 2 sessions × 8 blocks): < 1 ms expected, budget 16 ms including the gate. An applied or refused edit therefore still shows in the next frame (program-editor D7).
   - Full cold check of the large reference program (~4,500 rows, 63 sessions, 630 blocks): < 5 ms expected, budget 50 ms, run when the editor opens and when inputs change.
@@ -194,7 +198,7 @@ dk.rohden.denz.settings.ui        (exists) two rows in the Planning section
 - **Secretless**: confirmed. No keys, tokens, permissions, network endpoints or CI secrets are added. The two preference fields sync through `sync`'s authenticated channel unchanged. No exception is requested.
 - **Assets**: the user's plans, master data and two preferences. All are user data and stored in the app-private database. Recovery results are derived and never stored, logged or synced.
 - **Trust boundaries**: plan and master data from files, sync or older and newer app versions are untrusted (program-editor and exercise-master-data already re-validate on read). This change adds its own sanitising of recovery periods, times, phase lengths, repeat counts, gaps and the mode code (D3, D4).
-- **Bounded work**: evaluation is linear in plan size, and plan size is capped by program-editor's limits. A hostile file or synced row cannot cause unbounded work or a crash that stops the editor opening.
+- **Bounded work**: evaluation is linear in plan size. The editor and import limits cap plan size, but synced rows can exceed them. Move day checks every position, so it is not offered above the per-phase day limit and can be cancelled. The conflict list is lazy. Checks run off the main thread.
 - **Logging**: muscle names, session names and conflict details are never logged.
 - **Authn/authz**: unchanged.
 
