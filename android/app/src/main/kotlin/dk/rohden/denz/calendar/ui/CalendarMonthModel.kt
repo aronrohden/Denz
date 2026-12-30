@@ -31,7 +31,7 @@ data class CalendarMonthDay(
 @Immutable
 data class CalendarProgramDay(
     val programId: String,
-    val programName: String,
+    val programName: String?,
     val sessions: List<CalendarSessionRow>,
     val status: ScheduleStatus,
     val isOther: Boolean = false,
@@ -58,7 +58,7 @@ internal fun emptyMonthModel(
     )
 }
 
-private const val DAYS_IN_MONTH_GRID = 42
+internal const val DAYS_IN_MONTH_GRID = 42
 
 internal class CalendarMonthModelCache(
     private val capacity: Int = CACHE_CAPACITY,
@@ -134,7 +134,7 @@ internal class CalendarMonthModelCache(
                                     otherSessions.takeIf { it.isNotEmpty() }?.let { rows ->
                                         CalendarProgramDay(
                                             programId = OTHER_PROGRAM_ROW_ID,
-                                            programName = OTHER_PROGRAM_ROW_NAME,
+                                            programName = null,
                                             sessions = rows.sortedWith(sessionOrder),
                                             status = rows.first().status.asScheduleStatus(),
                                             isOther = true,

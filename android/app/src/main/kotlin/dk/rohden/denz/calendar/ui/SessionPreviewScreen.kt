@@ -113,7 +113,12 @@ fun SessionPreviewScreen(
             DateTimeFormatter.ofPattern(regional.timePattern, regional.locale)
         }
     DenzScaffold(
-        title = state.sessionName,
+        title =
+            if (state.loaded) {
+                state.sessionName ?: stringResource(R.string.program_session, state.sessionNumber)
+            } else {
+                ""
+            },
         modifier = modifier.testTag("session_preview_screen"),
         navigationIcon = {
             DenzIconButton(
@@ -241,9 +246,10 @@ private fun SessionPreviewDetails(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(state.programName, style = MaterialTheme.typography.titleMedium)
-        if (state.phaseName != null && state.dayNumber != null && state.dayCount != null) {
+        val phase = state.phaseName ?: state.phaseNumber?.let { stringResource(R.string.program_phase, it) }
+        if (phase != null && state.dayNumber != null && state.dayCount != null) {
             Text(
-                stringResource(R.string.calendar_phase_day, state.phaseName, state.dayNumber, state.dayCount),
+                stringResource(R.string.calendar_phase_day, phase, state.dayNumber, state.dayCount),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

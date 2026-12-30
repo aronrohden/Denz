@@ -55,6 +55,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -86,7 +88,6 @@ data class ProgramCallbacks(
     val onMessageDismiss: (Long) -> Unit = {},
     /** Kept for ViewModel callers that intentionally use today's date without the screen. */
     val onStart: () -> Unit = {},
-    val onRestart: () -> Unit = {},
     val onStartWithDate: (LocalDate) -> Unit = {},
     val onRestartWithDate: (LocalDate) -> Unit = {},
     val onCopy: () -> Unit = {},
@@ -184,7 +185,9 @@ class ProgramEditorViewModel
                             ?.associate { phase ->
                                 phase.id to ScheduleIntents.phaseActions(schedule.projection, phase.id)
                             }.orEmpty(),
-                    undoPrompt = prompt,
+                    // The offer for another program's schedule is left on that program's screens.
+                    undoPrompt =
+                        prompt?.takeIf { scheduleActions.orElse(null)?.programOf(it.id) == programId },
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), ProgramScheduleUiState())
         private val applyScheduleAction: (String, SchedulePhaseAction) -> Unit = { phaseId, action ->
@@ -195,6 +198,9 @@ class ProgramEditorViewModel
                         SchedulePhaseAction.SKIP -> ScheduleIntent.SkipPhase(phaseId)
                         SchedulePhaseAction.REPEAT -> ScheduleIntent.RepeatPhase(phaseId)
                     }
+                // The newer offer replaces the one for an edit of the plan.
+                edits.state.value.undo
+                    ?.let { edits.dismiss(it.prompt.id) }
                 scheduleActions.orElse(null)?.apply(context.projection, intent, context.today)
             }
         }
@@ -285,7 +291,6 @@ class ProgramEditorViewModel
                 onUndoDismiss = { edits.dismiss(it) },
                 onMessageDismiss = ::dismissMessage,
                 onStart = { edits.perform { editing.start(programId, LocalDate.now(clock)) } },
-                onRestart = { edits.perform { editing.restart(programId, LocalDate.now(clock)) } },
                 onStartWithDate = { startDay -> edits.perform { editing.start(programId, startDay) } },
                 onRestartWithDate = { startDay -> edits.perform { editing.restart(programId, startDay) } },
                 onScheduleAction = applyScheduleAction,
@@ -311,6 +316,15 @@ class ProgramEditorViewModel
             )
 
         init {
+            val schedule = scheduleActions.orElse(null)
+            viewModelScope.launch {
+                edits.state.map { it.undo?.prompt?.id }.distinctUntilChanged().filterNotNull().collect {
+                    // An offer for a newer edit of the plan replaces an older one for the schedule.
+                    schedule?.undoPrompt?.value?.let { offer ->
+                        if (schedule.programOf(offer.id) == programId) schedule.dismiss(offer.id)
+                    }
+                }
+            }
             viewModelScope.launch {
                 source.observePlan(programId).collect { (tree, revision) ->
                     val old = edits.state.value.overlay.stored

@@ -1,11 +1,13 @@
 package dk.rohden.denz.data.schedule
 
+import android.app.Application
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -13,6 +15,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -120,6 +123,36 @@ class DayTickerTest {
                 assertThat(awaitItem().date).isEqualTo(LocalDate.of(2026, 12, 21))
                 cancelAndIgnoreRemainingEvents()
             }
+        }
+
+    @Test
+    fun cancellingTheCollectionRemovesTheReceiverAndTheResumeObserver() =
+        runTest {
+            val app = ApplicationProvider.getApplicationContext<Application>()
+            var observers = 0
+            val ticker =
+                DayTicker(
+                    app,
+                    MutableTestClock(Instant.parse("2026-12-21T00:30:00Z")),
+                    StandardTestDispatcher(testScheduler),
+                    ScheduleZoneProvider { ZoneId.of("UTC") },
+                    ScheduleResumeEvents {
+                        observers++
+                        { observers-- }
+                    },
+                )
+            val receiversBefore = shadowOf(app).registeredReceivers.size
+            val collection = launch { ticker.today.collect {} }
+            runCurrent()
+            assertThat(shadowOf(app).registeredReceivers.size).isEqualTo(receiversBefore + 1)
+            assertThat(observers).isEqualTo(1)
+
+            collection.cancel()
+            runCurrent()
+
+            assertThat(collection.isCompleted).isEqualTo(true)
+            assertThat(shadowOf(app).registeredReceivers.size).isEqualTo(receiversBefore)
+            assertThat(observers).isEqualTo(0)
         }
 
     private fun ticker(

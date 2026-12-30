@@ -50,14 +50,17 @@ fun StartAheadSheet(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                stringResource(R.string.schedule_start_ahead_title, model.targetName),
+                stringResource(
+                    R.string.schedule_start_ahead_title,
+                    model.targetName ?: stringResource(R.string.program_session, model.targetNumber),
+                ),
                 style = MaterialTheme.typography.titleLarge,
             )
             model.skippedOver.forEach { session ->
                 Text(
                     stringResource(
                         R.string.schedule_start_ahead_session,
-                        session.name,
+                        session.name ?: stringResource(R.string.program_session, session.number),
                         session.date.format(datePattern),
                     ),
                     style = MaterialTheme.typography.bodyMedium,

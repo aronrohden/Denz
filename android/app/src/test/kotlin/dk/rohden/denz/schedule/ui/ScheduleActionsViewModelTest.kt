@@ -34,13 +34,16 @@ import dk.rohden.denz.domain.schedule.SlotKey
 import dk.rohden.denz.domain.schedule.StartAheadChoice
 import dk.rohden.denz.testing.FakeWorkoutLoggingBridge
 import dk.rohden.denz.testing.MasterDataFixture
+import dk.rohden.denz.testing.SharingScopes
 import dk.rohden.denz.testing.ViewModelHarness
 import dk.rohden.denz.testing.blockRow
 import dk.rohden.denz.testing.dayRow
 import dk.rohden.denz.testing.memoryDevicePreferences
+import dk.rohden.denz.testing.observeForRun
 import dk.rohden.denz.testing.phaseRow
 import dk.rohden.denz.testing.programRow
 import dk.rohden.denz.testing.sessionRow
+import dk.rohden.denz.testing.shownText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -63,6 +66,7 @@ import java.time.ZoneOffset
 @RunWith(RobolectricTestRunner::class)
 class ScheduleActionsViewModelTest {
     private val data = MasterDataFixture()
+    private val sharing = SharingScopes()
     private val viewModels = ViewModelHarness(data)
     private val writeScheduler = TestCoroutineScheduler()
     private val writeScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(writeScheduler))
@@ -71,6 +75,7 @@ class ScheduleActionsViewModelTest {
     fun close() {
         writeScheduler.advanceUntilIdle()
         writeScope.cancel()
+        sharing.close(viewModels::runCurrent)
         viewModels.close()
         data.close()
     }
@@ -172,7 +177,7 @@ class ScheduleActionsViewModelTest {
 
         val receipt = checkNotNull(pair.first.applyScheduleIntent("strength", ScheduleIntent.PickUpTheSlack))
 
-        assertThat(receipt.prompt.subject).isEqualTo("Picked up the slack")
+        assertThat(receipt.prompt.shownText()).isEqualTo("Applied: Picked up the slack")
         awaitPairDates(pair, listOf("Push" to startDay, "Pull" to today, "Legs" to today.plusDays(1)))
         assertThat(completeQueuedWrite(receipt.completion)).isTrue()
         val decisionIds = liveDecisionIds(pair.runId)
@@ -252,13 +257,13 @@ class ScheduleActionsViewModelTest {
         viewModels.awaitTrue {
             writeScheduler.advanceUntilIdle()
             pair.actions.undoPrompt.value
-                ?.subject == "Picked up the slack · Chest 24 h/48 h" &&
+                ?.shownText() == "Applied: Picked up the slack · Chest 24 h/48 h" &&
                 sessionRows(pair.first).singleOrNull { it.sessionName == "Pull" }?.recoveryWarning?.elapsedHours == 24
         }
         assertThat(
             pair.actions.undoPrompt.value
-                ?.subject,
-        ).isEqualTo("Picked up the slack · Chest 24 h/48 h")
+                ?.shownText(),
+        ).isEqualTo("Applied: Picked up the slack · Chest 24 h/48 h")
         assertThat(
             sessionRows(pair.first)
                 .single { it.sessionName == "Pull" }
@@ -294,15 +299,15 @@ class ScheduleActionsViewModelTest {
         viewModels.awaitTrue {
             writeScheduler.advanceUntilIdle()
             pair.actions.undoPrompt.value
-                ?.subject == "Pushed · Chest 24 h/48 h" &&
+                ?.shownText() == "Applied: Pushed · Chest 24 h/48 h" &&
                 pair.second.uiState.value.undoPrompt
-                    ?.subject == "Pushed · Chest 24 h/48 h" &&
+                    ?.shownText() == "Applied: Pushed · Chest 24 h/48 h" &&
                 sessionRows(pair.first).singleOrNull { it.sessionName == "Push" }?.recoveryWarning?.elapsedHours == 24
         }
         assertThat(
             pair.actions.undoPrompt.value
-                ?.subject,
-        ).isEqualTo("Pushed · Chest 24 h/48 h")
+                ?.shownText(),
+        ).isEqualTo("Applied: Pushed · Chest 24 h/48 h")
         assertThat(
             pair.first.uiState.value.agenda
                 .filterIsInstance<CalendarAgendaRow.Day>()
@@ -313,8 +318,8 @@ class ScheduleActionsViewModelTest {
         ).isEqualTo(24)
         assertThat(
             pair.second.uiState.value.undoPrompt
-                ?.subject,
-        ).isEqualTo("Pushed · Chest 24 h/48 h")
+                ?.shownText(),
+        ).isEqualTo("Applied: Pushed · Chest 24 h/48 h")
     }
 
     @Test
@@ -351,14 +356,14 @@ class ScheduleActionsViewModelTest {
         viewModels.awaitTrue {
             writeScheduler.advanceUntilIdle()
             pair.actions.undoPrompt.value
-                ?.subject == "Started early · Chest 24 h/48 h" &&
+                ?.shownText() == "Applied: Started early · Chest 24 h/48 h" &&
                 sessionRows(pair.first).singleOrNull { it.sessionName == "Push" }?.recoveryWarning?.elapsedHours == 24
         }
 
         assertThat(
             pair.actions.undoPrompt.value
-                ?.subject,
-        ).isEqualTo("Started early · Chest 24 h/48 h")
+                ?.shownText(),
+        ).isEqualTo("Applied: Started early · Chest 24 h/48 h")
         assertThat(
             sessionRows(pair.first)
                 .single { it.sessionName == "Push" }
@@ -394,7 +399,7 @@ class ScheduleActionsViewModelTest {
         val workoutLogging = workoutLogging(runId, startDay, performedPush)
         val ticker =
             DayTicker(
-                ApplicationProvider.getApplicationContext<Context>(),
+                ApplicationProvider.getApplicationContext(),
                 data.clock,
                 Dispatchers.Default,
                 ScheduleZoneProvider { ZoneOffset.UTC },
@@ -411,6 +416,7 @@ class ScheduleActionsViewModelTest {
                     { skeleton, run, date, horizon, zone, decisions, performed ->
                         ScheduleProjector.project(skeleton, run, date, horizon, zone, decisions, performed)
                     },
+                sharingScope = sharing.create(),
             )
         val recoveryAdapter = createRecoveryAdapter(withRecovery, workoutLogging)
         val actions =

@@ -39,6 +39,7 @@ import dk.rohden.denz.schedule.ui.ScheduleActions
 import dk.rohden.denz.schedule.ui.StartActions
 import dk.rohden.denz.testing.FakeWorkoutLoggingBridge
 import dk.rohden.denz.testing.MasterDataFixture
+import dk.rohden.denz.testing.SharingScopes
 import dk.rohden.denz.testing.ViewModelHarness
 import dk.rohden.denz.testing.blockRow
 import dk.rohden.denz.testing.dayRow
@@ -46,6 +47,7 @@ import dk.rohden.denz.testing.phaseRow
 import dk.rohden.denz.testing.programRow
 import dk.rohden.denz.testing.sessionRow
 import dk.rohden.denz.testing.setRow
+import dk.rohden.denz.testing.shownText
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -63,6 +65,7 @@ import java.time.temporal.TemporalAdjusters
 @RunWith(RobolectricTestRunner::class)
 class SessionPreviewViewModelTest {
     private val data = MasterDataFixture()
+    private val sharing = SharingScopes()
     private val harness = ViewModelHarness(data)
     private var viewModelNumber = 0
     private lateinit var runId: String
@@ -70,6 +73,7 @@ class SessionPreviewViewModelTest {
 
     @After
     fun close() {
+        sharing.close(harness::runCurrent)
         harness.close()
         data.close()
     }
@@ -134,15 +138,15 @@ class SessionPreviewViewModelTest {
         harness.awaitTrue {
             viewModel.uiState.value.date == sunday &&
                 viewModel.uiState.value.undoPrompt
-                    ?.subject == "Pushed" &&
+                    ?.shownText() == "Applied: Pushed" &&
                 liveDecisionKinds() == setOf("move_session")
         }
 
         assertThat(viewModel.uiState.value.date).isEqualTo(sunday)
         assertThat(
             viewModel.uiState.value.undoPrompt
-                ?.subject,
-        ).isEqualTo("Pushed")
+                ?.shownText(),
+        ).isEqualTo("Applied: Pushed")
         assertThat(liveDecisionKinds()).isEqualTo(setOf("move_session"))
     }
 
@@ -318,6 +322,24 @@ class SessionPreviewViewModelTest {
         assertThat(warning?.conflicts?.single()?.otherDate).isEqualTo(previousDay)
     }
 
+    @Test
+    fun aPreviewOfAnOccurrenceTheScheduleNoLongerHasIsMissingAndDoesNothing() {
+        setUpProgram()
+
+        val viewModel = preview("gone", bridge, expectMissing = true)
+
+        assertThat(viewModel.uiState.value.canStart).isFalse()
+        assertThat(viewModel.uiState.value.canPush).isFalse()
+        assertThat(viewModel.uiState.value.canSkip).isFalse()
+
+        viewModel.requestStart()
+        viewModel.requestScheduleAction(push = false)
+        harness.runCurrent()
+
+        assertThat(bridge.starts).isEqualTo(emptyList())
+        assertThat(liveDecisionKinds()).isEqualTo(emptySet())
+    }
+
     private fun setUpProgram(
         startDay: LocalDate = LocalDate.now(data.clock),
         activeWorkout: Boolean = false,
@@ -353,7 +375,9 @@ class SessionPreviewViewModelTest {
         workoutLogging: RecordingWorkoutLoggingBridge,
         schedules: ScheduleRepository = scheduleRepository(workoutLogging),
         recoveryAdapter: ScheduleRecoveryAdapter? = null,
-    ): SessionPreviewViewModel = previewWithSource(sessionId, workoutLogging, schedules, schedules, recoveryAdapter)
+        expectMissing: Boolean = false,
+    ): SessionPreviewViewModel =
+        previewWithSource(sessionId, workoutLogging, schedules, schedules, recoveryAdapter, expectMissing)
 
     private fun previewWithSource(
         sessionId: String,
@@ -361,6 +385,7 @@ class SessionPreviewViewModelTest {
         source: ScheduleSource,
         schedules: ScheduleRepository,
         recoveryAdapter: ScheduleRecoveryAdapter? = null,
+        expectMissing: Boolean = false,
     ): SessionPreviewViewModel {
         val scheduleActions =
             ScheduleActions(
@@ -394,7 +419,9 @@ class SessionPreviewViewModelTest {
                 ),
             )
         viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)
-        harness.awaitTrue { viewModel.uiState.value.loaded && !viewModel.uiState.value.missing }
+        harness.awaitTrue {
+            viewModel.uiState.value.loaded && viewModel.uiState.value.missing == expectMissing
+        }
         return viewModel
     }
 
@@ -404,7 +431,7 @@ class SessionPreviewViewModelTest {
             programs = data.programRepository,
             ticker =
                 DayTicker(
-                    ApplicationProvider.getApplicationContext<Context>(),
+                    ApplicationProvider.getApplicationContext(),
                     data.clock,
                     kotlinx.coroutines.Dispatchers.Default,
                     ScheduleZoneProvider { ZoneOffset.UTC },
@@ -416,6 +443,7 @@ class SessionPreviewViewModelTest {
                 { skeleton, run, today, horizon, zone, decisions, performed ->
                     ScheduleProjector.project(skeleton, run, today, horizon, zone, decisions, performed)
                 },
+            sharingScope = sharing.create(),
         )
 
     private fun liveDecisionKinds() =

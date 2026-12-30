@@ -1,5 +1,7 @@
 package dk.rohden.denz.data.schedule
 
+import android.content.Context
+import android.content.Intent
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
@@ -8,6 +10,7 @@ import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNotEmpty
 import assertk.assertions.isSameInstanceAs
+import dk.rohden.denz.calendar.ui.toCalendarUiState
 import dk.rohden.denz.data.program.start
 import dk.rohden.denz.domain.program.PlanEdit
 import dk.rohden.denz.domain.schedule.Decision
@@ -22,6 +25,8 @@ import dk.rohden.denz.domain.schedule.SessionStatus
 import dk.rohden.denz.domain.schedule.SlotKey
 import dk.rohden.denz.testing.FakeWorkoutLoggingBridge
 import dk.rohden.denz.testing.MasterDataFixture
+import dk.rohden.denz.testing.MutableClock
+import dk.rohden.denz.testing.SharingScopes
 import dk.rohden.denz.testing.dayRow
 import dk.rohden.denz.testing.phaseRow
 import dk.rohden.denz.testing.programRow
@@ -39,13 +44,19 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import java.time.Clock
+import java.time.DayOfWeek
+import java.time.Duration
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(RobolectricTestRunner::class)
 class ScheduleRepositoryTest {
     private val data = MasterDataFixture()
+    private val sharing = SharingScopes()
 
     @Before
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -56,6 +67,7 @@ class ScheduleRepositoryTest {
     @After
     @OptIn(ExperimentalCoroutinesApi::class)
     fun close() {
+        sharing.close()
         Dispatchers.resetMain()
         data.close()
     }
@@ -322,6 +334,168 @@ class ScheduleRepositoryTest {
             assertThat(repository.observeProjections(10).first().projections).isEqualTo(emptyList())
         }
 
+    @Test(timeout = 30_000)
+    fun allCollectorsShareOneCalculationAndAShorterHorizonNeverReplacesALongerOne() =
+        runTest {
+            insertStrengthProgram()
+            assertThat(data.planWriter.start("strength", LocalDate.of(2026, 12, 21)).await()).isEqualTo(true)
+            val horizons = CopyOnWriteArrayList<LocalDate>()
+            val repository =
+                repository(
+                    projector = { skeleton, run, today, horizon, zone, decisions, performed ->
+                        horizons += horizon
+                        ScheduleProjector.project(skeleton, run, today, horizon, zone, decisions, performed)
+                    },
+                )
+            val today = LocalDate.of(2026, 12, 20)
+
+            repository.observeProjections(10).test {
+                val first = awaitItem()
+                assertThat(repository.observeProjections(10).first()).isSameInstanceAs(first)
+                assertThat(horizons).containsExactly(today.plusDays(10))
+
+                repository.observeProjections(20).first()
+                repository.observeProjections(10).first()
+                // The longer collector has left; what it asked for stays calculated.
+                assertThat(data.planWriter.write("strength", PlanEdit.SetSessionName("session", "Pull")).await())
+                    .isEqualTo(true)
+                var renamed = awaitItem()
+                while (renamed.projections
+                        .single()
+                        .sessions
+                        .single()
+                        .name != "Pull"
+                ) {
+                    renamed = awaitItem()
+                }
+
+                assertThat(horizons).containsExactly(today.plusDays(10), today.plusDays(20), today.plusDays(20))
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun theHorizonIsCappedSoThatAFarRequestCannotGrowWithoutBound() =
+        runTest {
+            insertStrengthProgram()
+            assertThat(data.planWriter.start("strength", LocalDate.of(2026, 12, 21)).await()).isEqualTo(true)
+            val horizons = CopyOnWriteArrayList<LocalDate>()
+            val repository =
+                repository(
+                    projector = { skeleton, run, today, horizon, zone, decisions, performed ->
+                        horizons += horizon
+                        ScheduleProjector.project(skeleton, run, today, horizon, zone, decisions, performed)
+                    },
+                )
+
+            repository.observeProjections(Long.MAX_VALUE).first()
+
+            assertThat(horizons).containsExactly(LocalDate.of(2026, 12, 20).plusDays(37_000))
+        }
+
+    @Test(timeout = 30_000)
+    fun anOpenCalendarThatPassesMidnightMarksTheSessionMissedAndMovesToday() =
+        runTest {
+            val today = LocalDate.of(2026, 12, 20)
+            insertStrengthProgramWithTwoSessions()
+            assertThat(data.planWriter.start("strength", today).await()).isEqualTo(true)
+            // Push is trained, so Pull stays on its day. The app is opened on that day.
+            val bridge = FakeWorkoutLoggingBridge()
+            bridge.performedRecords.value =
+                listOf(
+                    Performed(
+                        occurrence = OccurrenceKey(storedRun().id, SlotKey("base", 0, "day"), "session"),
+                        programId = "strength",
+                        logId = "log-push",
+                        startedAt = data.clock.instant(),
+                        zoneId = ZoneOffset.UTC.id,
+                        state = PerformedState.COMPLETED,
+                        displayName = "Push",
+                        programName = "Strength",
+                    ),
+                )
+            val clock = MutableClock(data.clock.instant() + Duration.ofDays(1))
+            val resumes = CopyOnWriteArrayList<() -> Unit>()
+            val repository =
+                repository(
+                    workoutLogging = bridge,
+                    clock = clock,
+                    resumes =
+                        ScheduleResumeEvents { resume ->
+                            resumes += resume
+                            { resumes -= resume }
+                        },
+                )
+
+            repository.observeProjections(10).test {
+                val before = awaitItem()
+                assertThat(
+                    before.projections
+                        .single()
+                        .sessions
+                        .last()
+                        .status,
+                ).isEqualTo(SessionStatus.TODAY)
+
+                clock.advance(Duration.ofDays(1))
+                resumes.forEach { it() }
+
+                val after = awaitItem()
+                assertThat(
+                    after.projections
+                        .single()
+                        .sessions
+                        .last()
+                        .status,
+                ).isEqualTo(SessionStatus.MISSED)
+                val days =
+                    after
+                        .toCalendarUiState(DayOfWeek.MONDAY)
+                        .monthModels
+                        .flatMap { it.days }
+                assertThat(days.filter { it.isToday }.map { it.date }.distinct()).containsExactly(today.plusDays(2))
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test(timeout = 30_000)
+    fun aZoneChangeThatMovesTheDateMakesTomorrowsSessionTodays() =
+        runTest {
+            val tomorrow = LocalDate.of(2026, 12, 21)
+            insertStrengthProgram()
+            assertThat(data.planWriter.start("strength", tomorrow).await()).isEqualTo(true)
+            var zone: ZoneId = ZoneOffset.UTC
+            val repository = repository(zones = { zone })
+
+            repository.observeProjections(10).test {
+                assertThat(
+                    awaitItem()
+                        .projections
+                        .single()
+                        .sessions
+                        .single()
+                        .status,
+                ).isEqualTo(SessionStatus.PLANNED)
+
+                // 08:00 UTC on the 20th is already the 21st at UTC+18.
+                zone = ZoneOffset.ofHours(18)
+                val context = ApplicationProvider.getApplicationContext<Context>()
+                context.sendBroadcast(Intent(Intent.ACTION_TIMEZONE_CHANGED).setPackage(context.packageName))
+                shadowOf(Looper.getMainLooper()).idle()
+
+                val changed = awaitItem()
+                assertThat(changed.today.date).isEqualTo(tomorrow)
+                assertThat(
+                    changed.projections
+                        .single()
+                        .sessions
+                        .single()
+                        .status,
+                ).isEqualTo(SessionStatus.TODAY)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
     private suspend fun insertStrengthProgram() {
         data.insert(programRow("strength", "Strength"))
         data.insertPhases(phaseRow("base", "strength", name = "Base"))
@@ -354,22 +528,19 @@ class ScheduleRepositoryTest {
     private fun repository(
         workoutLogging: WorkoutLoggingBridge = NoWorkoutLogging(),
         projector: ProjectionCalculator? = null,
+        clock: Clock = data.clock,
+        zones: ScheduleZoneProvider = ScheduleZoneProvider { ZoneOffset.UTC },
+        resumes: ScheduleResumeEvents = ScheduleResumeEvents { {} },
     ) = ScheduleRepository(
         database = data.database,
         programs = data.programRepository,
-        ticker =
-            DayTicker(
-                ApplicationProvider.getApplicationContext(),
-                data.clock,
-                Dispatchers.Default,
-                ScheduleZoneProvider { ZoneOffset.UTC },
-                ScheduleResumeEvents { {} },
-            ),
+        ticker = DayTicker(ApplicationProvider.getApplicationContext(), clock, Dispatchers.Default, zones, resumes),
         workoutLogging = workoutLogging,
         dispatcher = Dispatchers.Default,
         calculateProjection =
             projector ?: { skeleton, run, today, horizon, zone, decisions, performed ->
                 ScheduleProjector.project(skeleton, run, today, horizon, zone, decisions, performed)
             },
+        sharingScope = sharing.create(),
     )
 }

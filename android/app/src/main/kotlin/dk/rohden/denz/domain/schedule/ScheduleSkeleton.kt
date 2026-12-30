@@ -125,6 +125,9 @@ sealed interface Decision {
     ) : Decision
 }
 
+/** The order in which decisions were made, the same on every device. */
+internal val decisionOrder = compareBy<Decision>(Decision::createdAt, Decision::id)
+
 enum class ScheduleScope {
     SESSION,
     DAY,
@@ -201,7 +204,8 @@ enum class PerformedState {
 data class SessionPosition(
     val programName: String,
     val phaseId: String,
-    val phaseName: String,
+    /** Null when unnamed, which the UI shows as "Phase N" from [phaseNumber]. */
+    val phaseName: String?,
     val phaseNumber: Int,
     val phaseCount: Int,
     val iteration: Int,

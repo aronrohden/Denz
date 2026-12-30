@@ -13,6 +13,7 @@ import dk.rohden.denz.di.DefaultDispatcher
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
@@ -94,12 +95,15 @@ class DayTicker
                         addAction(Intent.ACTION_TIMEZONE_CHANGED)
                         addAction(Intent.ACTION_DATE_CHANGED)
                     }
-                ContextCompat.registerReceiver(appContext, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-                val removeResumeObserver =
-                    withContext(Dispatchers.Main.immediate) {
-                        resumeEvents.observe { changes.trySend(Unit) }
-                    }
+                var registered = false
+                var removeResumeObserver: (() -> Unit)? = null
                 try {
+                    ContextCompat.registerReceiver(appContext, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+                    registered = true
+                    // Kept inside the block: a cancellation while switching back would otherwise lose it.
+                    withContext(Dispatchers.Main.immediate) {
+                        removeResumeObserver = resumeEvents.observe { changes.trySend(Unit) }
+                    }
                     changes.trySend(Unit)
                     while (currentCoroutineContext().isActive) {
                         val zone = zones.current()
@@ -111,9 +115,11 @@ class DayTicker
                         withContext(dispatcher) { withTimeoutOrNull(waitMillis) { changes.receive() } }
                     }
                 } finally {
-                    withContext(Dispatchers.Main.immediate) { removeResumeObserver() }
-                    appContext.unregisterReceiver(receiver)
+                    // First, as it needs no other thread and so cannot be held up or lost.
+                    if (registered) appContext.unregisterReceiver(receiver)
                     changes.close()
+                    // A cancelled collector must still get to remove the observer.
+                    withContext(NonCancellable + Dispatchers.Main.immediate) { removeResumeObserver?.invoke() }
                 }
             }
     }

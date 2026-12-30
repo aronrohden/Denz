@@ -35,9 +35,11 @@ import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.testing.FakeSyncServer
 import dk.rohden.denz.testing.FakeWorkoutLoggingBridge
 import dk.rohden.denz.testing.MutableClock
+import dk.rohden.denz.testing.SharingScopes
 import dk.rohden.denz.testing.SyncDevice
 import dk.rohden.denz.testing.SyncedLibrary
 import dk.rohden.denz.testing.account
+import dk.rohden.denz.testing.observeForRun
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -53,6 +55,8 @@ import java.util.UUID
 
 /** Shared storage, clocks and helpers for the focused two-device sync tests. */
 internal abstract class TwoDeviceSyncFixture {
+    private val sharing = SharingScopes()
+
     @get:Rule
     val folder = TemporaryFolder()
 
@@ -69,6 +73,7 @@ internal abstract class TwoDeviceSyncFixture {
 
     @After
     fun close() {
+        sharing.close()
         tablet.close()
         phone.close()
     }
@@ -311,7 +316,7 @@ internal abstract class TwoDeviceSyncFixture {
         startedAt = date.atTime(8, 0).atOffset(ZoneOffset.UTC).toInstant(),
         zoneId = ZoneOffset.UTC.id,
         state = PerformedState.COMPLETED,
-        displayName = session.name,
+        displayName = session.name.orEmpty(),
         programName = session.programName,
     )
 
@@ -334,7 +339,7 @@ internal abstract class TwoDeviceSyncFixture {
         programs = programRepository(device),
         ticker =
             DayTicker(
-                ApplicationProvider.getApplicationContext<Context>(),
+                ApplicationProvider.getApplicationContext(),
                 device.clock,
                 Dispatchers.Default,
                 ScheduleZoneProvider { ZoneOffset.UTC },
@@ -346,6 +351,7 @@ internal abstract class TwoDeviceSyncFixture {
             { skeleton, run, currentDay, horizon, zone, decisions, performed ->
                 ScheduleProjector.project(skeleton, run, currentDay, horizon, zone, decisions, performed)
             },
+        sharingScope = sharing.create(),
     )
 
     protected fun today(device: SyncDevice) =

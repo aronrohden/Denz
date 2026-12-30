@@ -56,6 +56,17 @@ internal class OptimisticDecisions {
         }
     }
 
+    /** A run that is no longer active is not read again, so its committed changes would be held for good. */
+    fun dropInactive(
+        mutations: List<PendingScheduleMutation>,
+        activeRunIds: Set<String>,
+    ) {
+        val ids = mutations.filter { it.committed && it.runId !in activeRunIds }.mapTo(mutableSetOf()) { it.id }
+        if (ids.isNotEmpty()) {
+            mutablePending.update { current -> current.filterNot { it.id in ids } }
+        }
+    }
+
     fun openReader(): Reader = Reader().also(readers::add)
 
     fun closeReader(reader: Reader) {

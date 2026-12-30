@@ -26,13 +26,10 @@ import dk.rohden.denz.designsystem.DenzTabRow
 import dk.rohden.denz.designsystem.MessagePrompt
 import dk.rohden.denz.designsystem.OverflowAction
 import dk.rohden.denz.designsystem.PinnedActionBar
-import dk.rohden.denz.designsystem.PlaceholderList
 import dk.rohden.denz.designsystem.UndoPrompt
 
 private enum class PlanTab(
     @StringRes val label: Int,
-    /** Null for the tabs with content. */
-    @StringRes val placeholder: Int? = null,
 ) {
     CALENDAR(R.string.plan_tab_calendar),
     PROGRAMS(R.string.plan_tab_programs),
@@ -145,27 +142,11 @@ private fun PlanTabContent(
     exercisesContent: @Composable (PaddingValues) -> Unit,
     gymsContent: @Composable (PaddingValues) -> Unit,
 ) {
-    val placeholder = tab.placeholder
-    when {
-        tab == PlanTab.CALENDAR -> {
-            calendarContent(contentPadding, onGoToPrograms)
-        }
-
-        placeholder != null -> {
-            PlaceholderList(notice = stringResource(placeholder), contentPadding = contentPadding)
-        }
-
-        tab == PlanTab.PROGRAMS -> {
-            programsContent(contentPadding)
-        }
-
-        tab == PlanTab.GYMS -> {
-            gymsContent(contentPadding)
-        }
-
-        else -> {
-            exercisesContent(contentPadding)
-        }
+    when (tab) {
+        PlanTab.CALENDAR -> calendarContent(contentPadding, onGoToPrograms)
+        PlanTab.PROGRAMS -> programsContent(contentPadding)
+        PlanTab.GYMS -> gymsContent(contentPadding)
+        PlanTab.EXERCISES -> exercisesContent(contentPadding)
     }
 }
 

@@ -41,9 +41,19 @@ class ScheduleWriter
         fun completeFromProjection(
             programId: String,
             runId: String,
+            decisionIds: Set<String>,
         ): Deferred<Boolean> =
             enqueue {
                 if (!isCurrentRun(programId, runId)) return@enqueue false
+                // A projection from before an undo or another change says nothing about the run now.
+                val stored =
+                    database
+                        .scheduleDecisionDao()
+                        .findLiveForProgram(programId)
+                        .filter { it.runId == runId }
+                        .mapNotNull { it.toDecisionOrNull()?.id }
+                        .toSet()
+                if (stored != decisionIds) return@enqueue false
                 if (!planWriter.scheduleLifecycle.isActiveOwnProgram(programId)) return@enqueue false
                 planWriter.scheduleLifecycle.completeFromSchedule(programId)
                 true

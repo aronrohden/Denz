@@ -267,8 +267,13 @@ internal object LongAgenda : ScheduleSource {
                     planOrder = 0,
                 )
             }
-        val projection = Projection(run.programId, "Strength", run, sessions, "phase", null, false)
-        return flowOf(ScheduleSnapshot(ScheduleDay(AGENDA_TODAY, ZoneId.of("UTC")), listOf(projection)))
+        // A run of one day each, as the list would show the days between the sessions of a longer run as rest.
+        val projections =
+            sessions.map {
+                val oneDay = run.copy(startDay = it.date)
+                Projection(run.programId, "Strength", oneDay, listOf(it), "phase", it.date, false)
+            }
+        return flowOf(ScheduleSnapshot(ScheduleDay(AGENDA_TODAY, ZoneId.of("UTC")), projections))
     }
 }
 

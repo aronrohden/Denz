@@ -34,7 +34,6 @@
     <string name="plan_tab_programs">Programs</string>
     <string name="plan_tab_exercises">Exercises</string>
     <string name="plan_tab_gyms">Gyms</string>
-    <string name="plan_calendar_placeholder">Calendar arrives in a later version</string>
     <string name="plan_manage_muscle_groups">Manage muscle groups</string>
     <string name="plan_manage_equipment">Manage equipment</string>
     <string name="plan_manage_variations">Manage variations</string>
@@ -612,6 +611,8 @@
     <string name="schedule_selected_date">Selected: %1$s</string>
     <string name="calendar_empty_message">Nothing is scheduled yet.</string>
     <string name="calendar_go_to_programs">Go to Programs</string>
+    <string name="calendar_other_program">Other</string>
+    <string name="calendar_workout">Workout</string>
     <string name="calendar_view_month">Month</string>
     <string name="calendar_view_list">List</string>
     <string name="calendar_previous_month">Previous month</string>
@@ -704,7 +705,15 @@
     <string name="program_timeline_current">%1$s, %2$s, current phase</string>
     <string name="program_timeline_open_ended">%1$s ∞</string>
     <string name="program_undo_message">%1$s</string>
-    <string name="schedule_action_applied">Applied: %1$s</string>
+    <string name="schedule_applied_push">Applied: Pushed</string>
+    <string name="schedule_applied_skip">Applied: Skipped</string>
+    <string name="schedule_applied_skip_missed">Applied: Skipped missed sessions</string>
+    <string name="schedule_applied_pick_up">Applied: Picked up the slack</string>
+    <string name="schedule_applied_start_early">Applied: Started early</string>
+    <string name="schedule_applied_end_phase">Applied: Ended phase</string>
+    <string name="schedule_applied_skip_phase">Applied: Skipped phase</string>
+    <string name="schedule_applied_repeat_phase">Applied: Repeated phase</string>
+    <string name="schedule_undo_recovery_warning">" · %1$s %2$d h/%3$d h"</string>
     <string name="program_item_duplicated">%1$s duplicated</string>
     <string name="program_item_moved">%1$s moved to position %2$d</string>
     <string name="program_phase_length_changed">%1$s: length changed</string>

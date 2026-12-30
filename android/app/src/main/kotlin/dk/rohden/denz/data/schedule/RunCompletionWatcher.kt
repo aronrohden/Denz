@@ -25,7 +25,10 @@ class RunCompletionWatcher
                     snapshot.projections
                         .filter { it.isComplete }
                         .forEach { projection ->
-                            writer.completeFromProjection(projection.programId, projection.run.id).await()
+                            val decisionIds = snapshot.decisionIdsByRun[projection.run.id].orEmpty()
+                            writer
+                                .completeFromProjection(projection.programId, projection.run.id, decisionIds)
+                                .await()
                         }
                 }
             }

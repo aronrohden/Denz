@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -15,8 +17,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.dp
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.test.core.app.ApplicationProvider
 import dk.rohden.denz.R
+import dk.rohden.denz.data.device.CalendarViewPreference
+import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.schedule.ScheduleDay
 import dk.rohden.denz.data.schedule.ScheduleSnapshot
 import dk.rohden.denz.data.schedule.ScheduleSource
@@ -46,6 +53,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -263,6 +271,158 @@ class CalendarScreenTest {
         val pillText = string(R.string.recovery_pill_text, "Chest", 24, 48)
         rule.onNodeWithText(pillText).assertIsDisplayed().performClick()
         rule.onNodeWithText(expectedReason).assertIsDisplayed()
+    }
+
+    @Test
+    fun theListOpensOnTheFirstRowAfterTodayWhenTodayHasNone() {
+        val history = (40L downTo 1L).map { row("Old $it", TODAY.minusDays(it)) }
+        showAgenda(history + row("Upcoming", TODAY.plusDays(3)))
+
+        rule.onNodeWithText(string(R.string.calendar_session_heading, "Strength", "Upcoming")).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.calendar_session_heading, "Strength", "Old 40")).assertDoesNotExist()
+    }
+
+    @Test
+    fun theListWithOnlyHistoryOpensOnTheNewestRow() {
+        showAgenda((40L downTo 1L).map { row("Old $it", TODAY.minusDays(it)) })
+
+        rule.onNodeWithText(string(R.string.calendar_session_heading, "Strength", "Old 1")).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.calendar_session_heading, "Strength", "Old 40")).assertDoesNotExist()
+    }
+
+    @Test
+    fun aStoredListChoiceShowsAPlaceholderAndNeverTheMonthWhileTheScheduleLoads() {
+        val snapshots = MutableSharedFlow<ScheduleSnapshot>(replay = 1)
+        val source =
+            object : ScheduleSource {
+                override fun observeProjections(horizonDays: Long): Flow<ScheduleSnapshot> = snapshots
+            }
+        val preferences = memoryDevicePreferences()
+        runBlocking { preferences.setCalendarView(CalendarViewPreference.LIST) }
+        val viewModel = CalendarViewModel(source, preferences, Dispatchers.Unconfined, clock = Clock.systemUTC())
+        showRoute(viewModel)
+
+        rule.onNodeWithTag("calendar_placeholder").assertIsDisplayed()
+        rule.onNodeWithTag("calendar_month_pager").assertDoesNotExist()
+        rule.onNodeWithTag("calendar_view_list").assertIsSelected()
+
+        snapshots.tryEmit(ScheduleSnapshot(ScheduleDay(TODAY, ZoneId.of("UTC")), listOf(unnamedProjection())))
+
+        rule.onNodeWithTag("calendar_placeholder").assertDoesNotExist()
+        rule.onNodeWithTag("calendar_month_pager").assertDoesNotExist()
+    }
+
+    @Test
+    fun beforeTheStoredViewIsKnownNeitherViewIsShownOrSelected() {
+        showRoute(
+            CalendarViewModel(
+                missedSchedule,
+                DevicePreferencesRepository(
+                    object : DataStore<Preferences> {
+                        override val data: Flow<Preferences> = MutableSharedFlow()
+
+                        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences) =
+                            transform(emptyPreferences())
+                    },
+                ),
+                Dispatchers.Unconfined,
+                clock = Clock.systemUTC(),
+            ),
+        )
+
+        rule.onNodeWithTag("calendar_placeholder").assertIsDisplayed()
+        rule.onNodeWithTag("calendar_month_pager").assertDoesNotExist()
+        rule.onNodeWithTag("calendar_view_month").assertIsNotSelected()
+        rule.onNodeWithTag("calendar_view_list").assertIsNotSelected()
+    }
+
+    @Test
+    fun unnamedSessionsPhasesAndLogsAreNamedFromResources() {
+        val preferences = memoryDevicePreferences()
+        runBlocking { preferences.setCalendarView(CalendarViewPreference.LIST) }
+        val record =
+            Performed(
+                occurrence = null,
+                programId = "gone",
+                logId = "log-loose",
+                startedAt = TODAY.atTime(8, 0).atZone(ZoneId.of("UTC")).toInstant(),
+                zoneId = "UTC",
+                state = PerformedState.COMPLETED,
+                displayName = "",
+                programName = "",
+            )
+        val source =
+            object : ScheduleSource {
+                override fun observeProjections(horizonDays: Long): Flow<ScheduleSnapshot> =
+                    flowOf(
+                        ScheduleSnapshot(ScheduleDay(TODAY, ZoneId.of("UTC")), listOf(unnamedProjection())),
+                    )
+            }
+        showRoute(
+            CalendarViewModel(
+                source,
+                preferences,
+                Dispatchers.Unconfined,
+                FakeWorkoutLoggingBridge(listOf(record)),
+                clock = Clock.systemUTC(),
+            ),
+        )
+
+        val numbered = string(R.string.program_session, 1)
+        rule.onNodeWithText(string(R.string.calendar_session_heading, "Strength", numbered)).assertIsDisplayed()
+        rule
+            .onNodeWithText(string(R.string.calendar_phase_day, string(R.string.program_phase, 1), 1, 3))
+            .assertIsDisplayed()
+        rule
+            .onNodeWithText(
+                string(
+                    R.string.calendar_session_heading,
+                    string(R.string.calendar_other_program),
+                    string(R.string.calendar_workout),
+                ),
+            ).assertIsDisplayed()
+    }
+
+    private fun unnamedProjection() =
+        projection(
+            session("push", "Push", TODAY, null, SessionStatus.TODAY, 0).copy(
+                name = null,
+                position = SessionPosition("Strength", "base", null, 1, 1, 0, 1, 3),
+            ),
+        )
+
+    private fun row(
+        name: String,
+        date: LocalDate,
+    ) = CalendarAgendaRow.Day(
+        date,
+        listOf(recoveryWarningRow(date).copy(occurrenceKey = name, date = date, sessionName = name)),
+    )
+
+    private fun showAgenda(rows: List<CalendarAgendaRow>) {
+        rule.setContent {
+            DenzTheme {
+                ProvideRegionalSettings {
+                    AgendaList(
+                        state = CalendarUiState(today = TODAY, agenda = rows, viewMode = CalendarViewMode.LIST),
+                        contentPadding = PaddingValues(),
+                        onExtendHorizon = {},
+                        onSessionSelect = {},
+                        onRestSelect = { _, _ -> },
+                    )
+                }
+            }
+        }
+    }
+
+    private fun showRoute(viewModel: CalendarViewModel) {
+        rule.setContent {
+            DenzTheme {
+                ProvideRegionalSettings {
+                    CalendarRoute(viewModel, PaddingValues(0.dp), onGoToPrograms = {})
+                }
+            }
+        }
     }
 
     private fun recoveryWarningRow(otherDate: LocalDate): CalendarSessionRow {

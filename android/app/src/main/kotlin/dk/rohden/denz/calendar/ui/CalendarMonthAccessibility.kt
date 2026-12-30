@@ -27,13 +27,14 @@ private fun CalendarProgramDay.accessibilityDescriptions(): List<String> =
     if (sessions.isEmpty()) {
         listOf(
             listOf(
-                programName,
+                calendarProgramName(programName),
                 stringResource(R.string.calendar_status_rest),
                 stringResource(R.string.calendar_status_rest_spoken),
             ).joinToString(", "),
         )
     } else {
-        sessions.flatMap { it.accessibilityDescriptions(programName) }
+        val program = calendarProgramName(programName)
+        sessions.flatMap { it.accessibilityDescriptions(program) }
     }
 
 @Composable
@@ -42,7 +43,7 @@ private fun CalendarSessionRow.accessibilityDescriptions(programName: String): L
         add(
             listOf(
                 programName,
-                sessionName,
+                displayName(),
                 stringResource(status.asScheduleStatus().spokenLabel),
             ).joinToString(", "),
         )

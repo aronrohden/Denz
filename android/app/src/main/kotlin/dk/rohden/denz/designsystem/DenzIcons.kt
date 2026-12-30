@@ -24,7 +24,6 @@ enum class DenzIcons(
     ScheduleRest(R.drawable.ic_schedule_rest),
     CalendarPreviousMonth(R.drawable.ic_calendar_previous_month),
     CalendarNextMonth(R.drawable.ic_calendar_next_month),
-    CalendarToday(R.drawable.ic_calendar_today),
     MoreOptions(R.drawable.ic_more_options),
     Delete(R.drawable.ic_delete),
     Search(R.drawable.ic_search),

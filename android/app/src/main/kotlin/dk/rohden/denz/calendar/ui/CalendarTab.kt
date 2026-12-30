@@ -124,7 +124,7 @@ internal fun AgendaList(
     onRestSelect: (LocalDate, LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val todayIndex = state.agenda.indexOfFirst { row -> row.includes(state.today) }.coerceAtLeast(0)
+    val todayIndex = state.agenda.todayIndex(state.today)
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = todayIndex)
     var positionedOnToday by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(todayIndex, state.agenda.isNotEmpty()) {
@@ -286,12 +286,17 @@ private fun AgendaSession(
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                stringResource(R.string.calendar_session_heading, session.programName, session.sessionName),
+                stringResource(
+                    R.string.calendar_session_heading,
+                    calendarProgramName(session.programName),
+                    session.displayName(),
+                ),
                 style = MaterialTheme.typography.bodyLarge,
             )
-            if (session.phaseName != null && session.dayNumber != null && session.dayCount != null) {
+            val phase = session.phaseLabel()
+            if (phase != null && session.dayNumber != null && session.dayCount != null) {
                 Text(
-                    stringResource(R.string.calendar_phase_day, session.phaseName, session.dayNumber, session.dayCount),
+                    stringResource(R.string.calendar_phase_day, phase, session.dayNumber, session.dayCount),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -333,13 +338,13 @@ private val SessionStatus.stringResource: Int
             SessionStatus.PLANNED -> R.string.calendar_status_planned
         }
 
-private fun CalendarAgendaRow.includes(date: LocalDate?): Boolean =
-    date != null &&
-        when (this) {
-            is CalendarAgendaRow.Day -> this.date == date
-            is CalendarAgendaRow.RestRun -> date in from..through
-            is CalendarAgendaRow.WeekHeader -> false
-        }
+/** The first day or rest run that reaches today or later; the newest history when there is none. */
+private fun List<CalendarAgendaRow>.todayIndex(today: LocalDate?): Int {
+    if (today == null) return 0
+    val upcoming =
+        indexOfFirst { it !is CalendarAgendaRow.WeekHeader && it.lastScheduleDate?.isBefore(today) == false }
+    return if (upcoming >= 0) upcoming else lastIndex.coerceAtLeast(0)
+}
 
 private val CalendarAgendaRow.lastScheduleDate: LocalDate?
     get() =

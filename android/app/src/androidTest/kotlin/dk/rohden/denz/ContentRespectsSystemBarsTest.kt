@@ -74,7 +74,7 @@ class ContentRespectsSystemBarsTest {
         listOf(R.string.plan_title, R.string.profile_title).forEach { label ->
             rule.onNode(isSelectable() and hasText(string(label))).performClick()
             rule.waitForIdle()
-            // The tab Plan opens on has no rows yet; Calendar has some to scroll.
+            // Plan keeps the tab the user last chose; a configuration change can bring the test back to it.
             if (label == R.string.plan_title) {
                 rule.onNode(isSelectable() and hasText(string(R.string.plan_tab_calendar))).performClick()
                 rule.waitForIdle()

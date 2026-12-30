@@ -27,6 +27,7 @@ import dk.rohden.denz.domain.schedule.SessionStatus
 import dk.rohden.denz.domain.schedule.SlotKey
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.dayRow
+import dk.rohden.denz.testing.observeForRun
 import dk.rohden.denz.testing.phaseRow
 import dk.rohden.denz.testing.programRow
 import dk.rohden.denz.testing.sessionRow
@@ -271,6 +272,46 @@ class ScheduleWriterTest {
 
             assertThat(checkNotNull(data.programRow("strength")).lifecycle).isEqualTo(Lifecycle.Known.ACTIVE.code)
             assertThat(data.database.scheduleDecisionDao().findLiveForProgram("strength")).isEqualTo(emptyList())
+        }
+    }
+
+    @Test
+    fun aCompletionCalculatedBeforeAnUndoDoesNotCompleteTheRunAgain() {
+        runBlocking {
+            val start = LocalDate.now(data.clock)
+            val run = activeProgram(start)
+            val plan =
+                checkNotNull(
+                    ScheduleIntents.plan(
+                        project(start, run.id),
+                        ScheduleIntent.EndPhase("phase"),
+                        start,
+                        data.clock.instant(),
+                    ) { "end" },
+                )
+            val writer = ScheduleWriter(data.database, data.queue, data.clock, data.planWriter)
+            assertThat(writer.write("strength", run.id, plan).await()).isTrue()
+            assertThat(writer.undo("strength", plan.inverse).await()).isTrue()
+
+            assertThat(writer.completeFromProjection("strength", run.id, setOf("end")).await()).isFalse()
+
+            assertThat(checkNotNull(data.programRow("strength")).lifecycle).isEqualTo(Lifecycle.Known.ACTIVE.code)
+        }
+    }
+
+    @Test
+    fun aRunCannotStartOnAPastDate() {
+        runBlocking {
+            data.insert(programRow("strength", "Strength"))
+            data.insertPhases(phaseRow("phase", "strength"))
+            data.insertDays(dayRow("day", "strength", "phase"))
+            data.insertSessions(sessionRow("session", "strength", "day", name = "Push"))
+
+            val started = data.planWriter.start("strength", LocalDate.now(data.clock).minusDays(1)).await()
+
+            assertThat(started).isFalse()
+            assertThat(data.database.programRunDao().findLiveForProgram("strength")).isEqualTo(emptyList())
+            assertThat(checkNotNull(data.programRow("strength")).lifecycle).isEqualTo(Lifecycle.Known.DRAFT.code)
         }
     }
 

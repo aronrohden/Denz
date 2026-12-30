@@ -41,6 +41,7 @@ import dk.rohden.denz.schedule.ui.ScheduleActions
 import dk.rohden.denz.schedule.ui.StartActions
 import dk.rohden.denz.testing.FakeWorkoutLoggingBridge
 import dk.rohden.denz.testing.MasterDataFixture
+import dk.rohden.denz.testing.SharingScopes
 import dk.rohden.denz.testing.blockRow
 import dk.rohden.denz.testing.dayRow
 import dk.rohden.denz.testing.emptyExercisesViewModel
@@ -71,6 +72,9 @@ class SessionPreviewNavigationTest {
     val data = MasterDataFixture()
 
     @get:Rule(order = 1)
+    internal val sharing = SharingScopes()
+
+    @get:Rule(order = 2)
     val rule = createComposeRule()
 
     @Test
@@ -145,7 +149,7 @@ class SessionPreviewNavigationTest {
                 programs = data.programRepository,
                 ticker =
                     DayTicker(
-                        ApplicationProvider.getApplicationContext<Context>(),
+                        ApplicationProvider.getApplicationContext(),
                         data.clock,
                         Dispatchers.Default,
                         ScheduleZoneProvider { ZoneOffset.UTC },
@@ -157,6 +161,7 @@ class SessionPreviewNavigationTest {
                     { skeleton, run, today, horizon, zone, decisions, performed ->
                         ScheduleProjector.project(skeleton, run, today, horizon, zone, decisions, performed)
                     },
+                sharingScope = sharing.create(),
             )
         val actions =
             ScheduleActions(

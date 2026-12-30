@@ -46,7 +46,7 @@ internal fun DaySheet(
         remember(regional.locale, regional.timePattern) {
             DateTimeFormatter.ofPattern(regional.timePattern, regional.locale)
         }
-    val sessions = day.sessions.sortedWith(daySheetSessionOrder)
+    val sessions = day.sessions.sortedWith(calendarDayOrder)
     val restPrograms = day.programs.filter { it.sessions.isEmpty() }
     DenzBottomSheet(onDismiss = onDismiss, modifier = modifier.testTag("calendar_day_sheet")) {
         Column(
@@ -75,7 +75,7 @@ internal fun DaySheet(
                 )
             }
             restPrograms.forEach { program ->
-                DaySheetRest(program.programName, onRestSelect)
+                DaySheetRest(calendarProgramName(program.programName), onRestSelect)
             }
         }
     }
@@ -126,7 +126,11 @@ private fun DaySheetSession(
         ScheduleStatusIcon(session.status.asScheduleStatus(), Modifier.size(24.dp), contentDescription = null)
         Column(Modifier.weight(1f)) {
             Text(
-                stringResource(R.string.calendar_session_heading, session.programName, session.sessionName),
+                stringResource(
+                    R.string.calendar_session_heading,
+                    calendarProgramName(session.programName),
+                    session.displayName(),
+                ),
                 style = MaterialTheme.typography.bodyLarge,
             )
             Text(
@@ -144,10 +148,3 @@ private fun DaySheetSession(
         }
     }
 }
-
-private val daySheetSessionOrder =
-    compareBy<CalendarSessionRow> { it.timeOfDayMinutes == null }
-        .thenBy { it.timeOfDayMinutes ?: Int.MAX_VALUE }
-        .thenBy { it.programStartDay }
-        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.programName }
-        .thenBy { it.planOrder }

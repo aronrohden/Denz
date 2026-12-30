@@ -71,6 +71,7 @@ object SequenceWalker {
     ): Sequence<ScheduleSlot> {
         val skippedAt = decisions.filterIsInstance<Decision.SkipSession>().mapTo(mutableSetOf()) { it.createdAt }
         val movedKeys = aheadSlots.flatMapTo(mutableSetOf()) { move -> move.block.map(ScheduleSlot.Day::key) }
+        val targetKeys = aheadSlots.mapTo(mutableSetOf()) { it.target.key }
         val movesBefore =
             aheadSlots
                 .groupBy(StartAheadSlot::before)
@@ -86,7 +87,8 @@ object SequenceWalker {
                     skipping.forEach { move ->
                         if (move.before == slot.key && move.target.key !in passed) open += move.target.key
                     }
-                    passed += slot.key
+                    // Only the targets are looked up, so a schedule without end does not collect every slot.
+                    if (slot.key in targetKeys) passed += slot.key
                     open -= slot.key
                     if (slot.key !in movedKeys) yield(slot.copy(passedOver = open.isNotEmpty()))
                 } else if (slot is ScheduleSlot.Gap) {
@@ -123,6 +125,11 @@ object SequenceWalker {
             }
             val end = operations.ended[id]
             val iterations = iterationCount(operations.extraRepeats[id].orZero()) ?: Int.MAX_VALUE
+            // Devices can each delete another day. Iterating such a phase would yield nothing, without end if forever.
+            if (days.isEmpty()) {
+                yieldAll(dayLessSlots(end, iterations))
+                return@sequence
+            }
             for (iteration in 0 until iterations) {
                 if (end != null && iteration >= end.firstDroppedSlot.iteration) {
                     if (iteration == end.firstDroppedSlot.iteration) {
@@ -141,6 +148,21 @@ object SequenceWalker {
                 if (length != PhaseLength.Forever && iteration == iterations - 1) {
                     gapSlots(iteration).forEach { yield(it) }
                 }
+            }
+        }
+
+    /** All that is left of a phase without days: where an ended one resumes, and the gap after it. */
+    private fun SchedulePhase.dayLessSlots(
+        end: Decision.EndPhase?,
+        iterations: Int,
+    ): Sequence<ScheduleSlot> =
+        sequence {
+            val dropped = end?.firstDroppedSlot?.iteration?.takeIf { it < iterations }
+            if (dropped != null) {
+                yield(ScheduleSlot.Resume(id, dropped, end.decidedDay))
+                yieldAll(gapSlots(dropped))
+            } else if (length != PhaseLength.Forever) {
+                yieldAll(gapSlots(iterations - 1))
             }
         }
 
@@ -232,8 +254,6 @@ object SequenceWalker {
     }
 
     private fun Int?.orZero() = this ?: 0
-
-    private val decisionOrder = compareBy<Decision>(Decision::createdAt, Decision::id)
 
     private const val MAX_GAP_DAYS = 90
 }

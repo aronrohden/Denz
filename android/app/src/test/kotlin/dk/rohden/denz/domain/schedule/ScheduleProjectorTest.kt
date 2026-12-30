@@ -94,7 +94,8 @@ class ScheduleProjectorTest {
             )
 
         val unnamedPosition = projection.sessions.first { it.sessionId == "B1" }.position
-        assertThat(unnamedPosition.phaseName).isEqualTo("Phase 1")
+        // The UI shows the number as "Phase 1".
+        assertThat(unnamedPosition.phaseName).isNull()
         assertThat(unnamedPosition.phaseNumber to unnamedPosition.phaseCount).isEqualTo(1 to 2)
         assertThat(unnamedPosition.dayNumber to unnamedPosition.dayCount).isEqualTo(1 to 3)
         assertThat(

@@ -13,6 +13,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -20,9 +21,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzBottomSheet
+import dk.rohden.denz.designsystem.LocalRegionalSettings
 import dk.rohden.denz.domain.schedule.OccurrenceKey
 import dk.rohden.denz.domain.schedule.ScheduleScope
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun MissedPrompt(
@@ -120,6 +123,11 @@ internal fun MissedSessionSheet(
     onPickUpTheSlack: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val regional = LocalRegionalSettings.current
+    val datePattern =
+        remember(regional.locale, regional.datePattern) {
+            DateTimeFormatter.ofPattern(regional.datePattern, regional.locale)
+        }
     DenzBottomSheet(onDismiss = onDismiss, modifier = Modifier.testTag("calendar_missed_session_sheet")) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp),
@@ -130,7 +138,7 @@ internal fun MissedSessionSheet(
                 style = MaterialTheme.typography.titleLarge,
             )
             Text(
-                date.toString(),
+                date.format(datePattern),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

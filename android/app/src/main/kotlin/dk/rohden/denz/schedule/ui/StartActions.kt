@@ -11,13 +11,15 @@ import java.time.LocalDate
 import javax.inject.Inject
 
 data class StartAheadSessionModel(
-    val name: String,
+    val name: String?,
     val date: LocalDate,
+    val number: Int = 1,
 )
 
 data class StartAheadSheetModel(
-    val targetName: String,
+    val targetName: String?,
     val skippedOver: List<StartAheadSessionModel>,
+    val targetNumber: Int = 1,
 )
 
 sealed interface StartActionResult {
@@ -98,7 +100,8 @@ class StartActions
             StartActionResult.NeedsChoice(
                 StartAheadSheetModel(
                     targetName = target.name,
-                    skippedOver = skippedOver.map { StartAheadSessionModel(it.name, it.date) },
+                    skippedOver = skippedOver.map { StartAheadSessionModel(it.name, it.date, it.sessionNumber) },
+                    targetNumber = target.sessionNumber,
                 ),
             )
     }

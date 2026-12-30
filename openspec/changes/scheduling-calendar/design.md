@@ -121,7 +121,7 @@ Both tables **follow the sync-ready entity convention**. Only their own fields a
 
 ### D5. Schedule skeleton and identities
 
-- `ProgramRepository.observeSkeleton(programId)` (added to program-editor's repository): the three Room `Flow`s for phases, days and sessions of the program, without blocks and sets, built into an immutable `ScheduleSkeleton` on `Dispatchers.Default` (ordered by position, id; dangling children dropped, as `PlanTreeBuilder` does). Each day carries its `created_at` (local date in the current zone) for the "added to the past" rule (D6).
+- `ProgramRepository.observeSkeleton(programId)` (added to program-editor's repository): one flow from Room's invalidation tracker on the program, phase, day and session tables. Each change (conflated) reads the program and its phases, days and sessions in one transaction, without blocks and sets, and builds an immutable `ScheduleSkeleton` on `Dispatchers.Default`; an unchanged skeleton is not emitted again (ordered by position, id; dangling children dropped, as `PlanTreeBuilder` does). Each day carries its `created_at` (local date in the current zone) for the "added to the past" rule (D6).
 - **Slot key** = (`phase_id`, `iteration`, `day_id`). **Occurrence key** = (`run_id`, slot key, `session_id`). Gap days have keys (`phase_id`, `iteration`, `gap`, index) and cannot be targets.
 - Keys survive day reorders and renames. When the user deletes a day or phase, decisions and performed records that reference it no longer match a slot: decisions become inert, performed records still show as done (D9). When a repeat count is lowered below an iteration that was performed, that performed record shows as done but outside the walk.
 
@@ -139,7 +139,7 @@ Input: skeleton, current run, its live decisions (sorted by `created_at`, `id`),
    - The latest `move_day` or `start_ahead` of the slot that is not overruled by newer skips (D4): slot date = max(cursor, `target_day`). Otherwise slot date = cursor.
    - `end_phase`/`skip_phase` resumption: cursor = max(cursor, `decided_day`).
    - Each session gets its performed date, else the date of its winning decision (`move_session`: max(slot date, `target_day`); `skip_session`: exactly its `target_day`), else the slot date. The next cursor = max(slot date, every session date in the slot) + 1 day, and after a performed slot no earlier than the limit of the pull. A skipped session's date counts here only when a live `move_session` of the same occurrence has the same `target_day` (D4). Otherwise the skipped date is display only, so starting a session early still pulls later sessions forward past it.
-   - The walk stops at the horizon or at the end of a finite sequence.
+   - The walk stops at the horizon, at the end of a finite sequence or at the walk bounds (D7).
 3. **Statuses** per session occurrence: `DONE` (performed), `SKIPPED` (`skip_session`), `MISSED` (date < today, unresolved, not before the first performance), `TODAY` (date = today, unresolved), `PLANNED` (date > today). Rest and gap slots are `REST`.
 4. **Derived values** in `Projection`: slots by date (array indexed by epoch day offset), pending missed (ordered), next planned session, current phase (`CurrentPhaseRule`: phase of earliest pending missed, else of next planned, else during a gap the phase it follows, else the first non-skipped phase), start date (the earlier of the planned start, which is where the cursor starts, and the earliest performed date of the run), end date for finite sequences, `isComplete` (`CompletionRule`: finite and every session occurrence performed, skipped or dropped; trailing rest/gap ignored).
 5. **Position** per occurrence (`SessionPosition`, spec "Scheduled sessions are available to other features"): program name, phase id and name (program-editor's "Phase N" fallback when unnamed), phase number among non-skipped phases and their count, iteration, day number within the phase's days and the day count. Computed in the same walk from the skeleton, so the calendar agenda, the preview and Home (`home-current` D4 position text) use the same values.
@@ -154,7 +154,8 @@ Alternatives considered: storing projected dates and patching them on each decis
 - **Memoisation:** per program, the last (inputs, projection) pair is kept. An input change in one program recomputes only that program. Extending the horizon recomputes the program with the longer horizon (prefix property, tested in D17).
 - **Deferral during a workout:** while `WorkoutLoggingBridge.activeWorkout` is true, new skeleton emissions (plan edits) are held and the latest one is applied when the workout ends. Decisions, performed records and today are not held, because they are small, user-caused and needed by the workout itself.
 - The repository's flow is shared on the application scope (`WhileSubscribed(5 s)`). `RunCompletionWatcher` subscribes from application start (after the first frame) so completion is detected without the calendar being open.
-- Default horizon = today + 400 days (assumed). The agenda extends it by 365 days when scrolled within 60 days of its end.
+- Default horizon = today + 400 days (assumed). The agenda extends it by 365 days when scrolled within 60 days of its end. It never goes beyond today + 37,000 days (just over 100 years, so every month the pager can reach is calculated), and never beyond today + 3,652 days for projected sessions (D12).
+- **Walk bounds:** the schedule walk always terminates, also for plans that never move the cursor. A phase without live days is passed over, and at most 10,000 iterations in a row pass without the cursor advancing before the walk stops.
 
 ### D8. Write path, optimistic updates and undo
 
@@ -173,7 +174,7 @@ Performed records that do not match an occurrence of a current run (quick workou
 
 - `DayTicker.today: Flow<ScheduleDay>` (date + zone) emits on collection, at the next local midnight (delay computed from the injected `Clock` and the current zone, re-armed after each emission), on time, date and zone change broadcasts, and when `RegionalSettings` changes zone on resume. Tests drive it with a fake clock and zone provider.
 - Performed dates use the zone stored with the log (D11), so travel never changes them. Planned dates and "today" use the current zone. Week grids use `RegionalSettings.firstDayOfWeek`.
-- Konsist already bans no-argument `LocalDate.now()`. The ticker is the only source of "today" in `data.schedule` and `calendar.ui`.
+- Konsist already bans no-argument `LocalDate.now()`. The ticker is the source of "today" for every schedule calculation. Two places in `data.schedule` and `calendar.ui` read the date from the injected `Clock` directly: `CalendarViewModel` for the loading placeholder (today and the visible month until the first snapshot arrives), and `ScheduleProjectedSessionsSource` to work out how long a horizon to request. Neither decides a session's date or status.
 
 ### D11. Contract with workout logging (`WorkoutLoggingBridge`)
 
@@ -198,7 +199,7 @@ The single seam to `workout-logging`, justified because the brief asks this chan
   - `planned`: projected sessions of all active programs as `Moment(date, time?)` (untimed stays untimed, recovery-validation D9), excluding the candidate;
   - `inputs` and `crossProgram` from `RecoveryInputsReader`. Mode Off returns no warnings, and every mode (including Refuse) returns warnings only.
 - Warnings appear as `StatusPill`s on affected sessions (aggregated per row with `PillRow`) with `DetailPopup` reasons using `RecoveryPillMapper`'s string pattern, next to Start/Start early in the preview, and the undo snackbar text names the first one ("Pushed · Chest 24 h/48 h"). They never block or undo anything.
-- **Projected sessions for cross-program checks** (`ScheduleProjectedSessionsSource`): this change provides the binding for recovery-validation's optional `ProjectedSessionsSource`. `observeUpcoming(from, days)` maps the shared `observeProjections` flow (no second projection) to `ProjectedSession(programId, programName, sessionId, date, timeOfDayMinutes?)` for `PLANNED` and `TODAY` occurrences of active programs' current runs in the range, ordered by date, time and program order, with `distinctUntilChanged`. Requested ranges beyond the default horizon extend it. With the binding in place, recovery-validation's `CrossProgramFindings` turns on without changes on its side.
+- **Projected sessions for cross-program checks** (`ScheduleProjectedSessionsSource`): this change provides the binding for recovery-validation's optional `ProjectedSessionsSource`. `observeUpcoming(from, days)` maps the shared `observeProjections` flow (no second projection) to `ProjectedSession(programId, programName, sessionId, date, timeOfDayMinutes?)` for `PLANNED` and `TODAY` occurrences of active programs' current runs in the range, ordered by date, time and program order, with `distinctUntilChanged`. Requested ranges beyond the default horizon extend it, up to 3,652 days from today (D7). With the binding in place, recovery-validation's `CrossProgramFindings` turns on without changes on its side.
 
 ### D13. Start, Restart and phase actions in the program screen
 
@@ -208,7 +209,7 @@ The single seam to `workout-logging`, justified because the brief asks this chan
 
 ### D14. Calendar UI
 
-- **PlanRoute:** initial tab becomes Calendar (assumed). The Calendar placeholder is replaced by `CalendarContent`. The top bar gains the view toggle (segmented Month | List, an icon toggle when it does not fit) and a Today action. The calendar has no pinned primary action (assumed: nothing primary to add here).
+- **PlanRoute:** initial tab becomes Calendar (assumed). The Calendar placeholder is replaced by `CalendarContent`. The view toggle (segmented Month | List) is at the top of the tab content, above the missed prompts, and the Today action is in the month view's controls beside the previous and next buttons. The top bar gains no calendar actions. The list opens at today. The calendar has no pinned primary action (assumed: nothing primary to add here).
 - **CalendarViewModel** (Plan root entry scope) maps projections and performed-in-range records into `CalendarUiState` on `Dispatchers.Default`: view mode (DataStore key `calendar_view`, default month), the visible month model, agenda pages, missed prompts per program, recovery pills, empty state. Row models are flat and `@Immutable` with precomputed strings and content descriptions.
 - **Month view:** `HorizontalPager` with a virtual page range of ±1,200 months around the current month (assumed) and `beyondViewportPageCount = 1`. A page is a fixed 6 × 7 grid of `Row`s (no lazy grid). Month models are computed for the visible page ± 1 and kept in an LRU of 5. Each cell shows its date, the today marker and up to N program rows (N from cell height: 3 on phones at 100% font, assumed), each a status icon (plus session name on ≥ 600 dp), then "+N". Each cell is one merged semantics node with the full description (spec). Tap opens `DaySheet` (modal bottom sheet listing that day's sessions of all programs, with status, time and row actions).
 - **Agenda view:** `LazyColumn` with stable keys (epoch day / occurrence) and content types (week header, day header, session row, rest-run row). Initial position today. Earlier pages load back to the earliest run start or performed record, later pages up to the horizon. Ordering in a day: timed sessions by time, then untimed by program order (start date, name) and plan order.
@@ -270,7 +271,7 @@ The single seam to `workout-logging`, justified because the brief asks this chan
 ## Performance
 
 - **Main-thread impact**:
-  - Projection, calendar mapping, recovery checks and month models run on `Dispatchers.Default` (projection on a single-parallelism view). The main thread only renders immutable models.
+  - Projection, calendar mapping, recovery checks and month models run on `Dispatchers.Default` (projection on a single-parallelism view). The main thread only renders immutable models. One exception: until the first snapshot arrives, the loading placeholder works out the 42 dates of the visible month's grid on the main thread. This is trivial date arithmetic, not a schedule calculation.
   - Month pages are fixed grids with precomputed cell models. A page change recomposes one page, and neighbours are prepared off-screen.
   - The agenda is lazy with stable keys and content types.
   - Plan-edit recalculation is held while a workout runs (D7). The workout screen never waits on scheduling.
@@ -288,7 +289,7 @@ The single seam to `workout-logging`, justified because the brief asks this chan
 - **Secretless**: confirmed. No keys, tokens, permissions, endpoints or CI secrets. Runs and decisions sync through `sync`'s authenticated channel unchanged. No exception is requested.
 - **Assets**: training dates and schedule decisions. User data, not health data. Stored in the app-private Room database under the existing at-rest protections. Auto-backup stays off.
 - **Trust boundaries**: (1) user input (dates from the picker, limited to today or later); (2) rows from disk or sync written by other app versions or devices; (3) performed records from workout logging (same process, still validated); (4) time and zone broadcasts from the platform (only trigger a recalculation).
-- **Untrusted inputs**: unknown decision kinds are preserved and inert, dangling references are inert, day numbers are range-checked, iterations are bounded, and the walk is bounded by the horizon and plan limits, so hostile synced data cannot cause unbounded work. All SQL uses Room parameterised queries.
+- **Untrusted inputs**: unknown decision kinds are preserved and inert, dangling references are inert, day numbers are range-checked, iterations are bounded, and the walk is bounded by the horizon, the plan limits and the walk bounds (D7), so hostile synced data cannot cause unbounded work. All SQL uses Room parameterised queries.
 - **Broadcast receivers** are registered dynamically with `RECEIVER_NOT_EXPORTED` where applicable (system broadcasts), no new exported components.
 - **Logging**: session names and dates are never logged.
 - **Authn/authz**: unchanged. Synced rows are partitioned by the signed-in user's object id (`sync`).
@@ -314,7 +315,7 @@ No cost impact. No Azure resource or paid service is added. When signed in, each
 
 ## Migration Plan
 
-- **Database**: version +1 with `program_run` and `schedule_decision` (indexes on `program_id`, `run_id`), tested with `MigrationTestHelper`. The schema convention test covers both tables with no allowlist entry.
+- **Database**: from version 7 to 9 with Room auto-migrations: version 8 adds `program_run` and version 9 adds `schedule_decision` (indexes on `program_id`, `run_id`), tested with `MigrationTestHelper`. The schema convention test covers both tables with no allowlist entry.
 - **Existing active programs**: `RunBackfill` (D8) gives them a run, so their schedules appear without user action.
 - **Plan tab**: the Calendar placeholder is replaced and Calendar becomes the default tab. No user data existed there.
 - **Rollout**: the existing required checks (`android-quick`, `android-assemble`, `android-device`, and backend checks for the `sync-types.json` entries). No new required checks. After merge, `deploy-dev` deploys the backend allowlist before devices upload runs and decisions. Until then rows are kept with a rejection and retried automatically when the server's registry version changes (sync D12).

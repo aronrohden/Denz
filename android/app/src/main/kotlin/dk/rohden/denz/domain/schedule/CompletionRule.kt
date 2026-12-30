@@ -104,8 +104,6 @@ object CompletionRule {
         }
     }
 
-    private val decisionOrder = compareBy<Decision>(Decision::createdAt, Decision::id)
-
     private data class PhaseProjectionContext(
         val runId: String,
         val operations: SequenceWalker.PhaseOperations,

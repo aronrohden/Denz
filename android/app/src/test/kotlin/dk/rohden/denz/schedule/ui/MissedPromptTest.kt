@@ -1,5 +1,6 @@
 package dk.rohden.denz.schedule.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -7,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import dk.rohden.denz.designsystem.LocalRegionalSettings
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.domain.schedule.OccurrenceKey
@@ -101,16 +103,18 @@ class MissedPromptTest {
         var pickedUp = false
         rule.setContent {
             DenzTheme {
-                MissedSessionSheet(
-                    programName = "Strength",
-                    sessionName = "Push",
-                    date = LocalDate.of(2027, 1, 3),
-                    canPush = true,
-                    onPush = {},
-                    onSkip = {},
-                    onPickUpTheSlack = { pickedUp = true },
-                    onDismiss = {},
-                )
+                ProvideRegionalSettings {
+                    MissedSessionSheet(
+                        programName = "Strength",
+                        sessionName = "Push",
+                        date = LocalDate.of(2027, 1, 3),
+                        canPush = true,
+                        onPush = {},
+                        onSkip = {},
+                        onPickUpTheSlack = { pickedUp = true },
+                        onDismiss = {},
+                    )
+                }
             }
         }
 
@@ -197,5 +201,31 @@ class MissedPromptTest {
         rule.onNodeWithText("Whole day").performClick()
 
         rule.runOnIdle { assertEquals(ScheduleScope.DAY, selected) }
+    }
+
+    @Test
+    fun theMissedSessionSheetShowsItsDateInTheRegionalFormat() {
+        rule.setContent {
+            DenzTheme {
+                ProvideRegionalSettings {
+                    val regional = LocalRegionalSettings.current.copy(datePattern = "d MMMM yyyy")
+                    CompositionLocalProvider(LocalRegionalSettings provides regional) {
+                        MissedSessionSheet(
+                            programName = "Strength",
+                            sessionName = "Push",
+                            date = LocalDate.of(2027, 1, 3),
+                            canPush = true,
+                            onPush = {},
+                            onSkip = {},
+                            onPickUpTheSlack = {},
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        rule.onNodeWithText("3 January 2027").assertIsDisplayed()
+        rule.onNodeWithText("2027-01-03").assertDoesNotExist()
     }
 }

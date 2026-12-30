@@ -1,5 +1,6 @@
 package dk.rohden.denz.domain.schedule
 
+import dk.rohden.denz.domain.program.PhaseLength
 import dk.rohden.denz.domain.program.TIME_OF_DAY_MINUTES
 import java.time.LocalDate
 import java.time.ZoneId
@@ -23,11 +24,14 @@ sealed interface ProjectionEntry {
         override val date: LocalDate,
         val occurrence: OccurrenceKey,
         val sessionId: String,
-        val name: String,
+        /** Null when unnamed, which the UI shows as "Session N" from [sessionNumber]. */
+        val name: String?,
         val timeOfDayMinutes: Int?,
         val status: SessionStatus,
         val position: SessionPosition,
         val planOrder: Int,
+        /** The session's place within its day, from 1. */
+        val sessionNumber: Int = 1,
     ) : ProjectionEntry
 
     data class Rest(
@@ -35,7 +39,7 @@ sealed interface ProjectionEntry {
         override val programName: String,
         override val date: LocalDate,
         val key: Any,
-        val phaseName: String,
+        val phaseName: String?,
     ) : ProjectionEntry
 }
 
@@ -97,15 +101,7 @@ object ScheduleProjector {
                 inputs.validDecisions,
             )
         val startDate = (inputs.performedDates.values + walk.cursor).min()
-        var finished = true
-
-        for (slot in SequenceWalker.walk(skeleton, inputs.validDecisions)) {
-            if (walk.cursor.isAfter(horizon)) {
-                finished = false
-                break
-            }
-            walk.add(slot)
-        }
+        val finished = walk.walkTo(horizon, SequenceWalker.walk(skeleton, inputs.validDecisions))
 
         val hasForever = inputs.projectedPhases.any(ProjectedPhase::repeatsForever)
         return Projection(
@@ -124,7 +120,8 @@ object ScheduleProjector {
             isComplete = CompletionRule.isComplete(inputs.projectedPhases),
             phases = inputs.projectedPhases,
             startDate = startDate,
-            calculatedThrough = horizon.takeUnless { finished },
+            // A run with a forever phase has no end date, also when its walk ran out of slots.
+            calculatedThrough = horizon.takeUnless { finished && !hasForever },
         )
     }
 }
@@ -173,6 +170,62 @@ private fun projectionInputs(
     return ProjectionInputs(validDecisions, visiblePhases, performedDates, firstPerformedSlotDate, projectedPhases)
 }
 
+/**
+ * Adds [slots] in order and returns false when the run goes on past [horizon]. A thread interrupt stops the walk,
+ * and so do forever iterations that keep leaving the cursor where it is, as only the cursor passing the horizon
+ * ends a forever phase.
+ */
+private fun ScheduleWalk.walkTo(
+    horizon: LocalDate,
+    slots: Sequence<ScheduleSlot>,
+): Boolean {
+    var stalled = 0
+    var iteration: Int? = null
+    for (slot in slots) {
+        if (Thread.interrupted()) throw InterruptedException()
+        if (cursor.isAfter(horizon) || stalled > MAX_STALLED_ITERATIONS) return false
+        val before = cursor
+        add(slot)
+        stalled =
+            when {
+                cursor != before || slot.phaseId !in foreverPhaseIds -> 0
+                slot.iteration != iteration -> stalled + 1
+                else -> stalled
+            }
+        iteration = slot.iteration
+    }
+    return true
+}
+
+/** A day added in a place the run has already passed takes no date. */
+private class AddedDays(
+    private val zone: ZoneId,
+    private val today: LocalDate,
+) {
+    fun isAfter(
+        day: ScheduleDay,
+        cursor: LocalDate,
+    ): Boolean = addedOn(day)?.isAfter(cursor) != false
+
+    /**
+     * When every day of a forever phase was added after the cursor, passing them over would go on without end, so the
+     * phase continues from the first day that was added. Null otherwise.
+     */
+    fun replacedSince(
+        phase: SchedulePhase,
+        cursor: LocalDate,
+    ): LocalDate? =
+        if (phase.days.all { isAfter(it, cursor) }) {
+            phase.days.mapNotNull(::addedOn).minOrNull()
+        } else {
+            null
+        }
+
+    /** Never after today: nothing from today on has been passed, also when this device's clock runs behind. */
+    private fun addedOn(day: ScheduleDay): LocalDate? =
+        runCatching { minOf(day.createdAt.atZone(zone).toLocalDate(), today) }.getOrNull()
+}
+
 /** Dates the slots of one run in order, carrying the next free date from slot to slot. */
 private class ScheduleWalk(
     private val skeleton: ScheduleSkeleton,
@@ -185,7 +238,13 @@ private class ScheduleWalk(
     decisions: List<Decision>,
 ) {
     private val phaseNumbers = visiblePhases.withIndex().associate { it.value.id to it.index + 1 }
+    private val addedDays = AddedDays(zone, today)
     private val phaseById = skeleton.phases.associateBy { it.id }
+    val foreverPhaseIds =
+        skeleton.phases
+            .filter {
+                it.length == PhaseLength.Forever
+            }.mapTo(mutableSetOf()) { it.id }
     private val hasPerformed = performedDates.isNotEmpty()
     private val slotMoves =
         decisions
@@ -244,12 +303,15 @@ private class ScheduleWalk(
 
     /** Shows the skipped sessions on the dates they had without moving the cursor. */
     private fun addPassedOver(slot: ScheduleSlot.Day) {
-        if (slot.isAddedAfter(cursor, zone)) return
+        if (addedDays.isAfter(slot.day, cursor)) return
         addSessions(slot, cursor, position(slot))
     }
 
     private fun addDay(slot: ScheduleSlot.Day) {
-        if (slot.isAddedAfter(cursor, zone)) return
+        if (slot.phaseId in foreverPhaseIds) {
+            addedDays.replacedSince(phaseById.getValue(slot.phaseId), cursor)?.let { cursor = it }
+        }
+        if (addedDays.isAfter(slot.day, cursor)) return
         val performedInSlot =
             slot.day.sessions
                 .mapNotNull { session -> performedDates[OccurrenceKey(run.id, slot.key, session.id)] }
@@ -317,7 +379,8 @@ private class ScheduleWalk(
                     date = sessionDay,
                     occurrence = occurrence,
                     sessionId = session.id,
-                    name = session.name?.takeIf(String::isNotBlank) ?: "Session ${sessionIndex + 1}",
+                    name = session.name?.takeIf(String::isNotBlank),
+                    sessionNumber = sessionIndex + 1,
                     timeOfDayMinutes = session.timeOfDayMinutes?.takeIf { it in TIME_OF_DAY_MINUTES },
                     status =
                         status(
@@ -349,29 +412,19 @@ private class ScheduleWalk(
             }
 
     private fun addGap(slot: ScheduleSlot.Gap) {
-        addRest(cursor, slot.key, phaseById[slot.phaseId]?.let(::phaseName).orEmpty())
+        addRest(cursor, slot.key, phaseById[slot.phaseId]?.let(::phaseName))
         cursor = cursor.plusDays(1)
     }
 
     private fun addRest(
         date: LocalDate,
         key: Any,
-        phaseName: String,
+        phaseName: String?,
     ) {
         entries += ProjectionEntry.Rest(skeleton.programId, skeleton.programName, date, key, phaseName)
     }
 
-    private fun phaseName(phase: SchedulePhase): String =
-        phase.name?.takeIf(String::isNotBlank) ?: "Phase ${phaseNumbers[phase.id] ?: 1}"
-}
-
-/** A day added in a place the run has already passed takes no date. */
-private fun ScheduleSlot.Day.isAddedAfter(
-    cursor: LocalDate,
-    zone: ZoneId,
-): Boolean {
-    val createdDay = runCatching { day.createdAt.atZone(zone).toLocalDate() }.getOrNull()
-    return createdDay == null || createdDay.isAfter(cursor)
+    private fun phaseName(phase: SchedulePhase): String? = phase.name?.takeIf(String::isNotBlank)
 }
 
 private fun status(
@@ -395,8 +448,6 @@ private fun Decision?.targetDay(): LocalDate? =
         is Decision.StartAhead -> targetDay
         else -> null
     }
-
-private val decisionOrder = compareBy<Decision>(Decision::createdAt, Decision::id)
 
 private fun Decision.isUsableDecision(today: LocalDate): Boolean =
     decidedDay.isUsableDecisionDay(today) &&
@@ -434,6 +485,7 @@ private fun LocalDate.isUsableDecisionDay(today: LocalDate): Boolean =
         !isBefore(today.minusYears(MAX_DECISION_YEARS)) &&
         !isAfter(today.plusYears(MAX_DECISION_YEARS))
 
+private const val MAX_STALLED_ITERATIONS = 10_000
 private const val MIN_DECISION_EPOCH_DAY = 0L
 private const val MAX_DECISION_EPOCH_DAY = 2_932_896L
 private const val MAX_DECISION_YEARS = 10L

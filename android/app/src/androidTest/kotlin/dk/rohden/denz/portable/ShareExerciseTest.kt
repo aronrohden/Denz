@@ -59,6 +59,7 @@ class ShareExerciseTest {
     fun shareHandsTheShareSheetAReadableStream() {
         val actions = context.getString(R.string.item_actions, EXERCISE)
         rule.onNodeWithText(context.getString(R.string.plan_title)).performClick()
+        rule.onNodeWithText(context.getString(R.string.plan_tab_exercises)).performClick()
         val searchField = hasSetTextAction() and hasText(context.getString(R.string.exercise_search_label))
         rule.waitUntilAtLeastOneExists(searchField, TIMEOUT_MILLIS)
         rule.onNode(searchField).performTextReplacement(EXERCISE)

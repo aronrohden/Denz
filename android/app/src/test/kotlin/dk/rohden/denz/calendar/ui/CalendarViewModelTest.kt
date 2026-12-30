@@ -8,6 +8,7 @@ import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isGreaterThan
+import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import dk.rohden.denz.data.device.CalendarViewPreference
 import dk.rohden.denz.data.schedule.DEFAULT_SCHEDULE_HORIZON_DAYS
@@ -68,7 +69,7 @@ class CalendarViewModelTest {
             .containsExactly(
                 "week-${monday.toEpochDay()}",
                 "day-${monday.toEpochDay()}",
-                "rest-${monday.plusDays(1).toEpochDay()}-${monday.plusDays(3).toEpochDay()}",
+                "rest-${monday.plusDays(1).toEpochDay()}-${monday.plusDays(6).toEpochDay()}",
                 "week-${monday.plusDays(7).toEpochDay()}",
                 "day-${monday.plusDays(7).toEpochDay()}",
             )
@@ -78,7 +79,7 @@ class CalendarViewModelTest {
         assertThat(
             (state.agenda[2] as CalendarAgendaRow.RestRun).from to
                 (state.agenda[2] as CalendarAgendaRow.RestRun).through,
-        ).isEqualTo(monday.plusDays(1) to monday.plusDays(3))
+        ).isEqualTo(monday.plusDays(1) to monday.plusDays(6))
 
         val sundayState = snapshot(monday).toCalendarUiState(DayOfWeek.SUNDAY)
         assertThat((sundayState.agenda.first() as CalendarAgendaRow.WeekHeader).weekStart)
@@ -263,8 +264,7 @@ class CalendarViewModelTest {
             .containsExactly(
                 "week-${firstDay.toEpochDay()}",
                 "day-${firstDay.toEpochDay()}",
-                "rest-${firstDay.plusDays(1).toEpochDay()}-${firstDay.plusDays(1).toEpochDay()}",
-                "rest-${lastDay.toEpochDay()}-${lastDay.toEpochDay()}",
+                "rest-${firstDay.plusDays(1).toEpochDay()}-${lastDay.toEpochDay()}",
             )
     }
 
@@ -313,7 +313,7 @@ class CalendarViewModelTest {
         assertThat(oldSession?.logId).isEqualTo("log-old")
         assertThat(oldSession?.status).isEqualTo(SessionStatus.DONE)
         val otherRow = completed.programs.single { it.isOther }
-        assertThat(otherRow.programName).isEqualTo(OTHER_PROGRAM_ROW_NAME)
+        assertThat(otherRow.programName).isNull()
         assertThat(otherRow.firstSession?.sessionName).isEqualTo("Finished Pull")
         assertThat(otherRow.firstSession?.status).isEqualTo(SessionStatus.DONE)
         assertThat(state.agenda.filterIsInstance<CalendarAgendaRow.Day>().map { it.date })
@@ -618,6 +618,8 @@ class CalendarViewModelTest {
                     "base",
                     null,
                     false,
+                    // Both runs begin today, so no earlier day is shown.
+                    startDate = today,
                 ),
                 Projection(
                     "running",
@@ -627,6 +629,7 @@ class CalendarViewModelTest {
                     "run",
                     null,
                     false,
+                    startDate = today,
                 ),
             ),
         )

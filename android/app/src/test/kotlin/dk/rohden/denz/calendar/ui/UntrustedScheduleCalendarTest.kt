@@ -152,14 +152,15 @@ class UntrustedScheduleCalendarTest {
         ViewModelProvider(
             viewModels,
             object : ViewModelProvider.Factory {
-                @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                    CalendarViewModel(
-                        source,
-                        memoryDevicePreferences(),
-                        Dispatchers.Default,
-                        clock = Clock.systemUTC(),
-                    ) as T
+                    modelClass.cast(
+                        CalendarViewModel(
+                            source,
+                            memoryDevicePreferences(),
+                            Dispatchers.Default,
+                            clock = Clock.systemUTC(),
+                        ),
+                    )!!
             },
         )["malformed-calendar", CalendarViewModel::class.java]
             .also { viewModel ->

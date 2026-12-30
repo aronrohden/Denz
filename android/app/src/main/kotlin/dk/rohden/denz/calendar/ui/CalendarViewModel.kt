@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -66,7 +67,8 @@ data class CalendarUiState(
     val hasActivePrograms: Boolean = false,
     val hasPerformedSessions: Boolean = false,
     val agenda: List<CalendarAgendaRow> = emptyList(),
-    val viewMode: CalendarViewMode = CalendarViewMode.MONTH,
+    /** Null until the stored choice has been read. */
+    val viewMode: CalendarViewMode? = CalendarViewMode.MONTH,
     val visibleMonth: YearMonth? = null,
     val monthModels: List<CalendarMonthModel> = emptyList(),
     val missedPrompts: List<MissedPromptModel> = emptyList(),
@@ -102,8 +104,10 @@ data class CalendarSessionRow(
     val occurrenceKey: String,
     val programId: String,
     val date: LocalDate,
-    val programName: String,
-    val sessionName: String,
+    /** Null for the "Other" row. */
+    val programName: String?,
+    /** Null when the session or log has no name. */
+    val sessionName: String?,
     val timeOfDayMinutes: Int?,
     val status: SessionStatus,
     val logId: String?,
@@ -114,6 +118,9 @@ data class CalendarSessionRow(
     val programStartDay: LocalDate,
     val occurrence: dk.rohden.denz.domain.schedule.OccurrenceKey? = null,
     val recoveryWarning: RecoveryPillModel? = null,
+    /** Null for a log outside the schedule, which is just a workout when it has no name. */
+    val sessionNumber: Int? = null,
+    val phaseNumber: Int? = null,
 )
 
 @HiltViewModel
@@ -130,7 +137,9 @@ class CalendarViewModel
         clock: Clock,
     ) : ViewModel() {
         private val loadingState =
-            LocalDate.now(clock).let { CalendarUiState(today = it, visibleMonth = YearMonth.from(it)) }
+            LocalDate.now(clock).let {
+                CalendarUiState(today = it, visibleMonth = YearMonth.from(it), viewMode = null)
+            }
         private val horizonDays = MutableStateFlow(DEFAULT_SCHEDULE_HORIZON_DAYS)
         private val firstDayOfWeek = MutableStateFlow(DayOfWeek.MONDAY)
         private val requestedMonth = MutableStateFlow<YearMonth?>(null)
@@ -167,12 +176,21 @@ class CalendarViewModel
 
         val uiState: StateFlow<CalendarUiState> =
             combine(
-                screenInputs,
+                // The stored view mode is shown before the first projection has arrived.
+                screenInputs
+                    .map<_, Triple<ScheduleSnapshot, UndoPrompt?, ScheduleRecoveryState>?> { it }
+                    .onStart { emit(null) },
                 firstDayOfWeek,
                 devicePreferences.observe(),
                 requestedMonth,
                 selectedViewMode,
-            ) { (snapshot, undoPrompt, recovery), firstDay, preferences, month, selectedMode ->
+            ) { inputs, firstDay, preferences, month, selectedMode ->
+                if (inputs == null) {
+                    return@combine loadingState.copy(
+                        viewMode = selectedMode ?: preferences.calendarView.toCalendarViewMode(),
+                    )
+                }
+                val (snapshot, undoPrompt, recovery) = inputs
                 snapshot
                     .toCalendarUiState(
                         firstDayOfWeek = firstDay,
@@ -289,11 +307,10 @@ internal fun ScheduleSnapshot.toCalendarUiState(
 ): CalendarUiState {
     val calendarRows = calendarSessionRows(recoveryState)
     val sessionsByDate = calendarRows.groupBy(CalendarSessionRow::date)
+    // The same days as the month shows as rest, also those a moved session left without an entry.
     val restDates =
         projections
-            .flatMap { it.entries }
-            .filterIsInstance<ProjectionEntry.Rest>()
-            .mapTo(mutableSetOf()) { it.date }
+            .flatMapTo(mutableSetOf()) { it.coveredDates() }
             .filterNot { it in sessionsByDate }
     val visibleMonth = requestedMonth ?: YearMonth.from(today.date)
     val missedPrompts =
@@ -325,7 +342,6 @@ internal fun ScheduleSnapshot.toCalendarUiState(
 }
 
 internal const val OTHER_PROGRAM_ROW_ID = "__calendar_other__"
-internal const val OTHER_PROGRAM_ROW_NAME = "Other"
 
 internal fun ScheduleSnapshot.calendarSessionRows(
     recoveryState: ScheduleRecoveryState = ScheduleRecoveryState(),
@@ -367,8 +383,8 @@ internal fun ScheduleSnapshot.calendarSessionRows(
                     occurrenceKey = record.performedRowKey(),
                     programId = activeProgram?.programId ?: OTHER_PROGRAM_ROW_ID,
                     date = logged.date,
-                    programName = activeProgram?.programName ?: OTHER_PROGRAM_ROW_NAME,
-                    sessionName = record.displayName.ifBlank { "Workout" },
+                    programName = activeProgram?.programName,
+                    sessionName = record.displayName.ifBlank { null },
                     timeOfDayMinutes = null,
                     status = SessionStatus.DONE,
                     logId = record.logId,
@@ -411,6 +427,8 @@ private fun ProjectionEntry.Session.toRow(
     status = status,
     logId = logged?.performed?.logId,
     phaseName = position.phaseName,
+    phaseNumber = position.phaseNumber,
+    sessionNumber = sessionNumber,
     dayNumber = position.dayNumber,
     dayCount = position.dayCount,
     planOrder = planOrder,
@@ -424,12 +442,10 @@ private fun Performed.performedRowKey(): String =
         listOf(key.runId, key.slot.phaseId, key.slot.iteration, key.slot.dayId, key.sessionId).joinToString(":")
     } ?: "log:$logId"
 
-private val dayOrder =
-    compareBy<CalendarSessionRow> { it.timeOfDayMinutes == null }
-        .thenBy { it.timeOfDayMinutes ?: Int.MAX_VALUE }
-        .thenBy { it.programStartDay }
-        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.programName }
-        .thenBy { it.planOrder }
+private fun Projection.coveredDates(): Sequence<LocalDate> {
+    val last = endDate ?: calculatedThrough ?: entries.maxOfOrNull { it.date } ?: return emptySequence()
+    return generateSequence(startDate) { it.plusDays(1) }.takeWhile { !it.isAfter(last) }.filter(::covers)
+}
 
 private fun agendaRows(
     sessionsByDate: Map<LocalDate, List<CalendarSessionRow>>,
@@ -447,7 +463,7 @@ private fun agendaRows(
         }
         val daySessions = sessionsByDate[date]
         if (!daySessions.isNullOrEmpty()) {
-            rows += CalendarAgendaRow.Day(date, daySessions.sortedWith(dayOrder))
+            rows += CalendarAgendaRow.Day(date, daySessions.sortedWith(calendarDayOrder))
         } else {
             val previous = rows.lastOrNull() as? CalendarAgendaRow.RestRun
             if (previous != null && previous.through.plusDays(1) == date &&

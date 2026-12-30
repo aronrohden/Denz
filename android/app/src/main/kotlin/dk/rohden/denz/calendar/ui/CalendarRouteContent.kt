@@ -1,12 +1,16 @@
 package dk.rohden.denz.calendar.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -17,12 +21,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DetailPopup
 import dk.rohden.denz.designsystem.LocalRegionalSettings
 import dk.rohden.denz.designsystem.PillDetail
+import dk.rohden.denz.designsystem.ShowBarsAtContentTop
 import dk.rohden.denz.domain.schedule.OccurrenceKey
 import dk.rohden.denz.schedule.ui.MissedPrompt
 import dk.rohden.denz.schedule.ui.MissedPromptModel
@@ -148,7 +155,11 @@ private fun CalendarScheduleContent(
     onShowToday: () -> Unit,
     onExtendHorizon: () -> Unit,
 ) {
-    when (state.viewMode) {
+    when (state.viewMode.takeUnless { it == CalendarViewMode.LIST && !state.loaded }) {
+        null -> {
+            CalendarPlaceholder()
+        }
+
         CalendarViewMode.MONTH -> {
             MonthView(
                 state = state,
@@ -171,6 +182,26 @@ private fun CalendarScheduleContent(
     }
 }
 
+/** Still blocks where the schedule will be, shown while there is nothing to fill them with yet. */
+@Composable
+private fun CalendarPlaceholder() {
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 12.dp).testTag("calendar_placeholder"),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        repeat(PLACEHOLDER_ROWS) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.medium),
+            )
+        }
+    }
+}
+
+private const val PLACEHOLDER_ROWS = 4
+
 @Composable
 internal fun CalendarOverlays(interactions: CalendarInteractionState) {
     interactions.detail?.let { selected ->
@@ -181,8 +212,8 @@ internal fun CalendarOverlays(interactions: CalendarInteractionState) {
         val canPush =
             occurrence?.let { interactions.scheduleScopes(selected.programId, it, push = true).isNotEmpty() } == true
         MissedSessionSheet(
-            programName = selected.programName,
-            sessionName = selected.sessionName,
+            programName = calendarProgramName(selected.programName),
+            sessionName = selected.displayName(),
             date = selected.date,
             canPush = canPush,
             onPush = {
@@ -229,20 +260,33 @@ private fun CalendarDetailPopup(
     ) {}
 }
 
+/** A list, so that it stays centred when it fits and scrolls when it does not, as at large font sizes. */
 @Composable
 private fun CalendarEmptyState(
     contentPadding: PaddingValues,
     onGoToPrograms: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier.fillMaxSize().padding(contentPadding).padding(24.dp),
+    val listState = rememberLazyListState()
+    ShowBarsAtContentTop(listState)
+    LazyColumn(
+        modifier.fillMaxSize().padding(contentPadding).padding(horizontal = 24.dp),
+        state = listState,
+        contentPadding = PaddingValues(vertical = 24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(stringResource(R.string.calendar_empty_message), style = MaterialTheme.typography.titleMedium)
-        Button(onClick = onGoToPrograms, modifier = Modifier.padding(top = 16.dp)) {
-            Text(stringResource(R.string.calendar_go_to_programs))
+        item {
+            Text(
+                stringResource(R.string.calendar_empty_message),
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
+            )
+        }
+        item {
+            Button(onClick = onGoToPrograms, modifier = Modifier.padding(top = 16.dp)) {
+                Text(stringResource(R.string.calendar_go_to_programs))
+            }
         }
     }
 }

@@ -2,11 +2,14 @@ package dk.rohden.denz.sync
 
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import assertk.assertions.isNotEqualTo
 import assertk.assertions.isNotNull
 import assertk.assertions.isNull
 import dk.rohden.denz.data.program.PlanWriter
 import dk.rohden.denz.data.program.start
 import dk.rohden.denz.domain.program.Lifecycle
+import dk.rohden.denz.domain.program.PhaseLength
+import dk.rohden.denz.domain.program.PlanEdit
 import dk.rohden.denz.domain.schedule.ScheduleIntent
 import dk.rohden.denz.domain.schedule.ScheduleScope
 import dk.rohden.denz.domain.schedule.SessionStatus
@@ -18,6 +21,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.IOException
+import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.UUID
@@ -210,5 +214,97 @@ internal class TwoDeviceScheduleSyncTest : TwoDeviceSyncFixture() {
                 )
             assertThat(stored.syncedRevision).isEqualTo(stored.localRevision)
             assertThat(server.row("schedule_decision", decisionId)).isNotNull()
+        }
+
+    @Test(timeout = 60_000)
+    fun devicesThatEachDeleteTheOtherDayOfAForeverPhaseStillGetASchedule() =
+        runTest {
+            signInBoth()
+            val today = today(phone)
+            val programId = createScheduledProgram(phone, today)
+            val phase = checkNotNull(programRepository(phone).observeTree(programId).first()).phases.single()
+            val (push, pull, legs) = phase.days.map { it.id }
+            val twoForeverDays =
+                PlanEdit.Batch(
+                    listOf(PlanEdit.DeleteDay(legs), PlanEdit.SetPhaseLength(phase.id, PhaseLength.Forever)),
+                )
+            assertThat(planWriter(phone).write(programId, twoForeverDays).await()).isEqualTo(true)
+            sync(phone, tablet)
+
+            later()
+            assertThat(planWriter(phone).write(programId, PlanEdit.DeleteDay(push)).await()).isEqualTo(true)
+            assertThat(planWriter(tablet).write(programId, PlanEdit.DeleteDay(pull)).await()).isEqualTo(true)
+            // A deletion is uploaded once it can no longer be undone.
+            later(Duration.ofMinutes(1))
+            sync(phone, tablet, phone)
+
+            listOf(phone, tablet).forEach { device ->
+                val merged = checkNotNull(programRepository(device).observeSkeleton(programId).first())
+                assertThat(merged.phases.single().days).isEqualTo(emptyList())
+                assertThat(projection(device, programId, today).entries).isEqualTo(emptyList())
+            }
+        }
+
+    @Test
+    fun anUnknownDecisionKindArrivesUnchangedAndChangesNothing() =
+        runTest {
+            signInBoth()
+            val today = today(phone)
+            val programId = createScheduledProgram(phone, today)
+            sync(phone, tablet)
+            val before = projection(tablet, programId, today)
+            val initial = projection(phone, programId, today)
+            val written =
+                writeIntent(
+                    phone,
+                    initial,
+                    ScheduleIntent.Skip(initial.sessions.first().occurrence, ScheduleScope.SESSION),
+                    today,
+                )
+            val dao = phone.fixture.database.scheduleDecisionDao()
+            val known = checkNotNull(dao.findByIdIncludingDeleted(written.decisions.single().id))
+            dao.update(known.copy(kind = "from_a_later_version", localRevision = known.localRevision + 1))
+
+            sync(phone, tablet)
+
+            val arrived =
+                checkNotNull(
+                    tablet.fixture.database
+                        .scheduleDecisionDao()
+                        .findByIdIncludingDeleted(known.id),
+                )
+            assertThat(arrived.kind).isEqualTo("from_a_later_version")
+            assertThat(arrived.targetDay).isEqualTo(known.targetDay)
+            assertThat(arrived.sessionId).isEqualTo(known.sessionId)
+            assertThat(projection(tablet, programId, today)).isEqualTo(before)
+        }
+
+    @Test
+    fun anOfflinePickUpTheSlackSurvivesRestartAndReachesTheOtherDevice() =
+        runTest {
+            signInBoth()
+            val today = today(phone)
+            val startDay = today.minusDays(2)
+            val programId = createScheduledProgram(phone, startDay)
+            sync(phone, tablet)
+            server.before = { throw IOException("offline") }
+            // Training once makes the day after it missed.
+            val trained = listOf(performed(projection(phone, programId, today).sessions.first(), startDay))
+            val before = projection(phone, programId, today, trained)
+            val plan = writeIntent(phone, before, ScheduleIntent.PickUpTheSlack, today)
+            val pickedUp = projection(phone, programId, today, trained).sessions.map { it.name to it.date }
+            assertThat(pickedUp).isNotEqualTo(before.sessions.map { it.name to it.date })
+            assertThat(phone.sync()).isEqualTo(SyncOutcome.RETRY)
+
+            server.before = {}
+            phone.fixture.restart()
+            phone.fixture.auth.cached = account()
+
+            assertThat(projection(phone, programId, today, trained).sessions.map { it.name to it.date })
+                .isEqualTo(pickedUp)
+            sync(phone, tablet)
+            plan.decisions.forEach { assertThat(server.row("schedule_decision", it.id)).isNotNull() }
+            assertThat(projection(tablet, programId, today, trained).sessions.map { it.name to it.date })
+                .isEqualTo(pickedUp)
         }
 }

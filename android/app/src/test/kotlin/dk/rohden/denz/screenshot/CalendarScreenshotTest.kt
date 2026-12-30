@@ -87,7 +87,7 @@ class CalendarScreenshotTest(
         rule.onNodeWithText("Strength · Push").assertIsDisplayed()
         rule.onNodeWithText("Running · Intervals").assertIsDisplayed()
         rule.onNodeWithText("Base · Day 1 of 3").assertIsDisplayed()
-        rule.checkAccessibility(exemptingSmallCalendarTextContrast("7:00 AM", "6:30 PM", "Today"))
+        rule.checkAccessibility(agendaAccessibility())
         rule.captureMatrixScreenshot("CalendarAgenda", case)
     }
 
@@ -393,6 +393,13 @@ class CalendarScreenshotTest(
         val statuses = listOf("Done", "Missed", "Skipped", "Planned")
         return exemptingSmallCalendarTextContrast(*(weekdays + dates + names + statuses).toTypedArray())
     }
+
+    private fun agendaAccessibility() =
+        if (case.fontScale < 1f) {
+            exemptingSmallCalendarTextContrast("7:00 AM", "6:30 PM", "Today")
+        } else {
+            strictAccessibility()
+        }
 
     // At 85% font scale, ATF's raster-based contrast estimate flags the small time and status labels.
     private fun exemptingSmallCalendarTextContrast(vararg texts: String) =

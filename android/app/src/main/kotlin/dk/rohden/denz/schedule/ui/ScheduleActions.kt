@@ -6,6 +6,7 @@ import dk.rohden.denz.data.schedule.ScheduleRepository
 import dk.rohden.denz.data.schedule.ScheduleSnapshot
 import dk.rohden.denz.data.schedule.ScheduleWriter
 import dk.rohden.denz.designsystem.UndoPrompt
+import dk.rohden.denz.designsystem.UndoPromptSuffix
 import dk.rohden.denz.di.ApplicationScope
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.recovery.RecoveryWarning
@@ -43,6 +44,9 @@ interface ScheduleActionHandler {
     ): ScheduleActionReceipt?
 
     fun undo(promptId: Long): Deferred<Boolean>?
+
+    /** The program whose schedule the offer with this id takes back. */
+    fun programOf(promptId: Long): String?
 
     fun dismiss(promptId: Long)
 }
@@ -84,7 +88,7 @@ class ScheduleActions
                     projection.run.id,
                     additions = plan.decisions,
                 )
-            val prompt = UndoPrompt(nextPromptId.incrementAndGet(), R.string.schedule_action_applied, intent.subject)
+            val prompt = UndoPrompt(nextPromptId.incrementAndGet(), intent.message, "")
             synchronized(lock) {
                 undo = PendingUndo(prompt, projection.programId, projection.run.id, plan.inverse)
                 mutableUndoPrompt.value = prompt
@@ -121,6 +125,9 @@ class ScheduleActions
             }
             return completion
         }
+
+        override fun programOf(promptId: Long): String? =
+            synchronized(lock) { undo?.takeIf { it.prompt.id == promptId }?.programId }
 
         override fun dismiss(promptId: Long) {
             synchronized(lock) {
@@ -224,28 +231,28 @@ class ScheduleActions
                 val pending = undo?.takeIf { it.prompt.id == promptId } ?: return
                 val updated =
                     pending.prompt.copy(
-                        subject =
-                            listOf(
-                                pending.prompt.subject,
-                                "· $muscleName ${warning.elapsed.toHours()} h/${warning.required.toHours()} h",
-                            ).joinToString(" "),
+                        suffix =
+                            UndoPromptSuffix(
+                                R.string.schedule_undo_recovery_warning,
+                                listOf(muscleName, warning.elapsed.toHours(), warning.required.toHours()),
+                            ),
                     )
                 undo = pending.copy(prompt = updated)
                 mutableUndoPrompt.value = updated
             }
         }
 
-        private val ScheduleIntent.subject: String
+        private val ScheduleIntent.message: Int
             get() =
                 when (this) {
-                    is ScheduleIntent.Push -> "Pushed"
-                    is ScheduleIntent.Skip -> "Skipped"
-                    ScheduleIntent.SkipPendingMissed -> "Skipped missed sessions"
-                    ScheduleIntent.PickUpTheSlack -> "Picked up the slack"
-                    is ScheduleIntent.StartAhead -> "Started early"
-                    is ScheduleIntent.EndPhase -> "Ended phase"
-                    is ScheduleIntent.SkipPhase -> "Skipped phase"
-                    is ScheduleIntent.RepeatPhase -> "Repeated phase"
+                    is ScheduleIntent.Push -> R.string.schedule_applied_push
+                    is ScheduleIntent.Skip -> R.string.schedule_applied_skip
+                    ScheduleIntent.SkipPendingMissed -> R.string.schedule_applied_skip_missed
+                    ScheduleIntent.PickUpTheSlack -> R.string.schedule_applied_pick_up
+                    is ScheduleIntent.StartAhead -> R.string.schedule_applied_start_early
+                    is ScheduleIntent.EndPhase -> R.string.schedule_applied_end_phase
+                    is ScheduleIntent.SkipPhase -> R.string.schedule_applied_skip_phase
+                    is ScheduleIntent.RepeatPhase -> R.string.schedule_applied_repeat_phase
                 }
     }
 

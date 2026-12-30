@@ -402,7 +402,7 @@ internal object ScheduleGen {
                     startedAt = session.date.atStartOfDay(zone).toInstant(),
                     zoneId = zone.id,
                     state = PerformedState.COMPLETED,
-                    displayName = session.name,
+                    displayName = session.name.orEmpty(),
                     programName = skeleton.programName,
                 )
             }

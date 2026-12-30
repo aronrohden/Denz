@@ -17,7 +17,11 @@ internal fun UndoSnackbarEffect(
     onUndo: (Long) -> Unit,
     onDismiss: (Long) -> Unit,
 ) {
-    val message = prompt?.let { stringResource(it.message, it.subject) }
+    val message =
+        prompt?.let {
+            val suffix = it.suffix?.let { added -> stringResource(added.text, *added.args.toTypedArray()) }
+            stringResource(it.message, it.subject) + suffix.orEmpty()
+        }
     val actionLabel = stringResource(R.string.action_undo)
     val currentOnUndo by rememberUpdatedState(onUndo)
     val currentOnDismiss by rememberUpdatedState(onDismiss)

@@ -80,6 +80,58 @@ class ScheduleProjectedSessionsSourceTest {
             assertEquals(457L, requestedHorizon)
         }
 
+    @Test
+    fun upcomingSessionsOfTwoProgramsKeepTheirProgramIdentity() =
+        runBlocking {
+            val running = ProgramRun("run-running", "running", Instant.EPOCH, today)
+            val lift = session("lift", "Lift", today, null, SessionStatus.TODAY, 0)
+            val jog =
+                session("jog", "Jog", today, 420, SessionStatus.PLANNED, 0).copy(
+                    programId = "running",
+                    programName = "Running",
+                    occurrence = OccurrenceKey(running.id, SlotKey("base", 0, "day-jog"), "jog"),
+                )
+            val source =
+                ScheduleProjectedSessionsSource(
+                    scheduleSource(
+                        projection("strength", "Strength", run, lift),
+                        projection("running", "Running", running, jog),
+                    ),
+                    Clock.fixed(today.atStartOfDay(ZoneOffset.UTC).toInstant(), ZoneOffset.UTC),
+                    kotlinx.coroutines.Dispatchers.Unconfined,
+                )
+
+            val projected = source.observeUpcoming(today, 7).first()
+
+            assertEquals(
+                listOf(Triple("running", "Running", "jog"), Triple("strength", "Strength", "lift")),
+                projected.map { Triple(it.programId, it.programName, it.sessionId) },
+            )
+        }
+
+    @Test
+    fun aRangeFarInTheFutureRequestsNoMoreThanTenYears() =
+        runBlocking {
+            var requestedHorizon = 0L
+            val schedule =
+                object : ScheduleSource {
+                    override fun observeProjections(horizonDays: Long): Flow<ScheduleSnapshot> {
+                        requestedHorizon = horizonDays
+                        return flowOf(ScheduleSnapshot(ScheduleDay(today, ZoneOffset.UTC), emptyList()))
+                    }
+                }
+            val source =
+                ScheduleProjectedSessionsSource(
+                    schedule,
+                    Clock.fixed(today.atStartOfDay(ZoneOffset.UTC).toInstant(), ZoneOffset.UTC),
+                    kotlinx.coroutines.Dispatchers.Unconfined,
+                )
+
+            source.observeUpcoming(today.plusDays(100_000), 7).first()
+
+            assertEquals(3_652L, requestedHorizon)
+        }
+
     private fun scheduleSource(vararg projections: Projection): ScheduleSource =
         object : ScheduleSource {
             override fun observeProjections(horizonDays: Long): Flow<ScheduleSnapshot> =

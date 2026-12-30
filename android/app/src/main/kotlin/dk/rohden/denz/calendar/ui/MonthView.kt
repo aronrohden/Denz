@@ -64,11 +64,10 @@ import java.time.format.TextStyle
 private const val CENTER_PAGE = 1_200
 private const val MONTH_PAGE_COUNT = CENTER_PAGE * 2 + 1
 private const val DAYS_IN_WEEK = 7
-private const val DAYS_IN_MONTH_GRID = 42
 
 @Composable
 internal fun CalendarViewPicker(
-    selected: CalendarViewMode,
+    selected: CalendarViewMode?,
     onSelect: (CalendarViewMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -352,7 +351,7 @@ private fun MonthCellProgramRow(
         }
         if (showSessionName) {
             Text(
-                text = program.firstSession?.sessionName ?: stringResource(R.string.calendar_status_rest),
+                text = program.firstSession?.displayName() ?: stringResource(R.string.calendar_status_rest),
                 style = MaterialTheme.typography.labelSmall,
                 color =
                     if (day.belongsToMonth) {
