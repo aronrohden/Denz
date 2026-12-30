@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.SemanticsNodeInteractionCollection
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
@@ -18,18 +19,23 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
+import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DENZ_TAB_ROW_TAG
 import dk.rohden.denz.exercises.ui.EXERCISE_FILTERS_TAG
 import dk.rohden.denz.testing.string
 
-// A screen's own tabs and filters are selectable too, and are not navigation items.
+// A screen's own tabs, filters and view picker are selectable too, and are not navigation items.
 private val isNavigationItem =
     isSelectable() and
+        !hasTestTag("calendar_view_month") and
+        !hasTestTag("calendar_view_list") and
         !hasAnyAncestor(hasTestTag(DENZ_TAB_ROW_TAG)) and
         !hasAnyAncestor(hasTestTag(EXERCISE_FILTERS_TAG))
 
@@ -54,6 +60,12 @@ fun SemanticsNodeInteractionsProvider.showPlanTab(
             hasScrollAction() and hasAnyAncestor(hasTestTag(DENZ_TAB_ROW_TAG)),
         ).fetchSemanticsNodes().isNotEmpty()
     return planTab(label).also { if (scrolls) it.performScrollTo() }
+}
+
+/** Opens Plan, which starts on Calendar, and goes to its Exercises tab. */
+fun SemanticsNodeInteractionsProvider.openPlanExercises() {
+    navigationItem(R.string.plan_title).performSemanticsAction(SemanticsActions.OnClick)
+    showPlanTab(R.string.plan_tab_exercises).performClick()
 }
 
 inline fun <reified T : Any> NavHostController.countInBackStack(): Int =

@@ -11,6 +11,7 @@ onFlowComplete:
 - startRecording: share-and-import
 - tapOn: "Later"
 - tapOn: "Plan"
+- tapOn: "Exercises"
 - assertVisible: "Ab Wheel Rollout"
 - assertVisible: "Back Squat"
 - tapOn: "Search exercises"
@@ -75,6 +76,7 @@ onFlowComplete:
 - assertVisible: "Import undone"
 - tapOn: "Done"
 - tapOn: "Plan"
+- tapOn: "Exercises"
 - tapOn: "Clear search"
 - tapOn: "Search exercises"
 - inputText: "sled push"
@@ -111,6 +113,7 @@ onFlowComplete:
 - assertVisible: "Show default exercises"
 - back
 - tapOn: "Plan"
+- tapOn: "Exercises"
 - tapOn: "Clear search"
 - assertVisible: "Default exercises are hidden"
 - assertVisible: "Sled Push"
@@ -127,5 +130,6 @@ onFlowComplete:
     containsChild: "Show default exercises"
 - back
 - tapOn: "Plan"
+- tapOn: "Exercises"
 - assertVisible: "Back Squat"
 - assertNotVisible: "Default exercises are hidden"

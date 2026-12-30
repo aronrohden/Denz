@@ -23,6 +23,11 @@ import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
 class ProgramsViewModelTest {
@@ -46,6 +51,7 @@ class ProgramsViewModelTest {
                     savedState,
                     Dispatchers.Default,
                     data.planSharing,
+                    data.clock,
                 ),
             )
         viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)
@@ -73,6 +79,25 @@ class ProgramsViewModelTest {
             .containsExactly(ProgramGroup.ACTIVE, ProgramGroup.DRAFTS, ProgramGroup.COMPLETED)
         assertThat(sections.map { section -> section.rows.map { it.name } })
             .containsExactly(listOf("Strength"), listOf("Arms", "Running"), listOf("Base 2025"))
+    }
+
+    @Test
+    fun todayForStartDateUsesTheInjectedClockInTheRegionalZone() {
+        val viewModel =
+            harness.register(
+                "regional-today",
+                ProgramsViewModel(
+                    data.programRepository,
+                    data.planWriter,
+                    SavedStateHandle(),
+                    Dispatchers.Default,
+                    data.planSharing,
+                    Clock.fixed(Instant.parse("2026-12-21T00:30:00Z"), ZoneOffset.UTC),
+                ),
+            )
+
+        assertThat(viewModel.todayIn(ZoneId.of("America/Los_Angeles"))).isEqualTo(LocalDate.of(2026, 12, 20))
+        assertThat(viewModel.todayIn(ZoneId.of("Europe/Copenhagen"))).isEqualTo(LocalDate.of(2026, 12, 21))
     }
 
     @Test
@@ -193,10 +218,34 @@ class ProgramsViewModelTest {
 
         viewModel.actions.start(DEMO_PROGRAM_ID)
         viewModel.actions.start(DEMO_PROGRAM_ID)
+        viewModel.actions.confirmStart(LocalDate.of(2026, 12, 21))
         harness.settle()
 
         assertThat(data.storedPrograms().single().lifecycle).isEqualTo("active")
+        assertThat(
+            runBlocking {
+                data.database
+                    .programRunDao()
+                    .findLiveForProgram(data.storedPrograms().single().id)
+                    .single()
+                    .startDay
+            },
+        ).isEqualTo(LocalDate.of(2026, 12, 21).toEpochDay())
         assertThat(viewModel.uiState.value.openProgramId).isNull()
+    }
+
+    @Test
+    fun cancellingAStartOfADefaultProgramLeavesNoCopy() {
+        data.seed(demoBundle())
+        val viewModel = viewModel()
+
+        viewModel.actions.start(DEMO_PROGRAM_ID)
+        harness.awaitTrue { viewModel.uiState.value.startDateRequest != null }
+        viewModel.actions.cancelStart()
+        harness.settle()
+
+        assertThat(viewModel.uiState.value.startDateRequest).isNull()
+        assertThat(data.storedPrograms()).isEmpty()
     }
 
     @Test

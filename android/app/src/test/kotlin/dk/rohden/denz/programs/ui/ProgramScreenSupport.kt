@@ -39,6 +39,13 @@ fun ComposeContentTestRule.awaitTrue(condition: () -> Boolean) =
         condition()
     }
 
+/** Confirms the start date sheet, on which today is preselected. */
+fun ComposeContentTestRule.confirmStartToday() {
+    await(hasText(string(R.string.schedule_start_confirm)))
+    onNodeWithText(string(R.string.schedule_start_confirm)).performClick()
+    waitForIdle()
+}
+
 /** Goes from the start of the app to the screen of the program called [name]. */
 fun ComposeContentTestRule.openProgram(
     data: MasterDataFixture,

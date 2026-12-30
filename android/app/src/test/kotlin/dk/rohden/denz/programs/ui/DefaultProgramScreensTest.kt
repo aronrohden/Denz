@@ -271,6 +271,7 @@ class DefaultProgramScreensTest {
         rule.await(hasContentDescription("Recovery warning: Chest, 48 of 168 hours"))
 
         rule.onNodeWithText(string(R.string.program_start)).performClick()
+        rule.confirmStartToday()
 
         rule.await(hasSetTextAction() and hasText(string(R.string.program_name)))
         data.awaitWrites()
@@ -356,6 +357,7 @@ class DefaultProgramScreensTest {
         openPreview()
 
         rule.onNodeWithText(string(R.string.program_start)).performClick()
+        rule.confirmStartToday()
 
         rule.await(hasSetTextAction() and hasText(string(R.string.program_name)))
         data.awaitWrites()
@@ -371,6 +373,7 @@ class DefaultProgramScreensTest {
         rule.await(startDemo)
 
         rule.onNode(startDemo).performClick()
+        rule.confirmStartToday()
 
         rule.await(hasText(string(R.string.program_group_active)))
         data.awaitWrites()
@@ -449,6 +452,7 @@ class DefaultProgramScreensTest {
         openPrograms()
         rule.await(startDemo)
         rule.onNode(startDemo).performClick()
+        rule.confirmStartToday()
         rule.await(hasText(string(R.string.program_group_active)))
         data.defaultContent.setShowDefaultPrograms(false)
         data.awaitWrites()

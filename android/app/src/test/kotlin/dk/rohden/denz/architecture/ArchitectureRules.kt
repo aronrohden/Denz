@@ -60,13 +60,18 @@ private val importsOfPureRules = listOf("java.", "kotlin.", "$DOMAIN_PACKAGE.")
 
 private const val PROGRAM_DATA_PACKAGE = "$DATA_PACKAGE.program"
 private const val PROGRAM_DOMAIN_PACKAGE = "$DOMAIN_PACKAGE.program"
+private const val SCHEDULE_DATA_PACKAGE = "$DATA_PACKAGE.schedule"
+private const val SCHEDULE_DOMAIN_PACKAGE = "$DOMAIN_PACKAGE.schedule"
+private const val SCHEDULE_WRITER_FILE = "ScheduleWriter"
 private const val RECOVERY_DOMAIN_PACKAGE = "$DOMAIN_PACKAGE.recovery"
 private const val RECOVERY_DATA_PACKAGE = "$DATA_PACKAGE.recovery"
 private const val RECOVERY_UI_PACKAGE = "$ROOT_PACKAGE.recovery.ui"
 private const val PLAN_WRITER_FILE = "PlanWriter"
 
 private val programDaoName = Regex("""\b(?:programDao|planDao|ProgramDao|PlanDao)\b""")
+private val scheduleDaoName = Regex("""\b(?:programRunDao|scheduleDecisionDao|ProgramRunDao|ScheduleDecisionDao)\b""")
 private val daoWrite = Regex("""\.\s*(?:insert|update)\w*\(""")
+private val scheduleSystemTime = Regex("""\b(?:LocalDate\.now\s*\(|ZoneId\.systemDefault\s*\()""")
 
 // A removal statement, or an annotation, on the rows of a gym that live and die with it.
 private val childRowDeletion =
@@ -216,7 +221,7 @@ fun layerDirectionViolations(scope: KoScope): List<String> =
                 add("a feature data package must not import a ui package")
             }
             val hosted = if (file.packageName == PROFILE_UI_PACKAGE) featuresHostedByProfile else emptyList()
-            val allowedUi = setOfNotNull(ownFeature) + hosted + "recovery"
+            val allowedUi = setOfNotNull(ownFeature) + hosted + setOf("recovery", "schedule")
             if (ownFeature != null && importedUiFeatures.any { it !in allowedUi }) {
                 add("a feature must not import another feature's ui")
             }
@@ -632,6 +637,22 @@ fun programWriteViolations(scope: KoScope): List<String> =
         .filterNot { it.name == PLAN_WRITER_FILE && it.packageName == PROGRAM_DATA_PACKAGE }
         .filter { programDaoName.containsMatchIn(it.text) && daoWrite.containsMatchIn(it.text) }
         .map { "${it.path}: only PlanWriter writes the program tables" }
+
+/** Schedule rows have one writer, apart from the program lifecycle transaction in PlanWriter. */
+fun scheduleWriteViolations(scope: KoScope): List<String> =
+    scope.files
+        .filterNot {
+            (it.name == PLAN_WRITER_FILE && it.packageName == PROGRAM_DATA_PACKAGE) ||
+                (it.name == SCHEDULE_WRITER_FILE && it.packageName == SCHEDULE_DATA_PACKAGE)
+        }.filter { scheduleDaoName.containsMatchIn(it.text) && daoWrite.containsMatchIn(it.text) }
+        .map { "${it.path}: only PlanWriter and ScheduleWriter write schedule tables" }
+
+/** Pure scheduling calculations receive the date and zone from their caller. */
+fun scheduleTimeSourceViolations(scope: KoScope): List<String> =
+    scope.files
+        .filter { it.packageName == SCHEDULE_DOMAIN_PACKAGE }
+        .filter { scheduleSystemTime.containsMatchIn(it.text) }
+        .map { "${it.path}: domain.schedule must receive the date and zone as inputs" }
 
 /** A child row's id is derived, and a deleted one could never come back, so removal is a change of a field. */
 fun gymChildDeletionViolations(scope: KoScope): List<String> =

@@ -23,8 +23,13 @@ import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isLessThan
 import dk.rohden.denz.R
+import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DenzTheme
+import dk.rohden.denz.testing.LongAgenda
 import dk.rohden.denz.testing.SCROLLED_ROW
+import dk.rohden.denz.testing.agendaSession
+import dk.rohden.denz.testing.calendarViewModel
+import dk.rohden.denz.testing.emptyCalendarViewModel
 import dk.rohden.denz.testing.emptyExercisesViewModel
 import dk.rohden.denz.testing.emptyGymsViewModel
 import dk.rohden.denz.testing.emptyProgramsViewModel
@@ -79,13 +84,16 @@ class NavigationAdaptsToWidthTest {
         rule.setContent {
             DenzTheme {
                 WithWindowSize(840, heightDp) {
-                    DenzApp(
-                        homeViewModelProvider = { rememberHomeViewModel() },
-                        profileViewModelProvider = { rememberProfileViewModel() },
-                        exercisesViewModelProvider = { emptyExercisesViewModel() },
-                        gymsViewModelProvider = { emptyGymsViewModel() },
-                        programsViewModelProvider = { emptyProgramsViewModel() },
-                    )
+                    ProvideRegionalSettings {
+                        DenzApp(
+                            homeViewModelProvider = { rememberHomeViewModel() },
+                            profileViewModelProvider = { rememberProfileViewModel() },
+                            exercisesViewModelProvider = { emptyExercisesViewModel() },
+                            gymsViewModelProvider = { emptyGymsViewModel() },
+                            programsViewModelProvider = { emptyProgramsViewModel() },
+                            calendarViewModelProvider = { emptyCalendarViewModel() },
+                        )
+                    }
                 }
             }
         }
@@ -126,13 +134,16 @@ class NavigationAdaptsToWidthTest {
                     LocalDensity provides Density(density.density, fontScale = 2f),
                 ) {
                     WithWindowSize(widthDp, 262) {
-                        DenzApp(
-                            homeViewModelProvider = { rememberHomeViewModel() },
-                            profileViewModelProvider = { rememberProfileViewModel() },
-                            exercisesViewModelProvider = { emptyExercisesViewModel() },
-                            gymsViewModelProvider = { emptyGymsViewModel() },
-                            programsViewModelProvider = { emptyProgramsViewModel() },
-                        )
+                        ProvideRegionalSettings {
+                            DenzApp(
+                                homeViewModelProvider = { rememberHomeViewModel() },
+                                profileViewModelProvider = { rememberProfileViewModel() },
+                                exercisesViewModelProvider = { emptyExercisesViewModel() },
+                                gymsViewModelProvider = { emptyGymsViewModel() },
+                                programsViewModelProvider = { emptyProgramsViewModel() },
+                                calendarViewModelProvider = { emptyCalendarViewModel() },
+                            )
+                        }
                     }
                 }
             }
@@ -182,13 +193,16 @@ class NavigationAdaptsToWidthTest {
                 WithWindowWidth(
                     widthDp,
                 ) {
-                    DenzApp(
-                        homeViewModelProvider = { rememberHomeViewModel() },
-                        profileViewModelProvider = { rememberProfileViewModel() },
-                        exercisesViewModelProvider = { emptyExercisesViewModel() },
-                        gymsViewModelProvider = { emptyGymsViewModel() },
-                        programsViewModelProvider = { emptyProgramsViewModel() },
-                    )
+                    ProvideRegionalSettings {
+                        DenzApp(
+                            homeViewModelProvider = { rememberHomeViewModel() },
+                            profileViewModelProvider = { rememberProfileViewModel() },
+                            exercisesViewModelProvider = { emptyExercisesViewModel() },
+                            gymsViewModelProvider = { emptyGymsViewModel() },
+                            programsViewModelProvider = { emptyProgramsViewModel() },
+                            calendarViewModelProvider = { calendarViewModel(LongAgenda) },
+                        )
+                    }
                 }
             }
         }
@@ -201,8 +215,8 @@ class NavigationAdaptsToWidthTest {
 
         assertThat(rule.navigationLayout()).isEqualTo(NavigationLayout.Bar)
         rule.navigationItem(R.string.plan_title).assertIsSelected()
-        rule.onNodeWithText(string(R.string.placeholder_row, SCROLLED_ROW)).assertIsDisplayed()
-        rule.onNodeWithText(string(R.string.placeholder_row, 1)).assertDoesNotExist()
+        rule.onNodeWithText(agendaSession(SCROLLED_ROW / 2 + 1)).assertIsDisplayed()
+        rule.onNodeWithText(agendaSession(1)).assertDoesNotExist()
     }
 
     private fun assertRailDestinationsCentredAt(railCenter: Dp) {

@@ -796,6 +796,130 @@ class ArchitectureBoundaryRulesTest : ArchitectureRulesTestSupport() {
     }
 
     @Test
+    fun calendarAndScheduleUiCannotImportDaosOrEntities() {
+        scopeOf(
+            "calendar/ui/Calendar.kt",
+            """
+            package dk.rohden.denz.calendar.ui
+
+            import dk.rohden.denz.data.schedule.ProgramRunDao
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "schedule/ui/Start.kt",
+                """
+                package dk.rohden.denz.schedule.ui
+
+                import dk.rohden.denz.data.schedule.ProgramRunEntity
+                """.trimIndent(),
+            )
+
+        assertThat(uiStorageViolations(scope)).hasSize(2)
+    }
+
+    @Test
+    fun schedulingPackagesAreAllowedAndTheDomainStaysPure() {
+        scopeOf(
+            "domain/schedule/Projection.kt",
+            """
+            package dk.rohden.denz.domain.schedule
+
+            import dk.rohden.denz.domain.program.Program
+            import java.time.LocalDate
+            """.trimIndent(),
+        )
+        scopeOf(
+            "data/schedule/ScheduleRepository.kt",
+            """
+            package dk.rohden.denz.data.schedule
+
+            class ScheduleRepository
+            """.trimIndent(),
+        )
+        scopeOf(
+            "schedule/ui/StartDateSheet.kt",
+            """
+            package dk.rohden.denz.schedule.ui
+
+            class StartDateSheet
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "calendar/ui/CalendarScreen.kt",
+                """
+                package dk.rohden.denz.calendar.ui
+
+                class CalendarScreen
+                """.trimIndent(),
+            )
+
+        assertThat(packageLayoutViolations(scope)).isEmpty()
+        assertThat(domainPurityViolations(scope)).isEmpty()
+    }
+
+    @Test
+    fun onlyTheScheduleWritersCanWriteScheduleDaos() {
+        scopeOf(
+            "data/program/PlanWriter.kt",
+            """
+            package dk.rohden.denz.data.program
+
+            class PlanWriter {
+                fun start() = database.programRunDao().insert(run)
+            }
+            """.trimIndent(),
+        )
+        scopeOf(
+            "data/schedule/ScheduleWriter.kt",
+            """
+            package dk.rohden.denz.data.schedule
+
+            class ScheduleWriter {
+                fun write() = database.scheduleDecisionDao().update(decision)
+            }
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "calendar/data/BadWriter.kt",
+                """
+                package dk.rohden.denz.calendar.data
+
+                fun write() = database.programRunDao().insert(run)
+                """.trimIndent(),
+            )
+
+        assertThat(scheduleWriteViolations(scope)).hasSize(1)
+        assertThat(scheduleWriteViolations(scope).single()).contains("BadWriter.kt")
+    }
+
+    @Test
+    fun scheduleDomainCannotReadTheSystemDateOrZone() {
+        scopeOf(
+            "domain/schedule/ScheduleProjector.kt",
+            """
+            package dk.rohden.denz.domain.schedule
+
+            fun project() = LocalDate.now() to ZoneId.systemDefault()
+            """.trimIndent(),
+        )
+
+        val scope =
+            scopeOf(
+                "domain/schedule/SequenceWalker.kt",
+                """
+                package dk.rohden.denz.domain.schedule
+
+                fun walk() = LocalDate.now()
+                """.trimIndent(),
+            )
+
+        assertThat(scheduleTimeSourceViolations(scope)).hasSize(2)
+    }
+
+    @Test
     fun dataImportingUiAndComposeIsCaught() {
         val scope =
             scopeOf(

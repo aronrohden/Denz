@@ -1,0 +1,144 @@
+appId: dk.rohden.denz
+name: Calendar journey
+onFlowComplete:
+  - stopRecording
+  - setAirplaneMode: disabled
+---
+- setAirplaneMode: enabled
+- runScript: ../../scripts/calendar-dates.js
+- launchApp:
+    clearState: true
+- startRecording: calendar
+- tapOn: "Later"
+- tapOn: "Plan"
+- assertVisible: "Nothing is scheduled yet\\."
+- tapOn: "Go to Programs"
+
+# A program with a session on each of two days.
+- tapOn: "Start blank"
+- assertVisible: "Program name"
+- inputText: "Strength"
+- pressKey: Enter
+- tapOn: "Actions for Session 1, Day 1"
+- tapOn: "Rename"
+- tapOn: "Session name"
+- inputText: "Upper"
+- pressKey: Enter
+- tapOn: "Close sheet"
+- assertNotVisible: "Session name"
+- tapOn: "Add day"
+- tapOn: "Actions for Session 1, Day 2"
+- tapOn: "Rename"
+- tapOn: "Session name"
+- inputText: "Lower"
+- pressKey: Enter
+- tapOn: "Close sheet"
+- assertNotVisible: "Session name"
+- assertVisible: "Upper, Day 1, No exercises"
+- assertVisible: "Lower, Day 2, No exercises"
+
+# Started for tomorrow.
+- tapOn: "Start"
+- assertVisible: "Choose a start date"
+- assertVisible: "Selected: ${output.today.short}"
+- tapOn: "Tomorrow"
+- assertVisible: "Selected: ${output.day1.short}"
+- tapOn: "Start on this date"
+- assertNotVisible: "Choose a start date"
+- tapOn: "Navigate up"
+
+# Month: the sessions are on tomorrow and the day after. The grid always holds the first days of the next month too.
+- tapOn: "Calendar"
+- assertVisible:
+    checked: true
+    containsChild: "Month"
+- assertVisible: "${output.today.title}"
+- assertVisible: "${output.today.month}, today, .*"
+- assertVisible: "${output.day1.month}, Strength, Upper, planned"
+- assertVisible: "${output.day2.month}, Strength, Lower, planned"
+
+# List: the same dates.
+- tapOn: "List"
+- assertVisible:
+    text: "Strength . Upper"
+    below: "${output.day1.list}"
+    above: "${output.day2.list}"
+- assertVisible:
+    text: "Strength . Lower"
+    below: "${output.day2.list}"
+
+# Pushed one day, Upper takes Lower along. Undo puts both back.
+- tapOn: "Strength . Upper"
+- assertVisible: "${output.day1.short}"
+- tapOn: "Push"
+- assertVisible: "Applied: Pushed"
+- assertVisible: "${output.day2.short}"
+- tapOn: "Undo"
+- assertVisible: "${output.day1.short}"
+- assertNotVisible: "Applied: Pushed"
+- tapOn: "Navigate up"
+- assertVisible:
+    text: "Strength . Upper"
+    below: "${output.day1.list}"
+    above: "${output.day2.list}"
+- assertVisible:
+    text: "Strength . Lower"
+    below: "${output.day2.list}"
+- assertNotVisible: "${output.day3.list}"
+
+# Pushed again and kept.
+- tapOn: "Strength . Upper"
+- tapOn: "Push"
+- assertVisible: "Applied: Pushed"
+- assertVisible: "${output.day2.short}"
+- tapOn: "Navigate up"
+- assertVisible:
+    text: "Strength . Upper"
+    below: "${output.day2.list}"
+    above: "${output.day3.list}"
+- assertVisible:
+    text: "Strength . Lower"
+    below: "${output.day3.list}"
+
+# Skipped, Lower stays on its date and Upper does not move.
+- tapOn: "Strength . Lower"
+- assertVisible: "${output.day3.short}"
+- tapOn: "Skip"
+- assertVisible: "Applied: Skipped"
+- tapOn: "Navigate up"
+- assertVisible:
+    text: "Planned"
+    below: "${output.day2.list}"
+    above: "${output.day3.list}"
+- assertVisible:
+    text: "Skipped"
+    below: "${output.day3.list}"
+- tapOn: "Month"
+- assertVisible: "${output.day2.month}, Strength, Upper, planned"
+- assertVisible: "${output.day3.month}, Strength, Lower, skipped"
+- assertNotVisible: "${output.day1.month}, Strength, Upper, .*"
+
+# Restarted, still in airplane mode: the same dates in both views.
+- launchApp
+- tapOn: "Plan"
+- assertVisible:
+    checked: true
+    containsChild: "Month"
+- assertVisible: "${output.day2.month}, Strength, Upper, planned"
+- assertVisible: "${output.day3.month}, Strength, Lower, skipped"
+- assertNotVisible: "${output.day1.month}, Strength, Upper, .*"
+- tapOn: "List"
+- assertVisible:
+    text: "Strength . Upper"
+    below: "${output.day2.list}"
+    above: "${output.day3.list}"
+- assertVisible:
+    text: "Planned"
+    below: "${output.day2.list}"
+    above: "${output.day3.list}"
+- assertVisible:
+    text: "Strength . Lower"
+    below: "${output.day3.list}"
+- assertVisible:
+    text: "Skipped"
+    below: "${output.day3.list}"

@@ -56,19 +56,103 @@ internal fun recoveryDetailContent(
 
 @Composable
 internal fun recoveryConflictReason(conflict: RecoveryConflictDetail): String =
-    if (conflict.crossProgram) {
+    if (conflict.direction != null) {
+        executionRecoveryReason(conflict)
+    } else if (conflict.crossProgram) {
         crossProgramReason(conflict)
     } else {
         withinProgramReason(conflict)
     }
 
 @Composable
+private fun executionRecoveryReason(conflict: RecoveryConflictDetail): String {
+    val regional = LocalRegionalSettings.current
+    val locale = regional.locale
+    val date = conflict.otherDate ?: return stringResource(R.string.recovery_detail_unavailable)
+    val values =
+        ExecutionRecoveryReasonValues(
+            program = conflict.otherProgramName ?: stringResource(R.string.recovery_other_program_unknown),
+            session = conflict.otherSessionName ?: stringResource(R.string.recovery_other_session_unknown),
+            day = date.format(DateTimeFormatter.ofPattern("EEEE", locale)),
+            time = conflict.otherTime?.format(DateTimeFormatter.ofPattern(regional.timePattern, locale)),
+            elapsed = formatNumber(conflict.elapsedHours.toBigDecimal(), locale, maxFractionDigits = 0),
+            required = formatNumber(conflict.requiredHours.toBigDecimal(), locale, maxFractionDigits = 0),
+        )
+    return when (conflict.direction) {
+        dk.rohden.denz.domain.recovery.RecoveryWarningDirection.BEFORE -> executionBeforeReason(conflict, values)
+        dk.rohden.denz.domain.recovery.RecoveryWarningDirection.AFTER -> executionAfterReason(conflict, values)
+        else -> stringResource(R.string.recovery_detail_unavailable)
+    }
+}
+
+private data class ExecutionRecoveryReasonValues(
+    val program: String,
+    val session: String,
+    val day: String,
+    val time: String?,
+    val elapsed: String,
+    val required: String,
+)
+
+@Composable
+private fun executionBeforeReason(
+    conflict: RecoveryConflictDetail,
+    values: ExecutionRecoveryReasonValues,
+): String =
+    values.time?.let { time ->
+        stringResource(
+            R.string.recovery_detail_execution_before_timed,
+            conflict.muscleName,
+            values.program,
+            values.session,
+            values.day,
+            time,
+            values.elapsed,
+            values.required,
+        )
+    } ?: stringResource(
+        R.string.recovery_detail_execution_before_date,
+        conflict.muscleName,
+        values.program,
+        values.session,
+        values.day,
+        values.elapsed,
+        values.required,
+    )
+
+@Composable
+private fun executionAfterReason(
+    conflict: RecoveryConflictDetail,
+    values: ExecutionRecoveryReasonValues,
+): String =
+    values.time?.let { time ->
+        stringResource(
+            R.string.recovery_detail_execution_after_timed,
+            conflict.muscleName,
+            values.program,
+            values.session,
+            values.day,
+            time,
+            values.elapsed,
+            values.required,
+        )
+    } ?: stringResource(
+        R.string.recovery_detail_execution_after_date,
+        conflict.muscleName,
+        values.program,
+        values.session,
+        values.day,
+        values.elapsed,
+        values.required,
+    )
+
+@Composable
 private fun crossProgramReason(conflict: RecoveryConflictDetail): String {
     val regional = LocalRegionalSettings.current
     val locale = regional.locale
     val date = conflict.otherDate
-    val program = conflict.otherProgramName
-    return if (date == null || program == null) {
+    val program = conflict.otherProgramName ?: stringResource(R.string.recovery_other_program_unknown)
+    return if (date == null) {
         stringResource(R.string.recovery_detail_unavailable)
     } else {
         val session = conflict.otherSessionName ?: stringResource(R.string.recovery_other_session_unknown)

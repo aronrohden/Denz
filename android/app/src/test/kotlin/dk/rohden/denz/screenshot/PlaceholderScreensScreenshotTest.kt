@@ -5,7 +5,13 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
 import dk.rohden.denz.auth.data.AccountState
+import dk.rohden.denz.calendar.ui.CalendarRoute
+import dk.rohden.denz.calendar.ui.CalendarViewModel
+import dk.rohden.denz.data.schedule.ScheduleDay
+import dk.rohden.denz.data.schedule.ScheduleSnapshot
+import dk.rohden.denz.data.schedule.ScheduleSource
 import dk.rohden.denz.data.user.validateDisplayName
+import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.exercises.ui.ExercisesTab
 import dk.rohden.denz.exercises.ui.ExercisesUiState
 import dk.rohden.denz.plan.ui.PlanScreen
@@ -20,12 +26,19 @@ import dk.rohden.denz.settings.ui.SETTINGS_CONTENT_TAG
 import dk.rohden.denz.settings.ui.SETTINGS_RECOVERY_MODE_ROW_TAG
 import dk.rohden.denz.settings.ui.SettingsScreen
 import dk.rohden.denz.settings.ui.SettingsUiState
+import dk.rohden.denz.testing.memoryDevicePreferences
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.ParameterizedRobolectricTestRunner.Parameters
 import java.io.File
+import java.time.Clock
+import java.time.LocalDate
+import java.time.ZoneId
 
 @RunWith(ParameterizedRobolectricTestRunner::class)
 class PlaceholderScreensScreenshotTest(
@@ -40,21 +53,28 @@ class PlaceholderScreensScreenshotTest(
 
     @Test
     fun planMatchesItsGoldenAndIsAccessible() {
+        val viewModel = emptyCalendarViewModel()
         rule.setContent {
             MatrixHost {
-                PlanScreen(
-                    onManageMuscleGroups = {},
-                    onManageEquipment = {},
-                    onManageVariations = {},
-                    onNewExercise = {},
-                    exercisesContent = { ExercisesTab(ExercisesUiState(), {}, {}, it) },
-                    onNewGym = {},
-                    onNewProgram = {},
-                    programsContent = {},
-                    gymsContent = {},
-                )
+                ProvideRegionalSettings {
+                    PlanScreen(
+                        onManageMuscleGroups = {},
+                        onManageEquipment = {},
+                        onManageVariations = {},
+                        onNewExercise = {},
+                        exercisesContent = { ExercisesTab(ExercisesUiState(), {}, {}, it) },
+                        onNewGym = {},
+                        onNewProgram = {},
+                        programsContent = {},
+                        gymsContent = {},
+                        calendarContent = { padding, onGoToPrograms ->
+                            CalendarRoute(viewModel, padding, onGoToPrograms)
+                        },
+                    )
+                }
             }
         }
+        rule.waitForIdle()
 
         rule.checkAccessibility()
         rule.captureMatrixScreenshot("Plan", case)
@@ -160,6 +180,16 @@ class PlaceholderScreensScreenshotTest(
                 )
             }
         }
+    }
+
+    private fun emptyCalendarViewModel(): CalendarViewModel {
+        val today = LocalDate.of(2026, 12, 31)
+        val source =
+            object : ScheduleSource {
+                override fun observeProjections(horizonDays: Long): Flow<ScheduleSnapshot> =
+                    flowOf(ScheduleSnapshot(ScheduleDay(today, ZoneId.of("UTC")), emptyList()))
+            }
+        return CalendarViewModel(source, memoryDevicePreferences(), Dispatchers.Unconfined, clock = Clock.systemUTC())
     }
 
     companion object {

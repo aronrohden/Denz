@@ -28,4 +28,16 @@ class BaselineProfileGenerator {
             openImportPreview()
         }
     }
+
+    // On its own, because started programs change the lists that the journeys above expect.
+    @Test
+    fun generateCalendar() {
+        clearApp()
+        baselineProfileRule.collect(packageName = TARGET_PACKAGE) {
+            launchHome()
+            requireAppDrawn()
+            ensureCalendarPrograms()
+            calendarJourney()
+        }
+    }
 }

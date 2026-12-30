@@ -85,7 +85,8 @@ After `scheduling-calendar` the user can build programs, see when each session i
   - new synced log data types (workout, performed exercise, performed set with snapshot targets) and a machine-settings note type, with a tested database migration;
   - pure logging rules (statuses, prefill, suggestion, last result, minimal PB, volume, auto-finish);
   - the workout screen, mini bar, progress bar, log detail, Settings > Workout and the interim Home entry;
-  - the real binding of `scheduling-calendar`'s workout-logging contract.
+  - the real binding of `scheduling-calendar`'s workout-logging contract;
+  - a fix deferred from `scheduling-calendar`: a phase trained before its planned start whose days are then all replaced is no longer scheduled again. The `scheduling` spec already requires this.
 
   Backend: only the sync contract entries for the new types. Infrastructure: the Play app signing and upload certificate fingerprints are added to the dev sign-in registration, so Play-installed builds can sign in (assumed). Build: release signing with the upload key, versioning and the keystore guards from `play-readiness` D2/D3.
 - **Dependencies on other changes**:

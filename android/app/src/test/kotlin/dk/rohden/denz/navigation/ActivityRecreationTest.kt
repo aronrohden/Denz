@@ -1,26 +1,35 @@
 package dk.rohden.denz.navigation
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextReplacement
+import androidx.test.core.app.ApplicationProvider
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import dk.rohden.denz.DenzApplication
 import dk.rohden.denz.MainActivity
 import dk.rohden.denz.R
+import dk.rohden.denz.exercises.ui.EXERCISES_LIST_TAG
 import dk.rohden.denz.testing.BRAND_DARK_SURFACE
 import dk.rohden.denz.testing.SCROLLED_ROW
 import dk.rohden.denz.testing.renderedRootColor
 import dk.rohden.denz.testing.screenTitle
 import dk.rohden.denz.testing.string
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -110,6 +119,7 @@ class ActivityRecreationTest {
     @Test
     fun rotationKeepsTheExerciseSearchAndFilters() {
         rule.navigationItem(R.string.plan_title).performClick()
+        rule.planTab(R.string.plan_tab_exercises).performClick()
         rule
             .onNode(hasSetTextAction() and hasText(string(R.string.exercise_search_label)))
             .performTextReplacement("press")
@@ -124,17 +134,39 @@ class ActivityRecreationTest {
 
     @Test
     fun recreationKeepsPlansScrollPosition() {
+        // The preferences store is one per JVM, so an earlier test can leave the mark that the default content is in,
+        // and then this test's empty database gets no exercises to scroll.
+        runBlocking {
+            ApplicationProvider.getApplicationContext<DenzApplication>().defaultContentImporter.importAgain()
+        }
         rule.navigationItem(R.string.plan_title).performClick()
-        rule.planTab(R.string.plan_tab_calendar).performClick()
-        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(SCROLLED_ROW)
+        rule.planTab(R.string.plan_tab_exercises).performClick()
+        rule.waitUntil(TIMEOUT_MILLIS) { exerciseRows().size > 1 }
+        val firstRow = exerciseRows().first()
+        rule.onNodeWithTag(EXERCISES_LIST_TAG).performScrollToIndex(SCROLLED_ROW)
         rule.waitForIdle()
+        val scrolledRow = exerciseRows().first()
 
         RuntimeEnvironment.setQualifiers("w891dp-h411dp-land")
         recreateActivity()
 
-        rule.onNodeWithText(string(R.string.placeholder_row, SCROLLED_ROW)).assertIsDisplayed()
-        rule.onNodeWithText(string(R.string.placeholder_row, 1)).assertDoesNotExist()
+        rule.waitUntil(TIMEOUT_MILLIS) { exerciseRows().isNotEmpty() }
+        rule.onNodeWithText(scrolledRow).assertIsDisplayed()
+        rule.onNodeWithText(firstRow).assertDoesNotExist()
     }
+
+    /** The first text of each exercise row that is composed. */
+    private fun exerciseRows(): List<String> =
+        rule
+            .onAllNodes(hasAnyAncestor(hasTestTag(EXERCISES_LIST_TAG)) and hasClickAction())
+            .fetchSemanticsNodes()
+            .mapNotNull {
+                it.config
+                    .getOrNull(SemanticsProperties.Text)
+                    ?.firstOrNull()
+                    ?.text
+            }
 }
 
 private const val LARGE_FONT_SCALE = 2.0f
+private const val TIMEOUT_MILLIS = 10_000L

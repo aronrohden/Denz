@@ -65,6 +65,24 @@ class DevicePreferencesRepositoryTest {
         }
 
     @Test
+    fun unknownCalendarViewUsesMonthDefault() =
+        runBlocking {
+            val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+            val dataStore =
+                PreferenceDataStoreFactory.create(scope = scope) {
+                    temporaryFolder.newFile("unknown_calendar_view.preferences_pb")
+                }
+            try {
+                dataStore.edit { it[stringPreferencesKey("calendar_view")] = "week" }
+
+                assertThat(DevicePreferencesRepository(dataStore).observe().first().calendarView)
+                    .isEqualTo(CalendarViewPreference.MONTH)
+            } finally {
+                scope.cancel()
+            }
+        }
+
+    @Test
     fun unreadableDevicePreferencesUseDefaultsForThemeAndWelcomeCard() =
         runBlocking {
             val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -151,6 +169,35 @@ class DevicePreferencesRepositoryTest {
                     startup.cancelAndJoin()
                     reader.cancelAndJoin()
                 }
+            }
+        }
+
+    @Test
+    fun selectedCalendarViewSurvivesStoreReopen() =
+        runBlocking {
+            val file = temporaryFolder.newFile("calendar_view.preferences_pb")
+            val writer = SupervisorJob()
+            try {
+                val firstStore =
+                    PreferenceDataStoreFactory.create(
+                        scope = CoroutineScope(coroutineContext + writer),
+                    ) { file }
+                DevicePreferencesRepository(firstStore).setCalendarView(CalendarViewPreference.LIST)
+            } finally {
+                withContext(NonCancellable) { writer.cancelAndJoin() }
+            }
+
+            val reader = SupervisorJob()
+            try {
+                val reopenedStore =
+                    PreferenceDataStoreFactory.create(
+                        scope = CoroutineScope(coroutineContext + reader),
+                    ) { file }
+
+                assertThat(DevicePreferencesRepository(reopenedStore).observe().first().calendarView)
+                    .isEqualTo(CalendarViewPreference.LIST)
+            } finally {
+                withContext(NonCancellable) { reader.cancelAndJoin() }
             }
         }
 }

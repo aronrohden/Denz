@@ -3,6 +3,7 @@ package dk.rohden.denz.programs.ui
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import dk.rohden.denz.designsystem.MessagePrompt
+import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.domain.exercise.NameError
 import dk.rohden.denz.domain.exercise.NameResult
 import dk.rohden.denz.domain.exercise.cutForDisplay
@@ -28,6 +29,7 @@ import dk.rohden.denz.domain.program.currentPhase
 import dk.rohden.denz.domain.program.session
 import dk.rohden.denz.domain.program.validatePlanName
 import dk.rohden.denz.domain.program.validateProgramName
+import dk.rohden.denz.domain.schedule.PhaseActionAvailability
 import dk.rohden.denz.recovery.ui.MoveDaySheetState
 import dk.rohden.denz.recovery.ui.RecoveryPillModel
 import dk.rohden.denz.recovery.ui.RecoveryWarningRow
@@ -54,6 +56,9 @@ sealed interface ProgramItem {
         val canMoveDown: Boolean,
         val canDuplicate: Boolean,
         val canDelete: Boolean,
+        val canEnd: Boolean = false,
+        val canSkip: Boolean = false,
+        val canRepeat: Boolean = false,
     ) : ProgramItem
 
     data class Day(
@@ -203,11 +208,19 @@ data class ProgramUiState(
     val recoveryWarnings: List<RecoveryWarningRow> = emptyList(),
     val moveDay: MoveDaySheetState? = null,
     val refusal: RefusalUiState? = null,
+    val schedule: ProgramScheduleUiState = ProgramScheduleUiState(),
 ) {
     /** The items of the list before the program's own: the timeline, always there with phases, and what precedes it. */
     val itemsBeforePhases: Int
         get() = 1 + listOf(!readOnly, credit != null, gyms.isNotEmpty() || recoveryCount > 0).count { it }
 }
+
+@Immutable
+data class ProgramScheduleUiState(
+    val currentPhaseId: String? = null,
+    val actionsByPhase: Map<String, PhaseActionAvailability> = emptyMap(),
+    val undoPrompt: UndoPrompt? = null,
+)
 
 internal fun String.shownPlanName(): String? = takeIf { it.isNotBlank() }?.cutForDisplay(PLAN_NAME_MAX_CODE_POINTS)
 
@@ -222,6 +235,15 @@ internal fun programUiState(
     val program = state.overlay.shown
     val title = program?.name?.cutForDisplay(PROGRAM_NAME_MAX_CODE_POINTS).orEmpty()
     val readOnly = program?.defaultKey != null
+    val currentPhaseId =
+        program?.let {
+            if (it.lifecycle == Lifecycle.Known.ACTIVE) {
+                context.schedule.currentPhaseId ?: currentPhase(it)?.id
+            } else {
+                currentPhase(it)?.id
+            }
+        }
+    val openPhases = view.open ?: setOfNotNull(currentPhaseId)
     return ProgramUiState(
         loaded = state.loaded,
         missing = state.loaded && program == null,
@@ -236,10 +258,10 @@ internal fun programUiState(
         name = programName.text ?: title,
         nameError = programName.text?.let { (validateProgramName(it) as? NameResult.Invalid)?.error },
         nameResets = programName.resets,
-        timeline = program?.timeline().orEmpty(),
+        timeline = program?.timeline(currentPhaseId).orEmpty(),
         items =
             program
-                ?.items(view.open.orEmpty(), texts, context.recovery.sessionPills)
+                ?.items(openPhases, texts, context.recovery.sessionPills, context.schedule.actionsByPhase)
                 .orEmpty()
                 .filterNot { readOnly && it is ProgramItem.AddDay },
         canAddPhase = !readOnly && program != null && canAddPhase(program),
@@ -258,6 +280,7 @@ internal fun programUiState(
         recoveryCount = context.recovery.warningCount,
         recoveryWarnings = context.recovery.warnings,
         refusal = state.refusal,
+        schedule = context.schedule,
     )
 }
 
@@ -282,9 +305,8 @@ private val Phase.shownGapDays: Int
 private val Phase.runDays: Int
     get() = days.size * ((shownLength as? PhaseLength.Repeat)?.count ?: 1)
 
-private fun Program.timeline(): List<TimelinePhase> {
+private fun Program.timeline(currentPhaseId: String?): List<TimelinePhase> {
     if (phases.size < 2) return emptyList()
-    val current = currentPhase(this)?.id
     return phases.mapIndexed { index, phase ->
         TimelinePhase(
             id = phase.id,
@@ -293,7 +315,7 @@ private fun Program.timeline(): List<TimelinePhase> {
             length = phase.shownLength,
             days = phase.runDays,
             gapDays = phase.shownGapDays,
-            current = phase.id == current,
+            current = phase.id == currentPhaseId,
         )
     }
 }
@@ -302,6 +324,7 @@ private fun Program.items(
     open: Set<String>,
     texts: (Int, SessionItem) -> SessionTexts,
     recoveryPills: Map<String, RecoveryPillModel>,
+    actionsByPhase: Map<String, PhaseActionAvailability>,
 ): List<ProgramItem> {
     if (phases.size < 2) return phases.flatMap { it.dayItems(number = null, texts, recoveryPills) }
     return phases.flatMapIndexed { index, phase ->
@@ -319,6 +342,9 @@ private fun Program.items(
                 canMoveDown = index < phases.lastIndex,
                 canDuplicate = canAddPhase(this),
                 canDelete = canRemovePhase(this),
+                canEnd = actionsByPhase[phase.id]?.canEnd == true,
+                canSkip = actionsByPhase[phase.id]?.canSkip == true,
+                canRepeat = actionsByPhase[phase.id]?.canRepeat == true,
             )
         listOf(header) + if (header.open) phase.dayItems(header.number, texts, recoveryPills) else emptyList()
     }

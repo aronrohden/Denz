@@ -43,6 +43,11 @@ interface ProgramDao {
     )
     fun observeSummaries(catalogue: Boolean = false): Flow<List<ProgramSummaryRow>>
 
+    @Query(
+        "SELECT * FROM program WHERE deleted_at IS NULL AND default_key IS NULL AND lifecycle = 'active' ORDER BY id",
+    )
+    suspend fun findLiveActive(): List<ProgramEntity>
+
     @Query("SELECT name FROM program WHERE deleted_at IS NULL AND default_key IS NULL")
     suspend fun findOwnLiveNames(): List<String>
 

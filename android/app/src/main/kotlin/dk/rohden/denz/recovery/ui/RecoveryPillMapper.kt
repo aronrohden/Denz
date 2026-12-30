@@ -12,6 +12,7 @@ import dk.rohden.denz.domain.recovery.ConflictKind
 import dk.rohden.denz.domain.recovery.RecoveryConflict
 import dk.rohden.denz.domain.recovery.RecoveryInputs
 import dk.rohden.denz.domain.recovery.RecoveryReport
+import dk.rohden.denz.domain.recovery.RecoveryWarningDirection
 import java.text.Collator
 import java.time.LocalDate
 import java.time.LocalTime
@@ -55,6 +56,7 @@ data class RecoveryConflictDetail(
     val otherSessionName: String? = null,
     val otherDate: LocalDate? = null,
     val otherTime: LocalTime? = null,
+    val direction: RecoveryWarningDirection? = null,
 )
 
 @Immutable

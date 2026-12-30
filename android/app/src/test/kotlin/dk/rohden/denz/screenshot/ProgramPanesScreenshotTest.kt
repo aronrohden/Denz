@@ -103,7 +103,12 @@ class ProgramPanesScreenshotTest(
                             onLeave = {},
                             listPane = { pane ->
                                 LaunchedEffect(Unit) { pane.open("push") }
-                                ProgramScreen(programState, onNavigateUp = {}, callbacks = ProgramCallbacks())
+                                ProgramScreen(
+                                    programState,
+                                    onNavigateUp = {},
+                                    callbacks = ProgramCallbacks(),
+                                    todayInZone = { java.time.LocalDate.of(2026, 12, 29) },
+                                )
                             },
                             detailPane = { id, pane ->
                                 if (openBlock) LaunchedEffect(Unit) { pane.open("press") }

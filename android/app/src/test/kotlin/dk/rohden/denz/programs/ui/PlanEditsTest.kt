@@ -28,6 +28,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import java.time.LocalDate
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlanEditsTest {
@@ -281,6 +282,7 @@ class PlanEditsTest {
         override fun change(
             programId: String,
             change: LifecycleChange,
+            startDay: LocalDate?,
         ): Deferred<Boolean> {
             calls += "change:$change"
             return CompletableDeferred(true)
@@ -289,7 +291,10 @@ class PlanEditsTest {
         override fun copy(
             programId: String,
             start: Boolean,
+            startDay: LocalDate?,
         ): Deferred<String?> = error("Not used")
+
+        override fun backfillRuns(): Deferred<Unit> = CompletableDeferred(Unit)
 
         override fun delete(programId: String): Deferred<DeletedProgram?> = error("Not used")
 

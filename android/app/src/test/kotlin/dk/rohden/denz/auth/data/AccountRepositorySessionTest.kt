@@ -18,6 +18,7 @@ import dk.rohden.denz.testing.tapUntil
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -324,20 +325,23 @@ class AccountRepositorySessionTest {
             fixture.auth.account = account(OTHER_ACCOUNT_ID)
             fixture.me.answer = { meResponse(OTHER_ACCOUNT_ID) }
             // Runs inside the sign-out, between saying signed out and cleaning up, so the sign-in gets there first.
+            val signOut = CompletableDeferred<Job>()
+            var earlier = emptySet<Job>()
             val signedIn =
                 fixture.scope.launch(Dispatchers.Unconfined) {
                     repository.state.first { it == AccountState.SignedOut }
+                    // Before the sign-in, while the sign-out is still the only job started since.
+                    signOut.complete((fixture.scope.jobs() - earlier).single())
                     repository.signIn(fixture.activity)
                     // Polled: a state flow notifies nobody while a collector holds up the thread that set it.
                     val deciding = AccountState.Deciding(AccountState.Prompt.UseOtherAccountData)
                     tapUntil({ repository.state.value == deciding }) { Thread.sleep(10) }
                 }
-            val earlier = fixture.scope.jobs()
+            earlier = fixture.scope.jobs()
 
             repository.signOut(removeData = false)
-            val signOut = (fixture.scope.jobs() - earlier).single()
             signedIn.join()
-            signOut.join()
+            signOut.await().join()
 
             assertThat(fixture.auth.cached?.objectId).isEqualTo(OTHER_ACCOUNT_ID)
             assertThat(fixture.auth.signOuts.value).isEqualTo(0)

@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import assertk.assertThat
 import assertk.assertions.isEmpty
 import dk.rohden.denz.R
+import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.insertLargeProgram
@@ -37,7 +38,18 @@ class LargeProgramScreenTest {
     // What the screen shows until the program is read: the bar, and nothing that waits.
     @Test
     fun aProgramThatIsStillLoadingShowsNoSpinner() {
-        rule.setContent { DenzTheme { ProgramScreen(ProgramUiState(), {}, ProgramCallbacks()) } }
+        rule.setContent {
+            DenzTheme {
+                ProvideRegionalSettings {
+                    ProgramScreen(
+                        ProgramUiState(),
+                        {},
+                        ProgramCallbacks(),
+                        todayInZone = { java.time.LocalDate.of(2026, 12, 29) },
+                    )
+                }
+            }
+        }
 
         rule.onNodeWithContentDescription(string(R.string.action_navigate_up)).assertIsDisplayed()
         assertThat(rule.onAllNodes(spinner).fetchSemanticsNodes()).isEmpty()

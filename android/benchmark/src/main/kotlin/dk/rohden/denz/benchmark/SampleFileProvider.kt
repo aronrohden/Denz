@@ -24,7 +24,8 @@ private const val SAMPLE_FILE = """
 
 const val LARGE_PROGRAM_FILE_NAME = "large-program.denz.json"
 
-/** Hands the app Denz files: a small one for the journey through the import preview, and the large program to seed. */
+/** Hands the app Denz files: a small one for the journey through the import preview, and the
+ * large and the calendar programs to seed. */
 class SampleFileProvider : ContentProvider() {
     override fun onCreate() = true
 
@@ -36,9 +37,16 @@ class SampleFileProvider : ContentProvider() {
             uri,
             MIME_TYPE,
             null,
-            if (uri.lastPathSegment == LARGE_PROGRAM_FILE_NAME) largeProgramFile() else SAMPLE_FILE,
+            fileNamed(uri.lastPathSegment),
         ) { output, _, _, _, file ->
             ParcelFileDescriptor.AutoCloseOutputStream(output).use { it.write(file.orEmpty().toByteArray()) }
+        }
+
+    private fun fileNamed(name: String?): String =
+        if (name == LARGE_PROGRAM_FILE_NAME) {
+            largeProgramFile()
+        } else {
+            calendarProgramNumber(name)?.let(::calendarProgramFile) ?: SAMPLE_FILE
         }
 
     override fun getType(uri: Uri) = MIME_TYPE

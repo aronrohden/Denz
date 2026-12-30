@@ -34,6 +34,7 @@ import assertk.assertions.isGreaterThanOrEqualTo
 import assertk.assertions.isLessThan
 import dk.rohden.denz.R
 import dk.rohden.denz.testing.AppHandles
+import dk.rohden.denz.testing.LongAgenda
 import dk.rohden.denz.testing.screenTitle
 import dk.rohden.denz.testing.showApp
 import dk.rohden.denz.testing.string
@@ -97,7 +98,7 @@ class HideOnScrollTest {
         val hiddenTitleTop = rule.titleTop()
         rule.mainClock.autoAdvance = false
 
-        rule.onNode(hasScrollAction()).performTouchInput { click(center) }
+        rule.tapContentMargin()
         rule.mainClock.advanceTimeBy(FRAMES_INTO_REVEAL * FRAME_MILLIS)
 
         assertThat(rule.titleTop()).isGreaterThan(hiddenTitleTop)
@@ -114,7 +115,7 @@ class HideOnScrollTest {
             BarsFixture { padding ->
                 Column(
                     Modifier.testTag(CONTENT_TAG).padding(padding).fillMaxSize(),
-                ) { Text(string(R.string.plan_calendar_placeholder)) }
+                ) { Text(string(R.string.home_placeholder)) }
             }
         }
         val shownTitleTop = rule.titleTop()
@@ -130,7 +131,7 @@ class HideOnScrollTest {
     fun navigationRailAndPinnedActionsStayFullyVisibleWhileContentScrollsDown() {
         rule.setContent {
             BarsFixture(
-                pinnedActions = { Text(string(R.string.plan_calendar_placeholder), Modifier.testTag(PINNED_TAG)) },
+                pinnedActions = { Text(string(R.string.home_placeholder), Modifier.testTag(PINNED_TAG)) },
             ) { padding ->
                 LazyColumn(Modifier.testTag(CONTENT_TAG), contentPadding = padding) {
                     items(SCROLLING_ROWS) { Text(string(R.string.placeholder_row, it)) }
@@ -200,7 +201,7 @@ class HideOnScrollTest {
 
     @Test
     fun openingAnotherScreenWhileBarsAreHiddenShowsBothBarsFully() {
-        val app = rule.showApp()
+        val app = rule.showApp(calendarSource = LongAgenda)
         val shownHomeTitleTop = rule.screenTitle(R.string.home_title).getBoundsInRoot().top
         rule.navigationItem(R.string.plan_title).performClick()
         // A tab with rows to scroll.
@@ -260,7 +261,7 @@ class HideOnScrollTest {
                     items(SCROLLING_ROWS) { Text(string(R.string.placeholder_row, it)) }
                     item {
                         Text(
-                            string(R.string.plan_calendar_placeholder),
+                            string(R.string.home_placeholder),
                             Modifier.testTag(CLICKABLE_TAG).clickable { clicks++ },
                         )
                     }
@@ -294,7 +295,7 @@ class HideOnScrollTest {
         rule.mainClock.advanceTimeBy(FRAME_MILLIS * 2)
         assertThat(rule.titleTop()).isLessThan(shownTitleTop)
 
-        rule.onNode(hasScrollAction()).performTouchInput { click(center) }
+        rule.tapContentMargin()
         var previousTop = rule.titleTop()
         repeat(SETTLE_FRAMES) {
             rule.mainClock.advanceTimeBy(FRAME_MILLIS)
@@ -311,7 +312,7 @@ class HideOnScrollTest {
     fun tappingThePinnedActionAreaWhileBarsAreHiddenDoesNotShowThem() {
         rule.setContent {
             BarsFixture(
-                pinnedActions = { Text(string(R.string.plan_calendar_placeholder), Modifier.testTag(PINNED_TAG)) },
+                pinnedActions = { Text(string(R.string.home_placeholder), Modifier.testTag(PINNED_TAG)) },
             ) { padding ->
                 LazyColumn(Modifier.testTag(CONTENT_TAG), contentPadding = padding) {
                     items(SCROLLING_ROWS) { Text(string(R.string.placeholder_row, it)) }
@@ -327,6 +328,10 @@ class HideOnScrollTest {
         rule.navigationItem(R.string.plan_title).assertIsNotDisplayed()
         rule.screenTitle(R.string.plan_title).assertIsNotDisplayed()
     }
+
+    /** Taps the content beside its rows. A tap on a session row opens its preview. */
+    private fun ComposeTestRule.tapContentMargin() =
+        onNode(hasScrollAction()).performTouchInput { click(Offset(CONTENT_MARGIN_PX, centerY)) }
 
     private fun ComposeTestRule.dragContentWithoutFling(distancePx: Float) {
         val shownTitleTop = titleTop()
@@ -366,7 +371,7 @@ class HideOnScrollTest {
     private fun ComposeTestRule.titleTop(): Dp = screenTitle(R.string.plan_title).getBoundsInRoot().top
 
     private fun openPlan(): AppHandles {
-        val app = rule.showApp()
+        val app = rule.showApp(calendarSource = LongAgenda)
         rule.navigationItem(R.string.plan_title).performClick()
         rule.screenTitle(R.string.plan_title).assertIsDisplayed()
         // A tab with rows to scroll.
@@ -376,6 +381,7 @@ class HideOnScrollTest {
 
     private companion object {
         const val SMALL_REVERSE_SCROLL_PX = 40f
+        const val CONTENT_MARGIN_PX = 4f
         const val CONTENT_TAG = "content"
         const val PINNED_TAG = "pinned"
         const val CLICKABLE_TAG = "clickable"

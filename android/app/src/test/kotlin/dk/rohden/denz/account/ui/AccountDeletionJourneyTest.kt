@@ -24,6 +24,7 @@ import assertk.assertions.isNull
 import dk.rohden.denz.R
 import dk.rohden.denz.auth.data.AccountLinkStore
 import dk.rohden.denz.auth.ui.ACCOUNT_PROGRESS_TAG
+import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.navigation.DenzApp
 import dk.rohden.denz.profile.ui.ProfileViewModel
@@ -33,6 +34,7 @@ import dk.rohden.denz.testing.AccountFixture
 import dk.rohden.denz.testing.FakeDeletionApi
 import dk.rohden.denz.testing.FakeProfileUser
 import dk.rohden.denz.testing.deletion
+import dk.rohden.denz.testing.emptyCalendarViewModel
 import dk.rohden.denz.testing.emptyExercisesViewModel
 import dk.rohden.denz.testing.emptyGymsViewModel
 import dk.rohden.denz.testing.emptyProgramsViewModel
@@ -204,24 +206,27 @@ class AccountDeletionJourneyTest {
         restoration.setContent {
             val home = rememberHomeViewModel()
             DenzTheme {
-                DenzApp(
-                    homeViewModelProvider = { home },
-                    profileViewModelProvider = { profile },
-                    exercisesViewModelProvider = { emptyExercisesViewModel() },
-                    gymsViewModelProvider = { emptyGymsViewModel() },
-                    programsViewModelProvider = { emptyProgramsViewModel() },
-                    accountDeletionViewModelProvider = {
-                        viewModel {
-                            AccountDeletionViewModel(
-                                fixture.repository,
-                                fixture.deletion(),
-                                fixture.network,
-                                createSavedStateHandle(),
-                                scope,
-                            )
-                        }
-                    },
-                )
+                ProvideRegionalSettings {
+                    DenzApp(
+                        homeViewModelProvider = { home },
+                        profileViewModelProvider = { profile },
+                        exercisesViewModelProvider = { emptyExercisesViewModel() },
+                        gymsViewModelProvider = { emptyGymsViewModel() },
+                        programsViewModelProvider = { emptyProgramsViewModel() },
+                        calendarViewModelProvider = { emptyCalendarViewModel() },
+                        accountDeletionViewModelProvider = {
+                            viewModel {
+                                AccountDeletionViewModel(
+                                    fixture.repository,
+                                    fixture.deletion(),
+                                    fixture.network,
+                                    createSavedStateHandle(),
+                                    scope,
+                                )
+                            }
+                        },
+                    )
+                }
             }
         }
         destination(R.string.profile_title).performClick()

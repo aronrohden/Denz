@@ -1,15 +1,18 @@
 package dk.rohden.denz.benchmark
 
 import androidx.benchmark.macro.CompilationMode
+import androidx.benchmark.macro.ExperimentalMetricApi
 import androidx.benchmark.macro.FrameTimingMetric
 import androidx.benchmark.macro.StartupMode
 import androidx.benchmark.macro.StartupTimingMetric
+import androidx.benchmark.macro.TraceSectionMetric
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import org.junit.Rule
 import org.junit.Test
 
 private const val STARTUP_ITERATIONS = 10
 private const val FRAME_TIMING_ITERATIONS = 5
+private const val FIRST_CONTENT_ITERATIONS = 10
 
 class StartupBenchmark {
     @get:Rule
@@ -103,5 +106,64 @@ class LargeProgramFrameTimingBenchmark {
             },
         ) {
             programsJourney()
+        }
+}
+
+class CalendarFrameTimingBenchmark {
+    @get:Rule
+    val benchmarkRule = MacrobenchmarkRule()
+
+    @Test
+    fun swipeMonthsScrollTheListAndPreviewASession() =
+        benchmarkRule.measureRepeated(
+            packageName = TARGET_PACKAGE,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = CompilationMode.Partial(),
+            startupMode = null,
+            iterations = FRAME_TIMING_ITERATIONS,
+            setupBlock = {
+                if (iteration == 0) clearApp()
+                launchHome()
+                requireAppDrawn()
+                if (iteration == 0) ensureCalendarPrograms()
+            },
+        ) {
+            calendarJourney()
+        }
+}
+
+@OptIn(ExperimentalMetricApi::class)
+class CalendarFirstContentBenchmark {
+    @get:Rule
+    val benchmarkRule = MacrobenchmarkRule()
+
+    // The section is traced by this package, not by the app.
+    @Test
+    fun openTheCalendarForTheFirstTimeAfterAStart() =
+        benchmarkRule.measureRepeated(
+            packageName = TARGET_PACKAGE,
+            metrics =
+                listOf(
+                    TraceSectionMetric(
+                        CALENDAR_FIRST_CONTENT_SECTION,
+                        TraceSectionMetric.Mode.First,
+                        targetPackageOnly = false,
+                    ),
+                ),
+            compilationMode = CompilationMode.Partial(),
+            startupMode = null,
+            iterations = FIRST_CONTENT_ITERATIONS,
+            setupBlock = {
+                if (iteration == 0) {
+                    clearApp()
+                    launchHome()
+                    ensureCalendarPrograms()
+                }
+                killProcess()
+                launchHome()
+                requireAppDrawn()
+            },
+        ) {
+            openCalendar()
         }
 }

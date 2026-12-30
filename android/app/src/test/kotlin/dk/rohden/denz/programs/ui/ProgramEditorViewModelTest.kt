@@ -7,11 +7,20 @@ import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNull
 import dk.rohden.denz.R
+import dk.rohden.denz.data.schedule.ScheduleDay
+import dk.rohden.denz.data.schedule.ScheduleSnapshot
+import dk.rohden.denz.data.schedule.ScheduleSource
 import dk.rohden.denz.domain.exercise.NameError
+import dk.rohden.denz.domain.schedule.Decision
+import dk.rohden.denz.domain.schedule.ProgramRun
+import dk.rohden.denz.domain.schedule.ScheduleProjector
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.ViewModelHarness
+import dk.rohden.denz.testing.insertStrength
 import dk.rohden.denz.testing.testWording
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.runBlocking
@@ -20,6 +29,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.util.Optional
 
 @RunWith(RobolectricTestRunner::class)
 class ProgramEditorViewModelTest {
@@ -37,7 +50,10 @@ class ProgramEditorViewModelTest {
 
     private fun handle() = SavedStateHandle(mapOf("programId" to id))
 
-    private fun viewModel(savedState: SavedStateHandle = handle()): ProgramEditorViewModel {
+    private fun viewModel(
+        savedState: SavedStateHandle = handle(),
+        scheduleSource: Optional<ScheduleSource> = Optional.empty(),
+    ): ProgramEditorViewModel {
         val viewModel =
             harness.register(
                 "program-${models++}",
@@ -54,6 +70,7 @@ class ProgramEditorViewModelTest {
                     data.localUserEdits,
                     clock = Clock.systemUTC(),
                     applicationScope = data.scope,
+                    scheduleSource = scheduleSource,
                 ),
             )
         viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)
@@ -74,6 +91,55 @@ class ProgramEditorViewModelTest {
         assertThat(uiState.items.map { it::class })
             .containsExactly(ProgramItem.Day::class, ProgramItem.AddDay::class)
         assertThat((uiState.items.first() as ProgramItem.Day).sessions.single().exercises).isEqualTo(0)
+    }
+
+    @Test
+    fun anActiveProgramOpensAndMarksThePhaseSelectedByItsProjection() {
+        runBlocking {
+            data.insertStrength()
+            data.planWriter.backfillRuns().await()
+        }
+        val today = LocalDate.now(data.clock)
+        val runRow =
+            runBlocking {
+                data.database
+                    .programRunDao()
+                    .findLiveForProgram("strength")
+                    .single()
+            }
+        val run = ProgramRun(runRow.id, runRow.programId, runRow.createdAt, LocalDate.ofEpochDay(runRow.startDay))
+        val skeleton = checkNotNull(runBlocking { data.programRepository.observeSkeleton("strength").first() })
+        val decisions =
+            listOf(
+                Decision.SkipPhase("skip-base", Instant.EPOCH, "base", today),
+                Decision.SkipPhase("skip-build", Instant.EPOCH, "build", today),
+            )
+        val projection =
+            ScheduleProjector.project(
+                skeleton,
+                run,
+                today,
+                today.plusDays(40),
+                ZoneOffset.UTC,
+                decisions,
+            )
+        val source =
+            object : ScheduleSource {
+                override fun observeProjections(horizonDays: Long) =
+                    flowOf(ScheduleSnapshot(ScheduleDay(today, ZoneOffset.UTC), listOf(projection)))
+            }
+        val viewModel =
+            viewModel(
+                savedState = SavedStateHandle(mapOf("programId" to "strength")),
+                scheduleSource = Optional.of(source),
+            )
+
+        harness.awaitTrue { viewModel.uiState.value.schedule.currentPhaseId == "peak" }
+        val state = viewModel.uiState.value
+
+        assertThat(state.timeline.single { it.id == "peak" }.current).isEqualTo(true)
+        assertThat((state.items.filterIsInstance<ProgramItem.PhaseHeader>().single { it.key == "peak" }).open)
+            .isEqualTo(true)
     }
 
     @Test

@@ -20,9 +20,17 @@ enum class ThemePreference(
     DARK("dark"),
 }
 
+enum class CalendarViewPreference(
+    val code: String,
+) {
+    MONTH("month"),
+    LIST("list"),
+}
+
 data class DevicePreferences(
     val theme: ThemePreference = ThemePreference.SYSTEM,
     val welcomeCardHandled: Boolean = false,
+    val calendarView: CalendarViewPreference = CalendarViewPreference.MONTH,
 )
 
 class DevicePreferencesRepository
@@ -36,6 +44,10 @@ class DevicePreferencesRepository
 
         suspend fun setWelcomeCardHandled(handled: Boolean) {
             dataStore.edit { preferences -> preferences[WELCOME_CARD_HANDLED_KEY] = handled }
+        }
+
+        suspend fun setCalendarView(view: CalendarViewPreference) {
+            dataStore.edit { preferences -> preferences[CALENDAR_VIEW_KEY] = view.code }
         }
 
         fun observe(): Flow<DevicePreferences> =
@@ -52,11 +64,17 @@ class DevicePreferencesRepository
                     DevicePreferences(
                         theme = ThemePreference.entries.firstOrNull { it.code == themeCode } ?: ThemePreference.SYSTEM,
                         welcomeCardHandled = values[WELCOME_CARD_HANDLED_KEY] as? Boolean ?: false,
+                        calendarView =
+                            CalendarViewPreference.entries.firstOrNull {
+                                it.code == values[CALENDAR_VIEW_KEY] as? String
+                            }
+                                ?: CalendarViewPreference.MONTH,
                     )
                 }
 
         internal companion object {
             private val THEME_KEY = stringPreferencesKey("theme")
+            private val CALENDAR_VIEW_KEY = stringPreferencesKey("calendar_view")
             val WELCOME_CARD_HANDLED_KEY = booleanPreferencesKey("welcome_card_handled")
         }
     }

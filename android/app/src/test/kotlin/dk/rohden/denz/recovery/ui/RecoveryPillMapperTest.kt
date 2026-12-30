@@ -19,11 +19,22 @@ import dk.rohden.denz.domain.program.Program
 import dk.rohden.denz.domain.program.Session
 import dk.rohden.denz.domain.recovery.ConflictKey
 import dk.rohden.denz.domain.recovery.ConflictKind
+import dk.rohden.denz.domain.recovery.Moment
 import dk.rohden.denz.domain.recovery.RecoveryConflict
 import dk.rohden.denz.domain.recovery.RecoveryInputs
 import dk.rohden.denz.domain.recovery.RecoveryMuscle
 import dk.rohden.denz.domain.recovery.RecoveryReport
+import dk.rohden.denz.domain.recovery.RecoverySessionReference
+import dk.rohden.denz.domain.recovery.RecoveryWarning
+import dk.rohden.denz.domain.recovery.RecoveryWarningDirection
+import dk.rohden.denz.domain.schedule.OccurrenceKey
+import dk.rohden.denz.domain.schedule.ProjectionEntry
+import dk.rohden.denz.domain.schedule.SessionPosition
+import dk.rohden.denz.domain.schedule.SessionStatus
+import dk.rohden.denz.domain.schedule.SlotKey
 import org.junit.Test
+import java.time.Duration
+import java.time.LocalDate
 import java.util.Locale
 
 private const val CHEST = "chest"
@@ -90,6 +101,47 @@ class RecoveryPillMapperTest {
                     ),
                 ),
         )
+
+    @Test
+    fun executionWarningUsesTheStandardPillModelAndPreservesTheDirection() {
+        val date = LocalDate.of(2026, 12, 30)
+        val candidate =
+            ProjectionEntry.Session(
+                programId = "program",
+                programName = "Strength",
+                date = date,
+                occurrence = OccurrenceKey("run", SlotKey("phase", 0, "day"), "push"),
+                sessionId = "push",
+                name = "Push",
+                timeOfDayMinutes = null,
+                status = SessionStatus.TODAY,
+                position = SessionPosition("Strength", "phase", "Upper", 1, 1, 0, 1, 2),
+                planOrder = 0,
+            )
+        val warning =
+            RecoveryWarning(
+                muscleId = CHEST,
+                otherRef =
+                    RecoverySessionReference.Planned(
+                        "pull",
+                        "Pull",
+                        "running",
+                        "Running",
+                        Moment.dateOnly(date.plusDays(1)),
+                    ),
+                direction = RecoveryWarningDirection.AFTER,
+                elapsed = Duration.ofHours(24),
+                required = Duration.ofHours(48),
+            )
+
+        val pill = checkNotNull(ExecutionRecoveryPillMapper.map(candidate, listOf(warning), inputs))
+
+        assertThat(pill.muscleName).isEqualTo("Chest")
+        assertThat(pill.elapsedHours).isEqualTo(24)
+        assertThat(pill.requiredHours).isEqualTo(48)
+        assertThat(pill.conflicts.single().otherProgramName).isEqualTo("Running")
+        assertThat(pill.conflicts.single().direction).isEqualTo(RecoveryWarningDirection.AFTER)
+    }
 
     @Test
     fun theWorstSessionConflictAndOnlyItsMatchingBlocksAreMapped() {

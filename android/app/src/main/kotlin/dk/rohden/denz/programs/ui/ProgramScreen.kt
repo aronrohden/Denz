@@ -44,6 +44,9 @@ import dk.rohden.denz.designsystem.rememberReorderState
 import dk.rohden.denz.portable.data.ImportTarget
 import dk.rohden.denz.portable.data.TargetKind
 import dk.rohden.denz.recovery.ui.RecoveryWarningRow
+import dk.rohden.denz.schedule.ui.StartDateSheet
+import java.time.LocalDate
+import java.time.ZoneId
 
 const val PROGRAM_ITEMS_TAG = "program_items"
 
@@ -93,7 +96,12 @@ fun ProgramRoute(
                 onAddFromFile = { currentNavigation.onAddFromFile(it) },
             )
         }
-    val shown = if (showsPrompts) uiState else uiState.copy(undo = null, message = null)
+    val shown =
+        if (showsPrompts) {
+            uiState
+        } else {
+            uiState.copy(undo = null, message = null, schedule = uiState.schedule.copy(undoPrompt = null))
+        }
     ProgramScreen(
         shown,
         navigation.onNavigateUp,
@@ -101,6 +109,7 @@ fun ProgramRoute(
         modifier,
         navigation.onOpenSession,
         navigation.onChangeRecovery,
+        viewModel::todayIn,
     )
 }
 
@@ -113,7 +122,12 @@ fun ProgramScreen(
     modifier: Modifier = Modifier,
     onOpenSession: (String) -> Unit = {},
     onChangeRecovery: (String) -> Unit = {},
+    todayInZone: (ZoneId) -> LocalDate,
 ) {
+    val regional = LocalRegionalSettings.current
+    var startDateAction by rememberSaveable { mutableStateOf<ProgramAction?>(null) }
+    var todayEpochDay by rememberSaveable { mutableStateOf(todayInZone(regional.zone).toEpochDay()) }
+    val undo = programUndoState(uiState, callbacks)
     DenzScaffold(
         title = uiState.title,
         modifier = modifier,
@@ -125,11 +139,18 @@ fun ProgramScreen(
             )
         },
         overflowActions = overflowActions(uiState, callbacks),
-        pinnedActions = { uiState.action?.let { LifecycleBar(it, callbacks) } },
+        pinnedActions = {
+            uiState.action?.let { action ->
+                LifecycleBar(action, callbacks) {
+                    todayEpochDay = todayInZone(regional.zone).toEpochDay()
+                    startDateAction = action
+                }
+            }
+        },
         // Under a sheet the offer could not be seen, so it waits until the sheet is closed.
-        undoPrompt = uiState.undo?.takeUnless { uiState.sheetShown }?.let { undoPrompt(it) },
-        onUndo = callbacks.onUndo,
-        onUndoPromptDismiss = callbacks.onUndoDismiss,
+        undoPrompt = undo.prompt,
+        onUndo = undo.onUndo,
+        onUndoPromptDismiss = undo.onDismiss,
         messagePrompt = uiState.message,
         onMessageDismiss = callbacks.onMessageDismiss,
     ) { padding ->
@@ -142,10 +163,21 @@ fun ProgramScreen(
     uiState.settings?.let { PhaseSettingsSheet(it, callbacks.phases) }
     uiState.rename?.let { SessionRenameSheet(it, callbacks.sessions) }
     uiState.time?.let { SessionTimeSheet(it, callbacks.sessions) }
+    startDateAction?.let { action ->
+        StartDateSheet(
+            today = LocalDate.ofEpochDay(todayEpochDay),
+            onConfirm = { date ->
+                when (action) {
+                    ProgramAction.START -> callbacks.onStartWithDate(date)
+                    ProgramAction.RESTART -> callbacks.onRestartWithDate(date)
+                    ProgramAction.CHOOSE -> Unit
+                }
+                startDateAction = null
+            },
+            onDismiss = { startDateAction = null },
+        )
+    }
 }
-
-private val ProgramUiState.sheetShown: Boolean
-    get() = settings != null || rename != null || time != null
 
 @Composable
 private fun ProgramList(
@@ -260,6 +292,13 @@ private fun overflowActions(
     val share = stringResource(R.string.action_share)
     val addFromFile = stringResource(R.string.program_add_from_file)
     val programId = uiState.programId
+    val singlePhaseActions =
+        uiState.singlePhaseId
+            ?.let { phaseId ->
+                uiState.schedule.actionsByPhase[phaseId]?.let { availability ->
+                    phaseActionOverflowActions(phaseId, availability, callbacks)
+                }
+            }.orEmpty()
     return listOfNotNull(
         OverflowAction(share) { callbacks.onShare(programId) },
         OverflowAction(copy, callbacks.onCopy),
@@ -267,19 +306,19 @@ private fun overflowActions(
         OverflowAction(addFromFile) { callbacks.onAddFromFile(ImportTarget(TargetKind.PROGRAM, programId)) }
             .takeIf { uiState.canAddPhase },
         uiState.singlePhaseId?.let { id -> OverflowAction(lengthAndGap) { callbacks.phases.onSettingsOpen(id) } },
-        OverflowAction(delete, callbacks.onDelete),
-    )
+    ) + singlePhaseActions + listOf(OverflowAction(delete, callbacks.onDelete))
 }
 
 @Composable
 private fun LifecycleBar(
     action: ProgramAction,
     callbacks: ProgramCallbacks,
+    onChooseStartDate: () -> Unit,
 ) {
     val (label, onClick) =
         when (action) {
-            ProgramAction.START -> R.string.program_start to callbacks.onStart
-            ProgramAction.RESTART -> R.string.program_restart to callbacks.onRestart
+            ProgramAction.START -> R.string.program_start to onChooseStartDate
+            ProgramAction.RESTART -> R.string.program_restart to onChooseStartDate
             ProgramAction.CHOOSE -> R.string.program_start to callbacks.onStartCopy
         }
     PinnedActionBar {

@@ -28,6 +28,7 @@ import assertk.assertions.isNull
 import dk.rohden.denz.R
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.navigation.navigationItem
+import dk.rohden.denz.navigation.openPlanExercises
 import dk.rohden.denz.settings.ui.SETTINGS_CONTENT_TAG
 import dk.rohden.denz.settings.ui.SETTINGS_PB_MIN_REPS_ROW_TAG
 import dk.rohden.denz.testing.AppHandles
@@ -79,7 +80,7 @@ class PbThresholdScreensTest {
         name: String,
         app: AppHandles = showApp(),
     ): AppHandles {
-        rule.navigationItem(R.string.plan_title).performClick()
+        rule.openPlanExercises()
         awaitNode(hasContentDescription("Back Squat"))
         rule.onNode(field(R.string.exercise_search_label)).performTextReplacement(name)
         awaitNode(hasContentDescription(name))

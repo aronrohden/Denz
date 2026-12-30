@@ -37,10 +37,10 @@ class PinnedActionsRespectSystemBarsTest {
                 DenzNavigationScaffold(selected = TopLevelDestination.Plan, onSelect = {}) {
                     DenzScaffold(
                         title = string(R.string.plan_title),
-                        pinnedActions = { Button(onClick = {}) { Text(string(R.string.plan_calendar_placeholder)) } },
+                        pinnedActions = { Button(onClick = {}) { Text(string(R.string.home_placeholder)) } },
                     ) { padding ->
                         PlaceholderList(
-                            notice = string(R.string.plan_calendar_placeholder),
+                            notice = string(R.string.home_placeholder),
                             contentPadding = padding,
                         )
                     }

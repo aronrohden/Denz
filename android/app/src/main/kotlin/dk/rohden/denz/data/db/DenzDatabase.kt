@@ -28,6 +28,10 @@ import dk.rohden.denz.data.program.ProgramEntity
 import dk.rohden.denz.data.program.ProgramPhaseEntity
 import dk.rohden.denz.data.program.ProgramSessionEntity
 import dk.rohden.denz.data.program.ProgramSetEntity
+import dk.rohden.denz.data.schedule.ProgramRunDao
+import dk.rohden.denz.data.schedule.ProgramRunEntity
+import dk.rohden.denz.data.schedule.ScheduleDecisionDao
+import dk.rohden.denz.data.schedule.ScheduleDecisionEntity
 import dk.rohden.denz.data.user.UserPreferencesDao
 import dk.rohden.denz.data.user.UserPreferencesEntity
 import dk.rohden.denz.data.user.UserProfileDao
@@ -57,8 +61,10 @@ import java.util.concurrent.atomic.AtomicLong
         ProgramSessionEntity::class,
         ProgramBlockEntity::class,
         ProgramSetEntity::class,
+        ProgramRunEntity::class,
+        ScheduleDecisionEntity::class,
     ],
-    version = 7,
+    version = 9,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -66,6 +72,8 @@ import java.util.concurrent.atomic.AtomicLong
         AutoMigration(from = 4, to = 5),
         AutoMigration(from = 5, to = 6),
         AutoMigration(from = 6, to = 7),
+        AutoMigration(from = 7, to = 8),
+        AutoMigration(from = 8, to = 9),
     ],
     exportSchema = true,
 )
@@ -101,6 +109,10 @@ abstract class DenzDatabase : RoomDatabase() {
     abstract fun programDao(): ProgramDao
 
     abstract fun planDao(): PlanDao
+
+    abstract fun programRunDao(): ProgramRunDao
+
+    abstract fun scheduleDecisionDao(): ScheduleDecisionDao
 
     companion object {
         const val FILE_NAME = "denz.db"

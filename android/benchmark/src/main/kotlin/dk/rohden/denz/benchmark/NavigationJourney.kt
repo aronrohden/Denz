@@ -25,6 +25,10 @@ private const val TITLE_AND_NAVIGATION_LABEL = 2
 private const val GRID_STEPS = 8
 private const val STALE_RETRIES = 3
 
+// The bars at the top, and those at the bottom, take less than a fifth of the height.
+private const val BARS_PART = 5
+private const val SHORT_SCROLL = 0.5f
+
 // The debounce after an edit and the sync run that follows it.
 private const val SYNC_TIMEOUT_MS = 30_000L
 
@@ -84,9 +88,9 @@ fun MacrobenchmarkScope.signInWithUnsyncedChanges() {
 fun MacrobenchmarkScope.navigationAndScrollJourney() {
     scrollContent()
     openTopLevel("Plan")
-    // A placeholder tab with rows to scroll.
+    // Without a started program. CalendarJourney.kt covers the calendar with programs.
     click(By.text("Calendar"))
-    scrollContent()
+    requireObject(By.text("Go to Programs"))
     exercisesJourney()
     managementJourney()
     gymsJourney()
@@ -356,7 +360,19 @@ private fun Bitmap.hasNonBlackPixel(): Boolean =
     }
 
 // A screen is not scrollable when its content fits the window, so the target may already be on screen.
-internal fun MacrobenchmarkScope.scrollDownTo(target: BySelector) = scrollTo(target, Direction.DOWN)
+internal fun MacrobenchmarkScope.scrollDownTo(target: BySelector) {
+    scrollTo(target, Direction.DOWN)
+    scrollClearOfBottomBars(target)
+}
+
+// The list also shows through behind the bottom bars, where a tap goes to the bar instead.
+private fun MacrobenchmarkScope.scrollClearOfBottomBars(target: BySelector) {
+    val lowest = device.displayHeight - device.displayHeight / BARS_PART
+    if (requireObject(target).visibleBounds.bottom <= lowest || !device.hasObject(By.scrollable(true))) return
+    retryWhenStale { contentList().scroll(Direction.DOWN, SHORT_SCROLL) }
+    device.waitForIdle()
+    requireObject(target)
+}
 
 internal fun MacrobenchmarkScope.scrollUpTo(target: BySelector) = scrollTo(target, Direction.UP)
 
@@ -377,15 +393,24 @@ internal fun MacrobenchmarkScope.scrollContent() {
     fling(Direction.UP)
 }
 
-// The tallest scrollable is the content: the tabs and filter chips scroll sideways.
 private fun MacrobenchmarkScope.fling(direction: Direction) {
     retryWhenStale {
-        requireObject(By.scrollable(true))
-        val list = device.findObjects(By.scrollable(true)).maxBy { it.visibleBounds.height() }
-        list.setGestureMargin(device.displayWidth / 5)
-        list.fling(direction)
+        contentList().fling(direction)
     }
     device.waitForIdle()
+}
+
+// The tallest scrollable is the content: the tabs and filter chips scroll sideways.
+private fun MacrobenchmarkScope.contentList(): UiObject2 {
+    requireObject(By.scrollable(true))
+    val list = device.findObjects(By.scrollable(true)).maxBy { it.visibleBounds.height() }
+    // The list goes on behind the bars, and a gesture that starts on a bar does not scroll it.
+    val bars = device.displayHeight / BARS_PART
+    val side = device.displayWidth / 5
+    val top = maxOf(side, bars - list.visibleBounds.top)
+    val bottom = maxOf(side, list.visibleBounds.bottom - (device.displayHeight - bars))
+    list.setGestureMargins(side, top, side, bottom)
+    return list
 }
 
 internal fun MacrobenchmarkScope.click(selector: BySelector) = retryWhenStale { requireObject(selector).click() }

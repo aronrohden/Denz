@@ -106,6 +106,7 @@ class RecoveryPillsScreenshotTest(
                         ),
                         onNavigateUp = {},
                         callbacks = ProgramCallbacks(),
+                        todayInZone = { java.time.LocalDate.of(2026, 12, 29) },
                     )
                 }
             }
@@ -149,6 +150,7 @@ class RecoveryPillsScreenshotTest(
                         ),
                         onNavigateUp = {},
                         callbacks = ProgramCallbacks(),
+                        todayInZone = { java.time.LocalDate.of(2026, 12, 29) },
                         onChangeRecovery = {},
                     )
                 }

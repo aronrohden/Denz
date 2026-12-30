@@ -29,6 +29,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.text.Collator
+import java.time.Clock
+import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
 
 private const val STOP_TIMEOUT_MILLIS = 5_000L
@@ -98,6 +101,7 @@ data class ProgramsUiState(
     val message: MessagePrompt? = null,
     /** A finished file for the share sheet. */
     val sharedFile: String? = null,
+    val startDateRequest: ProgramStartDateRequest? = null,
 )
 
 private data class Creation(
@@ -115,6 +119,7 @@ class ProgramsViewModel
         private val savedState: SavedStateHandle,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
         sharing: PlanShare,
+        private val clock: Clock,
     ) : ViewModel() {
         private val creation = MutableStateFlow(Creation())
 
@@ -125,6 +130,8 @@ class ProgramsViewModel
                 sharing,
                 viewModelScope,
             ) { copy -> creation.update { it.copy(createdId = copy) } }
+
+        fun todayIn(zone: ZoneId): LocalDate = LocalDate.now(clock.withZone(zone))
 
         private val sheet =
             combine(
@@ -156,6 +163,7 @@ class ProgramsViewModel
                     undo = notice.undo,
                     message = notice.message,
                     sharedFile = notice.sharedFile,
+                    startDateRequest = notice.startDateRequest,
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), ProgramsUiState())
 

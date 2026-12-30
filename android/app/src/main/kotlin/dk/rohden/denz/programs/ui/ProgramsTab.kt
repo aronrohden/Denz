@@ -40,11 +40,13 @@ import dk.rohden.denz.designsystem.DenzIcons
 import dk.rohden.denz.designsystem.FitnessMeaning
 import dk.rohden.denz.designsystem.ItemMenu
 import dk.rohden.denz.designsystem.ItemMenuState
+import dk.rohden.denz.designsystem.LocalRegionalSettings
 import dk.rohden.denz.designsystem.OverflowAction
 import dk.rohden.denz.designsystem.PillDetail
 import dk.rohden.denz.designsystem.ShowBarsAtContentTop
 import dk.rohden.denz.designsystem.StatusPill
 import dk.rohden.denz.designsystem.cappedContentWidth
+import dk.rohden.denz.schedule.ui.StartDateSheet
 
 const val PROGRAMS_LIST_TAG = "programs_list"
 
@@ -84,6 +86,13 @@ fun ProgramsRoute(
         actions::start,
         viewModel::startBlank,
     )
+    uiState.startDateRequest?.let {
+        StartDateSheet(
+            today = viewModel.todayIn(LocalRegionalSettings.current.zone),
+            onConfirm = actions::confirmStart,
+            onDismiss = actions::cancelStart,
+        )
+    }
     uiState.newProgram?.let {
         // Leaving the sheet for another screen closes it, so that it is not there on the way back.
         fun leave(then: () -> Unit) {

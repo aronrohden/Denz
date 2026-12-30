@@ -26,6 +26,8 @@ import dk.rohden.denz.designsystem.OverflowAction
 import dk.rohden.denz.designsystem.moveActions
 import dk.rohden.denz.designsystem.screenReaderActions
 import dk.rohden.denz.domain.program.PhaseLength
+import dk.rohden.denz.domain.schedule.PhaseActionAvailability
+import dk.rohden.denz.domain.schedule.SchedulePhaseAction
 
 @Composable
 internal fun PhaseHeader(
@@ -46,7 +48,7 @@ internal fun PhaseHeader(
     val duplicate = OverflowAction(stringResource(R.string.action_duplicate)) { callbacks.onDuplicate(phase.key) }
     val delete = OverflowAction(stringResource(R.string.action_delete)) { callbacks.onDelete(phase.key) }
     val menu =
-        listOf(settings, share) + moves +
+        listOf(settings, share) + moves + phaseScheduleActions(phase, callbacks) +
             listOfNotNull(duplicate.takeIf { phase.canDuplicate }, delete.takeIf { phase.canDelete })
     val state = stringResource(if (phase.open) R.string.program_phase_open else R.string.program_phase_folded)
     Row(
@@ -85,6 +87,41 @@ internal fun PhaseHeader(
         if (!readOnly) ItemMenu(stringResource(R.string.item_actions, name), menu)
     }
 }
+
+@Composable
+private fun phaseScheduleActions(
+    phase: ProgramItem.PhaseHeader,
+    callbacks: PhaseCallbacks,
+): List<OverflowAction> =
+    listOfNotNull(
+        OverflowAction(stringResource(R.string.program_end_phase)) {
+            callbacks.onScheduleAction(phase.key, SchedulePhaseAction.END)
+        }.takeIf { phase.canEnd },
+        OverflowAction(stringResource(R.string.program_skip_phase)) {
+            callbacks.onScheduleAction(phase.key, SchedulePhaseAction.SKIP)
+        }.takeIf { phase.canSkip },
+        OverflowAction(stringResource(R.string.program_repeat_phase)) {
+            callbacks.onScheduleAction(phase.key, SchedulePhaseAction.REPEAT)
+        }.takeIf { phase.canRepeat },
+    )
+
+@Composable
+internal fun phaseActionOverflowActions(
+    phaseId: String,
+    availability: PhaseActionAvailability,
+    callbacks: ProgramCallbacks,
+): List<OverflowAction> =
+    listOfNotNull(
+        OverflowAction(stringResource(R.string.program_end_phase)) {
+            callbacks.onScheduleAction(phaseId, SchedulePhaseAction.END)
+        }.takeIf { availability.canEnd },
+        OverflowAction(stringResource(R.string.program_skip_phase)) {
+            callbacks.onScheduleAction(phaseId, SchedulePhaseAction.SKIP)
+        }.takeIf { availability.canSkip },
+        OverflowAction(stringResource(R.string.program_repeat_phase)) {
+            callbacks.onScheduleAction(phaseId, SchedulePhaseAction.REPEAT)
+        }.takeIf { availability.canRepeat },
+    )
 
 /** How long a phase runs, with [days] counting its repeats. */
 @Composable

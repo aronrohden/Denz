@@ -20,6 +20,11 @@ const benchmarkData = ({
   largeProgramFrameOverrunP95Ms = -5,
   largeProgramFrameDurationP99Ms = 12,
   largeProgramFrameIterations = 5,
+  calendarFrameOverrunP95Ms = -6,
+  calendarFrameDurationP99Ms = 10,
+  calendarFrameIterations = 5,
+  calendarFirstContentMedianMs = 150,
+  calendarFirstContentIterations = 10,
 } = {}) => ({
   benchmarks: [
     {
@@ -56,6 +61,23 @@ const benchmarkData = ({
         frameDurationCpuMs: { P99: largeProgramFrameDurationP99Ms },
       },
     },
+    {
+      name: 'swipeMonthsScrollTheListAndPreviewASession',
+      className: 'dk.rohden.denz.benchmark.CalendarFrameTimingBenchmark',
+      repeatIterations: calendarFrameIterations,
+      metrics: {},
+      sampledMetrics: {
+        frameOverrunMs: { P95: calendarFrameOverrunP95Ms },
+        frameDurationCpuMs: { P99: calendarFrameDurationP99Ms },
+      },
+    },
+    {
+      name: 'openTheCalendarForTheFirstTimeAfterAStart',
+      className: 'dk.rohden.denz.benchmark.CalendarFirstContentBenchmark',
+      repeatIterations: calendarFirstContentIterations,
+      metrics: { calendarFirstContentFirstMs: { median: calendarFirstContentMedianMs } },
+      sampledMetrics: {},
+    },
   ],
 });
 
@@ -66,6 +88,9 @@ const baseline = {
   freshStartupMedianMs: 600,
   largeProgramFrameOverrunP95Ms: -5,
   largeProgramFrameDurationP99Ms: 12,
+  calendarFrameOverrunP95Ms: -6,
+  calendarFrameDurationP99Ms: 10,
+  calendarFirstContentMedianMs: 150,
 };
 const targets = { checkTargets: true };
 
@@ -340,4 +365,30 @@ test('does not fail while the baseline holds no large program frames yet', () =>
 test('fails when the large program frame benchmark ran fewer than 5 iterations', () => {
   const { failures } = compareBenchmarks(benchmarkData({ largeProgramFrameIterations: 4 }), baseline);
   assert.deepEqual(failures, [{ kind: 'iterations', benchmark: 'largeProgramFrames', measured: 4, minimum: 5 }]);
+});
+
+test('gates the calendar by its frame and first content targets and the baseline rule', () => {
+  const slow = { calendarFrameOverrunP95Ms: 0.5, calendarFrameDurationP99Ms: 50.1, calendarFirstContentMedianMs: 301 };
+  const { failures } = compareBenchmarks(benchmarkData(slow), baseline, targets);
+  assert.deepEqual(failures, [
+    { kind: 'target', metric: 'calendarFrameOverrunP95Ms', measured: 0.5, limit: 0 },
+    { kind: 'target', metric: 'calendarFrameDurationP99Ms', measured: 50.1, limit: 50 },
+    { kind: 'target', metric: 'calendarFirstContentMedianMs', measured: 301, limit: 300 },
+    { kind: 'regression', metric: 'calendarFrameDurationP99Ms', measured: 50.1, baseline: 10 },
+    { kind: 'regression', metric: 'calendarFirstContentMedianMs', measured: 301, baseline: 150 },
+  ]);
+});
+
+test('does not fail while the baseline holds no calendar results yet', () => {
+  const { calendarFrameDurationP99Ms, calendarFirstContentMedianMs, ...older } = baseline;
+  const { failures } = compareBenchmarks(benchmarkData({ calendarFrameDurationP99Ms: 40, calendarFirstContentMedianMs: 290 }), older, targets);
+  assert.deepEqual(failures, []);
+});
+
+test('fails when a calendar benchmark ran too few iterations', () => {
+  const { failures } = compareBenchmarks(benchmarkData({ calendarFrameIterations: 4, calendarFirstContentIterations: 9 }), baseline);
+  assert.deepEqual(failures, [
+    { kind: 'iterations', benchmark: 'calendarFrames', measured: 4, minimum: 5 },
+    { kind: 'iterations', benchmark: 'calendarFirstContent', measured: 9, minimum: 10 },
+  ]);
 });

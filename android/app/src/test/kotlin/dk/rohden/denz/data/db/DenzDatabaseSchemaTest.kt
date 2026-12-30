@@ -23,12 +23,12 @@ import java.io.File
 class DenzDatabaseSchemaTest {
     @Test
     fun committedRoomSchemaFollowsTheSyncReadyConvention() {
-        val schema = File("schemas/dk.rohden.denz.data.db.DenzDatabase/7.json").readText()
+        val schema = File("schemas/dk.rohden.denz.data.db.DenzDatabase/9.json").readText()
         val entities = JSONObject(schema).getJSONObject("database").getJSONArray("entities")
         val tables = (0 until entities.length()).map { entities.getJSONObject(it).getString("tableName") }.toSet()
 
         assertThat(schemaViolations(schema)).isEmpty()
-        assertThat(JSONObject(schema).getJSONObject("database").getInt("version")).isEqualTo(7)
+        assertThat(JSONObject(schema).getJSONObject("database").getInt("version")).isEqualTo(9)
         assertThat(tables)
             .isEqualTo(
                 setOf(
@@ -50,8 +50,58 @@ class DenzDatabaseSchemaTest {
                     "program_session",
                     "program_block",
                     "program_set",
+                    "program_run",
+                    "schedule_decision",
                 ),
             )
+    }
+
+    @Test
+    fun scheduleDecisionHasItsDesignFieldsAndLookupIndexes() {
+        val schema = JSONObject(File("schemas/dk.rohden.denz.data.db.DenzDatabase/9.json").readText())
+        val entity =
+            schema
+                .getJSONObject("database")
+                .getJSONArray("entities")
+                .let { entities ->
+                    (0 until entities.length())
+                        .map(entities::getJSONObject)
+                        .single { it.getString("tableName") == "schedule_decision" }
+                }
+        val columns =
+            entity.getJSONArray("fields").let { fields ->
+                (0 until fields.length()).map { fields.getJSONObject(it).getString("columnName") }.toSet()
+            }
+        assertThat(
+            columns.containsAll(
+                setOf(
+                    "program_id",
+                    "run_id",
+                    "kind",
+                    "phase_id",
+                    "iteration",
+                    "day_id",
+                    "session_id",
+                    "target_day",
+                    "before_phase_id",
+                    "before_iteration",
+                    "before_day_id",
+                    "decided_day",
+                ),
+            ),
+        ).isEqualTo(true)
+        val indexes =
+            entity.getJSONArray("indices").let { values ->
+                (0 until values.length())
+                    .map {
+                        values
+                            .getJSONObject(
+                                it,
+                            ).getJSONArray("columnNames")
+                            .getString(0)
+                    }.toSet()
+            }
+        assertThat(indexes).isEqualTo(setOf("program_id", "run_id"))
     }
 
     @Test

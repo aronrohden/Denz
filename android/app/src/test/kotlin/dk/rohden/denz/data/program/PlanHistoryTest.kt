@@ -37,6 +37,7 @@ private const val DAY = "program_day"
 private const val SESSION = "program_session"
 private const val BLOCK = "program_block"
 private const val SET = "program_set"
+private const val RUN = "program_run"
 
 /**
  * Edits of a plan that has been trained. The table `logged_set` stands for the copy that workout logging takes of the
@@ -251,7 +252,7 @@ class PlanHistoryTest {
         runBlocking { writer.complete("strength").await() }
         assertThat(written()).isEqualTo(mapOf(PROGRAM to 1))
         runBlocking { writer.restart("strength").await() }
-        assertThat(written()).isEqualTo(mapOf(PROGRAM to 1))
+        assertThat(written()).isEqualTo(mapOf(PROGRAM to 1, RUN to 1))
     }
 
     private var next = 0

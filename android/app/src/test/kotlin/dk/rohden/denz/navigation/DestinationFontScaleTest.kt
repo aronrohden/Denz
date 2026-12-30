@@ -14,6 +14,9 @@ import dk.rohden.denz.R
 import dk.rohden.denz.profile.ui.PROFILE_CONTENT_TAG
 import dk.rohden.denz.settings.ui.SETTINGS_CONTENT_TAG
 import dk.rohden.denz.testing.FontScaleCase
+import dk.rohden.denz.testing.LONG_AGENDA_ROWS
+import dk.rohden.denz.testing.LongAgenda
+import dk.rohden.denz.testing.agendaSession
 import dk.rohden.denz.testing.screenTitle
 import dk.rohden.denz.testing.showApp
 import dk.rohden.denz.testing.string
@@ -36,12 +39,12 @@ class DestinationFontScaleTest(
 
     @Test
     fun planKeepsItsTitleNavigationAndLastRowReachable() {
-        rule.showApp()
+        rule.showApp(calendarSource = LongAgenda)
         rule.navigationItem(R.string.plan_title).performClick()
 
         rule.assertTitleAndNavigationReachable(R.string.plan_title)
         rule.showPlanTab(R.string.plan_tab_calendar).performClick()
-        rule.assertLastPlaceholderRowScrollsIntoView()
+        rule.assertLastAgendaRowScrollsIntoView()
     }
 
     @Test
@@ -75,14 +78,13 @@ class DestinationFontScaleTest(
         TopLevelDestination.entries.forEach { navigationItem(it.label).assertIsDisplayed() }
     }
 
-    private fun ComposeTestRule.assertLastPlaceholderRowScrollsIntoView() {
-        onNode(hasScrollToIndexAction()).performScrollToIndex(LAST_ROW)
-        onNodeWithText(string(R.string.placeholder_row, LAST_ROW)).assertIsDisplayed()
+    private fun ComposeTestRule.assertLastAgendaRowScrollsIntoView() {
+        onNode(hasScrollToIndexAction()).performScrollToIndex(LONG_AGENDA_ROWS - 1)
+        onNodeWithText(agendaSession(LONG_AGENDA_ROWS / 2)).assertIsDisplayed()
     }
 
     companion object {
         private const val ABOUT_SECTION_ITEM_INDEX = 11
-        private const val LAST_ROW = 40
         private const val LAST_PROFILE_ITEM = 4
 
         @JvmStatic

@@ -428,6 +428,7 @@ class RecoveryPillScreenTest {
                         onNavigateUp = {},
                         callbacks = ProgramCallbacks(),
                         onChangeRecovery = { changedGroup = it },
+                        todayInZone = { java.time.LocalDate.of(2026, 12, 29) },
                     )
                 }
             }
@@ -628,31 +629,6 @@ class RecoveryPillScreenTest {
         }
     }
 
-    private fun conflict() =
-        RecoveryConflictDetail(
-            muscleId = "chest",
-            muscleName = "Chest",
-            earlierSessionId = "upper",
-            earlierSessionName = "Upper",
-            earlierSessionNumber = 1,
-            earlierDayNumber = 1,
-            earlierPhaseName = "Upper",
-            earlierPhaseNumber = 1,
-            laterSessionId = "push",
-            laterSessionName = "Push",
-            laterSessionNumber = 1,
-            laterDayId = "day-2",
-            laterDayNumber = 2,
-            laterPhaseId = "phase",
-            laterPhaseName = "Upper",
-            laterPhaseNumber = 1,
-            laterPhaseDayCount = 3,
-            elapsedHours = 24,
-            requiredHours = 48,
-            previousRepetition = false,
-            previousPhase = false,
-        )
-
     private fun readOnlyProgramState(pill: RecoveryPillModel): ProgramUiState {
         val conflict = pill.conflicts.first()
         val session =
@@ -707,3 +683,28 @@ class RecoveryPillScreenTest {
         )
     }
 }
+
+private fun conflict() =
+    RecoveryConflictDetail(
+        muscleId = "chest",
+        muscleName = "Chest",
+        earlierSessionId = "upper",
+        earlierSessionName = "Upper",
+        earlierSessionNumber = 1,
+        earlierDayNumber = 1,
+        earlierPhaseName = "Upper",
+        earlierPhaseNumber = 1,
+        laterSessionId = "push",
+        laterSessionName = "Push",
+        laterSessionNumber = 1,
+        laterDayId = "day-2",
+        laterDayNumber = 2,
+        laterPhaseId = "phase",
+        laterPhaseName = "Upper",
+        laterPhaseNumber = 1,
+        laterPhaseDayCount = 3,
+        elapsedHours = 24,
+        requiredHours = 48,
+        previousRepetition = false,
+        previousPhase = false,
+    )

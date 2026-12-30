@@ -14,6 +14,7 @@ onFlowComplete:
 - assertNotVisible: "Set your name and units"
 - assertVisible: "Placeholder: Home.*"
 - tapOn: "Plan"
+- tapOn: "Exercises"
 - assertVisible: "Exercises"
 - assertVisible: "Back Squat"
 - tapOn: "Search exercises"
@@ -166,6 +167,7 @@ onFlowComplete:
 - tapOn: "Cancel"
 - back
 - tapOn: "Plan"
+- tapOn: "Exercises"
 - tapOn: "Search exercises"
 - inputText: "incline landmine"
 - pressKey: Enter

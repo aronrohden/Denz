@@ -29,7 +29,12 @@ internal fun LazyListScope.programItems(
     items(items, key = ProgramItem::key, contentType = { it::class }) { item ->
         when (item) {
             is ProgramItem.PhaseHeader -> {
-                PhaseHeader(item, callbacks.phases, onShare = callbacks.onShare, readOnly = uiState.readOnly)
+                PhaseHeader(
+                    item,
+                    callbacks.phases,
+                    onShare = callbacks.onShare,
+                    readOnly = uiState.readOnly,
+                )
             }
 
             is ProgramItem.Day -> {

@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 // Far above the ids of the other tabs' prompts, whose snackbars share the host.
 private const val FIRST_PROMPT_ID = 1L shl 32
@@ -27,6 +28,14 @@ internal data class ProgramNotices(
     val message: MessagePrompt? = null,
     /** A finished file for the share sheet. */
     val sharedFile: String? = null,
+    val startDateRequest: ProgramStartDateRequest? = null,
+)
+
+@Immutable
+data class ProgramStartDateRequest(
+    val id: Long,
+    val programId: String,
+    val openAfterStart: Boolean,
 )
 
 /** Copy, share, delete and undo of whole programs. [openCopy] is given the copy that is to be opened. */
@@ -41,9 +50,27 @@ class ProgramListActions internal constructor(
 
     private var deleted: DeletedProgram? = null
     private var lastPromptId = FIRST_PROMPT_ID
+    private var lastStartRequestId = FIRST_PROMPT_ID
     private var starting = false
 
-    fun copy(programId: String) = copy(programId, open = false)
+    /** A [startDay] also starts the copy. */
+    fun copy(
+        programId: String,
+        open: Boolean = false,
+        startDay: LocalDate? = null,
+    ) {
+        val start = startDay != null
+        // A second tap before the first is stored would start a second copy.
+        if (start && starting) return
+        starting = starting || start
+        val copied = editing.copy(programId, start, startDay)
+        scope.launch {
+            val id = copied.await()
+            if (start) starting = false
+            if (id == null) return@launch say(R.string.program_save_failed)
+            if (open) openCopy(id)
+        }
+    }
 
     fun share(programId: String) {
         scope.launch {
@@ -64,12 +91,26 @@ class ProgramListActions internal constructor(
     fun start(
         programId: String,
         open: Boolean = false,
-    ) = copy(programId, open, start = true)
+    ) {
+        mutableNotices.update {
+            it.copy(
+                startDateRequest = ProgramStartDateRequest(++lastStartRequestId, programId, open),
+            )
+        }
+    }
+
+    fun confirmStart(startDay: LocalDate) {
+        val request = notices.value.startDateRequest ?: return
+        mutableNotices.update { it.copy(startDateRequest = null) }
+        copy(request.programId, request.openAfterStart, startDay)
+    }
+
+    fun cancelStart() = mutableNotices.update { it.copy(startDateRequest = null) }
 
     fun delete(programId: String) {
         val deletion = editing.delete(programId)
         scope.launch {
-            val program = deletion.await() ?: return@launch failed()
+            val program = deletion.await() ?: return@launch say(R.string.program_save_failed)
             deleted = program
             val name = program.name.cutForDisplay(PROGRAM_NAME_MAX_CODE_POINTS)
             mutableNotices.update { it.copy(undo = UndoPrompt(++lastPromptId, R.string.item_deleted, name)) }
@@ -80,7 +121,7 @@ class ProgramListActions internal constructor(
         if (notices.value.undo?.id != promptId) return
         dismiss(promptId)
         val restored = editing.restore(deleted ?: return)
-        scope.launch { if (!restored.await()) failed() }
+        scope.launch { if (!restored.await()) say(R.string.program_save_failed) }
     }
 
     /** Closes the undo offer or the message with this id. */
@@ -91,25 +132,6 @@ class ProgramListActions internal constructor(
                 message = it.message?.takeUnless { message -> message.id == promptId },
             )
         }
-
-    private fun copy(
-        programId: String,
-        open: Boolean,
-        start: Boolean = false,
-    ) {
-        // A second tap before the first is stored would start a second copy.
-        if (start && starting) return
-        starting = starting || start
-        val copied = editing.copy(programId, start)
-        scope.launch {
-            val id = copied.await()
-            if (start) starting = false
-            if (id == null) return@launch failed()
-            if (open) openCopy(id)
-        }
-    }
-
-    private fun failed() = say(R.string.program_save_failed)
 
     private fun say(
         @StringRes message: Int,

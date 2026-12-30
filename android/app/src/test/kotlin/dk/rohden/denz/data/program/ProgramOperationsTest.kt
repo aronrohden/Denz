@@ -1,6 +1,7 @@
 package dk.rohden.denz.data.program
 
 import assertk.assertThat
+import assertk.assertions.containsExactly
 import assertk.assertions.containsExactlyInAnyOrder
 import assertk.assertions.doesNotContain
 import assertk.assertions.isEmpty
@@ -9,12 +10,20 @@ import assertk.assertions.isFalse
 import assertk.assertions.isNotNull
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
+import dk.rohden.denz.data.schedule.ProgramRunEntity
+import dk.rohden.denz.data.schedule.ScheduleWriter
+import dk.rohden.denz.data.schedule.toDecisionOrNull
 import dk.rohden.denz.data.sync.isDirty
 import dk.rohden.denz.domain.program.Lifecycle
 import dk.rohden.denz.domain.program.PhaseLength
 import dk.rohden.denz.domain.program.PlanEdit
 import dk.rohden.denz.domain.program.Program
 import dk.rohden.denz.domain.program.ids
+import dk.rohden.denz.domain.schedule.Decision
+import dk.rohden.denz.domain.schedule.OccurrenceKey
+import dk.rohden.denz.domain.schedule.ScheduleIntentPlan
+import dk.rohden.denz.domain.schedule.ScheduleInverse
+import dk.rohden.denz.domain.schedule.SlotKey
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.MasterDataFixture.Companion.NOW
 import dk.rohden.denz.testing.insertPlanned
@@ -27,6 +36,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZoneOffset
 
 /** Starting, restarting, completing, copying and deleting whole programs. */
@@ -45,7 +57,11 @@ class ProgramOperationsTest {
 
     private fun lifecycle(id: String) = checkNotNull(data.programRow(id)).lifecycle
 
-    private fun copy(id: String) = runBlocking { writer.copy(id).await() }
+    private fun copy(
+        id: String,
+        start: Boolean = false,
+        startDay: LocalDate? = null,
+    ) = runBlocking { writer.copy(id, start, startDay).await() }
 
     private fun delete(id: String) = runBlocking { writer.delete(id).await() }
 
@@ -84,6 +100,77 @@ class ProgramOperationsTest {
         assertThat(stored.lifecycle).isEqualTo("active")
         assertThat(stored.isDirty()).isTrue()
         assertThat(summaries().single().lifecycle).isEqualTo(Lifecycle.Known.ACTIVE)
+    }
+
+    @Test
+    fun chosenStartAndRestartDatesAreStoredInSeparateRunsAndTheLatestRunIsCurrent() {
+        data.insert(programRow("strength", "Strength"))
+        val firstStart = LocalDate.of(2026, 12, 21)
+        val restart = LocalDate.of(2026, 12, 23)
+
+        assertThat(runBlocking { writer.start("strength", firstStart).await() }).isTrue()
+        assertThat(runBlocking { writer.complete("strength").await() }).isTrue()
+        assertThat(runBlocking { writer.restart("strength", restart).await() }).isTrue()
+
+        val runs = runBlocking { data.database.programRunDao().findLiveForProgram("strength") }
+        assertThat(runs.map { LocalDate.ofEpochDay(it.startDay) }.toSet()).isEqualTo(setOf(restart, firstStart))
+        val latest = runs.maxWith(compareBy({ it.createdAt }, { it.id }))
+        val active =
+            runBlocking {
+                data.database
+                    .programRunDao()
+                    .observeCurrentActive()
+                    .first()
+                    .single()
+            }
+        assertThat(active.runId).isEqualTo(latest.id)
+        assertThat(active.startDay).isEqualTo(restart.toEpochDay())
+    }
+
+    @Test
+    fun aFailedRunInsertRollsBackTheLifecycleChange() {
+        data.insert(programRow("strength", "Strength"))
+        data.database.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_runs BEFORE INSERT ON program_run BEGIN SELECT RAISE(ABORT, 'full'); END",
+        )
+
+        assertThat(runBlocking { writer.start("strength", LocalDate.of(2026, 12, 21)).await() }).isFalse()
+
+        assertThat(lifecycle("strength")).isEqualTo("draft")
+        assertThat(runBlocking { data.database.programRunDao().findLiveForProgram("strength") }).isEmpty()
+    }
+
+    @Test
+    fun backfillUsesTheLifecycleDateAndDoesNotCreateAnotherRun() {
+        data.insert(programRow("strength", "Strength", "active"))
+
+        runBlocking {
+            writer.backfillRuns().await()
+            writer.backfillRuns().await()
+        }
+
+        val runs = runBlocking { data.database.programRunDao().findLiveForProgram("strength") }
+        assertThat(runs.size).isEqualTo(1)
+        assertThat(runs.single().startDay).isEqualTo(LocalDate.of(2026, 12, 20).toEpochDay())
+    }
+
+    @Test
+    fun backfillUsesTheLifecycleDateInTheInjectedClockZone() {
+        val activatedAt = Instant.parse("2026-12-21T00:30:00Z")
+        val zone = ZoneId.of("America/Los_Angeles")
+        data.insert(programRow("strength", "Strength", "active").copy(lifecycleChangedAt = activatedAt))
+        val localWriter = PlanWriter(data.database, data.queue, Clock.fixed(activatedAt, zone), data.ids)
+
+        runBlocking { localWriter.backfillRuns().await() }
+
+        val run =
+            runBlocking {
+                data.database
+                    .programRunDao()
+                    .findLiveForProgram("strength")
+                    .single()
+            }
+        assertThat(run.startDay).isEqualTo(LocalDate.of(2026, 12, 20).toEpochDay())
     }
 
     @Test
@@ -185,6 +272,57 @@ class ProgramOperationsTest {
     }
 
     @Test
+    fun startingACatalogueProgramCopiesItActivatesTheCopyAndStoresItsChosenRunDate() {
+        data.insertPlanned()
+        data.update(checkNotNull(data.programRow("strength")).copy(defaultKey = "demo"))
+        val sourceLifecycle = checkNotNull(data.programRow("strength")).lifecycle
+        val startDay = LocalDate.of(2026, 12, 23)
+
+        val copyId = checkNotNull(copy("strength", start = true, startDay = startDay))
+
+        val copied = checkNotNull(data.programRow(copyId))
+        val run =
+            runBlocking {
+                data.database
+                    .programRunDao()
+                    .findLiveForProgram(copyId)
+                    .single()
+            }
+        assertThat(copied.defaultKey).isNull()
+        assertThat(copied.lifecycle).isEqualTo("active")
+        assertThat(run.startDay).isEqualTo(startDay.toEpochDay())
+        assertThat(copied.lifecycleChangedAt).isEqualTo(run.createdAt)
+        assertThat(checkNotNull(data.programRow("strength")).lifecycle).isEqualTo(sourceLifecycle)
+        assertThat(checkNotNull(data.programRow("strength")).defaultKey).isEqualTo("demo")
+    }
+
+    @Test
+    fun aFailedRunInsertRollsBackACatalogueCopyAndItsPlanRows() {
+        data.insertPlanned()
+        data.update(checkNotNull(data.programRow("strength")).copy(defaultKey = "demo"))
+        val sourceLifecycle = checkNotNull(data.programRow("strength")).lifecycle
+        data.database.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_catalogue_runs BEFORE INSERT ON program_run BEGIN SELECT RAISE(ABORT, 'full'); END",
+        )
+
+        assertThat(copy("strength", start = true, startDay = LocalDate.of(2026, 12, 23))).isNull()
+
+        assertThat(data.programRow("strength")?.lifecycle).isEqualTo(sourceLifecycle)
+        assertThat(data.programRow("strength")?.defaultKey).isEqualTo("demo")
+        assertThat(data.storedPrograms()).isEmpty()
+        listOf("program_phase", "program_day", "program_session", "program_block", "program_set").forEach { table ->
+            val copiedRows =
+                data.database.openHelper.readableDatabase
+                    .query("SELECT COUNT(*) FROM $table WHERE program_id != 'strength'")
+                    .use { cursor ->
+                        cursor.moveToFirst()
+                        cursor.getInt(0)
+                    }
+            assertThat(copiedRows).isEqualTo(0)
+        }
+    }
+
+    @Test
     fun editsToACopyAndToItsSourceDoNotReachEachOther() {
         data.insertPlanned()
         val id = checkNotNull(copy("strength"))
@@ -216,7 +354,16 @@ class ProgramOperationsTest {
     @Test
     fun deletingAProgramTombstonesItWithEverythingAndUndoBringsAllOfItBack() {
         data.insertPlanned()
+        runBlocking { writer.backfillRuns().await() }
         val before = checkNotNull(tree("strength"))
+        val runBefore =
+            runBlocking {
+                data.database
+                    .programRunDao()
+                    .findLiveForProgram("strength")
+                    .single()
+            }
+        val decision = addScheduleDecision(runBefore)
 
         val deleted = checkNotNull(delete("strength"))
 
@@ -226,12 +373,69 @@ class ProgramOperationsTest {
         assertThat(liveRows()).isEmpty()
         assertThat(summaries()).isEmpty()
         assertThat(tree("strength")).isNull()
+        assertThat(deleted.runIds).containsExactlyInAnyOrder(runBefore.id)
+        assertThat(deleted.scheduleDecisionIds).containsExactlyInAnyOrder(decision.id)
+        assertThat(
+            runBlocking {
+                data.database
+                    .programRunDao()
+                    .findByIdIncludingDeleted(runBefore.id)!!
+                    .deletedAt
+            },
+        ).isNotNull()
+        assertScheduleDecisionIsDeleted(decision.id)
 
         assertThat(restore(deleted)).isTrue()
 
         assertThat(tree("strength")).isEqualTo(before)
         assertThat(checkNotNull(data.programRow("strength")).deletedAt).isNull()
         assertThat(liveRows()).isEqualTo(before.allIds())
+        val restoredRun =
+            checkNotNull(runBlocking { data.database.programRunDao().findByIdIncludingDeleted(runBefore.id) })
+        assertThat(restoredRun.id to restoredRun.startDay).isEqualTo(runBefore.id to runBefore.startDay)
+        assertThat(restoredRun.deletedAt).isNull()
+        assertScheduleDecisionIsRestored(decision)
+    }
+
+    private fun addScheduleDecision(run: ProgramRunEntity): Decision.MoveSession {
+        val runStart = LocalDate.ofEpochDay(run.startDay)
+        val decision =
+            Decision.MoveSession(
+                id = "schedule-decision",
+                createdAt = NOW,
+                occurrence = OccurrenceKey(run.id, SlotKey("base", 0, "base-d1"), "push"),
+                targetDay = runStart.plusDays(1),
+                decidedDay = runStart,
+            )
+        val stored =
+            runBlocking {
+                ScheduleWriter(data.database, data.queue, data.clock, data.planWriter)
+                    .write(
+                        "strength",
+                        run.id,
+                        ScheduleIntentPlan(listOf(decision), ScheduleInverse(setOf(decision.id))),
+                    ).await()
+            }
+        assertThat(stored).isTrue()
+        return decision
+    }
+
+    private fun assertScheduleDecisionIsDeleted(id: String) {
+        val deletedAt =
+            runBlocking {
+                data.database
+                    .scheduleDecisionDao()
+                    .findByIdIncludingDeleted(id)
+                    ?.deletedAt
+            }
+        assertThat(deletedAt).isNotNull()
+    }
+
+    private fun assertScheduleDecisionIsRestored(decision: Decision.MoveSession) {
+        val restored =
+            checkNotNull(runBlocking { data.database.scheduleDecisionDao().findByIdIncludingDeleted(decision.id) })
+        assertThat(restored.deletedAt).isNull()
+        assertThat(restored.toDecisionOrNull()).isEqualTo(decision)
     }
 
     @Test

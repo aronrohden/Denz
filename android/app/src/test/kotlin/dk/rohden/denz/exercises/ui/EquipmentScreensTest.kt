@@ -32,6 +32,7 @@ import assertk.assertions.isNull
 import dk.rohden.denz.R
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.navigation.navigationItem
+import dk.rohden.denz.navigation.openPlanExercises
 import dk.rohden.denz.navigation.planTab
 import dk.rohden.denz.testing.AppHandles
 import dk.rohden.denz.testing.MasterDataFixture
@@ -86,7 +87,7 @@ class EquipmentScreensTest {
 
     private fun openList(): AppHandles {
         val app = rule.showApp(masterData = data)
-        rule.navigationItem(R.string.plan_title).performClick()
+        rule.openPlanExercises()
         rule.onNodeWithContentDescription(string(R.string.action_more_options)).performClick()
         rule.onNodeWithText(string(R.string.plan_manage_equipment)).performClick()
         awaitRow("Barbell")

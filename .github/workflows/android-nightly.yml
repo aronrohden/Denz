@@ -21,7 +21,7 @@ jobs:
   # medians with the CI-profile targets and the committed benchmark/baseline.json. Alerting only: it never gates a PR.
   android-benchmarks:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -68,7 +68,7 @@ jobs:
             echo '### Nightly benchmark measurements (CI emulator, trend only)'
             echo '| Metric | Measured | Baseline |'
             echo '|---|---|---|'
-            node -e "const c=require('./build/benchmark-comparison.json'),b=require('./benchmark/baseline.json');f=v=>Number.isFinite(v)?v.toFixed(1):'n/a';for(const m of ['startupMedianMs','freshStartupMedianMs','frameOverrunP95Ms','frameDurationP99Ms','largeProgramFrameOverrunP95Ms','largeProgramFrameDurationP99Ms'])console.log('\| '+m+' \| '+f(c.measured[m])+' \| '+f(b[m])+' \|')"
+            node -e "const c=require('./build/benchmark-comparison.json'),b=require('./benchmark/baseline.json');f=v=>Number.isFinite(v)?v.toFixed(1):'n/a';for(const m of ['startupMedianMs','freshStartupMedianMs','frameOverrunP95Ms','frameDurationP99Ms','largeProgramFrameOverrunP95Ms','largeProgramFrameDurationP99Ms','calendarFrameOverrunP95Ms','calendarFrameDurationP99Ms','calendarFirstContentMedianMs'])console.log('\| '+m+' \| '+f(c.measured[m])+' \| '+f(b[m])+' \|')"
             echo
             echo "Alerts raised (regressions over 10%, invalid results): $(node -e "console.log(require('./build/benchmark-comparison.json').failures.length)")"
           } >> "$GITHUB_STEP_SUMMARY"

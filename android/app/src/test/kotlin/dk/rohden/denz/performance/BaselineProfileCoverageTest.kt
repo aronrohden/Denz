@@ -33,6 +33,11 @@ class BaselineProfileCoverageTest {
         assertThat(baselineProfile.hasRulesFor("dk.rohden.denz.programs.ui.ProgramsTabKt")).isTrue()
     }
 
+    @Test
+    fun theCommittedProfileHasRulesForTheCalendarTab() {
+        assertThat(baselineProfile.hasRulesFor("dk.rohden.denz.calendar.ui.CalendarTabKt")).isTrue()
+    }
+
     private fun File.hasRulesFor(className: String): Boolean {
         val descriptor = "L${className.replace('.', '/')};"
         return readLines()
@@ -57,6 +62,7 @@ class BaselineProfileCoverageTest {
                 "dk.rohden.denz.programs.ui.BlockEditorScreenKt",
                 "dk.rohden.denz.programs.ui.ProgramScreenKt",
                 "dk.rohden.denz.programs.ui.SessionScreenKt",
+                "dk.rohden.denz.calendar.ui.SessionPreviewScreenKt",
                 "dk.rohden.denz.settings.ui.SettingsScreenKt",
             )
         val ENTRY_POINT_CLASSES = listOf("dk.rohden.denz.DenzApplication", "dk.rohden.denz.MainActivity")

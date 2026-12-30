@@ -17,6 +17,9 @@ import androidx.compose.ui.test.performScrollToIndex
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import dk.rohden.denz.R
+import dk.rohden.denz.testing.LONG_AGENDA_ROWS
+import dk.rohden.denz.testing.LongAgenda
+import dk.rohden.denz.testing.agendaSession
 import dk.rohden.denz.testing.screenTitle
 import dk.rohden.denz.testing.showApp
 import dk.rohden.denz.testing.string
@@ -96,18 +99,14 @@ class TopLevelNavigationTest {
     }
 
     @Test
-    fun planWithGenericPlaceholderRowsShowsItsTitleAndScrollsThem() {
-        rule.showApp()
+    fun planWithAScrollingCalendarShowsItsTitleAndScrollsIt() {
+        rule.showApp(calendarSource = LongAgenda)
 
         rule.navigationItem(TopLevelDestination.Plan.label).performClick()
 
         rule.screenTitle(TopLevelDestination.Plan.label).assertIsDisplayed()
         rule.planTab(R.string.plan_tab_calendar).performClick()
-        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(PLACEHOLDER_LAST_INDEX)
-        rule.onNodeWithText(string(R.string.placeholder_row, PLACEHOLDER_LAST_INDEX)).assertIsDisplayed()
-    }
-
-    private companion object {
-        const val PLACEHOLDER_LAST_INDEX = 40
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(LONG_AGENDA_ROWS - 1)
+        rule.onNodeWithText(agendaSession(LONG_AGENDA_ROWS / 2)).assertIsDisplayed()
     }
 }

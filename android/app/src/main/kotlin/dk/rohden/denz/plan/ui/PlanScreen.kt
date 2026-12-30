@@ -26,15 +26,12 @@ import dk.rohden.denz.designsystem.DenzTabRow
 import dk.rohden.denz.designsystem.MessagePrompt
 import dk.rohden.denz.designsystem.OverflowAction
 import dk.rohden.denz.designsystem.PinnedActionBar
-import dk.rohden.denz.designsystem.PlaceholderList
 import dk.rohden.denz.designsystem.UndoPrompt
 
 private enum class PlanTab(
     @StringRes val label: Int,
-    /** Null for the tabs with content. */
-    @StringRes val placeholder: Int? = null,
 ) {
-    CALENDAR(R.string.plan_tab_calendar, R.string.plan_calendar_placeholder),
+    CALENDAR(R.string.plan_tab_calendar),
     PROGRAMS(R.string.plan_tab_programs),
     EXERCISES(R.string.plan_tab_exercises),
     GYMS(R.string.plan_tab_gyms),
@@ -52,13 +49,15 @@ data class PlanPrompts(
 )
 
 private fun PlanTab.shown(
+    calendar: PlanPrompts,
     exercises: PlanPrompts,
     gyms: PlanPrompts,
     programs: PlanPrompts,
 ) = when (this) {
+    PlanTab.CALENDAR -> calendar
     PlanTab.GYMS -> gyms
     PlanTab.PROGRAMS -> programs
-    PlanTab.CALENDAR, PlanTab.EXERCISES -> exercises
+    PlanTab.EXERCISES -> exercises
 }
 
 /** The Plan tabs. The top bar's menu and the pinned action belong to the selected tab. */
@@ -74,12 +73,14 @@ fun PlanScreen(
     onNewProgram: () -> Unit,
     programsContent: @Composable (PaddingValues) -> Unit,
     modifier: Modifier = Modifier,
+    calendarContent: @Composable (PaddingValues, () -> Unit) -> Unit = { _, _ -> },
+    calendarPrompts: PlanPrompts = PlanPrompts(),
     prompts: PlanPrompts = PlanPrompts(),
     gymPrompts: PlanPrompts = PlanPrompts(),
     programPrompts: PlanPrompts = PlanPrompts(),
 ) {
-    var selected by rememberSaveable { mutableStateOf(PlanTab.EXERCISES) }
-    val shownPrompts = selected.shown(prompts, gymPrompts, programPrompts)
+    var selected by rememberSaveable { mutableStateOf(PlanTab.CALENDAR) }
+    val shownPrompts = selected.shown(calendarPrompts, prompts, gymPrompts, programPrompts)
     // Keeps what a tab saved, such as its scroll position, while another tab is shown.
     val tabStates = rememberSaveableStateHolder()
     val exerciseActions =
@@ -116,27 +117,36 @@ fun PlanScreen(
             Box(Modifier.weight(1f)) {
                 val tabPadding = PaddingValues(bottom = padding.calculateBottomPadding())
                 tabStates.SaveableStateProvider(selected) {
-                    val placeholder = selected.placeholder
-                    when {
-                        placeholder != null -> {
-                            PlaceholderList(notice = stringResource(placeholder), contentPadding = tabPadding)
-                        }
-
-                        selected == PlanTab.PROGRAMS -> {
-                            programsContent(tabPadding)
-                        }
-
-                        selected == PlanTab.GYMS -> {
-                            gymsContent(tabPadding)
-                        }
-
-                        else -> {
-                            exercisesContent(tabPadding)
-                        }
-                    }
+                    PlanTabContent(
+                        tab = selected,
+                        contentPadding = tabPadding,
+                        onGoToPrograms = { selected = PlanTab.PROGRAMS },
+                        calendarContent = calendarContent,
+                        programsContent = programsContent,
+                        exercisesContent = exercisesContent,
+                        gymsContent = gymsContent,
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PlanTabContent(
+    tab: PlanTab,
+    contentPadding: PaddingValues,
+    onGoToPrograms: () -> Unit,
+    calendarContent: @Composable (PaddingValues, () -> Unit) -> Unit,
+    programsContent: @Composable (PaddingValues) -> Unit,
+    exercisesContent: @Composable (PaddingValues) -> Unit,
+    gymsContent: @Composable (PaddingValues) -> Unit,
+) {
+    when (tab) {
+        PlanTab.CALENDAR -> calendarContent(contentPadding, onGoToPrograms)
+        PlanTab.PROGRAMS -> programsContent(contentPadding)
+        PlanTab.GYMS -> gymsContent(contentPadding)
+        PlanTab.EXERCISES -> exercisesContent(contentPadding)
     }
 }
 
