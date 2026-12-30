@@ -1,13 +1,13 @@
 package dk.rohden.denz.schedule.ui
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,8 +50,8 @@ fun MissedPrompt(
                 ),
                 style = MaterialTheme.typography.titleSmall,
             )
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 val pushOccurrence = model.pushOccurrence
@@ -83,7 +83,7 @@ internal fun PushScopeSheet(
 ) {
     DenzBottomSheet(onDismiss = onDismiss, modifier = Modifier.testTag("schedule_push_scope_sheet")) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(stringResource(R.string.schedule_scope_title), style = MaterialTheme.typography.titleLarge)
@@ -122,7 +122,7 @@ internal fun MissedSessionSheet(
 ) {
     DenzBottomSheet(onDismiss = onDismiss, modifier = Modifier.testTag("calendar_missed_session_sheet")) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(

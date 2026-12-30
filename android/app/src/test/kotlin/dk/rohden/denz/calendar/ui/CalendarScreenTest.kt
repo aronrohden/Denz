@@ -3,6 +3,7 @@ package dk.rohden.denz.calendar.ui
 import android.content.Context
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
@@ -43,12 +44,16 @@ import dk.rohden.denz.testing.showApp
 import dk.rohden.denz.testing.string
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -137,7 +142,13 @@ class CalendarScreenTest {
 
     @Test
     fun tappingMissedSessionShowsItsResolutionSheetAndScopeChoice() {
-        val viewModel = CalendarViewModel(missedSchedule, memoryDevicePreferences(), Dispatchers.Unconfined)
+        val viewModel =
+            CalendarViewModel(
+                missedSchedule,
+                memoryDevicePreferences(),
+                Dispatchers.Unconfined,
+                clock = Clock.systemUTC(),
+            )
         viewModel.setViewMode(CalendarViewMode.LIST)
         rule.setContent {
             DenzTheme {
@@ -160,6 +171,68 @@ class CalendarScreenTest {
 
         rule.onNodeWithTag("schedule_push_scope_sheet").assertDoesNotExist()
         rule.onNodeWithTag("calendar_missed_session_sheet").assertDoesNotExist()
+    }
+
+    @Test
+    fun beforeTheScheduleLoadsAnEmptyGridOfThisMonthShowsInsteadOfTheEmptyState() {
+        val snapshots = MutableSharedFlow<ScheduleSnapshot>(replay = 1)
+        val source =
+            object : ScheduleSource {
+                override fun observeProjections(horizonDays: Long): Flow<ScheduleSnapshot> = snapshots
+            }
+        val clock = Clock.fixed(TODAY.atStartOfDay(ZoneId.of("UTC")).toInstant(), ZoneId.of("UTC"))
+        val viewModel = CalendarViewModel(source, memoryDevicePreferences(), Dispatchers.Unconfined, clock = clock)
+        rule.setContent {
+            DenzTheme {
+                ProvideRegionalSettings {
+                    CalendarRoute(viewModel, PaddingValues(0.dp), onGoToPrograms = {})
+                }
+            }
+        }
+
+        rule.onNodeWithText(string(R.string.calendar_empty_message)).assertDoesNotExist()
+        rule.onNodeWithTag("calendar_view_month").assertIsDisplayed()
+        rule.onNodeWithText("December 2026").assertIsDisplayed()
+        rule.onNodeWithTag("calendar_day_${TODAY.toEpochDay()}_2026-12").assertIsDisplayed()
+
+        snapshots.tryEmit(ScheduleSnapshot(ScheduleDay(TODAY, ZoneId.of("UTC")), emptyList()))
+
+        rule.onNodeWithText(string(R.string.calendar_empty_message)).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun severalMissedPromptsLeaveTheMonthReachableAtTheLargestFontSize() {
+        RuntimeEnvironment.setFontScale(2f)
+        val source =
+            object : ScheduleSource {
+                override fun observeProjections(horizonDays: Long): Flow<ScheduleSnapshot> =
+                    flowOf(
+                        ScheduleSnapshot(
+                            ScheduleDay(TODAY, ZoneId.of("UTC")),
+                            listOf("Alpha", "Bravo", "Charlie").map { name ->
+                                val missed =
+                                    session("push", "Push", TODAY.minusDays(1), null, SessionStatus.MISSED, 0)
+                                projection(missed).copy(programId = name, programName = name)
+                            },
+                        ),
+                    )
+            }
+        val viewModel =
+            CalendarViewModel(source, memoryDevicePreferences(), Dispatchers.Unconfined, clock = Clock.systemUTC())
+        rule.setContent {
+            DenzTheme {
+                ProvideRegionalSettings {
+                    CalendarRoute(viewModel, PaddingValues(0.dp), onGoToPrograms = {})
+                }
+            }
+        }
+
+        rule.onNodeWithTag("calendar_month_pager").assertIsDisplayed().assertHeightIsAtLeast(150.dp)
+        rule
+            .onNodeWithTag("missed_prompt_Charlie")
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 
     @Test
@@ -265,7 +338,13 @@ class CalendarScreenTest {
 
     @Test
     fun missedPromptDoesNotBlockSelectingAPlannedSession() {
-        val viewModel = CalendarViewModel(missedSchedule, memoryDevicePreferences(), Dispatchers.Unconfined)
+        val viewModel =
+            CalendarViewModel(
+                missedSchedule,
+                memoryDevicePreferences(),
+                Dispatchers.Unconfined,
+                clock = Clock.systemUTC(),
+            )
         viewModel.setViewMode(CalendarViewMode.LIST)
         var selected: CalendarSessionRow? = null
         rule.setContent {

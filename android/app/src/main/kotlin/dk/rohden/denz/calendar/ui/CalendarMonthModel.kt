@@ -40,6 +40,26 @@ data class CalendarProgramDay(
         get() = sessions.firstOrNull()
 }
 
+/** The grid of [month] with no programs, shown until the schedule has loaded. */
+internal fun emptyMonthModel(
+    month: YearMonth,
+    firstDayOfWeek: DayOfWeek,
+    today: LocalDate?,
+): CalendarMonthModel {
+    val firstVisibleDate = month.atDay(1).with(TemporalAdjusters.previousOrSame(firstDayOfWeek))
+    return CalendarMonthModel(
+        month = month,
+        weekdays = (0..6).map { firstDayOfWeek.plus(it.toLong()) },
+        days =
+            (0 until DAYS_IN_MONTH_GRID).map { offset ->
+                val date = firstVisibleDate.plusDays(offset.toLong())
+                CalendarMonthDay(date, YearMonth.from(date) == month, date == today, emptyList())
+            },
+    )
+}
+
+private const val DAYS_IN_MONTH_GRID = 42
+
 internal class CalendarMonthModelCache(
     private val capacity: Int = CACHE_CAPACITY,
 ) {
@@ -128,7 +148,6 @@ internal class CalendarMonthModelCache(
 
     private companion object {
         const val CACHE_CAPACITY = 5
-        const val DAYS_IN_MONTH_GRID = 42
         const val LOAD_FACTOR = 0.75f
 
         val programOrder =

@@ -43,6 +43,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.time.Clock
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -79,6 +80,17 @@ class CalendarMonthScreenTest {
         show(viewModel(today, oneProgram(today)), mutableStateOf(regional("en-US")))
 
         rule.onAllNodesWithText("Push").get(1).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun tabletSessionNamesAreNotCutOffAtTheLargestFontSize() {
+        RuntimeEnvironment.setFontScale(2f)
+        val today = LocalDate.of(2027, 1, 4)
+        show(viewModel(today, oneProgram(today)), mutableStateOf(regional("en-US")))
+
+        // At twice the font size the line of labelSmall is 28dp, more than the 26dp the icons need.
+        rule.onAllNodesWithText("Push", useUnmergedTree = true).get(1).assertHeightIsAtLeast(28.dp)
     }
 
     @Test
@@ -335,7 +347,7 @@ class CalendarMonthScreenTest {
                 override fun observeProjections(horizonDays: Long): Flow<ScheduleSnapshot> =
                     flowOf(ScheduleSnapshot(ScheduleDay(today, ZoneId.of("UTC")), projections.toList()))
             }
-        return CalendarViewModel(source, memoryDevicePreferences(), Dispatchers.Unconfined)
+        return CalendarViewModel(source, memoryDevicePreferences(), Dispatchers.Unconfined, clock = Clock.systemUTC())
     }
 
     private fun regional(tag: String): RegionalSettings =

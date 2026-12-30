@@ -230,7 +230,7 @@ internal fun calendarViewModel(
         val preferences = memoryDevicePreferences()
         // The agenda has rows to scroll; the month view, which the calendar opens on otherwise, has none.
         if (source === LongAgenda) runBlocking { preferences.setCalendarView(CalendarViewPreference.LIST) }
-        CalendarViewModel(source, preferences, Dispatchers.Unconfined, workoutLoggingBridge)
+        CalendarViewModel(source, preferences, Dispatchers.Unconfined, workoutLoggingBridge, clock = Clock.systemUTC())
     }
 
 private object NoSchedules : ScheduleSource {

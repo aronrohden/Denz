@@ -133,7 +133,7 @@ internal fun MonthView(
             val month = todayMonth.plusMonths((page - CENTER_PAGE).toLong())
             val model = state.monthModels.firstOrNull { it.month == month }
             if (model != null) {
-                MonthGrid(model, regional.locale, onDaySelect = { selectedDay = it })
+                MonthGrid(model, regional.locale, onDaySelect = { if (state.loaded) selectedDay = it })
             }
         }
     }
@@ -249,6 +249,11 @@ private fun MonthDayCell(
                 .toDp()
         }
     val tablet = windowWidth >= TABLET_WIDTH_DP.dp
+    val labelHeight =
+        with(LocalDensity.current) {
+            MaterialTheme.typography.labelSmall.lineHeight
+                .toDp()
+        }
     val cellContent =
         Modifier
             .semantics(mergeDescendants = true) { contentDescription = cellDescription }
@@ -263,9 +268,13 @@ private fun MonthDayCell(
             .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
             .then(cellContent),
     ) {
-        val dateHeight = (12.5f * fontScale).dp + 4.dp
-        val rowHeight = maxOf(17.dp, (11f * fontScale).dp + 4.dp)
-        val measuredRowSlots = ((maxHeight - dateHeight) / rowHeight).toInt().coerceAtLeast(1)
+        // Tablet rows hold text, which at large font sizes is taller than the icons the sizes are based on.
+        val textHeight = if (tablet) labelHeight else 0.dp
+        val todayPadding = if (day.isToday) 2.dp else 0.dp
+        val dateHeight = maxOf((12.5f * fontScale).dp + 4.dp, textHeight + todayPadding)
+        val rowHeight = maxOf(17.dp, (11f * fontScale).dp + 4.dp, textHeight)
+        val verticalPadding = if (tablet) 2.dp else 0.dp
+        val measuredRowSlots = ((maxHeight - dateHeight - verticalPadding) / rowHeight).toInt().coerceAtLeast(1)
         val rowSlots = if (tablet) measuredRowSlots else minOf(measuredRowSlots, MAX_PHONE_PROGRAM_ROWS)
         val visiblePrograms = day.programs.take(rowSlots)
         val overflowCount = (day.programs.size - visiblePrograms.size).coerceAtLeast(0)

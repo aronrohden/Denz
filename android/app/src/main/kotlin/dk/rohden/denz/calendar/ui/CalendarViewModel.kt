@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Clock
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -59,6 +60,8 @@ enum class CalendarViewMode {
 
 @Immutable
 data class CalendarUiState(
+    /** False until the first projection has arrived; until then an empty calendar means nothing. */
+    val loaded: Boolean = false,
     val today: LocalDate? = null,
     val hasActivePrograms: Boolean = false,
     val hasPerformedSessions: Boolean = false,
@@ -124,7 +127,10 @@ class CalendarViewModel
         private val workoutLogging: WorkoutLoggingBridge = NoWorkoutLogging(),
         private val scheduleActions: ScheduleActions? = null,
         scheduleRecoveryAdapter: ScheduleRecoveryAdapter? = null,
+        clock: Clock,
     ) : ViewModel() {
+        private val loadingState =
+            LocalDate.now(clock).let { CalendarUiState(today = it, visibleMonth = YearMonth.from(it)) }
         private val horizonDays = MutableStateFlow(DEFAULT_SCHEDULE_HORIZON_DAYS)
         private val firstDayOfWeek = MutableStateFlow(DayOfWeek.MONDAY)
         private val requestedMonth = MutableStateFlow<YearMonth?>(null)
@@ -177,7 +183,7 @@ class CalendarViewModel
                         recoveryState = recovery,
                     ).copy(undoPrompt = undoPrompt)
             }.flowOn(dispatcher)
-                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), CalendarUiState())
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), loadingState)
 
         fun logDestination(logId: String): WorkoutLogDestination? = workoutLogging.logDestination(logId)
 
@@ -306,6 +312,7 @@ internal fun ScheduleSnapshot.toCalendarUiState(
                 )
             }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.programName })
     return CalendarUiState(
+        loaded = true,
         today = today.date,
         hasActivePrograms = projections.isNotEmpty(),
         hasPerformedSessions = calendarRows.any { it.status == SessionStatus.DONE },

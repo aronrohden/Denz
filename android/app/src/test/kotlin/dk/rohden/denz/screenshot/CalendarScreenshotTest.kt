@@ -63,6 +63,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.ParameterizedRobolectricTestRunner.Parameters
+import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -271,7 +272,8 @@ class CalendarScreenshotTest(
         viewMode: CalendarViewMode = CalendarViewMode.MONTH,
         grayscale: Boolean = false,
     ) {
-        val viewModel = CalendarViewModel(source, memoryDevicePreferences(), Dispatchers.Unconfined)
+        val viewModel =
+            CalendarViewModel(source, memoryDevicePreferences(), Dispatchers.Unconfined, clock = Clock.systemUTC())
         if (viewMode != CalendarViewMode.MONTH) viewModel.setViewMode(viewMode)
         rule.setContent {
             MatrixHost {

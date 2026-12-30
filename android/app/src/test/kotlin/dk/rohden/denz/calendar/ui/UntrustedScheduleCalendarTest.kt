@@ -43,6 +43,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneOffset
 
@@ -157,6 +158,7 @@ class UntrustedScheduleCalendarTest {
                         source,
                         memoryDevicePreferences(),
                         Dispatchers.Default,
+                        clock = Clock.systemUTC(),
                     ) as T
             },
         )["malformed-calendar", CalendarViewModel::class.java]

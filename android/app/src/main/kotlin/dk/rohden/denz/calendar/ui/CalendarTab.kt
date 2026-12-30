@@ -81,8 +81,14 @@ fun CalendarRoute(
                 logDestination = viewModel::logDestination,
             )
         }
+    val loadingGrid =
+        remember(state.loaded, state.visibleMonth, state.today, regional.firstDayOfWeek) {
+            state.visibleMonth
+                ?.takeUnless { state.loaded }
+                ?.let { listOf(emptyMonthModel(it, regional.firstDayOfWeek, state.today)) }
+        }
     CalendarContent(
-        state = state,
+        state = loadingGrid?.let { state.copy(monthModels = it) } ?: state,
         contentPadding = contentPadding,
         onGoToPrograms = onGoToPrograms,
         onViewModeSelect = viewModel::setViewMode,

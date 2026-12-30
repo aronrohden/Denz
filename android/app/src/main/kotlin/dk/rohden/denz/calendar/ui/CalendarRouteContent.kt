@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -14,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dk.rohden.denz.R
@@ -22,6 +25,7 @@ import dk.rohden.denz.designsystem.LocalRegionalSettings
 import dk.rohden.denz.designsystem.PillDetail
 import dk.rohden.denz.domain.schedule.OccurrenceKey
 import dk.rohden.denz.schedule.ui.MissedPrompt
+import dk.rohden.denz.schedule.ui.MissedPromptModel
 import dk.rohden.denz.schedule.ui.MissedSessionSheet
 import dk.rohden.denz.schedule.ui.PushScopeSheet
 import dk.rohden.denz.schedule.ui.ScheduleStatus
@@ -44,7 +48,7 @@ internal fun CalendarContent(
     onExtendHorizon: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (state.hasActivePrograms || state.hasPerformedSessions) {
+    if (!state.loaded || state.hasActivePrograms || state.hasPerformedSessions) {
         CalendarActiveContent(
             state = state,
             contentPadding = contentPadding,
@@ -85,14 +89,8 @@ private fun CalendarActiveContent(
             onSelect = onViewModeSelect,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         )
-        state.missedPrompts.forEach { prompt ->
-            MissedPrompt(
-                model = prompt,
-                onPush = onMissedPush,
-                onSkip = onSkipPendingMisses,
-                onPickUpTheSlack = onPickUpTheSlack,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
+        if (state.missedPrompts.isNotEmpty()) {
+            MissedPrompts(state.missedPrompts, onMissedPush, onSkipPendingMisses, onPickUpTheSlack)
         }
         Box(
             Modifier
@@ -111,6 +109,35 @@ private fun CalendarActiveContent(
         }
     }
 }
+
+/** Takes at most half of the height, and scrolls beyond that, so the schedule below stays reachable. */
+@Composable
+private fun MissedPrompts(
+    prompts: List<MissedPromptModel>,
+    onPush: (String, OccurrenceKey) -> Unit,
+    onSkip: (String) -> Unit,
+    onPickUpTheSlack: (String) -> Unit,
+) {
+    Column(Modifier.atMostHalfHeight().verticalScroll(rememberScrollState())) {
+        prompts.forEach { prompt ->
+            MissedPrompt(
+                model = prompt,
+                onPush = onPush,
+                onSkip = onSkip,
+                onPickUpTheSlack = onPickUpTheSlack,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
+
+private fun Modifier.atMostHalfHeight(): Modifier =
+    layout { measurable, constraints ->
+        val bounded =
+            if (constraints.hasBoundedHeight) constraints.copy(maxHeight = constraints.maxHeight / 2) else constraints
+        val placeable = measurable.measure(bounded)
+        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
 
 @Composable
 private fun CalendarScheduleContent(

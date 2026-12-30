@@ -59,6 +59,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.time.Clock
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneOffset
@@ -165,6 +166,7 @@ class SessionPreviewNavigationTest {
             Dispatchers.Unconfined,
             workoutLogging,
             actions,
+            clock = Clock.systemUTC(),
         ) to dependencies
     }
 

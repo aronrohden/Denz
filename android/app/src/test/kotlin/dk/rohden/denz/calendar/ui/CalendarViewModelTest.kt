@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Test
+import java.time.Clock
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -291,7 +292,13 @@ class CalendarViewModelTest {
         val viewModel =
             harness.register(
                 "calendar-history",
-                CalendarViewModel(source, memoryDevicePreferences(), Dispatchers.Default, bridge),
+                CalendarViewModel(
+                    source,
+                    memoryDevicePreferences(),
+                    Dispatchers.Default,
+                    bridge,
+                    clock = Clock.systemUTC(),
+                ),
             )
         viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)
         harness.awaitTrue { viewModel.uiState.value.hasPerformedSessions }
@@ -301,24 +308,10 @@ class CalendarViewModelTest {
         val completed = monthDay(state, today.minusDays(32))
 
         assertThat(oldStrength.programs.map { it.programName }).containsExactly("Strength")
-        assertThat(
-            oldStrength.programs
-                .single()
-                .firstSession
-                ?.sessionName,
-        ).isEqualTo("Old Push")
-        assertThat(
-            oldStrength.programs
-                .single()
-                .firstSession
-                ?.logId,
-        ).isEqualTo("log-old")
-        assertThat(
-            oldStrength.programs
-                .single()
-                .firstSession
-                ?.status,
-        ).isEqualTo(SessionStatus.DONE)
+        val oldSession = oldStrength.programs.single().firstSession
+        assertThat(oldSession?.sessionName).isEqualTo("Old Push")
+        assertThat(oldSession?.logId).isEqualTo("log-old")
+        assertThat(oldSession?.status).isEqualTo(SessionStatus.DONE)
         val otherRow = completed.programs.single { it.isOther }
         assertThat(otherRow.programName).isEqualTo(OTHER_PROGRAM_ROW_NAME)
         assertThat(otherRow.firstSession?.sessionName).isEqualTo("Finished Pull")
@@ -356,6 +349,7 @@ class CalendarViewModelTest {
                     memoryDevicePreferences(),
                     Dispatchers.Default,
                     FakeWorkoutLoggingBridge(fixture.performed),
+                    clock = Clock.systemUTC(),
                 ),
             )
         viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)
@@ -462,7 +456,12 @@ class CalendarViewModelTest {
         val viewModel =
             harness.register(
                 "calendar-view",
-                CalendarViewModel(RecordingScheduleSource(snapshot(today)), preferences, Dispatchers.Default),
+                CalendarViewModel(
+                    RecordingScheduleSource(snapshot(today)),
+                    preferences,
+                    Dispatchers.Default,
+                    clock = Clock.systemUTC(),
+                ),
             )
         viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)
         harness.awaitTrue { viewModel.uiState.value.today == today }
@@ -489,7 +488,7 @@ class CalendarViewModelTest {
         val viewModel =
             harness.register(
                 "calendar",
-                CalendarViewModel(source, memoryDevicePreferences(), Dispatchers.Default),
+                CalendarViewModel(source, memoryDevicePreferences(), Dispatchers.Default, clock = Clock.systemUTC()),
             )
         viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)
         harness.awaitTrue { viewModel.uiState.value.today == today }
@@ -510,7 +509,7 @@ class CalendarViewModelTest {
         val viewModel =
             harness.register(
                 "calendar-far",
-                CalendarViewModel(source, memoryDevicePreferences(), Dispatchers.Default),
+                CalendarViewModel(source, memoryDevicePreferences(), Dispatchers.Default, clock = Clock.systemUTC()),
             )
         viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)
         harness.awaitTrue { viewModel.uiState.value.today == today }

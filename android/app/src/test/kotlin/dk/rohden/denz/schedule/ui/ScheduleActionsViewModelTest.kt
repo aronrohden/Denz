@@ -56,6 +56,7 @@ import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneOffset
 
@@ -483,6 +484,7 @@ class ScheduleActionsViewModelTest {
                     workoutLogging,
                     actions,
                     recoveryAdapter,
+                    clock = Clock.systemUTC(),
                 ),
             ).also { it.uiState.onEach { }.launchIn(it.viewModelScope) }
 
