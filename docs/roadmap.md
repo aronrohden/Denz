@@ -33,7 +33,7 @@ Each change is applied as its own change and PR, and depends only on changes abo
 | 11 | `program-editor` (done, archived 2026-12-28) | 8, 9, 10 | Owner checkpoint (build a real program) is still to do, before `recovery-validation`; demo program (non-blocking) |
 | 12 | `recovery-validation` (done, archived 2026-12-29) | 8, 11 | - |
 | 13 | `scheduling-calendar` (done, archived 2026-12-30) | 11, 12 | Real-device check, the da-DK and en-US screenshots and the missed-day recording (task 8.4) are still to do |
-| 13a | `defer-performance-to-release` (done, merged 2026-12-30; archive pending) | - | - |
+| 13a | `defer-performance-to-release` (done, archived 2026-12-30) | - | - |
 | 14 | `workout-logging` | 10, 12, 13 | Approve the upload key; owner checkpoint (real gym session); Play internal track starts |
 | 15 | `timers-notifications` | 14 | Samsung Now Bar check on S25 Ultra |
 | 16 | `records-summary` | 14 | - |
