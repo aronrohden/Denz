@@ -98,7 +98,7 @@ The gate has these parts, all against the release candidate:
 
 Order: extend the journeys, regenerate and commit the profile, run parts 1 and 2, then part 3. Results go in the release PR. A result counts for a commit that differs from the measured one only in version number or documentation. After a fix, only the parts it affects run again. The owner may accept a missed target in the release PR; nobody else can.
 
-When it is required: before the first closed testing release and before every release promoted to the production track (assumed). Later closed testing updates and internal-track builds do not need it. No pipeline enforces it. It is a blocking task in `play-readiness`, and a later production-launch change takes the same requirement over from the `release-readiness` spec.
+When it is required: before the first closed testing release and before every release promoted to the production track (approved by the owner). Later closed testing updates and internal-track builds do not need it. No pipeline enforces it. It is a blocking task in `play-readiness`, and a later production-launch change takes the same requirement over from the `release-readiness` spec.
 
 **Amendments to `play-readiness`:**
 
@@ -106,7 +106,7 @@ When it is required: before the first closed testing release and before every re
 
 ```markdown
 ### Requirement: Performance gate before a release to testers or production
-Before the first closed testing release, and before every release promoted to production (assumed), all performance targets in the specs SHALL be measured on the release candidate. The measurement SHALL use a build with the release's optimisation and profiles, on the reference device where a target names it. A missed or missing result SHALL hold the release until it is fixed or the owner accepts it in the release PR.
+Before the first closed testing release, and before every release promoted to production, all performance targets in the specs SHALL be measured on the release candidate. The measurement SHALL use a build with the release's optimisation and profiles, on the reference device where a target names it. A missed or missing result SHALL hold the release until it is fixed or the owner accepts it in the release PR.
 
 #### Scenario: Reference device measurement
 - **GIVEN** a release-equivalent build on the S25 Ultra
@@ -224,4 +224,9 @@ One PR from `chore/defer-performance-to-release`, merged before `workout-logging
 
 ## Open Questions
 
-None that block. These assumptions are for the owner to confirm with the plan: when the gate is required (D5), feature changes not writing journeys or timing tests (D7), no automatic issue for benchmark regressions (D3), and backend timing bounds staying where they are.
+None. The owner approved these:
+
+- The gate is required before the first closed test and before every production release (D5).
+- Feature changes write no benchmarks or timing tests (D7).
+- There is no automatic issue for benchmark regressions (D3).
+- Backend timing checks stay on PRs.

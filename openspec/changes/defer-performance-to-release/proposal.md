@@ -6,12 +6,12 @@ Performance is measured all through development: an emulator benchmark and profi
 
 ## What Changes
 
-- **One release performance gate.** All performance measurement moves to a single gate, owned by `play-readiness`: startup, frame timing, latency targets, timing bounds, startup-profile generation and startup-profile coverage. It runs before the first closed testing release and before every later release promoted to production (assumed). A missed or missing result holds the release until it is fixed or the owner accepts it.
+- **One release performance gate.** All performance measurement moves to a single gate, owned by `play-readiness`: startup, frame timing, latency targets, timing bounds, startup-profile generation and startup-profile coverage. It runs before the first closed testing release and before every later release promoted to production (approved by the owner). A missed or missing result holds the release until it is fixed or the owner accepts it.
 - **PRs stop measuring.** The profile coverage check and the timing bounds in the Android unit tests no longer run on PRs or in the normal local checks. Tests that mix a timing bound with a functional check are split, and the functional part stays on PRs.
-- **No scheduled benchmarks.** Benchmarks and profile generation start only by hand. The automatic "benchmark regression" issue goes away, because a run started by hand reports to whoever started it. The nightly sync property tests stay nightly with their alert.
+- **No scheduled benchmarks.** Benchmarks and profile generation start only by hand. The automatic "benchmark regression" issue goes away, because a run started by hand reports to whoever started it (approved by the owner). The nightly sync property tests stay nightly with their alert.
 - **The committed startup profile keeps shipping** as it is. It is not regenerated during development, so screens added before the gate start without profile rules until then.
 - **Targets stay, their proof moves.** No performance target in any spec is removed or relaxed. The rule that every scenario needs a passing test before merge gets one exception: performance targets are proven at the gate.
-- **Pending changes stop measuring.** `workout-logging`, `timers-notifications`, `records-summary`, `home-current`, `progress-views`, `goals-achievements`, `body-metrics` and `full-backup` no longer write or run benchmark journeys, profile journeys or timing tests (assumed). `play-readiness` writes them once, for the finished app.
+- **Pending changes stop measuring.** `workout-logging`, `timers-notifications`, `records-summary`, `home-current`, `progress-views`, `goals-achievements`, `body-metrics` and `full-backup` no longer write or run benchmark journeys, profile journeys or timing tests (approved by the owner). `play-readiness` writes them once, for the finished app.
 - **Startup target check corrected.** The benchmark comparison accepts a cold start of 800 ms on the reference device, while the spec says 500 ms. It is set to 500 ms, and a missed target makes the command fail.
 
 **Kept on every PR**, because they are cheap guards and not measurements: no disk or network work on the main thread (StrictMode, in journeys that run anyway), the Compose stability check (reads reports of a compile that runs anyway), and the optimised release build (R8). R8 is the only one with a job of its own: about 5 minutes in PR #97, in parallel with longer jobs, so it does not delay the PR. It also catches release-only breakage, so it stays.
@@ -22,7 +22,7 @@ Performance is measured all through development: an emulator benchmark and profi
 - Changing, relaxing or adding performance targets.
 - Removing the benchmark module, its journeys or the existing timing tests.
 - Gating builds for the owner's own devices on the internal testing track.
-- Backend checks. The backend's few timing bounds run in the existing backend tests against a local storage emulator and stay there (assumed). Health and latency reporting after deployments is unchanged.
+- Backend checks. The backend's few timing bounds run in the existing backend tests against a local storage emulator and stay there, on every PR (approved by the owner). Health and latency reporting after deployments is unchanged.
 - Rewriting archived changes. Open measurement tasks there stay as history.
 
 ## Capabilities
