@@ -16,6 +16,22 @@ This file loads into every session and subagent. Add a line here only if most wo
 - `backend/tools/Denz.AccountTool/README.md`: account deletion steps.
 - `infra/owner/README.md`: the infrastructure runbook.
 
+## Known issues
+`docs/dev/known-issues.md` lists problems that keep recurring. Before the work below, or when something fails in it, read that section (not the whole file). Name the section in subagent prompts for such work.
+
+| Before you | Section |
+|---|---|
+| write a non-trivial shell command | Shell |
+| run Gradle or unit tests | Gradle and unit tests |
+| judge a test failure that looks unrelated | Intermittent tests |
+| change UI or screenshot tests | Screenshots |
+| start or use an emulator or `adb` | Emulator and adb |
+| run or write Maestro flows | Maestro |
+| push, open or edit a PR, or wait on checks | Git and GitHub |
+| run `az` or Terraform | Azure |
+
+Add an entry there when a problem happens a second time or costs over 10 minutes.
+
 ## Workflow routing
 Route by actual scope, not by the label in the request.
 
