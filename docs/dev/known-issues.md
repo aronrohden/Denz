@@ -29,7 +29,7 @@ Keeping it useful:
 - **Spotless or Detekt fails after a long run**: run `.\gradlew.bat spotlessApply detekt` first. `spotlessApply` cannot
   fix everything (e.g. line length).
 - **DataStore `AccessDeniedException`, "Unable to rename" or "multiple instances" in Robolectric tests** (Windows): use
-  the retrying test DataStore that the account tests use.
+  `HookedDataStore` (`testing/AccountFixture.kt`), which retries refused reads and writes.
 
 ## Intermittent tests
 
