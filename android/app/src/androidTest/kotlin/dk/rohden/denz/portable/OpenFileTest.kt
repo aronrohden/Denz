@@ -161,6 +161,8 @@ class OpenFileTest {
             assertThat(importing).isNotNull().isNotSameInstanceAs(running)
             waitForTheImport()
             close()
+            // Until the running screen is back, there can be no screen at all to search.
+            rule.waitUntil(TIMEOUT_MILLIS) { scenario.state == Lifecycle.State.RESUMED }
             rule.waitUntilAtLeastOneExists(hasText(string(R.string.profile_import_file)), TIMEOUT_MILLIS)
             rule.onNode(hasContentDescription(string(R.string.action_settings))).assertExists()
             assertThat(running.isDestroyed).isFalse()
