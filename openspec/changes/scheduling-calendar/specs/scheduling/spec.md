@@ -396,6 +396,12 @@ Edits to an active program SHALL change the dates of sessions that are not yet p
 - **AND** repeat 4 is planned on 12 and 13 January
 - **AND** repeats 1 and 2 are not planned again, and no session is shown as missed
 
+#### Scenario: All days of a phase replaced during its only run
+- **GIVEN** "Strength" has one phase with the days "Push" and "Pull" that runs once, and "Push" was performed on 4 January 2027
+- **WHEN** the user replaces both days with the new days "Upper" and "Lower" on 5 January
+- **THEN** "Upper" is planned on 5 January and "Lower" on 6 January
+- **AND** "Strength" is not completed
+
 ### Requirement: Performed sessions come from workout logging
 Scheduling SHALL take performed sessions from workout logging: for a planned session of a run, that it was started, completed or auto-finished at a given instant in a given time zone. A started, completed or auto-finished session SHALL count as performed on the local date of its start instant in the time zone it was logged in. Until workout logging exists, no session is performed (assumed).
 

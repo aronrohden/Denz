@@ -35,7 +35,7 @@ object CompletionRule {
         decisions: List<Decision>,
         performedOccurrences: Set<OccurrenceKey>,
         /** Slots the walk passed over, which are not part of the run. */
-        notInRun: Set<SlotKey> = emptySet(),
+        notInRun: SlotsNotInRun = SlotsNotInRun(),
     ): List<ProjectedPhase> {
         val performed = performedOccurrences.filterTo(mutableSetOf()) { it.runId == runId }
         val context =
@@ -44,7 +44,7 @@ object CompletionRule {
                 operations = with(SequenceWalker) { skeleton.phaseOperations(decisions, performed) },
                 resolved = resolvedOccurrences(decisions, performed).filterTo(mutableSetOf()) { it.runId == runId },
                 performed = performed,
-                notInRun = notInRun.groupBy(SlotKey::phaseId),
+                notInRun = notInRun,
             )
         return skeleton.phases.mapIndexed { index, phase -> phase.projected(index, context) }
     }
@@ -80,13 +80,12 @@ object CompletionRule {
     ): SlotKey? {
         val highestResolvedIteration =
             context.resolved.filter { it.slot.phaseId == id }.maxOfOrNull { it.slot.iteration } ?: -1
-        val passed = context.notInRun[id].orEmpty().toSet()
         val scanIterations = end?.iteration?.plus(1) ?: iterations ?: highestResolvedIteration + 2
         return (0 until scanIterations).firstNotNullOfOrNull { iteration ->
             days.firstNotNullOfOrNull { day ->
                 val key = SlotKey(id, iteration, day.id)
                 key.takeIf {
-                    key !in passed &&
+                    key !in context.notInRun &&
                         sessionsIn(key, iterations, end).any { session ->
                             OccurrenceKey(context.runId, key, session.id) !in context.resolved
                         }
@@ -95,12 +94,24 @@ object CompletionRule {
         }
     }
 
+    /** The sessions of a fixed-length or ended phase that its left out slots hold. */
+    private fun SchedulePhase.notInRunCount(
+        notInRun: SlotsNotInRun,
+        iterations: Int?,
+        end: EndCutoff?,
+    ): Long =
+        days.sumOf { day ->
+            val whole = end?.iteration ?: checkNotNull(iterations)
+            val cut = end?.takeIf { SlotKey(id, it.iteration, day.id) in notInRun }?.sessions(day)?.size ?: 0
+            notInRun.countBefore(id, day.id, whole) * day.sessions.size.toLong() + cut
+        }
+
     private data class PhaseProjectionContext(
         val runId: String,
         val operations: SequenceWalker.PhaseOperations,
         val resolved: Set<OccurrenceKey>,
         val performed: Set<OccurrenceKey>,
-        val notInRun: Map<String, List<SlotKey>>,
+        val notInRun: SlotsNotInRun,
     )
 
     private fun SchedulePhase.projected(
@@ -112,7 +123,6 @@ object CompletionRule {
         val sessionCount = days.sumOf { it.sessions.size.toLong() }
         val iterations = iterationCount(context.operations.extraRepeats[id] ?: 0)
         val repeatsForever = !skipped && end == null && iterations == null
-        val passed = context.notInRun[id].orEmpty().toSet()
         val unresolved =
             if (skipped || repeatsForever) {
                 0L
@@ -123,10 +133,10 @@ object CompletionRule {
                     } else {
                         sessionCount * checkNotNull(iterations)
                     }
-                val total = planned - passed.sumOf { sessionsIn(it, iterations, end).size.toLong() }
+                val total = planned - notInRunCount(context.notInRun, iterations, end)
                 val resolved =
                     context.resolved.count { occurrence ->
-                        occurrence.slot !in passed &&
+                        occurrence.slot !in context.notInRun &&
                             sessionsIn(occurrence.slot, iterations, end).any { it.id == occurrence.sessionId }
                     }
                 (total - resolved).coerceAtLeast(0)

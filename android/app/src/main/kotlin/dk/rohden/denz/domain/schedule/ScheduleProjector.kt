@@ -2,6 +2,7 @@ package dk.rohden.denz.domain.schedule
 
 import dk.rohden.denz.domain.program.PhaseLength
 import dk.rohden.denz.domain.program.TIME_OF_DAY_MINUTES
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -89,17 +90,7 @@ object ScheduleProjector {
         require(!horizon.isBefore(today))
 
         val inputs = projectionInputs(skeleton, run.id, today, decisions, performed)
-        val walk =
-            ScheduleWalk(
-                skeleton,
-                inputs.visiblePhases,
-                run,
-                today,
-                zone,
-                inputs.performedDates,
-                inputs.firstPerformedSlotDate,
-                inputs.validDecisions,
-            )
+        val walk = ScheduleWalk(skeleton, run, today, zone, inputs)
         val startDate = (inputs.performedDates.values + walk.cursor).min()
         val slots = SequenceWalker.walk(skeleton, inputs.validDecisions, inputs.performedDates.keys)
         val finished = walk.walkTo(horizon, slots)
@@ -140,6 +131,8 @@ private data class ProjectionInputs(
     val visiblePhases: List<SchedulePhase>,
     val performedDates: Map<OccurrenceKey, LocalDate>,
     val firstPerformedSlotDate: LocalDate?,
+    val performedAt: Map<OccurrenceKey, Instant>,
+    val operations: SequenceWalker.PhaseOperations,
 )
 
 private fun projectionInputs(
@@ -152,18 +145,19 @@ private fun projectionInputs(
     val validDecisions = decisions.filter { it.isUsableDecision(today) }
     val skippedPhases = validDecisions.filterIsInstance<Decision.SkipPhase>().mapTo(mutableSetOf()) { it.phaseId }
     val visiblePhases = skeleton.phases.filterNot { it.id in skippedPhases }
-    val performedDates =
+    val performedRecords =
         performed
             .filter { record ->
                 record.programId == skeleton.programId &&
                     record.occurrence?.let { it.runId == runId && it.slot.hasUsableIteration() } == true
             }.mapNotNull { record ->
                 val occurrence = record.occurrence ?: return@mapNotNull null
-                runCatching { occurrence to record.startedAt.atZone(ZoneId.of(record.zoneId)).toLocalDate() }
-                    .getOrNull()
+                runCatching {
+                    occurrence to
+                        Resolution(record.startedAt, record.startedAt.atZone(ZoneId.of(record.zoneId)).toLocalDate())
+                }.getOrNull()
             }.groupBy({ it.first }, { it.second })
-            .mapNotNull { (occurrence, dates) -> dates.minOrNull()?.let { occurrence to it } }
-            .toMap()
+    val performedDates = performedRecords.mapValues { (_, records) -> records.minOf(Resolution::date) }
     val firstPerformedSlotDate =
         SequenceWalker
             .walk(skeleton, validDecisions, performedDates.keys)
@@ -174,7 +168,14 @@ private fun projectionInputs(
                     .mapNotNull { session -> performedDates[OccurrenceKey(runId, day.key, session.id)] }
                     .minOrNull()
             }
-    return ProjectionInputs(validDecisions, visiblePhases, performedDates, firstPerformedSlotDate)
+    return ProjectionInputs(
+        validDecisions,
+        visiblePhases,
+        performedDates,
+        firstPerformedSlotDate,
+        performedRecords.mapValues { (_, records) -> records.minOf(Resolution::at) },
+        with(SequenceWalker) { skeleton.phaseOperations(validDecisions, performedDates.keys) },
+    )
 }
 
 /**
@@ -204,86 +205,18 @@ private fun ScheduleWalk.walkTo(
     return true
 }
 
-/** A day added in a place the run has already passed takes no date. */
-private class AddedDays(
-    private val zone: ZoneId,
-    private val today: LocalDate,
-) {
-    fun isAfter(
-        day: ScheduleDay,
-        cursor: LocalDate,
-    ): Boolean = addedOn(day)?.isAfter(cursor) != false
-
-    /**
-     * When every day of a phase was added after the cursor, passing them over would lose all its repeats, or go on
-     * without end for a forever phase, so the phase continues from the first day that was added. Null otherwise.
-     */
-    fun replacedSince(
-        phase: SchedulePhase,
-        cursor: LocalDate,
-    ): LocalDate? =
-        if (phase.days.all { isAfter(it, cursor) }) {
-            phase.days.mapNotNull(::addedOn).minOrNull()
-        } else {
-            null
-        }
-
-    /** Never after today: nothing from today on has been passed, also when this device's clock runs behind. */
-    private fun addedOn(day: ScheduleDay): LocalDate? =
-        runCatching { minOf(day.createdAt.atZone(zone).toLocalDate(), today) }.getOrNull()
-}
-
-/** What the run leaves out: the slots the walk passed over and the repeats a replaced phase does not schedule again. */
-private class RunMembership(
-    private val runId: String,
-    private val performedDates: Map<OccurrenceKey, LocalDate>,
-    private val addedDays: AddedDays,
-) {
-    /** These slots do not count against completion. */
-    val notInRun = mutableSetOf<SlotKey>()
-    private val firstIterations = mutableMapOf<String, Int>()
-
-    /**
-     * On first reaching a fixed-length phase whose days were all replaced, the date it continues from; null otherwise.
-     * It then continues with the repeat after the last one performed on the deleted days. Records on the new days do
-     * not count, so performing one does not move the phase on.
-     */
-    fun enter(
-        phase: SchedulePhase,
-        cursor: LocalDate,
-    ): LocalDate? {
-        if (phase.id in firstIterations) return null
-        val since = addedDays.replacedSince(phase, cursor)
-        val dayIds = phase.days.mapTo(mutableSetOf()) { it.id }
-        firstIterations[phase.id] =
-            if (since == null) {
-                0
-            } else {
-                performedDates.keys
-                    .filter { it.slot.phaseId == phase.id && it.slot.dayId !in dayIds }
-                    .maxOfOrNull { it.slot.iteration + 1 } ?: 0
-            }
-        return since
-    }
-
-    fun isReplacedRepeat(slot: ScheduleSlot.Day): Boolean =
-        slot.iteration < firstIterations.getOrDefault(slot.phaseId, 0) && performedIn(slot).isEmpty()
-
-    fun performedIn(slot: ScheduleSlot.Day): List<LocalDate> =
-        slot.sessions.mapNotNull { performedDates[OccurrenceKey(runId, slot.key, it.id)] }
-}
-
 /** Dates the slots of one run in order, carrying the next free date from slot to slot. */
 private class ScheduleWalk(
     private val skeleton: ScheduleSkeleton,
-    private val visiblePhases: List<SchedulePhase>,
     private val run: ProgramRun,
     private val today: LocalDate,
-    private val zone: ZoneId,
-    private val performedDates: Map<OccurrenceKey, LocalDate>,
-    firstPerformedSlotDate: LocalDate?,
-    decisions: List<Decision>,
+    zone: ZoneId,
+    inputs: ProjectionInputs,
 ) {
+    private val visiblePhases = inputs.visiblePhases
+    private val performedDates = inputs.performedDates
+    private val decisions = inputs.validDecisions
+    private val endedPhaseIds = inputs.operations.ended.keys
     private val phaseNumbers = visiblePhases.withIndex().associate { it.value.id to it.index + 1 }
     private val addedDays = AddedDays(zone, today)
     private val phaseById = skeleton.phases.associateBy { it.id }
@@ -322,23 +255,33 @@ private class ScheduleWalk(
 
     val entries = mutableListOf<ProjectionEntry>()
 
-    val membership = RunMembership(run.id, performedDates, addedDays)
-    var cursor: LocalDate = firstPerformedSlotDate ?: if (hasPerformed || run.startDay >= today) run.startDay else today
+    val membership =
+        RunMembership(
+            skeleton,
+            run.id,
+            performedDates,
+            inputs.performedAt,
+            occurrenceDecisions.values,
+            inputs.operations,
+            addedDays,
+        )
+    var cursor: LocalDate =
+        inputs.firstPerformedSlotDate ?: if (hasPerformed || run.startDay >= today) run.startDay else today
         private set
 
     fun add(slot: ScheduleSlot) {
         when (slot) {
             is ScheduleSlot.Resume -> {
-                cursor = maxOf(cursor, slot.decidedDay)
+                cursor = maxOf(membership.resume(slot.phaseId, cursor), slot.decidedDay)
                 floor = maxOf(floor, slot.decidedDay)
             }
 
             is ScheduleSlot.Day -> {
                 if (slot.phaseId !in foreverPhaseIds) {
-                    cursor = membership.enter(phaseById.getValue(slot.phaseId), cursor) ?: cursor
+                    cursor = membership.enter(phaseById.getValue(slot.phaseId), cursor)
                 }
                 when {
-                    membership.isReplacedRepeat(slot) -> membership.notInRun += slot.key
+                    membership.isReplacedRepeat(slot) -> membership.leaveOut(slot)
                     slot.passedOver && isSkipped(slot) -> addPassedOver(slot)
                     else -> addDay(slot)
                 }
@@ -360,19 +303,19 @@ private class ScheduleWalk(
     /** Shows the skipped sessions on the dates they had without moving the cursor. */
     private fun addPassedOver(slot: ScheduleSlot.Day) {
         if (addedDays.isAfter(slot.day, cursor)) {
-            membership.notInRun += slot.key
+            membership.leaveOut(slot)
         } else {
             addSessions(slot, cursor, position(slot))
         }
     }
 
     private fun addDay(slot: ScheduleSlot.Day) {
-        if (slot.phaseId in foreverPhaseIds) {
+        if (slot.phaseId in foreverPhaseIds && slot.phaseId !in endedPhaseIds) {
             addedDays.replacedSince(phaseById.getValue(slot.phaseId), cursor)?.let { cursor = it }
         }
         val performedInSlot = membership.performedIn(slot)
         if (performedInSlot.isEmpty() && addedDays.isAfter(slot.day, cursor)) {
-            membership.notInRun += slot.key
+            membership.leaveOut(slot)
             return
         }
         val movedDay =

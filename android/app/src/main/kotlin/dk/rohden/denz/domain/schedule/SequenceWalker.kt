@@ -262,6 +262,7 @@ internal class EndCutoff(
 ) {
     val iteration = end.firstDroppedSlot.iteration
     val decidedDay = end.decidedDay
+    val decidedAt = end.createdAt
 
     /** Day id to the ids of the sessions kept of it. */
     private val kept: Map<String, Set<String>> = keptDays(phase, end.firstDroppedSlot.dayId, resolved)
