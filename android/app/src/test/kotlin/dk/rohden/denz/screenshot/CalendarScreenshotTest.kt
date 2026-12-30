@@ -40,7 +40,9 @@ import dk.rohden.denz.domain.schedule.ScheduleScope
 import dk.rohden.denz.domain.schedule.SessionPosition
 import dk.rohden.denz.domain.schedule.SessionStatus
 import dk.rohden.denz.domain.schedule.SlotKey
+import dk.rohden.denz.exercises.ui.ExerciseTitle
 import dk.rohden.denz.plan.ui.PlanScreen
+import dk.rohden.denz.programs.ui.ReadOnlyBlockSummaryLine
 import dk.rohden.denz.recovery.ui.RecoveryConflictDetail
 import dk.rohden.denz.recovery.ui.RecoveryPillModel
 import dk.rohden.denz.schedule.ui.MissedPrompt
@@ -209,6 +211,8 @@ class CalendarScreenshotTest(
                         onStartAheadDismiss = {},
                         onUndo = {},
                         onUndoDismiss = {},
+                        blockTitleContent = { ExerciseTitle(it) },
+                        blockSummaryContent = { ReadOnlyBlockSummaryLine(it) },
                     )
                 }
             }
@@ -249,6 +253,8 @@ class CalendarScreenshotTest(
                         onStartAheadDismiss = {},
                         onUndo = {},
                         onUndoDismiss = {},
+                        blockTitleContent = { ExerciseTitle(it) },
+                        blockSummaryContent = { ReadOnlyBlockSummaryLine(it) },
                     )
                 }
             }

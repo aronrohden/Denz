@@ -211,3 +211,5 @@ internal fun SchedulePhase.iterationCount(extraRepeats: Int): Int? =
     }?.let { (it + extraRepeats).coerceAtMost(MAX_REPEATS) }
 
 private const val MAX_REPEATS = 10_000
+
+internal const val MAX_SCHEDULE_ITERATION_INDEX = 9_999

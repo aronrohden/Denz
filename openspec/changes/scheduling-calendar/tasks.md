@@ -50,10 +50,10 @@
 
 ## 7. Plan edits, program deletion and malformed data never corrupt the schedule, and recalculation waits while a workout runs
 
-- [ ] 7.1 Deliver the "Plan edits change the future and never the past" requirement: days added to the passed part of a run are passed over, performed sessions keep their dates after deletes and repeat-count changes, and future insertions move later dates. Driven by projector example tests and a property that edits touching only future slots never change past statuses
-- [ ] 7.2 Deliver the "Deleting a program removes its schedule" requirement: program-editor's delete transaction tombstoning the program's runs and decisions, and its undo restoring exactly those ids. Verified by Robolectric tests of delete and undo
-- [ ] 7.3 Deliver the "Stored and synced schedule data is treated as untrusted" requirement: unknown kinds preserved and inert, dangling references inert, out-of-range days ignored, bounded iterations. Verified by unit tests with generated malformed rows and a Robolectric test that the calendar still renders
-- [ ] 7.4 Deliver the deferral part of the "Recalculation never makes the app stutter" requirement: plan-edit emissions held while the bridge reports an active workout and applied when it ends, decisions and performed records not held. Verified by Turbine tests with a fake bridge
+- [x] 7.1 Deliver the "Plan edits change the future and never the past" requirement: days added to the passed part of a run are passed over, performed sessions keep their dates after deletes and repeat-count changes, and future insertions move later dates. Driven by projector example tests and a property that edits touching only future slots never change past statuses
+- [x] 7.2 Deliver the "Deleting a program removes its schedule" requirement: program-editor's delete transaction tombstoning the program's runs and decisions, and its undo restoring exactly those ids. Verified by Robolectric tests of delete and undo
+- [x] 7.3 Deliver the "Stored and synced schedule data is treated as untrusted" requirement: unknown kinds preserved and inert, dangling references inert, out-of-range days ignored, bounded iterations. Verified by unit tests with generated malformed rows and a Robolectric test that the calendar still renders
+- [x] 7.4 Deliver the deferral part of the "Recalculation never makes the app stutter" requirement: plan-edit emissions held while the bridge reports an active workout and applied when it ends, decisions and performed records not held. Verified by Turbine tests with a fake bridge
 - [ ] 7.5 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 8. The complete calendar meets its speed targets, works offline end to end, and passes every required check

@@ -38,11 +38,11 @@ import dk.rohden.denz.designsystem.OverflowAction
 import dk.rohden.denz.designsystem.PinnedActionBar
 import dk.rohden.denz.designsystem.TopBarAction
 import dk.rohden.denz.designsystem.cappedContentWidth
+import dk.rohden.denz.domain.exercise.ExerciseName
+import dk.rohden.denz.domain.program.BlockSummary
 import dk.rohden.denz.domain.schedule.ScheduleScope
 import dk.rohden.denz.domain.schedule.SessionStatus
 import dk.rohden.denz.domain.schedule.StartAheadChoice
-import dk.rohden.denz.exercises.ui.ExerciseTitle
-import dk.rohden.denz.programs.ui.ReadOnlyBlockSummaryLine
 import dk.rohden.denz.recovery.ui.RecoveryWarningPill
 import dk.rohden.denz.schedule.ui.PushScopeSheet
 import dk.rohden.denz.schedule.ui.StartAheadSheet
@@ -54,6 +54,8 @@ fun SessionPreviewRoute(
     viewModel: SessionPreviewViewModel,
     onNavigateUp: () -> Unit,
     onOpenInProgram: (String) -> Unit,
+    blockTitleContent: @Composable (ExerciseName) -> Unit,
+    blockSummaryContent: @Composable (BlockSummary) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val regional = LocalRegionalSettings.current
@@ -76,6 +78,8 @@ fun SessionPreviewRoute(
         onStartAheadDismiss = viewModel::dismissStartAhead,
         onUndo = viewModel::undoScheduleAction,
         onUndoDismiss = viewModel::dismissSchedulePrompt,
+        blockTitleContent = blockTitleContent,
+        blockSummaryContent = blockSummaryContent,
         modifier = modifier,
     )
 }
@@ -95,6 +99,8 @@ fun SessionPreviewScreen(
     onStartAheadDismiss: () -> Unit,
     onUndo: (Long) -> Unit,
     onUndoDismiss: (Long) -> Unit,
+    blockTitleContent: @Composable (ExerciseName) -> Unit,
+    blockSummaryContent: @Composable (BlockSummary) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val regional = LocalRegionalSettings.current
@@ -134,6 +140,8 @@ fun SessionPreviewScreen(
                 ),
             dateFormatter = dateFormatter,
             timeFormatter = timeFormatter,
+            blockTitleContent = blockTitleContent,
+            blockSummaryContent = blockSummaryContent,
         )
     }
     SessionPreviewSheets(state, onScopeSelect, onScopeDismiss, onStartAhead, onStartAheadDismiss)
@@ -206,6 +214,8 @@ private fun SessionPreviewContent(
     contentPadding: PaddingValues,
     dateFormatter: DateTimeFormatter,
     timeFormatter: DateTimeFormatter,
+    blockTitleContent: @Composable (ExerciseName) -> Unit,
+    blockSummaryContent: @Composable (BlockSummary) -> Unit,
 ) {
     if (!state.loaded || state.missing) return
     Column(
@@ -219,7 +229,7 @@ private fun SessionPreviewContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         SessionPreviewDetails(state, dateFormatter, timeFormatter)
-        SessionPreviewBlocks(state)
+        SessionPreviewBlocks(state, blockTitleContent, blockSummaryContent)
     }
 }
 
@@ -274,18 +284,22 @@ private fun SessionPreviewDetails(
 }
 
 @Composable
-private fun SessionPreviewBlocks(state: SessionPreviewUiState) {
+private fun SessionPreviewBlocks(
+    state: SessionPreviewUiState,
+    blockTitleContent: @Composable (ExerciseName) -> Unit,
+    blockSummaryContent: @Composable (BlockSummary) -> Unit,
+) {
     state.blocks.forEach { block ->
         Column(
             Modifier.fillMaxWidth().testTag("session_preview_block_${block.id}"),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (block.name != null) {
-                ExerciseTitle(block.name)
+                blockTitleContent(block.name)
             } else {
                 Text(stringResource(R.string.program_missing_exercise), style = MaterialTheme.typography.titleLarge)
             }
-            ReadOnlyBlockSummaryLine(block.summary)
+            blockSummaryContent(block.summary)
         }
     }
 }

@@ -1,6 +1,7 @@
 package dk.rohden.denz.data.schedule
 
 import dk.rohden.denz.domain.schedule.Decision
+import dk.rohden.denz.domain.schedule.MAX_SCHEDULE_ITERATION_INDEX
 import dk.rohden.denz.domain.schedule.OccurrenceKey
 import dk.rohden.denz.domain.schedule.SlotKey
 import java.time.LocalDate
@@ -58,7 +59,7 @@ private fun ScheduleDecisionEntity.slotOrNull(
     day: String?,
 ): SlotKey? =
     phase?.let { phaseId ->
-        index?.let { iteration ->
+        index?.takeIf { it in 0..MAX_SCHEDULE_ITERATION_INDEX }?.let { iteration ->
             day?.let { dayId -> SlotKey(phaseId, iteration, dayId) }
         }
     }

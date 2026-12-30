@@ -10,6 +10,7 @@ import dk.rohden.denz.calendar.ui.CalendarSessionRow
 import dk.rohden.denz.calendar.ui.CalendarViewModel
 import dk.rohden.denz.calendar.ui.SessionPreviewViewModel
 import dk.rohden.denz.data.schedule.WorkoutLogDestination
+import dk.rohden.denz.exercises.ui.ExerciseTitle
 import dk.rohden.denz.exercises.ui.ExercisesRoute
 import dk.rohden.denz.exercises.ui.ExercisesViewModel
 import dk.rohden.denz.gyms.ui.GymsRoute
@@ -18,6 +19,7 @@ import dk.rohden.denz.plan.ui.PlanScreen
 import dk.rohden.denz.portable.ui.rememberShareSheet
 import dk.rohden.denz.programs.ui.ProgramsRoute
 import dk.rohden.denz.programs.ui.ProgramsViewModel
+import dk.rohden.denz.programs.ui.ReadOnlyBlockSummaryLine
 import dk.rohden.denz.calendar.ui.SessionPreviewRoute as SessionPreviewScreenRoute
 
 internal fun NavGraphBuilder.planHomeRoute(
@@ -95,6 +97,8 @@ internal fun NavGraphBuilder.sessionPreviewRoute(
             viewModel = viewModelProvider(entry),
             onNavigateUp = { navController.popBackStack() },
             onOpenInProgram = navController::openProgram,
+            blockTitleContent = { ExerciseTitle(it) },
+            blockSummaryContent = { ReadOnlyBlockSummaryLine(it) },
         )
     }
 }

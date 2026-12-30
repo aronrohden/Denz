@@ -17,10 +17,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
@@ -128,8 +131,9 @@ class ScheduleRepository internal constructor(
                         flowOf(emptyList())
                     } else {
                         val sources = runs.map { programs.observeSkeleton(it.programId) }
-                        combine(sources) { values -> runs.zip(values) }
+                        combine(sources) { values -> runs.zip(values) }.distinctUntilChanged()
                     }
+                val appliedSkeletons = skeletons.deferDuringWorkout()
                 val decisions: Flow<Map<String, List<ScheduleDecisionEntity>>> =
                     if (runs.isEmpty()) {
                         flowOf(emptyMap())
@@ -141,7 +145,7 @@ class ScheduleRepository internal constructor(
                         }
                     }
                 combine(
-                    skeletons,
+                    appliedSkeletons,
                     decisions,
                     workoutLogging
                         .observePerformed(runs.mapTo(mutableSetOf()) { it.runId })
@@ -150,6 +154,21 @@ class ScheduleRepository internal constructor(
                     ActiveScheduleInputs(runSkeletons, decisionRows, performed)
                 }
             }.distinctUntilChanged()
+
+    private fun Flow<List<Pair<CurrentProgramRunRow, ScheduleSkeleton?>>>.deferDuringWorkout():
+        Flow<List<Pair<CurrentProgramRunRow, ScheduleSkeleton?>>> =
+        combine(this, workoutLogging.activeWorkout.distinctUntilChanged()) { latest, active -> latest to active }
+            .scan(DeferredSkeletons()) { state: DeferredSkeletons, input ->
+                val latest = input.first
+                val active = input.second
+                when {
+                    !state.initialized -> DeferredSkeletons(initialized = true, applied = latest)
+                    active -> state
+                    else -> DeferredSkeletons(initialized = true, applied = latest)
+                }
+            }.filter { it.initialized }
+            .map { it.applied }
+            .distinctUntilChanged()
 
     private suspend fun recalculate(
         request: ProjectionRequest,
@@ -200,6 +219,11 @@ class ScheduleRepository internal constructor(
         val performed: List<Performed>,
     )
 
+    private data class DeferredSkeletons(
+        val initialized: Boolean = false,
+        val applied: List<Pair<CurrentProgramRunRow, ScheduleSkeleton?>> = emptyList(),
+    )
+
     private data class ProjectionRequest(
         val day: ScheduleDay,
         val active: ActiveScheduleInputs,
@@ -223,6 +247,7 @@ class ScheduleRepository internal constructor(
 
     private fun CurrentProgramRunRow.toRunOrNull(): ProgramRun? =
         runCatching {
+            require(startDay in MIN_SCHEDULE_EPOCH_DAY..MAX_SCHEDULE_EPOCH_DAY)
             ProgramRun(
                 id = runId,
                 programId = programId,
@@ -252,6 +277,8 @@ class ScheduleRepository internal constructor(
     }
 
     private companion object {
+        const val MIN_SCHEDULE_EPOCH_DAY = 0L
+        const val MAX_SCHEDULE_EPOCH_DAY = 2_932_896L
         const val MAX_HORIZON_DAYS = 3_652L
     }
 }

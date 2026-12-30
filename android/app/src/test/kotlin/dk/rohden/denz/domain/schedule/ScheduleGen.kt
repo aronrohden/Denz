@@ -29,6 +29,7 @@ internal object ScheduleGen {
         verify(seed, "non-decreasing slot dates", generated, ::nonDecreasingDates)
         verify(seed, "finite occurrence conservation", generated, ::conservesOccurrences)
         verify(seed, "horizon prefix", generated, ::prefixIsStable)
+        verify(seed, "future plan edits preserve past statuses", generated, ::futurePlanEditPreservesPastStatuses)
         verify(
             seed,
             "completion matches resolved finite occurrences",
@@ -165,6 +166,139 @@ internal object ScheduleGen {
         val longer = project(case, case.skeleton, today, today.plusDays(120), case.decisions)
         check(longer.entries.take(shorter.entries.size) == shorter.entries)
     }
+
+    private fun futurePlanEditPreservesPastStatuses(case: ScheduleGenCase) {
+        val edit = generatedFuturePlanEdit(case)
+        val after =
+            ScheduleProjector.project(
+                edit.edited,
+                edit.run,
+                today,
+                today.plusDays(120),
+                zone,
+                performed = listOf(edit.performed),
+            )
+        val pastBefore =
+            edit.before.sessions.filter { it.date.isBefore(today) }.map {
+                it.occurrence to
+                    (it.date to it.status)
+            }
+        val pastAfter =
+            after.sessions
+                .filter {
+                    it.date.isBefore(
+                        today,
+                    )
+                }.map { it.occurrence to (it.date to it.status) }
+
+        check(pastAfter == pastBefore)
+        check(after.sessions.single { it.sessionId == edit.insertedSessionId }.status != SessionStatus.MISSED)
+    }
+
+    private fun generatedFuturePlanEdit(case: ScheduleGenCase): FuturePlanEdit {
+        val seed = generatedFuturePlanSeed(case)
+        val before =
+            ScheduleProjector.project(
+                seed.skeleton,
+                seed.run,
+                today,
+                today.plusDays(120),
+                zone,
+                performed = listOf(seed.performed),
+            )
+        val days =
+            seed.skeleton.phases
+                .single()
+                .days
+        val insertionIndex =
+            before.sessions.indexOfFirst { !it.date.isBefore(today) }.also {
+                check(it in 1 until days.size)
+            }
+        val insertedId = "inserted-${case.skeleton.programId}"
+        val edited =
+            seed.skeleton.copy(
+                phases =
+                    listOf(
+                        seed.skeleton.phases.single().copy(
+                            days = days.take(insertionIndex) + insertedPlanDay(insertedId) + days.drop(insertionIndex),
+                        ),
+                    ),
+            )
+        return FuturePlanEdit(edited, seed.run, seed.performed, before, insertedId)
+    }
+
+    private fun generatedFuturePlanSeed(case: ScheduleGenCase): FuturePlanSeed {
+        val random = Random(case.skeleton.programId.hashCode())
+        val skeleton = generatedEditSkeleton(case, random)
+        val startDay = today.minusDays(random.nextLong(2, 5))
+        val run = ProgramRun("run-${skeleton.programId}", skeleton.programId, Instant.EPOCH, startDay)
+        val firstDay =
+            skeleton.phases
+                .single()
+                .days
+                .first()
+        val occurrence = OccurrenceKey(run.id, SlotKey("phase", 0, firstDay.id), firstDay.sessions.single().id)
+        val performed = performedEditSession(case, skeleton, occurrence, startDay)
+        return FuturePlanSeed(skeleton, run, performed)
+    }
+
+    private fun generatedEditSkeleton(
+        case: ScheduleGenCase,
+        random: Random,
+    ): ScheduleSkeleton {
+        val days =
+            (1..random.nextInt(6, 15)).map { index ->
+                ScheduleDay(
+                    id = "day-$index",
+                    createdAt = Instant.EPOCH,
+                    rest = false,
+                    sessions = listOf(ScheduleSession("session-$index", "Session $index", null)),
+                )
+            }
+        return ScheduleSkeleton(
+            "edit-${case.skeleton.programId}",
+            "Edit",
+            listOf(SchedulePhase("phase", null, PhaseLength.Once, 0, days)),
+        )
+    }
+
+    private fun performedEditSession(
+        case: ScheduleGenCase,
+        skeleton: ScheduleSkeleton,
+        occurrence: OccurrenceKey,
+        startDay: LocalDate,
+    ) = Performed(
+        occurrence = occurrence,
+        programId = skeleton.programId,
+        logId = "first-${case.skeleton.programId}",
+        startedAt = startDay.atStartOfDay(zone).toInstant(),
+        zoneId = zone.id,
+        state = PerformedState.COMPLETED,
+        displayName = "Session 1",
+        programName = skeleton.programName,
+    )
+
+    private fun insertedPlanDay(id: String) =
+        ScheduleDay(
+            id = id,
+            createdAt = today.atStartOfDay(zone).toInstant(),
+            rest = false,
+            sessions = listOf(ScheduleSession(id, id, null)),
+        )
+
+    private data class FuturePlanSeed(
+        val skeleton: ScheduleSkeleton,
+        val run: ProgramRun,
+        val performed: Performed,
+    )
+
+    private data class FuturePlanEdit(
+        val edited: ScheduleSkeleton,
+        val run: ProgramRun,
+        val performed: Performed,
+        val before: Projection,
+        val insertedSessionId: String,
+    )
 
     private fun completionMatchesResolvedOccurrences(case: ScheduleGenCase) {
         val operations = with(SequenceWalker) { case.skeleton.phaseOperations(case.decisions) }

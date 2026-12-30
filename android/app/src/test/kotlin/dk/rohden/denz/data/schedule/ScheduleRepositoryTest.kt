@@ -10,10 +10,13 @@ import assertk.assertions.isNotEmpty
 import assertk.assertions.isSameInstanceAs
 import dk.rohden.denz.data.program.start
 import dk.rohden.denz.domain.program.PlanEdit
+import dk.rohden.denz.domain.schedule.Decision
 import dk.rohden.denz.domain.schedule.OccurrenceKey
 import dk.rohden.denz.domain.schedule.Performed
 import dk.rohden.denz.domain.schedule.PerformedState
 import dk.rohden.denz.domain.schedule.ProgramRun
+import dk.rohden.denz.domain.schedule.ScheduleIntentPlan
+import dk.rohden.denz.domain.schedule.ScheduleInverse
 import dk.rohden.denz.domain.schedule.ScheduleProjector
 import dk.rohden.denz.domain.schedule.SessionStatus
 import dk.rohden.denz.domain.schedule.SlotKey
@@ -229,6 +232,94 @@ class ScheduleRepositoryTest {
 
             assertThat(projectionThreads).isNotEmpty()
             assertThat(projectionThreads.none { it === Looper.getMainLooper().thread }).isEqualTo(true)
+        }
+
+    @Test
+    fun planEditsWaitForAnActiveWorkoutButPerformedAndDecisionChangesApplyImmediately() =
+        runTest {
+            val startDay = LocalDate.of(2026, 12, 21)
+            insertStrengthProgramWithTwoSessions()
+            assertThat(data.planWriter.start("strength", startDay).await()).isEqualTo(true)
+            val run = storedRun()
+            val bridge = FakeWorkoutLoggingBridge()
+            val repository = repository(bridge)
+            val targetDay = startDay.plusDays(3)
+
+            repository.observeProjections(10).test {
+                val initial = awaitItem().projections.single()
+                assertThat(initial.sessions.map { it.name to it.date })
+                    .containsExactly("Push" to startDay, "Pull" to startDay.plusDays(1))
+
+                bridge.activeWorkout.value = true
+                assertThat(data.planWriter.write("strength", PlanEdit.SetSessionName("session-2", "Deadlift")).await())
+                    .isEqualTo(true)
+
+                bridge.performedRecords.value =
+                    listOf(
+                        Performed(
+                            occurrence = OccurrenceKey(run.id, SlotKey("base", 0, "day"), "session"),
+                            programId = "strength",
+                            logId = "log-push",
+                            startedAt = startDay.atStartOfDay(ZoneOffset.UTC).toInstant(),
+                            zoneId = ZoneOffset.UTC.id,
+                            state = PerformedState.STARTED,
+                            displayName = "Push snapshot",
+                            programName = "Strength snapshot",
+                        ),
+                    )
+                val performedSnapshot = awaitItem().projections.single()
+                assertThat(performedSnapshot.sessions.map { it.name to (it.date to it.status) })
+                    .containsExactly(
+                        "Push" to (startDay to SessionStatus.DONE),
+                        "Pull" to (startDay.plusDays(1) to SessionStatus.PLANNED),
+                    )
+
+                val decision =
+                    Decision.MoveSession(
+                        "move-pull",
+                        data.clock.instant(),
+                        OccurrenceKey(run.id, SlotKey("base", 0, "day-2"), "session-2"),
+                        targetDay,
+                        startDay,
+                    )
+                val stored =
+                    ScheduleWriter(data.database, data.queue, data.clock, data.planWriter)
+                        .write(
+                            "strength",
+                            run.id,
+                            ScheduleIntentPlan(listOf(decision), ScheduleInverse(setOf(decision.id))),
+                        ).await()
+                assertThat(stored).isEqualTo(true)
+                val decisionSnapshot = awaitItem().projections.single()
+                assertThat(decisionSnapshot.sessions.map { it.name to it.date })
+                    .containsExactly("Push" to startDay, "Pull" to targetDay)
+
+                bridge.activeWorkout.value = false
+                val afterWorkout = awaitItem().projections.single()
+                assertThat(afterWorkout.sessions.map { it.name to it.date })
+                    .containsExactly("Push" to startDay, "Deadlift" to targetDay)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun negativeAndExtremeSyncedRunStartDaysDoNotProduceProjections() =
+        runTest {
+            val startDay = LocalDate.of(2026, 12, 21)
+            insertStrengthProgram()
+            assertThat(data.planWriter.start("strength", startDay).await()).isEqualTo(true)
+            val storedRun =
+                data.database
+                    .programRunDao()
+                    .findLiveForProgram("strength")
+                    .single()
+            val repository = repository()
+
+            data.database.programRunDao().update(storedRun.copy(startDay = -1L))
+            assertThat(repository.observeProjections(10).first().projections).isEqualTo(emptyList())
+
+            data.database.programRunDao().update(storedRun.copy(startDay = Long.MAX_VALUE))
+            assertThat(repository.observeProjections(10).first().projections).isEqualTo(emptyList())
         }
 
     private suspend fun insertStrengthProgram() {

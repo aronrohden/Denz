@@ -247,6 +247,142 @@ class ScheduleProjectorTest {
     }
 
     @Test
+    fun aStoredDayWithAnUnrepresentableTimestampIsSkippedWithoutBreakingLaterSlots() {
+        val malformed =
+            ScheduleDay(
+                id = "malformed-day",
+                createdAt = Instant.MAX,
+                rest = false,
+                sessions = listOf(ScheduleSession("malformed-session", "Malformed", null)),
+            )
+        val schedule = skeleton(listOf(phase(days = listOf(malformed, training("Healthy")))))
+
+        val projection = project(schedule)
+
+        assertThat(projection.sessions.map { it.name }).containsExactly("Healthy")
+        assertThat(projection.sessions.single().date).isEqualTo(start)
+    }
+
+    @Test
+    fun anExtremePerformedIterationCannotResolveOrReanchorAForeverPhase() {
+        val schedule = skeleton(listOf(phase(days = listOf(training("Push")), length = PhaseLength.Forever)))
+        val run = run(schedule)
+        val malformedPerformed =
+            performed(
+                OccurrenceKey(run.id, SlotKey("phase", Int.MAX_VALUE, "day-Push"), "Push"),
+                start.atStartOfDay(zone).toInstant(),
+            )
+
+        val projection = project(schedule, run, start, listOf(malformedPerformed))
+
+        assertThat(projection.sessions.first().date to projection.sessions.first().status)
+            .isEqualTo(start to SessionStatus.TODAY)
+        assertThat(projection.currentPhaseId).isEqualTo("phase")
+        assertThat(projection.isComplete).isEqualTo(false)
+        assertThat(projection.phases.single().firstUnresolvedSlot).isEqualTo(SlotKey("phase", 0, "day-Push"))
+    }
+
+    @Test
+    fun aDayAddedToThePassedPartIsSkippedWithoutChangingLaterSlots() {
+        val days = (1..7).map { training("Day $it") }
+        val original = skeleton(listOf(phase(days = days)))
+        val run = run(original)
+        val first = performed(sessionOccurrence(run, "Day 1"), start.atStartOfDay(zone).toInstant())
+        val today = start.plusDays(4)
+        val inserted =
+            ScheduleDay(
+                "added-past",
+                today.atStartOfDay(zone).toInstant(),
+                rest = false,
+                sessions = listOf(ScheduleSession("added-past-session", "Added", null)),
+            )
+        val edited =
+            skeleton(
+                listOf(
+                    phase(days = days.take(2) + inserted + days.drop(2)),
+                ),
+            )
+
+        val before = project(original, run, today, listOf(first))
+        val after = project(edited, run, today, listOf(first))
+
+        assertThat(after.sessions.map { it.sessionId }).isEqualTo(days.map { it.sessions.single().id })
+        assertThat(after.sessions.map { it.occurrence to (it.date to it.status) })
+            .isEqualTo(before.sessions.map { it.occurrence to (it.date to it.status) })
+        assertThat(after.sessions.single { it.sessionId == "Day 5" }.date).isEqualTo(today)
+    }
+
+    @Test
+    fun aDayAddedBeforeFutureSlotsTakesTomorrowAndMovesLaterDates() {
+        val days = listOf(training("Day 1"), training("Day 2"), training("Day 3"))
+        val original = skeleton(listOf(phase(days = days)))
+        val run = run(original)
+        val today = start.plusDays(1)
+        val first = performed(sessionOccurrence(run, "Day 1"), start.atStartOfDay(zone).toInstant())
+        val inserted =
+            ScheduleDay(
+                "added-future",
+                today.atStartOfDay(zone).toInstant(),
+                rest = false,
+                sessions = listOf(ScheduleSession("added-future-session", "Added", null)),
+            )
+        val edited = skeleton(listOf(phase(days = days.take(2) + inserted + days.drop(2))))
+
+        val projection = project(edited, run, today, listOf(first))
+
+        assertThat(projection.sessions.map { it.name to it.date })
+            .containsExactly(
+                "Day 1" to start,
+                "Day 2" to today,
+                "Added" to today.plusDays(1),
+                "Day 3" to today.plusDays(2),
+            )
+    }
+
+    @Test
+    fun performedDatesSurviveDeletingEarlierDaysAndChangingRepeatCounts() {
+        val days = listOf(training("Push"), training("Pull"), training("Legs"))
+        val original = skeleton(listOf(phase(days = days)))
+        val run = run(original)
+        val actualDate = start.plusDays(4)
+        val performedPull =
+            performed(
+                sessionOccurrence(run, "Pull"),
+                actualDate.atStartOfDay(zone).toInstant(),
+            )
+        val editedAfterDelete = skeleton(listOf(phase(days = days.drop(1))))
+
+        val afterDelete = project(editedAfterDelete, run, start, listOf(performedPull))
+        val pullAfterDelete = afterDelete.sessions.single { it.sessionId == "Pull" }
+
+        assertThat(pullAfterDelete.date to pullAfterDelete.status).isEqualTo(actualDate to SessionStatus.DONE)
+
+        val repeated =
+            skeleton(
+                listOf(
+                    phase(
+                        days = listOf(training("Repeat")),
+                        length = PhaseLength.Repeat(3),
+                    ),
+                ),
+            )
+        val repeatedRun = run(repeated)
+        val repeatedOccurrence = OccurrenceKey(repeatedRun.id, SlotKey("phase", 1, "day-Repeat"), "Repeat")
+        val performedRepeat =
+            performed(
+                repeatedOccurrence,
+                actualDate.atStartOfDay(zone).toInstant(),
+            )
+        val fewerRepeats =
+            repeated.copy(phases = repeated.phases.map { it.copy(length = PhaseLength.Repeat(2)) })
+
+        val afterRepeatChange = project(fewerRepeats, repeatedRun, start, listOf(performedRepeat))
+        val repeatedSession = afterRepeatChange.sessions.single { it.occurrence == repeatedOccurrence }
+
+        assertThat(repeatedSession.date to repeatedSession.status).isEqualTo(actualDate to SessionStatus.DONE)
+    }
+
+    @Test
     fun startedCompletedAndAutoFinishedRecordsAllCountAsPerformedOnTheirLoggedStartDate() {
         val schedule =
             skeleton(

@@ -137,8 +137,10 @@ private fun projectionInputs(
     val visiblePhases = skeleton.phases.filterNot { it.id in skippedPhases }
     val performedDates =
         performed
-            .filter { it.programId == skeleton.programId && it.occurrence?.runId == runId }
-            .mapNotNull { record ->
+            .filter { record ->
+                record.programId == skeleton.programId &&
+                    record.occurrence?.let { it.runId == runId && it.slot.hasUsableIteration() } == true
+            }.mapNotNull { record ->
                 val occurrence = record.occurrence ?: return@mapNotNull null
                 runCatching { occurrence to record.startedAt.atZone(ZoneId.of(record.zoneId)).toLocalDate() }
                     .getOrNull()
@@ -209,9 +211,11 @@ private class ScheduleWalk(
 
     private fun addDay(slot: ScheduleSlot.Day) {
         val createdDay =
-            slot.day.createdAt
-                .atZone(zone)
-                .toLocalDate()
+            runCatching {
+                slot.day.createdAt
+                    .atZone(zone)
+                    .toLocalDate()
+            }.getOrNull() ?: return
         if (createdDay.isAfter(cursor)) return
         val performedInSlot =
             slot.day.sessions
@@ -304,11 +308,33 @@ private val decisionOrder = compareBy<Decision>(Decision::createdAt, Decision::i
 private fun Decision.isUsableDecision(today: LocalDate): Boolean =
     decidedDay.isUsableDecisionDay(today) &&
         when (this) {
-            is Decision.MoveDay -> targetDay.isUsableDecisionDay(today)
-            is Decision.MoveSession -> targetDay.isUsableDecisionDay(today)
-            is Decision.StartAhead -> targetDay.isUsableDecisionDay(today)
-            else -> true
+            is Decision.MoveDay -> {
+                slot.hasUsableIteration() && targetDay.isUsableDecisionDay(today)
+            }
+
+            is Decision.MoveSession -> {
+                occurrence.slot.hasUsableIteration() && targetDay.isUsableDecisionDay(today)
+            }
+
+            is Decision.SkipSession -> {
+                occurrence.slot.hasUsableIteration()
+            }
+
+            is Decision.EndPhase -> {
+                firstDroppedSlot.hasUsableIteration()
+            }
+
+            is Decision.StartAhead -> {
+                targetSlot.hasUsableIteration() && beforeSlot.hasUsableIteration() &&
+                    targetDay.isUsableDecisionDay(today)
+            }
+
+            else -> {
+                true
+            }
         }
+
+private fun SlotKey.hasUsableIteration(): Boolean = iteration in 0..MAX_SCHEDULE_ITERATION_INDEX
 
 private fun LocalDate.isUsableDecisionDay(today: LocalDate): Boolean =
     toEpochDay() in MIN_DECISION_EPOCH_DAY..MAX_DECISION_EPOCH_DAY &&

@@ -49,7 +49,6 @@ import dk.rohden.denz.settings.ui.LicenceViewModel
 import dk.rohden.denz.settings.ui.LicencesViewModel
 import dk.rohden.denz.settings.ui.SettingsViewModel
 import dk.rohden.denz.account.ui.AccountDeletionRoute as AccountDeletionScreenRoute
-import dk.rohden.denz.calendar.ui.SessionPreviewRoute as SessionPreviewScreenRoute
 import dk.rohden.denz.home.ui.HomeRoute as HomeScreenRoute
 import dk.rohden.denz.profile.ui.ProfileRoute as ProfileScreenRoute
 import dk.rohden.denz.settings.ui.LicenceRoute as LicenceScreenRoute
