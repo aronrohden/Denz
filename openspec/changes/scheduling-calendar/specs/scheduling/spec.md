@@ -190,6 +190,12 @@ Skip SHALL mark sessions as skipped without moving any other session. On a misse
 - **THEN** "Pull" is shown as skipped on Thursday
 - **AND** "Legs" stays on Saturday
 
+#### Scenario: Skip a pushed session
+- **GIVEN** the user pushed "Upper" from Thursday 31 December 2026 to Friday 1 January 2027, and "Lower" is now planned on Saturday 2 January
+- **WHEN** the user skips "Upper"
+- **THEN** "Upper" is shown as skipped on 1 January
+- **AND** "Lower" stays on 2 January
+
 ### Requirement: Pick up the slack continues from the first missed session today
 Pick up the slack SHALL place the earliest pending missed session of the program on today, keep every later session in its planned order and spacing, and move all of them by the same number of days. No session SHALL be dropped. All pending missed sessions of that program SHALL be resolved by it.
 

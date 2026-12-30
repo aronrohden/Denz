@@ -89,7 +89,7 @@ Both tables **follow the sync-ready entity convention**. Only their own fields a
 | | `iteration` | INTEGER (nullable) | phase run index, 0-based, counting planned and inserted repeats |
 | | `day_id` | TEXT (nullable) | target day |
 | | `session_id` | TEXT (nullable) | target session |
-| | `target_day` | INTEGER (nullable) | epoch day a move places its target on |
+| | `target_day` | INTEGER (nullable) | epoch day a move places its target on; for `skip_session`, the date the occurrence showed when the user skipped it (null in older rows) |
 | | `before_phase_id`, `before_iteration`, `before_day_id` | nullable | start-ahead: the slot the target is placed before |
 | | `decided_day` | INTEGER NOT NULL | local epoch day when the decision was made ("never before today" rules) |
 
@@ -104,14 +104,14 @@ Both tables **follow the sync-ready entity convention**. Only their own fields a
 |---|---|---|---|
 | `move_day` | slot (`phase_id`, `iteration`, `day_id`), `target_day` | Push whole day (date + 1), Pick up the slack (earliest missed slot → today) | slot date = max(cursor, `target_day`) |
 | `move_session` | occurrence (slot + `session_id`), `target_day` | Push this session | session date = max(slot date, `target_day`); following slots start after it |
-| `skip_session` | occurrence | Skip (one row per session; missed prompt writes one per pending missed session) | session resolved as skipped; no date changes |
+| `skip_session` | occurrence, `target_day` | Skip (one row per session; missed prompt writes one per pending missed session), "Skip them" (one per skipped-over session) | session resolved as skipped and shown on `target_day`; no other session's date changes |
 | `end_phase` | slot (first dropped), `decided_day` | End phase | the slot and all remaining slots of the phase (all iterations) are dropped; its gap stays; cursor = max(cursor, `decided_day`) |
 | `skip_phase` | `phase_id`, `decided_day` | Skip phase | all slots and the gap of the phase are dropped; cursor = max(cursor, `decided_day`) |
 | `repeat_phase` | `phase_id` | Repeat once more | each live row adds one iteration after the phase's last iteration |
 | `start_ahead` | target slot, before slot, `target_day` | "Move skipped-over sessions after it" | the target slot is taken out of the sequence and placed before the before slot |
 
-- "Skip them" in the start-ahead sheet writes `skip_session` rows for the in-between sessions. The started session's own date comes from its performed record (D6 anchoring), so no decision is needed for it. The same holds for starting the next planned session early.
-- Conflicts on the same target: the decision with the greater (`created_at`, `id`) wins between a move and a skip of the same occurrence (assumed rule, spec "later decision wins"). Several moves of the same target: the latest wins. Duplicate `repeat_phase` rows from two devices both count (each was a user intent).
+- "Skip them" in the start-ahead sheet writes `skip_session` rows for the in-between sessions, each with the date that session showed before the choice as `target_day`. The started session's own date comes from its performed record (D6 anchoring), so no decision is needed for it. The same holds for starting the next planned session early.
+- Conflicts on the same target: the decision with the greater (`created_at`, `id`) wins between a move and a skip of the same occurrence (assumed rule, spec "later decision wins"). A winning skip shows the occurrence as skipped on its own `target_day`. A `move_session` that loses to it still holds the following slots back when its `target_day` equals the skip's, because the user then skipped the session on its pushed date: Upper pushed from 31 December to 1 January and then skipped is skipped on 1 January, and Lower keeps its date. A push the skipping device had not seen has another `target_day` and has no effect: when the phone pushes at 08:00 and the offline tablet skips at 09:00, the session is skipped on its original date. A `skip_session` without `target_day` (older row) shows the occurrence on the slot date, and the losing move has no effect. Several moves of the same target: the latest wins. Duplicate `repeat_phase` rows from two devices both count (each was a user intent).
 - Push offers: today/future → `target_day` = current date + 1; missed → only when the earliest pending missed slot is yesterday, `target_day` = today (assumed spec rule).
 
 ### D5. Schedule skeleton and identities
@@ -131,7 +131,7 @@ Input: skeleton, current run, its live decisions (sorted by `created_at`, `id`),
    - **Sliding before the first performance:** while the run has no performed session, the first unresolved slot is placed no earlier than today.
    - `move_day`: slot date = max(cursor, `target_day`). Otherwise slot date = cursor.
    - `end_phase`/`skip_phase` resumption: cursor = max(cursor, `decided_day`).
-   - Each session gets the slot date, or its `move_session` date, or its performed date. The next cursor = max(slot date, every session date in the slot) + 1 day.
+   - Each session gets its performed date, else the date of its winning decision (`move_session`: max(slot date, `target_day`); `skip_session`: exactly its `target_day`), else the slot date. The next cursor = max(slot date, every session date in the slot) + 1 day. A skipped session's date counts here only when a live `move_session` of the same occurrence has the same `target_day` (D4). Otherwise the skipped date is display only, so starting a session early still pulls later sessions forward past it.
    - The walk stops at the horizon or at the end of a finite sequence.
 3. **Statuses** per session occurrence: `DONE` (performed), `SKIPPED` (`skip_session`), `MISSED` (date < today, unresolved, not before the first performance), `TODAY` (date = today, unresolved), `PLANNED` (date > today). Rest and gap slots are `REST`.
 4. **Derived values** in `Projection`: slots by date (array indexed by epoch day offset), pending missed (ordered), next planned session, current phase (`CurrentPhaseRule`: phase of earliest pending missed, else of next planned, else during a gap the phase it follows, else the first non-skipped phase), end date for finite sequences, `isComplete` (`CompletionRule`: finite and every session occurrence performed, skipped or dropped; trailing rest/gap ignored).
