@@ -663,6 +663,9 @@
     <string name="plan_share_file_name">Denz plan</string>
     <string name="program_length_and_gap">Length and gap</string>
     <string name="program_phase_settings">Settings</string>
+    <string name="program_end_phase">End phase</string>
+    <string name="program_skip_phase">Skip phase</string>
+    <string name="program_repeat_phase">Repeat once more</string>
     <string name="program_phase_name">Phase name</string>
     <string name="program_phase_open">Open</string>
     <string name="program_phase_folded">Folded</string>

@@ -1,10 +1,17 @@
 package dk.rohden.denz.domain.schedule
 
 import dk.rohden.denz.domain.program.PhaseLength
+import java.time.LocalDate
 
 sealed interface ScheduleSlot {
     val phaseId: String
     val iteration: Int
+
+    data class Resume(
+        override val phaseId: String,
+        override val iteration: Int,
+        val decidedDay: LocalDate,
+    ) : ScheduleSlot
 
     data class Day(
         override val phaseId: String,
@@ -32,8 +39,7 @@ object SequenceWalker {
         decisions: List<Decision> = emptyList(),
     ): Sequence<ScheduleSlot> {
         val ordered = decisions.sortedWith(compareBy(Decision::createdAt, Decision::id))
-        val skipped = ordered.filterIsInstance<Decision.SkipPhase>().mapTo(mutableSetOf()) { it.phaseId }
-        val extraRepeats = ordered.filterIsInstance<Decision.RepeatPhase>().groupingBy { it.phaseId }.eachCount()
+        val operations = skeleton.phaseOperations(ordered)
         val aheadSlots =
             ordered
                 .filterIsInstance<Decision.StartAhead>()
@@ -43,8 +49,8 @@ object SequenceWalker {
                     val decision =
                         moves.maxWithOrNull(compareBy(Decision.StartAhead::createdAt, Decision.StartAhead::id))
                             ?: return@mapNotNull null
-                    val target = skeleton.daySlot(decision.targetSlot, skipped, extraRepeats) ?: return@mapNotNull null
-                    val before = skeleton.daySlot(decision.beforeSlot, skipped, extraRepeats) ?: return@mapNotNull null
+                    val target = skeleton.daySlot(decision.targetSlot, operations) ?: return@mapNotNull null
+                    val before = skeleton.daySlot(decision.beforeSlot, operations) ?: return@mapNotNull null
                     if (target.key == before.key) return@mapNotNull null
                     StartAheadSlot(target, before.key, decision)
                 }
@@ -59,7 +65,7 @@ object SequenceWalker {
                 }
 
         return sequence {
-            for (slot in skeleton.baseWalk(skipped, extraRepeats)) {
+            for (slot in skeleton.baseWalk(operations)) {
                 if (slot is ScheduleSlot.Day) {
                     slotsBefore[slot.key].orEmpty().forEach { yield(it) }
                     if (slot.key !in movedSlots) yield(slot)
@@ -70,55 +76,118 @@ object SequenceWalker {
         }
     }
 
-    private fun ScheduleSkeleton.baseWalk(
-        skipped: Set<String>,
-        extraRepeats: Map<String, Int>,
-    ): Sequence<ScheduleSlot> =
+    private fun ScheduleSkeleton.baseWalk(operations: PhaseOperations): Sequence<ScheduleSlot> =
         sequence {
-            phases.forEach { phase ->
-                if (phase.id in skipped) return@forEach
-                val repeats = phase.repeatCount()
-                val iterations = repeats?.plus(extraRepeats[phase.id].orZero()) ?: Int.MAX_VALUE
-                var iteration = 0
-                while (iteration < iterations) {
-                    phase.days.forEachIndexed { index, day ->
-                        yield(ScheduleSlot.Day(phase.id, iteration, day, index + 1, phase.days.size))
-                    }
-                    if (repeats != null && iteration == iterations - 1) {
-                        repeat(phase.gapDays.coerceIn(0, MAX_GAP_DAYS)) { index ->
-                            yield(ScheduleSlot.Gap(phase.id, iteration, index))
+            phases.forEach { phase -> yieldAll(phase.walkSlots(operations)) }
+        }
+
+    private fun SchedulePhase.walkSlots(operations: PhaseOperations): Sequence<ScheduleSlot> =
+        sequence {
+            val skip = operations.skipped[id]
+            if (skip != null) {
+                yield(ScheduleSlot.Resume(id, 0, skip.decidedDay))
+                return@sequence
+            }
+            val end = operations.ended[id]
+            val iterations = iterationCount(operations.extraRepeats[id].orZero()) ?: Int.MAX_VALUE
+            for (iteration in 0 until iterations) {
+                if (end != null && iteration >= end.firstDroppedSlot.iteration) {
+                    if (iteration == end.firstDroppedSlot.iteration) {
+                        val cutoff = days.indexOfFirst { it.id == end.firstDroppedSlot.dayId }
+                        days.take(cutoff).forEachIndexed { index, day ->
+                            yield(ScheduleSlot.Day(id, iteration, day, index + 1, days.size))
                         }
                     }
-                    iteration++
+                    yield(ScheduleSlot.Resume(id, iteration, end.decidedDay))
+                    gapSlots(end.firstDroppedSlot.iteration).forEach { yield(it) }
+                    break
+                }
+                days.forEachIndexed { index, day ->
+                    yield(ScheduleSlot.Day(id, iteration, day, index + 1, days.size))
+                }
+                if (length != PhaseLength.Forever && iteration == iterations - 1) {
+                    gapSlots(iteration).forEach { yield(it) }
                 }
             }
         }
 
+    private fun SchedulePhase.gapSlots(iteration: Int): Sequence<ScheduleSlot.Gap> =
+        (0 until gapDays.coerceIn(0, MAX_GAP_DAYS)).asSequence().map { index ->
+            ScheduleSlot.Gap(id, iteration, index)
+        }
+
     private fun ScheduleSkeleton.daySlot(
         key: SlotKey,
-        skipped: Set<String>,
-        extraRepeats: Map<String, Int>,
+        operations: PhaseOperations,
     ): ScheduleSlot.Day? =
         phases
             .firstOrNull { it.id == key.phaseId }
-            ?.takeIf { it.id !in skipped }
+            ?.takeIf { it.id !in operations.skipped }
             ?.let { phase ->
                 val dayIndex = phase.days.indexOfFirst { it.id == key.dayId }
-                val iterations = phase.repeatCount()?.plus(extraRepeats[phase.id].orZero()) ?: Int.MAX_VALUE
-                if (dayIndex < 0 || key.iteration < 0 || key.iteration >= iterations) {
+                val iterations = phase.iterationCount(operations.extraRepeats[phase.id].orZero()) ?: Int.MAX_VALUE
+                val end = operations.ended[phase.id]
+                if (!phase.accepts(key, dayIndex, iterations, end)) {
                     null
                 } else {
                     ScheduleSlot.Day(phase.id, key.iteration, phase.days[dayIndex], dayIndex + 1, phase.days.size)
                 }
             }
 
-    private fun SchedulePhase.repeatCount(): Int? =
-        when (val length = length) {
-            PhaseLength.Once -> 1
-            is PhaseLength.Repeat -> (length.count ?: 1).coerceIn(1, MAX_REPEATS)
-            PhaseLength.Forever -> null
-            is PhaseLength.Unknown -> 1
+    private fun SchedulePhase.accepts(
+        key: SlotKey,
+        dayIndex: Int,
+        iterations: Int,
+        end: Decision.EndPhase?,
+    ): Boolean =
+        when {
+            dayIndex < 0 -> false
+            key.iteration < 0 -> false
+            key.iteration >= iterations -> false
+            end == null -> true
+            key.iteration < end.firstDroppedSlot.iteration -> true
+            key.iteration > end.firstDroppedSlot.iteration -> false
+            else -> dayIndex < days.indexOfFirst { it.id == end.firstDroppedSlot.dayId }
         }
+
+    internal fun ScheduleSkeleton.phaseOperations(decisions: List<Decision>): PhaseOperations {
+        val latestSkips =
+            decisions
+                .filterIsInstance<Decision.SkipPhase>()
+                .filter { decision -> phases.any { it.id == decision.phaseId } }
+                .groupBy(Decision.SkipPhase::phaseId)
+                .mapNotNull { (phaseId, values) -> values.maxWithOrNull(decisionOrder)?.let { phaseId to it } }
+                .toMap()
+        val repeats =
+            decisions
+                .filterIsInstance<Decision.RepeatPhase>()
+                .filter { decision -> phases.any { it.id == decision.phaseId } }
+                .groupingBy(Decision.RepeatPhase::phaseId)
+                .eachCount()
+                .mapValues { (_, count) -> count.coerceAtMost(MAX_REPEATS) }
+        val latestEnds =
+            decisions
+                .filterIsInstance<Decision.EndPhase>()
+                .filter { it.firstDroppedSlot.phaseId !in latestSkips }
+                .filter { decision ->
+                    val phase = phases.firstOrNull { it.id == decision.firstDroppedSlot.phaseId } ?: return@filter false
+                    val dayExists = phase.days.any { it.id == decision.firstDroppedSlot.dayId }
+                    val iterations = phase.iterationCount(repeats[phase.id].orZero())
+                    dayExists && decision.firstDroppedSlot.iteration >= 0 &&
+                        (iterations == null || decision.firstDroppedSlot.iteration < iterations)
+                }.groupBy { it.firstDroppedSlot.phaseId }
+                .mapNotNull { (phaseId, values) ->
+                    val end = values.maxWithOrNull(decisionOrder) ?: return@mapNotNull null
+                    phaseId to end
+                }.toMap()
+        return PhaseOperations(latestSkips, repeats, latestEnds)
+    }
+
+    internal data class PhaseOperations(
+        val skipped: Map<String, Decision.SkipPhase>,
+        val extraRepeats: Map<String, Int>,
+        val ended: Map<String, Decision.EndPhase>,
+    )
 
     private data class StartAheadSlot(
         val target: ScheduleSlot.Day,
@@ -128,6 +197,17 @@ object SequenceWalker {
 
     private fun Int?.orZero() = this ?: 0
 
-    private const val MAX_REPEATS = 10_000
+    private val decisionOrder = compareBy<Decision>(Decision::createdAt, Decision::id)
+
     private const val MAX_GAP_DAYS = 90
 }
+
+internal fun SchedulePhase.iterationCount(extraRepeats: Int): Int? =
+    when (val length = length) {
+        PhaseLength.Once -> 1
+        is PhaseLength.Repeat -> (length.count ?: 1).coerceIn(1, MAX_REPEATS)
+        PhaseLength.Forever -> null
+        is PhaseLength.Unknown -> 1
+    }?.let { (it + extraRepeats).coerceAtMost(MAX_REPEATS) }
+
+private const val MAX_REPEATS = 10_000

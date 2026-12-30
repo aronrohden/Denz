@@ -1,6 +1,5 @@
 package dk.rohden.denz.domain.schedule
 
-import dk.rohden.denz.domain.program.PhaseLength
 import dk.rohden.denz.domain.program.TIME_OF_DAY_MINUTES
 import java.time.LocalDate
 import java.time.ZoneId
@@ -48,6 +47,7 @@ data class Projection(
     val currentPhaseId: String?,
     val endDate: LocalDate?,
     val isComplete: Boolean,
+    val phases: List<ProjectedPhase> = emptyList(),
 ) {
     val sessions: List<ProjectionEntry.Session> get() = entries.filterIsInstance<ProjectionEntry.Session>()
 
@@ -75,39 +75,21 @@ object ScheduleProjector {
         require(run.programId == skeleton.programId)
         require(!horizon.isBefore(today))
 
-        val validDecisions = decisions.filter { it.isUsableDecision(today) }
-        val skippedPhases = validDecisions.filterIsInstance<Decision.SkipPhase>().mapTo(mutableSetOf()) { it.phaseId }
-        val visiblePhases = skeleton.phases.filterNot { it.id in skippedPhases }
-        val performedDates =
-            performed
-                .filter { it.programId == skeleton.programId && it.occurrence?.runId == run.id }
-                .mapNotNull { record ->
-                    val occurrence = record.occurrence ?: return@mapNotNull null
-                    runCatching { occurrence to record.startedAt.atZone(ZoneId.of(record.zoneId)).toLocalDate() }
-                        .getOrNull()
-                }.groupBy({ it.first }, { it.second })
-                .mapNotNull { (occurrence, dates) -> dates.minOrNull()?.let { occurrence to it } }
-                .toMap()
-        val firstPerformedSlotDate =
-            (SequenceWalker.walk(skeleton, validDecisions).firstOrNull() as? ScheduleSlot.Day)?.let { day ->
-                day.day.sessions
-                    .mapNotNull { session -> performedDates[OccurrenceKey(run.id, day.key, session.id)] }
-                    .minOrNull()
-            }
+        val inputs = projectionInputs(skeleton, run.id, today, decisions, performed)
         val walk =
             ScheduleWalk(
                 skeleton,
-                visiblePhases,
+                inputs.visiblePhases,
                 run,
                 today,
                 zone,
-                performedDates,
-                firstPerformedSlotDate,
-                validDecisions,
+                inputs.performedDates,
+                inputs.firstPerformedSlotDate,
+                inputs.validDecisions,
             )
         var finished = true
 
-        for (slot in SequenceWalker.walk(skeleton, validDecisions)) {
+        for (slot in SequenceWalker.walk(skeleton, inputs.validDecisions)) {
             if (walk.cursor.isAfter(horizon)) {
                 finished = false
                 break
@@ -115,46 +97,66 @@ object ScheduleProjector {
             walk.add(slot)
         }
 
-        val hasForever = visiblePhases.any { it.length == PhaseLength.Forever }
-        val sessions = walk.entries.filterIsInstance<ProjectionEntry.Session>()
-        val allResolved =
-            finished && sessions.all { it.status == SessionStatus.DONE || it.status == SessionStatus.SKIPPED }
+        val hasForever = inputs.projectedPhases.any(ProjectedPhase::repeatsForever)
         return Projection(
             programId = skeleton.programId,
             programName = skeleton.programName,
             run = run,
             entries = walk.entries,
-            currentPhaseId = currentPhaseId(skeleton, visiblePhases, walk.entries),
+            currentPhaseId =
+                CurrentPhaseRule.currentPhaseId(
+                    visiblePhases = inputs.visiblePhases,
+                    entries = walk.entries,
+                    today = today,
+                    hasPerformed = inputs.performedDates.isNotEmpty(),
+                ),
             endDate = walk.cursor.minusDays(1).takeUnless { hasForever || !finished },
-            isComplete = !hasForever && allResolved,
+            isComplete = CompletionRule.isComplete(inputs.projectedPhases),
+            phases = inputs.projectedPhases,
         )
     }
+}
 
-    private fun currentPhaseId(
-        skeleton: ScheduleSkeleton,
-        visiblePhases: List<SchedulePhase>,
-        entries: List<ProjectionEntry>,
-    ): String? {
-        val sessions = entries.filterIsInstance<ProjectionEntry.Session>()
-        val unresolved =
-            sessions.firstOrNull { it.status == SessionStatus.MISSED }
-                ?: sessions.firstOrNull { it.status == SessionStatus.TODAY || it.status == SessionStatus.PLANNED }
-        return unresolved?.position?.phaseId
-            ?: entries.lastOrNull()?.let { entry ->
-                when (entry) {
-                    is ProjectionEntry.Session -> {
-                        entry.position.phaseId
-                    }
+private data class ProjectionInputs(
+    val validDecisions: List<Decision>,
+    val visiblePhases: List<SchedulePhase>,
+    val performedDates: Map<OccurrenceKey, LocalDate>,
+    val firstPerformedSlotDate: LocalDate?,
+    val projectedPhases: List<ProjectedPhase>,
+)
 
-                    is ProjectionEntry.Rest -> {
-                        skeleton.phases
-                            .firstOrNull { phase -> phase.name?.takeIf(String::isNotBlank) == entry.phaseName }
-                            ?.id
-                    }
-                }
+private fun projectionInputs(
+    skeleton: ScheduleSkeleton,
+    runId: String,
+    today: LocalDate,
+    decisions: List<Decision>,
+    performed: List<Performed>,
+): ProjectionInputs {
+    val validDecisions = decisions.filter { it.isUsableDecision(today) }
+    val skippedPhases = validDecisions.filterIsInstance<Decision.SkipPhase>().mapTo(mutableSetOf()) { it.phaseId }
+    val visiblePhases = skeleton.phases.filterNot { it.id in skippedPhases }
+    val performedDates =
+        performed
+            .filter { it.programId == skeleton.programId && it.occurrence?.runId == runId }
+            .mapNotNull { record ->
+                val occurrence = record.occurrence ?: return@mapNotNull null
+                runCatching { occurrence to record.startedAt.atZone(ZoneId.of(record.zoneId)).toLocalDate() }
+                    .getOrNull()
+            }.groupBy({ it.first }, { it.second })
+            .mapNotNull { (occurrence, dates) -> dates.minOrNull()?.let { occurrence to it } }
+            .toMap()
+    val firstPerformedSlotDate =
+        SequenceWalker
+            .walk(skeleton, validDecisions)
+            .filterIsInstance<ScheduleSlot.Day>()
+            .firstOrNull()
+            ?.let { day ->
+                day.day.sessions
+                    .mapNotNull { session -> performedDates[OccurrenceKey(runId, day.key, session.id)] }
+                    .minOrNull()
             }
-            ?: visiblePhases.firstOrNull()?.id
-    }
+    val projectedPhases = CompletionRule.phases(skeleton, runId, validDecisions, performedDates.keys)
+    return ProjectionInputs(validDecisions, visiblePhases, performedDates, firstPerformedSlotDate, projectedPhases)
 }
 
 /** Dates the slots of one run in order, carrying the next free date from slot to slot. */
@@ -199,6 +201,7 @@ private class ScheduleWalk(
 
     fun add(slot: ScheduleSlot) {
         when (slot) {
+            is ScheduleSlot.Resume -> cursor = maxOf(cursor, slot.decidedDay)
             is ScheduleSlot.Day -> addDay(slot)
             is ScheduleSlot.Gap -> addGap(slot)
         }

@@ -6,7 +6,6 @@ import dk.rohden.denz.data.masterdata.metadata
 import dk.rohden.denz.data.masterdata.unlessWriteFails
 import dk.rohden.denz.data.program.PlanWriter
 import dk.rohden.denz.data.sync.deleteRecord
-import dk.rohden.denz.data.sync.restoreRecord
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.domain.schedule.ScheduleIntentPlan
 import dk.rohden.denz.domain.schedule.ScheduleInverse
@@ -32,9 +31,21 @@ class ScheduleWriter
             enqueue {
                 val run = database.programRunDao().findByIdIncludingDeleted(runId) ?: return@enqueue false
                 if (run.deletedAt != null || run.programId != programId) return@enqueue false
+                if (!isCurrentRun(programId, runId)) return@enqueue false
                 if (!planWriter.scheduleLifecycle.isActiveOwnProgram(programId)) return@enqueue false
                 plan.decisions.forEach { database.scheduleDecisionDao().insert(it.toEntity(programId, runId)) }
                 if (plan.completesRun) planWriter.scheduleLifecycle.completeFromSchedule(programId)
+                true
+            }
+
+        fun completeFromProjection(
+            programId: String,
+            runId: String,
+        ): Deferred<Boolean> =
+            enqueue {
+                if (!isCurrentRun(programId, runId)) return@enqueue false
+                if (!planWriter.scheduleLifecycle.isActiveOwnProgram(programId)) return@enqueue false
+                planWriter.scheduleLifecycle.completeFromSchedule(programId)
                 true
             }
 
@@ -53,7 +64,9 @@ class ScheduleWriter
                         }
                     }
                 }
-                if (inverse.restoreActiveProgram) {
+                if (inverse.restoreActiveProgram &&
+                    (inverse.runId == null || isCurrentRun(programId, inverse.runId))
+                ) {
                     planWriter.scheduleLifecycle.restoreActiveFromSchedule(programId)
                 }
                 true
@@ -67,4 +80,14 @@ class ScheduleWriter
             }
             return result
         }
+
+        private suspend fun isCurrentRun(
+            programId: String,
+            runId: String,
+        ): Boolean =
+            database
+                .programRunDao()
+                .findLiveForProgram(programId)
+                .firstOrNull()
+                ?.id == runId
     }

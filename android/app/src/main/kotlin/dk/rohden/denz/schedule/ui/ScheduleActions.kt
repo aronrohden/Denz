@@ -1,6 +1,5 @@
 package dk.rohden.denz.schedule.ui
 
-import androidx.annotation.StringRes
 import dk.rohden.denz.R
 import dk.rohden.denz.data.schedule.ScheduleRecoveryAdapter
 import dk.rohden.denz.data.schedule.ScheduleRepository
@@ -13,7 +12,6 @@ import dk.rohden.denz.domain.recovery.RecoveryWarning
 import dk.rohden.denz.domain.schedule.Projection
 import dk.rohden.denz.domain.schedule.ProjectionEntry
 import dk.rohden.denz.domain.schedule.ScheduleIntent
-import dk.rohden.denz.domain.schedule.ScheduleIntentPlan
 import dk.rohden.denz.domain.schedule.ScheduleIntents
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -35,6 +33,20 @@ data class ScheduleActionReceipt(
     val completion: Deferred<Boolean>,
 )
 
+interface ScheduleActionHandler {
+    val undoPrompt: StateFlow<UndoPrompt?>
+
+    fun apply(
+        projection: Projection,
+        intent: ScheduleIntent,
+        today: LocalDate,
+    ): ScheduleActionReceipt?
+
+    fun undo(promptId: Long): Deferred<Boolean>?
+
+    fun dismiss(promptId: Long)
+}
+
 /** Applies an intent optimistically and keeps its exact inverse for the undo snackbar. */
 @Singleton
 class ScheduleActions
@@ -46,15 +58,15 @@ class ScheduleActions
         private val ids: IdGenerator,
         @ApplicationScope private val applicationScope: CoroutineScope,
         private val recoveryAdapter: ScheduleRecoveryAdapter? = null,
-    ) {
+    ) : ScheduleActionHandler {
         private val lock = Any()
         private val nextPromptId = AtomicLong()
         private val mutableUndoPrompt = MutableStateFlow<UndoPrompt?>(null)
         private var undo: PendingUndo? = null
 
-        val undoPrompt: StateFlow<UndoPrompt?> = mutableUndoPrompt
+        override val undoPrompt: StateFlow<UndoPrompt?> = mutableUndoPrompt
 
-        fun apply(
+        override fun apply(
             projection: Projection,
             intent: ScheduleIntent,
             today: LocalDate,
@@ -91,7 +103,7 @@ class ScheduleActions
             return receipt
         }
 
-        fun undo(promptId: Long): Deferred<Boolean>? {
+        override fun undo(promptId: Long): Deferred<Boolean>? {
             val pending =
                 synchronized(lock) {
                     undo?.takeIf { it.prompt.id == promptId }?.also {
@@ -112,7 +124,7 @@ class ScheduleActions
             return completion
         }
 
-        fun dismiss(promptId: Long) {
+        override fun dismiss(promptId: Long) {
             synchronized(lock) {
                 if (undo?.prompt?.id == promptId) {
                     undo = null
@@ -233,6 +245,9 @@ class ScheduleActions
                     ScheduleIntent.SkipPendingMissed -> "Skipped missed sessions"
                     ScheduleIntent.PickUpTheSlack -> "Picked up the slack"
                     is ScheduleIntent.StartAhead -> "Started early"
+                    is ScheduleIntent.EndPhase -> "Ended phase"
+                    is ScheduleIntent.SkipPhase -> "Skipped phase"
+                    is ScheduleIntent.RepeatPhase -> "Repeated phase"
                 }
     }
 

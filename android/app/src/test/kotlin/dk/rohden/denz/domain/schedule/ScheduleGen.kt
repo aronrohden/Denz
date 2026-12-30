@@ -29,6 +29,12 @@ internal object ScheduleGen {
         verify(seed, "non-decreasing slot dates", generated, ::nonDecreasingDates)
         verify(seed, "finite occurrence conservation", generated, ::conservesOccurrences)
         verify(seed, "horizon prefix", generated, ::prefixIsStable)
+        verify(
+            seed,
+            "completion matches resolved finite occurrences",
+            generated,
+            ::completionMatchesResolvedOccurrences,
+        )
     }
 
     internal fun shrink(
@@ -158,6 +164,25 @@ internal object ScheduleGen {
         val shorter = project(case, case.skeleton, today, today.plusDays(40), case.decisions)
         val longer = project(case, case.skeleton, today, today.plusDays(120), case.decisions)
         check(longer.entries.take(shorter.entries.size) == shorter.entries)
+    }
+
+    private fun completionMatchesResolvedOccurrences(case: ScheduleGenCase) {
+        val operations = with(SequenceWalker) { case.skeleton.phaseOperations(case.decisions) }
+        val hasForeverPhase =
+            case.skeleton.phases.any { phase ->
+                phase.length == PhaseLength.Forever && phase.id !in operations.skipped && phase.id !in operations.ended
+            }
+        val performed = case.performed.mapNotNull(Performed::occurrence).toSet()
+        val expectedComplete =
+            !hasForeverPhase &&
+                SequenceWalker
+                    .walk(case.skeleton, case.decisions)
+                    .filterIsInstance<ScheduleSlot.Day>()
+                    .flatMap { slot -> slot.day.sessions.map { OccurrenceKey(run(case).id, slot.key, it.id) } }
+                    .all { it in performed }
+        val projection =
+            project(case, case.skeleton, case.startDay, today.plusDays(1_000), case.decisions)
+        check(projection.isComplete == expectedComplete)
     }
 
     private fun project(

@@ -5,6 +5,24 @@ import java.time.LocalDate
 
 /** Turns an available user action into immutable decisions and their exact inverse. */
 object ScheduleIntents {
+    fun phaseActions(
+        projection: Projection,
+        phaseId: String,
+    ): PhaseActionAvailability {
+        val phase = projection.phases.firstOrNull { it.id == phaseId } ?: return PhaseActionAvailability()
+        val currentIndex = projection.phases.indexOfFirst { it.id == projection.currentPhaseId }
+        val currentOrLater = currentIndex >= 0 && phase.index >= currentIndex
+        val activePhase =
+            currentOrLater && !phase.skipped && !phase.ended
+        return PhaseActionAvailability(
+            canEnd =
+                phase.id == projection.currentPhaseId && activePhase && phase.unresolvedSessionCount > 0L &&
+                    phase.firstUnresolvedSlot != null,
+            canSkip = activePhase && !phase.hasPerformed,
+            canRepeat = activePhase && phase.length != dk.rohden.denz.domain.program.PhaseLength.Forever,
+        )
+    }
+
     fun pushScopes(
         projection: Projection,
         occurrence: OccurrenceKey,
@@ -35,10 +53,10 @@ object ScheduleIntents {
     ): ScheduleIntentPlan? {
         val decisions = intent.decisions(projection, today, createdAt, newId) ?: return null
         val inverseIds = decisions.mapTo(mutableSetOf(), Decision::id)
-        val completesRun = projection.completesRun(decisions)
+        val completesRun = CompletionRule.completesAfter(projection, decisions)
         return ScheduleIntentPlan(
             decisions = decisions,
-            inverse = ScheduleInverse(inverseIds, restoreActiveProgram = completesRun),
+            inverse = ScheduleInverse(inverseIds, restoreActiveProgram = completesRun, runId = projection.run.id),
             completesRun = completesRun,
         )
     }
@@ -55,6 +73,9 @@ object ScheduleIntents {
             ScheduleIntent.SkipPendingMissed -> projection.skipPendingMissed(createdAt, today, newId)
             ScheduleIntent.PickUpTheSlack -> projection.pickUpSlack(today, createdAt, newId)
             is ScheduleIntent.StartAhead -> projection.startAheadDecisions(this, today, createdAt, newId)
+            is ScheduleIntent.EndPhase -> projection.endPhaseDecision(this, today, createdAt, newId)
+            is ScheduleIntent.SkipPhase -> projection.skipPhaseDecision(this, today, createdAt, newId)
+            is ScheduleIntent.RepeatPhase -> projection.repeatPhaseDecision(this, today, createdAt, newId)
         }
 
     private fun Projection.startAheadDecisions(
@@ -155,13 +176,6 @@ object ScheduleIntents {
             listOf(Decision.MoveDay(newId(), createdAt, earliest.occurrence.slot, today, today))
         }
 
-    private fun Projection.completesRun(decisions: List<Decision>): Boolean =
-        endDate != null &&
-            sessions.all { session ->
-                session.status == SessionStatus.DONE || session.status == SessionStatus.SKIPPED ||
-                    decisions.any { it is Decision.SkipSession && it.occurrence == session.occurrence }
-            }
-
     private fun ProjectionEntry.Session.availableScopes(projection: Projection): List<ScheduleScope> =
         if (projection.sessions.count { it.occurrence.slot == occurrence.slot } > 1) {
             listOf(ScheduleScope.SESSION, ScheduleScope.DAY)
@@ -169,3 +183,33 @@ object ScheduleIntents {
             listOf(ScheduleScope.SESSION)
         }
 }
+
+private fun Projection.endPhaseDecision(
+    intent: ScheduleIntent.EndPhase,
+    today: LocalDate,
+    createdAt: Instant,
+    newId: () -> String,
+): List<Decision>? =
+    phases
+        .firstOrNull { it.id == intent.phaseId }
+        ?.takeIf { ScheduleIntents.phaseActions(this, intent.phaseId).canEnd }
+        ?.firstUnresolvedSlot
+        ?.let { listOf(Decision.EndPhase(newId(), createdAt, it, today)) }
+
+private fun Projection.skipPhaseDecision(
+    intent: ScheduleIntent.SkipPhase,
+    today: LocalDate,
+    createdAt: Instant,
+    newId: () -> String,
+): List<Decision>? =
+    takeIf { ScheduleIntents.phaseActions(this, intent.phaseId).canSkip }
+        ?.let { listOf(Decision.SkipPhase(newId(), createdAt, intent.phaseId, today)) }
+
+private fun Projection.repeatPhaseDecision(
+    intent: ScheduleIntent.RepeatPhase,
+    today: LocalDate,
+    createdAt: Instant,
+    newId: () -> String,
+): List<Decision>? =
+    takeIf { ScheduleIntents.phaseActions(this, intent.phaseId).canRepeat }
+        ?.let { listOf(Decision.RepeatPhase(newId(), createdAt, intent.phaseId, today)) }

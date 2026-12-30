@@ -16,8 +16,8 @@ import dk.rohden.denz.domain.program.PlanEdit
 import dk.rohden.denz.domain.program.Program
 import dk.rohden.denz.domain.program.REPEAT_COUNT
 import dk.rohden.denz.domain.program.Session
-import dk.rohden.denz.domain.program.currentPhase
 import dk.rohden.denz.domain.program.validatePlanName
+import dk.rohden.denz.domain.schedule.SchedulePhaseAction
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
@@ -36,6 +36,7 @@ data class PhaseCallbacks(
     val onMoveDown: (String) -> Unit = {},
     val onDuplicate: (String) -> Unit = {},
     val onDelete: (String) -> Unit = {},
+    val onScheduleAction: (String, SchedulePhaseAction) -> Unit = { _, _ -> },
     val onSettingsOpen: (String) -> Unit = {},
     val onSettingsClose: () -> Unit = {},
     val onNameChange: (String) -> Unit = {},
@@ -58,6 +59,7 @@ internal class PhaseActions(
     private val savedState: SavedStateHandle,
     private val edits: PlanEdits,
     private val ids: IdGenerator,
+    private val defaultOpenPhaseId: () -> String?,
 ) {
     val view =
         MutableStateFlow(
@@ -90,7 +92,6 @@ internal class PhaseActions(
         old: Program?,
         new: Program,
     ) {
-        if (view.value.open == null) setOpen(setOfNotNull(currentPhase(new)?.id))
         val id = view.value.settingsId
         val before = old?.phases?.firstOrNull { it.id == id }
         val after = new.phases.firstOrNull { it.id == id }
@@ -113,7 +114,7 @@ internal class PhaseActions(
     }
 
     private fun toggle(phaseId: String) {
-        val open = view.value.open.orEmpty()
+        val open = view.value.open ?: setOfNotNull(defaultOpenPhaseId())
         setOpen(if (phaseId in open) open - phaseId else open + phaseId)
     }
 
@@ -139,7 +140,7 @@ internal class PhaseActions(
         val program = edits.shown ?: return
         val order = program.phases.map { it.id }.movedBy(phaseId, by) ?: return
         edits.change(PlanEdit.Reorder(program.id, order)) {
-            val phase = program.phases.first { it.id == phaseId }
+            val phase = program.phases.first { candidate -> candidate.id == phaseId }
             undoOf(program, phase, R.string.program_item_moved, position = order.indexOf(phaseId) + 1)
         }
     }

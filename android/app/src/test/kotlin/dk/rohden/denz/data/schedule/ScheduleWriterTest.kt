@@ -23,6 +23,7 @@ import dk.rohden.denz.domain.schedule.ScheduleProjector
 import dk.rohden.denz.domain.schedule.ScheduleScope
 import dk.rohden.denz.domain.schedule.ScheduleSession
 import dk.rohden.denz.domain.schedule.ScheduleSkeleton
+import dk.rohden.denz.domain.schedule.SessionStatus
 import dk.rohden.denz.domain.schedule.SlotKey
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.dayRow
@@ -219,6 +220,50 @@ class ScheduleWriterTest {
             assertThat(data.database.planRevision.get()).isEqualTo(revisionBefore + 2)
             assertThat(checkNotNull(data.database.scheduleDecisionDao().findByIdIncludingDeleted("skip")).deletedAt)
                 .isNotNull()
+            val liveDecisions =
+                data.database
+                    .scheduleDecisionDao()
+                    .observeForRun(run.id)
+                    .first()
+                    .mapNotNull { it.toDecisionOrNull() }
+            val restored = project(start, run.id, liveDecisions)
+            assertThat(restored.sessions.single().occurrence).isEqualTo(occurrence)
+            assertThat(restored.sessions.single().status).isEqualTo(SessionStatus.TODAY)
+        }
+    }
+
+    @Test
+    fun endingTheLastPhaseCompletesTheProgramAndUndoRestoresIt() {
+        runBlocking {
+            val today = LocalDate.now(data.clock)
+            val run = activeProgram(today)
+            val plan =
+                checkNotNull(
+                    ScheduleIntents.plan(
+                        project(today, run.id),
+                        ScheduleIntent.EndPhase("phase"),
+                        today,
+                        data.clock.instant(),
+                    ) { "end" },
+                )
+            val writer = ScheduleWriter(data.database, data.queue, data.clock, data.planWriter)
+
+            assertThat(plan.completesRun).isTrue()
+            assertThat(plan.inverse.runId).isEqualTo(run.id)
+            assertThat(writer.write("strength", run.id, plan).await()).isTrue()
+            assertThat(checkNotNull(data.programRow("strength")).lifecycle).isEqualTo(Lifecycle.Known.COMPLETED.code)
+            assertThat(
+                data.database
+                    .scheduleDecisionDao()
+                    .findLiveForProgram("strength")
+                    .single()
+                    .kind,
+            ).isEqualTo("end_phase")
+
+            assertThat(writer.undo("strength", plan.inverse).await()).isTrue()
+
+            assertThat(checkNotNull(data.programRow("strength")).lifecycle).isEqualTo(Lifecycle.Known.ACTIVE.code)
+            assertThat(data.database.scheduleDecisionDao().findLiveForProgram("strength")).isEqualTo(emptyList())
         }
     }
 
@@ -245,6 +290,7 @@ class ScheduleWriterTest {
     private fun project(
         start: LocalDate,
         runId: String,
+        decisions: List<Decision> = emptyList(),
     ) = ScheduleProjector.project(
         skeleton =
             ScheduleSkeleton(
@@ -271,5 +317,6 @@ class ScheduleWriterTest {
         today = start,
         horizon = start.plusDays(5),
         zone = java.time.ZoneOffset.UTC,
+        decisions = decisions,
     )
 }

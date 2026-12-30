@@ -16,6 +16,7 @@ import dk.rohden.denz.data.recovery.CrossProgramFindings
 import dk.rohden.denz.data.recovery.CrossProgramFindingsResult
 import dk.rohden.denz.data.recovery.ProjectedSessionsSource
 import dk.rohden.denz.data.recovery.RecoveryInputsReader
+import dk.rohden.denz.data.schedule.ScheduleSource
 import dk.rohden.denz.data.user.LocalUserEdits
 import dk.rohden.denz.designsystem.RegionalSettings
 import dk.rohden.denz.di.ApplicationScope
@@ -26,11 +27,15 @@ import dk.rohden.denz.domain.program.MAX_DAYS_PER_PHASE
 import dk.rohden.denz.domain.program.PlanEdit
 import dk.rohden.denz.domain.program.Program
 import dk.rohden.denz.domain.program.SummaryUnits
+import dk.rohden.denz.domain.program.currentPhase
 import dk.rohden.denz.domain.program.validateProgramName
-import dk.rohden.denz.domain.recovery.RecoveryConflict
 import dk.rohden.denz.domain.recovery.RecoveryInputs
 import dk.rohden.denz.domain.recovery.RecoveryMode
 import dk.rohden.denz.domain.recovery.RecoveryReport
+import dk.rohden.denz.domain.schedule.Projection
+import dk.rohden.denz.domain.schedule.ScheduleIntent
+import dk.rohden.denz.domain.schedule.ScheduleIntents
+import dk.rohden.denz.domain.schedule.SchedulePhaseAction
 import dk.rohden.denz.domain.units.defaultUnitsFor
 import dk.rohden.denz.portable.data.ImportTarget
 import dk.rohden.denz.recovery.ui.MoveDayPosition
@@ -40,6 +45,7 @@ import dk.rohden.denz.recovery.ui.RecoveryPillMapper
 import dk.rohden.denz.recovery.ui.RecoveryPillModel
 import dk.rohden.denz.recovery.ui.RecoveryPresentation
 import dk.rohden.denz.recovery.ui.RefusalUiState
+import dk.rohden.denz.schedule.ui.ScheduleActionHandler
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +56,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
@@ -85,6 +92,9 @@ data class ProgramCallbacks(
     val onCopy: () -> Unit = {},
     /** Starts a copy of a default program. */
     val onStartCopy: () -> Unit = {},
+    val onScheduleAction: (String, SchedulePhaseAction) -> Unit = { _, _ -> },
+    val onScheduleUndo: (Long) -> Unit = {},
+    val onScheduleUndoDismiss: (Long) -> Unit = {},
     val onDelete: () -> Unit = {},
     /** Shares the program, or the phase, session or block with this id. */
     val onShare: (String) -> Unit = {},
@@ -123,6 +133,8 @@ class ProgramEditorViewModel
         projectedSessionsSource: Optional<ProjectedSessionsSource> = Optional.empty(),
         private val clock: Clock,
         @ApplicationScope private val applicationScope: CoroutineScope,
+        scheduleSource: Optional<ScheduleSource> = Optional.empty(),
+        scheduleActions: Optional<ScheduleActionHandler> = Optional.empty(),
     ) : ViewModel() {
         fun todayIn(zone: ZoneId): LocalDate = LocalDate.now(clock.withZone(zone))
 
@@ -144,7 +156,48 @@ class ProgramEditorViewModel
             RecoveryRefusalGate(recoveryEvaluator, { recoveryInputsReader.observe() }, { locale.value })
         }
         private val programName = TypedName(savedState, NAME, ::nameEdit)
-        private val phases = PhaseActions(savedState, edits, ids)
+        private val phases =
+            PhaseActions(savedState, edits, ids) {
+                activeSchedule.value?.projection?.currentPhaseId
+                    ?: edits.state.value.overlay.shown
+                        ?.let { currentPhase(it)?.id }
+            }
+        private val activeSchedule =
+            (
+                scheduleSource.orElse(null)?.observeProjections()?.map { snapshot ->
+                    snapshot.projections
+                        .firstOrNull { projection -> projection.programId == programId }
+                        ?.let { ProgramScheduleContext(snapshot.today.date, it) }
+                } ?: flowOf(null)
+            ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)
+        private val programSchedule =
+            combine(
+                activeSchedule,
+                scheduleActions.orElse(null)?.undoPrompt ?: flowOf(null),
+            ) { schedule, prompt ->
+                ProgramScheduleUiState(
+                    currentPhaseId = schedule?.projection?.currentPhaseId,
+                    actionsByPhase =
+                        schedule
+                            ?.projection
+                            ?.phases
+                            ?.associate { phase ->
+                                phase.id to ScheduleIntents.phaseActions(schedule.projection, phase.id)
+                            }.orEmpty(),
+                    undoPrompt = prompt,
+                )
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), ProgramScheduleUiState())
+        private val applyScheduleAction: (String, SchedulePhaseAction) -> Unit = { phaseId, action ->
+            activeSchedule.value?.let { context ->
+                val intent =
+                    when (action) {
+                        SchedulePhaseAction.END -> ScheduleIntent.EndPhase(phaseId)
+                        SchedulePhaseAction.SKIP -> ScheduleIntent.SkipPhase(phaseId)
+                        SchedulePhaseAction.REPEAT -> ScheduleIntent.RepeatPhase(phaseId)
+                    }
+                scheduleActions.orElse(null)?.apply(context.projection, intent, context.today)
+            }
+        }
 
         private val days = DayActions(edits, ids)
         private val sessions = SessionActions(savedState, edits, ids)
@@ -207,17 +260,17 @@ class ProgramEditorViewModel
                 programName.field,
                 phases.name.field,
                 phases.view,
-                combine(sessions.sheets, regional, ::Pair),
-            ) { recovery, name, phaseName, view, (sheets, settings) ->
+                combine(combine(sessions.sheets, regional, ::Pair), programSchedule, ::Pair),
+            ) { recovery, name, phaseName, view, (editorContext, schedule) ->
+                val (sheets, settings) = editorContext
                 programUiState(
                     recovery.plan,
                     name,
                     phaseName,
                     view,
-                    EditorUiContext(sheets, recovery.presentation),
-                ) { day, session ->
-                    wording.of(day, session, settings)
-                }
+                    EditorUiContext(sheets, recovery.presentation, schedule),
+                    texts = { day, session -> wording.of(day, session, settings) },
+                )
             }.combine(
                 gymItems(edits.state.map { it.overlay.shown }, gymSupport).onStart { emit(emptyList()) },
             ) { state, gyms -> state.copy(gyms = gyms) }
@@ -235,9 +288,12 @@ class ProgramEditorViewModel
                 onRestart = { edits.perform { editing.restart(programId, LocalDate.now(clock)) } },
                 onStartWithDate = { startDay -> edits.perform { editing.start(programId, startDay) } },
                 onRestartWithDate = { startDay -> edits.perform { editing.restart(programId, startDay) } },
+                onScheduleAction = applyScheduleAction,
+                onScheduleUndo = { scheduleActions.orElse(null)?.undo(it) },
+                onScheduleUndoDismiss = { scheduleActions.orElse(null)?.dismiss(it) },
                 // Storing what is still typed comes first, so that it is part of what is shared.
                 onShare = { item -> edits.perform(R.string.program_share_failed) { shares.share(item) } },
-                phases = phases.callbacks,
+                phases = phases.callbacks.copy(onScheduleAction = applyScheduleAction),
                 days = days.callbacks,
                 sessions = sessions.callbacks,
                 blocks = blocks.callbacks,
@@ -360,6 +416,11 @@ private data class RecoveryEmission(
     val inputs: RecoveryInputs,
     val crossProgram: CrossProgramFindingsResult,
     val locale: Locale,
+)
+
+private data class ProgramScheduleContext(
+    val today: LocalDate,
+    val projection: Projection,
 )
 
 internal data class EditorRecoveryState(

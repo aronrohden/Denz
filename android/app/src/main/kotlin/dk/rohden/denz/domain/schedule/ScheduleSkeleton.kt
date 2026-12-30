@@ -147,6 +147,18 @@ sealed interface ScheduleIntent {
         val occurrence: OccurrenceKey,
         val choice: StartAheadChoice,
     ) : ScheduleIntent
+
+    data class EndPhase(
+        val phaseId: String,
+    ) : ScheduleIntent
+
+    data class SkipPhase(
+        val phaseId: String,
+    ) : ScheduleIntent
+
+    data class RepeatPhase(
+        val phaseId: String,
+    ) : ScheduleIntent
 }
 
 enum class StartAheadChoice {
@@ -157,6 +169,7 @@ enum class StartAheadChoice {
 data class ScheduleInverse(
     val decisionIds: Set<String>,
     val restoreActiveProgram: Boolean = false,
+    val runId: String? = null,
 )
 
 data class ScheduleIntentPlan(

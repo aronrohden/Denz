@@ -77,6 +77,7 @@ data class SessionUiState(
 internal data class EditorUiContext(
     val sheets: SessionSheets,
     val recovery: RecoveryPresentation,
+    val schedule: ProgramScheduleUiState = ProgramScheduleUiState(),
 )
 
 internal fun sessionUiState(
