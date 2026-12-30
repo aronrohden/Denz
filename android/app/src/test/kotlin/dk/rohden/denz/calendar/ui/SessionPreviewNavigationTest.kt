@@ -4,8 +4,9 @@ import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -104,7 +105,13 @@ class SessionPreviewNavigationTest {
         val navController = showPlan(calendar, dependencies)
         val future = today.plusDays(2)
 
-        rule.waitUntil(5_000) { rule.onAllNodesWithTag(dayTag(future)).fetchSemanticsNodes().isNotEmpty() }
+        // The empty grid shows before the schedule is loaded, so wait for the session in the cell.
+        rule.waitUntil(5_000) {
+            rule
+                .onAllNodes(hasTestTag(dayTag(future)) and hasContentDescription("Legs", substring = true))
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
         rule.onNodeWithTag(dayTag(future)).performClick()
         rule.onNodeWithTag("calendar_day_sheet").assertIsDisplayed()
         rule.onNodeWithText(string(R.string.calendar_session_heading, "Strength", "Legs")).performClick()
