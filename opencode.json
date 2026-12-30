@@ -36,7 +36,7 @@
     "openspec-implementer": {
       "description": "Implements one OpenSpec slice or fix round from the implementer prompt",
       "mode": "subagent",
-      "model": "openrouter/openai/gpt-6-luna#xhigh"
+      "model": "openrouter/anthropic/claude-sonnet-5.6#medium"
     },
     "openspec-final-reviewer": {
       "description": "Whole-change review (spec compliance and code quality) and security review. Does not edit files",
