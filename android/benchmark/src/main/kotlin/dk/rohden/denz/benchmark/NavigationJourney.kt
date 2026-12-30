@@ -83,10 +83,7 @@ fun MacrobenchmarkScope.signInWithUnsyncedChanges() {
 
 fun MacrobenchmarkScope.navigationAndScrollJourney() {
     scrollContent()
-    openTopLevel("Plan")
-    // A placeholder tab with rows to scroll.
-    click(By.text("Calendar"))
-    scrollContent()
+    calendarJourney()
     exercisesJourney()
     managementJourney()
     gymsJourney()

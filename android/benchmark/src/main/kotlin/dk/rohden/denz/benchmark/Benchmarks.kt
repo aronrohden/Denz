@@ -72,9 +72,11 @@ class FrameTimingBenchmark {
             startupMode = null,
             iterations = FRAME_TIMING_ITERATIONS,
             setupBlock = {
+                if (iteration == 0) clearApp()
                 launchHome()
                 requireAppDrawn()
                 ensureTwentyGyms()
+                ensureCalendarPrograms()
             },
         ) {
             navigationAndScrollJourney()

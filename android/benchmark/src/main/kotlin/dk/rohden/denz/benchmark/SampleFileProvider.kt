@@ -23,6 +23,8 @@ private const val SAMPLE_FILE = """
 """
 
 const val LARGE_PROGRAM_FILE_NAME = "large-program.denz.json"
+private const val CALENDAR_PROGRAM_FILE_PREFIX = "calendar-program-"
+private const val DENZ_FILE_SUFFIX = ".denz.json"
 
 /** Hands the app Denz files: a small one for the journey through the import preview, and the large program to seed. */
 class SampleFileProvider : ContentProvider() {
@@ -36,9 +38,29 @@ class SampleFileProvider : ContentProvider() {
             uri,
             MIME_TYPE,
             null,
-            if (uri.lastPathSegment == LARGE_PROGRAM_FILE_NAME) largeProgramFile() else SAMPLE_FILE,
+            uri.fileContent(),
         ) { output, _, _, _, file ->
             ParcelFileDescriptor.AutoCloseOutputStream(output).use { it.write(file.orEmpty().toByteArray()) }
+        }
+
+    private fun Uri.fileContent(): String =
+        when {
+            lastPathSegment == LARGE_PROGRAM_FILE_NAME -> {
+                largeProgramFile()
+            }
+
+            lastPathSegment?.startsWith(CALENDAR_PROGRAM_FILE_PREFIX) == true -> {
+                lastPathSegment
+                    ?.removePrefix(CALENDAR_PROGRAM_FILE_PREFIX)
+                    ?.removeSuffix(DENZ_FILE_SUFFIX)
+                    ?.toIntOrNull()
+                    ?.let(::calendarProgramFile)
+                    ?: SAMPLE_FILE
+            }
+
+            else -> {
+                SAMPLE_FILE
+            }
         }
 
     override fun getType(uri: Uri) = MIME_TYPE
@@ -69,3 +91,20 @@ class SampleFileProvider : ContentProvider() {
         selectionArgs: Array<out String>?,
     ) = 0
 }
+
+private fun calendarProgramFile(programNumber: Int): String {
+    val sessions = (1..CALENDAR_PROGRAM_DAYS).map { "s$it" }
+    val days = sessions.map { session -> """{"rest":false,"sessions":["$session"]}""" }
+    val sessionRows =
+        sessions.mapIndexed { index, ref ->
+            """{"ref":"$ref","name":"Session ${index + 1}","blocks":[]}"""
+        }
+    return """
+        {"format":"denz.share","schemaVersion":3,"root":{"type":"program","ref":"p1"},
+        "programs":[{"ref":"p1","name":"Calendar Program $programNumber","phases":["r1"]}],
+        "routines":[{"ref":"r1","length":"once","gapDays":0,"days":[${days.joinToString(",")}]}],
+        "sessions":[${sessionRows.joinToString(",")}]}
+        """.trimIndent()
+}
+
+private const val CALENDAR_PROGRAM_DAYS = 60

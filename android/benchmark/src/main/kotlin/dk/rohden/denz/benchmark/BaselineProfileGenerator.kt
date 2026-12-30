@@ -19,6 +19,7 @@ class BaselineProfileGenerator {
             killProcess()
             launchHome()
             ensureTwentyGyms()
+            ensureCalendarPrograms()
             navigationAndScrollJourney()
             openAccountDeletion()
             hideAndRestoreDefaults()
