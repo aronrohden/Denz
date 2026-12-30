@@ -239,6 +239,34 @@ class CalendarMonthScreenTest {
     }
 
     @Test
+    fun daysOutsideTheRunShowNoRestInTheCellItsDescriptionOrTheDaySheet() {
+        val today = LocalDate.of(2027, 1, 6)
+        val run = run("strength", today.plusDays(5))
+        val projection = projection(run, session(run, "push", "Push", run.startDay, null, SessionStatus.PLANNED, 0))
+        show(viewModel(today, projection), mutableStateOf(regional("en-US")))
+
+        listOf(run.startDay.minusDays(1), run.startDay.plusDays(1)).forEach { date ->
+            val description =
+                rule
+                    .onNodeWithTag(dayTag(date))
+                    .fetchSemanticsNode()
+                    .config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription]
+                    .joinToString(", ")
+            check(description.endsWith(string(R.string.calendar_day_no_sessions))) { description }
+            check("Strength" !in description) { description }
+            rule
+                .onNodeWithTag(
+                    "calendar_status_rest_${date.toEpochDay()}_strength_2027-1",
+                    useUnmergedTree = true,
+                ).assertDoesNotExist()
+        }
+
+        rule.onNodeWithTag(dayTag(run.startDay.minusDays(1))).performClick()
+        rule.onNodeWithText(string(R.string.calendar_day_no_sessions)).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.calendar_session_heading, "Strength", "Rest")).assertDoesNotExist()
+    }
+
+    @Test
     fun mergedDayCellAnnouncementIncludesItsDateProgramSessionAndStatusAndMissedLongPressNamesStatus() {
         val today = LocalDate.of(2027, 1, 6)
         val strength = run("strength", today.minusDays(10))

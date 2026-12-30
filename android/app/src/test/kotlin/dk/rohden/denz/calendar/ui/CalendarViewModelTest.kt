@@ -21,6 +21,7 @@ import dk.rohden.denz.domain.schedule.ScheduleScope
 import dk.rohden.denz.domain.schedule.SessionPosition
 import dk.rohden.denz.domain.schedule.SessionStatus
 import dk.rohden.denz.domain.schedule.SlotKey
+import dk.rohden.denz.schedule.ui.ScheduleStatus
 import dk.rohden.denz.testing.FakeWorkoutLoggingBridge
 import dk.rohden.denz.testing.ViewModelHarness
 import dk.rohden.denz.testing.memoryDevicePreferences
@@ -215,6 +216,45 @@ class CalendarViewModelTest {
         assertThat(day.programs.map { it.programName }).isEqualTo(listOf("Alpha", "Zulu", "Later"))
         assertThat(day.programs.map { it.firstSession?.sessionName }).isEqualTo(listOf("Push", "Push", "Push"))
         assertThat(day.programs.size).isEqualTo(3)
+    }
+
+    @Test
+    fun daysBeforeARunStartsAndAfterItEndsShowNothingWhileDaysInsideItStayRest() {
+        val today = LocalDate.of(2027, 1, 6)
+        val firstDay = today.plusDays(5)
+        val lastDay = firstDay.plusDays(3)
+        val strength = run("strength", "Strength", firstDay)
+        val projection =
+            Projection(
+                strength.programId,
+                "Strength",
+                strength,
+                listOf(
+                    session(strength, "push", "Push", firstDay, null, 0),
+                    ProjectionEntry.Rest("strength", "Strength", firstDay.plusDays(1), "rest", "Base"),
+                    ProjectionEntry.Rest("strength", "Strength", lastDay, "gap", "Base"),
+                ),
+                "base",
+                lastDay,
+                false,
+            )
+
+        val state =
+            ScheduleSnapshot(ScheduleDay(today, ZoneId.of("UTC")), listOf(projection))
+                .toCalendarUiState(DayOfWeek.MONDAY)
+        val days = state.monthModels.single { it.month == YearMonth.from(today) }.days
+
+        assertThat(days.filter { it.programs.isNotEmpty() }.map { it.date })
+            .isEqualTo((0L..3L).map(firstDay::plusDays))
+        assertThat(days.flatMap { it.programs }.map { it.status })
+            .containsExactly(ScheduleStatus.PLANNED, ScheduleStatus.REST, ScheduleStatus.REST, ScheduleStatus.REST)
+        assertThat(state.agenda.map { it.stableKey })
+            .containsExactly(
+                "week-${firstDay.toEpochDay()}",
+                "day-${firstDay.toEpochDay()}",
+                "rest-${firstDay.plusDays(1).toEpochDay()}-${firstDay.plusDays(1).toEpochDay()}",
+                "rest-${lastDay.toEpochDay()}-${lastDay.toEpochDay()}",
+            )
     }
 
     @Test

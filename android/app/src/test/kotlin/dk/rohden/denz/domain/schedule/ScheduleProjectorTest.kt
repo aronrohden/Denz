@@ -30,6 +30,19 @@ class ScheduleProjectorTest {
     }
 
     @Test
+    fun runCoversItsFirstThroughItsLastDayAndBeginsTodayWhenTheStartDatePassedUnused() {
+        val skeleton = skeleton(listOf(phase(days = listOf(training("Push"), rest()))))
+
+        val upcoming = project(skeleton, runDate = start.plusDays(7))
+        assertThat(upcoming.startDate).isEqualTo(start.plusDays(7))
+        assertThat((6L..9L).map { upcoming.covers(start.plusDays(it)) }).containsExactly(false, true, true, false)
+
+        val unused = project(skeleton, runDate = start.minusDays(3))
+        assertThat(unused.startDate).isEqualTo(start)
+        assertThat(unused.covers(start.minusDays(1))).isEqualTo(false)
+    }
+
+    @Test
     fun repeatedPhasesRunTheirDaysThenGapBeforeTheNextPhase() {
         val first =
             phase(

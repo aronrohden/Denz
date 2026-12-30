@@ -95,11 +95,12 @@ internal class CalendarMonthModelCache(
                         belongsToMonth = YearMonth.from(date) == month,
                         isToday = date == snapshot.today.date,
                         programs =
-                            programs.map { projection ->
+                            programs.mapNotNull { projection ->
                                 val programSessions =
                                     sessions
                                         .filter { it.programId == projection.programId }
                                         .sortedWith(sessionOrder)
+                                if (programSessions.isEmpty() && !projection.covers(date)) return@mapNotNull null
                                 CalendarProgramDay(
                                     programId = projection.programId,
                                     programName = projection.programName,

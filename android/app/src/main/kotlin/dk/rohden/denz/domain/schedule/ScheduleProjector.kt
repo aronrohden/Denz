@@ -48,7 +48,11 @@ data class Projection(
     val endDate: LocalDate?,
     val isComplete: Boolean,
     val phases: List<ProjectedPhase> = emptyList(),
+    /** The day the run begins, which differs from the chosen one when that passed unused or training started early. */
+    val startDate: LocalDate = run.startDay,
 ) {
+    fun covers(date: LocalDate): Boolean = !date.isBefore(startDate) && endDate?.let(date::isAfter) != true
+
     val sessions: List<ProjectionEntry.Session> get() = entries.filterIsInstance<ProjectionEntry.Session>()
 
     val pendingMissed: List<ProjectionEntry.Session>
@@ -87,6 +91,7 @@ object ScheduleProjector {
                 inputs.firstPerformedSlotDate,
                 inputs.validDecisions,
             )
+        val startDate = walk.cursor
         var finished = true
 
         for (slot in SequenceWalker.walk(skeleton, inputs.validDecisions)) {
@@ -113,6 +118,7 @@ object ScheduleProjector {
             endDate = walk.cursor.minusDays(1).takeUnless { hasForever || !finished },
             isComplete = CompletionRule.isComplete(inputs.projectedPhases),
             phases = inputs.projectedPhases,
+            startDate = startDate,
         )
     }
 }
