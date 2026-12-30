@@ -25,6 +25,6 @@
 
 ## 4. The whole change passes every required check
 
-- [ ] 4.1 Security review per `docs/foundation/security.md`, by a reviewer separate from the implementer: map the design's Security items to their proof, check workflow triggers, permissions and pinned actions, and confirm CI scanning is green with no new suppression. Record findings in the PR
-- [ ] 4.2 Run `.\gradlew.bat quickCheck` once and confirm all required CI checks are green on the PR. No emulator, benchmark or profile run: no app code changes. List "first run of `android-performance`" under Outstanding verification
+- [x] 4.1 Security review per `docs/foundation/security.md`, by a reviewer separate from the implementer: map the design's Security items to their proof, check workflow triggers, permissions and pinned actions, and confirm CI scanning is green with no new suppression. Record findings in the PR
+- [x] 4.2 Run `.\gradlew.bat quickCheck` once and confirm all required CI checks are green on the PR. No emulator, benchmark or profile run: no app code changes. List "first run of `android-performance`" under Outstanding verification
 - [ ] 4.3 After the merge, close issue #25 with a link to this change
