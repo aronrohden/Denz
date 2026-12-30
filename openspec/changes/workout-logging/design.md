@@ -387,7 +387,7 @@ Alternative considered: a ViewModel-only state that writes per action and waits 
   - the repository keystore scan runs in `quickCheck`, with `.gitignore` patterns;
   - no CI signing.
 
-  This replaces app-shell's interim debug-key release signing. **Key-material approval is PENDING** (play-readiness D2). Tasks that create or use the key wait for it.
+  This replaces app-shell's interim debug-key release signing. **Key material APPROVED by the owner on 2026-12-31** (play-readiness D2): owner-held, stored outside the repository, CI and build output.
 - **Versioning** (play-readiness D3):
   - `android/version.properties` with `versionName=0.1.0`;
   - `versionCode = MAJOR × 1,000,000 + MINOR × 1,000 + PATCH`, parsed and range-checked in `buildSrc`;
@@ -454,7 +454,7 @@ It is tested with `MigrationTestHelper` in `connectedCheck`. The schema conventi
 ## Security
 
 - **Secretless**: confirmed for the app, backend and CI. No new tokens, endpoints or CI secrets. Logs sync through `sync`'s authenticated channel unchanged.
-- **Recorded exception**: the **upload key** (owner-held key material, play-readiness D2). Owner approval is **PENDING**. Until it is approved, no key is created and no bundle is uploaded. It never enters the repository, CI or build output. Guards: the repository scan and the debug-key guard.
+- **Recorded exception**: the **upload key** (owner-held key material, play-readiness D2). **APPROVED by the owner on 2026-12-31**: alias `denz-upload`, stored outside the repository, CI and build output. It never enters the repository, CI or build output. Guards: the repository scan and the debug-key guard.
 - **Assets**: workout logs (training data, health-adjacent but not body measurements), notes, machine notes and gym names. They live in the app-private Room database under the existing at-rest protections, and auto-backup stays off.
 - **Trust boundaries**:
   - (1) user input in values, notes and names;
@@ -485,7 +485,6 @@ It is tested with `MigrationTestHelper` in `connectedCheck`. The schema conventi
 - [History query cost grows with years of logs] → Indexed by exercise and filtered by key set. The cost is measured at the release performance gate (`play-readiness` D15). Aggregate tables can be added later without changing behaviour.
 - [Two devices editing a live workout at the same time] → Per-field merge works. Only the owner advances auto-finish and shows the mini bar. Concurrent current-pointer changes resolve by the later stamp.
 - [Snapshot copies a block whose exercise is later deleted] → Logged exercises can only be archived (reference check). Unlogged entries of a deleted exercise show as unresolved and read-only.
-- [The upload key approval stays pending] → Everything except the Play upload and the Play-installed checkpoint can be completed and merged. The checkpoint then uses a locally installed release build, and the PR says so.
 - [The minimal PB differs from `records-summary`'s full engine] → Clearly scoped and replaced there. The difference is only in which PB is shown during logging.
 - [The 120 Hz target on large workouts at 200% font] → Lazy rows with stable models. Measured at the release performance gate (`play-readiness` D15) with the large workout, and the tablet two-pane layout on the Tab S9.
 - Trade-off: no stored derived values means every device recomputes statuses, history and volume. This costs milliseconds and guarantees correctness after edits and sync.
@@ -497,14 +496,13 @@ It is tested with `MigrationTestHelper` in `connectedCheck`. The schema conventi
 - **Home**: the interim entry card is added to the placeholder.
 - **Release**:
   - Interim debug-key release signing is removed. CI builds stay unsigned and green.
-  - After key approval the owner creates the upload key, enrols Play App Signing and confirms both fingerprints. Add them to `infra/identity/env/dev.tfvars`. The local agent prepares the dev identity plan, obtains the owner's private review and explicit approval, applies it once and verifies a clean re-plan (`sign-in` D5, `azure-foundation` D4). Key handling, building, tagging `v0.1.0`, uploading to internal testing and installing stay with the owner.
+  - The owner creates the upload key (approved 2026-12-31), enrols Play App Signing and confirms both fingerprints. Add them to `infra/identity/env/dev.tfvars`. The local agent prepares the dev identity plan, obtains the owner's private review and explicit approval, applies it once and verifies a clean re-plan (`sign-in` D5, `azure-foundation` D4). Key handling, building, tagging `v0.1.0`, uploading to internal testing and installing stay with the owner.
 - **Rollout**: the existing required checks (`android-quick`, `android-assemble` with the version and keystore checks, `android-device`, and backend checks for the `sync-types.json` entries). No new required checks. After merge, `deploy-dev` deploys the allowlist before devices upload logs. Until then, rows are kept and retried automatically (sync D12).
 - **Owner checkpoint**: a real gym session with the Play-installed build on the S25 Ultra before `timers-notifications` starts.
 - **Rollback**: revert the PR. An older build refuses the newer database version, so test devices clear app data (owner test data only, internal track). Synced logs stay in Table Storage and are ignored by older clients. An internal-track release can be halted in Play Console.
 
 ## Open Questions
 
-- Owner approval of the upload key material (play-readiness D2, PENDING). It does not change the approach.
 - Assumed parameters that can be tuned without changing the approach:
   - undo window equal to app-shell's undo snackbar (about 10 s, longer under the accessibility timeout);
   - stepper steps (5 s, 0.1 km/mi);

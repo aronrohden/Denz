@@ -10,7 +10,7 @@ This change is the last in the plan. It builds on unarchived changes and reuses 
 - `sign-in`: the external tenant via `azapi` `ciamDirectories` (D3), the user-flow owner step and its check script (D4), the `infra/identity` root with `var.android_signature_hashes` (D5), `android/app/auth/dev.properties` generating the MSAL config and `BuildConfig` fields (D6), the committed shared debug keystore (D6), the release-class check that no `auth.fake` code ships (D15), and the open item "release signing hash is added by the change that introduces release signing".
 - `account-deletion`: the privacy and account deletion pages served by the Function app with `privacy_contact_email` (D8), the draft privacy policy marked "Draft. Final text provided by the owner.", the privacy link in Settings > About built from the API base URL (D12), the owner `Denz.AccountTool` and its table role in the bootstrap root (D3).
 - `sync`: `SyncRegistry` in `data.sync` (D4), the ordered list of synced entity types every later change appends to, mirrored by `backend/contracts/sync-types.json`, with its non-synced allowlist.
-- `workout-logging`: D20 adopted this design's D1–D3 early: `android/buildSrc` with the version formula, the monotonic check, the keystore scan and the debug-key guard; `DENZ_UPLOAD_*` release signing (unsigned when absent); Play App Signing enrolled; the owner-held upload key (alias `denz-upload`, approval **PENDING**); `version.properties` at `0.1.0` (version code 1000) with tag `v0.1.0`; both Play certificate SHA-1 fingerprints in `infra/identity/env/dev.tfvars`; internal-track builds on dev configuration.
+- `workout-logging`: D20 adopted this design's D1–D3 early: `android/buildSrc` with the version formula, the monotonic check, the keystore scan and the debug-key guard; `DENZ_UPLOAD_*` release signing (unsigned when absent); Play App Signing enrolled; the owner-held upload key (alias `denz-upload`, **APPROVED** by the owner on 2026-12-31); `version.properties` at `0.1.0` (version code 1000) with tag `v0.1.0`; both Play certificate SHA-1 fingerprints in `infra/identity/env/dev.tfvars`; internal-track builds on dev configuration.
 - `home-current`: `HomeRoute`/`HomeScreen` with the fixed toggle header and the pager whose `CurrentView` is a `LazyColumn` (D3), `HomeViewModel`/`HomeUiState` with `current: CurrentState` (D4), the workout region and the other-cards region `otherCards` (D7). It expects the health notice above the active workout card, placed by this change, and reserves nothing for it.
 - `program-editor`: the `SessionEditor(sessionId)` route and session screen with block summary lines (D12).
 - `body-metrics`: its Play Data safety notes (Health info: bodyweight, body fat, body measurements; optional; app functionality; not shared; encrypted in transit; deletable) and the open item asking this change to confirm the Health apps declaration (its D14 and Open Questions).
@@ -24,7 +24,7 @@ See proposal.md (Why) and `specs/release-readiness`, `specs/onboarding-tips`, `s
   - Account deletion: an in-app path plus a web link are required (recorded in account-deletion's design).
 - **Facts known but not re-verified, so treated as assumed:** Play App Signing is mandatory for new apps published as app bundles, and Google can reset a lost upload key on request. An app bundle carries the R8 mapping file and baseline profile in its metadata, and Play uses the mapping to deobfuscate vitals stack traces. Data collected by Android vitals is collected by Google Play, not by the app, and is not declared in Data safety. Store screenshots may be at most 2:1 in aspect ratio with sides between 320 and 3,840 px.
 - **Adopted early by `workout-logging`:** the internal testing track needed an upload key, Play App Signing and versioning first, so `workout-logging` D20 built D1–D3's signing and versioning parts. This change confirms and keeps them (no new key, no rotation, no version reset) and adds the rest.
-- **Owner approvals:** dev cost and the $25 Play account are approved (brief section 0). The upload key (key material), CI signing and the prod running cost are **not** approved yet. All three are recorded here as **PENDING**. The upload key approval is the same one `workout-logging` waits for.
+- **Owner approvals:** dev cost and the $25 Play account are approved (brief section 0). The upload key (key material) was approved on 2026-12-31, for `workout-logging` and this change. CI signing and the prod running cost are **not** approved yet. Both are recorded here as **PENDING**.
 
 ## Goals / Non-Goals
 
@@ -62,7 +62,7 @@ See proposal.md (Why) and `specs/release-readiness`, `specs/onboarding-tips`, `s
 Built by `workout-logging` D20 for the internal testing track. This change confirms it and keeps it unchanged; only the prod fingerprints and the optional CI signing are new.
 
 - **Play App Signing** (kept): the app was enrolled with a Google-generated app signing key when `workout-logging` set up the internal track. Google signs every APK delivered from Play. The repository and the owner never hold the app signing key.
-- **Upload key** (kept; key material, **owner approval PENDING**, the same approval `workout-logging` waits for):
+- **Upload key** (kept; key material, **APPROVED by the owner on 2026-12-31**, the same approval `workout-logging` uses):
   - created once by the owner with `keytool` in `workout-logging`: PKCS12 keystore, RSA 4096, alias `denz-upload`, validity 30 years (assumed; Play requires validity beyond 2033). No second key is created and the key is not rotated.
   - stored outside the repository on the owner's machine (assumed path `%USERPROFILE%\.denz\upload.p12`). The store and key passwords and a backup copy of the keystore file live in the owner's password manager.
   - its SHA-1 and the app signing key's SHA-1 (Play Console > App integrity) are already in `infra/identity/env/dev.tfvars` (`workout-logging` D20; kept, so internal-track builds made before this change still sign in to dev). This change copies the same two values into `infra/identity/env/prod.tfvars` (D5). Fingerprints are public, not secrets.
@@ -320,7 +320,7 @@ What the gate measures ("Exists" means a journey or timing test is already in th
 
 ## Security
 
-- **Secretless**: runtime and CI stay secretless (MSAL public client, managed identities, OIDC), including the prod pipeline. If Open Question P3 shows that app registrations cannot be applied without a stored credential, that needs its own approval and is not assumed here. **Exception requested, owner approval PENDING**: the Play upload key (introduced by `workout-logging` D20 under this same pending approval, kept here), a signing key that cannot be avoided for Play uploads. Stored only on the owner's machine with passwords in the owner's password manager (D2). **Second exception, separate owner decision PENDING**: storing the upload key as GitHub `release` environment secrets for CI signing (D2, optional). If not approved, no secret exists in GitHub.
+- **Secretless**: runtime and CI stay secretless (MSAL public client, managed identities, OIDC), including the prod pipeline. If Open Question P3 shows that app registrations cannot be applied without a stored credential, that needs its own approval and is not assumed here. **Exception APPROVED by the owner on 2026-12-31**: the Play upload key (alias `denz-upload`, introduced by `workout-logging` D20 under this same approval, kept here), a signing key that cannot be avoided for Play uploads. Stored only on the owner's machine, outside the repository, CI and build output, with passwords in the owner's password manager (D2). **Second exception, separate owner decision PENDING**: storing the upload key as GitHub `release` environment secrets for CI signing (D2, optional). If not approved, no secret exists in GitHub.
 - **Assets**: the upload key, the Play developer account, testers' and the owner's real personal and health data in prod, the prod external tenant, prod Terraform state, the prod pipeline's right to grant access, the integrity of uploaded bundles, tester email addresses.
 - **Trust boundaries**: owner machine ↔ Play Console (bundle upload); Google Play ↔ testers' devices (Google-signed APKs); app ↔ prod backend and prod tenant; GitHub Actions ↔ Azure prod (OIDC, environment approval); GitHub Actions ↔ `release` environment secrets (only if approved).
 - **Threats and mitigations**:
@@ -392,7 +392,7 @@ Dev cost is unchanged.
 ## Migration Plan
 
 1. **Code with no keys or prod**: release bundle checks, prod build config placeholders, health notice, tips, store listing and declarations drafts, prod Terraform with mock tests. Signing and versioning from `workout-logging` stay as they are. All local checks pass on unsigned bundles.
-2. **Owner approvals**: upload key handling (and optionally CI signing), the answers to P1–P6 and the prod cost estimate, recorded in this design before the matching slices merge. The `authentication` delta and any spec wording that an answer changes follow through `/opsx-update`.
+2. **Owner approvals**: CI signing (optional; the upload key was approved on 2026-12-31), the answers to P1–P6 and the prod cost estimate, recorded in this design before the matching slices merge. The `authentication` delta and any spec wording that an answer changes follow through `/opsx-update`.
 3. **Owner: confirm keys and Play**: confirm the upload key and Play App Signing set up in `workout-logging` (no new key), and confirm the two SHA-1 fingerprints in `infra/identity/env/dev.tfvars` match Play Console > App integrity.
 4. **Prod infrastructure, through the pipeline only** (after step 2):
    1. Configure and verify the protected `prod` environment, with separate permission, before any federation exists.
@@ -407,7 +407,7 @@ Rollback: revert the PR. Release builds go back to dev configuration with `worko
 
 ## Open Questions
 
-- **Owner approval PENDING**: the upload key (owner-local storage as in D2). It is the same approval `workout-logging` needs before its first upload, so it is expected to be recorded by then; this change confirms it.
+- **Upload key: APPROVED** by the owner on 2026-12-31 (owner-local storage as in D2), the same approval `workout-logging` uses.
 - **Owner decision PENDING**: CI signing with GitHub `release` environment secrets (D2, optional; not built without approval).
 - **Owner approval PENDING**: the prod cost estimate (Cost), after P3 and P5.
 - **Prod pipeline, owner decisions PENDING.** Slice 5's live tasks wait for them; offline work does not, except where noted in tasks.md.
