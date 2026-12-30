@@ -98,10 +98,10 @@ function benchmarkNamed(benchmarks, className) {
   return benchmark;
 }
 
-export function summaryOf({ measured, failures, baselineMissing }, baseline) {
+export function summaryOf({ measured, failures, baselineMissing }, baseline, { checkTargets = false } = {}) {
   const { iterations, ...metrics } = measured;
   return [
-    '### Benchmark measurements (CI emulator, trend only)',
+    `### Benchmark measurements (${checkTargets ? 'reference device, checked against the targets' : 'CI emulator, trend only'})`,
     '| Metric | Measured | Baseline |',
     '|---|---|---|',
     ...Object.entries(metrics).map(([metric, value]) => `| ${metric} | ${rounded(value)} | ${rounded(baseline?.[metric])} |`),
@@ -162,7 +162,7 @@ function run() {
     writeFileSync(values.baseline, `${JSON.stringify(measured, null, 2)}\n`);
   }
   if (values.output) writeFileSync(values.output, `${JSON.stringify(comparison, null, 2)}\n`);
-  if (values.summary) appendFileSync(values.summary, summaryOf(comparison, baseline));
+  if (values.summary) appendFileSync(values.summary, summaryOf(comparison, baseline, { checkTargets: values.targets === true }));
   console.log(JSON.stringify(comparison, null, 2));
   if (values.targets && comparison.failures.length > 0) process.exitCode = 1;
 }

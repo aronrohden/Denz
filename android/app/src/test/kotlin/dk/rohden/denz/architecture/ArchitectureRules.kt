@@ -664,8 +664,11 @@ fun scheduleTimeSourceViolations(scope: KoScope): List<String> =
 /** Timing bounds run at the release performance gate only; a deadline that stops a hung test measures nothing. */
 fun timingOutsideTimingTestViolations(scope: KoScope): List<String> =
     scope.files
-        .filterNot { it.name.endsWith("TimingTest") }
-        .filter { elapsedTimeMeasurement.containsMatchIn(stringsAndComments.replace(it.text, "")) }
+        // Gradle selects by class name, so the file name alone does not keep a class off pull requests.
+        .filterNot { file ->
+            file.name.endsWith("TimingTest") &&
+                file.classes(includeNested = false).all { it.name.endsWith("TimingTest") }
+        }.filter { elapsedTimeMeasurement.containsMatchIn(stringsAndComments.replace(it.text, "")) }
         .map { "${it.path}: only a *TimingTest measures elapsed time" }
 
 /** A child row's id is derived, and a deleted one could never come back, so removal is a change of a field. */

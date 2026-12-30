@@ -441,6 +441,20 @@ test('names a frame timing regression with the result and the baseline in the su
   assert.match(run.summary(), /^- `frameDurationP99Ms` measured 9\.0, baseline 8\.0 \(more than 10% worse\)$/m);
 });
 
+test('heads the summary of a trend run as the CI emulator', () => {
+  const run = runWith(benchmarkData(), ...trend);
+
+  assert.match(run.summary(), /^### Benchmark measurements \(CI emulator, trend only\)$/m);
+});
+
+test('heads the summary of a --targets run as the reference device, not the CI emulator', () => {
+  const run = runWith(benchmarkData(), '--targets', '--summary', 'summary.md');
+
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.summary(), /^### Benchmark measurements \(reference device, checked against the targets\)$/m);
+  assert.doesNotMatch(run.summary(), /CI emulator/);
+});
+
 test('tables every measurement in the summary and says so when nothing differs from the baseline', () => {
   const run = runWith(benchmarkData(), ...trend);
 

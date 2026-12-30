@@ -1294,6 +1294,26 @@ class ArchitectureTimingRulesTest : ArchitectureRulesTestSupport() {
     }
 
     @Test
+    fun aClassWithoutTheTimingSuffixInATimingTestFileIsCaught() {
+        val scope =
+            scopeOf(
+                "domain/gym/SolverTimingTest.kt",
+                """
+                package dk.rohden.denz.domain.gym
+
+                class SolverTest {
+                    fun run() = measureTime { work() }
+                }
+                """.trimIndent(),
+            )
+
+        val violations = timingOutsideTimingTestViolations(scope)
+
+        assertThat(violations).hasSize(1)
+        assertThat(violations.single()).contains("SolverTimingTest.kt")
+    }
+
+    @Test
     fun aGuardAgainstAHungTestIsAllowed() {
         val scope =
             scopeOf(

@@ -64,12 +64,10 @@ test('failed sync property tests raise or update an alert', () => {
 test('the timing tests and the profile coverage test run only with the performanceGate property', () => {
   const build = read('android/app/build.gradle.kts');
 
-  assert.match(build, /(gradleProperty|hasProperty)\("performanceGate"\)/);
-  assert.match(build, /\*TimingTest\b/);
-  assert.match(build, /BaselineProfileCoverageTest/);
-  assert.match(build, /\bexclude(TestsMatching)?\(/);
-  // The build file also includes the backup rules by name, which is not the reversed filter.
-  assert.match(build, /\binclude(TestsMatching)?\((?!"xml)/);
+  // Whole lines, so a commented-out line or an inverted condition does not match.
+  assert.match(build, /^val performanceGate = providers\.gradleProperty\("performanceGate"\)\.isPresent$/m);
+  assert.match(build, /^ *listOf\("\*TimingTest", "\*\.BaselineProfileCoverageTest"\)\.forEach \{$/m);
+  assert.match(build, /^ *if \(performanceGate\) includeTestsMatching\(it\) else excludeTestsMatching\(it\)$/m);
 });
 
 test('a release build ships the committed startup profile', () => {
