@@ -13,6 +13,7 @@ import dk.rohden.denz.data.schedule.ScheduleSnapshot
 import dk.rohden.denz.data.schedule.ScheduleSource
 import dk.rohden.denz.data.schedule.WorkoutLoggingBridge
 import dk.rohden.denz.designsystem.UndoPrompt
+import dk.rohden.denz.di.DefaultDispatcher
 import dk.rohden.denz.domain.exercise.ExerciseName
 import dk.rohden.denz.domain.program.BlockSummary
 import dk.rohden.denz.domain.program.DurationEstimate
@@ -35,12 +36,14 @@ import dk.rohden.denz.schedule.ui.ScheduleActions
 import dk.rohden.denz.schedule.ui.StartActionResult
 import dk.rohden.denz.schedule.ui.StartActions
 import dk.rohden.denz.schedule.ui.StartAheadSheetModel
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -115,6 +118,7 @@ class SessionPreviewViewModel
         private val startActions: StartActions,
         private val recoveryAdapter: ScheduleRecoveryAdapter? = null,
         private val clock: Clock,
+        @DefaultDispatcher dispatcher: CoroutineDispatcher,
     ) : ViewModel() {
         private val occurrence =
             OccurrenceKey(
@@ -152,6 +156,7 @@ class SessionPreviewViewModel
                     val recovery = recoveryFor(snapshot, target, recoveryAdapter, clock)
                     PreviewInput(snapshot, projection, target, session, recovery)
                 }.distinctUntilChanged()
+                .flowOn(dispatcher)
                 .stateIn(
                     viewModelScope,
                     SharingStarted.WhileSubscribed(PREVIEW_STOP_TIMEOUT_MILLIS),
@@ -160,7 +165,7 @@ class SessionPreviewViewModel
         private val stateWithoutPrompts =
             combine(previewInput, activeWorkout, units) { input, active, summaryUnits ->
                 input.toUiState(summaryUnits, active, workoutLogging.canStart)
-            }
+            }.flowOn(dispatcher)
         private val withUndoPrompt =
             combine(stateWithoutPrompts, scheduleActions.undoPrompt) { state, prompt ->
                 state.copy(undoPrompt = prompt)

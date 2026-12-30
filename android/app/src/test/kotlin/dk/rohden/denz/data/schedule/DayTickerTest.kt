@@ -5,8 +5,12 @@ import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
 import assertk.assertThat
+import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -153,6 +157,37 @@ class DayTickerTest {
             assertThat(collection.isCompleted).isEqualTo(true)
             assertThat(shadowOf(app).registeredReceivers.size).isEqualTo(receiversBefore)
             assertThat(observers).isEqualTo(0)
+        }
+
+    /** As when a collection outlives the context it was registered with, which Robolectric clears after each test. */
+    @Test
+    fun cancellingAfterTheSystemDroppedTheReceiverDoesNotFail() =
+        runTest {
+            val app = ApplicationProvider.getApplicationContext<Application>()
+            val ticker =
+                ticker(MutableTestClock(Instant.parse("2026-12-21T00:30:00Z")), StandardTestDispatcher(testScheduler)) {
+                    ZoneId.of("UTC")
+                }
+            val receiversBefore = shadowOf(app).registeredReceivers.map { it.broadcastReceiver }.toSet()
+            val failures = mutableListOf<Throwable>()
+            val scope =
+                CoroutineScope(
+                    SupervisorJob() + StandardTestDispatcher(testScheduler) +
+                        CoroutineExceptionHandler { _, failure -> failures += failure },
+                )
+            val collection = scope.launch { ticker.today.collect {} }
+            runCurrent()
+            shadowOf(app)
+                .registeredReceivers
+                .map { it.broadcastReceiver }
+                .filterNot { it in receiversBefore }
+                .forEach(app::unregisterReceiver)
+
+            collection.cancel()
+            runCurrent()
+
+            assertThat(collection.isCompleted).isEqualTo(true)
+            assertThat(failures).isEmpty()
         }
 
     private fun ticker(

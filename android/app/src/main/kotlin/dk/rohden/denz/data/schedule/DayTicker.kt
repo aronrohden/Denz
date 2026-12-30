@@ -116,10 +116,20 @@ class DayTicker
                     }
                 } finally {
                     // First, as it needs no other thread and so cannot be held up or lost.
-                    if (registered) appContext.unregisterReceiver(receiver)
+                    if (registered) unregister(receiver)
                     changes.close()
                     // A cancelled collector must still get to remove the observer.
                     withContext(NonCancellable + Dispatchers.Main.immediate) { removeResumeObserver?.invoke() }
                 }
             }
+
+        private fun unregister(receiver: BroadcastReceiver) {
+            // The system may have dropped it with its context before a shared collection gets to stop; failing here
+            // would crash whatever runs then, with nothing left to release.
+            try {
+                appContext.unregisterReceiver(receiver)
+            } catch (ignored: IllegalArgumentException) {
+                return
+            }
+        }
     }

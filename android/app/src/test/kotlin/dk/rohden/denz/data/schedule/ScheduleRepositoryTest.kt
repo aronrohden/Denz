@@ -335,7 +335,7 @@ class ScheduleRepositoryTest {
         }
 
     @Test(timeout = 30_000)
-    fun allCollectorsShareOneCalculationAndAShorterHorizonNeverReplacesALongerOne() =
+    fun allCollectorsShareOneCalculationAndTheHorizonFollowsTheCurrentOnes() =
         runTest {
             insertStrengthProgram()
             assertThat(data.planWriter.start("strength", LocalDate.of(2026, 12, 21)).await()).isEqualTo(true)
@@ -356,7 +356,9 @@ class ScheduleRepositoryTest {
 
                 repository.observeProjections(20).first()
                 repository.observeProjections(10).first()
-                // The longer collector has left; what it asked for stays calculated.
+                // The longer collector has left: its projection still reaches far enough, so nothing is calculated.
+                assertThat(horizons).containsExactly(today.plusDays(10), today.plusDays(20))
+                // The next change is calculated only as far as the collector that is left wants.
                 assertThat(data.planWriter.write("strength", PlanEdit.SetSessionName("session", "Pull")).await())
                     .isEqualTo(true)
                 var renamed = awaitItem()
@@ -369,7 +371,7 @@ class ScheduleRepositoryTest {
                     renamed = awaitItem()
                 }
 
-                assertThat(horizons).containsExactly(today.plusDays(10), today.plusDays(20), today.plusDays(20))
+                assertThat(horizons).containsExactly(today.plusDays(10), today.plusDays(20), today.plusDays(10))
                 cancelAndIgnoreRemainingEvents()
             }
         }

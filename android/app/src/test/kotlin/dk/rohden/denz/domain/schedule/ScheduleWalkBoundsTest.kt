@@ -131,13 +131,29 @@ class ScheduleWalkBoundsTest : ScheduleIntentsTestFixture() {
     @Test(timeout = 10_000)
     fun anEndedPhaseThatLostItsDaysStillHoldsTheNextPhaseBackToTheDayItWasEnded() {
         val schedule =
-            skeleton(listOf(phase("empty", emptyList(), PhaseLength.Forever), phase("next", listOf(training("Push")))))
+            skeleton(
+                listOf(
+                    phase("empty", emptyList(), PhaseLength.Forever, gapDays = 2),
+                    phase("next", listOf(training("Push"))),
+                ),
+            )
         val ended = start.plusDays(5)
         val decision = Decision.EndPhase("end", java.time.Instant.EPOCH, SlotKey("empty", 0, "gone"), ended)
 
-        val projection = project(schedule, ended, decisions = listOf(decision))
+        // The run has been performed in and today is later than the end day, so neither today nor the start dates Push.
+        val projection =
+            project(
+                schedule,
+                start.plusDays(10),
+                performed = listOf(performedElsewhere(schedule, start)),
+                decisions = listOf(decision),
+            )
 
-        assertThat(projection.sessions.map { it.name to it.date }).containsExactly("Push" to ended)
+        assertThat(projection.entries.filterIsInstance<ProjectionEntry.Rest>().map { it.date })
+            .containsExactly(start.plusDays(5), start.plusDays(6))
+        assertThat(projection.sessions.map { it.name to it.date }).containsExactly("Push" to start.plusDays(7))
+        assertThat(projection.endDate).isEqualTo(start.plusDays(7))
+        assertThat(projection.isComplete).isEqualTo(false)
     }
 
     private fun createdOn(

@@ -36,6 +36,85 @@ internal object ScheduleGen {
             generated,
             ::completionMatchesResolvedOccurrences,
         )
+        verify(seed, "completion after plan edits matches the walk", generated, ::completionMatchesTheWalkAfterEdits)
+    }
+
+    /** Ends a phase, then deletes, adds and replaces days: completion counts exactly the sessions the walk shows. */
+    private fun completionMatchesTheWalkAfterEdits(case: ScheduleGenCase) {
+        val random = Random(case.skeleton.programId.hashCode())
+        val before = project(case, case.skeleton, case.startDay, today.plusDays(1_000), case.decisions)
+        val ends =
+            before.phases
+                .mapNotNull { it.firstUnresolvedSlot }
+                .filter { random.nextInt(3) == 0 }
+                .mapIndexed { index, slot -> Decision.EndPhase("end-$index", Instant.EPOCH, slot, today) }
+        val performAll = random.nextBoolean()
+        val performed =
+            if (performAll) {
+                before.sessions.mapIndexed { index, session ->
+                    Performed(
+                        occurrence = session.occurrence,
+                        programId = case.skeleton.programId,
+                        logId = "all-$index",
+                        startedAt = minOf(session.date, today).atStartOfDay(zone).toInstant(),
+                        zoneId = zone.id,
+                        state = PerformedState.COMPLETED,
+                        displayName = session.name.orEmpty(),
+                        programName = case.skeleton.programName,
+                    )
+                }
+            } else {
+                case.performed
+            }
+        val edited = case.skeleton.copy(phases = case.skeleton.phases.map { editedPhase(it, random) })
+        val after =
+            project(
+                case.copy(performed = performed),
+                edited,
+                case.startDay,
+                today.plusDays(1_000),
+                case.decisions + ends,
+            )
+
+        after.phases.filterNot { it.repeatsForever }.forEach { phase ->
+            val open =
+                after.sessions.count {
+                    it.position.phaseId == phase.id &&
+                        it.status != SessionStatus.DONE && it.status != SessionStatus.SKIPPED
+                }
+            check(phase.unresolvedSessionCount == open.toLong())
+        }
+    }
+
+    private fun editedPhase(
+        phase: SchedulePhase,
+        random: Random,
+    ): SchedulePhase {
+        fun added(name: String) =
+            ScheduleDay(
+                id = "${phase.id}-$name",
+                createdAt = today.minusDays(random.nextLong(0, 4)).atStartOfDay(zone).toInstant(),
+                rest = false,
+                sessions = listOf(ScheduleSession("${phase.id}-$name", name, null)),
+            )
+        return when (random.nextInt(4)) {
+            0 -> {
+                phase.copy(days = phase.days.filterNot { random.nextInt(3) == 0 })
+            }
+
+            1 -> {
+                val at = random.nextInt(phase.days.size + 1)
+                phase.copy(days = phase.days.take(at) + added("added") + phase.days.drop(at))
+            }
+
+            2 -> {
+                phase.copy(days = listOf(added("first"), added("second")))
+            }
+
+            else -> {
+                phase
+            }
+        }
     }
 
     internal fun shrink(

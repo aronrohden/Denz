@@ -31,7 +31,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.mapNotNull
-import kotlinx.coroutines.flow.runningReduce
 import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.update
@@ -137,6 +136,8 @@ class ScheduleRepository internal constructor(
                 }
             }
         }.distinctUntilChanged()
+            // Comparing snapshots walks every projected entry, so not on the collector's thread.
+            .flowOn(dispatcher)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -145,10 +146,9 @@ class ScheduleRepository internal constructor(
             ticker.today,
             observeActiveInputs(),
             optimistic.pending,
-            // Never shortened while shared, so a collector leaving does not recalculate for the others.
+            // Follows the current collectors; a cached projection that reaches further is reused.
             horizons
                 .mapNotNull { it.keys.maxOrNull() }
-                .runningReduce(::maxOf)
                 .distinctUntilChanged(),
         ) { day, active, pending, horizonDays ->
             ProjectionRequest(day, active, pending, horizonDays)
@@ -247,7 +247,7 @@ class ScheduleRepository internal constructor(
 
     private suspend fun project(inputs: ProjectionInputs): Projection {
         val programId = inputs.run.programId
-        projectionCache[programId]?.takeIf { it.inputs == inputs }?.let { return it.projection }
+        projectionCache[programId]?.takeIf { it.reaches(inputs) }?.let { return it.projection }
         // Cancelling turns into a thread interrupt, which the walk looks for.
         return runInterruptible {
             calculateProjection(
@@ -298,7 +298,10 @@ class ScheduleRepository internal constructor(
     private data class CachedProjection(
         val inputs: ProjectionInputs,
         val projection: Projection,
-    )
+    ) {
+        fun reaches(wanted: ProjectionInputs): Boolean =
+            !inputs.horizon.isBefore(wanted.horizon) && inputs.copy(horizon = wanted.horizon) == wanted
+    }
 
     private fun CurrentProgramRunRow.toRunOrNull(): ProgramRun? =
         runCatching {

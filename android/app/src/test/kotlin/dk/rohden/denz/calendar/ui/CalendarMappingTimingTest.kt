@@ -19,6 +19,7 @@ import kotlin.time.measureTime
 import dk.rohden.denz.data.schedule.ScheduleDay as SnapshotDay
 
 private const val TIMING_RUNS = 21
+private const val WARM_UP_RUNS = 20
 private val CALENDAR_MAPPING_BOUND = 30.milliseconds
 
 class CalendarMappingTimingTest {
@@ -61,6 +62,9 @@ class CalendarMappingTimingTest {
         assertThat(elapsed).isLessThanOrEqualTo(CALENDAR_MAPPING_BOUND)
     }
 
-    private fun medianTime(block: () -> Unit): Duration =
-        List(TIMING_RUNS) { measureTime(block) }.sorted()[TIMING_RUNS / 2]
+    /** Warmed up first, so that the median times compiled code and not the loading of classes. */
+    private fun medianTime(block: () -> Unit): Duration {
+        repeat(WARM_UP_RUNS) { block() }
+        return List(TIMING_RUNS) { measureTime(block) }.sorted()[TIMING_RUNS / 2]
+    }
 }

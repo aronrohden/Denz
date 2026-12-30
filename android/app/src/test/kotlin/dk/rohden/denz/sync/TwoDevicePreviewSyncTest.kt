@@ -158,6 +158,7 @@ internal class TwoDevicePreviewSyncTest : TwoDeviceSyncFixture() {
                     scheduleActions = scheduleActions,
                     startActions = StartActions(workoutLogging, scheduleActions),
                     clock = tablet.clock,
+                    dispatcher = kotlinx.coroutines.Dispatchers.Default,
                 ),
             ).also { it.uiState.onEach { }.launchIn(it.viewModelScope) }
     }

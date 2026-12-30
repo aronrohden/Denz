@@ -117,6 +117,30 @@ class ScheduleDecisionEntityTest {
         assertThat(rows.first { it.id == "bad-decided-1" }.toDecisionOrNull()).isNull()
     }
 
+    @Test
+    fun anEndRowWhoseDayWasDeletedStillEndsItsPhase() {
+        val today = LocalDate.of(2027, 1, 4)
+        val stored =
+            Decision
+                .EndPhase("end", Instant.EPOCH, SlotKey("phase", 0, "deleted-day"), today)
+                .toEntity("program", "run")
+        val run = ProgramRun("run", "program", Instant.EPOCH, today)
+
+        val projection =
+            ScheduleProjector.project(
+                foreverSkeleton(),
+                run,
+                today,
+                today.plusDays(10),
+                ZoneOffset.UTC,
+                decisions = listOfNotNull(stored.toDecisionOrNull()),
+            )
+
+        assertThat(projection.sessions.map { it.date }).containsExactly()
+        assertThat(projection.phases.single().ended).isEqualTo(true)
+        assertThat(projection.isComplete).isEqualTo(true)
+    }
+
     private fun malformedRows(
         base: ScheduleDecisionEntity,
         today: LocalDate,
@@ -152,7 +176,7 @@ class ScheduleDecisionEntityTest {
             add(base.copy(id = "dangling-skip-phase", kind = "skip_phase", phaseId = "deleted-phase"))
             add(base.copy(id = "dangling-repeat-phase", kind = "repeat_phase", phaseId = "deleted-phase"))
             add(base.copy(id = "dangling-session", kind = "skip_session", sessionId = "deleted-session"))
-            add(base.copy(id = "dangling-end", kind = "end_phase", dayId = "deleted-day"))
+            add(base.copy(id = "dangling-end", kind = "end_phase", phaseId = "deleted-phase"))
             add(
                 base.copy(
                     id = "self-ahead",

@@ -34,9 +34,12 @@ import dk.rohden.denz.schedule.ui.ScheduleStatus
 import dk.rohden.denz.testing.FakeWorkoutLoggingBridge
 import dk.rohden.denz.testing.ViewModelHarness
 import dk.rohden.denz.testing.memoryDevicePreferences
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -550,6 +553,72 @@ class CalendarViewModelTest {
                 .days
                 .flatMap { it.programs },
         ).isEmpty()
+    }
+
+    @Test
+    fun resubscribingAfterTheStopTimeoutKeepsTheLoadedCalendar() {
+        val today = LocalDate.of(2027, 1, 4)
+        val later = today.plusDays(1)
+        val second = CompletableDeferred<ScheduleSnapshot>()
+        var collections = 0
+        val stopped = CompletableDeferred<Unit>()
+        val source =
+            object : ScheduleSource {
+                override fun observeProjections(horizonDays: Long): Flow<ScheduleSnapshot> =
+                    flow {
+                        emit(if (collections++ == 0) snapshot(today) else second.await())
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            stopped.complete(Unit)
+                        }
+                    }
+            }
+        val viewModel =
+            harness.register(
+                "calendar-resubscribe",
+                CalendarViewModel(source, memoryDevicePreferences(), Dispatchers.Default, clock = Clock.systemUTC()),
+            )
+        val first = viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)
+        harness.awaitTrue { viewModel.uiState.value.loaded }
+        first.cancel()
+        // The sharing runs on the dispatcher of its upstream, so the stop timeout passes in real time.
+        harness.awaitTrue { stopped.isCompleted }
+
+        val states = CopyOnWriteArrayList<CalendarUiState>()
+        viewModel.uiState.onEach { states += it }.launchIn(viewModel.viewModelScope)
+        harness.awaitTrue { collections == 2 }
+        // Time for anything emitted before the schedule answers to reach the screen.
+        repeat(40) {
+            Thread.sleep(5)
+            harness.runCurrent()
+        }
+        assertThat(viewModel.uiState.value.loaded).isTrue()
+
+        second.complete(snapshot(later))
+        harness.awaitTrue { viewModel.uiState.value.today == later }
+        assertThat(states.all { it.loaded }).isTrue()
+    }
+
+    @Test
+    fun theLoadingPlaceholderShowsTheRequestedMonth() {
+        val source =
+            object : ScheduleSource {
+                override fun observeProjections(horizonDays: Long): Flow<ScheduleSnapshot> =
+                    flow { awaitCancellation() }
+            }
+        val viewModel =
+            harness.register(
+                "calendar-loading-month",
+                CalendarViewModel(source, memoryDevicePreferences(), Dispatchers.Default, clock = Clock.systemUTC()),
+            )
+        val month = YearMonth.now(Clock.systemUTC()).plusMonths(3)
+        viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)
+
+        viewModel.showMonth(month)
+
+        harness.awaitTrue { viewModel.uiState.value.visibleMonth == month }
+        assertThat(viewModel.uiState.value.loaded).isFalse()
     }
 
     private class ProjectingScheduleSource(

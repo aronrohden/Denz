@@ -198,10 +198,12 @@ class ProgramEditorViewModel
                         SchedulePhaseAction.SKIP -> ScheduleIntent.SkipPhase(phaseId)
                         SchedulePhaseAction.REPEAT -> ScheduleIntent.RepeatPhase(phaseId)
                     }
-                // The newer offer replaces the one for an edit of the plan.
-                edits.state.value.undo
-                    ?.let { edits.dismiss(it.prompt.id) }
-                scheduleActions.orElse(null)?.apply(context.projection, intent, context.today)
+                val receipt = scheduleActions.orElse(null)?.apply(context.projection, intent, context.today)
+                // The newer offer replaces the one for an edit of the plan, which stays when nothing was applied.
+                if (receipt != null) {
+                    edits.state.value.undo
+                        ?.let { edits.dismiss(it.prompt.id) }
+                }
             }
         }
 

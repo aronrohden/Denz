@@ -229,6 +229,12 @@ An active program's current phase SHALL offer "End phase". Ending it SHALL drop 
 - **WHEN** the user ends that phase
 - **THEN** "Running" is completed and no later sessions are planned
 
+#### Scenario: Ended phase stays ended when its day is deleted
+- **GIVEN** "Base" has the days "Push", "Pull" and "Legs" and repeats 4 times, "Peak" follows without a gap, and the user performed "Push" in the second repeat and then ended "Base" before "Pull"
+- **WHEN** the user deletes the "Pull" day from "Base"
+- **THEN** "Base" stays ended and "Push" in the second repeat is still shown as done
+- **AND** no later "Base" session is planned and "Peak" keeps its dates
+
 ### Requirement: A phase can be skipped
 Each phase of an active program that has not started yet, and the current phase before any of its sessions is performed, SHALL offer "Skip phase". Skipping it SHALL drop all its sessions and its gap, and the next phase SHALL start on the date the skipped phase would have started, but never before today.
 
@@ -354,6 +360,11 @@ An active program without a forever phase SHALL become completed once every sess
 - **WHEN** the calendar is shown
 - **THEN** "Strength" stays active with "Pull" pending
 
+#### Scenario: Day added to the past does not block completion
+- **GIVEN** "Strength" has one phase that runs once, its only unresolved session is "Legs" today, and the user has added a day with "Arms" between two days the run has already passed
+- **WHEN** the user performs "Legs"
+- **THEN** "Strength" is completed and "Arms" is not shown as missed
+
 #### Scenario: Undo the completing skip
 - **GIVEN** skipping the last session completed "Strength"
 - **WHEN** the user taps Undo
@@ -377,6 +388,13 @@ Edits to an active program SHALL change the dates of sessions that are not yet p
 - **GIVEN** the run is in Day 2 of "Base" and Day 3 is planned tomorrow
 - **WHEN** the user adds a new day between Day 2 and Day 3
 - **THEN** the new day is planned tomorrow and Day 3 the day after
+
+#### Scenario: All days of a phase replaced
+- **GIVEN** "Base" has the days "Push" and "Pull", repeats 4 times and started on Monday 4 January 2027, and the user performed its first 2 repeats from 4 to 7 January
+- **WHEN** the user replaces both days with the new days "Upper" and "Lower" on Sunday 10 January
+- **THEN** "Base" continues with repeat 3: "Upper" is planned on 10 January and "Lower" on 11 January
+- **AND** repeat 4 is planned on 12 and 13 January
+- **AND** repeats 1 and 2 are not planned again, and no session is shown as missed
 
 ### Requirement: Performed sessions come from workout logging
 Scheduling SHALL take performed sessions from workout logging: for a planned session of a run, that it was started, completed or auto-finished at a given instant in a given time zone. A started, completed or auto-finished session SHALL count as performed on the local date of its start instant in the time zone it was logged in. Until workout logging exists, no session is performed (assumed).
@@ -513,7 +531,7 @@ Deleting a program SHALL remove its runs and decisions with it. Undo of the dele
 - **THEN** "Strength" is active with the same start date and the pushed session on its pushed date
 
 ### Requirement: Stored and synced schedule data is treated as untrusted
-Schedule data read from storage or received through sync SHALL be checked before use. A decision of an unknown kind, or one that refers to a phase, day or session that no longer exists, SHALL be kept but have no effect. Out-of-range dates SHALL be ignored. Malformed data SHALL never stop the calendar from showing.
+Schedule data read from storage or received through sync SHALL be checked before use. A decision of an unknown kind, or one that refers to a phase, day or session that no longer exists, SHALL be kept but have no effect, except that a phase the user ended SHALL stay ended when only the day it was ended at was deleted. Out-of-range dates SHALL be ignored. Malformed data SHALL never stop the calendar from showing.
 
 #### Scenario: Decision for a deleted day
 - **GIVEN** a day was pushed and later deleted from the plan

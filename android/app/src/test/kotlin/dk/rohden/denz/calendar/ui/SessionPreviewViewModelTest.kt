@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
+import assertk.assertions.isNotEmpty
 import assertk.assertions.isNotNull
 import assertk.assertions.isTrue
 import dk.rohden.denz.data.program.start
@@ -61,6 +62,7 @@ import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.temporal.TemporalAdjusters
+import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(RobolectricTestRunner::class)
 class SessionPreviewViewModelTest {
@@ -340,6 +342,50 @@ class SessionPreviewViewModelTest {
         assertThat(liveDecisionKinds()).isEqualTo(emptySet())
     }
 
+    @Test
+    fun theSessionIsSearchedAwayFromTheMainThread() {
+        val today = LocalDate.now(data.clock)
+        setUpProgram()
+        val entry =
+            ProjectionEntry.Session(
+                programId = "strength",
+                programName = "Strength",
+                date = today,
+                occurrence = OccurrenceKey(runId, SlotKey("base", 0, "legs-day"), "legs"),
+                sessionId = "legs",
+                name = "Legs",
+                timeOfDayMinutes = null,
+                status = SessionStatus.TODAY,
+                position = SessionPosition("Strength", "base", "Base", 1, 1, 0, 3, 5),
+                planOrder = 0,
+            )
+        val readers = CopyOnWriteArrayList<Thread>()
+        val entries =
+            object : AbstractList<ProjectionEntry>() {
+                override val size = 1
+
+                override fun get(index: Int): ProjectionEntry {
+                    readers += Thread.currentThread()
+                    return entry
+                }
+            }
+        val run = ProgramRun(runId, "strength", data.clock.instant(), today)
+        val projection = Projection("strength", "Strength", run, entries, "base", today, false)
+        val source =
+            object : ScheduleSource {
+                override fun observeProjections(horizonDays: Long): Flow<ScheduleSnapshot> =
+                    kotlinx.coroutines.flow.flowOf(
+                        ScheduleSnapshot(ScheduleDay(today, ZoneOffset.UTC), listOf(projection)),
+                    )
+            }
+
+        previewWithSource("legs", bridge, source, scheduleRepository(bridge))
+
+        // The harness runs the main dispatcher on this thread.
+        assertThat(readers).isNotEmpty()
+        assertThat(readers.none { it === Thread.currentThread() }).isTrue()
+    }
+
     private fun setUpProgram(
         startDay: LocalDate = LocalDate.now(data.clock),
         activeWorkout: Boolean = false,
@@ -416,6 +462,7 @@ class SessionPreviewViewModelTest {
                     StartActions(workoutLogging, scheduleActions),
                     recoveryAdapter,
                     data.clock,
+                    kotlinx.coroutines.Dispatchers.Default,
                 ),
             )
         viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)

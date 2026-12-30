@@ -238,6 +238,7 @@ class SessionPreviewNavigationTest {
                 startActions = StartActions(dependencies.workoutLogging, dependencies.actions),
                 recoveryAdapter = null,
                 clock = data.clock,
+                dispatcher = kotlinx.coroutines.Dispatchers.Default,
             )
         }
     }

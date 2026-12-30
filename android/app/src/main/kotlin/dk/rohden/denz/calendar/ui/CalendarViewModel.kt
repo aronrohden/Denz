@@ -179,7 +179,8 @@ class CalendarViewModel
                 // The stored view mode is shown before the first projection has arrived.
                 screenInputs
                     .map<_, Triple<ScheduleSnapshot, UndoPrompt?, ScheduleRecoveryState>?> { it }
-                    .onStart { emit(null) },
+                    // Not when resubscribing, which would replace the loaded calendar with the placeholder.
+                    .onStart { if (latestSchedule.value == null) emit(null) },
                 firstDayOfWeek,
                 devicePreferences.observe(),
                 requestedMonth,
@@ -188,6 +189,7 @@ class CalendarViewModel
                 if (inputs == null) {
                     return@combine loadingState.copy(
                         viewMode = selectedMode ?: preferences.calendarView.toCalendarViewMode(),
+                        visibleMonth = month ?: loadingState.visibleMonth,
                     )
                 }
                 val (snapshot, undoPrompt, recovery) = inputs

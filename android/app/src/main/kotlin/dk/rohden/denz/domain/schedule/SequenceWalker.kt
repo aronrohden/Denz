@@ -21,8 +21,11 @@ sealed interface ScheduleSlot {
         val dayCount: Int,
         /** Started ahead of with "Skip them": once skipped, the slot takes no calendar day. */
         val passedOver: Boolean = false,
+        /** Sessions of the day that an ended phase no longer holds. */
+        val dropped: Set<String> = emptySet(),
     ) : ScheduleSlot {
         val key = SlotKey(phaseId, iteration, day.id)
+        val sessions get() = day.sessions.filterNot { it.id in dropped }
     }
 
     data class Gap(
@@ -40,9 +43,11 @@ object SequenceWalker {
     fun walk(
         skeleton: ScheduleSkeleton,
         decisions: List<Decision> = emptyList(),
+        /** Performed occurrences of the run, which an ended phase keeps also when its first dropped day is gone. */
+        performed: Set<OccurrenceKey> = emptySet(),
     ): Sequence<ScheduleSlot> {
         val ordered = decisions.sortedWith(compareBy(Decision::createdAt, Decision::id))
-        val operations = skeleton.phaseOperations(ordered)
+        val operations = skeleton.phaseOperations(ordered, performed)
         val aheadSlots =
             ordered
                 .filterIsInstance<Decision.StartAhead>()
@@ -131,15 +136,15 @@ object SequenceWalker {
                 return@sequence
             }
             for (iteration in 0 until iterations) {
-                if (end != null && iteration >= end.firstDroppedSlot.iteration) {
-                    if (iteration == end.firstDroppedSlot.iteration) {
-                        val cutoff = days.indexOfFirst { it.id == end.firstDroppedSlot.dayId }
-                        days.take(cutoff).forEachIndexed { index, day ->
-                            yield(ScheduleSlot.Day(id, iteration, day, index + 1, days.size))
+                if (end != null && iteration == end.iteration) {
+                    days.forEachIndexed { index, day ->
+                        if (end.keeps(day.id)) {
+                            val dropped = end.dropped(day)
+                            yield(ScheduleSlot.Day(id, iteration, day, index + 1, days.size, dropped = dropped))
                         }
                     }
                     yield(ScheduleSlot.Resume(id, iteration, end.decidedDay))
-                    gapSlots(end.firstDroppedSlot.iteration).forEach { yield(it) }
+                    yieldAll(gapSlots(iteration))
                     break
                 }
                 days.forEachIndexed { index, day ->
@@ -153,14 +158,13 @@ object SequenceWalker {
 
     /** All that is left of a phase without days: where an ended one resumes, and the gap after it. */
     private fun SchedulePhase.dayLessSlots(
-        end: Decision.EndPhase?,
+        end: EndCutoff?,
         iterations: Int,
     ): Sequence<ScheduleSlot> =
         sequence {
-            val dropped = end?.firstDroppedSlot?.iteration?.takeIf { it < iterations }
-            if (dropped != null) {
-                yield(ScheduleSlot.Resume(id, dropped, end.decidedDay))
-                yieldAll(gapSlots(dropped))
+            if (end != null) {
+                yield(ScheduleSlot.Resume(id, end.iteration, end.decidedDay))
+                yieldAll(gapSlots(end.iteration))
             } else if (length != PhaseLength.Forever) {
                 yieldAll(gapSlots(iterations - 1))
             }
@@ -182,30 +186,19 @@ object SequenceWalker {
                 val dayIndex = phase.days.indexOfFirst { it.id == key.dayId }
                 val iterations = phase.iterationCount(operations.extraRepeats[phase.id].orZero()) ?: Int.MAX_VALUE
                 val end = operations.ended[phase.id]
-                if (!phase.accepts(key, dayIndex, iterations, end)) {
+                if (dayIndex < 0 || key.iteration !in 0 until iterations || end?.holds(key) == false) {
                     null
                 } else {
-                    ScheduleSlot.Day(phase.id, key.iteration, phase.days[dayIndex], dayIndex + 1, phase.days.size)
+                    val day = phase.days[dayIndex]
+                    val dropped = end?.takeIf { it.iteration == key.iteration }?.dropped(day).orEmpty()
+                    ScheduleSlot.Day(phase.id, key.iteration, day, dayIndex + 1, phase.days.size, dropped = dropped)
                 }
             }
 
-    private fun SchedulePhase.accepts(
-        key: SlotKey,
-        dayIndex: Int,
-        iterations: Int,
-        end: Decision.EndPhase?,
-    ): Boolean =
-        when {
-            dayIndex < 0 -> false
-            key.iteration < 0 -> false
-            key.iteration >= iterations -> false
-            end == null -> true
-            key.iteration < end.firstDroppedSlot.iteration -> true
-            key.iteration > end.firstDroppedSlot.iteration -> false
-            else -> dayIndex < days.indexOfFirst { it.id == end.firstDroppedSlot.dayId }
-        }
-
-    internal fun ScheduleSkeleton.phaseOperations(decisions: List<Decision>): PhaseOperations {
+    internal fun ScheduleSkeleton.phaseOperations(
+        decisions: List<Decision>,
+        performed: Set<OccurrenceKey> = emptySet(),
+    ): PhaseOperations {
         val latestSkips =
             decisions
                 .filterIsInstance<Decision.SkipPhase>()
@@ -220,20 +213,20 @@ object SequenceWalker {
                 .groupingBy(Decision.RepeatPhase::phaseId)
                 .eachCount()
                 .mapValues { (_, count) -> count.coerceAtMost(MAX_REPEATS) }
+        val resolved = resolvedOccurrences(decisions, performed)
         val latestEnds =
             decisions
                 .filterIsInstance<Decision.EndPhase>()
                 .filter { it.firstDroppedSlot.phaseId !in latestSkips }
                 .filter { decision ->
                     val phase = phases.firstOrNull { it.id == decision.firstDroppedSlot.phaseId } ?: return@filter false
-                    val dayExists = phase.days.any { it.id == decision.firstDroppedSlot.dayId }
                     val iterations = phase.iterationCount(repeats[phase.id].orZero())
-                    dayExists && decision.firstDroppedSlot.iteration >= 0 &&
+                    decision.firstDroppedSlot.iteration >= 0 &&
                         (iterations == null || decision.firstDroppedSlot.iteration < iterations)
                 }.groupBy { it.firstDroppedSlot.phaseId }
                 .mapNotNull { (phaseId, values) ->
                     val end = values.maxWithOrNull(decisionOrder) ?: return@mapNotNull null
-                    phaseId to end
+                    phaseId to EndCutoff(phases.first { it.id == phaseId }, end, resolved)
                 }.toMap()
         return PhaseOperations(latestSkips, repeats, latestEnds)
     }
@@ -241,7 +234,7 @@ object SequenceWalker {
     internal data class PhaseOperations(
         val skipped: Map<String, Decision.SkipPhase>,
         val extraRepeats: Map<String, Int>,
-        val ended: Map<String, Decision.EndPhase>,
+        val ended: Map<String, EndCutoff>,
     )
 
     private data class StartAheadSlot(
@@ -256,6 +249,75 @@ object SequenceWalker {
     private fun Int?.orZero() = this ?: 0
 
     private const val MAX_GAP_DAYS = 90
+}
+
+/**
+ * What an ended phase still holds of the iteration it was ended in: the days before the first dropped one.
+ * When that day was deleted, only the sessions already performed or skipped, with the rest days between them.
+ */
+internal class EndCutoff(
+    phase: SchedulePhase,
+    end: Decision.EndPhase,
+    resolved: Set<OccurrenceKey>,
+) {
+    val iteration = end.firstDroppedSlot.iteration
+    val decidedDay = end.decidedDay
+
+    /** Day id to the ids of the sessions kept of it. */
+    private val kept: Map<String, Set<String>> = keptDays(phase, end.firstDroppedSlot.dayId, resolved)
+
+    fun keeps(dayId: String): Boolean = dayId in kept
+
+    fun sessions(day: ScheduleDay): List<ScheduleSession> = day.sessions.filter { it.id in kept[day.id].orEmpty() }
+
+    fun dropped(day: ScheduleDay): Set<String> = day.sessions.mapTo(mutableSetOf()) { it.id } - kept[day.id].orEmpty()
+
+    fun holds(slot: SlotKey): Boolean = slot.iteration < iteration || (slot.iteration == iteration && keeps(slot.dayId))
+
+    private fun keptDays(
+        phase: SchedulePhase,
+        firstDroppedDayId: String,
+        resolved: Set<OccurrenceKey>,
+    ): Map<String, Set<String>> {
+        val cutoff = phase.days.indexOfFirst { it.id == firstDroppedDayId }
+        if (cutoff >= 0) {
+            return phase.days.take(cutoff).associate { day -> day.id to day.sessions.map { it.id }.toSet() }
+        }
+        val done =
+            resolved
+                .filter { it.slot.phaseId == phase.id && it.slot.iteration == iteration }
+                .groupBy({ it.slot.dayId }, { it.sessionId })
+        val days =
+            phase.days.map { day ->
+                day to
+                    day.sessions
+                        .map { it.id }
+                        .filter { it in done[day.id].orEmpty() }
+                        .toSet()
+            }
+        return days
+            .take(days.indexOfLast { it.second.isNotEmpty() } + 1)
+            .filter { (day, sessions) -> day.sessions.isEmpty() || sessions.isNotEmpty() }
+            .associate { (day, sessions) -> day.id to sessions }
+    }
+}
+
+/** The occurrences that were performed, or whose latest session decision is a skip. */
+internal fun resolvedOccurrences(
+    decisions: List<Decision>,
+    performed: Set<OccurrenceKey>,
+): Set<OccurrenceKey> {
+    val latestSessionDecisions =
+        decisions
+            .filter { it is Decision.MoveSession || it is Decision.SkipSession }
+            .groupBy { decision ->
+                when (decision) {
+                    is Decision.MoveSession -> decision.occurrence
+                    is Decision.SkipSession -> decision.occurrence
+                    else -> error("Only session decisions are grouped here")
+                }
+            }.mapValues { (_, actions) -> actions.maxWithOrNull(decisionOrder) }
+    return performed + latestSessionDecisions.filterValues { it is Decision.SkipSession }.keys
 }
 
 internal fun SchedulePhase.iterationCount(extraRepeats: Int): Int? =
