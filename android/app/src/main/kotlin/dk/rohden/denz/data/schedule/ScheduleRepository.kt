@@ -46,6 +46,9 @@ data class ScheduleSnapshot(
 
 const val DEFAULT_SCHEDULE_HORIZON_DAYS = 400L
 
+/** Just over 100 years, so every month the calendar can page to is calculated. */
+const val MAX_SCHEDULE_HORIZON_DAYS = 37_000L
+
 interface ScheduleSource {
     fun observeProjections(horizonDays: Long = DEFAULT_SCHEDULE_HORIZON_DAYS): Flow<ScheduleSnapshot>
 }
@@ -176,7 +179,7 @@ class ScheduleRepository internal constructor(
     ): ScheduleSnapshot {
         val day = request.day
         val active = request.active
-        val horizon = day.date.plusDays(horizonDays.coerceIn(1, MAX_HORIZON_DAYS))
+        val horizon = day.date.plusDays(horizonDays.coerceIn(1, MAX_SCHEDULE_HORIZON_DAYS))
         val activeProgramIds = active.runSkeletons.mapTo(mutableSetOf()) { it.first.programId }
         projectionCache.keys.retainAll(activeProgramIds)
         val projections =
@@ -279,7 +282,6 @@ class ScheduleRepository internal constructor(
     private companion object {
         const val MIN_SCHEDULE_EPOCH_DAY = 0L
         const val MAX_SCHEDULE_EPOCH_DAY = 2_932_896L
-        const val MAX_HORIZON_DAYS = 3_652L
     }
 }
 

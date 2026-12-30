@@ -346,6 +346,7 @@ class ScheduleMovementIntentsTest : ScheduleIntentsTestFixture() {
         repeat(100) { seed ->
             assertPushProperty(seed)
             assertSkipProperty(seed)
+            assertSkipAfterPushProperty(seed)
         }
         repeat(20, ::assertPickupProperty)
     }
@@ -390,6 +391,25 @@ class ScheduleMovementIntentsTest : ScheduleIntentsTestFixture() {
             skipped.sessions.first { it.occurrence == target.occurrence }.status,
         ).isEqualTo(SessionStatus.SKIPPED)
         assertThat(project(schedule, start).sessions).isEqualTo(original.sessions)
+    }
+
+    private fun assertSkipAfterPushProperty(seed: Int) {
+        val schedule = generatedSchedule(seed)
+        val original = project(schedule, start)
+        val target = original.sessions[seed % original.sessions.size]
+        val pushScopes = ScheduleIntents.pushScopes(original, target.occurrence, start)
+        val push = ScheduleIntent.Push(target.occurrence, pushScopes[seed % pushScopes.size])
+        val pushPlan = requirePlan(original, push, start, seed + 4_000)
+        val pushed = project(schedule, start, decisions = pushPlan.decisions)
+        val skipTarget = pushed.sessions[(seed / 2) % pushed.sessions.size]
+        val skipScopes = ScheduleIntents.skipScopes(pushed, skipTarget.occurrence)
+        val skip = ScheduleIntent.Skip(skipTarget.occurrence, skipScopes[(seed / 3) % skipScopes.size])
+        val skipPlan = requirePlan(pushed, skip, start, seed + 5_000)
+
+        val skipped = project(schedule, start, decisions = pushPlan.decisions + skipPlan.decisions)
+
+        assertThat(skipped.sessions.map { it.occurrence to it.date })
+            .isEqualTo(pushed.sessions.map { it.occurrence to it.date })
     }
 
     private fun assertPickupProperty(seed: Int) {

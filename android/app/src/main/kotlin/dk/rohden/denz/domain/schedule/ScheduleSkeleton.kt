@@ -83,6 +83,8 @@ sealed interface Decision {
         override val createdAt: Instant,
         val occurrence: OccurrenceKey,
         override val decidedDay: LocalDate,
+        /** The date the occurrence showed when it was skipped; null in rows written before it was stored. */
+        val targetDay: LocalDate? = null,
     ) : Decision
 
     data class EndPhase(

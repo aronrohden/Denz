@@ -4,20 +4,28 @@ import androidx.lifecycle.viewModelScope
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.hasSize
+import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
+import assertk.assertions.isGreaterThan
 import assertk.assertions.isTrue
 import dk.rohden.denz.data.device.CalendarViewPreference
+import dk.rohden.denz.data.schedule.DEFAULT_SCHEDULE_HORIZON_DAYS
 import dk.rohden.denz.data.schedule.ScheduleDay
 import dk.rohden.denz.data.schedule.ScheduleSnapshot
 import dk.rohden.denz.data.schedule.ScheduleSource
+import dk.rohden.denz.domain.program.PhaseLength
 import dk.rohden.denz.domain.schedule.OccurrenceKey
 import dk.rohden.denz.domain.schedule.Performed
 import dk.rohden.denz.domain.schedule.PerformedState
 import dk.rohden.denz.domain.schedule.ProgramRun
 import dk.rohden.denz.domain.schedule.Projection
 import dk.rohden.denz.domain.schedule.ProjectionEntry
+import dk.rohden.denz.domain.schedule.SchedulePhase
+import dk.rohden.denz.domain.schedule.ScheduleProjector
 import dk.rohden.denz.domain.schedule.ScheduleScope
+import dk.rohden.denz.domain.schedule.ScheduleSession
+import dk.rohden.denz.domain.schedule.ScheduleSkeleton
 import dk.rohden.denz.domain.schedule.SessionPosition
 import dk.rohden.denz.domain.schedule.SessionStatus
 import dk.rohden.denz.domain.schedule.SlotKey
@@ -39,6 +47,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+import java.util.concurrent.CopyOnWriteArrayList
 
 class CalendarViewModelTest {
     private val harness = ViewModelHarness {}
@@ -491,6 +501,97 @@ class CalendarViewModelTest {
             viewModel.uiState.value.agenda
                 .isNotEmpty(),
         ).isTrue()
+    }
+
+    @Test
+    fun pagingPastTheHorizonCalculatesThoseMonthsAndNeverShowsUncalculatedDaysAsRest() {
+        val today = LocalDate.of(2027, 1, 4)
+        val source = ProjectingScheduleSource(today)
+        val viewModel =
+            harness.register(
+                "calendar-far",
+                CalendarViewModel(source, memoryDevicePreferences(), Dispatchers.Default),
+            )
+        viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)
+        harness.awaitTrue { viewModel.uiState.value.today == today }
+        val month = YearMonth.from(today).plusMonths(20)
+        val lastOfNextGrid = month.plusMonths(2).atDay(7)
+
+        viewModel.showMonth(month)
+        harness.awaitTrue {
+            val state = viewModel.uiState.value
+            state.visibleMonth == month &&
+                state.monthModels
+                    .firstOrNull { it.month == month }
+                    ?.days
+                    ?.all { it.sessions.isNotEmpty() } == true
+        }
+
+        assertThat(source.requestedHorizons.last())
+            .isGreaterThan(ChronoUnit.DAYS.between(today, lastOfNextGrid))
+        assertThat(
+            viewModel.uiState.value.monthModels
+                .first { it.month == month.plusMonths(1) }
+                .days
+                .all { it.sessions.isNotEmpty() },
+        ).isTrue()
+    }
+
+    @Test
+    fun aDayBeyondTheCalculatedHorizonHasNoProgramRowInsteadOfRest() {
+        val today = LocalDate.of(2027, 1, 4)
+        val snapshot = ProjectingScheduleSource(today).snapshot(DEFAULT_SCHEDULE_HORIZON_DAYS)
+        val month = YearMonth.from(today).plusMonths(20)
+
+        val state = snapshot.toCalendarUiState(DayOfWeek.MONDAY, requestedMonth = month)
+
+        assertThat(
+            state.monthModels
+                .first { it.month == month }
+                .days
+                .flatMap { it.programs },
+        ).isEmpty()
+    }
+
+    private class ProjectingScheduleSource(
+        private val today: LocalDate,
+    ) : ScheduleSource {
+        val requestedHorizons = CopyOnWriteArrayList<Long>()
+
+        fun snapshot(horizonDays: Long): ScheduleSnapshot {
+            val skeleton =
+                ScheduleSkeleton(
+                    "running",
+                    "Running",
+                    listOf(
+                        SchedulePhase(
+                            "phase",
+                            "Base",
+                            PhaseLength.Forever,
+                            0,
+                            listOf(
+                                dk.rohden.denz.domain.schedule.ScheduleDay(
+                                    "day",
+                                    Instant.EPOCH,
+                                    rest = false,
+                                    sessions = listOf(ScheduleSession("run", "Run", null)),
+                                ),
+                            ),
+                        ),
+                    ),
+                )
+            val run = ProgramRun("run-running", "running", Instant.EPOCH, today)
+            val zone = ZoneId.of("UTC")
+            return ScheduleSnapshot(
+                ScheduleDay(today, zone),
+                listOf(ScheduleProjector.project(skeleton, run, today, today.plusDays(horizonDays), zone)),
+            )
+        }
+
+        override fun observeProjections(horizonDays: Long): Flow<ScheduleSnapshot> {
+            requestedHorizons += horizonDays
+            return flowOf(snapshot(horizonDays))
+        }
     }
 
     private fun snapshot(today: LocalDate): ScheduleSnapshot {

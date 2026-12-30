@@ -29,14 +29,15 @@ internal object ScheduleIntentRules {
             target.status == SessionStatus.PLANNED
 
     fun skipDecision(
-        occurrence: OccurrenceKey,
+        target: ProjectionEntry.Session,
         createdAt: Instant,
         today: LocalDate,
         newId: () -> String,
     ) = Decision.SkipSession(
         id = newId(),
         createdAt = createdAt,
-        occurrence = occurrence,
+        occurrence = target.occurrence,
         decidedDay = today,
+        targetDay = target.date,
     )
 }

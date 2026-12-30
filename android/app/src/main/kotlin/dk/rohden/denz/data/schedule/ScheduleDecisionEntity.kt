@@ -168,6 +168,7 @@ private val Decision.targetDay: LocalDate?
         when (this) {
             is Decision.MoveDay -> targetDay
             is Decision.MoveSession -> targetDay
+            is Decision.SkipSession -> targetDay
             is Decision.StartAhead -> targetDay
             else -> null
         }

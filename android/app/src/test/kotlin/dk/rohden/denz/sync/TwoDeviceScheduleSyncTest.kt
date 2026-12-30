@@ -142,6 +142,11 @@ internal class TwoDeviceScheduleSyncTest : TwoDeviceSyncFixture() {
                 assertThat(resolved.date).isEqualTo(today.minusDays(1))
                 assertThat(resolved.status).isEqualTo(SessionStatus.SKIPPED)
                 assertThat(converged.sessions.single { it.name == "Legs" }.date).isEqualTo(today)
+                val storedSkip =
+                    device.fixture.database
+                        .scheduleDecisionDao()
+                        .findByIdIncludingDeleted(skipPlan.decisions.single().id)
+                assertThat(storedSkip?.targetDay).isEqualTo(today.minusDays(1).toEpochDay())
             }
             assertThat(server.row("schedule_decision", pushPlan.decisions.single().id)).isNotNull()
             assertThat(server.row("schedule_decision", skipPlan.decisions.single().id)).isNotNull()

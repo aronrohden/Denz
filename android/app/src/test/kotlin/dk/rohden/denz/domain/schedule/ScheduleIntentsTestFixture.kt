@@ -37,9 +37,10 @@ abstract class ScheduleIntentsTestFixture {
         today: LocalDate,
         performed: List<Performed> = emptyList(),
         decisions: List<Decision> = emptyList(),
+        startDay: LocalDate = start,
     ) = ScheduleProjector.project(
         schedule,
-        run(schedule),
+        run(schedule, startDay),
         today,
         today.plusDays(40),
         zone,

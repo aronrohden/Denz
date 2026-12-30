@@ -50,8 +50,13 @@ data class Projection(
     val phases: List<ProjectedPhase> = emptyList(),
     /** The day the run begins, which differs from the chosen one when that passed unused or training started early. */
     val startDate: LocalDate = run.startDay,
+    /** The last date the walk has settled when the run goes on past the horizon; null when it was walked to its end. */
+    val calculatedThrough: LocalDate? = null,
 ) {
-    fun covers(date: LocalDate): Boolean = !date.isBefore(startDate) && endDate?.let(date::isAfter) != true
+    fun covers(date: LocalDate): Boolean =
+        !date.isBefore(startDate) &&
+            endDate?.let(date::isAfter) != true &&
+            calculatedThrough?.let(date::isAfter) != true
 
     val sessions: List<ProjectionEntry.Session> get() = entries.filterIsInstance<ProjectionEntry.Session>()
 
@@ -119,6 +124,7 @@ object ScheduleProjector {
             isComplete = CompletionRule.isComplete(inputs.projectedPhases),
             phases = inputs.projectedPhases,
             startDate = startDate,
+            calculatedThrough = horizon.takeUnless { finished },
         )
     }
 }
@@ -190,7 +196,9 @@ private class ScheduleWalk(
                     is Decision.StartAhead -> it.targetSlot
                     else -> error("Only slot moves are grouped here")
                 }
-            }.mapValues { (_, moves) -> moves.maxWithOrNull(decisionOrder) }
+            }
+    private val sessionMoveTargets =
+        decisions.filterIsInstance<Decision.MoveSession>().mapTo(mutableSetOf()) { it.occurrence to it.targetDay }
     private val occurrenceDecisions =
         decisions
             .filter { it is Decision.MoveSession || it is Decision.SkipSession }
@@ -226,7 +234,12 @@ private class ScheduleWalk(
         val performedInSlot =
             slot.day.sessions
                 .mapNotNull { session -> performedDates[OccurrenceKey(run.id, slot.key, session.id)] }
-        val movedDay = slotMoves[slot.key].targetDay()
+        val movedDay =
+            slotMoves[slot.key]
+                .orEmpty()
+                .filterNot { it is Decision.MoveDay && isOverruledBySkips(it, slot) }
+                .maxWithOrNull(decisionOrder)
+                .targetDay()
         val date = performedInSlot.minOrNull() ?: movedDay?.let { maxOf(cursor, it) } ?: cursor
         val phase = phaseById.getValue(slot.phaseId)
         val position =
@@ -241,15 +254,29 @@ private class ScheduleWalk(
                 dayCount = slot.dayCount,
             )
         if (slot.day.rest || slot.day.sessions.isEmpty()) addRest(date, slot.key, position.phaseName)
+        cursor = addSessions(slot, date, position).plusDays(1)
+    }
+
+    /** Adds the slot's sessions and returns the last day the slot takes up. */
+    private fun addSessions(
+        slot: ScheduleSlot.Day,
+        date: LocalDate,
+        position: SessionPosition,
+    ): LocalDate {
         var lastSessionDay = maxOf(cursor, date)
         slot.day.sessions.forEachIndexed { sessionIndex, session ->
             val occurrence = OccurrenceKey(run.id, slot.key, session.id)
             val actualDay = performedDates[occurrence]
             val occurrenceDecision = occurrenceDecisions[occurrence]
+            val skip = occurrenceDecision as? Decision.SkipSession
             val sessionDay =
                 actualDay
-                    ?: (occurrenceDecision as? Decision.MoveSession)?.targetDay?.let { maxOf(date, it) } ?: date
-            if (sessionDay.isAfter(lastSessionDay)) lastSessionDay = sessionDay
+                    ?: skip?.targetDay
+                    ?: (occurrenceDecision as? Decision.MoveSession)?.targetDay?.let { maxOf(date, it) }
+                    ?: date
+            // A skipped date is display only, unless the session was skipped on the date a push had moved it to.
+            val holdsLaterSlots = actualDay != null || skip == null || (occurrence to sessionDay) in sessionMoveTargets
+            if (holdsLaterSlots && sessionDay.isAfter(lastSessionDay)) lastSessionDay = sessionDay
             entries +=
                 ProjectionEntry.Session(
                     programId = skeleton.programId,
@@ -269,8 +296,22 @@ private class ScheduleWalk(
                     planOrder = nextSessionOrder++,
                 )
         }
-        cursor = lastSessionDay.plusDays(1)
+        return lastSessionDay
     }
+
+    /**
+     * A whole-day push loses to later skips of every session of the day made without seeing it, which show an
+     * earlier date than the push moved the day to.
+     */
+    private fun isOverruledBySkips(
+        move: Decision.MoveDay,
+        slot: ScheduleSlot.Day,
+    ): Boolean =
+        slot.day.sessions.isNotEmpty() &&
+            slot.day.sessions.all { session ->
+                val skip = occurrenceDecisions[OccurrenceKey(run.id, slot.key, session.id)] as? Decision.SkipSession
+                skip?.targetDay?.isBefore(move.targetDay) == true && decisionOrder.compare(skip, move) > 0
+            }
 
     private fun status(
         date: LocalDate,
@@ -323,7 +364,7 @@ private fun Decision.isUsableDecision(today: LocalDate): Boolean =
             }
 
             is Decision.SkipSession -> {
-                occurrence.slot.hasUsableIteration()
+                occurrence.slot.hasUsableIteration() && targetDay?.isUsableDecisionDay(today) != false
             }
 
             is Decision.EndPhase -> {

@@ -97,7 +97,7 @@ object ScheduleIntents {
                 )
             val skipped =
                 if (intent.choice == StartAheadChoice.SKIP_SKIPPED_OVER) {
-                    allowed.skippedOver.map { ScheduleIntentRules.skipDecision(it.occurrence, createdAt, today, newId) }
+                    allowed.skippedOver.map { ScheduleIntentRules.skipDecision(it, createdAt, today, newId) }
                 } else {
                     emptyList()
                 }
@@ -141,21 +141,19 @@ object ScheduleIntents {
             .firstOrNull { it.occurrence == intent.occurrence }
             ?.takeIf { ScheduleIntentRules.isUnresolved(it) }
             ?.let { target ->
-                val occurrences =
+                val targets =
                     when (intent.scope) {
                         ScheduleScope.SESSION -> {
-                            listOf(target.occurrence)
+                            listOf(target)
                         }
 
                         ScheduleScope.DAY -> {
-                            sessions
-                                .filter {
-                                    it.occurrence.slot == target.occurrence.slot &&
-                                        ScheduleIntentRules.isUnresolved(it)
-                                }.map { it.occurrence }
+                            sessions.filter {
+                                it.occurrence.slot == target.occurrence.slot && ScheduleIntentRules.isUnresolved(it)
+                            }
                         }
                     }
-                occurrences.map { ScheduleIntentRules.skipDecision(it, createdAt, today, newId) }
+                targets.map { ScheduleIntentRules.skipDecision(it, createdAt, today, newId) }
             }
 
     private fun Projection.skipPendingMissed(
@@ -164,7 +162,7 @@ object ScheduleIntents {
         newId: () -> String,
     ): List<Decision>? =
         pendingMissed
-            .map { ScheduleIntentRules.skipDecision(it.occurrence, createdAt, today, newId) }
+            .map { ScheduleIntentRules.skipDecision(it, createdAt, today, newId) }
             .takeIf { it.isNotEmpty() }
 
     private fun Projection.pickUpSlack(

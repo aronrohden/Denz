@@ -60,6 +60,20 @@ class ScheduleDecisionEntityTest {
     }
 
     @Test
+    fun aSkipKeepsTheDateItWasShownOnAndAnOutOfRangeOneMakesTheRowInert() {
+        val stored =
+            Decision.SkipSession("skip", Instant.EPOCH, occurrence, day, day.plusDays(1)).toEntity("program", "run")
+
+        assertThat(stored.targetDay).isEqualTo(day.plusDays(1).toEpochDay())
+        assertThat(stored.toDecisionOrNull())
+            .isEqualTo(Decision.SkipSession("skip", Instant.EPOCH, occurrence, day, day.plusDays(1)))
+        assertThat(stored.copy(targetDay = null).toDecisionOrNull())
+            .isEqualTo(Decision.SkipSession("skip", Instant.EPOCH, occurrence, day))
+        assertThat(stored.copy(targetDay = 2_932_897).toDecisionOrNull())
+            .isEqualTo(Decision.Unknown("skip", Instant.EPOCH, "skip_session", day))
+    }
+
+    @Test
     fun unknownKindsAreKeptAsInertDecisionsAndOutOfRangeDatesAreIgnored() {
         val stored =
             Decision

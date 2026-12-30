@@ -30,9 +30,15 @@ private fun ScheduleDecisionEntity.moveSession(day: LocalDate): Decision =
         targetDay?.let(::safeDate)?.let { target -> Decision.MoveSession(id, createdAt, occurrence, target, day) }
     } ?: Decision.Unknown(id, createdAt, kind, day)
 
-private fun ScheduleDecisionEntity.skipSession(day: LocalDate): Decision =
-    occurrenceOrNull()?.let { Decision.SkipSession(id, createdAt, it, day) }
-        ?: Decision.Unknown(id, createdAt, kind, day)
+private fun ScheduleDecisionEntity.skipSession(day: LocalDate): Decision {
+    val occurrence = occurrenceOrNull()
+    val target = targetDay?.let(::safeDate)
+    return if (occurrence == null || (targetDay != null && target == null)) {
+        Decision.Unknown(id, createdAt, kind, day)
+    } else {
+        Decision.SkipSession(id, createdAt, occurrence, day, target)
+    }
+}
 
 private fun ScheduleDecisionEntity.endPhase(day: LocalDate): Decision =
     slotOrNull(phaseId, iteration, dayId)?.let { Decision.EndPhase(id, createdAt, it, day) }

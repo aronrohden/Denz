@@ -123,6 +123,13 @@ class ScheduleWriterTest {
             val startAhead = stored.single { it.kind == "start_ahead" }
             assertThat(startAhead.dayId to startAhead.beforeDayId).isEqualTo("day-Legs" to "day-Pull")
             assertThat(stored.single { it.kind == "skip_session" }.sessionId).isEqualTo("Pull")
+            assertThat(stored.single { it.kind == "skip_session" }.targetDay)
+                .isEqualTo(
+                    projection.sessions
+                        .single { it.name == "Pull" }
+                        .date
+                        .toEpochDay(),
+                )
 
             assertThat(writer.undo("strength", plan.inverse).await()).isTrue()
             assertThat(data.database.scheduleDecisionDao().findLiveForProgram("strength")).isEqualTo(emptyList())

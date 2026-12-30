@@ -7,6 +7,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dk.rohden.denz.data.device.CalendarViewPreference
 import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.schedule.DEFAULT_SCHEDULE_HORIZON_DAYS
+import dk.rohden.denz.data.schedule.MAX_SCHEDULE_HORIZON_DAYS
 import dk.rohden.denz.data.schedule.NoWorkoutLogging
 import dk.rohden.denz.data.schedule.ScheduleRecoveryAdapter
 import dk.rohden.denz.data.schedule.ScheduleRecoveryState
@@ -47,6 +48,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import javax.inject.Inject
 
@@ -229,6 +231,24 @@ class CalendarViewModel
 
         fun showMonth(month: YearMonth) {
             requestedMonth.value = month
+            latestSchedule.value?.let { extendHorizonToShow(month, it.today.date) }
+        }
+
+        private fun extendHorizonToShow(
+            month: YearMonth,
+            today: LocalDate,
+        ) {
+            // The pager also builds the next month, whose grid runs up to two weeks into the one after it.
+            val needed = ChronoUnit.DAYS.between(today, month.plusMonths(2).atDay(GRID_DAYS_INTO_FOLLOWING_MONTH))
+            horizonDays.update { current ->
+                if (needed <=
+                    current
+                ) {
+                    current
+                } else {
+                    (needed + HORIZON_EXTENSION_DAYS).coerceAtMost(MAX_SCHEDULE_HORIZON_DAYS)
+                }
+            }
         }
 
         fun showToday() {
@@ -236,7 +256,7 @@ class CalendarViewModel
         }
 
         fun extendHorizon() {
-            horizonDays.update { (it + HORIZON_EXTENSION_DAYS).coerceAtMost(MAX_HORIZON_DAYS) }
+            horizonDays.update { (it + HORIZON_EXTENSION_DAYS).coerceAtMost(MAX_SCHEDULE_HORIZON_DAYS) }
         }
 
         private val CalendarViewMode.preference: CalendarViewPreference
@@ -249,7 +269,7 @@ class CalendarViewModel
         private companion object {
             const val STOP_TIMEOUT_MILLIS = 5_000L
             const val HORIZON_EXTENSION_DAYS = 365L
-            const val MAX_HORIZON_DAYS = 3_652L
+            const val GRID_DAYS_INTO_FOLLOWING_MONTH = 14
         }
     }
 
