@@ -135,6 +135,9 @@ onFlowComplete:
 - assertVisible: "Repeats 2 times .*"
 
 - tapOn: "Start"
+- assertVisible: "Choose a start date"
+- tapOn: "Start on this date"
+- assertNotVisible: "Choose a start date"
 - assertNotVisible: "Start"
 - scrollUntilVisible:
     element: "Navigate up"
