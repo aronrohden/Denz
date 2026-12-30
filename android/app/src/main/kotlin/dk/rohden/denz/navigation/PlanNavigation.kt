@@ -97,6 +97,7 @@ internal fun NavGraphBuilder.sessionPreviewRoute(
             viewModel = viewModelProvider(entry),
             onNavigateUp = { navController.popBackStack() },
             onOpenInProgram = navController::openProgram,
+            onOpenWorkout = navController::openWorkout,
             blockTitleContent = { ExerciseTitle(it) },
             blockSummaryContent = { ReadOnlyBlockSummaryLine(it) },
         )

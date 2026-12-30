@@ -15,6 +15,9 @@ interface ExerciseDao {
     @Query("SELECT * FROM exercise WHERE deleted_at IS NULL")
     suspend fun findLive(): List<ExerciseEntity>
 
+    @Query("SELECT * FROM exercise WHERE id IN (:ids) AND deleted_at IS NULL")
+    fun observeByIds(ids: List<String>): Flow<List<ExerciseEntity>>
+
     @Query("SELECT * FROM exercise WHERE id = :id")
     suspend fun findByIdIncludingDeleted(id: String): ExerciseEntity?
 

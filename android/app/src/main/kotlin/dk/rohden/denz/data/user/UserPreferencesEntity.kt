@@ -53,4 +53,20 @@ data class UserPreferencesEntity(
     val defaultGymId: String?,
     @ColumnInfo(name = "default_gym_id_changed_at", defaultValue = "0")
     val defaultGymIdChangedAt: Instant,
+    @ColumnInfo(name = "auto_finish_inactivity", defaultValue = "1")
+    val autoFinishInactivity: Boolean = true,
+    @ColumnInfo(name = "auto_finish_inactivity_changed_at", defaultValue = "0")
+    val autoFinishInactivityChangedAt: Instant = Instant.EPOCH,
+    @ColumnInfo(name = "auto_finish_inactivity_seconds", defaultValue = "10800")
+    val autoFinishInactivitySeconds: Double = 10_800.0,
+    @ColumnInfo(name = "auto_finish_inactivity_seconds_changed_at", defaultValue = "0")
+    val autoFinishInactivitySecondsChangedAt: Instant = Instant.EPOCH,
+    @ColumnInfo(name = "auto_finish_midnight", defaultValue = "1")
+    val autoFinishMidnight: Boolean = true,
+    @ColumnInfo(name = "auto_finish_midnight_changed_at", defaultValue = "0")
+    val autoFinishMidnightChangedAt: Instant = Instant.EPOCH,
+    @ColumnInfo(name = "auto_finish_new_start", defaultValue = "1")
+    val autoFinishNewStart: Boolean = true,
+    @ColumnInfo(name = "auto_finish_new_start_changed_at", defaultValue = "0")
+    val autoFinishNewStartChangedAt: Instant = Instant.EPOCH,
 ) : SyncedRecord

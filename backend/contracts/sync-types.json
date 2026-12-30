@@ -18,7 +18,11 @@
         { "name": "cross_program_recovery", "kind": "boolean", "nullable": false },
         { "name": "show_default_exercises", "kind": "boolean", "nullable": false },
         { "name": "show_default_programs", "kind": "boolean", "nullable": false },
-        { "name": "default_gym_id", "kind": "ref", "nullable": true }
+        { "name": "default_gym_id", "kind": "ref", "nullable": true },
+        { "name": "auto_finish_inactivity", "kind": "boolean", "nullable": false },
+        { "name": "auto_finish_inactivity_seconds", "kind": "real", "nullable": false, "min": 1800, "max": 43200 },
+        { "name": "auto_finish_midnight", "kind": "boolean", "nullable": false },
+        { "name": "auto_finish_new_start", "kind": "boolean", "nullable": false }
       ]
     },
     {
@@ -216,6 +220,82 @@
         { "name": "before_iteration", "kind": "integer", "nullable": true, "min": 0, "max": 10000 },
         { "name": "target_day", "kind": "integer", "nullable": true, "min": 0, "max": 2932896 },
         { "name": "decided_day", "kind": "integer", "nullable": false, "min": 0, "max": 2932896 }
+      ]
+    },
+    {
+      "code": "workout_log",
+      "singleton": false,
+      "fields": [
+        { "name": "program_id", "kind": "ref", "nullable": true },
+        { "name": "run_id", "kind": "ref", "nullable": true },
+        { "name": "phase_id", "kind": "ref", "nullable": true },
+        { "name": "day_id", "kind": "ref", "nullable": true },
+        { "name": "session_id", "kind": "ref", "nullable": true },
+        { "name": "iteration", "kind": "integer", "nullable": true, "min": 0, "max": 10000 },
+        { "name": "name", "kind": "text", "nullable": false, "maxLength": 60 },
+        { "name": "program_name", "kind": "text", "nullable": true, "maxLength": 60 },
+        { "name": "phase_name", "kind": "text", "nullable": true, "maxLength": 40 },
+        { "name": "day_label", "kind": "text", "nullable": true, "maxLength": 40 },
+        { "name": "started_at", "kind": "instant", "nullable": false },
+        { "name": "zone_id", "kind": "text", "nullable": false, "maxLength": 64 },
+        { "name": "state", "kind": "code", "nullable": false },
+        { "name": "finished_at", "kind": "instant", "nullable": true },
+        { "name": "auto_finish_reason", "kind": "code", "nullable": true },
+        { "name": "review_pending", "kind": "boolean", "nullable": false },
+        { "name": "review_count", "kind": "integer", "nullable": false, "min": 0, "max": 40 },
+        { "name": "last_activity_at", "kind": "instant", "nullable": false },
+        { "name": "owner_install_id", "kind": "text", "nullable": false, "maxLength": 36 },
+        { "name": "current_exercise_id", "kind": "ref", "nullable": true },
+        { "name": "gym_id", "kind": "ref", "nullable": true },
+        { "name": "gym_name", "kind": "text", "nullable": true, "maxLength": 40 },
+        { "name": "note", "kind": "text", "nullable": true, "maxLength": 1000 }
+      ]
+    },
+    {
+      "code": "workout_exercise",
+      "singleton": false,
+      "fields": [
+        { "name": "workout_id", "kind": "ref", "nullable": false },
+        { "name": "position", "kind": "integer", "nullable": false, "min": 0, "max": 9999 },
+        { "name": "exercise_id", "kind": "ref", "nullable": false },
+        { "name": "option_id", "kind": "ref", "nullable": true },
+        { "name": "planned_option_id", "kind": "ref", "nullable": true },
+        { "name": "block_id", "kind": "ref", "nullable": true },
+        { "name": "tracking_type", "kind": "code", "nullable": false },
+        { "name": "convention", "kind": "code", "nullable": false },
+        { "name": "plan_note", "kind": "text", "nullable": true, "maxLength": 1000 },
+        { "name": "note", "kind": "text", "nullable": true, "maxLength": 1000 }
+      ]
+    },
+    {
+      "code": "workout_set",
+      "singleton": false,
+      "fields": [
+        { "name": "workout_id", "kind": "ref", "nullable": false },
+        { "name": "exercise_entry_id", "kind": "ref", "nullable": false },
+        { "name": "position", "kind": "integer", "nullable": false, "min": 0, "max": 9999 },
+        { "name": "kind", "kind": "code", "nullable": false },
+        { "name": "status", "kind": "code", "nullable": false },
+        { "name": "reps", "kind": "integer", "nullable": true, "min": 0, "max": 100000 },
+        { "name": "weight_kg", "kind": "real", "nullable": true, "min": 0, "max": 10000 },
+        { "name": "duration_seconds", "kind": "real", "nullable": true, "min": 0, "max": 604800 },
+        { "name": "distance_m", "kind": "real", "nullable": true, "min": 0, "max": 100000000 },
+        { "name": "target_reps", "kind": "integer", "nullable": true, "min": 0, "max": 100000 },
+        { "name": "target_weight_kg", "kind": "real", "nullable": true, "min": 0, "max": 10000 },
+        { "name": "target_duration_seconds", "kind": "real", "nullable": true, "min": 0, "max": 604800 },
+        { "name": "target_distance_m", "kind": "real", "nullable": true, "min": 0, "max": 100000000 },
+        { "name": "cooldown_seconds", "kind": "real", "nullable": true, "min": 0, "max": 604800 },
+        { "name": "completed_at", "kind": "instant", "nullable": true },
+        { "name": "note", "kind": "text", "nullable": true, "maxLength": 1000 }
+      ]
+    },
+    {
+      "code": "machine_setting_note",
+      "singleton": false,
+      "fields": [
+        { "name": "exercise_id", "kind": "ref", "nullable": false },
+        { "name": "gym_id", "kind": "ref", "nullable": false },
+        { "name": "text", "kind": "text", "nullable": false, "maxLength": 200 }
       ]
     }
   ]

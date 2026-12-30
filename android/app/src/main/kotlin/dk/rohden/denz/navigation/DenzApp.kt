@@ -38,6 +38,7 @@ import dk.rohden.denz.exercises.ui.VariationsViewModel
 import dk.rohden.denz.gyms.ui.GymEditorViewModel
 import dk.rohden.denz.gyms.ui.GymsViewModel
 import dk.rohden.denz.home.ui.HomeViewModel
+import dk.rohden.denz.home.ui.WorkoutEntryViewModel
 import dk.rohden.denz.plan.ui.PlanPrompts
 import dk.rohden.denz.portable.ui.ImportRequest
 import dk.rohden.denz.portable.ui.ImportViewModel
@@ -48,8 +49,8 @@ import dk.rohden.denz.programs.ui.ProgramsViewModel
 import dk.rohden.denz.settings.ui.LicenceViewModel
 import dk.rohden.denz.settings.ui.LicencesViewModel
 import dk.rohden.denz.settings.ui.SettingsViewModel
+import dk.rohden.denz.workout.ui.WorkoutViewModel
 import dk.rohden.denz.account.ui.AccountDeletionRoute as AccountDeletionScreenRoute
-import dk.rohden.denz.home.ui.HomeRoute as HomeScreenRoute
 import dk.rohden.denz.profile.ui.ProfileRoute as ProfileScreenRoute
 import dk.rohden.denz.settings.ui.LicenceRoute as LicenceScreenRoute
 import dk.rohden.denz.settings.ui.LicencesRoute as LicencesScreenRoute
@@ -85,6 +86,8 @@ fun DenzApp(
     onOpenWorkoutLog: ((WorkoutLogDestination) -> Unit)? = null,
     exercisePickerViewModelProvider: @Composable () -> ExercisePickerViewModel = { hiltViewModel() },
     importRequest: ImportRequest? = null,
+    workoutEntryViewModelProvider: (@Composable () -> WorkoutEntryViewModel)? = null,
+    workoutViewModelProvider: @Composable (NavBackStackEntry) -> WorkoutViewModel = { hiltViewModel(it) },
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val selected = backStackEntry?.destination?.topLevelDestination()
@@ -93,7 +96,7 @@ fun DenzApp(
         selected = selected,
         onSelect = { navController.open(it, selected) },
         badges = syncBadges(syncNeedsAttention),
-        showsNavigation = !showsImport,
+        showsNavigation = !showsImport && backStackEntry?.destination?.hasRoute<WorkoutRoute>() != true,
     ) {
         NavHost(
             navController = navController,
@@ -106,9 +109,7 @@ fun DenzApp(
             predictivePopEnterTransition = { DenzMotion.PredictiveBackEnter },
             predictivePopExitTransition = { DenzMotion.PredictiveBackExit },
         ) {
-            navigation<HomeGraph>(startDestination = HomeRoute) {
-                composable<HomeRoute> { HomeScreenRoute(viewModel = homeViewModelProvider()) }
-            }
+            home(navController, homeViewModelProvider, workoutEntryViewModelProvider)
             plan(
                 navController,
                 exercisesViewModelProvider,
@@ -130,6 +131,7 @@ fun DenzApp(
                 gymEditorDestination(navController, gymEditorViewModelProvider)
             }
             importDestination(navController, importViewModelProvider)
+            workoutDestination(navController, workoutViewModelProvider)
             profile(
                 navController,
                 profileViewModelProvider,

@@ -21,6 +21,7 @@ import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.defaultUnitsFor
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.time.Clock
@@ -201,6 +202,27 @@ class ExerciseRepository
                     showsDefaultExercises = preferences?.showDefaultExercises ?: true,
                 )
             }
+
+        /**
+         * The exercises [ids], archived ones too. Every option of them is in [Exercise.options], archived ones too,
+         * so that a logged one can still be named.
+         */
+        fun observeByIds(ids: Set<String>): Flow<List<Exercise>> =
+            combine(
+                database.exerciseDao().observeByIds(ids.toList()),
+                database.exerciseOptionDao().observeForExercises(ids.toList()),
+                database.muscleGroupDao().observeLive(),
+                database.variationDao().observeLive(),
+            ) { exercises, options, muscleGroups, variations ->
+                exerciseLibrary(
+                    exercises,
+                    options.map { it.copy(option = it.option.copy(archived = false)) },
+                    muscleGroups,
+                    variations,
+                    nameWords,
+                    DEFAULT_PB_MIN_REPS,
+                ).exercises
+            }.distinctUntilChanged()
 
         /**
          * The muscles the exercise [id] works, all counting the same whatever their role. Archived groups count,

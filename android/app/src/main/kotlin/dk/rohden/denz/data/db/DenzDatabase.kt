@@ -36,6 +36,12 @@ import dk.rohden.denz.data.user.UserPreferencesDao
 import dk.rohden.denz.data.user.UserPreferencesEntity
 import dk.rohden.denz.data.user.UserProfileDao
 import dk.rohden.denz.data.user.UserProfileEntity
+import dk.rohden.denz.data.workout.MachineSettingNoteEntity
+import dk.rohden.denz.data.workout.WorkoutDao
+import dk.rohden.denz.data.workout.WorkoutExerciseEntity
+import dk.rohden.denz.data.workout.WorkoutLogEntity
+import dk.rohden.denz.data.workout.WorkoutReferenceDao
+import dk.rohden.denz.data.workout.WorkoutSetEntity
 import dk.rohden.denz.sync.data.SyncRejectionEntity
 import dk.rohden.denz.sync.data.SyncStateDao
 import dk.rohden.denz.sync.data.SyncStateEntity
@@ -63,8 +69,12 @@ import java.util.concurrent.atomic.AtomicLong
         ProgramSetEntity::class,
         ProgramRunEntity::class,
         ScheduleDecisionEntity::class,
+        WorkoutLogEntity::class,
+        WorkoutExerciseEntity::class,
+        WorkoutSetEntity::class,
+        MachineSettingNoteEntity::class,
     ],
-    version = 9,
+    version = 10,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -74,6 +84,7 @@ import java.util.concurrent.atomic.AtomicLong
         AutoMigration(from = 6, to = 7),
         AutoMigration(from = 7, to = 8),
         AutoMigration(from = 8, to = 9),
+        AutoMigration(from = 9, to = 10),
     ],
     exportSchema = true,
 )
@@ -113,6 +124,10 @@ abstract class DenzDatabase : RoomDatabase() {
     abstract fun programRunDao(): ProgramRunDao
 
     abstract fun scheduleDecisionDao(): ScheduleDecisionDao
+
+    abstract fun workoutDao(): WorkoutDao
+
+    abstract fun workoutReferenceDao(): WorkoutReferenceDao
 
     companion object {
         const val FILE_NAME = "denz.db"

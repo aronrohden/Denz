@@ -853,4 +853,22 @@
     <string name="program_pane_no_session">Select a session</string>
     <string name="program_pane_back_to_session">Back to the session</string>
     <string name="program_pane_no_block">Select an exercise</string>
+    <string name="workout_quick_name">Quick workout</string>
+    <string name="workout_start_empty">Start empty workout</string>
+    <string name="workout_resume">Resume %1$s</string>
+    <string name="workout_name_and_exercise">%1$s · %2$s</string>
+    <string name="workout_rename">Rename</string>
+    <string name="workout_rename_title">Rename workout</string>
+    <string name="workout_no_exercises">No exercises yet</string>
+    <string name="workout_exercise_missing">Missing exercise</string>
+    <string name="workout_warmup">Warm-up</string>
+    <string name="workout_set_number">Set %1$d</string>
+    <string name="workout_set_completed">Completed</string>
+    <string name="workout_set_skipped">Skipped</string>
+    <string name="workout_value_separator">" · "</string>
+    <string name="workout_write_failed">The workout could not be saved</string>
+    <plurals name="workout_reps">
+        <item quantity="one">%1$d rep</item>
+        <item quantity="other">%1$d reps</item>
+    </plurals>
 </resources>

@@ -10,6 +10,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 fun HomeRoute(
     viewModel: HomeViewModel,
     modifier: Modifier = Modifier,
+    workoutEntry: (@Composable () -> Unit)? = null,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val welcomeActions =
@@ -29,5 +30,6 @@ fun HomeRoute(
         onUndoPromptDismiss = viewModel::undoPromptHandled,
         welcomeActions = welcomeActions,
         modifier = modifier,
+        workoutEntry = workoutEntry,
     )
 }

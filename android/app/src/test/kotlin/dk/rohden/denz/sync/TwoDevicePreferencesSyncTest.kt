@@ -66,6 +66,10 @@ internal class TwoDevicePreferencesSyncTest : TwoDeviceSyncFixture() {
                         "show_default_exercises",
                         "show_default_programs",
                         "default_gym_id",
+                        "auto_finish_inactivity",
+                        "auto_finish_inactivity_seconds",
+                        "auto_finish_midnight",
+                        "auto_finish_new_start",
                     ),
                 )
         }

@@ -53,6 +53,7 @@ fun HomeScreen(
     onUndoPromptDismiss: (Long) -> Unit,
     welcomeActions: WelcomeActions,
     modifier: Modifier = Modifier,
+    workoutEntry: (@Composable () -> Unit)? = null,
 ) {
     var welcomeSheetOpen by rememberSaveable { mutableStateOf(false) }
     DenzScaffold(
@@ -76,7 +77,8 @@ fun HomeScreen(
         val listState = rememberLazyListState()
         ShowBarsAtContentTop(listState)
         val cardVisible = uiState.welcome.cardVisible
-        RevealWelcomeCardAtTop(listState, cardVisible)
+        // The welcome card goes above the workout entry and the placeholder.
+        RevealWelcomeCardAtTop(listState, cardVisible, itemsBelow = if (workoutEntry != null) 2 else 1)
         LazyColumn(modifier = Modifier.fillMaxWidth(), state = listState, contentPadding = padding) {
             if (cardVisible) {
                 item(key = WELCOME_CARD_KEY) {
@@ -91,6 +93,7 @@ fun HomeScreen(
                     )
                 }
             }
+            if (workoutEntry != null) item(key = WORKOUT_ENTRY_KEY) { workoutEntry() }
             item(key = PLACEHOLDER_KEY) { HomePlaceholder() }
             items(uiState.rows, key = { it.id }) { row ->
                 SampleRowItem(row, onRemove = { onRemoveRow(row.id) })
@@ -145,9 +148,12 @@ private fun HomePlaceholder() {
 private fun RevealWelcomeCardAtTop(
     listState: LazyListState,
     cardVisible: Boolean,
+    itemsBelow: Int,
 ) {
     LaunchedEffect(cardVisible) {
-        if (cardVisible && listState.firstVisibleItemScrollOffset == 0 && listState.firstVisibleItemIndex <= 1) {
+        if (cardVisible && listState.firstVisibleItemScrollOffset == 0 &&
+            listState.firstVisibleItemIndex <= itemsBelow
+        ) {
             listState.scrollToItem(0)
         }
     }
@@ -220,4 +226,5 @@ private fun WelcomeSheet(
 }
 
 private const val WELCOME_CARD_KEY = "welcome_card"
+private const val WORKOUT_ENTRY_KEY = "workout_entry"
 private const val PLACEHOLDER_KEY = "placeholder"

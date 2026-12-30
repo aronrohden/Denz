@@ -341,6 +341,41 @@ class DenzDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun versionNinePreferencesGainAutoFinishDefaultsAndTheWorkoutTablesAreEmpty() {
+        helper.createDatabase(TEST_DATABASE_NAME, 9).use { database ->
+            database.execSQL(
+                "INSERT INTO user_preferences (id, created_at, updated_at, local_revision, synced_revision, " +
+                    "weight_unit, weight_unit_changed_at, distance_unit, distance_unit_changed_at, " +
+                    "pb_min_reps_default, pb_min_reps_default_changed_at, show_default_exercises, " +
+                    "show_default_exercises_changed_at, show_default_programs, show_default_programs_changed_at) " +
+                    "VALUES ('preferences', 1, 2, 3, 2, 'lb', 2, 'mi', 2, 5, 2, 0, 2, 1, 0)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(TEST_DATABASE_NAME, 10, true).use { database ->
+            database
+                .query(
+                    "SELECT weight_unit, auto_finish_inactivity, auto_finish_inactivity_seconds, " +
+                        "auto_finish_midnight, auto_finish_new_start, auto_finish_new_start_changed_at, " +
+                        "local_revision, synced_revision FROM user_preferences",
+                ).use { cursor ->
+                    assertThat(cursor.moveToFirst()).isTrue()
+                    assertThat(cursor.getString(0)).isEqualTo("lb")
+                    assertThat(cursor.getInt(1)).isEqualTo(1)
+                    assertThat(cursor.getDouble(2)).isEqualTo(10_800.0)
+                    assertThat(cursor.getInt(3)).isEqualTo(1)
+                    assertThat(cursor.getInt(4)).isEqualTo(1)
+                    assertThat(cursor.getLong(5)).isEqualTo(0L)
+                    assertThat(cursor.getLong(6)).isEqualTo(3L)
+                    assertThat(cursor.getLong(7)).isEqualTo(2L)
+                }
+            listOf("workout_log", "workout_exercise", "workout_set", "machine_setting_note").forEach { table ->
+                database.query("SELECT id FROM $table").use { cursor -> assertThat(cursor.moveToNext()).isFalse() }
+            }
+        }
+    }
+
     private companion object {
         const val TEST_DATABASE_NAME = "migration-test"
     }

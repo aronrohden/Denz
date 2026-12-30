@@ -23,12 +23,12 @@ import java.io.File
 class DenzDatabaseSchemaTest {
     @Test
     fun committedRoomSchemaFollowsTheSyncReadyConvention() {
-        val schema = File("schemas/dk.rohden.denz.data.db.DenzDatabase/9.json").readText()
+        val schema = File("schemas/dk.rohden.denz.data.db.DenzDatabase/10.json").readText()
         val entities = JSONObject(schema).getJSONObject("database").getJSONArray("entities")
         val tables = (0 until entities.length()).map { entities.getJSONObject(it).getString("tableName") }.toSet()
 
         assertThat(schemaViolations(schema)).isEmpty()
-        assertThat(JSONObject(schema).getJSONObject("database").getInt("version")).isEqualTo(9)
+        assertThat(JSONObject(schema).getJSONObject("database").getInt("version")).isEqualTo(10)
         assertThat(tables)
             .isEqualTo(
                 setOf(
@@ -52,13 +52,17 @@ class DenzDatabaseSchemaTest {
                     "program_set",
                     "program_run",
                     "schedule_decision",
+                    "workout_log",
+                    "workout_exercise",
+                    "workout_set",
+                    "machine_setting_note",
                 ),
             )
     }
 
     @Test
     fun scheduleDecisionHasItsDesignFieldsAndLookupIndexes() {
-        val schema = JSONObject(File("schemas/dk.rohden.denz.data.db.DenzDatabase/9.json").readText())
+        val schema = JSONObject(File("schemas/dk.rohden.denz.data.db.DenzDatabase/10.json").readText())
         val entity =
             schema
                 .getJSONObject("database")

@@ -5,7 +5,6 @@ import dagger.BindsOptionalOf
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
-import dk.rohden.denz.data.schedule.NoWorkoutLogging
 import dk.rohden.denz.data.schedule.ProcessScheduleResumeEvents
 import dk.rohden.denz.data.schedule.ScheduleRepository
 import dk.rohden.denz.data.schedule.ScheduleResumeEvents
@@ -13,6 +12,7 @@ import dk.rohden.denz.data.schedule.ScheduleSource
 import dk.rohden.denz.data.schedule.ScheduleZoneProvider
 import dk.rohden.denz.data.schedule.SystemScheduleZoneProvider
 import dk.rohden.denz.data.schedule.WorkoutLoggingBridge
+import dk.rohden.denz.data.workout.WorkoutLoggingBridgeImpl
 import dk.rohden.denz.schedule.ui.ScheduleActionHandler
 import dk.rohden.denz.schedule.ui.ScheduleActions
 
@@ -32,7 +32,7 @@ abstract class ScheduleModule {
     abstract fun optionalScheduleActionHandler(): ScheduleActionHandler
 
     @Binds
-    abstract fun bindWorkoutLoggingBridge(noWorkoutLogging: NoWorkoutLogging): WorkoutLoggingBridge
+    abstract fun bindWorkoutLoggingBridge(bridge: WorkoutLoggingBridgeImpl): WorkoutLoggingBridge
 
     @Binds
     abstract fun bindScheduleZoneProvider(provider: SystemScheduleZoneProvider): ScheduleZoneProvider

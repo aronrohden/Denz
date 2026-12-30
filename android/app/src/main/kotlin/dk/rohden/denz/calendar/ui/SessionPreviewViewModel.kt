@@ -38,6 +38,7 @@ import dk.rohden.denz.schedule.ui.StartActions
 import dk.rohden.denz.schedule.ui.StartAheadSheetModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -45,6 +46,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Clock
@@ -135,6 +137,10 @@ class SessionPreviewViewModel
         private val scopeRequest = MutableStateFlow<SessionPreviewScopeRequest?>(null)
         private val startAheadSheet = MutableStateFlow<StartAheadSheetModel?>(null)
         private val startInProgress = MutableStateFlow(false)
+        private val started = Channel<String>(Channel.BUFFERED)
+
+        /** The workouts started here, each to be opened once. */
+        val startedWorkouts = started.receiveAsFlow()
         private val activeWorkout =
             workoutLogging.activeWorkout.stateIn(
                 viewModelScope,
@@ -274,7 +280,8 @@ class SessionPreviewViewModel
                             )
                     ) {
                         is StartActionResult.NeedsChoice -> startAheadSheet.value = result.sheet
-                        StartActionResult.Started, StartActionResult.Unavailable -> Unit
+                        is StartActionResult.Started -> started.send(result.workoutId)
+                        StartActionResult.Unavailable -> Unit
                     }
                 } finally {
                     startInProgress.value = false
