@@ -32,6 +32,7 @@ Keeping it useful:
   store in `HookedDataStore` (`testing/AccountFixture.kt`), which retries these.
 - **"Multiple DataStores active for the same file"** is a different problem: create one store per file, and cancel and
   join the old store's scope before reopening it.
+
 ## Intermittent tests
 
 Read the error first. Only if it matches the symptom here and your change does not touch that code, rerun once and name
