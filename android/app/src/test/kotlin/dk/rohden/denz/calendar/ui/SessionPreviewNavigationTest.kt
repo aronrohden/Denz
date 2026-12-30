@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -77,6 +78,13 @@ class SessionPreviewNavigationTest {
         calendar.setViewMode(CalendarViewMode.LIST)
         val navController = showPlan(calendar, dependencies)
 
+        // The agenda is calculated off the main thread, which the rule does not wait for.
+        rule.waitUntil(5_000) {
+            rule
+                .onAllNodesWithText(string(R.string.calendar_session_heading, "Strength", "Pull"))
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
         rule.onNodeWithText(string(R.string.calendar_session_heading, "Strength", "Pull")).performClick()
 
         rule.onNodeWithTag("session_preview_screen").assertIsDisplayed()

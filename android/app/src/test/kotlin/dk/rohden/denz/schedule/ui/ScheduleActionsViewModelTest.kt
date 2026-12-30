@@ -192,7 +192,15 @@ class ScheduleActionsViewModelTest {
     fun skippingMissedPromptResolvesItsSessionsAndShowsUndo() {
         val today = LocalDate.now(data.clock)
         val startDay = today.minusDays(3)
-        val pair = createCalendarPair(today, startDay = startDay, includeLegs = true, performedPush = true)
+        // Core is still to do, so skipping the missed sessions does not complete the program and hide its rows.
+        val pair =
+            createCalendarPair(
+                today,
+                startDay = startDay,
+                includeLegs = true,
+                includeCore = true,
+                performedPush = true,
+            )
         viewModels.awaitTrue {
             pair.first.uiState.value.missedPrompts
                 .singleOrNull()
@@ -371,8 +379,9 @@ class ScheduleActionsViewModelTest {
         startDay: LocalDate = today,
         includeLegs: Boolean = false,
         performedPush: Boolean = false,
+        includeCore: Boolean = false,
     ): CalendarPair {
-        insertActiveTwoSessionProgram(today, withRecovery, startDay, includeLegs)
+        insertActiveTwoSessionProgram(today, withRecovery, startDay, includeLegs, includeCore)
         val runId =
             runBlocking {
                 data.database
@@ -551,6 +560,7 @@ class ScheduleActionsViewModelTest {
         withRecovery: Boolean = false,
         startDay: LocalDate = today,
         includeLegs: Boolean = false,
+        includeCore: Boolean = false,
     ) {
         val planCreatedAt = startDay.atStartOfDay(ZoneOffset.UTC).toInstant()
         data.insert(programRow("strength", "Strength"))
@@ -562,6 +572,10 @@ class ScheduleActionsViewModelTest {
         if (includeLegs) {
             data.insertDays(dayRow("day-3", "strength", "base", position = 2).copy(createdAt = planCreatedAt))
             data.insertSessions(sessionRow("legs", "strength", "day-3", name = "Legs"))
+        }
+        if (includeCore) {
+            data.insertDays(dayRow("day-4", "strength", "base", position = 3).copy(createdAt = planCreatedAt))
+            data.insertSessions(sessionRow("core", "strength", "day-4", name = "Core"))
         }
         if (withRecovery) {
             val blocks =

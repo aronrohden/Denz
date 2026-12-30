@@ -18,6 +18,9 @@ interface ScheduleDecisionDao {
     @Query("SELECT * FROM schedule_decision WHERE run_id = :runId AND deleted_at IS NULL ORDER BY created_at, id")
     fun observeForRun(runId: String): Flow<List<ScheduleDecisionEntity>>
 
+    @Query("SELECT * FROM schedule_decision WHERE run_id = :runId ORDER BY created_at, id")
+    fun observeForRunIncludingDeleted(runId: String): Flow<List<ScheduleDecisionEntity>>
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(decision: ScheduleDecisionEntity)
 

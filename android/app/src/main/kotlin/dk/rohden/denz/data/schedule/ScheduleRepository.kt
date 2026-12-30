@@ -13,25 +13,24 @@ import dk.rohden.denz.domain.schedule.ScheduleSkeleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.scan
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -75,47 +74,42 @@ class ScheduleRepository internal constructor(
     private val calculationDispatcher = dispatcher.limitedParallelism(1)
     private val recalculationMutex = Mutex()
     private val projectionCache = mutableMapOf<String, CachedProjection>()
-    private val optimisticMutations = MutableStateFlow<List<PendingScheduleMutation>>(emptyList())
-    private val nextMutationId = AtomicLong()
+    private val optimistic = OptimisticDecisions()
 
     internal fun addOptimisticMutation(
-        programId: String,
         runId: String,
         additions: List<Decision> = emptyList(),
         tombstoneIds: Set<String> = emptySet(),
-    ): Long {
-        val id = nextMutationId.incrementAndGet()
-        val expected = additions.associate { it.id to true } + tombstoneIds.associateWith { false }
-        optimisticMutations.update {
-            it + PendingScheduleMutation(id, programId, runId, additions, tombstoneIds, expected)
-        }
-        return id
-    }
+    ): Long = optimistic.add(runId, additions, tombstoneIds)
 
     internal fun finishOptimisticMutation(
         mutationId: Long,
         committed: Boolean,
-    ) {
-        optimisticMutations.update { mutations ->
-            mutations.mapNotNull { mutation ->
-                when {
-                    mutation.id != mutationId -> mutation
-                    !committed -> null
-                    else -> mutation.copy(committed = true)
-                }
-            }
-        }
-    }
+    ) = optimistic.finish(mutationId, committed)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun observeProjections(horizonDays: Long): Flow<ScheduleSnapshot> =
-        combine(ticker.today, observeActiveInputs(), optimisticMutations) { day, active, pending ->
+        flow {
+            val reader = optimistic.openReader()
+            try {
+                emitAll(projections(horizonDays, reader))
+            } finally {
+                optimistic.closeReader(reader)
+            }
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun projections(
+        horizonDays: Long,
+        reader: OptimisticDecisions.Reader,
+    ): Flow<ScheduleSnapshot> =
+        combine(ticker.today, observeActiveInputs(), optimistic.pending) { day, active, pending ->
             ProjectionRequest(day, active, pending)
         }.conflate()
             .mapLatest { request ->
                 recalculationMutex.lock()
                 try {
-                    withContext(calculationDispatcher) { recalculate(request, horizonDays) }
+                    withContext(calculationDispatcher) { recalculate(request, horizonDays, reader) }
                 } finally {
                     recalculationMutex.unlock()
                 }
@@ -142,7 +136,13 @@ class ScheduleRepository internal constructor(
                         flowOf(emptyMap())
                     } else {
                         combine(
-                            runs.map { database.scheduleDecisionDao().observeForRun(it.runId).distinctUntilChanged() },
+                            runs.map {
+                                database
+                                    .scheduleDecisionDao()
+                                    .observeForRunIncludingDeleted(
+                                        it.runId,
+                                    ).distinctUntilChanged()
+                            },
                         ) { values ->
                             runs.zip(values).associate { (run, rows) -> run.runId to rows }
                         }
@@ -176,6 +176,7 @@ class ScheduleRepository internal constructor(
     private suspend fun recalculate(
         request: ProjectionRequest,
         horizonDays: Long,
+        reader: OptimisticDecisions.Reader,
     ): ScheduleSnapshot {
         val day = request.day
         val active = request.active
@@ -198,7 +199,7 @@ class ScheduleRepository internal constructor(
                 val decisions = decisionsWithOverlay(storedRows, request.pending.filter { it.runId == run.id })
                 project(ProjectionInputs(skeleton, run, day.date, horizon, day.zone, decisions, runPerformed))
             }
-        acknowledgeCommittedOverlays(request.pending, active.decisionsByRun)
+        optimistic.acknowledge(reader, request.pending, active.decisionsByRun)
         return ScheduleSnapshot(day, projections)
     }
 
@@ -259,57 +260,10 @@ class ScheduleRepository internal constructor(
             )
         }.getOrNull()
 
-    private fun acknowledgeCommittedOverlays(
-        pending: List<PendingScheduleMutation>,
-        rowsByRun: Map<String, List<ScheduleDecisionEntity>>,
-    ) {
-        if (pending.none(PendingScheduleMutation::committed)) return
-        val actual = rowsByRun.mapValues { (_, rows) -> rows.associate { it.id to (it.deletedAt == null) } }
-        val confirmedIds =
-            pending
-                .filter { mutation ->
-                    mutation.committed &&
-                        mutation.expectedLiveState.all { (id, live) ->
-                            (actual[mutation.runId]?.get(id) ?: false) ==
-                                live
-                        }
-                }.mapTo(mutableSetOf(), PendingScheduleMutation::id)
-        if (confirmedIds.isNotEmpty()) {
-            optimisticMutations.update { mutations -> mutations.filterNot { it.id in confirmedIds } }
-        }
-    }
-
     private companion object {
         const val MIN_SCHEDULE_EPOCH_DAY = 0L
         const val MAX_SCHEDULE_EPOCH_DAY = 2_932_896L
     }
-}
-
-internal data class PendingScheduleMutation(
-    val id: Long,
-    val programId: String,
-    val runId: String,
-    val additions: List<Decision>,
-    val tombstoneIds: Set<String>,
-    val expectedLiveState: Map<String, Boolean>,
-    val committed: Boolean = false,
-)
-
-private fun decisionsWithOverlay(
-    rows: List<ScheduleDecisionEntity>,
-    mutations: List<PendingScheduleMutation>,
-): List<Decision> {
-    val decisions =
-        rows
-            .filter {
-                it.deletedAt == null
-            }.mapNotNull { it.toDecisionOrNull() }
-            .associateByTo(linkedMapOf()) { it.id }
-    mutations.forEach { mutation ->
-        mutation.tombstoneIds.forEach(decisions::remove)
-        mutation.additions.forEach { decisions[it.id] = it }
-    }
-    return decisions.values.toList()
 }
 
 internal typealias ProjectionCalculator =

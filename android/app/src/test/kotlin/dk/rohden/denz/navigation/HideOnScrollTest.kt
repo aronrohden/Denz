@@ -98,7 +98,7 @@ class HideOnScrollTest {
         val hiddenTitleTop = rule.titleTop()
         rule.mainClock.autoAdvance = false
 
-        rule.onNode(hasScrollAction()).performTouchInput { click(center) }
+        rule.tapContentMargin()
         rule.mainClock.advanceTimeBy(FRAMES_INTO_REVEAL * FRAME_MILLIS)
 
         assertThat(rule.titleTop()).isGreaterThan(hiddenTitleTop)
@@ -295,7 +295,7 @@ class HideOnScrollTest {
         rule.mainClock.advanceTimeBy(FRAME_MILLIS * 2)
         assertThat(rule.titleTop()).isLessThan(shownTitleTop)
 
-        rule.onNode(hasScrollAction()).performTouchInput { click(center) }
+        rule.tapContentMargin()
         var previousTop = rule.titleTop()
         repeat(SETTLE_FRAMES) {
             rule.mainClock.advanceTimeBy(FRAME_MILLIS)
@@ -328,6 +328,10 @@ class HideOnScrollTest {
         rule.navigationItem(R.string.plan_title).assertIsNotDisplayed()
         rule.screenTitle(R.string.plan_title).assertIsNotDisplayed()
     }
+
+    /** Taps the content beside its rows. A tap on a session row opens its preview. */
+    private fun ComposeTestRule.tapContentMargin() =
+        onNode(hasScrollAction()).performTouchInput { click(Offset(CONTENT_MARGIN_PX, centerY)) }
 
     private fun ComposeTestRule.dragContentWithoutFling(distancePx: Float) {
         val shownTitleTop = titleTop()
@@ -377,6 +381,7 @@ class HideOnScrollTest {
 
     private companion object {
         const val SMALL_REVERSE_SCROLL_PX = 40f
+        const val CONTENT_MARGIN_PX = 4f
         const val CONTENT_TAG = "content"
         const val PINNED_TAG = "pinned"
         const val CLICKABLE_TAG = "clickable"

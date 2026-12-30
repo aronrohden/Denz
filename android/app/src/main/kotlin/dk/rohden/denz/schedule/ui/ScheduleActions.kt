@@ -81,7 +81,6 @@ class ScheduleActions
                 ) ?: return null
             val mutationId =
                 schedules.addOptimisticMutation(
-                    projection.programId,
                     projection.run.id,
                     additions = plan.decisions,
                 )
@@ -113,7 +112,6 @@ class ScheduleActions
                 } ?: return null
             val mutationId =
                 schedules.addOptimisticMutation(
-                    pending.programId,
                     pending.runId,
                     tombstoneIds = pending.inverse.decisionIds,
                 )
