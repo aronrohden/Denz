@@ -30,7 +30,7 @@ Every change ends with a security review slice before its last verification task
 - No secrets, tokens or personal data in code, logs, crash output, notifications, test fixtures or the PR.
 - Manifest/exported components, permissions, backup rules, network config and RBAC/Terraform roles are no wider than needed.
 - New dependencies and workflow actions are justified, pinned and free of known HIGH/CRITICAL advisories.
-- CI scanning is green, with no suppression added without a stated reason.
+- The local scans pass (`testing.md`, "Local verification"), with no suppression added without a stated reason. CodeQL and dependency review run only on GitHub, as part of the merge gate; no task waits for them.
 
 The result goes in the apply report and PR body as findings with severity, status (fixed, accepted with reason, open) and evidence. An open HIGH or CRITICAL finding blocks the PR. Accepted risks are listed under **Outstanding verification**.
 

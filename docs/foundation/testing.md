@@ -23,6 +23,23 @@ Principle: most checks run on the JVM in seconds with no emulator. Emulator and 
 | Security scan | Trivy (vulnerabilities, secrets, IaC misconfig), GitHub dependency review, CodeQL, workflow lint (actionlint, zizmor); detail in `security.md` | Runner | Required (`security-scan`, `dependency-review`, `codeql`, `workflow-lint`) |
 | Cloud smoke | Health probe (`backend-nightly`); `deploy-dev` smoke of health and anonymous `/api/me` (401). No Entra test user (it would need a stored password): the owner checks real sign-in on a device | Azure | Nightly; after each deployment |
 
+## Local verification
+
+A change is verified on the development PC. Tasks, checkboxes and reports never wait for a GitHub run unless the task, the spec or the owner says so and why. Run the rows for the areas the change touched, once, at its end.
+
+| CI check | Run locally |
+|---|---|
+| `android-quick` | `.\gradlew.bat quickCheck` from `android/` |
+| `android-assemble` | `.\gradlew.bat assembleDebug assembleRelease`, plus any assertion the job makes on the build |
+| `android-device` | `.\gradlew.bat connectedCheck`, `maestro test android\maestro` and the Node script tests (`android/AGENTS.md`). CI uses 3-button navigation for Maestro, and reruns the insets tests with it: do the same when the change touches insets |
+| `backend-test`, `backend-contract` | `dotnet test backend` and the script and contract checks in `backend/AGENTS.md` for what changed |
+| `infra-static`, `infra-plan` | The offline checks in `infra/AGENTS.md` and `infra/README.md`; for dev changes `infra/apply-dev.ps1 -PlanOnly` |
+| `security-scan` | `trivy fs --config trivy.yaml .` from the repo root |
+| `workflow-lint` | `actionlint` and `zizmor .github/workflows` when workflows change (`docs/dev/setup.md`) |
+| `codeql`, `dependency-review` | GitHub only: merge gate, never a task |
+
+Named exception: screenshot goldens are recorded on Linux by the `android-screenshots-record` workflow; `quickCheck` verifies them locally.
+
 ## Offline-first and sync scenarios (required test matrix)
 
 - Create/edit/delete offline then sync on reconnect.
@@ -35,7 +52,7 @@ Principle: most checks run on the JVM in seconds with no emulator. Emulator and 
 
 1. Ensure every feature and every OpenSpec spec scenario has automated test coverage. Writing a test before the code is fine, but test ordering never blocks work.
 2. Run the local fast loop (commands in `AGENTS.md` and the folder `AGENTS.md` files) and fix any failures.
-3. Open a PR. CI runs all required checks, and branch protection blocks merge until they are green.
+3. Run the [local verification](#local-verification), then open a PR and stop. CI runs all required checks, and branch protection blocks merge until they are green.
 4. The human reviews the PR summary, screenshot diffs and Maestro recordings, not the code.
 
 The hard testing requirement is that automated tests cover every feature and spec scenario and pass. The order in which tests and code were written is never checked.
