@@ -85,17 +85,17 @@ internal class RunMembership(
     }
 
     /**
-     * Returns the date the walk continues from on reaching a fixed-length phase that was not ended. When all its days
-     * were replaced, it continues from the day they were added, with the repeat after the last one performed on the
-     * deleted days, or with its last repeat when none is left. Records on the new days do not count towards this, so
-     * performing one does not move the phase on. A finished phase instead continues after what was performed on the
-     * deleted days.
+     * Returns the date the walk continues from on reaching a fixed-length phase. When all its days were replaced, and
+     * not only after it was ended, it continues from the day they were added, with the repeat after the last one
+     * performed on the deleted days, or with its last repeat when none is left. Records on the new days do not count
+     * towards this, so performing one does not move the phase on. A finished phase instead continues after what was
+     * performed on the deleted days.
      */
     fun enter(
         phase: SchedulePhase,
         cursor: LocalDate,
     ): LocalDate {
-        if (phase.id in firstIterations || phase.id in operations.ended) return cursor
+        if (phase.id in firstIterations || isReplacedAfterEnd(phase)) return cursor
         firstIterations[phase.id] = 0
         return addedDays.replacedSince(phase, cursor)?.let { continueReplaced(phase, cursor, it) } ?: cursor
     }
@@ -136,7 +136,7 @@ internal class RunMembership(
             }
     }
 
-    private fun isReplacedAfterEnd(phase: SchedulePhase): Boolean =
+    fun isReplacedAfterEnd(phase: SchedulePhase): Boolean =
         operations.ended[phase.id]?.let { end -> phase.days.all { it.createdAt > end.decidedAt } } == true
 
     fun isReplacedRepeat(slot: ScheduleSlot.Day): Boolean {

@@ -216,7 +216,6 @@ private class ScheduleWalk(
     private val visiblePhases = inputs.visiblePhases
     private val performedDates = inputs.performedDates
     private val decisions = inputs.validDecisions
-    private val endedPhaseIds = inputs.operations.ended.keys
     private val phaseNumbers = visiblePhases.withIndex().associate { it.value.id to it.index + 1 }
     private val addedDays = AddedDays(zone, today)
     private val phaseById = skeleton.phases.associateBy { it.id }
@@ -310,8 +309,9 @@ private class ScheduleWalk(
     }
 
     private fun addDay(slot: ScheduleSlot.Day) {
-        if (slot.phaseId in foreverPhaseIds && slot.phaseId !in endedPhaseIds) {
-            addedDays.replacedSince(phaseById.getValue(slot.phaseId), cursor)?.let { cursor = it }
+        val phase = phaseById.getValue(slot.phaseId)
+        if (slot.phaseId in foreverPhaseIds && !membership.isReplacedAfterEnd(phase)) {
+            addedDays.replacedSince(phase, cursor)?.let { cursor = it }
         }
         val performedInSlot = membership.performedIn(slot)
         if (performedInSlot.isEmpty() && addedDays.isAfter(slot.day, cursor)) {

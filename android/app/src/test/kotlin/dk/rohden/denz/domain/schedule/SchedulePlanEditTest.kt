@@ -316,6 +316,40 @@ class SchedulePlanEditTest : ScheduleIntentsTestFixture() {
     }
 
     @Test
+    fun aFixedPhaseEndedAfterItsDaysWereReplacedKeepsTheSkippedNewSession() =
+        assertEndingAReplacedPhaseKeepsTheSkippedNewSession(PhaseLength.Repeat(2), iteration = 1)
+
+    @Test
+    fun aForeverPhaseEndedAfterItsDaysWereReplacedKeepsTheSkippedNewSession() =
+        assertEndingAReplacedPhaseKeepsTheSkippedNewSession(PhaseLength.Forever, iteration = 0)
+
+    private fun assertEndingAReplacedPhaseKeepsTheSkippedNewSession(
+        length: PhaseLength,
+        iteration: Int,
+    ) {
+        val schedule = skeleton(listOf(phase("base", listOf(push, pull), length), phase("peak", listOf(legs))))
+        val edited = schedule.withDays("base", listOf(addedOn("Upper", jan(8)), addedOn("Lower", jan(8))))
+        val done = listOf(record(schedule, "base", 0, "Push", jan(4)), record(schedule, "base", 0, "Pull", jan(5)))
+        val upper = OccurrenceKey(run(schedule).id, SlotKey("base", iteration, "upper"), "Upper")
+        val at = jan(8).atTime(10, 0).atZone(zone).toInstant()
+        val decisions =
+            listOf(
+                Decision.SkipSession("skip", at, upper, jan(8), jan(8)),
+                Decision.EndPhase("end", at.plusSeconds(60), SlotKey("base", iteration, "lower"), jan(8)),
+            )
+
+        val ended = project(edited, jan(8), performed = done, decisions = decisions)
+
+        assertThat(ended.dated()).containsExactly(Triple("Upper", iteration, jan(8)), Triple("Legs", 0, jan(9)))
+        assertThat(ended.sessions.map { it.status })
+            .containsExactly(SessionStatus.SKIPPED, SessionStatus.PLANNED)
+        assertThat(ended.phases.first().ended).isTrue()
+        assertThat(ended.isComplete).isFalse()
+        val all = done + record(edited, "peak", 0, "Legs", jan(9))
+        assertThat(project(edited, jan(9), performed = all, decisions = decisions).isComplete).isTrue()
+    }
+
+    @Test
     fun replacingAnEndedPhaseWithPerformedSessionsMovesNothing() = assertReplacingAnEndedPhaseMovesNothing(false)
 
     @Test
