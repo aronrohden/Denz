@@ -2,7 +2,7 @@
 
 ## Why
 
-After `scheduling-calendar` the user can build programs, see when each session is due and act on missed days, but nothing can be trained. Start is hidden, no session is ever performed, and the calendar, recovery checks and later PBs, goals and Home have no facts to work with. Logging a workout is the core of Denz. In the gym it has to be faster than paper: one tap per set, numbers that match the real weights of the gym, honest progression hints, and no lost data when the phone locks, the app is killed or the user simply walks out. This change delivers that, and it is the first change the owner can use for real, so it also opens the Google Play internal testing track.
+After `scheduling-calendar` the user can build programs, see when each session is due and act on missed days, but nothing can be trained. Start is hidden, no session is ever performed, and the calendar, recovery checks and later PBs, goals and Home have no facts to work with. Logging a workout is the core of Denz. In the gym it has to be faster than paper: one tap per set, numbers that match the real weights of the gym, honest progression hints, and no lost data when the phone locks, the app is killed or the user simply walks out. This change delivers that, and it is the first change the owner can use for real.
 
 ## What Changes
 
@@ -42,7 +42,6 @@ After `scheduling-calendar` the user can build programs, see when each session i
   - a bodyweight source for volume that falls back to reps until `body-metrics` provides bodyweight;
   - performed sessions for `scheduling-calendar` through the contract it defined.
 - **Sync**: workout logs and machine-setting notes are facts and sync with the account. Statuses, last results, PBs, suggestions and volume are derived on each device.
-- **Google Play internal testing track** starts here, with Play App Signing, an owner-held upload key and versioning as designed in `play-readiness` (adopted early). The owner approved the upload key material on 2026-12-31.
 
 ### Non-goals
 
@@ -52,7 +51,7 @@ After `scheduling-calendar` the user can build programs, see when each session i
 - Bodyweight entries and the "log your weight" prompt (`body-metrics`). Goals and achievements (`goals-achievements`). Progress charts (`progress-views`).
 - RPE/RIR effort ratings, supersets and drop sets, separate left/right logging, Galaxy Watch / Wear OS, Health Connect, exercise instructions or media, share-as-image (FUTURE or rejected).
 - Editing plans from the workout. Every change made during or after a workout stays in the log, except "Save as session", which creates new plan content and leaves existing plans untouched.
-- Closed or production Play tracks, the store listing, Data safety, the health disclaimer and the prod environment (`play-readiness`). CI signing.
+- Everything about Google Play: the internal, closed and production tracks, Play App Signing, the upload key, release versioning, the store listing, Data safety, the health disclaimer and the prod environment (`play-readiness`). The release build keeps its interim signing with the shared debug key.
 
 ## Capabilities
 
@@ -67,8 +66,7 @@ After `scheduling-calendar` the user can build programs, see when each session i
   - the log detail screen and editing past logs, "Save as session";
   - Settings > Workout;
   - the performed-session contract for scheduling, hooks for timers, records and Home;
-  - sync, offline and signed-out use;
-  - the Play internal testing track build.
+  - sync, offline and signed-out use.
 - `workout-focus`: how a running workout is presented. Covers:
   - focus mode (full-height workout screen without navigation, leave at any time);
   - the mini workout bar on every other screen;
@@ -88,7 +86,7 @@ After `scheduling-calendar` the user can build programs, see when each session i
   - the real binding of `scheduling-calendar`'s workout-logging contract;
   - a fix deferred from `scheduling-calendar`: a phase trained before its planned start whose days are then all replaced is no longer scheduled again. The `scheduling` spec already requires this.
 
-  Backend: only the sync contract entries for the new types. Infrastructure: the Play app signing and upload certificate fingerprints are added to the dev sign-in registration, so Play-installed builds can sign in (assumed). Build: release signing with the upload key, versioning and the keystore guards from `play-readiness` D2/D3.
+  Backend: only the sync contract entries for the new types. Infrastructure and release signing: no change.
 - **Dependencies on other changes**:
   - `app-shell`: shared patterns (pinned action bar, pills with rich tooltip, undo snackbar and its undo window, regional decimal input), the navigation frame (this change adds the mini bar slot to it), benchmarks;
   - `local-user-settings`: entity convention, user and device preferences, Settings;
@@ -97,13 +95,12 @@ After `scheduling-calendar` the user can build programs, see when each session i
   - `gyms`: step lookups, plate calculator, default gym;
   - `program-editor`: plan model and session content for the snapshot, draft programs for "Save as session";
   - `scheduling-calendar`: the contract this change implements, Start, start early, the log detail entry;
-  - `recovery-validation`: execution-time warnings for quick workouts and added exercises;
-  - `play-readiness` D2/D3, adopted early.
+  - `recovery-validation`: execution-time warnings for quick workouts and added exercises.
 
   Later consumers: `timers-notifications`, `records-summary`, `home-current`, `body-metrics`, `goals-achievements`, `progress-views`.
 - **Offline behaviour**: logging works fully offline and signed out. The gym is the main offline place. Every action is stored locally at once, and nothing waits for the network.
 - **Sync**: new synced fact types (logs, performed exercises and sets, machine-settings notes) merged per field with delete winning. Edits of a past log on two devices converge. Derived values never sync. Only the device that owns an active workout auto-finishes it, so two devices never race on it (assumed). The user can continue a workout on another device.
 - **Performance**: the workout screen is the most performance-sensitive screen in the app. Targets: SET DONE visible in under 50 ms, smooth 120 Hz rendering on the S25 Ultra, and resume after process death in under 1 s. No logging action waits on storage. Scheduling recalculation stays deferred while a workout runs. Targets are measured at the release performance gate (`play-readiness` D15).
-- **Security**: no new runtime permissions except keep-screen-on (a window flag, no permission). All typed values and notes are validated, notes stay plain text, and no workout content is ever written to system logs. The only new key material is the owner-held upload key, **approved** by the owner on 2026-12-31 per `play-readiness` D2. No secrets in the repository or CI.
-- **Cost**: no Azure cost beyond small Table Storage growth (a few dozen entities per workout) within the approved dev estimate. The Google Play developer account ($25 one-time) is already approved.
-- **Owner hands-on checkpoint**: the owner installs Denz from the Play internal testing track on the S25 Ultra and logs a real gym session. The checkpoint covers start, steppers, SET DONE, swaps, plate calculator, leaving and resuming, an app kill, finishing and editing the log, before `timers-notifications` starts.
+- **Security**: no new runtime permissions except keep-screen-on (a window flag, no permission). All typed values and notes are validated, notes stay plain text, and no workout content is ever written to system logs. No new key material, and no secrets in the repository or CI.
+- **Cost**: no Azure cost beyond small Table Storage growth (a few dozen entities per workout) within the approved dev estimate.
+- **Owner hands-on checkpoint**: the owner installs a local release build over adb on the S25 Ultra and logs a real gym session. The checkpoint covers start, steppers, SET DONE, swaps, plate calculator, leaving and resuming, an app kill, finishing and editing the log, before `timers-notifications` starts.
