@@ -32,8 +32,8 @@ Each change is applied as its own change and PR, and depends only on changes abo
 | 10 | `gyms` (done, archived 2026-12-27) | 8, 9 | Owner review of the assumed defaults and derived child ids is still to do |
 | 11 | `program-editor` (done, archived 2026-12-28) | 8, 9, 10 | Owner checkpoint (build a real program) is still to do, before `recovery-validation`; demo program (non-blocking) |
 | 12 | `recovery-validation` (done, archived 2026-12-29) | 8, 11 | - |
-| 13 | `scheduling-calendar` | 11, 12 | Confirm Push / Skip / Pick up the slack split |
-| 13a | `defer-performance-to-release` | - | Merged before `workout-logging` starts: performance is measured only at the release performance gate |
+| 13 | `scheduling-calendar` (done, archived 2026-12-30) | 11, 12 | Real-device check, the da-DK and en-US screenshots and the missed-day recording (task 8.4) are still to do |
+| 13a | `defer-performance-to-release` (done, merged 2026-12-30; archive pending) | - | - |
 | 14 | `workout-logging` | 10, 12, 13 | Approve the upload key; owner checkpoint (real gym session); Play internal track starts |
 | 15 | `timers-notifications` | 14 | Samsung Now Bar check on S25 Ultra |
 | 16 | `records-summary` | 14 | - |
@@ -50,16 +50,10 @@ Blocking (needed before the named change is applied):
 
 | Decision | Change |
 |---|---|
-| Privacy contact email | account-deletion |
 | Play upload key, stored on the owner's machine (Play requires one; no secretless option) | workout-logging, play-readiness |
-| OpenAPI extension `Microsoft.Azure.Functions.Worker.Extensions.OpenApi` | azure-foundation |
-| OpenAPI Generator Gradle plugin (build-time only) | sync |
-| Commit the shared debug keystore (Android SDK public standard credentials) | sign-in |
 | Prod Azure cost (estimate under $1/month) | play-readiness |
-| Fixed ids for default content and derived rows (gym equipment, plates, machine notes) | exercise-master-data, gyms |
-| Missed-session actions: Push only for yesterday's miss, Skip drops all pending misses, Pick up the slack re-anchors from today | scheduling-calendar |
-| Sign-in identity removal: owner console tool within 30 days, or approve a secret plus the paid M2M add-on | account-deletion |
 | Final privacy policy text and developer name | play-readiness |
+| Release gate list (design D15): some targets marked as measured have only looser JVM tests (local write during sync, import preview and save, plan editor opening, other device bounds) and account deletion's 100 ms is missing. Measure them on the device, or accept the JVM tests | play-readiness |
 
 Non-blocking (assumed defaults in place; listed in each design's Open Questions):
 
