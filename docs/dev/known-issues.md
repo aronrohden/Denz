@@ -41,6 +41,7 @@ the test in the report. If it fails again, treat it as real. Causes are unconfir
 - `FailedWriteTest`: "Dispatchers.Main is used concurrently"
 - `AccountDeletionWorkerTest`: a 20 s wait times out (e.g. `aFailureInFollowingTheWorkDoesNotStopLaterStatusUpdates`)
 - Maestro `recovery` section: fails with no error message, or "Element not found: Later"
+
 ## Screenshots
 
 - **`*ScreenshotTest` failures after a UI change**: check the diff images first; an unintended difference is a bug.
@@ -48,16 +49,19 @@ the test in the report. If it fails again, treat it as real. Causes are unconfir
   `gh workflow run android-screenshots-record.yml --ref <branch>`, download the `roborazzi-goldens` artifact into
   `android/app/src/test/screenshots/`, review and commit it. Do this before the full local tests. Never commit locally
   recorded goldens.
+
 ## Emulator and adb
 
 - **The command that starts the emulator hangs although the device is ready**: never pipe or redirect
   `android emulator start`; the emulator, or the `adb` daemon it starts, keeps the pipe open. Set the command's working
-  directory instead of using `cd` in it. Running `adb start-server` on its own first may help (unconfirmed).- **`device offline` right after starting**: wait, with a time limit, until `adb shell getprop sys.boot_completed`
+  directory instead of using `cd` in it. Running `adb start-server` on its own first may help (unconfirmed).
+- **`device offline` right after starting**: wait, with a time limit, until `adb shell getprop sys.boot_completed`
   prints `1`.
 - **Offline for good, black screen, or tests hang after a snapshot restore**: `android emulator start <avd> --cold`.
 - **A script seems to hang after it finished**: a lingering `adb` daemon. End with `adb -s <serial> emu kill` and
   `adb kill-server`, also on failure (`try`/`finally`). Not while another agent uses a device: `kill-server` disconnects
   it.
+
 ## Maestro
 
 - **"Element not found ... sled-push.denz.json"**: old or numbered copies sort above the fixture. Run
@@ -66,6 +70,7 @@ the test in the report. If it fails again, treat it as real. Causes are unconfir
   `adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton` and wait until
   `adb shell settings get secure navigation_mode` prints `0`. Afterwards switch back with the same command ending in
   `navbar.gestural`, which `connectedCheck` expects.
+
 ## Git and GitHub
 
 - **`infra-plan` and `infra-static` stay "Expected" and block the merge** (cause unconfirmed): `infra.yml` also runs on
@@ -74,6 +79,7 @@ the test in the report. If it fails again, treat it as real. Causes are unconfir
   `gh run rerun <id>` the cancelled run for that commit.
 - **A temporary worktree cannot be deleted ("Filename too long")**: create worktrees under a short path. For an existing
   one try `git -c core.longpaths=true worktree remove <path>` (untested).
+
 ## Azure
 
 - **`az` fails with `AADSTS70043`**: the sign-in expired. Only the owner can run `az login`; ask, and carry on with
