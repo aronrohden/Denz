@@ -122,7 +122,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: node --test ci/assert-every-test-ran.test.mjs ci/verify-install-replace.test.mjs ci/maestro-sections.test.mjs
+      - run: node --test ci/assert-every-test-ran.test.mjs ci/verify-install-replace.test.mjs ci/maestro-sections.test.mjs ci/compare-benchmarks.test.mjs ci/performance-gate.test.mjs
       - name: List the Maestro sections
         id: sections
         run: |

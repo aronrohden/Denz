@@ -65,7 +65,6 @@ import java.util.concurrent.Executor
 import java.util.concurrent.ForkJoinPool
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 private val BLOCKING_LIMIT = 30.seconds
 private const val RENAME_ATTEMPTS = 50
@@ -79,9 +78,9 @@ internal fun tapUntil(
     accepted: () -> Boolean,
     tap: () -> Unit,
 ) {
-    val start = TimeSource.Monotonic.markNow()
+    val deadline = System.currentTimeMillis() + BLOCKING_LIMIT.inWholeMilliseconds
     while (!accepted()) {
-        check(start.elapsedNow() < BLOCKING_LIMIT) { "The tap had no effect within $BLOCKING_LIMIT" }
+        check(System.currentTimeMillis() < deadline) { "The tap had no effect within $BLOCKING_LIMIT" }
         tap()
     }
 }

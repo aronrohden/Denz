@@ -11,7 +11,7 @@
 ## 2. The history screen shows a trend chart and the change between entries, described for TalkBack and smooth with long histories
 
 - [ ] 2.1 Deliver the chart and change parts of the history requirement per design D4/D6: progress-views' shared `DenzLineChart` showing the selected metric (no direct Vico use), the change from the previous entry with an up/down icon and text ("No change" at zero), and the chart's TalkBack description of range, lowest, highest and latest values. Verified by JUnit tests for change formatting, Compose semantics tests for the chart and row descriptions, and Roborazzi screenshots
-- [ ] 2.2 Deliver the "Body metric screens meet the accessibility baseline" and "Body metric screens never wait on storage" requirements for the sheet and history: no blocking indicator, a saved value visible on the next emission, every action reachable at 200%, and 1,000 entries scrolling smoothly. Verified by Compose tests at 200%, a Robolectric test with 1,000 seeded entries, and the baseline profile journey and frame-timing benchmark extended with the history screen and the entry sheet
+- [ ] 2.2 Deliver the "Body metric screens meet the accessibility baseline" and "Body metric screens never wait on storage" requirements for the sheet and history: no blocking indicator, a saved value visible on the next emission, every action reachable at 200%, and 1,000 entries scrolling smoothly. Verified by Compose tests at 200%, and a Robolectric test with 1,000 seeded entries without a time bound
 - [ ] 2.3 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 3. The user corrects or deletes an entry from history, and undo restores a deleted entry exactly
@@ -28,7 +28,7 @@
 
 ## 5. Bodyweight-exercise volume uses the bodyweight in effect for the session and otherwise counts reps with "Log your weight for volume"
 
-- [ ] 5.1 Deliver the "The bodyweight in effect at a moment is available to other features" requirement: `BodyweightTimeline` with the end-of-local-day rule in the caller's zone and the tie order per design D7, exposed reactively through `observeBodyweightTimeline()`. Verified by JUnit tests for every scenario including time-zone and daylight-saving days, a Turbine test that create, edit and delete re-emit, and a JVM timing guard for 10,000 lookups
+- [ ] 5.1 Deliver the "The bodyweight in effect at a moment is available to other features" requirement: `BodyweightTimeline` with the end-of-local-day rule in the caller's zone and the tie order per design D7, exposed reactively through `observeBodyweightTimeline()`. Verified by JUnit tests for every scenario including time-zone and daylight-saving days and a Turbine test that create, edit and delete re-emit
 - [ ] 5.2 Deliver the "Bodyweight-based sets use the bodyweight in effect for volume" requirement per design D8/D12: `TimelineBodyweightSource` replacing `workout-logging`'s `NoBodyweight` binding of `BodyweightSource` (load stays `VolumeRules`/`LoadRules`), and `BodyweightVolumeHint` added to `records-summary`'s volume item when `needsBodyweight`, with Log opening `BodyEntrySheetHost`. Verified by binding tests with the spec's convention examples through `VolumeRules`, the hosts' existing volume tests switched to the real binding (log detail, summary, Progress), a summary ViewModel test showing volume updating after logging bodyweight, Compose tests of the hint, and a test that logged sets never change
 - [ ] 5.3 Run `.\gradlew.bat quickCheck` and confirm it passes
 

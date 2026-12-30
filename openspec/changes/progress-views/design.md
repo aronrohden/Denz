@@ -223,7 +223,7 @@ Alternatives considered: SQL `GROUP BY` aggregates per section were rejected bec
 | Chart style: palette contrast per scheme, dash/shape per series, axis formatters (da-DK/en-US, kg/lb, km/mi), label count at font scale ≥ 1.5 | JVM unit tests + Roborazzi of the chart component | quickCheck |
 | Sync: a log arriving through sync's two-device harness updates Progress; no progress value appears in uploads (registry check) | sync harness | quickCheck |
 | Journey: airplane mode → Home → swipe to Progress → highlights → tap record → trend → change range → drag marker → open log detail → edit set → back, trend updated → All exercises search → Progress FUN | Maestro flow (smoke tag), StrictMode clean | CI `android-device` |
-| Performance: generated 10-year database; aggregate cold load, incremental update, trend open, frame timing | JVM micro-timing (generous bounds) and macrobenchmark journeys | quickCheck / nightly |
+| Performance: generated 10-year database; aggregate cold load, incremental update, trend open, frame timing | Timing tests and macrobenchmark journeys, written in `play-readiness` | at the release performance gate (`play-readiness` D15) |
 
 ## Performance
 
@@ -241,7 +241,7 @@ Alternatives considered: SQL `GROUP BY` aggregates per section were rejected bec
   - Trend first content within 300 ms (spec): one key's rows (≤ 5,000) and timeline, expected < 50 ms.
   - Frames: ≥ 95% within the deadline, P99 ≤ 50 ms while scrolling Progress, swiping views, changing range and dragging the marker.
 - **Memory**: ≈ 2,000 workout aggregates (< 2 MB), one trend's points while open, the records memo owned by records-summary.
-- **How measured**: JVM micro-timing tests in `quickCheck` (aggregation of 100,000 generated rows, incremental update, trend build over 5,000 rows, downsampling); macrobenchmark journeys on a generated 10-year database with trace sections `ProgressWeekShown`, `ProgressFunShown` and `TrendShown`, frame timing for Progress scroll, pager swipe, range change and marker drag, with the nightly 10% regression alert; the baseline profile extended with Progress, the trends list and the trend chart; StrictMode in the Maestro flow; the Compose stability check for `ProgressUiState`, section models and trend models.
+- **How measured**: at the release performance gate (`play-readiness` D15). This change adds no benchmarks, profile extensions or timing tests. StrictMode in the Maestro flow and the Compose stability check for `ProgressUiState`, section models and trend models stay on every PR.
 
 ## Security
 
@@ -261,8 +261,8 @@ No cost impact. No Azure resource, paid service or new synced data is added; all
 - [Volume attribution 100/50/25% and the thirds levels may not match the owner's intuition] → Pure constants in `MuscleShares`/`VolumeLevels`, listed as assumed in the PR; a change is a constant plus tests.
 - [Warm-ups count in Progress volume (following workout-logging's assumed volume rule) while best-of trends exclude them] → Keeps Progress, summary and log detail volume identical. If the owner excludes warm-ups from volume, only `VolumeRules` changes and every view follows.
 - [Muscle attribution uses current tags, not tags at the time of the workout] → Logs snapshot targets, not tags (workout-logging D3). Changing a tag re-attributes history; acceptable because values are derived (spec "Changed muscle tags").
-- [Cold-start aggregation competes with other startup work] → It starts after `HomeCardsShown`, yields per batch and is measured by the startup macrobenchmark; if it regresses, warm-up moves to the first Progress observation.
-- [In-memory aggregate is rebuilt after process death] → Newest-first loading keeps recent sections within 300 ms; a persisted cache can be added behind `WorkoutAggregateStore` without behaviour change if benchmarks miss.
+- [Cold-start aggregation competes with other startup work] → It starts after `HomeCardsShown`, yields per batch and is measured at the release performance gate (`play-readiness` D15); if it regresses, warm-up moves to the first Progress observation.
+- [In-memory aggregate is rebuilt after process death] → Newest-first loading keeps recent sections within 300 ms; a persisted cache can be added behind `WorkoutAggregateStore` without behaviour change if the release performance gate (`play-readiness` D15) misses.
 - [Vico's internal gesture handling changes between versions] → Gesture behaviour is pinned by Compose input tests inside the pager fixture; the version is pinned and upgraded only with green tests.
 - [Slot contract does not fit `goals-achievements` or `body-metrics` exactly] → Small and owned here; those changes adjust it through `/opsx-update`, and ordering tests use fakes.
 - [Comparison catalogue additions inaccurate or unfunny] → Sourced values in a pinned fixture and owner review in the PR.

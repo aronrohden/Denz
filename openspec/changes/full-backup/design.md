@@ -293,7 +293,7 @@ Plus the D13 manifest test and the D15 registry coverage test.
 | Screens: backup (idle, progress, results), restore (checking, refused kinds, preview signed in/out, progress, done), prompt with three options, Profile rows; light/dark, phone/tablet, 200% | Compose UI tests on Robolectric + Roborazzi with ATF checks | quickCheck |
 | `CreateDocument`/`OpenDocument`/share intents, persistable permission, `deleteDocument` on failure, merged-manifest backup rules | Instrumented Espresso-Intents with a test `DocumentsProvider` | `connectedCheck` |
 | Journey: offline, signed out → log a workout → back up to Downloads → log another workout → restore → only the first workout remains; open the backup from Files → told to use Restore | Maestro flow (smoke tag), StrictMode clean | CI `android-device` |
-| Performance: generated ten-year dataset (70,000 rows) export, check and write timing with generous bounds; a nightly macrobenchmark measuring frame timing while scrolling during an export | JVM timing tests / Macrobenchmark | quickCheck / nightly |
+| Performance: generated ten-year dataset (70,000 rows) export, check and write timing; frame timing while scrolling during an export | Timing tests and Macrobenchmark, written in `play-readiness` | at the release performance gate (`play-readiness` D15) |
 
 ## Performance
 
@@ -308,7 +308,7 @@ Plus the D13 manifest test and the D15 registry coverage test.
   - Check and preview of the same file: under 15 s.
   - Restore transaction: under 30 s (about 70,000 upserts plus removals). Typical one-year backups: a few seconds.
   - Sync after a signed-in restore: about 2,400 push requests in the background over one or more runs (sync D12 budget), no UI impact.
-- **How measured:** JVM timing tests on the generated ten-year dataset (generous bounds against flakiness), the nightly macrobenchmark with frame timing during an export, the baseline profile journey extended with the backup and restore screens, the Compose stability check covering the new `UiState` classes, and StrictMode in the Maestro flow.
+- **How measured:** at the release performance gate (`play-readiness` D15). This change adds no benchmarks, profile extensions or timing tests. The Compose stability check covering the new `UiState` classes and StrictMode in the Maestro flow stay on every PR.
 
 ## Security
 

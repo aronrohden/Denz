@@ -72,16 +72,18 @@
 - [ ] 7.3 (owner) Review the listing texts, graphics and both declaration drafts, request changes in the PR, and submit Data safety, Health apps (Activity and Fitness), content rating, target audience, ads and app access in Play Console. Verify Play Console's App content page shows every section complete
 - [ ] 7.4 Run `.\gradlew.bat quickCheck` and confirm it passes
 
-## 8. The release-equivalent build meets the startup and frame-timing targets on the S25 Ultra
+## 8. The release candidate passes the release performance gate
 
-- [ ] 8.1 Extend the baseline profile generator journey with Home showing and acknowledging the health notice and regenerate the committed profile. Verify the profile coverage check passes and the release bundle check finds the profile
-- [ ] 8.2 (owner) Run the startup and frame-timing macrobenchmarks on `benchmarkRelease` on the S25 Ultra with the documented commands and record median cold start, frames within deadline and P99 in the PR. Verify median cold start is at most 500 ms, at least 95% of frames meet the deadline and P99 is at most 50 ms, or the owner records acceptance of the result
-- [ ] 8.3 Run `.\gradlew.bat quickCheck` and `.\gradlew.bat connectedCheck` and confirm both pass
+- [ ] 8.1 Write the missing journeys, trace sections, generated data and timing tests for the D15 inventory, and add their targets to `compare-benchmarks.mjs`
+- [ ] 8.2 Extend the profile journey to every screen, including Home with the health notice, regenerate the profile and commit it
+- [ ] 8.3 (blocks 9.2) Run `android-performance` on the release candidate and record the results; both jobs pass
+- [ ] 8.4 (owner, blocks 9.2) Run the benchmarks on the S25 Ultra and record the comparison; it passes, or the owner accepts each miss in the PR
+- [ ] 8.5 Run `.\gradlew.bat quickCheck` and `.\gradlew.bat connectedCheck` and confirm both pass
 
 ## 9. The first closed testing release reaches invited testers from Google Play
 
 - [ ] 9.1 Complete `android/play/closed-testing.md` per design D12 (internal check including the update steps from 6.3, promotion, tester note covering real data, deletion and the 14-day opt-in, feedback channel, tester count tracking) and link it from `AGENTS.md`. Verify the documented steps match Play Console's current track pages during 9.2
-- [ ] 9.2 (owner) Only after 6.3a and 6.4a have passed: bump the version, build and sign the bundle locally, tag `v<versionName>`, upload to the internal track, check the Play pre-launch report and the device checks from 6.4, then promote the same release to the closed track "Denz testers" and invite testers. Verify an invited tester can install from the opt-in link and a non-invited account cannot find Denz
+- [ ] 9.2 (owner) Only after 6.3a and 6.4a have passed and 8.3 and 8.4 are done: bump the version, build and sign the bundle locally, tag `v<versionName>`, upload to the internal track, check the Play pre-launch report and the device checks from 6.4, then promote the same release to the closed track "Denz testers" and invite testers. Verify an invited tester can install from the opt-in link and a non-invited account cannot find Denz
 - [ ] 9.3 (owner) After the first tester sessions, open Play Console vitals and confirm crashes and ANRs, if any, show readable stack traces, and record the tester count opted in for 14 days in the release issue
 - [ ] 9.4 Deliver the security review per `docs/foundation/security.md`, run by a reviewer separate from the implementer: map each threat in design.md's Security section to its mitigation and the test that proves it, check untrusted-input validation, secrets and personal data in code/logs/fixtures, permissions, exported components and RBAC, and new dependencies and actions, and confirm `security-scan`, `dependency-review` and `codeql` are green with no new suppression. Record findings with severity, status and evidence in the PR body; an open HIGH or CRITICAL finding blocks the PR. Verified by the findings table in the PR and the green scan checks
 - [ ] 9.5 Run `.\gradlew.bat quickCheck`, `.\gradlew.bat connectedCheck`, `maestro test android\maestro`, `dotnet test backend` and `terraform -chdir=infra test`, and confirm all pass and all required CI checks are green on the PR

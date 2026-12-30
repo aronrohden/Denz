@@ -131,6 +131,13 @@ private val msalLogForwarding =
 // At the start of its line, so that a commented-out call does not count.
 private val signInPrompt = Regex("""(?m)^\s*\.withPrompt\(Prompt\.LOGIN\)""")
 
+private val elapsedTimeMeasurement =
+    Regex(
+        """\b(?:measureTime|measureTimedValue|measureTimeMillis|measureNanoTime|""" +
+            """System\s*\.\s*nanoTime|TimeSource\s*\.\s*Monotonic)\b""",
+    )
+private val stringsAndComments = Regex(""""{3}[\s\S]*?"{3}|"(?:\\.|[^"\\\n])*"|//[^\n]*|/\*[\s\S]*?\*/""")
+
 private val KoFileDeclaration.packageName: String get() = packagee?.name.orEmpty()
 
 private val KoClassDeclaration.packageName: String get() = packagee?.name.orEmpty()
@@ -653,6 +660,16 @@ fun scheduleTimeSourceViolations(scope: KoScope): List<String> =
         .filter { it.packageName == SCHEDULE_DOMAIN_PACKAGE }
         .filter { scheduleSystemTime.containsMatchIn(it.text) }
         .map { "${it.path}: domain.schedule must receive the date and zone as inputs" }
+
+/** Timing bounds run at the release performance gate only; a deadline that stops a hung test measures nothing. */
+fun timingOutsideTimingTestViolations(scope: KoScope): List<String> =
+    scope.files
+        // Gradle selects by class name, so the file name alone does not keep a class off pull requests.
+        .filterNot { file ->
+            file.name.endsWith("TimingTest") &&
+                file.classes(includeNested = false).all { it.name.endsWith("TimingTest") }
+        }.filter { elapsedTimeMeasurement.containsMatchIn(stringsAndComments.replace(it.text, "")) }
+        .map { "${it.path}: only a *TimingTest measures elapsed time" }
 
 /** A child row's id is derived, and a deleted one could never come back, so removal is a change of a field. */
 fun gymChildDeletionViolations(scope: KoScope): List<String> =

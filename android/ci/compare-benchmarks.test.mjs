@@ -94,7 +94,7 @@ const baseline = {
 };
 const targets = { checkTargets: true };
 
-test('does not check absolute targets by default, so the nightly emulator only monitors the trend', () => {
+test('does not check absolute targets by default, so the CI emulator only monitors the trend', () => {
   const slow = { startupMedianMs: 2100, frameOverrunP95Ms: 300, frameDurationP99Ms: 250 };
 
   const { failures } = compareBenchmarks(benchmarkData(slow), slow);
@@ -108,11 +108,11 @@ test('reports no failures when every target is met and nothing regressed against
   assert.deepEqual(failures, []);
 });
 
-test('fails the startup target when the cold start median is above 800 ms', () => {
-  const { failures } = compareBenchmarks(benchmarkData({ startupMedianMs: 801 }), { ...baseline, startupMedianMs: 801 }, targets);
+test('fails the startup target when the cold start median is above 500 ms', () => {
+  const { failures } = compareBenchmarks(benchmarkData({ startupMedianMs: 501 }), { ...baseline, startupMedianMs: 501 }, targets);
 
   assert.deepEqual(failures, [
-    { kind: 'target', metric: 'startupMedianMs', measured: 801, limit: 800 },
+    { kind: 'target', metric: 'startupMedianMs', measured: 501, limit: 500 },
   ]);
 });
 
@@ -155,11 +155,11 @@ test('reports a frame timing regression when the 99th-percentile frame is more t
 });
 
 test('still checks the targets and flags the missing baseline when there is no baseline yet', () => {
-  const result = compareBenchmarks(benchmarkData({ startupMedianMs: 801 }), undefined, targets);
+  const result = compareBenchmarks(benchmarkData({ startupMedianMs: 501 }), undefined, targets);
 
   assert.equal(result.baselineMissing, true);
   assert.deepEqual(result.failures, [
-    { kind: 'target', metric: 'startupMedianMs', measured: 801, limit: 800 },
+    { kind: 'target', metric: 'startupMedianMs', measured: 501, limit: 500 },
   ]);
 });
 
@@ -274,10 +274,10 @@ const workspace = () => {
 
 const writeJson = (path, value) => writeFileSync(path, JSON.stringify(value));
 
-test('writes the comparison to the output file and exits cleanly when a target is missed with --targets', () => {
+test('writes the comparison to the output file and exits with 1 when a target is missed with --targets', () => {
   const directory = workspace();
-  writeJson(join(directory, 'results.json'), benchmarkData({ startupMedianMs: 900 }));
-  writeJson(join(directory, 'baseline.json'), { ...baseline, startupMedianMs: 900 });
+  writeJson(join(directory, 'results.json'), benchmarkData({ startupMedianMs: 501 }));
+  writeJson(join(directory, 'baseline.json'), { ...baseline, startupMedianMs: 501 });
 
   const run = spawnSync(process.execPath, [
     script,
@@ -287,10 +287,10 @@ test('writes the comparison to the output file and exits cleanly when a target i
     '--targets',
   ]);
 
-  assert.equal(run.status, 0, run.stderr.toString());
+  assert.equal(run.status, 1, run.stderr.toString());
   const comparison = JSON.parse(readFileSync(join(directory, 'comparison.json'), 'utf8'));
   assert.deepEqual(comparison.failures, [
-    { kind: 'target', metric: 'startupMedianMs', measured: 900, limit: 800 },
+    { kind: 'target', metric: 'startupMedianMs', measured: 501, limit: 500 },
   ]);
   assert.equal(comparison.baselineMissing, false);
 });
@@ -391,4 +391,74 @@ test('fails when a calendar benchmark ran too few iterations', () => {
     { kind: 'iterations', benchmark: 'calendarFrames', measured: 4, minimum: 5 },
     { kind: 'iterations', benchmark: 'calendarFirstContent', measured: 9, minimum: 10 },
   ]);
+});
+
+const runWith = (data, ...options) => {
+  const directory = workspace();
+  writeJson(join(directory, 'results.json'), data);
+  writeJson(join(directory, 'baseline.json'), baseline);
+  const run = spawnSync(process.execPath, [script, '--results', 'results.json', ...options], { cwd: directory });
+  const summary = () => readFileSync(join(directory, 'summary.md'), 'utf8');
+  return { status: run.status, stdout: run.stdout.toString(), stderr: run.stderr.toString(), summary };
+};
+const trend = ['--baseline', 'baseline.json', '--summary', 'summary.md'];
+
+test('passes a reference device result of exactly 500 ms without a baseline', () => {
+  const run = runWith(benchmarkData({ startupMedianMs: 500 }), '--targets');
+
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(JSON.parse(run.stdout).failures, []);
+});
+
+test('fails a reference device result of 501 ms without a baseline and names the measure, result and target', () => {
+  const run = runWith(benchmarkData({ startupMedianMs: 501 }), '--targets');
+
+  assert.equal(run.status, 1, run.stderr);
+  assert.deepEqual(JSON.parse(run.stdout).failures, [{ kind: 'target', metric: 'startupMedianMs', measured: 501, limit: 500 }]);
+});
+
+test('fails the reference device check when a measurement is missing', () => {
+  const data = benchmarkData();
+  delete data.benchmarks[0].metrics;
+
+  const run = runWith(data, '--targets');
+
+  assert.equal(run.status, 1, run.stderr);
+  assert.deepEqual(JSON.parse(run.stdout).failures, [{ kind: 'invalid-measurement', metric: 'startupMedianMs' }]);
+});
+
+test('names a startup regression with the result and the baseline in the summary of a trend run, which passes', () => {
+  const run = runWith(benchmarkData({ startupMedianMs: 501 }), ...trend);
+
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.summary(), /^- `startupMedianMs` measured 501\.0, baseline 300\.0 \(more than 10% worse\)$/m);
+});
+
+test('names a frame timing regression with the result and the baseline in the summary of a trend run, which passes', () => {
+  const run = runWith(benchmarkData({ frameDurationP99Ms: 9 }), ...trend);
+
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.summary(), /^- `frameDurationP99Ms` measured 9\.0, baseline 8\.0 \(more than 10% worse\)$/m);
+});
+
+test('heads the summary of a trend run as the CI emulator', () => {
+  const run = runWith(benchmarkData(), ...trend);
+
+  assert.match(run.summary(), /^### Benchmark measurements \(CI emulator, trend only\)$/m);
+});
+
+test('heads the summary of a --targets run as the reference device, not the CI emulator', () => {
+  const run = runWith(benchmarkData(), '--targets', '--summary', 'summary.md');
+
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.summary(), /^### Benchmark measurements \(reference device, checked against the targets\)$/m);
+  assert.doesNotMatch(run.summary(), /CI emulator/);
+});
+
+test('tables every measurement in the summary and says so when nothing differs from the baseline', () => {
+  const run = runWith(benchmarkData(), ...trend);
+
+  const summary = run.summary();
+  assert.equal(summary.match(/^\| \w+Ms \| -?[\d.]+ \| -?[\d.]+ \|$/gm).length, Object.keys(baseline).length);
+  assert.match(summary, /No differences from the baseline and no invalid results\./);
 });

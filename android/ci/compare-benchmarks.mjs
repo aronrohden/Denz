@@ -1,9 +1,9 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const TARGETS = {
-  startupMedianMs: 800,
+  startupMedianMs: 500,
   frameOverrunP95Ms: 0,
   frameDurationP99Ms: 50,
   largeProgramFrameOverrunP95Ms: 0,
@@ -31,7 +31,7 @@ const BASELINE_OPTIONAL_METRICS = [
   'calendarFirstContentMedianMs',
 ];
 
-// Absolute targets apply to a reference-device run (--targets). The nightly emulator only monitors the trend against the baseline.
+// Absolute targets apply to a reference-device run (--targets). The CI emulator only monitors the trend against the baseline.
 export function compareBenchmarks(benchmarkData, baseline, { checkTargets = false } = {}) {
   const measured = measurementsFrom(benchmarkData);
   const tooFewIterations = Object.entries(MINIMUM_ITERATIONS)
@@ -98,6 +98,40 @@ function benchmarkNamed(benchmarks, className) {
   return benchmark;
 }
 
+export function summaryOf({ measured, failures, baselineMissing }, baseline, { checkTargets = false } = {}) {
+  const { iterations, ...metrics } = measured;
+  return [
+    `### Benchmark measurements (${checkTargets ? 'reference device, checked against the targets' : 'CI emulator, trend only'})`,
+    '| Metric | Measured | Baseline |',
+    '|---|---|---|',
+    ...Object.entries(metrics).map(([metric, value]) => `| ${metric} | ${rounded(value)} | ${rounded(baseline?.[metric])} |`),
+    '',
+    ...(baselineMissing ? ['There is no baseline to compare with.', ''] : []),
+    failures.length === 0 ? 'No differences from the baseline and no invalid results.' : 'Differences from the baseline and invalid results:',
+    ...failures.map((failure) => `- ${describe(failure)}`),
+    '',
+  ].join('\n');
+}
+
+const rounded = (value) => (Number.isFinite(value) ? value.toFixed(1) : 'n/a');
+
+function describe(failure) {
+  switch (failure.kind) {
+    case 'target':
+      return `\`${failure.metric}\` measured ${rounded(failure.measured)}, target at most ${failure.limit}`;
+    case 'regression':
+      return `\`${failure.metric}\` measured ${rounded(failure.measured)}, baseline ${rounded(failure.baseline)} (more than 10% worse)`;
+    case 'iterations':
+      return `${failure.benchmark} benchmark ran ${failure.measured} iterations, at least ${failure.minimum} required`;
+    case 'invalid-measurement':
+      return `\`${failure.metric}\` has no usable measurement (${failure.measured})`;
+    case 'baseline-unusable':
+      return `the baseline for \`${failure.metric}\` is unusable (${failure.baseline}); record a new one with \`--write-baseline\``;
+    default:
+      throw new Error(`Unknown failure kind: ${failure.kind}`);
+  }
+}
+
 function fail(message) {
   console.error(message);
   process.exit(1);
@@ -109,6 +143,7 @@ function run() {
       results: { type: 'string', multiple: true },
       baseline: { type: 'string' },
       output: { type: 'string' },
+      summary: { type: 'string' },
       'write-baseline': { type: 'boolean' },
       targets: { type: 'boolean' },
     },
@@ -119,7 +154,7 @@ function run() {
     if (!Array.isArray(found)) fail(`Results file ${path} has no benchmarks list`);
     return found;
   });
-  const baseline = existsSync(values.baseline) ? JSON.parse(readFileSync(values.baseline, 'utf8')) : undefined;
+  const baseline = values.baseline && existsSync(values.baseline) ? JSON.parse(readFileSync(values.baseline, 'utf8')) : undefined;
   const comparison = compareBenchmarks({ benchmarks }, values['write-baseline'] ? undefined : baseline, { checkTargets: values.targets === true });
 
   if (values['write-baseline']) {
@@ -127,7 +162,9 @@ function run() {
     writeFileSync(values.baseline, `${JSON.stringify(measured, null, 2)}\n`);
   }
   if (values.output) writeFileSync(values.output, `${JSON.stringify(comparison, null, 2)}\n`);
+  if (values.summary) appendFileSync(values.summary, summaryOf(comparison, baseline, { checkTargets: values.targets === true }));
   console.log(JSON.stringify(comparison, null, 2));
+  if (values.targets && comparison.failures.length > 0) process.exitCode = 1;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) run();

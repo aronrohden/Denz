@@ -36,7 +36,7 @@ The planning and apply details are in the Testing, Planning flow and Apply flow 
 - **Plan conflicts:** if the code needs a different spec or design decision, pause only the affected work and put the conflict and a proposed amendment in the next question bundle. Revise with `/opsx-update` before resuming. Never edit a spec or design only to match the code (exception: the infeasible-requirement fallback in the Apply flow rule).
 - **Result classes:** classify every check as Passed, Failed, Not run (with reason), Inconclusive or Not applicable. A failure blocks. A check that can't run here (e.g. a real-device check) is disclosed but doesn't block.
 - **Reports:** every apply report and PR body has an **Outstanding verification** section (check, reason, remaining risk) or `None`. Never imply checks passed or ran when they didn't.
-- **Coverage:** every feature and every OpenSpec spec scenario needs passing automated test coverage. Before marking a task done, map each of its scenarios to its test and the assertion that proves it. Test counts alone are not evidence.
+- **Coverage:** every feature and every OpenSpec spec scenario needs passing automated test coverage. Before marking a task done, map each of its scenarios to its test and the assertion that proves it. Test counts alone are not evidence. Exception: performance targets and scenarios are proven at the release performance gate; report them as not run, which does not block. No new timing bounds outside `*TimingTest`, and feature changes add none.
 - **Targeted tests while writing:** until all of a change's code is written, run only the tests for what you touched. Run the full local suites once, after the whole change is written. State this in every implementer prompt.
 - **No strict TDD:** test ordering never blocks work and is never reviewed. Ignore the strict-TDD parts of the generated OpenSpec Plus skills and prompts, and never load `openspec-plus-tdd`.
 - **Test integrity:** never weaken or delete an assertion, or add `@Ignore`, to go green; fix the fixture or the code. Re-read stored state (Room, Table Storage) before asserting "saved" or "unchanged". Tests in a slice reference only code from that slice or earlier.
@@ -63,8 +63,7 @@ The everyday ones; the rest are in the folder `AGENTS.md` files.
 ## Emulator and performance runs (keep them rare)
 - Inside a slice use targeted JVM tests only. No emulator. Run `quickCheck` once, after the whole change is written.
 - `connectedCheck` and the Maestro smoke flow: run once at the end of a slice, and only if it touched window, insets, navigation, StrictMode or the manifest. CI's `android-device` runs them on every PR that changes app code, so do not re-run locally to re-confirm an unchanged result.
-- Local benchmarks and profile generation: never inside a slice. Run them once per change or direct PR, after all its code is written, and only if it touches a performance-sensitive path (startup, `Application`/`MainActivity`, navigation, shared scaffolding, scrolling lists, the baseline-profile journey). Skip them for feature screens, copy, theme tokens and tests, and report "benchmarks not run: no performance-sensitive change".
-- The nightly (`android-nightly`) is the performance monitor: it alerts on deterioration against the baseline. Decide from its reports whether a special local run is needed.
+- Benchmarks, baseline profile generation and timing tests never run during a change or direct PR: they run only at the release performance gate (`openspec/changes/play-readiness/design.md` D15), before the first closed test and every production release. A change reports its performance targets as "Not run: release performance gate", which does not block the merge. Nothing monitors performance in between.
 - Scripts that boot an emulator must end with `adb kill-server`; a lingering adb daemon keeps the shell open and looks like a hang.
 
 ## Models
@@ -80,7 +79,7 @@ Use OpenRouter for all work: Claude Opus 5.6 for planning, the final review, esc
 | OpenSpec apply, sync and archive | `openspec-apply` (main session) | `openrouter/anthropic/claude-sonnet-5.6#medium` |
 | Other main-session work; test backfill, bug-fix PRs; screenshot and visual checks | main session or `general` | `openrouter/anthropic/claude-sonnet-5.6#medium` |
 | Maestro flow authoring and debugging | `general` | pass `openrouter/anthropic/claude-opus-5.6#low` |
-| CI log triage, PR drafting; emulator, benchmark and profile runs; minor cleanup | `general` | pass `openrouter/anthropic/claude-sonnet-5.6#low` |
+| CI log triage, PR drafting; emulator, benchmark and profile runs (release gate only); minor cleanup | `general` | pass `openrouter/anthropic/claude-sonnet-5.6#low` |
 | Code exploration | `explore` | `openrouter/anthropic/claude-sonnet-5.6#low` |
 
 - The IDs are pinned versions (Claude 5.6). When moving to a newer version, update `opencode.json` and this table together.

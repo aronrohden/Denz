@@ -4,7 +4,6 @@ import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
-import assertk.assertions.isLessThan
 import assertk.assertions.isNull
 import dk.rohden.denz.domain.exercise.ExerciseName
 import dk.rohden.denz.domain.exercise.TrackingType
@@ -20,15 +19,12 @@ import dk.rohden.denz.domain.program.Session
 import dk.rohden.denz.domain.program.SetKind
 import org.junit.Test
 import kotlin.random.Random
-import kotlin.time.Duration
-import kotlin.time.measureTime
 
 private const val CHEST = "chest"
 private const val TRICEPS = "triceps"
 private const val QUADS = "quads"
 private const val MINUTES_PER_DAY = 24 * 60
 private const val RECOVERY_PROPERTY_HISTORIES = 500
-private const val TIMING_RUNS = 21
 
 class PlanRecoveryCheckerTest {
     private val chest = RecoveryMuscle(CHEST, "Chest", 48)
@@ -425,24 +421,10 @@ class PlanRecoveryCheckerTest {
     }
 
     @Test
-    fun typicalIncrementalAndLargeColdChecksMeetTheirBudgets() {
-        val typical = referenceProgram(phases = 3, days = 7, sessionsPerDay = 2, blocksPerSession = 8)
+    fun theLargeReferenceProgramHasItsFullSize() {
         val large = referenceProgram(phases = 3, days = 7, sessionsPerDay = 3, blocksPerSession = 10)
-        assertLargeReferenceProgram(large)
-        val inputs = referenceInputs()
-        val memo = RecoveryMemo()
-        memo.check(typical, inputs)
-        var nextTime = 8 * 60
-        val incremental =
-            median {
-                memo.check(withFirstSessionTime(typical, nextTime), inputs)
-                nextTime = if (nextTime == 8 * 60) 9 * 60 else 8 * 60
-            }
-        val cold = median { PlanRecoveryChecker.check(large, inputs) }
 
-        println("Recovery check typical incremental: $incremental; large cold: $cold")
-        assertThat(incremental.inWholeMilliseconds).isLessThan(16L)
-        assertThat(cold.inWholeMilliseconds).isLessThan(50L)
+        assertLargeReferenceProgram(large)
     }
 
     private fun assertLargeReferenceProgram(program: Program) {
@@ -463,41 +445,6 @@ class PlanRecoveryCheckerTest {
                 }
         assertThat(rows).isEqualTo(4_498)
     }
-
-    private fun withFirstSessionTime(
-        program: Program,
-        time: Int,
-    ): Program =
-        program.copy(
-            phases =
-                program.phases.mapIndexed { phaseAt, phase ->
-                    if (phaseAt != 0) {
-                        phase
-                    } else {
-                        phase.copy(
-                            days =
-                                phase.days.mapIndexed { dayAt, day ->
-                                    if (dayAt != 0) {
-                                        day
-                                    } else {
-                                        day.copy(
-                                            sessions =
-                                                day.sessions.mapIndexed { sessionAt, session ->
-                                                    if (sessionAt ==
-                                                        0
-                                                    ) {
-                                                        session.copy(timeOfDayMinutes = time)
-                                                    } else {
-                                                        session
-                                                    }
-                                                },
-                                        )
-                                    }
-                                },
-                        )
-                    }
-                },
-        )
 
     private fun propertyInputs(
         random: Random,
@@ -562,77 +509,4 @@ class PlanRecoveryCheckerTest {
         changedPhases[phaseAt] = phase.copy(days = changedDays)
         return program.copy(phases = changedPhases)
     }
-
-    private fun referenceProgram(
-        phases: Int,
-        days: Int,
-        sessionsPerDay: Int,
-        blocksPerSession: Int,
-    ): Program =
-        Program(
-            id = "reference",
-            name = "Reference",
-            lifecycle = Lifecycle.Known.DRAFT,
-            creditName = null,
-            defaultKey = null,
-            phases =
-                List(phases) { phaseAt ->
-                    Phase(
-                        "phase-$phaseAt",
-                        null,
-                        PhaseLength.Once,
-                        0,
-                        List(days) { dayAt ->
-                            Day(
-                                "phase-$phaseAt-day-$dayAt",
-                                false,
-                                List(sessionsPerDay) { sessionAt ->
-                                    val sessionId = "$phaseAt-$dayAt-$sessionAt"
-                                    Session(
-                                        sessionId,
-                                        null,
-                                        7 * 60,
-                                        List(blocksPerSession) { blockAt ->
-                                            referenceBlock(sessionId, blockAt)
-                                        },
-                                    )
-                                },
-                            )
-                        },
-                    )
-                },
-        )
-
-    private fun referenceBlock(
-        sessionId: String,
-        blockAt: Int,
-    ): Block =
-        block("$sessionId-$blockAt", "exercise-${blockAt % 4}").copy(
-            sets =
-                List(6) { setAt ->
-                    PlanSet(
-                        id = "$sessionId-$blockAt-set-$setAt",
-                        kind = SetKind.Known.WORKING,
-                        reps = 8,
-                        weightKg = 60.0,
-                        durationSeconds = null,
-                        distanceM = null,
-                        cooldownSeconds = null,
-                        effectiveCooldownSeconds = null,
-                    )
-                },
-        )
-
-    private fun referenceInputs() =
-        RecoveryInputs.create(
-            listOf(chest, triceps, quads),
-            mapOf(
-                "exercise-0" to listOf(CHEST),
-                "exercise-1" to listOf(TRICEPS),
-                "exercise-2" to listOf(QUADS),
-                "exercise-3" to listOf(CHEST, TRICEPS, QUADS),
-            ),
-        )
-
-    private fun median(block: () -> Unit): Duration = List(TIMING_RUNS) { measureTime(block) }.sorted()[TIMING_RUNS / 2]
 }

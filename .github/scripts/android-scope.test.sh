@@ -73,7 +73,7 @@ git mv infra/bootstrap/storage.tf android/storage.tf
 git commit -qm rename
 check "rename into Android" pull_request HEAD~1 HEAD false false
 
-for file in .github/workflows/android-nightly.yml .github/workflows/unknown.yml \
+for file in .github/workflows/android-nightly.yml .github/workflows/android-performance.yml .github/workflows/unknown.yml \
   .github/scripts/unknown.sh .agents/skills/example/script.py backend-tools/script.sh \
   android/third-party/icons/README.md android/app/gradle.lockfile android/Main.kt unknown/file \
   backend/openapi/denz-api.json; do

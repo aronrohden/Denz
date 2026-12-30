@@ -85,7 +85,7 @@ After `workout-logging` the owner can log a real gym session, but Denz does noth
   - The rest countdown redraws only its own ring and text and never stalls logging.
   - Notification updates are event-driven, coalesced and rate-limited, and never posted from the main thread. Chronometers count on the system side, so no per-second updates are posted.
   - Background work is limited to one inexact wake-up at the end of each rest and a few reminder jobs per day.
-  - Measured with the existing frame-timing journey, micro-timing tests and the nightly benchmarks.
+  - Targets are measured at the release performance gate (`play-readiness` D15).
 - **Security**:
   - New surface: notification content on the lock screen (minimal public versions) and notification actions that change the log (non-exported receivers, immutable explicit pending intents, validated extras, unlock required).
   - New permissions: posting notifications (runtime, requested in context), promoted notifications and vibration (install-time).

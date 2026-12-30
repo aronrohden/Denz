@@ -239,7 +239,7 @@ Documented in `android/play/closed-testing.md` and AGENTS.md (owner steps):
 | No local prod apply | Existing `apply dev has no production target*` cases stay green; the agent rule is procedural | `infra/owner/test-owner.ps1` |
 | Prod live plan | `infra-plan` with `plan-check.ps1` | `infra-plan` |
 | Prod health, pages with contact email, final privacy text, posture | `smoke-health.ps1 -RequireFinalPrivacy` and posture smoke | `deploy-prod` |
-| Startup and frame timing on the release-equivalent build | Macrobenchmark on `benchmarkRelease`, S25 Ultra | owner run, recorded in the PR |
+| Startup and frame timing on the release-equivalent build | Release performance gate (D15) | owner run, recorded in the release PR |
 | Live account deletion in dev with a real email one-time-passcode account: accepted by `Denz.AccountTool`, identity gone, same email signs up to an empty account | Owner manual check, blocks every Play upload (D12) | manual |
 | Deletion tool per environment: selection, refusal of anything else, prod not set up, sign-in for the other environment only, no connection, customer checks; pinned values match the committed tenant ids (D14) | xUnit with Azurite and the fake Graph | `dotnet test backend` |
 | Backend accepts dev or prod storage, never a mix or another account (D14) | xUnit | `dotnet test backend` |
@@ -284,12 +284,39 @@ Documented in `android/play/closed-testing.md` and AGENTS.md (owner steps):
 - **Live test in prod** (tasks.md 6.4a): possible only with a Play-installed build (D4), so it follows the internal-track check and blocks the closed-track promotion. It covers both the in-app path and `request`, and leaves no test account behind.
 - **Alternatives rejected**: tenant and storage as arguments or settings (a typo closes records without deleting anyone); reading the values from tfvars at run time (an edited file would redirect deletions); a second tool for prod (duplicate safety checks); `dev` as default (a forgotten argument would look like "nothing pending" while prod requests age).
 
+### D15. Release performance gate
+
+The gate has these parts, all against the release candidate:
+
+| # | Part | How | Blocks the release when |
+|---|---|---|---|
+| 1 | Timing bounds and profile coverage | `android-performance` workflow, `timing` job | It fails |
+| 2 | Journeys complete and the profile can be generated | Same workflow, `benchmarks` job | It fails. A trend difference alone does not block |
+| 3 | Targets on the S25 Ultra | `:benchmark:connectedBenchmarkReleaseAndroidTest` with the phone attached, then `compare-benchmarks.mjs --results <json> --targets` | It fails or was not run |
+
+Order: extend the journeys, regenerate and commit the profile, run parts 1 and 2, then part 3. Results go in the release PR. A result counts for a commit that differs from the measured one only in version number or documentation. After a fix, only the parts it affects run again. The owner may accept a missed target in the release PR; nobody else can.
+
+When it is required: before the first closed testing release and before every release promoted to the production track (approved by the owner). Later closed testing updates and internal-track builds do not need it. No pipeline enforces it. It is a blocking task here, and a later production-launch change takes the same requirement over from the `release-readiness` spec.
+
+What the gate measures ("Exists" means a journey or timing test is already in the repository):
+
+| Capability | Targets | State |
+|---|---|---|
+| `ui-foundation`, `authentication`, `data-sync`, `default-content` | Cold start signed out, signed in with changes waiting, and on a fresh install; navigation frames; local write during sync | Exists, except a signed-out start of an install that is already set up |
+| `plan-editor`, `recovery-validation` | Large program open, scroll and drag; edit and recovery check bounds | Exists |
+| `calendar`, `scheduling` | First content, month swipe and list frames; projection bounds | Exists |
+| `exercise-library`, `gyms`, `portable-format` | Filter, lookup and import bounds; Exercises list scrolling while searching | Exists |
+| `workout-focus`, `rest-timers`, `notifications` | SET DONE to frame, rapid sets with the rest panel, list expand and drag at 120 Hz, restore after process death, card action latency | To write |
+| `personal-records`, `workout-summary`, `goals`, `achievements` | Detection, recalculation and evaluation bounds; Finish to summary; celebration frames; archive | To write |
+| `home-dashboard`, `progress-insights` | Cards after cold start, view swipe, Progress sections and trends with ten years of history | To write |
+| `body-metrics`, `full-backup` | History with 1,000 entries; backup and restore of ten years, and frames meanwhile | To write |
+
 ## Performance
 
 - **Main-thread impact**: the two new keys live in the existing `device_preferences` DataStore, which is already read in the background at start. The notice and tips render only after that flow emits. Tip selection is a list scan of at most a handful of entries. Writes run on the application scope. Release checks run at build time only.
 - **Expected latency**: notice and tips appear in the same frame as Home's other cards once preferences are loaded (no extra I/O). Dismissing is one frame plus the shared exit motion (≤ 300 ms token).
 - **Release targets** (from app-shell): median cold start at most 500 ms on the S25 Ultra; at least 95% of frames within the deadline and P99 at most 50 ms during navigation and scrolling.
-- **How measured**: the owner runs the startup and frame-timing macrobenchmarks on `benchmarkRelease` (same R8 and profiles as `release`) on the S25 Ultra before the first closed testing release and records the numbers in the PR. The nightly benchmarks keep alerting on regressions over 10%. The baseline profile journey includes Home with the health notice visible and acknowledged (assumed addition). The owner also checks the Play-installed internal track build for feel, since Play compiles with the bundled profile at install time. StrictMode runs during the Maestro notice and tip flow.
+- **How measured**: at the release performance gate (D15), on the release candidate. The baseline profile journey includes Home with the health notice visible and acknowledged (assumed addition). The owner also checks the Play-installed internal track build for feel, since Play compiles with the bundled profile at install time. StrictMode runs during the Maestro notice and tip flow.
 
 ## Security
 
@@ -374,7 +401,7 @@ Dev cost is unchanged.
    4. Run it for the app registrations. The owner sets up the prod user flow and checks it with `check-user-flow.ps1`. Commit only verified public configuration into `infra/env/prod.tfvars` and `android/app/auth/prod.properties` by PR, and configure the verified GitHub identifiers with separate authorization.
    The owner approves every run. Established state is preserved; if it is missing, stop for recovery.
 5. **Owner: privacy text**; the agent commits it. Then `deploy-prod` for compute and backend, approved by the owner, with the final-privacy smoke.
-6. **Owner: release**, only after the live account deletion test has passed (D12): bump the version, build and sign locally, tag, upload to internal, verify on devices, pass the live account deletion test in prod (D14), submit declarations and listing, promote to closed testing, invite testers. Run the deletion procedure for prod weekly from here on.
+6. **Owner: release**, only after the live account deletion test has passed (D12): bump the version, build and sign locally, tag, upload to internal, verify on devices, pass the live account deletion test in prod (D14), pass the release performance gate (D15), submit declarations and listing, promote to closed testing, invite testers. Run the deletion procedure for prod weekly from here on.
 
 Rollback: revert the PR. Release builds go back to dev configuration with `workout-logging`'s signing and versioning unchanged, so Play-installed builds sign in to dev again (their fingerprints stay registered there). Prod resources are removed through the pipeline, after users are told; the prod tenant and state storage have `prevent_destroy`. Uploaded Play releases can be halted in Play Console.
 

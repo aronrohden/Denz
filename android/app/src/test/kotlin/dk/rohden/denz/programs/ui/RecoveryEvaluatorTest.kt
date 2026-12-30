@@ -62,24 +62,19 @@ class RecoveryEvaluatorTest {
                             ),
                         ),
                 )
-            val elapsed =
-                kotlin.system.measureTimeMillis {
-                    val evaluations =
-                        withTimeout(5_000) {
-                            RecoveryEvaluator().evaluateMoveDayPositions(
-                                program = program,
-                                phaseId = "phase",
-                                dayId = "day-30",
-                                inputs = RecoveryInputs.empty(),
-                                conflicts = emptyList(),
-                            )
-                        }
-
-                    assertThat(evaluations.size).isEqualTo(MAX_DAYS_PER_PHASE)
-                    assertThat(evaluations.all { it.clearsConflict && !it.unavailable }).isEqualTo(true)
+            val evaluations =
+                withTimeout(5_000) {
+                    RecoveryEvaluator().evaluateMoveDayPositions(
+                        program = program,
+                        phaseId = "phase",
+                        dayId = "day-30",
+                        inputs = RecoveryInputs.empty(),
+                        conflicts = emptyList(),
+                    )
                 }
 
-            assertThat(elapsed < 5_000L).isEqualTo(true)
+            assertThat(evaluations.size).isEqualTo(MAX_DAYS_PER_PHASE)
+            assertThat(evaluations.all { it.clearsConflict && !it.unavailable }).isEqualTo(true)
         }
 
     @Test

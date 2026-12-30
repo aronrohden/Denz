@@ -209,8 +209,8 @@ Release bundles SHALL target an API level at or above Google Play's current mini
 - **WHEN** the release checks run with target API 37
 - **THEN** the target API check passes
 
-### Requirement: Release build performance targets are re-verified
-Startup and frame timing SHALL be measured on a build with the same optimisation and profiles as the release bundle, on the reference device, before the first closed testing release. Targets: median cold start at most 500 ms on the S25 Ultra; at least 95% of frames within the deadline and P99 frame time at most 50 ms during navigation and scrolling.
+### Requirement: Performance gate before a release to testers or production
+Before the first closed testing release, and before every release promoted to production, all performance targets in the specs SHALL be measured on the release candidate. The measurement SHALL use a build with the release's optimisation and profiles, on the reference device where a target names it. A missed or missing result SHALL hold the release until it is fixed or the owner accepts it in the release PR.
 
 #### Scenario: Reference device measurement
 - **GIVEN** a release-equivalent build on the S25 Ultra
@@ -219,9 +219,24 @@ Startup and frame timing SHALL be measured on a build with the same optimisation
 - **AND** at least 95% of frames meet the deadline with P99 at most 50 ms
 
 #### Scenario: Target missed
-- **GIVEN** a benchmark result misses a target
+- **GIVEN** a gate result misses a target
 - **WHEN** the result is recorded
-- **THEN** the first closed testing release is held until the target is met or the owner accepts the result in the PR
+- **THEN** the release is held until the target is met or the owner accepts the result in the release PR
+
+#### Scenario: Gate not run
+- **GIVEN** no gate result exists for the release candidate
+- **WHEN** the release is about to be promoted
+- **THEN** it is held until the gate has run
+
+#### Scenario: Screen missing from the startup profile
+- **GIVEN** a screen has no rules in the committed startup profile
+- **WHEN** the gate runs
+- **THEN** it fails and names the screen
+
+#### Scenario: Internal testing build
+- **GIVEN** a build for the owner's own devices on the internal testing track
+- **WHEN** it is uploaded
+- **THEN** no gate result is needed
 
 ### Requirement: Health disclaimer on first use
 On first use on a device, Home's Current view SHALL show a notice that Denz is not medical advice and that the user should consult a professional before starting a training programme. The notice SHALL be the first item of the Current view, above every workout card. It SHALL NOT block any action and SHALL stay visible there until the user acknowledges it once.

@@ -20,7 +20,7 @@ Each change is applied as its own change and PR, and depends only on changes abo
 
 | # | Change | Depends on | Owner input before or during apply |
 |---|---|---|---|
-| 1 | `app-shell` (done, archived 2026-12-17) | - | Owner checkpoint passed on the S25 Ultra. Tab S9 and the S25 Ultra reference-device benchmark are still to do |
+| 1 | `app-shell` (done, archived 2026-12-17) | - | Owner checkpoint passed on the S25 Ultra. Tab S9 is still to do |
 | 2 | `local-user-settings` (done, archived 2026-12-21) | 1 | - |
 | 3 | `azure-foundation` (done, archived 2026-12-23) | 1 | Approve the OpenAPI extension; owner runs the bootstrap apply |
 | 4 | `sign-in` (done, archived 2026-12-24) | 2, 3 | Approve the shared debug keystore; confirm tenant name `ciamdenzdeveu` |
@@ -30,9 +30,10 @@ Each change is applied as its own change and PR, and depends only on changes abo
 | 8 | `exercise-master-data` (done, archived 2026-12-26) | 2, 5 | Confirm fixed ids for default content; review starter content |
 | 9 | `portable-format` (done, archived 2026-12-27) | 8 | - |
 | 10 | `gyms` (done, archived 2026-12-27) | 8, 9 | Owner review of the assumed defaults and derived child ids is still to do |
-| 11 | `program-editor` (done, archived 2026-12-28) | 8, 9, 10 | Owner checkpoint (build a real program) and the large-program speed check on the S25 Ultra are still to do, before `recovery-validation`; demo program (non-blocking) |
-| 12 | `recovery-validation` (done, archived 2026-12-29) | 8, 11 | The editor's frame targets with recovery checks are still to be shown on the S25 Ultra |
+| 11 | `program-editor` (done, archived 2026-12-28) | 8, 9, 10 | Owner checkpoint (build a real program) is still to do, before `recovery-validation`; demo program (non-blocking) |
+| 12 | `recovery-validation` (done, archived 2026-12-29) | 8, 11 | - |
 | 13 | `scheduling-calendar` | 11, 12 | Confirm Push / Skip / Pick up the slack split |
+| 13a | `defer-performance-to-release` | - | Merged before `workout-logging` starts: performance is measured only at the release performance gate |
 | 14 | `workout-logging` | 10, 12, 13 | Approve the upload key; owner checkpoint (real gym session); Play internal track starts |
 | 15 | `timers-notifications` | 14 | Samsung Now Bar check on S25 Ultra |
 | 16 | `records-summary` | 14 | - |
@@ -41,7 +42,7 @@ Each change is applied as its own change and PR, and depends only on changes abo
 | 19 | `goals-achievements` | 16, 18 | - |
 | 20 | `body-metrics` | 15, 16, 17, 18, 19 | - |
 | 21 | `full-backup` | 4, 9, 20 | - |
-| 22 | `play-readiness` | 7, 14, all above | Approve prod cost; final privacy text and developer name. Update its design first: prod changes only through a pipeline. **Before any Play upload:** pass the live account deletion test (see `infra/verification.md`) |
+| 22 | `play-readiness` | 7, 14, all above | Approve prod cost; final privacy text and developer name. Update its design first: prod changes only through a pipeline. **Before any Play upload:** pass the live account deletion test (see `infra/verification.md`). **Release performance gate** (its design D15) also covers the open speed checks: the `app-shell` reference-device benchmark, the large program in `program-editor`, the editor's frame targets with recovery checks, and the calendar measurement (`scheduling-calendar` task 8.3), all on the S25 Ultra |
 
 ## Decisions waiting on the owner
 
