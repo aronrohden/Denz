@@ -226,7 +226,7 @@ class ScheduleMovementIntentsTest : ScheduleIntentsTestFixture() {
         assertThat(rule.skippedOver.map { it.name }).containsExactly("Pull")
         assertThat(plan.decisions.filterIsInstance<Decision.StartAhead>()).hasSize(1)
         assertThat(moved.sessions.map { it.name to it.date })
-            .containsExactly("Legs" to today, "Pull" to today.plusDays(1), "Next" to today.plusDays(4))
+            .containsExactly("Legs" to today, "Pull" to today.plusDays(2), "Next" to today.plusDays(4))
     }
 
     @Test
@@ -254,7 +254,7 @@ class ScheduleMovementIntentsTest : ScheduleIntentsTestFixture() {
                 "Pull" to SessionStatus.SKIPPED,
                 "Next" to SessionStatus.PLANNED,
             )
-        assertThat(skipped.sessions.last().date).isEqualTo(today.plusDays(4))
+        assertThat(skipped.sessions.last().date).isEqualTo(today.plusDays(2))
     }
 
     @Test
@@ -347,6 +347,8 @@ class ScheduleMovementIntentsTest : ScheduleIntentsTestFixture() {
             assertPushProperty(seed)
             assertSkipProperty(seed)
             assertSkipAfterPushProperty(seed)
+            assertStartEarlyProperty(seed)
+            assertStartAheadProperty(seed)
         }
         repeat(20, ::assertPickupProperty)
     }
@@ -410,6 +412,58 @@ class ScheduleMovementIntentsTest : ScheduleIntentsTestFixture() {
 
         assertThat(skipped.sessions.map { it.occurrence to it.date })
             .isEqualTo(pushed.sessions.map { it.occurrence to it.date })
+    }
+
+    private fun assertStartEarlyProperty(seed: Int) {
+        val schedule = restingSchedule(seed)
+        val first = performed(run(schedule), schedule, "S0", start)
+        val original = project(schedule, start, performed = listOf(first))
+        val next = original.sessions[1]
+        val today = start.plusDays(seed % (next.date.toEpochDay() - start.toEpochDay() + 1))
+        val log = performed(run(schedule), schedule, next.sessionId, today)
+
+        val started = project(schedule, today, performed = listOf(first, log))
+
+        val shift = next.date.toEpochDay() - today.toEpochDay()
+        assertThat(started.sessions.drop(1).map { it.date })
+            .isEqualTo(original.sessions.drop(1).map { it.date.minusDays(shift) })
+        assertThat(started.entries.zipWithNext().all { (a, b) -> !b.date.isBefore(a.date) }).isEqualTo(true)
+        assertThat(project(schedule, start, performed = listOf(first))).isEqualTo(original)
+    }
+
+    private fun assertStartAheadProperty(seed: Int) {
+        val schedule = restingSchedule(seed)
+        val first = performed(run(schedule), schedule, "S0", start)
+        val original = project(schedule, start, performed = listOf(first))
+        val targetIndex = 2 + seed % (original.sessions.size - 2)
+        val target = original.sessions[targetIndex]
+        val log = performed(run(schedule), schedule, target.sessionId, start)
+
+        StartAheadChoice.entries.forEach { choice ->
+            val plan = requirePlan(original, ScheduleIntent.StartAhead(target.occurrence, choice), start, seed + 6_000)
+            val after = project(schedule, start, performed = listOf(first, log), decisions = plan.decisions)
+            val open = after.sessions.filter { it.status != SessionStatus.SKIPPED }
+
+            assertThat(open.zipWithNext().all { (a, b) -> !b.date.isBefore(a.date) }).isEqualTo(true)
+            if (choice == StartAheadChoice.SKIP_SKIPPED_OVER) {
+                val shift = target.date.toEpochDay() - start.toEpochDay()
+                assertThat(open.drop(2).map { it.date })
+                    .isEqualTo(original.sessions.drop(targetIndex + 1).map { it.date.minusDays(shift) })
+                assertThat(after.sessions.filter { it.status == SessionStatus.SKIPPED }.map { it.date })
+                    .isEqualTo(original.sessions.subList(1, targetIndex).map { it.date })
+            }
+            val undone = project(schedule, start, performed = listOf(first))
+            assertThat(undone).isEqualTo(original)
+        }
+    }
+
+    private fun restingSchedule(seed: Int): ScheduleSkeleton {
+        val random = kotlin.random.Random(seed)
+        val days =
+            (0 until 6).flatMap { index ->
+                listOf(training("S$index")) + List(random.nextInt(3)) { rest() }
+            }
+        return skeleton(listOf(phase(days = days)), "resting-$seed")
     }
 
     private fun assertPickupProperty(seed: Int) {

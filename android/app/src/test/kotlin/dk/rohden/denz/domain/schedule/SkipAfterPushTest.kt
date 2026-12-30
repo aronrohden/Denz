@@ -127,10 +127,11 @@ class SkipAfterPushTest : ScheduleIntentsTestFixture() {
         val startedAfterOlderSkip = project(schedule, today, performed = legsToday, decisions = olderRows)
 
         assertThat(allowed.needsChoice).isEqualTo(false)
-        assertThat(started.sessions.take(2).map { Triple(it.name, it.date, it.status) })
+        assertThat(started.sessions.map { Triple(it.name, it.date, it.status) })
             .containsExactly(
                 Triple("Pull", start, SessionStatus.SKIPPED),
                 Triple("Legs", today, SessionStatus.DONE),
+                Triple("Next", start, SessionStatus.PLANNED),
             )
         assertThat(started.sessions.map { it.name to it.date })
             .isEqualTo(startedAfterOlderSkip.sessions.map { it.name to it.date })

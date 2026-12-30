@@ -27,7 +27,12 @@ abstract class ScheduleIntentsTestFixture {
         today: LocalDate,
         id: Int = 1,
     ) = checkNotNull(
-        ScheduleIntents.plan(projection, intent, today, Instant.EPOCH) { "decision-$id-${nextId++}" },
+        ScheduleIntents.plan(
+            projection,
+            intent,
+            today,
+            Instant.EPOCH,
+        ) { "decision-$id-${nextId++}" },
     )
 
     protected var nextId = 0
@@ -105,5 +110,7 @@ abstract class ScheduleIntentsTestFixture {
             sessions = sessions.map { ScheduleSession(it, it, null) },
         )
 
-    protected fun rest() = ScheduleDay("rest", Instant.EPOCH, true, emptyList())
+    protected fun rest() = ScheduleDay("rest-${restDays++}", Instant.EPOCH, true, emptyList())
+
+    private var restDays = 0
 }

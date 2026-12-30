@@ -101,8 +101,8 @@ object ScheduleIntents {
                 } else {
                     emptyList()
                 }
-            // The target must move ahead of the in-between slots for either choice. The choice controls whether those
-            // slots follow it or are marked skipped; the performed record anchors the target itself to its actual day.
+            // The target moves ahead of the in-between slots for either choice. "Skip them" also skips those, at the
+            // same instant, so they take no day; the performed record anchors the target to its actual day.
             listOf(startAhead) + skipped
         }
     }

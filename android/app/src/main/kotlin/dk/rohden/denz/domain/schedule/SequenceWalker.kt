@@ -19,6 +19,8 @@ sealed interface ScheduleSlot {
         val day: ScheduleDay,
         val dayNumber: Int,
         val dayCount: Int,
+        /** Started ahead of with "Skip them": once skipped, the slot takes no calendar day. */
+        val passedOver: Boolean = false,
     ) : ScheduleSlot {
         val key = SlotKey(phaseId, iteration, day.id)
     }
@@ -27,6 +29,7 @@ sealed interface ScheduleSlot {
         override val phaseId: String,
         override val iteration: Int,
         val index: Int,
+        val passedOver: Boolean = false,
     ) : ScheduleSlot {
         val key = GapKey(phaseId, iteration, index)
     }
@@ -52,28 +55,58 @@ object SequenceWalker {
                     val target = skeleton.daySlot(decision.targetSlot, operations) ?: return@mapNotNull null
                     val before = skeleton.daySlot(decision.beforeSlot, operations) ?: return@mapNotNull null
                     if (target.key == before.key) return@mapNotNull null
-                    StartAheadSlot(target, before.key, decision)
+                    StartAheadSlot(target, before.key, decision, skeleton.restDaysAfter(target.key, operations))
                 }
-        val movedSlots = aheadSlots.mapTo(mutableSetOf()) { it.target.key }
-        val slotsBefore =
+        return reordered(skeleton.baseWalk(operations), aheadSlots, ordered)
+    }
+
+    /**
+     * Places each started-ahead day, with the rest days that follow it, before the slot it was started ahead of. The
+     * slots it passed keep their order. "Skip them" writes its skips together with the start, at the same instant.
+     */
+    private fun reordered(
+        slots: Sequence<ScheduleSlot>,
+        aheadSlots: List<StartAheadSlot>,
+        decisions: List<Decision>,
+    ): Sequence<ScheduleSlot> {
+        val skippedAt = decisions.filterIsInstance<Decision.SkipSession>().mapTo(mutableSetOf()) { it.createdAt }
+        val movedKeys = aheadSlots.flatMapTo(mutableSetOf()) { move -> move.block.map(ScheduleSlot.Day::key) }
+        val movesBefore =
             aheadSlots
                 .groupBy(StartAheadSlot::before)
-                .mapValues { (_, moves) ->
-                    moves
-                        .sortedWith(compareBy({ it.decision.createdAt }, { it.decision.id }))
-                        .map(StartAheadSlot::target)
-                }
+                .mapValues { (_, moves) -> moves.sortedWith(compareBy({ it.decision.createdAt }, { it.decision.id })) }
+        val skipping = aheadSlots.filter { it.decision.createdAt in skippedAt }
 
         return sequence {
-            for (slot in skeleton.baseWalk(operations)) {
+            val passed = mutableSetOf<SlotKey>()
+            val open = mutableSetOf<SlotKey>()
+            for (slot in slots) {
                 if (slot is ScheduleSlot.Day) {
-                    slotsBefore[slot.key].orEmpty().forEach { yield(it) }
-                    if (slot.key !in movedSlots) yield(slot)
+                    movesBefore[slot.key].orEmpty().forEach { yieldAll(it.block) }
+                    skipping.forEach { move ->
+                        if (move.before == slot.key && move.target.key !in passed) open += move.target.key
+                    }
+                    passed += slot.key
+                    open -= slot.key
+                    if (slot.key !in movedKeys) yield(slot.copy(passedOver = open.isNotEmpty()))
+                } else if (slot is ScheduleSlot.Gap) {
+                    yield(slot.copy(passedOver = open.isNotEmpty()))
                 } else {
                     yield(slot)
                 }
             }
         }
+    }
+
+    private fun ScheduleSkeleton.restDaysAfter(
+        key: SlotKey,
+        operations: PhaseOperations,
+    ): List<ScheduleSlot.Day> {
+        val days = phases.first { it.id == key.phaseId }.days
+        return days
+            .drop(days.indexOfFirst { it.id == key.dayId } + 1)
+            .takeWhile { it.sessions.isEmpty() }
+            .mapNotNull { daySlot(SlotKey(key.phaseId, key.iteration, it.id), operations) }
     }
 
     private fun ScheduleSkeleton.baseWalk(operations: PhaseOperations): Sequence<ScheduleSlot> =
@@ -193,7 +226,10 @@ object SequenceWalker {
         val target: ScheduleSlot.Day,
         val before: SlotKey,
         val decision: Decision.StartAhead,
-    )
+        val restAfter: List<ScheduleSlot.Day>,
+    ) {
+        val block = listOf(target) + restAfter
+    }
 
     private fun Int?.orZero() = this ?: 0
 
