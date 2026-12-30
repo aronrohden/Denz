@@ -1,80 +1,107 @@
 package dk.rohden.denz.benchmark
 
+import android.os.Trace
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.Until
 import java.util.regex.Pattern
 
-private const val CALENDAR_PROGRAM_COUNT = 3
-private const val MONTH_SWIPE_COUNT = 12
+const val CALENDAR_FIRST_CONTENT_SECTION = "calendarFirstContent"
+
+private const val MONTH_SWIPES = 12
+private const val SWIPE_STEPS = 20
 private const val IMPORT_TIMEOUT_MS = 30_000L
-private const val CALENDAR_PROGRAM_FILE_PREFIX = "calendar-program-"
-private const val CALENDAR_PROGRAM_FILE_SUFFIX = ".denz.json"
-private const val FIRST_CALENDAR_SESSION = "Calendar Program 1 · Session 1"
+private const val CONTENT_TIMEOUT_MS = 5_000L
 
-/** Seeds three imported active programs with 60 planned sessions each. */
+private val TODAYS_SESSION = "${calendarProgram(1)} · Session 1"
+
+// The first sessions of all the programs are on the day they were started.
+private val TODAY_CELL: BySelector =
+    By.desc(Pattern.compile(".*, today, ${calendarProgram(1)}, Session 1, today.*"))
+
+/** Imports the calendar programs and starts them today, unless they are there already. Start from [clearApp]. */
 fun MacrobenchmarkScope.ensureCalendarPrograms() {
-    openProgramsTab()
-    for (programNumber in 1..CALENDAR_PROGRAM_COUNT) {
-        val programName = "Calendar Program $programNumber"
-        if (!device.hasObject(By.text(programName))) {
-            openFileFromAnotherApp(
-                "$FILES_URI/$CALENDAR_PROGRAM_FILE_PREFIX$programNumber$CALENDAR_PROGRAM_FILE_SUFFIX",
-            )
-            click(By.text("Import"))
-            val imported = By.text("Imported $programName")
-            check(device.wait(Until.hasObject(imported), IMPORT_TIMEOUT_MS)) {
-                "$programName was not imported"
-            }
-            click(By.text("Done"))
+    openPrograms()
+    requireObject(By.text(Pattern.compile("Start blank|Active")))
+    if (device.hasObject(By.text("Active"))) return openTopLevel("Home")
+    (1..CALENDAR_PROGRAMS).forEach { number ->
+        openFileFromAnotherApp("$FILES_URI/${calendarProgramFileName(number)}")
+        click(By.text("Import"))
+        val imported = By.text("Imported ${calendarProgram(number)}")
+        check(device.wait(Until.hasObject(imported), IMPORT_TIMEOUT_MS)) {
+            "${calendarProgram(number)} was not imported"
         }
-
-        openProgramsTab()
-        click(By.text(programName))
-        if (device.hasObject(By.text("Start"))) {
-            click(By.text("Start"))
-            requireObject(By.text("Choose a start date"))
-            click(By.text("Start on this date"))
-            check(device.wait(Until.gone(By.text("Choose a start date")), IMPORT_TIMEOUT_MS)) {
-                "$programName did not start"
-            }
+        click(By.text("Done"))
+        launchHome()
+        openPrograms()
+        click(By.text(calendarProgram(number)))
+        click(By.text("Start"))
+        click(By.text("Start on this date"))
+        check(device.wait(Until.gone(By.text("Start")), IMPORT_TIMEOUT_MS)) {
+            "${calendarProgram(number)} was not started"
         }
         navigateUp()
+        requireObject(By.desc("Actions for ${calendarProgram(number)}"))
     }
-    launchHome()
+    openTopLevel("Home")
 }
 
-/** Exercises the three-program month, agenda, day sheet and session preview. */
+/** Swipes through a year of months, flings the list, and opens today's sheet and a session's preview. */
 fun MacrobenchmarkScope.calendarJourney() {
     openTopLevel("Plan")
+    // Plan comes back on the tab it was left on.
     click(By.text("Calendar"))
-    click(By.text("Month"))
-    requireObject(By.text("Today"))
-
-    val startX = device.displayWidth * 4 / 5
-    val endX = device.displayWidth / 5
-    val centerY = device.displayHeight / 2
-    repeat(MONTH_SWIPE_COUNT) {
-        device.swipe(startX, centerY, endX, centerY, 20)
+    requireObject(TODAY_CELL)
+    repeat(MONTH_SWIPES) {
+        val y = device.displayHeight / 2
+        device.swipe(device.displayWidth * 4 / 5, y, device.displayWidth / 5, y, SWIPE_STEPS)
         device.waitForIdle()
     }
+    check(!device.hasObject(TODAY_CELL)) { "The months did not turn" }
     click(By.text("Today"))
-
+    requireObject(TODAY_CELL)
     click(By.text("List"))
-    requireObject(By.text(FIRST_CALENDAR_SESSION))
+    requireObject(By.text(TODAYS_SESSION))
     scrollContent()
-
     click(By.text("Month"))
-    val dayWithSession = By.desc(Pattern.compile(".*Calendar Program 1, Session 1.*"))
-    click(dayWithSession)
-    requireObject(By.text(FIRST_CALENDAR_SESSION))
-    click(By.text(FIRST_CALENDAR_SESSION))
-    requireObject(By.text("Calendar Program 1"))
+    click(TODAY_CELL)
+    click(By.text(TODAYS_SESSION))
+    // The name alone is only on the preview.
+    requireObject(By.text(calendarProgram(1)))
     navigateUp()
-    requireObject(By.text("Month"))
+    requireObject(TODAY_CELL)
+    openTopLevel("Home")
 }
 
-private fun MacrobenchmarkScope.openProgramsTab() {
+/**
+ * Opens Plan, whose first tab is the calendar, and traces the time from the tap until today's sessions can be read. That
+ * is later than the first content, and it includes reading the screen from this process, so it is an upper bound.
+ */
+fun MacrobenchmarkScope.openCalendar() {
+    val plan = requireObject(By.text("Plan")).visibleCenter
+    val configurator = Configurator.getInstance()
+    val idleTimeout = configurator.waitForIdleTimeout
+    // Every look at the screen would otherwise wait for half a second without a change.
+    configurator.waitForIdleTimeout = 0
+    try {
+        device.click(plan.x, plan.y)
+        val deadline = System.currentTimeMillis() + CONTENT_TIMEOUT_MS
+        Trace.beginSection(CALENDAR_FIRST_CONTENT_SECTION)
+        try {
+            while (!device.hasObject(TODAY_CELL)) {
+                check(System.currentTimeMillis() < deadline) { "The calendar did not show today's sessions" }
+            }
+        } finally {
+            Trace.endSection()
+        }
+    } finally {
+        configurator.waitForIdleTimeout = idleTimeout
+    }
+}
+
+private fun MacrobenchmarkScope.openPrograms() {
     openTopLevel("Plan")
     click(By.text("Programs"))
 }

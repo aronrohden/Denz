@@ -8,13 +8,28 @@ const TARGETS = {
   frameDurationP99Ms: 50,
   largeProgramFrameOverrunP95Ms: 0,
   largeProgramFrameDurationP99Ms: 50,
+  calendarFrameOverrunP95Ms: 0,
+  calendarFrameDurationP99Ms: 50,
+  calendarFirstContentMedianMs: 300,
 };
-const MINIMUM_ITERATIONS = { startup: 10, freshStartup: 10, frames: 5, largeProgramFrames: 5 };
+const MINIMUM_ITERATIONS = {
+  startup: 10,
+  freshStartup: 10,
+  frames: 5,
+  largeProgramFrames: 5,
+  calendarFrames: 5,
+  calendarFirstContent: 10,
+};
 const REGRESSION_THRESHOLD = 0.1;
 // Frame overrun can be negative or near zero, so a relative rule does not apply; the deadline target alone gates it.
 const REGRESSION_METRICS = ['startupMedianMs', 'frameDurationP99Ms'];
 // Compared only once the baseline holds a value for them. The cold start of a fresh install has no target.
-const BASELINE_OPTIONAL_METRICS = ['freshStartupMedianMs', 'largeProgramFrameDurationP99Ms'];
+const BASELINE_OPTIONAL_METRICS = [
+  'freshStartupMedianMs',
+  'largeProgramFrameDurationP99Ms',
+  'calendarFrameDurationP99Ms',
+  'calendarFirstContentMedianMs',
+];
 
 // Absolute targets apply to a reference-device run (--targets). The nightly emulator only monitors the trend against the baseline.
 export function compareBenchmarks(benchmarkData, baseline, { checkTargets = false } = {}) {
@@ -54,6 +69,8 @@ function measurementsFrom({ benchmarks }) {
   const freshStartup = benchmarkNamed(benchmarks, 'FreshInstallStartupBenchmark');
   const frames = benchmarkNamed(benchmarks, 'FrameTimingBenchmark');
   const largeProgramFrames = benchmarkNamed(benchmarks, 'LargeProgramFrameTimingBenchmark');
+  const calendarFrames = benchmarkNamed(benchmarks, 'CalendarFrameTimingBenchmark');
+  const calendarFirstContent = benchmarkNamed(benchmarks, 'CalendarFirstContentBenchmark');
   return {
     startupMedianMs: startup.metrics?.timeToInitialDisplayMs?.median,
     frameOverrunP95Ms: frames.sampledMetrics?.frameOverrunMs?.P95,
@@ -61,11 +78,16 @@ function measurementsFrom({ benchmarks }) {
     freshStartupMedianMs: freshStartup.metrics?.timeToInitialDisplayMs?.median,
     largeProgramFrameOverrunP95Ms: largeProgramFrames.sampledMetrics?.frameOverrunMs?.P95,
     largeProgramFrameDurationP99Ms: largeProgramFrames.sampledMetrics?.frameDurationCpuMs?.P99,
+    calendarFrameOverrunP95Ms: calendarFrames.sampledMetrics?.frameOverrunMs?.P95,
+    calendarFrameDurationP99Ms: calendarFrames.sampledMetrics?.frameDurationCpuMs?.P99,
+    calendarFirstContentMedianMs: calendarFirstContent.metrics?.calendarFirstContentFirstMs?.median,
     iterations: {
       startup: startup.repeatIterations,
       freshStartup: freshStartup.repeatIterations,
       frames: frames.repeatIterations,
       largeProgramFrames: largeProgramFrames.repeatIterations,
+      calendarFrames: calendarFrames.repeatIterations,
+      calendarFirstContent: calendarFirstContent.repeatIterations,
     },
   };
 }
