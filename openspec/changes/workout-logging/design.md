@@ -430,7 +430,7 @@ It is tested with `MigrationTestHelper` in `connectedCheck`. The schema conventi
 | Process death: recreate the activity with saved state and kill the process mid-workout | Robolectric recreation tests and an instrumented test | quickCheck / `connectedCheck` |
 | Migration | `MigrationTestHelper` | `connectedCheck` |
 | `buildSrc`: version formula, monotonic check, keystore scan, debug-key guard | JUnit in `buildSrc` | quickCheck / `android-assemble` |
-| Journey: offline → start planned session → SET DONE ×3 → stepper → type "62,5" (da-DK) → Change to other equipment → Do now → skip set → undo → leave to Plan → mini bar → return → process kill and relaunch → finish → log detail edit; quick workout → Save as session | Maestro flow (smoke tag), StrictMode clean | CI `android-device` |
+| Journey: offline → start planned session → SET DONE ×3 → stepper → type "62,5" (da-DK) → Change to other equipment → Do now → skip set → undo → leave to Plan → mini bar → return → process kill and relaunch → finish → log detail edit; quick workout → Save as session | Maestro flow (smoke tag), StrictMode clean | Local emulator (`maestro test`) |
 | Performance: SET DONE latency (trace section from tap to frame), workout screen frame timing at 120 Hz with rapid sets, list expand and drag, cold restore into the workout screen | Macrobenchmark journeys and profile coverage, written in `play-readiness` | at the release performance gate (`play-readiness` D15) |
 
 ## Performance
