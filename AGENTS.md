@@ -22,13 +22,13 @@ This file loads into every session and subagent. Add a line here only if most wo
 | Before you | Section |
 |---|---|
 | write a non-trivial shell command | Shell |
-| run Gradle or unit tests | Gradle and unit tests |
+| run Gradle, or write or run unit tests | Gradle and unit tests |
 | judge a test failure that looks unrelated | Intermittent tests |
 | change UI or screenshot tests | Screenshots |
 | start or use an emulator or `adb` | Emulator and adb |
 | run or write Maestro flows | Maestro |
-| push, open or edit a PR, or wait on checks | Git and GitHub |
-| run `az` or Terraform | Azure |
+| create or delete a worktree, push, open or edit a PR, or wait on checks | Git and GitHub |
+| run `az`, Terraform or the `infra/` scripts | Azure |
 
 Add an entry there when a problem happens a second time or costs over 10 minutes.
 
