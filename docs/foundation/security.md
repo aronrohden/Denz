@@ -1,6 +1,6 @@
 # Denz - Security Review Methodology
 
-Security is reviewed at three points, the same way performance is: planned in the design, checked during apply, and scanned in CI.
+Security is reviewed at three points: planned in the design, checked during apply, and scanned in CI.
 Binding rules live in `openspec/config.yaml`; this file holds the detail.
 
 ## 1. Threat review (design.md, "Security" section)

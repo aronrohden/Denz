@@ -248,7 +248,7 @@ All numbers go through `domain.format` and `domain.units`; all words are string 
 | Celebration: plays once, skipped on rotation, instant with animator scale 0, haptic gated by the setting | Compose tests with a controlled clock and animator scale; Robolectric view haptic assertion | quickCheck |
 | Sync: two devices, the tablet receives a record-setting log and shows the same record; no record field in uploads | sync's two-device harness and registry check | quickCheck |
 | Journey: offline → workout → PB set → badge → finish → summary → Edit log → correct the set → summary updates → Done; reopen the summary from the calendar's log detail | Maestro flow (smoke tag), StrictMode clean | CI `android-device` |
-| Performance: detection timing, single-key fold over 5,000 rows, fold of all keys over 100,000 rows, summary open and celebration frames | JVM micro-timing tests (generous bounds) and macrobenchmark journeys | quickCheck / nightly |
+| Performance: detection timing, single-key fold over 5,000 rows, fold of all keys over 100,000 rows, summary open and celebration frames | Timing tests and macrobenchmark journeys, written in `play-readiness` | at the release performance gate (`play-readiness` D15) |
 
 ## Performance
 
@@ -265,11 +265,7 @@ All numbers go through `domain.format` and `domain.units`; all words are string 
   - Summary first content < 300 ms after Finish (spec), expected < 100 ms: about 6 indexed queries for one workout and the workout's keys' history.
   - Frames during the celebration and summary scroll: the app-wide target (≥ 95% within deadline, P99 ≤ 50 ms).
 - **Memory**: timelines hold events and weight buckets, not rows. The memo keeps the last row list per observed key only while observed (released when no collector remains); the observed keys' timelines stay well under 1 MB.
-- **How measured**:
-  - JVM micro-timing tests in `quickCheck`: `LiveRecords` per set with 5,000 history rows, fold over 5,000 rows, fold of all keys over 100,000 generated rows (generous bounds to avoid flakiness);
-  - Macrobenchmark journeys: a trace section from SET DONE to the frame with the badge, finish → summary first content, and frame timing during the celebration and summary scroll, with the nightly 10% regression alert;
-  - the baseline profile extended with the summary screen and the records tooltip;
-  - StrictMode in the Maestro flow and the Compose stability check for `SummaryUiState`, the record models and the extended `WorkoutUiState`.
+- **How measured**: at the release performance gate (`play-readiness` D15). This change adds no benchmarks, profile extensions or timing tests. StrictMode in the Maestro flow and the Compose stability check for `SummaryUiState`, the record models and the extended `WorkoutUiState` stay on every PR.
 
 ## Security
 
@@ -287,7 +283,7 @@ No cost impact. No Azure resource, paid service or new synced data is added. Rec
 ## Risks / Trade-offs
 
 - [The in-memory memo is lost on process death, so the first open after a restart refolds] → A workout's ~15 keys refold in milliseconds.
-- [Every SET DONE re-runs the observed history query (workout-logging behaviour), so records see frequent emissions] → Structural equality on finished rows makes them memo hits with no refold. Measured by the detection benchmark.
+- [Every SET DONE re-runs the observed history query (workout-logging behaviour), so records see frequent emissions] → Structural equality on finished rows makes them memo hits with no refold. Measured at the release performance gate (`play-readiness` D15).
 - [Epley over 1–12 reps and "ties are not records" may differ from the owner's expectations] → Pure, isolated rules in `RecordRules`, listed as assumed in the PR for owner review. A change is a one-line rule plus tests.
 - [Records within the same workout change the PB line between sets, unlike the minimal PB] → Intended (assumed): the next set shows the bar to beat. Listed for owner review.
 - [A correction of an old log can remove a victory from a later summary] → Intended: records are derived and the summary always matches the current logs (spec).
@@ -295,7 +291,7 @@ No cost impact. No Azure resource, paid service or new synced data is added. Rec
 - [Comparison content may be inaccurate or unfunny] → Drafted with sources and reviewed by the owner in the PR. The chooser is independent of the content.
 - [Reusing "Haptic feedback on set done" for celebrations surprises a user who wants one but not the other] → Assumed for owner review. A separate device preference can be added later without changing the approach.
 - [`goals-achievements` and `body-metrics` need different hook shapes] → The hooks are small and owned by this change and already carry the known needs (goal progress texts for `goals-achievements`, the due flow and card slot for `body-metrics`); any further difference is adjusted through `/opsx-update` of the later change, and the summary layout tests use fakes.
-- [The 3 s bound for folding all keys is only estimated] → Measured by the 100,000-row timing test. If a later consumer that observes many keys misses it, a persisted cache can be added behind `RecordsRepository` with no behaviour change.
+- [The 3 s bound for folding all keys is only estimated] → Measured at the release performance gate (`play-readiness` D15). If a later consumer that observes many keys misses it, a persisted cache can be added behind `RecordsRepository` with no behaviour change.
 - Trade-off: no stored records means every device folds its own logs. This costs milliseconds and guarantees correctness after any edit, sync or threshold change.
 
 ## Migration Plan

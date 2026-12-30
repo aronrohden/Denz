@@ -3,7 +3,6 @@ package dk.rohden.denz.portable.data
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isInstanceOf
-import assertk.assertions.isLessThan
 import assertk.assertions.isLessThanOrEqualTo
 import assertk.assertions.isTrue
 import dk.rohden.denz.domain.portable.Limits
@@ -25,10 +24,30 @@ import java.io.InputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.time.measureTimedValue
 
 private const val URI = "content://files/shared.denz.json"
 private const val FIFTY_MEBIBYTES = 50 * 1_048_576
+
+/** Makes [uri] a file of 50 MiB and gives the number of bytes it has served. */
+internal fun openedFiftyMebibyteFile(uri: String): () -> Int {
+    var served = 0
+    openedFile(uri) {
+        object : InputStream() {
+            override fun read(): Int = if (served++ < FIFTY_MEBIBYTES) ' '.code else -1
+
+            override fun read(
+                buffer: ByteArray,
+                offset: Int,
+                length: Int,
+            ): Int {
+                val count = minOf(length, FIFTY_MEBIBYTES - served)
+                served += count
+                return if (count == 0) -1 else count
+            }
+        }
+    }
+    return { served }
+}
 
 @RunWith(RobolectricTestRunner::class)
 class PortableReaderTest {
@@ -62,28 +81,10 @@ class PortableReaderTest {
 
     @Test
     fun readingOfAFiftyMebibyteFileStopsAtTheLimit() {
-        var served = 0
-        openedFile(URI) {
-            object : InputStream() {
-                override fun read(): Int = if (served++ < FIFTY_MEBIBYTES) ' '.code else -1
+        val served = openedFiftyMebibyteFile(URI)
 
-                override fun read(
-                    buffer: ByteArray,
-                    offset: Int,
-                    length: Int,
-                ): Int {
-                    val count = minOf(length, FIFTY_MEBIBYTES - served)
-                    served += count
-                    return if (count == 0) -1 else count
-                }
-            }
-        }
-
-        val (error, duration) = measureTimedValue { errorOf(URI) }
-
-        assertThat(error).isEqualTo(PortableError.TooLarge)
-        assertThat(served).isLessThanOrEqualTo(Limits.FILE_BYTES + 1)
-        assertThat(duration.inWholeMilliseconds).isLessThan(1_000L)
+        assertThat(errorOf(URI)).isEqualTo(PortableError.TooLarge)
+        assertThat(served()).isLessThanOrEqualTo(Limits.FILE_BYTES + 1)
     }
 
     // The test clock runs the read timeout out at once, while the provider still has not answered.

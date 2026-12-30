@@ -30,7 +30,7 @@
 
 ## 4. Each set shows its target, last result and PB, and honest increase and "First time" hints
 
-- [ ] 4.1 Deliver `HistoryReader` per D7 (one indexed query per key set, finished workouts only, current workout excluded) and the "Last result" requirement (most recent, per option, Nth or last set, skipped-only workouts ignored). Verify with Robolectric Room tests and a micro-timing test over 100,000 set rows
+- [ ] 4.1 Deliver `HistoryReader` per D7 (one indexed query per key set, finished workouts only, current workout excluded) and the "Last result" requirement (most recent, per option, Nth or last set, skipped-only workouts ignored). Verify with Robolectric Room tests, including one that asserts by query count one indexed query per key set
 - [ ] 4.2 Deliver the "Minimal PB during logging" requirement (`MinimalPb` per tracking type, effective thresholds, assisted direction, warm-ups and out-of-range values excluded) and the "Warm-up sets never count for progression" requirement. Verify with pure JUnit
 - [ ] 4.3 Deliver the "Weight-increase suggestion" requirement (`IncreaseSuggestion`: all preconditions, next gym step, assisted step down, fallback increment, top of range, tap applies to pending working sets) and the "First time for never-done combinations" requirement. Verify with pure JUnit and ViewModel tests
 - [ ] 4.4 Deliver the "Each set shows target, last result and PB" requirement in `SetRow` (omitted values, "First time" pill, rich tooltip details, TalkBack reading). Verify with Compose tests and screenshots
@@ -79,7 +79,7 @@
 - [ ] 10.1 Deliver the "Workout progress is available to other features" requirement per D15 (`active` snapshot with entry, exercise, option and set ids, `ensureLoaded`, buffered `events` for set completed, undone and finished, `observeLatestFinishedAt`, `observePendingReviews`, `afterFinishDestination`). Verify with Turbine tests, an on-demand load test after a simulated process death, and a slow-consumer test showing logging is not delayed
 - [ ] 10.2 Deliver the "The workout screen is accessible" requirement across the workout screen, list, mini bar and log detail (200% in portrait and landscape with SET DONE and steppers visible, 56 dp primary controls, TalkBack readings). Verify with ATF-checked Roborazzi screenshots and Compose assertions
 - [ ] 10.3 Deliver the "Workout content never reaches system logs" requirement (Konsist rule from D21 and a captured-log check in the Maestro flow). Verify that the rule fails on a violating sample
-- [ ] 10.4 Deliver the "Workout screen performance" requirement: macrobenchmark journeys (SET DONE trace from tap to frame, rapid sets, list expand and drag at 120 Hz, cold restore after process kill) and the baseline profile extended with the workout screen, mini bar and log detail. Verify locally on an available device and record the results in the PR
+- [ ] 10.4 Deliver the functional part of the "Workout screen performance" requirement: the tap shows before the write, only the affected rows recompose, and there is no main-thread I/O. Verified by ViewModel and Compose tests and StrictMode in the Maestro flow
 - [ ] 10.5 Add the Maestro flow from D23 (offline planned workout journey incl. da-DK typed input, mini bar, process kill, finish, log edit, quick workout saved as a session) to the smoke set. Cover the "Logging works offline and signed out" and "Focus mode works offline and signed out" requirements. Verify it passes locally and in `android-device`
 - [ ] 10.6 Run `.\gradlew.bat quickCheck`, `.\gradlew.bat connectedCheck` and `maestro test android\maestro` and confirm all pass
 
@@ -100,5 +100,5 @@
 
 ## Workflow follow-up
 
-- Owner hands-on checkpoint: log a real gym session with the Play-installed build on the S25 Ultra before `timers-notifications` starts. Record the reference-device benchmark numbers and feedback in the PR.
+- Owner hands-on checkpoint: log a real gym session with the Play-installed build on the S25 Ultra before `timers-notifications` starts. Record the feedback in the PR.
 - Archive the change after the PR is merged and the checkpoint feedback is resolved.

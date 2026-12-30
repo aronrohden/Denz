@@ -27,7 +27,7 @@
 
 ## 4. A set that reaches a goal during a workout shows "Goal reached" with one short celebration, and undo removes it
 
-- [ ] 4.1 Deliver `LiveGoals` and `observeLive(workoutKeys)` per design D9 (running best per performance goal, finished period total per volume goal, first crossing set, inside the existing mapping pass). Driven by JUnit tests for crossing, earlier sets in the same workout, undo and edit, and a micro-timing test with 50 goals under 5 ms
+- [ ] 4.1 Deliver `LiveGoals` and `observeLive(workoutKeys)` per design D9 (running best per performance goal, finished period total per volume goal, first crossing set, inside the existing mapping pass). Driven by JUnit tests for crossing, earlier sets in the same workout, undo and edit
 - [ ] 4.2 Deliver the "Goal reached during a workout" requirement in `workout.ui`: `GoalReachedBadge` (secondary, check icon, text), fresh-only celebration with `CelebrationModifier`, haptic gated by "Haptic feedback on set done", polite announcement, no celebration after restore or rotation, combined with a PB on the same set. Verified by ViewModel tests with Turbine, Compose tests with a controlled clock and animator scale 0, a Robolectric haptic assertion and Roborazzi screenshots
 - [ ] 4.3 Run `.\gradlew.bat quickCheck` and confirm it passes
 
@@ -73,10 +73,10 @@
 - [ ] 11.2 Deliver the "Untrusted goal data" handling per design D14 (unknown codes hidden and preserved, invalid values, dangling references with Abandon only, achievements before their goal hidden) and extend the portable-format privacy test with goals and achievements present for the "Goals stay personal" and "Achievements stay personal" scenarios. Verified by Robolectric and JVM tests, and `dotnet test backend` for the generic contract tests
 - [ ] 11.3 Run `.\gradlew.bat quickCheck` and `dotnet test backend` and confirm both pass
 
-## 12. The complete goals and achievements journey runs offline in the smoke flow within the performance targets
+## 12. The complete goals and achievements journey runs offline in the smoke flow with the performance guards
 
 - [ ] 12.1 Add the Maestro journey per design D16 (offline: create a goal with the already-met message first, workout, goal badge, finish, summary achievement, Progress "New" row, archive, detail) to the smoke set, StrictMode clean. Verify it passes locally on an emulator and in the `android-device` job
-- [ ] 12.2 Extend the baseline profile and macrobenchmark journeys with the goals screens, SET DONE to badge, Finish to summary achievement and Progress/archive scrolling, and add the JVM timing tests for evaluating 50 goals over 100,000 rows and streaks over 520 weeks for the "Goal evaluation performance" and "Achievement detection performance" requirements. Verify the results meet the targets on a local device and record them in the PR description
+- [ ] 12.2 Deliver the functional part of the "Goal evaluation performance" and "Achievement detection performance" requirements: evaluation runs off the main thread and only for affected goals, and the stability check covers the new UiState models. Verified by tests with a controlled dispatcher that assert which goals are re-evaluated, and the stability check
 - [ ] 12.3 Deliver the security review per `docs/foundation/security.md`, run by a reviewer separate from the implementer: map each threat in design.md's Security section to its mitigation and the test that proves it, check untrusted-input validation, secrets and personal data in code/logs/fixtures, permissions, exported components and RBAC, and new dependencies and actions, and confirm `security-scan`, `dependency-review` and `codeql` are green with no new suppression. Record findings with severity, status and evidence in the PR body; an open HIGH or CRITICAL finding blocks the PR. Verified by the findings table in the PR and the green scan checks
 - [ ] 12.4 List the assumed rules and open questions from design.md for owner review in the PR description, then run `.\gradlew.bat quickCheck`, `.\gradlew.bat connectedCheck` and `maestro test android\maestro` and confirm all pass with all required CI checks green on the PR
 

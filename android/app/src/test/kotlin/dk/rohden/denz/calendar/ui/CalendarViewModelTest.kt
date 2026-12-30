@@ -160,6 +160,8 @@ class CalendarViewModelTest {
         val sunday = snapshot(today).toCalendarUiState(DayOfWeek.SUNDAY)
         val january = YearMonth.from(today)
 
+        assertThat(monday.monthModels.map { it.month })
+            .containsExactly(january.minusMonths(1), january, january.plusMonths(1))
         assertThat(monday.monthModels.single { it.month == january }.days).hasSize(42)
         assertThat(monday.monthModels.single { it.month == january }.weekdays)
             .isEqualTo(

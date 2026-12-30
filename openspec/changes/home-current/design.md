@@ -213,7 +213,7 @@ Alternative considered: a Home-specific projection call with a short horizon was
 | `ProgressStrip` move: workout screen screenshots unchanged | existing Roborazzi goldens | quickCheck |
 | Navigation: card → preview → back to Home, chip → muscle group editor → back, Resume, review → log detail, Go to Programs selects the Programs tab | Robolectric Compose navigation tests | quickCheck |
 | Journey: airplane mode → Home with today's card → Start → set done → back to Home (active card, Resume) → finish → missed prompt Skip + Undo on next up → swipe to Progress → Start empty workout → relaunch opens Current | Maestro flow (smoke tag), StrictMode clean | CI `android-device` |
-| Cold start to cards, Current scroll, page swipe, live elapsed time | Macrobenchmark (startup with trace section `HomeCardsShown`, frame timing), baseline profile extended with Home and its cards | nightly / reference device |
+| Cold start to cards, Current scroll, page swipe, live elapsed time | Macrobenchmark (startup with trace section `HomeCardsShown`, frame timing) and profile coverage, written in `play-readiness` | at the release performance gate (`play-readiness` D15) |
 
 ## Performance
 
@@ -225,7 +225,7 @@ Alternative considered: a Home-specific projection call with a short horizon was
   - The first frame composes the scaffold, the toggle, the pinned bar and an empty Current list (`NotLoaded`). No splash hold is added.
 - **Expected latency** (assumed targets, S25 Ultra, release): cards within 300 ms of the first Home frame on a cold start with three active programs (projections ≤ 100 ms per scheduling, plus Room reads); a Start tap to the workout screen in the next frame (workout-logging D4); a missed-session action to updated cards within one recalculation (≤ 100 ms) through the overlay; scrolling and swiping ≥ 95% frames within the deadline, P99 ≤ 50 ms; body map ≤ 1 ms per frame per map. Cold start stays within app-shell's target.
 - **Memory**: a handful of card models and one shared set of body paths (a few KB).
-- **How measured**: JVM micro-timing for `HomeMapper` with three programs and 40-block sessions (generous bounds), the startup macrobenchmark with the `HomeCardsShown` trace section, the frame-timing journey (scroll Current, swipe to Progress and back, live workout card) with the nightly 10% regression alert, the baseline profile journey extended with Home cards, StrictMode in the Maestro flow, and the Compose stability check for `HomeUiState` and card models.
+- **How measured**: at the release performance gate (`play-readiness` D15). This change adds no benchmarks, profile extensions or timing tests. StrictMode in the Maestro flow and the Compose stability check for `HomeUiState` and card models stay on every PR.
 
 ## Security
 
@@ -245,7 +245,7 @@ No cost impact. No Azure resource or paid service is added, and Home stores and 
 - ["Remembers last choice" read as within the app session] → Marked assumed. Persisting it across launches would be one DataStore key in `DevicePreferencesRepository` with no other change.
 - [Agent-drawn body artwork looks amateurish] → Paths live in one file and are reviewed in PR screenshots; a professional artwork can replace them by region id without code changes elsewhere.
 - [Missed prompts inside a card that belongs to another program can confuse] → Each prompt names its program; the owner checkpoint covers it. Moving prompts to per-program cards later changes only `HomeMapper`'s placement rule.
-- [Cards appear after the first frame on cold start] → The region starts empty (no spinner, no empty message), cards fade in with the small-component motion, and the 300 ms target is benchmarked. Card details that arrive later fill fixed-size slots, so text does not move.
+- [Cards appear after the first frame on cold start] → The region starts empty (no spinner, no empty message), cards fade in with the small-component motion, and the 300 ms target is measured at the release performance gate (`play-readiness` D15). Card details that arrive later fill fixed-size slots, so text does not move.
 - [Moving `ProgressStrip` could change the workout screen] → Existing workout-screen screenshot goldens must stay unchanged.
 - [Recovery pills on Home cards could be read as blocking] → They sit beside Start, Start stays enabled, and the wording comes from `RecoveryPillMapper` like the preview's.
 - [A chart in Progress that does not consume horizontal drags lets the pager swipe] → `progress-views` configures its charts to consume them; a Compose test fixture here proves consuming children win.

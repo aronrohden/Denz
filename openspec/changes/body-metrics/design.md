@@ -254,7 +254,7 @@ Existing rules this change must satisfy, not add: no Vico import outside `design
 | Privacy: exercise export with body entries present has no body data; backup rules exclude the database | JVM (portable privacy test), Robolectric manifest/XML test | quickCheck |
 | Migration (new table, index, preference column) | `MigrationTestHelper` | `connectedCheck` |
 | Journey: offline, log bodyweight from the BODY section, view history, edit, delete with undo, Home card Later | Maestro flow, StrictMode clean | CI `android-device` |
-| History open and scroll with 1,000 entries | baseline profile journey + frame-timing macrobenchmark | nightly |
+| History open and scroll with 1,000 entries | profile coverage and frame-timing macrobenchmark, written in `play-readiness` | at the release performance gate (`play-readiness` D15) |
 
 ## Performance
 
@@ -264,7 +264,7 @@ Existing rules this change must satisfy, not add: no Vico import outside `design
 - **Startup:** the scheduler's observation starts on the application scope after the first frame. WorkManager stays on-demand (sync D13).
 - **Background:** one short daily worker without network.
 - **Expected latency (assumed targets, S25 Ultra):** sheet open < 1 frame after tap. Valid value to stored < 50 ms after the 300 ms debounce. History first content with 1,000 entries < 300 ms. Card state change after saving bodyweight: next emission, < 50 ms.
-- **How measured:** the frame-timing macrobenchmark and baseline profile journey extended with the history screen (1,000 seeded entries) and the entry sheet (nightly, 10% regression alert); a JVM timing guard for `asOf` over 10,000 lookups; StrictMode in the Maestro journey; the Compose stability check covering the new UiState classes.
+- **How measured:** at the release performance gate (`play-readiness` D15). This change adds no benchmarks, profile extensions or timing tests. StrictMode in the Maestro journey and the Compose stability check covering the new UiState classes stay on every PR.
 
 ## Security
 

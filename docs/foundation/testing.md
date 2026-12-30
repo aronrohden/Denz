@@ -14,7 +14,7 @@ Principle: most checks run on the JVM in seconds with no emulator. Emulator and 
 | Compose UI + screenshots | compose-ui-test on Robolectric + **Roborazzi** (light/dark, phone/tablet; a11y checks) | JVM | Required (`verifyRoborazziDebug`) |
 | Instrumented (Room migrations, MSAL smoke) | Gradle Managed Devices (ATD) / `reactivecircus/android-emulator-runner` | Linux KVM emulator | Required, small suite |
 | E2E user journeys | **Maestro** YAML flows (incl. airplane-mode offline flow) on the `e2e` build; fake auth via Hilt | Emulator | Every flow required, one CI job per section; no nightly Maestro run |
-| Performance | Baseline Profile generation; Compose stability report diff; Macrobenchmark (startup, frame timing) | GMD; real device / Firebase Test Lab | Stability + profile freshness on PR; benchmarks nightly on the CI emulator, monitoring deterioration against a baseline (10% alert, no absolute targets there); absolute targets on the reference device; local benchmarks once per change or direct PR, at the end, and only if it touches a performance-sensitive path |
+| Performance | Compose stability report diff, StrictMode and R8 release build on PRs; timing tests, profile coverage, Baseline Profile generation and Macrobenchmark (startup, frame timing) at the [release performance gate](#release-performance-gate) | JVM; CI emulator; real device | Guards on PRs; nothing is measured on PRs or on a schedule |
 | Backend unit / integration | xUnit + Azurite (service container) | Linux runner | Required |
 | API contract | OpenAPI spec committed; Spectral lint; oasdiff breaking-change gate; the app's Kotlin client generated from the committed spec; contract fixtures, merge vectors and the sync registry checked by both sides | Runner | Required |
 | IaC static | `terraform fmt -check`, `validate`, tflint (azurerm), Trivy config scan; plan policy, forbidden-resource and user-flow checker fixtures | Runner | Required |
@@ -66,6 +66,10 @@ A section is a folder of flows under `android/maestro/flows/`. Each one is its o
 
 To extend a journey, edit its flow. To add a flow, put it in the section it belongs to. To add a section, create `flows/<name>/` (lowercase letters, digits and `-`) with a flow and add a row above: the job matrix comes from the folders (`android/ci/maestro-sections.mjs`), and branch protection only lists `android-device`, so no workflow or settings change is needed. `android/maestro/config.yaml` makes `maestro test android\maestro` select every section; CI does not read it, so keep other settings out of it. Commands are in `android/AGENTS.md`.
 
+## Release performance gate
+
+Performance is measured only here, before the first closed test and every release promoted to production: timing bounds and profile coverage, the benchmark journeys, and the targets on the S25 Ultra. The parts, order and blocking rules are in `play-readiness` [design D15](../../openspec/changes/play-readiness/design.md). Commands are in `android/AGENTS.md`.
+
 ## Branch protection (main)
 
 Status: enabled from the start (2026-12-14). Required status checks are added by the CI change as each check comes into existence.
@@ -97,4 +101,4 @@ In `.github/workflows/android.yml`, `android-quick` runs `quickCheck` (which inc
 
 On pull requests and pushes to `main`, the `changes` job checks the full Git diff. It skips the Android jobs only when every changed path is allowlisted in `.github/scripts/android-scope.sh`: root Markdown, documentation, agent instructions and configuration, OpenSpec artifacts, `backend/` (except `backend/openapi/`, which the app's API client is generated from, and `backend/contracts/`, which its sync tests read), `infra/`, or explicitly listed CI-only files. The classifier's own fixtures always run. Any Android file, Android workflow, or unknown path runs the full Android suite, even in a mixed PR. Both sides of a rename must qualify.
 
-Changes to OpenSpec or `android.yml` also run `openspec validate --all --strict` using the checksum-pinned CLI in `android.yml`. If the diff is unavailable, both Android and OpenSpec checks run. A failure in `changes` fails the required `android-quick` check. The workflow itself always starts so required checks can report their status. Security checks and nightly benchmarks keep their existing triggers.
+Changes to OpenSpec or `android.yml` also run `openspec validate --all --strict` using the checksum-pinned CLI in `android.yml`. If the diff is unavailable, both Android and OpenSpec checks run. A failure in `changes` fails the required `android-quick` check. The workflow itself always starts so required checks can report their status. Security checks keep their existing triggers. The nightly Android workflow runs only the sync property tests, and `android-performance` is started by hand.

@@ -427,8 +427,16 @@ baselineProfile {
     dexLayoutOptimization = true
 }
 
+// Timing bounds and profile coverage run only at the release performance gate, which sets -PperformanceGate.
+val performanceGate = providers.gradleProperty("performanceGate").isPresent
+
 tasks.withType<Test>().configureEach {
     inputs.dir("src/main/generated/baselineProfiles").withPathSensitivity(PathSensitivity.RELATIVE)
+    filter {
+        listOf("*TimingTest", "*.BaselineProfileCoverageTest").forEach {
+            if (performanceGate) includeTestsMatching(it) else excludeTestsMatching(it)
+        }
+    }
 }
 
 detekt {

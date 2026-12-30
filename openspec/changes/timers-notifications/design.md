@@ -347,7 +347,7 @@ A merged-manifest unit test asserts:
 | UI: rest panel (phone, tablet pane, light/dark, 200% portrait/landscape), mini bar slot, Settings > Notifications (all states incl. banner, Live Updates row, channel off), Settings > Workout rows, TalkBack descriptions and announcements | Compose UI on Robolectric + Roborazzi with ATF | quickCheck |
 | Live Update on API 36+: posted card has `hasPromotableCharacteristics()`, `FLAG_PROMOTED_ONGOING` when allowed, actions from the shade via UiAutomator log a set, content intent opens the workout | Instrumented test on an API 36+ emulator image | `connectedCheck` (`android-device`) |
 | Journey: start workout → permission dialog once → SET DONE → rest panel → +30 s → background → card countdown → Set done from shade → reopen → finish → card gone; airplane mode | Maestro flow (smoke tag), StrictMode clean | CI `android-device` |
-| Performance: SET DONE latency with timer, rest panel frame timing, card update counts | Macrobenchmark journey (rest panel shown during the rapid-sets journey) | nightly / reference device |
+| Performance: SET DONE latency with timer, rest panel frame timing, card update counts | Macrobenchmark journey written in `play-readiness`; the card update count test | journey at the release performance gate (`play-readiness` D15); count test on PRs |
 | Owner device check: Samsung Now Bar, lock screen redaction and unlock-to-act, screen-off rest end latency (10 rests, recorded), Samsung battery settings | Manual on S25 Ultra, findings in the PR | owner |
 
 ## Performance
@@ -365,13 +365,7 @@ A merged-manifest unit test asserts:
   - card action applied within 1 s warm and 3 s cold (spec, assumed);
   - in-app rest end alert within 100 ms of `endsAt`;
   - background rest end alert best effort (inexact; never early; dropped after 5 min).
-- **How measured**:
-  - JVM micro-timing tests for `decide`, `PinnedCardRules.model` over a 40-exercise workout and `ReminderRules.evaluate`;
-  - the throttle count test;
-  - the Macrobenchmark rapid-sets journey with the rest panel and pinned card active, frame timing and a SET DONE trace section, with the nightly 10% regression alert;
-  - the baseline profile extended with the rest panel and Settings > Notifications;
-  - StrictMode in the Maestro flow;
-  - the owner's screen-off latency record on the S25 Ultra.
+- **How measured**: latency and frames at the release performance gate (`play-readiness` D15). This change adds no benchmarks, profile extensions or timing tests. The throttle count test, StrictMode in the Maestro flow and the owner's screen-off latency record on the S25 Ultra stay.
 
 ## Security
 

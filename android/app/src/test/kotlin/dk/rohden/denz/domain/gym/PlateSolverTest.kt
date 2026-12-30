@@ -128,9 +128,19 @@ class PlateSolverTest {
         assertThat(solver.totalsKg.last()).isEqualTo(20.0 + (6..25).sum())
     }
 
-    @Test
+    // The timeouts guard against bad data that would hang the app; the speed bounds are in GymLookupTimingTest.
+    @Test(timeout = 5_000)
     fun aHostilePlateSetStaysWithinTheBoundPerSide() {
         val plates = (1..MAX_PLATE_WEIGHTS).map { Plate(MAX_PLATE_KG - it * 0.001 * 7, PLATE_PAIRS.last) }
+
+        val solver = PlateSolver(20.0, PlateSet.Limited(plates))
+
+        assertThat(solver.totalsKg.last()).isBetween(20.0, 520.0)
+    }
+
+    @Test(timeout = 5_000)
+    fun aHostileSetOfTinyPlatesStillFinishes() {
+        val plates = (1..MAX_PLATE_WEIGHTS).map { Plate(it * 0.001 + 0.63, PLATE_PAIRS.last) }
 
         val solver = PlateSolver(20.0, PlateSet.Limited(plates))
 

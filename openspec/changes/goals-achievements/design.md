@@ -273,7 +273,7 @@ Alternatives considered: one table per goal type (six near-identical tables and 
 | Privacy: shared program file with goals and achievements present contains none | portable-format privacy test | quickCheck |
 | Migration | `MigrationTestHelper` | `connectedCheck` |
 | Journey: offline → create "Barbell Chest Press 8RM ≥ 100 kg" (already-met message first, then valid) → workout → 100 × 8 SET DONE → badge → finish → summary achievement → Progress GOALS "New" → archive → detail | Maestro flow (smoke tag), StrictMode clean | CI `android-device` |
-| Performance: `LiveGoals` per set with 50 goals, evaluation of 50 goals over 100,000 rows, recorder latency after Finish, GOALS slot and archive first content | JVM micro-timing (generous bounds) and macrobenchmark journeys | quickCheck / nightly |
+| Performance: `LiveGoals` per set with 50 goals, evaluation of 50 goals over 100,000 rows, recorder latency after Finish, GOALS slot and archive first content | Timing tests and macrobenchmark journeys, written in `play-readiness` | at the release performance gate (`play-readiness` D15) |
 
 ## Performance
 
@@ -290,7 +290,7 @@ Alternatives considered: one table per goal type (six near-identical tables and 
   - Full evaluation of 50 goals over 100,000 rows at start: < 2 s in the background after the first frame (spec), expected < 500 ms (records' folds are O(n) per key; aggregates are shared with Progress).
   - GOALS slot, goals screen, archive with 500 achievements: first content < 300 ms; frames ≥ 95% within deadline, P99 ≤ 50 ms.
 - **Memory**: evaluations hold points per goal (≤ a few hundred each); the memo is bounded by 50 active goals plus history goals shown.
-- **How measured**: JVM micro-timing tests in `quickCheck` (`LiveGoals` with 50 goals and 5,000-row keys, evaluation over 100,000 generated rows, streaks over 520 weeks); macrobenchmark journeys (SET DONE to badge frame trace section, Finish to summary achievement, Progress scroll with GOALS slot, archive scroll) with the nightly 10% regression alert; baseline profile extended with the goals screens; StrictMode in the Maestro flow; Compose stability check for the new UiState and row models.
+- **How measured**: at the release performance gate (`play-readiness` D15). This change adds no benchmarks, profile extensions or timing tests. StrictMode in the Maestro flow and the Compose stability check for the new UiState and row models stay on every PR.
 
 ## Security
 
@@ -315,7 +315,7 @@ No cost impact. No Azure resource or paid service is added. When signed in, each
 - [Earliest-evidence moves can change an achievement's date after it was shown] → Only when earlier real evidence arrives by sync; converges on every device; accepted.
 - [No achievement removal means a typo set (within ranges) creates an achievement forever] → Ranges limit typos; listed as an open question for the owner; the schema already tolerates tombstones if removal is added later.
 - [Abandon undo is a field write without sync's hold, so another device can briefly show "Abandoned"] → Converges within one sync; harmless.
-- [Volume goals keep `WorkoutAggregateStore` subscribed during workouts] → Only while a volume or weekly goal exists; the store's per-write cost is one fingerprint query (progress-views D3), measured in the SET DONE benchmark.
+- [Volume goals keep `WorkoutAggregateStore` subscribed during workouts] → Only while a volume or weekly goal exists; the store's per-write cost is one fingerprint query (progress-views D3), measured at the release performance gate (`play-readiness` D15).
 - [One celebration for a set that is both a PB and reaches a goal could hide the goal] → Both badges show; the summary lists both.
 - Trade-off: no stored evaluation means every device recomputes. Milliseconds of work in exchange for correctness after any edit, sync or deadline change.
 

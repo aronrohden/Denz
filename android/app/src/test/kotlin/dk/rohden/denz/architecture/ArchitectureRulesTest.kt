@@ -1248,6 +1248,71 @@ class ArchitectureBoundaryRulesTest : ArchitectureRulesTestSupport() {
     }
 }
 
+class ArchitectureTimingRulesTest : ArchitectureRulesTestSupport() {
+    @Test
+    fun aTimingBoundOutsideATimingTestIsCaughtAndNamesTheTest() {
+        val calls =
+            listOf(
+                "measureTime { work() }",
+                "measureTimedValue { work() }",
+                "kotlin.system.measureTimeMillis { work() }",
+                "measureNanoTime { work() }",
+                "System.nanoTime()",
+                "TimeSource.Monotonic.markNow()",
+            )
+        calls.forEachIndexed { index, call ->
+            scopeOf(
+                "domain/gym/Slow${index}Test.kt",
+                """
+                package dk.rohden.denz.domain.gym
+
+                fun run() = $call
+                """.trimIndent(),
+            )
+        }
+        val scope = scopeOf("domain/gym/OtherTest.kt", "package dk.rohden.denz.domain.gym")
+
+        val violations = timingOutsideTimingTestViolations(scope).map { it.replace('\\', '/') }
+
+        assertThat(violations).hasSize(calls.size)
+        calls.indices.forEach { assertThat(violations.joinToString()).contains("/Slow${it}Test.kt") }
+    }
+
+    @Test
+    fun aTimingTestMayMeasureElapsedTime() {
+        val scope =
+            scopeOf(
+                "domain/gym/SolverTimingTest.kt",
+                """
+                package dk.rohden.denz.domain.gym
+
+                fun run() = measureTime { work() }
+                """.trimIndent(),
+            )
+
+        assertThat(timingOutsideTimingTestViolations(scope)).isEmpty()
+    }
+
+    @Test
+    fun aGuardAgainstAHungTestIsAllowed() {
+        val scope =
+            scopeOf(
+                "domain/gym/SolverTest.kt",
+                """
+                package dk.rohden.denz.domain.gym
+
+                // Not a measureTime bound.
+                @Test(timeout = 5_000)
+                fun finishes() = runBlocking { withTimeout(5_000) { work("measureTime") } }
+
+                fun await(deadline: Long) = check(System.currentTimeMillis() < deadline)
+                """.trimIndent(),
+            )
+
+        assertThat(timingOutsideTimingTestViolations(scope)).isEmpty()
+    }
+}
+
 class ArchitectureSyncRulesTest : ArchitectureRulesTestSupport() {
     @Test
     fun usingTheSyncApiOutsideSyncDataAndDiIsCaught() {

@@ -17,6 +17,17 @@ class ArchitectureTest {
     }
 
     @Test
+    fun unitTestsMeasureElapsedTimeOnlyInTimingTests() {
+        val unitTests =
+            Konsist.scopeFromTest(moduleName = "app", sourceSetName = "test") +
+                Konsist.scopeFromTest(moduleName = "app", sourceSetName = "testDebug")
+
+        assertThat(unitTests.files.map { it.name }).contains("GymLookupTimingTest")
+        assertThat(unitTests.files.map { it.name }).contains("StrictModeClassificationTest")
+        assertThat(timingOutsideTimingTestViolations(unitTests)).isEmpty()
+    }
+
+    @Test
     fun productionCodeFollowsEveryArchitectureRule() {
         val rules =
             listOf(

@@ -1,0 +1,104 @@
+# The CI part of the release performance gate, started by hand.
+name: android-performance
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-performance-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: android
+
+jobs:
+  # The timing bounds and the startup-profile coverage, which no other run checks.
+  timing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: microsoft
+          java-version: "21"
+          cache: gradle
+      - run: chmod +x gradlew
+      - run: ./gradlew :app:testDebugUnitTest -PperformanceGate --console=plain
+      - name: Upload failure reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-timing-reports
+          path: |
+            android/**/build/reports/
+            android/**/build/test-results/
+          if-no-files-found: ignore
+
+  # Regenerates the baseline profile, runs the startup and frame-timing macrobenchmarks on an emulator and compares the
+  # medians with the committed benchmark/baseline.json. Differences are a trend and do not fail the job.
+  benchmarks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: microsoft
+          java-version: "21"
+          cache: gradle
+      - run: chmod +x gradlew
+      - run: node --test ci/compare-benchmarks.test.mjs
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # Cold boot without a snapshot (a restored snapshot can leave the app on a black screen) and software rendering,
+      # since a runner has no display or GPU. Animations stay on: the frame-timing journey measures real transitions.
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: "37.0"
+          target: google_apis
+          arch: x86_64
+          profile: pixel_9_pro_xl
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: false
+          working-directory: android
+          script: |
+            adb shell svc power stayon true
+            mkdir -p build
+            ./gradlew :app:generateBaselineProfile :benchmark:connectedBenchmarkReleaseAndroidTest --console=plain --continue; status=$?; adb logcat -d > build/logcat.txt; exit $status
+      - name: Compare with the baseline
+        run: |
+          mapfile -t found < <(find benchmark/build/outputs/connected_android_test_additional_output -name '*benchmarkData.json')
+          if [ "${#found[@]}" -eq 0 ]; then
+            echo "No benchmark results were produced" >&2
+            exit 1
+          fi
+          arguments=()
+          for file in "${found[@]}"; do arguments+=(--results "$file"); done
+          mkdir -p build
+          node ci/compare-benchmarks.mjs "${arguments[@]}" --baseline benchmark/baseline.json --output build/benchmark-comparison.json --summary "$GITHUB_STEP_SUMMARY"
+          node -e "if (require('./build/benchmark-comparison.json').failures.some((f) => f.kind === 'invalid-measurement')) { console.error('A benchmark gave no result'); process.exit(1) }"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: android-benchmark-results
+          path: |
+            android/build/benchmark-comparison.json
+            android/build/logcat.txt
+            android/benchmark/build/reports/
+            android/benchmark/build/outputs/androidTest-results/
+            android/benchmark/build/outputs/connected_android_test_additional_output/
+            android/app/src/main/generated/baselineProfiles/
+          if-no-files-found: warn
+          retention-days: 30

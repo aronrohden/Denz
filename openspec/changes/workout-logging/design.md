@@ -431,7 +431,7 @@ It is tested with `MigrationTestHelper` in `connectedCheck`. The schema conventi
 | Migration | `MigrationTestHelper` | `connectedCheck` |
 | `buildSrc`: version formula, monotonic check, keystore scan, debug-key guard | JUnit in `buildSrc` | quickCheck / `android-assemble` |
 | Journey: offline → start planned session → SET DONE ×3 → stepper → type "62,5" (da-DK) → Change to other equipment → Do now → skip set → undo → leave to Plan → mini bar → return → process kill and relaunch → finish → log detail edit; quick workout → Save as session | Maestro flow (smoke tag), StrictMode clean | CI `android-device` |
-| Performance: SET DONE latency (trace section from tap to frame), workout screen frame timing at 120 Hz with rapid sets, list expand and drag, cold restore into the workout screen | Macrobenchmark journeys; baseline profile extended with workout, mini bar and log detail | nightly / reference device |
+| Performance: SET DONE latency (trace section from tap to frame), workout screen frame timing at 120 Hz with rapid sets, list expand and drag, cold restore into the workout screen | Macrobenchmark journeys and profile coverage, written in `play-readiness` | at the release performance gate (`play-readiness` D15) |
 
 ## Performance
 
@@ -449,11 +449,7 @@ It is tested with `MigrationTestHelper` in `connectedCheck`. The schema conventi
   - Process-death restore: the workout screen interactive at the current set within 1 s of launch. Rehydration is about 6 indexed queries for ≤ 2,000 rows (< 50 ms) inside the app-shell cold-start budget.
   - Log detail first content < 300 ms with no spinner.
 - **Memory**: the active workout is a few hundred small objects. History summaries hold per-key aggregates, not all rows.
-- **How measured**:
-  - JVM micro-timing tests in `quickCheck` for edit apply, prefill over a 50-set exercise, history mapping over 10,000 rows, and auto-finish evaluation (generous bounds);
-  - Macrobenchmark journeys: a trace section from the SET DONE click to the frame that shows the completed set, frame timing on a 120 Hz device, and a cold start after `am kill` into the restored workout screen, with the nightly 10% regression alert;
-  - the baseline profile extended with the workout screen, sheet, mini bar and log detail;
-  - StrictMode in the Maestro flow, and the Compose stability check for the new UiState and row models.
+- **How measured**: at the release performance gate (`play-readiness` D15). This change adds no benchmarks, profile extensions or timing tests. StrictMode in the Maestro flow and the Compose stability check for the new UiState and row models stay on every PR.
 
 ## Security
 
@@ -486,12 +482,12 @@ It is tested with `MigrationTestHelper` in `connectedCheck`. The schema conventi
 - [A lost phone leaves its workout owned by it forever] → Continue here on another device takes ownership.
 - [Carry forward can surprise a user who changes one set on purpose (for example a lighter back-off set)] → Only unedited pending sets change, the values are visible before SET DONE, and the rule is recorded as assumed for owner review.
 - [Equipment and Replace locked after the first completed set] → A conservative rule that protects history meaning. The workaround (add the exercise again) is explained in the hint in `ChangeSheet`. Owner review.
-- [History query cost grows with years of logs] → Indexed by exercise and filtered by key set. A micro-timing test covers 100,000 rows. Aggregate tables can be added later without changing behaviour.
+- [History query cost grows with years of logs] → Indexed by exercise and filtered by key set. The cost is measured at the release performance gate (`play-readiness` D15). Aggregate tables can be added later without changing behaviour.
 - [Two devices editing a live workout at the same time] → Per-field merge works. Only the owner advances auto-finish and shows the mini bar. Concurrent current-pointer changes resolve by the later stamp.
 - [Snapshot copies a block whose exercise is later deleted] → Logged exercises can only be archived (reference check). Unlogged entries of a deleted exercise show as unresolved and read-only.
 - [The upload key approval stays pending] → Everything except the Play upload and the Play-installed checkpoint can be completed and merged. The checkpoint then uses a locally installed release build, and the PR says so.
 - [The minimal PB differs from `records-summary`'s full engine] → Clearly scoped and replaced there. The difference is only in which PB is shown during logging.
-- [The 120 Hz target on large workouts at 200% font] → Lazy rows with stable models. The benchmark journey uses the large workout, and the tablet two-pane layout is benchmarked on the Tab S9.
+- [The 120 Hz target on large workouts at 200% font] → Lazy rows with stable models. Measured at the release performance gate (`play-readiness` D15) with the large workout, and the tablet two-pane layout on the Tab S9.
 - Trade-off: no stored derived values means every device recomputes statuses, history and volume. This costs milliseconds and guarantees correctness after edits and sync.
 
 ## Migration Plan
