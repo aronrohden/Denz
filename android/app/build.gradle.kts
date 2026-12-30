@@ -5,7 +5,6 @@ import com.android.build.api.variant.ScopedArtifacts
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import org.openapitools.generator.gradle.plugin.tasks.GenerateTask
 import java.net.URLEncoder
-import java.time.Duration
 import java.util.Properties
 import java.util.zip.ZipFile
 
@@ -623,10 +622,12 @@ androidComponents {
     }
 }
 
-// A hung test run must fail by itself; on CI the logged `started` events also show where it was. Robolectric downloads
-// its Android jar from inside the test JVM with no timeout of its own, so a stalled connection would block for ever.
+// Time limits and the thread dump of a hung run.
+apply(from = "test-timeout.gradle.kts")
+
+// On CI the logged `started` events show where a hung run was. Robolectric downloads its Android jar from inside the
+// test JVM with no timeout of its own, so a stalled connection would block for ever.
 tasks.withType<Test>().configureEach {
-    timeout.set(Duration.ofMinutes(15))
     systemProperty("sun.net.client.defaultConnectTimeout", "60000")
     systemProperty("sun.net.client.defaultReadTimeout", "60000")
     if (providers.environmentVariable("CI").isPresent) testLogging.events("started")

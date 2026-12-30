@@ -67,14 +67,14 @@ The everyday ones; the rest are in the folder `AGENTS.md` files.
 - Scripts that boot an emulator must end with `adb kill-server`; a lingering adb daemon keeps the shell open and looks like a hang.
 
 ## Models
-Use OpenRouter for all work: Claude Opus 5.6 for planning, the final review, escalation and Maestro flows, GPT-6 Luna for slice implementation, Claude Sonnet 5.6 for fix rounds and everything else. The agents in `opencode.json` set the model, so dispatch the agent in the table and pass the `model` parameter only where the row says so.
+Use OpenRouter for all work: Claude Opus 5.6 for planning, the final review, escalation and Maestro flows, Claude Sonnet 5.6 for slice implementation, fix rounds and everything else. The agents in `opencode.json` set the model, so dispatch the agent in the table and pass the `model` parameter only where the row says so.
 
 | Task | Agent | Model |
 |---|---|---|
 | OpenSpec explore, propose and update (proposal, specs, design, tasks, plan amendments) | `openspec-planner` | `openrouter/anthropic/claude-opus-5.6#medium` |
 | Whole-change review (spec compliance and code quality), once at the end; security review | `openspec-final-reviewer` | `openrouter/anthropic/claude-opus-5.6#medium` |
 | Escalation after two failed fix rounds | `openspec-implementer` | pass `openrouter/anthropic/claude-opus-5.6#medium` |
-| Slice implementation | `openspec-implementer` | `openrouter/openai/gpt-6-luna#xhigh` |
+| Slice implementation | `openspec-implementer` | `openrouter/anthropic/claude-sonnet-5.6#medium` |
 | Fix rounds, in a new session (a follow-up keeps the slice model) | `openspec-implementer` | pass `openrouter/anthropic/claude-sonnet-5.6#medium` |
 | OpenSpec apply, sync and archive | `openspec-apply` (main session) | `openrouter/anthropic/claude-sonnet-5.6#medium` |
 | Other main-session work; test backfill, bug-fix PRs; screenshot and visual checks | main session or `general` | `openrouter/anthropic/claude-sonnet-5.6#medium` |
@@ -82,7 +82,7 @@ Use OpenRouter for all work: Claude Opus 5.6 for planning, the final review, esc
 | CI log triage, PR drafting; emulator, benchmark and profile runs (release gate only); minor cleanup | `general` | pass `openrouter/anthropic/claude-sonnet-5.6#low` |
 | Code exploration | `explore` | `openrouter/anthropic/claude-sonnet-5.6#low` |
 
-- The IDs are pinned versions (Claude 5.6, GPT-6 Luna). When moving to a newer version, update `opencode.json` and this table together.
+- The IDs are pinned versions (Claude 5.6). When moving to a newer version, update `opencode.json` and this table together.
 - There is no fallback provider. On a rate limit (429) or exhausted credit, retry once, then report it to the owner.
 - Avoid `max` effort: it costs several times more than `high` for a small gain.
 
