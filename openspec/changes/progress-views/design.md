@@ -222,7 +222,7 @@ Alternatives considered: SQL `GROUP BY` aggregates per section were rejected bec
 | Gestures: swipe over `DenzMiniChart` switches Home views; horizontal drag on `DenzLineChart` moves the marker and does not switch or navigate; vertical drag scrolls | Compose UI tests with injected input inside home-current's pager fixture | quickCheck |
 | Chart style: palette contrast per scheme, dash/shape per series, axis formatters (da-DK/en-US, kg/lb, km/mi), label count at font scale ≥ 1.5 | JVM unit tests + Roborazzi of the chart component | quickCheck |
 | Sync: a log arriving through sync's two-device harness updates Progress; no progress value appears in uploads (registry check) | sync harness | quickCheck |
-| Journey: airplane mode → Home → swipe to Progress → highlights → tap record → trend → change range → drag marker → open log detail → edit set → back, trend updated → All exercises search → Progress FUN | Maestro flow (smoke tag), StrictMode clean | CI `android-device` |
+| Journey: airplane mode → Home → swipe to Progress → highlights → tap record → trend → change range → drag marker → open log detail → edit set → back, trend updated → All exercises search → Progress FUN | Maestro flow (smoke tag), StrictMode clean | Local emulator (`maestro test`) |
 | Performance: generated 10-year database; aggregate cold load, incremental update, trend open, frame timing | Timing tests and macrobenchmark journeys, written in `play-readiness` | at the release performance gate (`play-readiness` D15) |
 
 ## Performance

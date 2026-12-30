@@ -212,7 +212,7 @@ Alternative considered: a Home-specific projection call with a short horizon was
 | Body map drawing: paths parse, every region draws, contrast pairs, size change re-caches once | JVM unit tests + Roborazzi of the component at several levels | quickCheck |
 | `ProgressStrip` move: workout screen screenshots unchanged | existing Roborazzi goldens | quickCheck |
 | Navigation: card → preview → back to Home, chip → muscle group editor → back, Resume, review → log detail, Go to Programs selects the Programs tab | Robolectric Compose navigation tests | quickCheck |
-| Journey: airplane mode → Home with today's card → Start → set done → back to Home (active card, Resume) → finish → missed prompt Skip + Undo on next up → swipe to Progress → Start empty workout → relaunch opens Current | Maestro flow (smoke tag), StrictMode clean | CI `android-device` |
+| Journey: airplane mode → Home with today's card → Start → set done → back to Home (active card, Resume) → finish → missed prompt Skip + Undo on next up → swipe to Progress → Start empty workout → relaunch opens Current | Maestro flow (smoke tag), StrictMode clean | Local emulator (`maestro test`) |
 | Cold start to cards, Current scroll, page swipe, live elapsed time | Macrobenchmark (startup with trace section `HomeCardsShown`, frame timing) and profile coverage, written in `play-readiness` | at the release performance gate (`play-readiness` D15) |
 
 ## Performance

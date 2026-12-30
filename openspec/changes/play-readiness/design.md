@@ -224,13 +224,13 @@ Documented in `android/play/closed-testing.md` and AGENTS.md (owner steps):
 |---|---|---|
 | Version formula, ranges, invalid values, monotonic comparison | JUnit in `buildSrc` (from `workout-logging`; this change adds only the cases its scenarios lack, such as 1.2.3 ordering and continuing above 0.1.0) | `android-quick` (buildSrc tests run as part of the build) |
 | Debug key guard (kept from `workout-logging`), bundle profile/mapping detection, manifest rules, mapping class scan, classpath denylist | JUnit in `buildSrc` with fixture zips, manifests, mapping files and keystores (the debug keystore and a throwaway test keystore generated in the test) | `android-quick` |
-| Real release bundle passes all checks; version not decreased | `bundleRelease` + `verifyReleaseBundle` + version check | `android-assemble` |
+| Real release bundle passes all checks; version not decreased | `bundleRelease` + `verifyReleaseBundle` + version check | Local run of the `android-assemble` commands |
 | Repository contains no keystore other than the debug one | JVM test scanning the tree (from `workout-logging`, kept) | `quickCheck` |
-| Release build uses prod config, debug uses dev; privacy URL per build type | JVM tests on generated `BuildConfig` values and MSAL config per variant | `quickCheck` (debug), `android-assemble` (release config assertion task) |
+| Release build uses prod config, debug uses dev; privacy URL per build type | JVM tests on generated `BuildConfig` values and MSAL config per variant | `quickCheck` (debug), local run of the release config assertion task |
 | Update of a dev-linked install to a prod release keeps local data and uploads it after the prod sign-in | Robolectric test over sign-in's `AccountRepository` and sync's engine with fakes (dev link stored, prod config, no MSAL account) | `quickCheck`; owner check on the S25 Ultra (manual) |
 | Health notice: first launch, not blocking, persists until acknowledged, restart, offline, TalkBack, 200%, tablet, light/dark; About row and screen | ViewModel tests with Turbine and temp DataStore; Compose on Robolectric + Roborazzi with ATF | `quickCheck` |
 | Tips: eligibility, once only, one per visit and catalogue order, next visit, dismiss and hinted action, no jump, workout screen and health-notice suppression, offline, reset, TalkBack, 200% with pinned actions | Pure tests of the selection function; Compose tests with a fake store; screenshots | `quickCheck` |
-| Notice and a tip in a journey (acknowledge, see the session tip, relaunch, both gone) | Maestro flow on the `e2e` build | `android-device` (nightly full set; smoke unchanged, assumed) |
+| Notice and a tip in a journey (acknowledge, see the session tip, relaunch, both gone) | Maestro flow on the `e2e` build | Local emulator (`maestro test`) |
 | Data safety coverage; store listing limits and privacy URL | JVM tests parsing `android/play/` | `quickCheck` |
 | Store graphics from real screens | Roborazzi `store` tests | `quickCheck` (verify) |
 | Prod roots: names, tags `env=prod`, posture, no debug hash; foundation identities, subjects and grants; no data role on prod state for the owner, dev or backend; parity with the dev foundation | `terraform test` with `mock_provider` | `infra-static` |
@@ -391,7 +391,7 @@ Dev cost is unchanged.
 
 ## Migration Plan
 
-1. **Code with no keys or prod**: release bundle checks, prod build config placeholders, health notice, tips, store listing and declarations drafts, prod Terraform with mock tests. Signing and versioning from `workout-logging` stay as they are. All required checks green on unsigned bundles.
+1. **Code with no keys or prod**: release bundle checks, prod build config placeholders, health notice, tips, store listing and declarations drafts, prod Terraform with mock tests. Signing and versioning from `workout-logging` stay as they are. All local checks pass on unsigned bundles.
 2. **Owner approvals**: upload key handling (and optionally CI signing), the answers to P1–P6 and the prod cost estimate, recorded in this design before the matching slices merge. The `authentication` delta and any spec wording that an answer changes follow through `/opsx-update`.
 3. **Owner: confirm keys and Play**: confirm the upload key and Play App Signing set up in `workout-logging` (no new key), and confirm the two SHA-1 fingerprints in `infra/identity/env/dev.tfvars` match Play Console > App integrity.
 4. **Prod infrastructure, through the pipeline only** (after step 2):

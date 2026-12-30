@@ -272,7 +272,7 @@ Alternatives considered: one table per goal type (six near-identical tables and 
 | Sync: registry/contract checks; two-device scenarios (goal appears, concurrent target/deadline edits, abandon vs achieve, both devices detect, earlier evidence arrives, weekly goal across regions) | sync's checks and two-device harness; backend generic tests | quickCheck / `dotnet test backend` |
 | Privacy: shared program file with goals and achievements present contains none | portable-format privacy test | quickCheck |
 | Migration | `MigrationTestHelper` | `connectedCheck` |
-| Journey: offline → create "Barbell Chest Press 8RM ≥ 100 kg" (already-met message first, then valid) → workout → 100 × 8 SET DONE → badge → finish → summary achievement → Progress GOALS "New" → archive → detail | Maestro flow (smoke tag), StrictMode clean | CI `android-device` |
+| Journey: offline → create "Barbell Chest Press 8RM ≥ 100 kg" (already-met message first, then valid) → workout → 100 × 8 SET DONE → badge → finish → summary achievement → Progress GOALS "New" → archive → detail | Maestro flow (smoke tag), StrictMode clean | Local emulator (`maestro test`) |
 | Performance: `LiveGoals` per set with 50 goals, evaluation of 50 goals over 100,000 rows, recorder latency after Finish, GOALS slot and archive first content | Timing tests and macrobenchmark journeys, written in `play-readiness` | at the release performance gate (`play-readiness` D15) |
 
 ## Performance

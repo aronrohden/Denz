@@ -292,7 +292,7 @@ Plus the D13 manifest test and the D15 registry coverage test.
 | ViewModels: states, 200 ms progress delay, cancel, preview recovery from cache, acknowledgement reset, sign-in prompt with export running | JUnit + coroutines-test + Turbine | quickCheck |
 | Screens: backup (idle, progress, results), restore (checking, refused kinds, preview signed in/out, progress, done), prompt with three options, Profile rows; light/dark, phone/tablet, 200% | Compose UI tests on Robolectric + Roborazzi with ATF checks | quickCheck |
 | `CreateDocument`/`OpenDocument`/share intents, persistable permission, `deleteDocument` on failure, merged-manifest backup rules | Instrumented Espresso-Intents with a test `DocumentsProvider` | `connectedCheck` |
-| Journey: offline, signed out → log a workout → back up to Downloads → log another workout → restore → only the first workout remains; open the backup from Files → told to use Restore | Maestro flow (smoke tag), StrictMode clean | CI `android-device` |
+| Journey: offline, signed out → log a workout → back up to Downloads → log another workout → restore → only the first workout remains; open the backup from Files → told to use Restore | Maestro flow (smoke tag), StrictMode clean | Local emulator (`maestro test`) |
 | Performance: generated ten-year dataset (70,000 rows) export, check and write timing; frame timing while scrolling during an export | Timing tests and Macrobenchmark, written in `play-readiness` | at the release performance gate (`play-readiness` D15) |
 
 ## Performance

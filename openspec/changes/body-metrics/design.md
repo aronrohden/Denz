@@ -253,7 +253,7 @@ Existing rules this change must satisfy, not add: no Vico import outside `design
 | Backend acceptance of `body_metric_entry` and the preference field | generic xUnit + Azurite tests over `sync-types.json` | `dotnet test backend` |
 | Privacy: exercise export with body entries present has no body data; backup rules exclude the database | JVM (portable privacy test), Robolectric manifest/XML test | quickCheck |
 | Migration (new table, index, preference column) | `MigrationTestHelper` | `connectedCheck` |
-| Journey: offline, log bodyweight from the BODY section, view history, edit, delete with undo, Home card Later | Maestro flow, StrictMode clean | CI `android-device` |
+| Journey: offline, log bodyweight from the BODY section, view history, edit, delete with undo, Home card Later | Maestro flow, StrictMode clean | Local emulator (`maestro test`) |
 | History open and scroll with 1,000 entries | profile coverage and frame-timing macrobenchmark, written in `play-readiness` | at the release performance gate (`play-readiness` D15) |
 
 ## Performance

@@ -247,7 +247,7 @@ All numbers go through `domain.format` and `domain.units`; all words are string 
 | Screens: summary (victories, none, nothing completed, review note, body card slot with a fake card, tablet, light/dark, 200% portrait/landscape), PB badge and tooltip on the workout screen, log detail Summary action, Settings Planning progress; TalkBack descriptions and announcements; greyscale check that PB meaning is never colour alone | Compose UI on Robolectric + Roborazzi with ATF | quickCheck |
 | Celebration: plays once, skipped on rotation, instant with animator scale 0, haptic gated by the setting | Compose tests with a controlled clock and animator scale; Robolectric view haptic assertion | quickCheck |
 | Sync: two devices, the tablet receives a record-setting log and shows the same record; no record field in uploads | sync's two-device harness and registry check | quickCheck |
-| Journey: offline → workout → PB set → badge → finish → summary → Edit log → correct the set → summary updates → Done; reopen the summary from the calendar's log detail | Maestro flow (smoke tag), StrictMode clean | CI `android-device` |
+| Journey: offline → workout → PB set → badge → finish → summary → Edit log → correct the set → summary updates → Done; reopen the summary from the calendar's log detail | Maestro flow (smoke tag), StrictMode clean | Local emulator (`maestro test`) |
 | Performance: detection timing, single-key fold over 5,000 rows, fold of all keys over 100,000 rows, summary open and celebration frames | Timing tests and macrobenchmark journeys, written in `play-readiness` | at the release performance gate (`play-readiness` D15) |
 
 ## Performance

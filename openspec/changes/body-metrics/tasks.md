@@ -61,7 +61,7 @@
 - [ ] 10.2 Record the health data decisions for later changes: the no-field-encryption position flagged for the step-0 security review and the Play Data safety and health apps declaration notes for `play-readiness`, in the PR description per design D14. Verify that the PR description lists both items
 - [ ] 10.3 Run `.\gradlew.bat quickCheck` and confirm it passes
 
-## 11. The complete body metrics feature works end to end offline and passes every required check
+## 11. The complete body metrics feature works end to end offline and passes every local check
 
 - [ ] 11.1 Add a Maestro flow (smoke tag) per design D16: airplane mode, open Home > Progress, log bodyweight from the BODY section, open history, edit the value, delete with undo, then Home's weigh-in card and Later, with StrictMode clean. Verify it passes against a local emulator
 - [ ] 11.2 Attach screenshots of the entry sheet, history, weigh-in card, volume hint and BODY section and list the assumed defaults (ranges, 7-day windows, snooze, cm/in mapping, reminder switch, summary-only volume prompt) in the PR for owner review. Verify the PR description contains both
