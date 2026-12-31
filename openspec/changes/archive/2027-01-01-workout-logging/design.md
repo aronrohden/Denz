@@ -315,7 +315,7 @@ Alternative considered: a ViewModel-only state that writes per action and waits 
   - blocks are the entries with a completed set, in order, keeping their options;
   - completed working sets become working sets with actuals as targets, completed warm-ups become warm-ups, and the cooldown follows the exercise;
   - `PlanWriter`'s subtree insert (the copy/import path, program-editor D14/D17) stores it in one transaction, and its receipt drives the undo prompt plus an Open action to the program screen.
-  - The workout limits equal the plan limits, so it always fits (program-editor D11).
+  - The workout limits equal the plan limits (program-editor D11), so a workout within them fits completely. A synced workout can be larger (D16). Then the first 40 entries with a completed set and the first 50 completed sets of each are saved.
 
 ### D15. Bridge to scheduling and hooks for later features
 
@@ -350,7 +350,7 @@ Alternative considered: a ViewModel-only state that writes per action and waits 
   - entries or sets whose workout or entry is missing or tombstoned are hidden;
   - a `zone_id` that `ZoneId.of` rejects falls back to UTC for display (assumed);
   - names and notes over their limits are cut with an ellipsis for display.
-- History and PB computations are linear in the rows read. Every set is bounded by the limits, so hostile synced data cannot cause unbounded work.
+- History and PB computations are linear in the rows read. The limits (40 exercises, 50 sets per exercise) apply to the plan snapshot and to local additions, and they cap `review_count` and Save as session. They are not applied on read: a synced workout over the limits is read and shown in full, so no data is hidden, and the work grows with its number of rows.
 
 ### D17. Settings > Workout
 
