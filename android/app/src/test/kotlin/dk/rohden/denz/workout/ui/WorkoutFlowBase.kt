@@ -100,8 +100,9 @@ import java.time.ZoneOffset
 private const val TIMEOUT_MILLIS = 5_000L
 private const val ELAPSED_AT_START = "00:00"
 
-/** The app over real storage, for journeys through the workout. */
+/** The app over real storage, for journeys through the workout, on a phone's screen. */
 @RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp")
 internal abstract class WorkoutFlowBase {
     @get:Rule(order = 0)
     val data = MasterDataFixture()

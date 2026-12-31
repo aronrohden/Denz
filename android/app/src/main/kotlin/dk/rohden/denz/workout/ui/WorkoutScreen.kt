@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -54,6 +55,7 @@ import dk.rohden.denz.designsystem.TopBarAction
 import dk.rohden.denz.designsystem.missingValuesText
 import dk.rohden.denz.domain.exercise.ExerciseName
 import dk.rohden.denz.domain.workout.SetField
+import dk.rohden.denz.domain.workout.SetProgress
 import java.util.Locale
 
 const val WORKOUT_CONTENT_TAG = "workout_content"
@@ -291,7 +293,13 @@ private fun CurrentExercisePane(
     modifier: Modifier = Modifier,
 ) {
     val current = state.exercises.firstOrNull { it.id == state.currentExerciseId }
-    LazyColumn(modifier = modifier.testTag(WORKOUT_CONTENT_TAG), contentPadding = contentPadding) {
+    val listState = rememberLazyListState()
+    val currentFields = Modifier.keepCurrentSetInView(listState, current, contentPadding.calculateBottomPadding())
+    LazyColumn(
+        state = listState,
+        modifier = modifier.testTag(WORKOUT_CONTENT_TAG),
+        contentPadding = contentPadding,
+    ) {
         if (state.exercises.isEmpty()) {
             item {
                 Text(
@@ -302,7 +310,15 @@ private fun CurrentExercisePane(
             }
         }
         current?.let {
-            currentExercise(it, state, callbacks, exerciseTitle, editing, onToggleSet) { onChange(it.id) }
+            currentExercise(
+                it,
+                state,
+                callbacks,
+                exerciseTitle,
+                editing,
+                onToggleSet,
+                currentFields,
+            ) { onChange(it.id) }
             upNext(state.exercises, it)
         }
         if (state.canAddExercise) {
@@ -339,8 +355,11 @@ internal fun LazyListScope.sets(
     callbacks: WorkoutCallbacks,
     editing: String?,
     onToggleSet: (String) -> Unit,
+    currentFields: Modifier = Modifier,
 ) {
-    val openNote = { kind: NoteKind, id: String -> callbacks.onOpenNote(EditedNote(kind, id)) }
+    // Captured by themselves, so that a row is redrawn only when what it shows changes.
+    val onOpenNote = callbacks.onOpenNote
+    val openNote = { kind: NoteKind, id: String -> onOpenNote(EditedNote(kind, id)) }
     items(exercise.sets, key = { it.id }) { set ->
         SetRow(
             set = set,
@@ -349,7 +368,9 @@ internal fun LazyListScope.sets(
             editing = editing == set.id,
             onToggle = { onToggleSet(set.id) },
             input = ValueInput(callbacks.onType, callbacks.onStep),
-            actions = SetActions(callbacks.onSkipSet, callbacks.onReopenSet) { openNote(NoteKind.SET, it) },
+            actions =
+                SetActions(callbacks.onSkipSet, callbacks.onReopenSet) { onOpenNote(EditedNote(NoteKind.SET, it)) },
+            fieldsModifier = if (set.status == SetProgress.CURRENT) currentFields else Modifier,
         )
     }
     val addNote = exercise.canNote && exercise.note == null
@@ -384,6 +405,7 @@ private fun LazyListScope.currentExercise(
     exerciseTitle: @Composable (ExerciseName) -> Unit,
     editing: String?,
     onToggleSet: (String) -> Unit,
+    currentFields: Modifier,
     onChange: () -> Unit,
 ) {
     item(key = "current") { CurrentHeader(exercise, exerciseTitle, onChange) }
@@ -408,7 +430,7 @@ private fun LazyListScope.currentExercise(
             }
         }
     }
-    sets(exercise, state, callbacks, editing, onToggleSet)
+    sets(exercise, state, callbacks, editing, onToggleSet, currentFields)
 }
 
 @Composable

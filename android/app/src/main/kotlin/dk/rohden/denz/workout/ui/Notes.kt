@@ -40,6 +40,9 @@ data class EditedNote(
     }
 }
 
+internal val WorkoutExerciseModel.hasNotes: Boolean
+    get() = planNote != null || !machineNote.isNullOrEmpty() || note != null
+
 /** The plan's note, the machine settings and the note of an exercise, those of them that there are. */
 internal fun LazyListScope.notes(
     exercise: WorkoutExerciseModel,
@@ -48,7 +51,7 @@ internal fun LazyListScope.notes(
     val plan = exercise.planNote
     val machine = exercise.machineNote?.takeIf { it.isNotEmpty() }
     val own = exercise.note
-    if (plan == null && machine == null && own == null) return
+    if (!exercise.hasNotes) return
     item(key = "notes-${exercise.id}") {
         Column(Modifier.fillMaxWidth()) {
             plan?.let { PlanNote(it) }

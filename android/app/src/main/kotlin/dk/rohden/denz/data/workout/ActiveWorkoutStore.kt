@@ -3,17 +3,25 @@ package dk.rohden.denz.data.workout
 import androidx.room.withTransaction
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.di.ApplicationScope
+import dk.rohden.denz.domain.workout.ActiveWorkoutSnapshot
 import dk.rohden.denz.domain.workout.ContinueHere
 import dk.rohden.denz.domain.workout.Workout
 import dk.rohden.denz.domain.workout.WorkoutEdit
+import dk.rohden.denz.domain.workout.WorkoutEvent
 import dk.rohden.denz.domain.workout.WorkoutState
+import dk.rohden.denz.domain.workout.event
+import dk.rohden.denz.domain.workout.snapshot
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -24,6 +32,8 @@ import java.time.Clock
 import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+
+private const val BUFFERED_EVENTS = 64
 
 /**
  * The active workout of this install. Edits show at once and are written behind the screen. Stored rows that arrive,
@@ -40,6 +50,12 @@ class ActiveWorkoutStore
         @ApplicationScope private val scope: CoroutineScope,
     ) {
         private val state = MutableStateFlow<Workout?>(null)
+        private val published = MutableStateFlow<ActiveWorkoutSnapshot?>(null)
+        private val happened =
+            MutableSharedFlow<WorkoutEvent>(
+                extraBufferCapacity = BUFFERED_EVENTS,
+                onBufferOverflow = BufferOverflow.DROP_OLDEST,
+            )
         private val failed = MutableStateFlow(false)
         private val loaded = CompletableDeferred<Unit>()
         private val refreshRequests = Channel<Unit>(Channel.CONFLATED)
@@ -54,6 +70,12 @@ class ActiveWorkoutStore
         private val pending = ArrayDeque<Pending>()
 
         val workout: StateFlow<Workout?> = state.asStateFlow()
+
+        /** [workout] for other features. Call [ensureLoaded] first where no screen is open. */
+        val active: StateFlow<ActiveWorkoutSnapshot?> = published.asStateFlow()
+
+        /** Told after an edit shows. A slow collector loses the oldest events and never delays logging. */
+        val events: SharedFlow<WorkoutEvent> = happened.asSharedFlow()
 
         /** True from a rejected write until [writeFailureShown]. */
         val writeFailed: StateFlow<Boolean> = failed.asStateFlow()
@@ -89,9 +111,11 @@ class ActiveWorkoutStore
         fun apply(edit: WorkoutEdit) {
             val id = state.value?.id ?: trackedId ?: return
             val at = clock.instant().truncatedTo(ChronoUnit.MILLIS)
+            val event = state.value?.event(edit, at)
             enqueue({ it?.takeIf { current -> current.id == id }?.let { current -> edit.apply(current, at) } ?: it }) {
                 writer.write(id, edit, at, it)
             }
+            event?.let(happened::tryEmit)
         }
 
         fun writeFailureShown() {
@@ -153,7 +177,9 @@ class ActiveWorkoutStore
 
         private fun publish() {
             val current = pending.fold(stored) { workout, entry -> entry.change(workout) }
-            state.value = current?.takeIf { it.isActiveHere() }
+            val shown = current?.takeIf { it.isActiveHere() }
+            state.value = shown
+            published.value = shown?.snapshot()
         }
 
         /** Not one that was continued on another install, which is read for as long as it is tracked. */

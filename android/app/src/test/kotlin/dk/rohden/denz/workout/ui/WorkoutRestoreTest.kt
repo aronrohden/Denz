@@ -101,7 +101,9 @@ internal class WorkoutRestoreTest : WorkoutFlowBase() {
         listRow("Barbell Bench press").assertIsDisplayed()
     }
 
+    // A screen small enough that the sets reach far below it.
     @Test
+    @Config(qualifiers = "w320dp-h470dp")
     fun theScreenIsScrolledToWhereItWas() {
         restoration = StateRestorationTester(rule)
         startFromHome()

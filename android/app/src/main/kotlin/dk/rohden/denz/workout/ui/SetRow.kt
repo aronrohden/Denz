@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -24,6 +25,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.window.core.layout.WindowSizeClass
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzIcons
 import dk.rohden.denz.designsystem.DetailPopup
@@ -66,6 +68,7 @@ internal fun SetRow(
     input: ValueInput,
     actions: SetActions,
     modifier: Modifier = Modifier,
+    fieldsModifier: Modifier = Modifier,
 ) {
     val editable = set.status == SetProgress.COMPLETED && set.fields.isNotEmpty()
     val current = set.status == SetProgress.CURRENT
@@ -92,7 +95,7 @@ internal fun SetRow(
         }
         ReopenButton(set.canReopen) { actions.onReopen(set.id) }
         val showsFields = current || (editable && editing)
-        if (set.fields.isNotEmpty() && showsFields) ValueFields(set, assisted, units, input)
+        if (set.fields.isNotEmpty() && showsFields) ValueFields(set, assisted, units, input, fieldsModifier)
         if (current) references(Modifier.padding(start = 60.dp, end = 24.dp))
     }
 }
@@ -135,29 +138,41 @@ private fun SetSummary(
     }
 }
 
+/** One field per line, or side by side on a low and wide window, where lines would not all fit. */
 @Composable
 private fun ValueFields(
     set: WorkoutSetModel,
     assisted: Boolean,
     units: UnitDefaults,
     input: ValueInput,
+    modifier: Modifier = Modifier,
 ) {
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        set.fields.forEach { field ->
-            SetValueField(
-                setId = set.id,
-                field = field,
-                values = set.values,
-                draft = set.drafts[field],
-                assisted = assisted,
-                units = units,
-                onType = { text, locale -> input.onType(set.id, field, text, locale) },
-                steps = set.steps[field],
-                onStep = { up -> input.onStep(set.id, field, up) },
-            )
+    val window = currentWindowAdaptiveInfoV2().windowSizeClass
+    val sideBySide =
+        !window.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND) &&
+            window.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
+    val field: @Composable (SetField, Modifier) -> Unit = { field, placed ->
+        SetValueField(
+            setId = set.id,
+            field = field,
+            values = set.values,
+            draft = set.drafts[field],
+            assisted = assisted,
+            units = units,
+            onType = { text, locale -> input.onType(set.id, field, text, locale) },
+            modifier = placed,
+            steps = set.steps[field],
+            onStep = { up -> input.onStep(set.id, field, up) },
+        )
+    }
+    val placed = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+    if (sideBySide) {
+        Row(placed, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            set.fields.forEach { field(it, Modifier.weight(1f)) }
+        }
+    } else {
+        Column(placed, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            set.fields.forEach { field(it, Modifier) }
         }
     }
 }

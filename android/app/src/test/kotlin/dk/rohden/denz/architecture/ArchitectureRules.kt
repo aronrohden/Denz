@@ -26,6 +26,7 @@ private val featurePackage =
     Regex("""^$ROOT_PACKAGE\.(?!navigation\.|designsystem\.|domain\.)([a-z]+)\.(ui|data)(\.|$)""")
 private val uiPackage = Regex("""^$ROOT_PACKAGE\.[a-z]+\.ui(\.|$)""")
 private val dataPackage = Regex("""^$ROOT_PACKAGE\.[a-z]+\.data(\.|$)""")
+private val workoutPackage = Regex("""^$ROOT_PACKAGE\.(domain\.workout|data\.workout|workout|logdetail)(\.|$)""")
 private val sharedDataPackage = Regex("""^$DATA_PACKAGE(\.|$)""")
 
 private const val AUTH_PACKAGE = "$ROOT_PACKAGE.auth"
@@ -293,6 +294,7 @@ fun loggingViolations(scope: KoScope): List<String> =
         .filter { file ->
             sharedDataPackage.containsMatchIn(file.packageName) ||
                 file.handlesDenzFiles() ||
+                file.handlesWorkouts() ||
                 file.packageName in
                 setOf(
                     "$ROOT_PACKAGE.home.ui",
@@ -307,6 +309,11 @@ fun loggingViolations(scope: KoScope): List<String> =
             loggingCall.containsMatchIn(file.text) ||
                 file.imports.any { it.name == "android.util.Log" || it.name.startsWith("org.slf4j.") }
         }.map { "${it.path}: logging is forbidden for local data and these ui packages" }
+
+/** Workout names, exercises, values and notes must never reach a system log. */
+private fun KoFileDeclaration.handlesWorkouts(): Boolean =
+    workoutPackage.containsMatchIn(packageName) ||
+        imports.any { workoutPackage.containsMatchIn(it.name) }
 
 /** Auth code handles tokens and email addresses, so it logs nothing but MSAL's own messages without them. */
 fun authLoggingViolations(scope: KoScope): List<String> =

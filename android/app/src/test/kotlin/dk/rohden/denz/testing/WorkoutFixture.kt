@@ -22,8 +22,10 @@ import dk.rohden.denz.domain.schedule.SlotKey
 import dk.rohden.denz.workout.ui.WorkoutRecoveryCheck
 import dk.rohden.denz.workout.ui.WorkoutRecoveryReader
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,6 +46,9 @@ internal class WorkoutFixture(
     var zone: ZoneId = ZoneId.of("Europe/Copenhagen"),
 ) {
     private val dataStore = InstallDataStore()
+
+    // The stores follow the database and answer on the main dispatcher.
+    private val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { harness?.endOnClose(it) }
     val installId = InstallId(dataStore, data.ids)
     val writer = WorkoutWriter(data.database, data.queue, data.clock)
     var store = newStore()
@@ -87,7 +92,20 @@ internal class WorkoutFixture(
     )
 
     /** As after a process start. */
-    fun newStore() = ActiveWorkoutStore(data.database, writer, installId, data.clock, data.scope)
+    fun newStore() =
+        ActiveWorkoutStore(
+            data.database,
+            writer,
+            installId,
+            data.clock,
+            if (harness ==
+                null
+            ) {
+                data.scope
+            } else {
+                storeScope
+            },
+        )
 
     fun <T> await(block: suspend () -> T): T {
         val result = data.scope.async { block() }

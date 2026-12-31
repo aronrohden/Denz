@@ -11,6 +11,9 @@ enum class Device(
 
     /** An unfolded phone, where two panes fit. Only screens with panes are captured on it. */
     Unfolded(840, 900),
+
+    /** A phone on its side, less its system bars. Only the screens of a workout are captured on it. */
+    Landscape(891, 363),
 }
 
 data class MatrixCase(

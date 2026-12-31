@@ -36,6 +36,9 @@ interface WorkoutDao {
         through: Long,
     ): Flow<List<WorkoutRows>>
 
+    @Query("SELECT MAX(finished_at) FROM workout_log WHERE state != 'active' AND deleted_at IS NULL")
+    fun observeLatestFinishedAt(): Flow<Long?>
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(log: WorkoutLogEntity)
 

@@ -3,6 +3,9 @@ package dk.rohden.denz.workout.ui
 import android.view.HapticFeedbackConstants
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalView
 
 /**
@@ -21,7 +24,11 @@ internal fun setDoneOnThisDevice(
             onDispose { view.keepScreenOn = false }
         }
     }
-    return { setId ->
-        if (setDone(setId) && state.setDoneHaptics) view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+    val haptics by rememberUpdatedState(state.setDoneHaptics)
+    // The same function for as long as the screen shows, so that a logged set does not redraw every row.
+    return remember(view, setDone) {
+        { setId ->
+            if (setDone(setId) && haptics) view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+        }
     }
 }

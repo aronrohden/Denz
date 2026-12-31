@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.time.Clock
+import java.time.Instant
 import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 
@@ -26,6 +27,14 @@ class WorkoutRepository
     ) {
         /** The stored workout [id], to show and to edit. */
         fun open(id: String): LoggedWorkout = LoggedWorkout(database, writer, clock, id)
+
+        /** When the latest finished workout ended, however it was finished; null while there is none. */
+        fun observeLatestFinishedAt(): Flow<Instant?> =
+            database
+                .workoutDao()
+                .observeLatestFinishedAt()
+                .map { it?.let(Instant::ofEpochMilli) }
+                .distinctUntilChanged()
 
         /** Newest first. */
         fun observePendingReviews(): Flow<List<PendingReview>> =
