@@ -126,8 +126,8 @@ class WorkoutScreenshotTest(
         showChangeable()
 
         rule.onNodeWithText("Chest 20h/48h").assertExists()
-        // "Add set" is measured the same way at the small font size.
-        rule.checkAccessibility(exemptingTheValueFieldsFromContrast("8", "60", "Reps", "Weight (kg)", "Add set"))
+        val addSet = addSetAtTheSmallFontSize(case)
+        rule.checkAccessibility(exemptingTheValueFieldsFromContrast("8", "60", "Reps", "Weight (kg)", *addSet))
         rule.captureMatrixScreenshot("WorkoutChange", case)
     }
 
@@ -206,10 +206,11 @@ class WorkoutScreenshotTest(
             }
         }
 
-        rule.onNodeWithText("Set 1").performClick()
+        // Without a touch, whose ripple would be in the golden.
+        rule.onNodeWithText("Set 1").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithText(string(R.string.workout_mark_skipped)).assertExists()
-        // "Add set" is measured low at the small font size, as on the workout screen.
-        rule.checkAccessibility(exemptingTheValueFieldsFromContrast("8", "60", "Reps", "Weight (kg)", "Add set"))
+        val addSet = addSetAtTheSmallFontSize(case)
+        rule.checkAccessibility(exemptingTheValueFieldsFromContrast("8", "60", "Reps", "Weight (kg)", *addSet))
         rule.captureMatrixScreenshot("WorkoutLogDetail", case)
     }
 

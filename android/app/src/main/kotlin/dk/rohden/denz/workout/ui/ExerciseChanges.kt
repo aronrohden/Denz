@@ -14,6 +14,7 @@ import dk.rohden.denz.domain.workout.AddSet
 import dk.rohden.denz.domain.workout.CurrentPointer
 import dk.rohden.denz.domain.workout.DoNow
 import dk.rohden.denz.domain.workout.NoChange
+import dk.rohden.denz.domain.workout.RemoveSet
 import dk.rohden.denz.domain.workout.ReopenSet
 import dk.rohden.denz.domain.workout.ReplaceExercise
 import dk.rohden.denz.domain.workout.SkipExercise
@@ -120,8 +121,9 @@ class ExerciseChanges internal constructor(
             switchOption(exerciseEntryId, optionId)
             return
         }
-        chosen(exerciseId, optionId) { exercise, option ->
-            val current = active()?.exercise(exerciseEntryId) ?: return@chosen
+        scope.launch {
+            val (exercise, option) = exercises.chosen(exerciseId, optionId, dispatcher) ?: return@launch
+            val current = active()?.exercise(exerciseEntryId) ?: return@launch
             val replacement =
                 ReplaceExercise.replacement(
                     current,
@@ -145,8 +147,9 @@ class ExerciseChanges internal constructor(
         exerciseId: String,
         optionId: String,
     ) {
-        chosen(exerciseId, optionId) { exercise, option ->
-            val current = active()?.takeIf(WorkoutRules::canAddExercise) ?: return@chosen
+        scope.launch {
+            val (exercise, option) = exercises.chosen(exerciseId, optionId, dispatcher) ?: return@launch
+            val current = active()?.takeIf(WorkoutRules::canAddExercise) ?: return@launch
             val added =
                 AddExercise.added(
                     current,
@@ -179,27 +182,18 @@ class ExerciseChanges internal constructor(
         if (active() != null) store.apply(ReopenSet(setOf(setId)))
     }
 
+    fun removeSet(setId: String) {
+        // Stores what was typed first, so that the undo brings it back.
+        values.clearDrafts(setId)
+        val entry = active()?.entryOfSet(setId) ?: return
+        offer(entry.id, RemoveSet(setId), R.string.workout_set_removed)
+    }
+
     fun undo(promptId: Long) {
         val change = offered.take(promptId) ?: return
         val entry = active()?.exercise(change.exerciseEntryId) ?: return
         values.forget(entry)
         store.apply(change.inverse)
-    }
-
-    private fun chosen(
-        exerciseId: String,
-        optionId: String,
-        use: (Exercise, ExerciseOption) -> Unit,
-    ) {
-        scope.launch {
-            val exercise =
-                exercises
-                    .observeByIds(setOf(exerciseId))
-                    .flowOn(dispatcher)
-                    .first()
-                    .firstOrNull() ?: return@launch
-            exercise.options.firstOrNull { it.id == optionId }?.let { use(exercise, it) }
-        }
     }
 
     private fun offer(
@@ -220,6 +214,16 @@ class ExerciseChanges internal constructor(
         store.apply(edit)
         offered.offer(message, name?.full.orEmpty(), inverse, exerciseEntryId, endsWithCompletion)
     }
+}
+
+/** The picked exercise and equipment as stored, or null when either is gone. */
+private suspend fun ExerciseRepository.chosen(
+    exerciseId: String,
+    optionId: String,
+    dispatcher: CoroutineDispatcher,
+): Pair<Exercise, ExerciseOption>? {
+    val exercise = observeByIds(setOf(exerciseId)).flowOn(dispatcher).first().firstOrNull() ?: return null
+    return exercise.options.firstOrNull { it.id == optionId }?.let { exercise to it }
 }
 
 private fun ValueEditor.forget(entry: WorkoutExercise) {

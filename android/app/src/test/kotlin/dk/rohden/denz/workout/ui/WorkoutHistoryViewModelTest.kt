@@ -293,6 +293,8 @@ class WorkoutHistoryViewModelTest {
         viewModel.values.useSuggestion(exercise.id)
 
         harness.awaitTrue { exercise.sets.drop(1).all { it.values.weightKg == 62.5 && it.drafts.isEmpty() } }
+        // Every pending working set now has it, so there is nothing left to suggest.
+        harness.awaitTrue { exercise.suggestion == null }
         data.awaitWrites()
         assertThat(storedSets().map { it.values.weightKg }).containsExactly(null, 62.5, 62.5, 62.5)
     }

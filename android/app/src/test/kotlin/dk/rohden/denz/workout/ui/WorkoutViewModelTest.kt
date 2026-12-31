@@ -321,6 +321,24 @@ class WorkoutViewModelTest {
     }
 
     @Test
+    fun aScreenWhoseWorkoutIsGoneChangesNothingOfTheNextOne() {
+        startAdded()
+        val gym = checkNotNull(state.gym.selectedId)
+        viewModel.discard()
+        val next = checkNotNull(workouts.await { workouts.starter.startQuick() })
+        data.awaitWrites()
+        val before = checkNotNull(workouts.stored(next)).toWorkout()
+
+        viewModel.rename("Old")
+        viewModel.setGym(gym)
+        viewModel.notes.write(EditedNote(NoteKind.WORKOUT), "Old note")
+
+        data.awaitWrites()
+        assertThat(store.workout.value?.name).isEqualTo(before.name)
+        assertThat(checkNotNull(workouts.stored(next)).toWorkout()).isEqualTo(before)
+    }
+
+    @Test
     fun undoIsOfferedForTenSeconds() {
         assertThat(defaultPeriod.current()).isEqualTo(Duration.ofSeconds(10))
         startPush()

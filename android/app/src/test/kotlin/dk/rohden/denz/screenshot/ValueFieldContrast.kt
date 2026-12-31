@@ -28,3 +28,7 @@ internal fun exemptingTheValueFieldsFromContrast(vararg texts: String) =
             ),
         failureLevel = RoborazziATFAccessibilityChecker.CheckLevel.Warning,
     )
+
+// The thin letters of the "Add set" text button are measured low in the same way, at the small font size only.
+internal fun addSetAtTheSmallFontSize(case: MatrixCase): Array<String> =
+    if (case.fontScale < 1f) arrayOf("Add set") else emptyArray()

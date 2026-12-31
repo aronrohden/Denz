@@ -210,10 +210,12 @@ class WorkoutViewModel
         fun setGym(gymId: String) {
             val gym = reference.gyms.firstOrNull { it.id == gymId } ?: return
             values.flush()
-            store.apply(SetGym(gym.id, gym.name))
+            if (active() != null) store.apply(SetGym(gym.id, gym.name))
         }
 
-        fun rename(name: String) = store.apply(Rename(name))
+        fun rename(name: String) {
+            if (active() != null) store.apply(Rename(name))
+        }
 
         fun finish() {
             values.flush()

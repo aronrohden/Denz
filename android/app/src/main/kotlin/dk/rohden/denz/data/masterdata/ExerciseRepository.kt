@@ -72,6 +72,9 @@ data class Exercise(
         get() = trackingType is TrackingType.Unknown || options.any { it.convention is WeightConvention.Unknown }
 }
 
+/** The name with the equipment of [optionId], or without any when the exercise has no such option. */
+fun Exercise.nameWith(optionId: String?): ExerciseName = options.firstOrNull { it.id == optionId }?.name ?: name
+
 /** An option that is kept out of sight, but still has its pair of equipment and convention. */
 data class ArchivedOption(
     val id: String,

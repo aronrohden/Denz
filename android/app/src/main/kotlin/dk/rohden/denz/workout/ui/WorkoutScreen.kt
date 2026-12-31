@@ -86,6 +86,7 @@ data class WorkoutCallbacks(
     val onAddSet: (String) -> Unit = {},
     val onSkipSet: (String) -> Unit = {},
     val onReopenSet: (String) -> Unit = {},
+    val onRemoveSet: (String) -> Unit = {},
     val onUndoChange: (Long) -> Unit = {},
     val onUndoChangeDismiss: (Long) -> Unit = {},
     /** Set by the screen, which holds the editor. */
@@ -139,6 +140,7 @@ fun WorkoutRoute(
                 onAddSet = viewModel.changes::addSet,
                 onSkipSet = viewModel.changes::skipSet,
                 onReopenSet = viewModel.changes::reopenSet,
+                onRemoveSet = viewModel.changes::removeSet,
                 onUndoChange = viewModel.changes::undo,
                 onUndoChangeDismiss = viewModel.changes.offered::dismiss,
                 onNote = viewModel.notes::write,
@@ -369,7 +371,12 @@ internal fun LazyListScope.sets(
             onToggle = { onToggleSet(set.id) },
             input = ValueInput(callbacks.onType, callbacks.onStep),
             actions =
-                SetActions(callbacks.onSkipSet, callbacks.onReopenSet) { onOpenNote(EditedNote(NoteKind.SET, it)) },
+                SetActions(
+                    onSkip = callbacks.onSkipSet,
+                    onReopen = callbacks.onReopenSet,
+                    onNote = { onOpenNote(EditedNote(NoteKind.SET, it)) },
+                    onRemove = callbacks.onRemoveSet,
+                ),
             fieldsModifier = if (set.status == SetProgress.CURRENT) currentFields else Modifier,
         )
     }

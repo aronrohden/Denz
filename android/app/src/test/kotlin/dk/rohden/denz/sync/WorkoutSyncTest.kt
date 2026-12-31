@@ -340,6 +340,79 @@ class WorkoutSyncTest {
             assertThat(keepsScreenOn(phone)).isTrue()
         }
 
+    @Test
+    fun workoutsLoggedSignedOutUploadAtTheFirstSignInAndReachASecondDevice() =
+        runTest {
+            val logged = List(10) { signedOutWorkout(phone, it) }
+            assertThat(server.rows()).isEmpty()
+            later(serverClock, phone, tablet)
+
+            signInBoth()
+            syncAll(phone, tablet)
+
+            logged.forEach { workout ->
+                val received =
+                    tablet.fixture.database
+                        .workoutDao()
+                        .findIncludingDeleted(workout.id)
+                assertThat(received?.toWorkout()).isEqualTo(workout)
+            }
+        }
+
+    /** A finished workout with two exercises, their sets and a note on each level. */
+    private suspend fun signedOutWorkout(
+        device: SyncDevice,
+        number: Int,
+    ): Workout {
+        val now = device.clock.instant()
+        val entry = { position: Int ->
+            WorkoutExercise(
+                id = newId(),
+                position = position,
+                exerciseId = newId(),
+                optionId = newId(),
+                plannedOptionId = null,
+                blockId = null,
+                trackingType = TrackingType.Known.REPS_WEIGHT,
+                convention = WeightConvention.Known.TOTAL_INCL_BAR,
+                note = "exercise note $number",
+                sets =
+                    List(2) {
+                        WorkoutSet(
+                            id = newId(),
+                            position = it,
+                            kind = SetKind.Known.WORKING,
+                            status = SetStatus.Known.COMPLETED,
+                            values = SetValues(reps = 8 + number, weightKg = 60.0 + it),
+                            completedAt = now,
+                            note = "set note $number",
+                        )
+                    },
+            )
+        }
+        val workout =
+            Workout(
+                id = newId(),
+                occurrence = null,
+                programId = null,
+                name = "Workout $number",
+                programName = null,
+                phaseName = null,
+                dayLabel = null,
+                startedAt = now,
+                zoneId = "UTC",
+                state = WorkoutState.Known.COMPLETED,
+                finishedAt = now,
+                lastActivityAt = now,
+                ownerInstallId = newId(),
+                note = "workout note $number",
+                exercises = listOf(entry(0), entry(1)),
+            )
+        val writer = writer(device)
+        assertThat(writer.insert(workout, writer.nextSequence()).await()).isEqualTo(true)
+        return workout
+    }
+
     private suspend fun autoFinish(device: SyncDevice) =
         checkNotNull(
             device.fixture.preferences

@@ -40,6 +40,8 @@ import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.ParameterizedRobolectricTestRunner.Parameters
 
+private const val SETTLING_FRAMES = 120
+
 /** The screens of a workout on a phone on its side at twice the font size. */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @OptIn(ExperimentalRoborazziApi::class)
@@ -62,7 +64,7 @@ class WorkoutLandscapeScreenshotTest(
             rule.onNodeWithContentDescription(string(R.string.stepper_increase, it)).assertIsDisplayed()
             rule.onNodeWithContentDescription(string(R.string.stepper_decrease, it)).assertIsDisplayed()
         }
-        rule.checkAccessibility(exemptingTheValueFieldsFromContrast("8", "60", "Reps", "Weight (kg)", "Add set"))
+        rule.checkAccessibility(exemptingTheValueFieldsFromContrast("8", "60", "Reps", "Weight (kg)"))
         rule.captureMatrixScreenshot("WorkoutLandscape", case)
     }
 
@@ -73,7 +75,7 @@ class WorkoutLandscapeScreenshotTest(
 
         rule.onNodeWithTag(PROGRESS_STRIP_TAG).performSemanticsAction(SemanticsActions.OnClick)
 
-        rule.checkAccessibility(exemptingTheValueFieldsFromContrast("8", "60", "Reps", "Weight (kg)", "Add set"))
+        rule.checkAccessibility(exemptingTheValueFieldsFromContrast("8", "60", "Reps", "Weight (kg)"))
         rule.captureMatrixScreenshot("WorkoutLandscapeList", case)
     }
 
@@ -127,8 +129,9 @@ class WorkoutLandscapeScreenshotTest(
             }
         }
 
-        rule.onNodeWithText("Set 1").performClick()
-        rule.checkAccessibility(exemptingTheValueFieldsFromContrast("8", "60", "Reps", "Weight (kg)", "Add set"))
+        // Without a touch, whose ripple would be in the golden.
+        rule.onNodeWithText("Set 1").performSemanticsAction(SemanticsActions.OnClick)
+        rule.checkAccessibility(exemptingTheValueFieldsFromContrast("8", "60", "Reps", "Weight (kg)"))
         rule.captureMatrixScreenshot("WorkoutLogDetailLandscape", case)
     }
 
@@ -146,6 +149,9 @@ class WorkoutLandscapeScreenshotTest(
                 primary = PrimaryAction.SetDone("press-2"),
                 canUndoSet = true,
             )
+        // The current set is scrolled into view by collapsing the top bar. Where that animation ends depends on how its
+        // frames fall between the layouts, so each frame is stepped and laid out by itself.
+        rule.mainClock.autoAdvance = false
         rule.setContent {
             MatrixHost {
                 ProvideRegionalSettings {
@@ -153,7 +159,11 @@ class WorkoutLandscapeScreenshotTest(
                 }
             }
         }
-        rule.waitForIdle()
+        repeat(SETTLING_FRAMES) {
+            rule.mainClock.advanceTimeByFrame()
+            rule.waitForIdle()
+        }
+        rule.mainClock.autoAdvance = true
     }
 
     private fun exercise(

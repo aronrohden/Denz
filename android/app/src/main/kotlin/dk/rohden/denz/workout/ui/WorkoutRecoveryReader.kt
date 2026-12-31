@@ -5,6 +5,7 @@ import dk.rohden.denz.data.recovery.ProjectedSession
 import dk.rohden.denz.data.recovery.ProjectedSessionsSource
 import dk.rohden.denz.data.recovery.RecoveryInputsReader
 import dk.rohden.denz.data.schedule.WorkoutLoggingBridge
+import dk.rohden.denz.data.workout.zoneOf
 import dk.rohden.denz.domain.program.Program
 import dk.rohden.denz.domain.program.session
 import dk.rohden.denz.domain.recovery.Moment
@@ -28,12 +29,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
-import java.time.ZoneOffset
 import javax.inject.Inject
 
 private const val PERFORMED_DAYS = 7L
@@ -184,7 +183,7 @@ private fun Workout.request() =
     RecoveryRequest(
         workoutId = id,
         startedAt = startedAt,
-        zone = zoneOrUtc(zoneId),
+        zone = zoneOf(zoneId),
         programId = programId,
         sessionId = occurrence?.sessionId,
         exercises =
@@ -192,10 +191,3 @@ private fun Workout.request() =
                 .filter { isQuick || it.blockId == null }
                 .associate { it.id to it.exerciseId },
     )
-
-private fun zoneOrUtc(id: String): ZoneId =
-    try {
-        ZoneId.of(id)
-    } catch (_: DateTimeException) {
-        ZoneOffset.UTC
-    }

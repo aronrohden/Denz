@@ -12,6 +12,7 @@ import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.domain.exercise.ExerciseName
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.gym.PlateResult
+import dk.rohden.denz.domain.gym.WEIGHT_TOLERANCE_KG
 import dk.rohden.denz.domain.gym.WeightProfile
 import dk.rohden.denz.domain.program.SetKind
 import dk.rohden.denz.domain.units.DistanceUnit
@@ -42,6 +43,7 @@ import dk.rohden.denz.domain.workout.get
 import dk.rohden.denz.domain.workout.historyKey
 import dk.rohden.denz.domain.workout.with
 import dk.rohden.denz.recovery.ui.RecoveryPillModel
+import kotlin.math.abs
 
 /** What a working set is compared with. A value that does not exist is null. */
 @Immutable
@@ -74,6 +76,7 @@ data class WorkoutSetModel(
     /** Only on the working sets of the current exercise, and null when there is nothing to show. */
     val references: SetReferences? = null,
     val canSkip: Boolean = false,
+    val canRemove: Boolean = false,
     val canReopen: Boolean = false,
     val note: String? = null,
     val canNote: Boolean = false,
@@ -345,7 +348,8 @@ private fun WorkoutExercise.toModel(
     val working = sets.filter { it.kind != SetKind.Known.WARMUP }
     val models =
         sets.map { set ->
-            val editable = !readOnly && !set.readOnly && set.status != SetStatus.Known.SKIPPED
+            val writable = !readOnly && !set.readOnly
+            val editable = writable && set.status != SetStatus.Known.SKIPPED
             val values = if (readOnly) prefill.getValue(set.id) else shownValues(this, set, prefill, drafts)
             WorkoutSetModel(
                 id = set.id,
@@ -358,9 +362,10 @@ private fun WorkoutExercise.toModel(
                         .mapNotNull { field -> drafts[DraftKey(set.id, field)]?.let { field to it } }
                         .toMap(),
                 canSkip = set.status == SetStatus.Known.PENDING && !set.readOnly,
+                canRemove = set.status == SetStatus.Known.PENDING && writable,
                 canReopen = set.status == SetStatus.Known.SKIPPED && !set.readOnly,
                 note = set.note,
-                canNote = !readOnly && !set.readOnly,
+                canNote = writable,
                 steps =
                     if (editable) {
                         fields
@@ -423,10 +428,15 @@ private fun WorkoutExerciseModel.withHistory(
         firstTime = FirstTimeRule.applies(history),
         suggestion =
             suggestion
-                ?.takeIf { IncreaseSuggestion.apply(entry, it) != null }
+                ?.takeIf { IncreaseSuggestion.apply(entry, it) != null && !pendingWorkingSetsHave(it.weightKg) }
                 ?.let { SuggestionModel(it.weightKg, it.weightKg - it.fromKg) },
     )
 }
+
+private fun WorkoutExerciseModel.pendingWorkingSetsHave(weightKg: Double): Boolean =
+    sets
+        .filter { it.number != null && (it.status == SetProgress.PENDING || it.status == SetProgress.CURRENT) }
+        .all { set -> set.values.weightKg?.let { abs(it - weightKg) <= WEIGHT_TOLERANCE_KG } == true }
 
 private fun WorkoutExercise.plates(
     profile: WeightProfile?,

@@ -3,6 +3,8 @@ package dk.rohden.denz.domain.workout
 import dk.rohden.denz.domain.program.Block
 import dk.rohden.denz.domain.program.Day
 import dk.rohden.denz.domain.program.Lifecycle
+import dk.rohden.denz.domain.program.MAX_BLOCKS_PER_SESSION
+import dk.rohden.denz.domain.program.MAX_SETS_PER_BLOCK
 import dk.rohden.denz.domain.program.Phase
 import dk.rohden.denz.domain.program.PhaseLength
 import dk.rohden.denz.domain.program.PlanSet
@@ -18,7 +20,7 @@ object SessionFromWorkout {
         workout: Workout,
         newId: () -> String,
     ): Program? {
-        val blocks = planned(workout).map { block(it, newId) }
+        val blocks = planned(workout).take(MAX_BLOCKS_PER_SESSION).map { block(it, newId) }
         if (blocks.isEmpty()) return null
         val session = Session(newId(), name = null, timeOfDayMinutes = null, blocks = blocks)
         val day = Day(newId(), rest = false, sessions = listOf(session))
@@ -50,7 +52,11 @@ object SessionFromWorkout {
         notes = null,
         // What was done is kept as it is, whatever the exercise would propose.
         customised = true,
-        sets = entry.sets.filter { it.isPlanned }.map { set(entry, it, newId) },
+        sets =
+            entry.sets
+                .filter { it.isPlanned }
+                .take(MAX_SETS_PER_BLOCK)
+                .map { set(entry, it, newId) },
     )
 
     private fun set(

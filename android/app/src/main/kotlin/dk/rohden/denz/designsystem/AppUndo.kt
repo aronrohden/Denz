@@ -13,6 +13,7 @@ data class AppUndo(
     val onDismiss: (Long) -> Unit,
 )
 
+// Provided once above the NavHost, so that no screen has to pass an undo of the whole app down to its scaffold.
 @Suppress("CompositionLocalAllowlist")
 val LocalAppUndo = compositionLocalOf<AppUndo?> { null }
 

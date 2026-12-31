@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dk.rohden.denz.data.masterdata.Exercise
 import dk.rohden.denz.data.masterdata.ExerciseRepository
+import dk.rohden.denz.data.masterdata.nameWith
 import dk.rohden.denz.data.workout.ActiveWorkoutStore
 import dk.rohden.denz.domain.program.SetKind
 import dk.rohden.denz.domain.workout.CurrentRules
@@ -87,8 +88,5 @@ class MiniBarViewModel
         private fun nameOf(
             entry: WorkoutExercise,
             known: List<Exercise>,
-        ): String? =
-            known.firstOrNull()?.let { exercise ->
-                (exercise.options.firstOrNull { it.id == entry.optionId }?.name ?: exercise.name).full
-            }
+        ): String? = known.firstOrNull()?.nameWith(entry.optionId)?.full
     }

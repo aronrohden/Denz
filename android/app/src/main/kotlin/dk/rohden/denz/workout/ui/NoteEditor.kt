@@ -24,7 +24,7 @@ class NoteEditor internal constructor(
                 NoteKind.SET -> NoteTarget.OfSet(note.id)
                 NoteKind.MACHINE -> return writeMachineNote(note.id, text)
             }
-        store.apply(EditNote(target, text.ifEmpty { null }))
+        if (active() != null) store.apply(EditNote(target, text.ifEmpty { null }))
     }
 
     private fun writeMachineNote(

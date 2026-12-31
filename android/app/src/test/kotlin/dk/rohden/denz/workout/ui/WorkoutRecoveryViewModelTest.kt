@@ -183,11 +183,13 @@ class WorkoutRecoveryViewModelTest {
     @Test
     fun noWarningWhenTheCheckIsOff() {
         trainedChestHoursAgo(20)
+        quickWith("press")
+        // The warning shows that the check runs, so that its absence is not just a check that has not answered yet.
+        harness.awaitTrue { state.exercises.single().recovery != null }
+
         recoveryMode(RecoveryMode.OFF)
 
-        quickWith("press")
-        harness.settle()
-
+        harness.awaitTrue { state.exercises.single().recovery == null }
         assertThat(state.exercises.single().recovery).isNull()
     }
 

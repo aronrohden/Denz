@@ -109,6 +109,32 @@ class VolumeAndSessionTest {
     }
 
     @Test
+    fun aSyncedWorkoutOverTheLimitsMakesASessionWithinThemAndAReviewCountWithinTheirs() {
+        val exercises =
+            List(41) { entry ->
+                val sets = List(if (entry == 0) 51 else 1) { completed("$entry-$it", 8, 60.0).copy(position = it) }
+                workoutExercise("$entry", entry, *sets.toTypedArray())
+            }
+        val pending = List(41) { workoutExercise("$it", it, workoutSet("p$it")) }
+        var id = 0
+
+        val program = checkNotNull(SessionFromWorkout.program(activeWorkout(*exercises.toTypedArray())) { "${id++}" })
+        val finished = AutoFinish(WORKOUT_START, AutoFinishReason.Known.INACTIVITY)
+
+        val blocks =
+            program.phases
+                .single()
+                .days
+                .single()
+                .sessions
+                .single()
+                .blocks
+        assertThat(blocks.size).isEqualTo(40)
+        assertThat(blocks.first().sets.size).isEqualTo(50)
+        assertThat(finished.apply(activeWorkout(*pending.toTypedArray()), WORKOUT_START).reviewCount).isEqualTo(40)
+    }
+
+    @Test
     fun aSetAddedToAFinishedWorkoutIsDoneOnlyWithEveryValue() {
         val finished = activeWorkout().copy(state = WorkoutState.Known.COMPLETED, finishedAt = WORKOUT_START)
         val full = workoutExercise("a", 0, completed("c", 8, 60.0))

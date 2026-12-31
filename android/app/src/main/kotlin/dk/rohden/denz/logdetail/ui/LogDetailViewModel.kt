@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dk.rohden.denz.data.masterdata.Exercise
 import dk.rohden.denz.data.masterdata.ExerciseRepository
+import dk.rohden.denz.data.masterdata.nameWith
 import dk.rohden.denz.data.program.PlanWriter
 import dk.rohden.denz.data.program.ProgramRepository
 import dk.rohden.denz.data.workout.ActiveWorkoutStore
@@ -191,7 +192,7 @@ class LogDetailViewModel
             var number = 0
             return LogExerciseModel(
                 id = entry.id,
-                name = known?.let { it.options.firstOrNull { o -> o.id == entry.optionId }?.name ?: it.name },
+                name = known?.nameWith(entry.optionId),
                 assisted = entry.convention == WeightConvention.Known.ASSISTED,
                 sets =
                     entry.sets.map { set ->

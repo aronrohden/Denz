@@ -3,10 +3,12 @@ package dk.rohden.denz.workout.ui
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import dk.rohden.denz.R
@@ -42,6 +44,7 @@ class WorkoutChangeScreenTest {
             onAddExercise = { applied += "add exercise" },
             onAddSet = { applied += "add set $it" },
             onSkipSet = { applied += "skip set $it" },
+            onRemoveSet = { applied += "remove set $it" },
             onReopenSet = { applied += "reopen $it" },
         )
 
@@ -158,6 +161,16 @@ class WorkoutChangeScreenTest {
         rule.runOnIdle { actions.single().action() }
 
         assertThat(applied).containsExactly("skip set one")
+    }
+
+    @Test
+    fun aLongPressRemovesAPendingSet() {
+        show(set = WorkoutSetModel("one", 1, SetProgress.CURRENT, SetValues(8, 60.0), canRemove = true))
+
+        rule.onNodeWithText("Set 1").performTouchInput { longClick() }
+        rule.onNodeWithText(string(R.string.workout_remove_set)).performClick()
+
+        assertThat(applied).containsExactly("remove set one")
     }
 
     @Test

@@ -114,7 +114,8 @@ data class AutoFinish(
             state = WorkoutState.Known.AUTO_FINISHED,
             finishedAt = at,
             autoFinishReason = reason,
-            reviewCount = exercises,
+            // A synced workout can hold more exercises than the field may count.
+            reviewCount = exercises.coerceAtMost(WorkoutRules.MAX_EXERCISES),
             reviewPending = exercises > 0,
         )
     }

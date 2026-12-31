@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dk.rohden.denz.data.masterdata.ExerciseRepository
+import dk.rohden.denz.data.masterdata.nameWith
 import dk.rohden.denz.data.workout.ActiveWorkoutStore
 import dk.rohden.denz.data.workout.PendingReview
 import dk.rohden.denz.data.workout.WorkoutRepository
@@ -94,9 +95,7 @@ class WorkoutEntryViewModel
                 flowOf(null)
             } else {
                 exercises.observeByIds(setOf(entry.exerciseId)).map { known ->
-                    known.firstOrNull()?.let { exercise ->
-                        (exercise.options.firstOrNull { it.id == entry.optionId }?.name ?: exercise.name).full
-                    }
+                    known.firstOrNull()?.nameWith(entry.optionId)?.full
                 }
             }
     }

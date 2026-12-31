@@ -576,6 +576,34 @@ class WorkoutChangeViewModelTest {
     }
 
     @Test
+    fun aPendingSetIsRemovedAndBroughtBackWithWhatWasTypedInIt() {
+        quick("lift", "rows")
+        viewModel.values.type("lift-0", SetField.REPS, "5", Locale.US)
+
+        changes.removeSet("lift-0")
+
+        harness.awaitTrue { currentSet().id == "lift-1" }
+        assertThat(stored().exercise("lift")?.sets?.map { it.id }).isEqualTo(listOf("lift-1", "lift-2"))
+        assertThat(state.undo?.subject).isEqualTo("Barbell Chest Press")
+
+        changes.undo(checkNotNull(state.undo).id)
+
+        harness.awaitTrue { currentSet().id == "lift-0" }
+        assertThat(stored().exercise("lift")?.sets?.map { it.id }).isEqualTo(listOf("lift-0", "lift-1", "lift-2"))
+        assertThat(stored().set("lift-0")?.values?.reps).isEqualTo(5)
+    }
+
+    @Test
+    fun onlyAPendingSetIsOfferedToBeRemoved() {
+        quick("lift")
+        log("8", "60")
+        changes.skipSet("lift-2")
+
+        harness.awaitTrue { current().sets.last().status == SetProgress.SKIPPED }
+        assertThat(current().sets.map { it.canRemove }).containsExactly(false, true, false)
+    }
+
+    @Test
     fun changingTheWorkoutLeavesThePlannedSessionAsItWas() {
         planned()
         val before = plan()

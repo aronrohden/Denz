@@ -35,6 +35,9 @@ internal fun setActions(
         OverflowAction(
             stringResource(if (set.note == null) R.string.workout_add_note else R.string.workout_edit_note),
         ) { actions.onNote(set.id) }.takeIf { set.canNote },
+        OverflowAction(
+            stringResource(R.string.workout_remove_set),
+        ) { actions.onRemove(set.id) }.takeIf { set.canRemove },
     )
 
 /** The set as one for a screen reader, with what can be done with it among its actions. */

@@ -51,12 +51,13 @@ internal data class SetActions(
     val onSkip: (String) -> Unit,
     val onReopen: (String) -> Unit,
     val onNote: (String) -> Unit,
+    val onRemove: (String) -> Unit,
 )
 
 /**
  * One set with its status and values. The current set has value fields; a completed one opens them on a tap while
- * [onToggle] is given. A long press offers to skip a pending one and to note something on any, and a skipped one is
- * reopened. A screen reader reads the set as one, with what it is compared with.
+ * [onToggle] is given. A long press offers to skip or remove a pending one and to note something on any, and a skipped
+ * one is reopened. A screen reader reads the set as one, with what it is compared with.
  */
 @Composable
 internal fun SetRow(
