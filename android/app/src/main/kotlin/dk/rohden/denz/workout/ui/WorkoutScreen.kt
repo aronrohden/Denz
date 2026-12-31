@@ -1,22 +1,32 @@
 package dk.rohden.denz.workout.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -26,177 +36,339 @@ import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzIconButton
 import dk.rohden.denz.designsystem.DenzIcons
 import dk.rohden.denz.designsystem.DenzScaffold
-import dk.rohden.denz.designsystem.LocalRegionalSettings
+import dk.rohden.denz.designsystem.DetailPopup
+import dk.rohden.denz.designsystem.ExerciseStatusIcon
 import dk.rohden.denz.designsystem.OverflowAction
-import dk.rohden.denz.designsystem.labelResourceId
+import dk.rohden.denz.designsystem.PillDetail
+import dk.rohden.denz.designsystem.PinnedActionBar
+import dk.rohden.denz.designsystem.TopBarAction
 import dk.rohden.denz.domain.exercise.ExerciseName
-import dk.rohden.denz.domain.format.formatNumber
-import dk.rohden.denz.domain.program.SetKind
-import dk.rohden.denz.domain.program.formatSetTime
-import dk.rohden.denz.domain.units.DistanceUnit
-import dk.rohden.denz.domain.workout.SetStatus
-import dk.rohden.denz.domain.workout.SetValues
-import dk.rohden.denz.domain.workout.WorkoutSet
-import java.math.BigDecimal
+import dk.rohden.denz.domain.workout.SetField
 import java.util.Locale
 
-private const val WEIGHT_DIGITS = 2
-private const val DISTANCE_DIGITS = 3
-private const val METRES_PER_KILOMETRE = 1_000
+const val WORKOUT_CONTENT_TAG = "workout_content"
+
+@Immutable
+data class WorkoutCallbacks(
+    val onNavigateUp: () -> Unit = {},
+    val onSetDone: (String) -> Unit = {},
+    val onUndoSet: () -> Unit = {},
+    val onType: (String, SetField, String, Locale) -> Unit = { _, _, _, _ -> },
+    val onCloseSet: (String) -> Unit = {},
+    val onSkipExercise: (String) -> Unit = {},
+    val onRename: (String) -> Unit = {},
+    val onFinish: () -> Unit = {},
+    val onDiscard: () -> Unit = {},
+)
 
 @Composable
 fun WorkoutRoute(
     viewModel: WorkoutViewModel,
     onNavigateUp: () -> Unit,
+    onShowLog: () -> Unit,
     exerciseTitle: @Composable (ExerciseName) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val leave by rememberUpdatedState(onNavigateUp)
-    LaunchedEffect(state.gone) { if (state.gone) leave() }
+    val showLog by rememberUpdatedState(onShowLog)
+    LaunchedEffect(state.gone) {
+        if (state.gone) {
+            if (state.finished) showLog() else leave()
+        }
+    }
     WorkoutScreen(
         state = state,
-        onNavigateUp = onNavigateUp,
-        onRename = viewModel::rename,
+        callbacks =
+            WorkoutCallbacks(
+                onNavigateUp = onNavigateUp,
+                onSetDone = viewModel::setDone,
+                onUndoSet = viewModel::undoSet,
+                onType = viewModel::type,
+                onCloseSet = viewModel::clearDrafts,
+                onSkipExercise = viewModel::skipExercise,
+                onRename = viewModel::rename,
+                onFinish = viewModel::finish,
+                onDiscard = viewModel::discard,
+            ),
         exerciseTitle = exerciseTitle,
         modifier = modifier,
     )
 }
 
+/** The focus screen: the current exercise, the other exercises with their status, and one pinned action. */
 @Composable
 fun WorkoutScreen(
     state: WorkoutUiState,
-    onNavigateUp: () -> Unit,
-    onRename: (String) -> Unit,
+    callbacks: WorkoutCallbacks,
     exerciseTitle: @Composable (ExerciseName) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var renaming by rememberSaveable { mutableStateOf(false) }
     val rename = OverflowAction(stringResource(R.string.workout_rename)) { renaming = true }
+    val discard = OverflowAction(stringResource(R.string.workout_discard), callbacks.onDiscard)
     DenzScaffold(
         title = state.name,
         modifier = modifier,
         navigationIcon = {
             DenzIconButton(
-                icon = DenzIcons.NavigateUp.drawable,
-                label = stringResource(R.string.action_navigate_up),
-                onClick = onNavigateUp,
+                icon = DenzIcons.Unfold.drawable,
+                label = stringResource(R.string.workout_minimise),
+                onClick = callbacks.onNavigateUp,
             )
         },
-        overflowActions = listOfNotNull(rename.takeIf { state.canRename }),
+        actions =
+            listOf(TopBarAction(DenzIcons.Finish, stringResource(R.string.workout_finish), callbacks.onFinish)),
+        overflowActions = listOfNotNull(rename.takeIf { state.canRename }, discard),
+        pinnedActions = { if (state.loaded) ActionBar(state, callbacks) },
     ) { padding ->
-        LazyColumn(modifier = Modifier.fillMaxWidth(), contentPadding = padding) {
-            if (state.loaded && state.exercises.isEmpty()) {
-                item {
-                    Text(
-                        text = stringResource(R.string.workout_no_exercises),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
-                    )
-                }
-            }
-            items(state.exercises, key = { it.id }) { exercise ->
-                ExerciseSets(exercise, state, exerciseTitle)
-            }
-        }
+        WorkoutContent(state, padding, callbacks, exerciseTitle)
         if (renaming) {
-            RenameSheet(name = state.name, onRename = onRename, onDismiss = { renaming = false })
+            RenameSheet(name = state.name, onRename = callbacks.onRename, onDismiss = { renaming = false })
         }
     }
 }
 
 @Composable
-private fun ExerciseSets(
-    exercise: WorkoutExerciseModel,
+private fun WorkoutContent(
     state: WorkoutUiState,
+    padding: PaddingValues,
+    callbacks: WorkoutCallbacks,
     exerciseTitle: @Composable (ExerciseName) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp)) {
-        Column(Modifier.semantics { heading() }) {
+    var expanded by rememberSaveable { mutableStateOf<String?>(null) }
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    val toggleSet = { setId: String ->
+        editing?.let(callbacks.onCloseSet)
+        editing = setId.takeIf { it != editing }
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxWidth().testTag(WORKOUT_CONTENT_TAG),
+        contentPadding = padding,
+    ) {
+        if (state.loaded && state.exercises.isEmpty()) {
+            item {
+                Text(
+                    text = stringResource(R.string.workout_no_exercises),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                )
+            }
+        }
+        state.exercises.firstOrNull { it.id == state.currentExerciseId }?.let { current ->
+            currentExercise(current, state, callbacks, exerciseTitle, editing, toggleSet)
+        }
+        exerciseOverview(state, callbacks, expanded, { expanded = it }, editing, toggleSet)
+    }
+}
+
+/** Every exercise with its status; one that is not current shows its sets on a tap. */
+private fun LazyListScope.exerciseOverview(
+    state: WorkoutUiState,
+    callbacks: WorkoutCallbacks,
+    expanded: String?,
+    onExpand: (String?) -> Unit,
+    editing: String?,
+    onToggleSet: (String) -> Unit,
+) {
+    if (state.exercises.isNotEmpty()) {
+        item(key = "exercises") {
+            Text(
+                text = stringResource(R.string.workout_exercises),
+                style = MaterialTheme.typography.titleMedium,
+                modifier =
+                    Modifier
+                        .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 8.dp)
+                        .semantics { heading() },
+            )
+        }
+    }
+    state.exercises.forEach { exercise ->
+        val isCurrent = exercise.id == state.currentExerciseId
+        item(key = "row-${exercise.id}") {
+            ExerciseRow(
+                exercise = exercise,
+                onClick = { onExpand(exercise.id.takeIf { it != expanded }) }.takeUnless { isCurrent },
+            )
+        }
+        if (!isCurrent && exercise.id == expanded) {
+            items(exercise.sets, key = { it.id }) { set ->
+                SetRow(
+                    set = set,
+                    assisted = exercise.assisted,
+                    units = state.units,
+                    editing = editing == set.id,
+                    onToggle = { onToggleSet(set.id) },
+                    onType = callbacks.onType,
+                )
+            }
+        }
+    }
+}
+
+private fun LazyListScope.currentExercise(
+    exercise: WorkoutExerciseModel,
+    state: WorkoutUiState,
+    callbacks: WorkoutCallbacks,
+    exerciseTitle: @Composable (ExerciseName) -> Unit,
+    editing: String?,
+    onToggleSet: (String) -> Unit,
+) {
+    item(key = "current") { CurrentHeader(exercise, exerciseTitle) }
+    if (exercise.readOnly) {
+        item(key = "read-only") {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+                Text(stringResource(R.string.workout_cannot_read), style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = { callbacks.onSkipExercise(exercise.id) }) {
+                    Text(stringResource(R.string.workout_skip_exercise))
+                }
+            }
+        }
+    }
+    items(exercise.sets, key = { it.id }) { set ->
+        SetRow(
+            set = set,
+            assisted = exercise.assisted,
+            units = state.units,
+            editing = editing == set.id,
+            onToggle = { onToggleSet(set.id) },
+            onType = callbacks.onType,
+        )
+    }
+}
+
+@Composable
+private fun CurrentHeader(
+    exercise: WorkoutExerciseModel,
+    exerciseTitle: @Composable (ExerciseName) -> Unit,
+) {
+    var help by rememberSaveable { mutableStateOf(false) }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ExerciseStatusIcon(exercise.status, Modifier.size(24.dp))
+        Column(Modifier.weight(1f).semantics { heading() }) {
             exercise.name?.let { exerciseTitle(it) }
                 ?: Text(stringResource(R.string.workout_exercise_missing), style = MaterialTheme.typography.titleMedium)
         }
-        var working = 0
-        exercise.sets.forEach { set ->
-            val label =
-                if (set.kind == SetKind.Known.WARMUP) {
-                    stringResource(R.string.workout_warmup)
-                } else {
-                    stringResource(R.string.workout_set_number, ++working)
-                }
-            SetLine(label, set, state)
+        val label = stringResource(R.string.workout_help)
+        DetailPopup(
+            detail = PillDetail(label, stringResource(R.string.workout_help_text)),
+            visible = help,
+            onDismiss = { help = false },
+        ) {
+            DenzIconButton(icon = DenzIcons.Help.drawable, label = label, onClick = { help = true })
         }
     }
 }
 
-/** The logged or typed values, and the plan's target where there is none. */
+/** An exercise with its status and working sets done; a tap shows its sets. */
 @Composable
-private fun SetLine(
-    label: String,
-    set: WorkoutSet,
-    state: WorkoutUiState,
+private fun ExerciseRow(
+    exercise: WorkoutExerciseModel,
+    onClick: (() -> Unit)?,
 ) {
-    val shown =
-        SetValues(
-            set.values.reps ?: set.targets.reps,
-            set.values.weightKg ?: set.targets.weightKg,
-            set.values.durationSeconds ?: set.targets.durationSeconds,
-            set.values.distanceM ?: set.targets.distanceM,
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .then(onClick?.let { Modifier.clickable(onClick = it) } ?: Modifier)
+                .semantics(mergeDescendants = true) {}
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 24.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ExerciseStatusIcon(exercise.status, Modifier.size(24.dp))
+        Text(
+            text = exercise.name?.full ?: stringResource(R.string.workout_exercise_missing),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.weight(1f),
         )
-    val status =
-        when (set.status) {
-            SetStatus.Known.COMPLETED -> stringResource(R.string.workout_set_completed)
-            SetStatus.Known.SKIPPED -> stringResource(R.string.workout_set_skipped)
-            else -> null
-        }
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).semantics(mergeDescendants = true) {}) {
-        Text(label, style = MaterialTheme.typography.labelLarge)
-        val values = valueTexts(shown, state, LocalRegionalSettings.current.locale) + listOfNotNull(status)
-        if (values.isNotEmpty()) {
-            Text(
-                text = values.joinToString(stringResource(R.string.workout_value_separator)),
-                style = MaterialTheme.typography.bodyLarge,
-            )
-        }
+        Text(
+            text =
+                stringResource(R.string.workout_exercise_progress, exercise.completedSets, exercise.workingSets),
+            style = MaterialTheme.typography.labelLarge,
+        )
     }
 }
 
 @Composable
-private fun valueTexts(
-    values: SetValues,
+private fun ActionBar(
     state: WorkoutUiState,
-    locale: Locale,
-): List<String> {
-    val reps = values.reps?.let { pluralStringResource(R.plurals.workout_reps, it, it) }
-    val weight =
-        values.weightKg?.let {
-            stringResource(
-                R.string.program_measure,
-                state.weightUnit.format(it, locale, WEIGHT_DIGITS),
-                stringResource(state.weightUnit.labelResourceId),
-            )
+    callbacks: WorkoutCallbacks,
+) {
+    val primary = state.primary
+    PinnedActionBar {
+        if (state.canUndoSet) {
+            TextButton(
+                onClick = callbacks.onUndoSet,
+                modifier = Modifier.align(Alignment.Bottom).heightIn(min = 56.dp),
+            ) { Text(stringResource(R.string.action_undo)) }
         }
-    val distance = values.distanceM?.let { distanceText(it, state.distanceUnit, locale) }
-    return listOfNotNull(reps, weight, distance, values.durationSeconds?.let(::formatSetTime))
+        Column(Modifier.weight(1f)) {
+            (primary as? PrimaryAction.SetDone)?.let { setDoneHint(it) }?.let { hint ->
+                Text(
+                    text = hint,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+            }
+            Button(
+                onClick = {
+                    when (primary) {
+                        is PrimaryAction.SetDone -> callbacks.onSetDone(primary.setId)
+                        PrimaryAction.Finish -> callbacks.onFinish()
+                    }
+                },
+                enabled = primary !is PrimaryAction.SetDone || (primary.missing.isEmpty() && !primary.readOnly),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+            ) {
+                Text(
+                    stringResource(
+                        if (primary is PrimaryAction.SetDone) {
+                            R.string.workout_set_done
+                        } else {
+                            R.string.workout_finish_workout
+                        },
+                    ),
+                )
+            }
+        }
+    }
 }
 
-/** Short distances are read in metres where the unit is kilometres. */
+/** Why SET DONE waits, or null while it does not. */
 @Composable
-private fun distanceText(
-    metres: Double,
-    unit: DistanceUnit,
-    locale: Locale,
-): String =
-    if (unit == DistanceUnit.KM && metres < METRES_PER_KILOMETRE) {
-        stringResource(
-            R.string.program_measure,
-            formatNumber(BigDecimal.valueOf(metres), locale, WEIGHT_DIGITS),
-            stringResource(R.string.unit_m),
-        )
-    } else {
-        stringResource(
-            R.string.program_measure,
-            unit.format(metres, locale, DISTANCE_DIGITS),
-            stringResource(unit.labelResourceId),
-        )
+private fun setDoneHint(action: PrimaryAction.SetDone): String? {
+    if (action.readOnly) return stringResource(R.string.workout_cannot_read)
+    val missing =
+        action.missing.map { field ->
+            stringResource(
+                when (field) {
+                    SetField.REPS -> {
+                        R.string.workout_missing_reps
+                    }
+
+                    SetField.WEIGHT -> {
+                        if (action.assisted) R.string.workout_missing_assistance else R.string.workout_missing_weight
+                    }
+
+                    SetField.DISTANCE -> {
+                        R.string.workout_missing_distance
+                    }
+
+                    SetField.DURATION -> {
+                        R.string.workout_missing_duration
+                    }
+                },
+            )
+        }
+    return when (missing.size) {
+        0 -> null
+        1 -> stringResource(R.string.workout_enter, missing[0])
+        else -> stringResource(R.string.workout_enter_both, missing[0], missing[1])
     }
+}

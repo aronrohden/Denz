@@ -87,7 +87,7 @@ data class SkipSet(
     override fun revert(before: Workout) = ReopenSet(pending(before), before.pointer)
 
     private fun pending(workout: Workout): Set<String> =
-        setIds.filterTo(mutableSetOf()) { workout.editableSet(it)?.status == SetStatus.Known.PENDING }
+        setIds.filterTo(mutableSetOf()) { workout.skippableSet(it)?.status == SetStatus.Known.PENDING }
 }
 
 /** Makes skipped sets pending again, only while the workout is active. */
@@ -109,7 +109,7 @@ data class ReopenSet(
     override fun revert(before: Workout) = SkipSet(skipped(before), before.pointer)
 
     private fun skipped(workout: Workout): Set<String> =
-        setIds.filterTo(mutableSetOf()) { workout.editableSet(it)?.status == SetStatus.Known.SKIPPED }
+        setIds.filterTo(mutableSetOf()) { workout.skippableSet(it)?.status == SetStatus.Known.SKIPPED }
 }
 
 data class AddSet(

@@ -1,24 +1,45 @@
 package dk.rohden.denz.screenshot
 
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToNode
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.RoborazziATFAccessibilityCheckOptions
+import com.github.takahirom.roborazzi.RoborazziATFAccessibilityChecker
+import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckPreset
+import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResultUtils.matchesCheckNames
+import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResultUtils.matchesElements
+import com.google.android.apps.common.testing.accessibility.framework.checks.TextContrastCheck
+import com.google.android.apps.common.testing.accessibility.framework.matcher.ElementMatchers.withText
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.domain.exercise.ExerciseName
-import dk.rohden.denz.domain.program.SetKind
-import dk.rohden.denz.domain.workout.SetStatus
+import dk.rohden.denz.domain.workout.ExerciseStatus
+import dk.rohden.denz.domain.workout.SetField
+import dk.rohden.denz.domain.workout.SetProgress
 import dk.rohden.denz.domain.workout.SetValues
-import dk.rohden.denz.domain.workout.WorkoutSet
 import dk.rohden.denz.exercises.ui.ExerciseTitle
 import dk.rohden.denz.home.ui.ResumableWorkout
 import dk.rohden.denz.home.ui.WorkoutEntryCard
 import dk.rohden.denz.home.ui.WorkoutEntryUiState
 import dk.rohden.denz.testing.string
+import dk.rohden.denz.workout.ui.PrimaryAction
+import dk.rohden.denz.workout.ui.WORKOUT_CONTENT_TAG
+import dk.rohden.denz.workout.ui.WorkoutCallbacks
 import dk.rohden.denz.workout.ui.WorkoutExerciseModel
 import dk.rohden.denz.workout.ui.WorkoutScreen
+import dk.rohden.denz.workout.ui.WorkoutSetModel
 import dk.rohden.denz.workout.ui.WorkoutUiState
+import org.hamcrest.Matchers.allOf
+import org.hamcrest.Matchers.anyOf
+import org.hamcrest.Matchers.equalTo
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,37 +59,121 @@ class WorkoutScreenshotTest(
     val rule = createComposeRule()
 
     @Test
-    fun theWorkoutMatchesItsGoldenAndIsAccessible() {
+    fun theWorkoutMatchesItsGoldenAndIsAccessible() = assertWorkout("Workout", greyscale = false)
+
+    /** Every exercise and set status, told apart without colour. */
+    @Test
+    fun theStatusesInGreyscaleMatchTheirGoldenAndAreAccessible() = assertWorkout("WorkoutGreyscale", greyscale = true)
+
+    private fun assertWorkout(
+        subject: String,
+        greyscale: Boolean,
+    ) {
         rule.setContent {
             MatrixHost {
                 ProvideRegionalSettings {
+                    val colours =
+                        if (greyscale) {
+                            Modifier.graphicsLayer {
+                                colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+                            }
+                        } else {
+                            Modifier
+                        }
                     WorkoutScreen(
-                        state =
-                            WorkoutUiState(
-                                loaded = true,
-                                name = "Push",
-                                exercises =
-                                    listOf(
-                                        WorkoutExerciseModel(
-                                            "press",
-                                            ExerciseName("Barbell", "Bench press", "Barbell Bench press"),
-                                            listOf(set("warm-up", SetKind.Known.WARMUP), set("one"), set("two")),
-                                        ),
-                                        WorkoutExerciseModel("gone", null, listOf(set("three"))),
-                                    ),
-                            ),
-                        onNavigateUp = {},
-                        onRename = {},
+                        state = state,
+                        callbacks = WorkoutCallbacks(),
                         exerciseTitle = { ExerciseTitle(it) },
+                        modifier = colours,
                     )
                 }
             }
         }
 
         rule.onNodeWithText("Push").assertIsDisplayed()
-        rule.checkAccessibility()
-        rule.captureMatrixScreenshot("Workout", case)
+        // Focus mode: the pinned action shows at once, and no navigation bar or rail.
+        rule.onNodeWithText(string(R.string.workout_set_done)).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.home_title)).assertDoesNotExist()
+        rule.checkAccessibility(exemptingTheValueFieldsFromContrast("8", "60", "Reps", "Weight (kg)"))
+        rule.captureMatrixScreenshot(subject, case)
+        // TalkBack names every status.
+        listOf(
+            R.string.workout_status_pending,
+            R.string.workout_status_current,
+            R.string.workout_status_completed,
+            R.string.workout_status_partial,
+            R.string.workout_status_skipped,
+        ).forEach { status ->
+            rule.onNodeWithTag(WORKOUT_CONTENT_TAG).performScrollToNode(hasContentDescription(string(status)))
+        }
     }
+
+    // The fields'' thin outlines and small labels are only anti-aliased pixels at mdpi, so ATF estimates a lighter
+    // colour than the one drawn. ColourContrastTest proves the theme's pairs.
+    private fun exemptingTheValueFieldsFromContrast(vararg texts: String) =
+        RoborazziATFAccessibilityCheckOptions(
+            checker =
+                RoborazziATFAccessibilityChecker(
+                    preset = AccessibilityCheckPreset.LATEST,
+                    suppressions =
+                        allOf(
+                            matchesCheckNames(equalTo(TextContrastCheck::class.java.simpleName)),
+                            matchesElements(anyOf(texts.map { withText(it) })),
+                        ),
+                ),
+            failureLevel = RoborazziATFAccessibilityChecker.CheckLevel.Warning,
+        )
+
+    private val state =
+        WorkoutUiState(
+            loaded = true,
+            name = "Push",
+            exercises =
+                listOf(
+                    exercise(
+                        "press",
+                        "Bench press",
+                        ExerciseStatus.CURRENT,
+                        set("warm-up", null, SetProgress.COMPLETED),
+                        set("one", 1, SetProgress.SKIPPED),
+                        set("two", 2, SetProgress.CURRENT),
+                        set("three", 3, SetProgress.PENDING),
+                    ),
+                    exercise("fly", "Chest fly", ExerciseStatus.COMPLETED),
+                    exercise("rows", "Row", ExerciseStatus.PARTIAL),
+                    exercise("curls", "Curl", ExerciseStatus.SKIPPED),
+                    exercise("dips", "Dip", ExerciseStatus.PENDING),
+                ),
+            currentExerciseId = "press",
+            primary = PrimaryAction.SetDone("two"),
+            canUndoSet = true,
+        )
+
+    private fun exercise(
+        id: String,
+        movement: String,
+        status: ExerciseStatus,
+        vararg sets: WorkoutSetModel,
+    ) = WorkoutExerciseModel(
+        id = id,
+        name = ExerciseName("Barbell", movement, "Barbell $movement"),
+        sets = sets.toList(),
+        status = status,
+        completedSets = 1,
+        workingSets = 3,
+    )
+
+    private fun set(
+        id: String,
+        number: Int?,
+        status: SetProgress,
+    ) = WorkoutSetModel(
+        id = id,
+        number = number,
+        status = status,
+        values = SetValues(reps = 8, weightKg = 60.0),
+        fields = listOf(SetField.REPS, SetField.WEIGHT),
+    )
 
     @Test
     fun theOfferToResumeMatchesItsGoldenAndIsAccessible() =
@@ -95,17 +200,6 @@ class WorkoutScreenshotTest(
         rule.checkAccessibility()
         rule.captureMatrixScreenshot(subject, case)
     }
-
-    private fun set(
-        id: String,
-        kind: SetKind = SetKind.Known.WORKING,
-    ) = WorkoutSet(
-        id = id,
-        position = 0,
-        kind = kind,
-        status = SetStatus.Known.PENDING,
-        targets = SetValues(reps = 8, weightKg = 60.0),
-    )
 
     companion object {
         @JvmStatic

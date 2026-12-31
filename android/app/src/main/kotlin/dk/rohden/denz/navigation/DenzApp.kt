@@ -39,6 +39,7 @@ import dk.rohden.denz.gyms.ui.GymEditorViewModel
 import dk.rohden.denz.gyms.ui.GymsViewModel
 import dk.rohden.denz.home.ui.HomeViewModel
 import dk.rohden.denz.home.ui.WorkoutEntryViewModel
+import dk.rohden.denz.logdetail.ui.LogDetailViewModel
 import dk.rohden.denz.plan.ui.PlanPrompts
 import dk.rohden.denz.portable.ui.ImportRequest
 import dk.rohden.denz.portable.ui.ImportViewModel
@@ -88,15 +89,18 @@ fun DenzApp(
     importRequest: ImportRequest? = null,
     workoutEntryViewModelProvider: (@Composable () -> WorkoutEntryViewModel)? = null,
     workoutViewModelProvider: @Composable (NavBackStackEntry) -> WorkoutViewModel = { hiltViewModel(it) },
+    logDetailViewModelProvider: @Composable (NavBackStackEntry) -> LogDetailViewModel = { hiltViewModel(it) },
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val selected = backStackEntry?.destination?.topLevelDestination()
     val showsImport = backStackEntry?.destination?.hasRoute<ImportRoute>() ?: (importRequest != null)
+    val focused =
+        backStackEntry?.destination?.let { it.hasRoute<WorkoutRoute>() || it.hasRoute<LogDetailRoute>() } == true
     DenzNavigationScaffold(
         selected = selected,
         onSelect = { navController.open(it, selected) },
         badges = syncBadges(syncNeedsAttention),
-        showsNavigation = !showsImport && backStackEntry?.destination?.hasRoute<WorkoutRoute>() != true,
+        showsNavigation = !showsImport && !focused,
     ) {
         NavHost(
             navController = navController,
@@ -131,7 +135,7 @@ fun DenzApp(
                 gymEditorDestination(navController, gymEditorViewModelProvider)
             }
             importDestination(navController, importViewModelProvider)
-            workoutDestination(navController, workoutViewModelProvider)
+            workoutDestination(navController, workoutViewModelProvider, logDetailViewModelProvider)
             profile(
                 navController,
                 profileViewModelProvider,

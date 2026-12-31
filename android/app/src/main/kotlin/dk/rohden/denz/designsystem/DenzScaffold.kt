@@ -66,6 +66,7 @@ fun DenzScaffold(
     val showBarsIfHidden = remember(coordinator) { coordinator::showBarsIfHidden }
     val snackbarHostState = remember { SnackbarHostState() }
     UndoSnackbarEffect(undoPrompt, snackbarHostState, onUndo, onUndoPromptDismiss)
+    AppUndoSnackbarEffect(LocalAppUndo.current, snackbarHostState)
     MessageSnackbarEffect(messagePrompt, snackbarHostState, onMessageAction, onMessageDismiss)
     AppMessageSnackbarEffect(LocalAppMessage.current, snackbarHostState)
     Scaffold(

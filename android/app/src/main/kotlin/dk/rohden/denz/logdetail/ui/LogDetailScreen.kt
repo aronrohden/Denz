@@ -1,0 +1,105 @@
+package dk.rohden.denz.logdetail.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dk.rohden.denz.R
+import dk.rohden.denz.designsystem.DenzIconButton
+import dk.rohden.denz.designsystem.DenzIcons
+import dk.rohden.denz.designsystem.DenzScaffold
+import dk.rohden.denz.designsystem.SetStatusIcon
+import dk.rohden.denz.designsystem.setValuesText
+import dk.rohden.denz.domain.exercise.ExerciseName
+import dk.rohden.denz.domain.units.UnitDefaults
+
+@Composable
+fun LogDetailRoute(
+    viewModel: LogDetailViewModel,
+    onNavigateUp: () -> Unit,
+    onActive: (String) -> Unit,
+    exerciseTitle: @Composable (ExerciseName) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val leave by rememberUpdatedState(onNavigateUp)
+    val openWorkout by rememberUpdatedState(onActive)
+    LaunchedEffect(state.gone, state.activeId) {
+        state.activeId?.let(openWorkout) ?: if (state.gone) leave() else Unit
+    }
+    LogDetailScreen(state, onNavigateUp, exerciseTitle, modifier)
+}
+
+@Composable
+fun LogDetailScreen(
+    state: LogDetailUiState,
+    onNavigateUp: () -> Unit,
+    exerciseTitle: @Composable (ExerciseName) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    DenzScaffold(
+        title = state.name,
+        modifier = modifier,
+        navigationIcon = {
+            DenzIconButton(
+                icon = DenzIcons.NavigateUp.drawable,
+                label = stringResource(R.string.action_navigate_up),
+                onClick = onNavigateUp,
+            )
+        },
+    ) { padding ->
+        LazyColumn(modifier = Modifier.fillMaxWidth(), contentPadding = padding) {
+            items(state.exercises, key = { it.id }) { exercise -> LogExercise(exercise, state.units, exerciseTitle) }
+        }
+    }
+}
+
+@Composable
+private fun LogExercise(
+    exercise: LogExerciseModel,
+    units: UnitDefaults,
+    exerciseTitle: @Composable (ExerciseName) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp)) {
+        Column(Modifier.semantics { heading() }) {
+            exercise.name?.let { exerciseTitle(it) }
+                ?: Text(stringResource(R.string.workout_exercise_missing), style = MaterialTheme.typography.titleMedium)
+        }
+        exercise.sets.forEach { set ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).semantics(mergeDescendants = true) {},
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SetStatusIcon(set.status, Modifier.size(24.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text =
+                            set.number?.let { stringResource(R.string.workout_set_number, it) }
+                                ?: stringResource(R.string.workout_warmup),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    val values = setValuesText(set.values, units, exercise.assisted)
+                    if (values.isNotEmpty()) Text(values, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+        }
+    }
+}

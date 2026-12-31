@@ -306,7 +306,11 @@ private fun Prompted(
     showsPrompts: Boolean,
     content: @Composable () -> Unit,
 ) {
-    CompositionLocalProvider(LocalAppMessage provides LocalAppMessage.current.takeIf { showsPrompts }) { content() }
+    CompositionLocalProvider(
+        LocalAppMessage provides LocalAppMessage.current.takeIf { showsPrompts },
+        LocalAppUndo provides LocalAppUndo.current.takeIf { showsPrompts },
+        content = content,
+    )
 }
 
 /** The detail, and over it the extra [extra], which back and the back gesture close. */

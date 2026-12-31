@@ -42,6 +42,12 @@ class ViewModelHarness(
         }
     }
 
+    /** Moves the main dispatcher's clock on. */
+    fun advanceBy(millis: Long) {
+        scheduler.advanceTimeBy(millis)
+        scheduler.runCurrent()
+    }
+
     /** Runs what the main dispatcher has been given. */
     fun runCurrent() = scheduler.runCurrent()
 

@@ -61,6 +61,9 @@ internal fun Workout.editableSet(setId: String): WorkoutSet? {
     return set(setId)?.takeUnless { entry.readOnly || it.readOnly }
 }
 
+/** Skipping changes no value, so it also fits the sets of an exercise that cannot be read. */
+internal fun Workout.skippableSet(setId: String): WorkoutSet? = set(setId)?.takeUnless { it.readOnly }
+
 internal fun Workout.editableExercise(entryId: String): WorkoutExercise? = exercise(entryId)?.takeUnless { it.readOnly }
 
 internal fun Workout.updateExercise(

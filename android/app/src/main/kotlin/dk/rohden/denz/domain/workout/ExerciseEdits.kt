@@ -9,7 +9,7 @@ data class SkipExercise(
 ) : WorkoutEdit() {
     override fun applies(workout: Workout) =
         workout.state == WorkoutState.Known.ACTIVE &&
-            workout.editableExercise(exerciseEntryId)?.hasPending == true
+            workout.exercise(exerciseEntryId)?.hasPending == true
 
     override fun change(
         workout: Workout,

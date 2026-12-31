@@ -21,11 +21,13 @@ import dagger.hilt.android.AndroidEntryPoint
 import dk.rohden.denz.data.device.ThemeApplier
 import dk.rohden.denz.data.user.LocalDataWiper
 import dk.rohden.denz.data.workout.ActiveWorkoutStore
+import dk.rohden.denz.data.workout.ClosedWorkouts
 import dk.rohden.denz.designsystem.AppMessage
 import dk.rohden.denz.designsystem.LocalAppMessage
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.navigation.DenzApp
+import dk.rohden.denz.navigation.ProvideWorkoutUndo
 import dk.rohden.denz.portable.ui.importRequest
 import dk.rohden.denz.sync.data.FirstFrame
 import dk.rohden.denz.sync.data.SyncStatusRepository
@@ -47,6 +49,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var activeWorkout: ActiveWorkoutStore
+
+    @Inject
+    lateinit var closedWorkouts: ClosedWorkouts
 
     private var drawnNightMode: Int? = null
 
@@ -77,12 +82,14 @@ class MainActivity : ComponentActivity() {
                             LocalAppMessage provides (delayedRemovalMessage() ?: workoutWriteFailedMessage()),
                         ) {
                             val syncNeedsAttention by syncStatus.attention.collectAsStateWithLifecycle()
-                            DenzApp(
-                                syncNeedsAttention = syncNeedsAttention,
-                                homeViewModelProvider = { hiltViewModel() },
-                                workoutEntryViewModelProvider = { hiltViewModel() },
-                                importRequest = importRequest,
-                            )
+                            ProvideWorkoutUndo(closedWorkouts) {
+                                DenzApp(
+                                    syncNeedsAttention = syncNeedsAttention,
+                                    homeViewModelProvider = { hiltViewModel() },
+                                    workoutEntryViewModelProvider = { hiltViewModel() },
+                                    importRequest = importRequest,
+                                )
+                            }
                         }
                     }
                 }

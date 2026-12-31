@@ -82,6 +82,12 @@ data class WorkoutRoute(
     val workoutId: String,
 )
 
+/** A performed workout. */
+@Serializable
+data class LogDetailRoute(
+    val workoutId: String,
+)
+
 @Serializable
 data object ProgramHomeRoute
 

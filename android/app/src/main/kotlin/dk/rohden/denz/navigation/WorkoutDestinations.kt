@@ -4,22 +4,50 @@ import androidx.compose.runtime.Composable
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
+import androidx.navigation.NavOptionsBuilder
 import androidx.navigation.compose.composable
+import androidx.navigation.toRoute
 import dk.rohden.denz.exercises.ui.ExerciseTitle
+import dk.rohden.denz.logdetail.ui.LogDetailViewModel
 import dk.rohden.denz.workout.ui.WorkoutViewModel
+import dk.rohden.denz.logdetail.ui.LogDetailRoute as LogDetailScreenRoute
 import dk.rohden.denz.workout.ui.WorkoutRoute as WorkoutScreenRoute
 
-internal fun NavHostController.openWorkout(workoutId: String) =
-    navigate(WorkoutRoute(workoutId)) { launchSingleTop = true }
+internal fun NavHostController.openWorkout(
+    workoutId: String,
+    options: NavOptionsBuilder.() -> Unit = {},
+) = navigate(WorkoutRoute(workoutId)) {
+    launchSingleTop = true
+    options()
+}
+
+/** Where a finished workout is shown, with the offer to undo the finish. */
+internal fun afterFinishDestination(workoutId: String): Any = LogDetailRoute(workoutId)
 
 internal fun NavGraphBuilder.workoutDestination(
     navController: NavHostController,
     viewModelProvider: @Composable (NavBackStackEntry) -> WorkoutViewModel,
+    logDetailViewModelProvider: @Composable (NavBackStackEntry) -> LogDetailViewModel,
 ) {
+    composable<LogDetailRoute> { entry ->
+        LogDetailScreenRoute(
+            viewModel = logDetailViewModelProvider(entry),
+            onNavigateUp = { navController.popBackStack<LogDetailRoute>(inclusive = true) },
+            onActive = { workoutId ->
+                navController.openWorkout(workoutId) { popUpTo<LogDetailRoute> { inclusive = true } }
+            },
+            exerciseTitle = { ExerciseTitle(it) },
+        )
+    }
     composable<WorkoutRoute> { entry ->
         WorkoutScreenRoute(
             viewModel = viewModelProvider(entry),
             onNavigateUp = { navController.popBackStack<WorkoutRoute>(inclusive = true) },
+            onShowLog = {
+                navController.navigate(afterFinishDestination(entry.toRoute<WorkoutRoute>().workoutId)) {
+                    popUpTo<WorkoutRoute> { inclusive = true }
+                }
+            },
             exerciseTitle = { ExerciseTitle(it) },
         )
     }

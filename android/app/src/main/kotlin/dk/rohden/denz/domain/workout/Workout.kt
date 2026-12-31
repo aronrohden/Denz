@@ -64,7 +64,7 @@ data class WorkoutExercise(
             trackingType is TrackingType.Unknown ||
                 (convention is WeightConvention.Unknown && convention.code != NO_CODE)
 
-    val hasPending: Boolean get() = sets.any { it.status == SetStatus.Known.PENDING }
+    val hasPending: Boolean get() = sets.any { it.status == SetStatus.Known.PENDING && !it.readOnly }
 
     val hasCompleted: Boolean get() = sets.any { it.status == SetStatus.Known.COMPLETED }
 

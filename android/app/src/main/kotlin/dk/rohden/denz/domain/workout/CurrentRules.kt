@@ -17,5 +17,5 @@ object CurrentRules {
 
     /** The current exercise's first pending set in display order. */
     fun currentSet(workout: Workout): WorkoutSet? =
-        currentExercise(workout)?.sets?.firstOrNull { it.status == SetStatus.Known.PENDING }
+        currentExercise(workout)?.sets?.firstOrNull { it.status == SetStatus.Known.PENDING && !it.readOnly }
 }

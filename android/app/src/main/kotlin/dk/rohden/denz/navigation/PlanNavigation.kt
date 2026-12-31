@@ -97,7 +97,15 @@ internal fun NavGraphBuilder.sessionPreviewRoute(
             viewModel = viewModelProvider(entry),
             onNavigateUp = { navController.popBackStack() },
             onOpenInProgram = navController::openProgram,
-            onOpenWorkout = navController::openWorkout,
+            // Back from the workout returns to what the preview was opened from.
+            onOpenWorkout = { id ->
+                navController.openWorkout(id) {
+                    popUpTo<SessionPreviewDestination> {
+                        inclusive =
+                            true
+                    }
+                }
+            },
             blockTitleContent = { ExerciseTitle(it) },
             blockSummaryContent = { ReadOnlyBlockSummaryLine(it) },
         )
