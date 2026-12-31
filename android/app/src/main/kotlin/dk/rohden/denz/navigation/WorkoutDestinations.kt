@@ -52,6 +52,7 @@ internal fun NavGraphBuilder.workoutDestination(
             onActive = { workoutId ->
                 navController.openWorkout(workoutId) { popUpTo<LogDetailRoute> { inclusive = true } }
             },
+            onOpenProgram = navController::openProgram,
             exerciseTitle = { ExerciseTitle(it) },
         )
     }

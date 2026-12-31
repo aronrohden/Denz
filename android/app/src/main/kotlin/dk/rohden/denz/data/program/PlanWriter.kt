@@ -644,6 +644,15 @@ private class ProgramWrites(
         return program.id
     }
 
+    /** Adds [program] with everything in it as a draft, under the ids it has. For a caller that is in a transaction. */
+    suspend fun add(program: Program) {
+        val now = rows.now()
+        database.programDao().insert(newProgram(program.id, program.name, now).copy(creditName = program.creditName))
+        program.phases.forEachIndexed { index, phase ->
+            rows.insert(newPhaseRows(program.id, phase, index, now))
+        }
+    }
+
     suspend fun rename(
         program: ProgramEntity,
         name: String,
@@ -869,15 +878,7 @@ class PlanImports
             rows.insert(it.below.only(it.below.ids - stored))
         }
 
-        suspend fun addProgram(program: Program) {
-            val now = rows.now()
-            database.programDao().insert(
-                newProgram(program.id, program.name, now).copy(creditName = program.creditName),
-            )
-            program.phases.forEachIndexed { index, phase ->
-                rows.insert(newPhaseRows(program.id, phase, index, now))
-            }
-        }
+        suspend fun addProgram(program: Program) = programs.add(program)
 
         suspend fun addPhase(
             programId: String,
@@ -965,6 +966,9 @@ internal suspend fun PlanDao.liveRows(program: ProgramEntity) =
         sets = liveSets(program.id).map { it.toRow() },
     )
 
+private suspend fun DenzDatabase.liveProgram(programId: String): ProgramEntity? =
+    programDao().findByIdIncludingDeleted(programId)?.takeIf { it.deletedAt == null }
+
 /** The only writer of the program tables. */
 class PlanWriter
     @Inject
@@ -990,6 +994,13 @@ class PlanWriter
         override fun createBlank(name: String): Deferred<String?> =
             enqueue<String?>(failed = null) { programs.createBlank(name) }
 
+        /** Adds [program] with everything in it as a draft in one write. False when storage rejects it. */
+        fun add(program: Program): Deferred<Boolean> =
+            enqueue(failed = false) {
+                programs.add(program)
+                true
+            }
+
         override fun write(
             programId: String,
             edit: PlanEdit,
@@ -1011,7 +1022,9 @@ class PlanWriter
             start: Boolean,
             startDay: LocalDate?,
         ): Deferred<String?> =
-            enqueue<String?>(failed = null) { live(programId)?.let { programs.copy(it, start, startDay) } }
+            enqueue<String?>(
+                failed = null,
+            ) { database.liveProgram(programId)?.let { programs.copy(it, start, startDay) } }
 
         override fun backfillRuns(): Deferred<Unit> = enqueue(failed = Unit) { programs.backfillRuns() }
 
@@ -1021,9 +1034,6 @@ class PlanWriter
         override fun restore(deleted: DeletedProgram): Deferred<Boolean> =
             enqueue(failed = false) { programs.restore(deleted) }
 
-        private suspend fun live(programId: String): ProgramEntity? =
-            database.programDao().findByIdIncludingDeleted(programId)?.takeIf { it.deletedAt == null }
-
         /** A write to a program of the user's own, which a catalogue program is not. */
         private fun <T> onOwnProgram(
             programId: String,
@@ -1031,7 +1041,7 @@ class PlanWriter
             write: suspend (ProgramEntity) -> T,
         ): Deferred<T> =
             enqueue(failed) {
-                val program = live(programId)
+                val program = database.liveProgram(programId)
                 if (program == null || program.defaultKey != null) failed else write(program)
             }
 

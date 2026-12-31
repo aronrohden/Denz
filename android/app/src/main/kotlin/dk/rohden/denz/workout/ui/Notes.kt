@@ -14,16 +14,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.TextEditorSheet
-import dk.rohden.denz.domain.exercise.NameError
-import dk.rohden.denz.domain.exercise.NameResult
+import dk.rohden.denz.designsystem.noteErrorText
 import dk.rohden.denz.domain.program.NOTES_MAX_CODE_POINTS
-import dk.rohden.denz.domain.program.validateNotes
 import dk.rohden.denz.domain.workout.WorkoutRules
 import java.io.Serializable
 
@@ -145,28 +142,9 @@ internal fun NoteSheet(
         label = stringResource(R.string.program_notes),
         initialText = text,
         maxTypedLength = 4 * max,
-        error = { noteError(it, max) },
+        error = { noteErrorText(it, max) },
         onTextChange = { onNote(note, it) },
         onDismiss = onDismiss,
         multiline = true,
     )
 }
-
-@Composable
-private fun noteError(
-    typed: String,
-    max: Int,
-): String? =
-    when {
-        (validateNotes(typed) as? NameResult.Invalid)?.error == NameError.INVALID_CHARACTERS -> {
-            stringResource(R.string.program_notes_invalid)
-        }
-
-        typed.codePointCount(0, typed.length) > max -> {
-            pluralStringResource(R.plurals.program_notes_too_long, max, max)
-        }
-
-        else -> {
-            null
-        }
-    }

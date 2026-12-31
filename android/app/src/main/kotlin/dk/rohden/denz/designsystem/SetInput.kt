@@ -1,4 +1,4 @@
-package dk.rohden.denz.workout.ui
+package dk.rohden.denz.designsystem
 
 import androidx.compose.runtime.Immutable
 import dk.rohden.denz.domain.format.DecimalParseResult
@@ -23,6 +23,21 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.DecimalFormatSymbols
 import java.util.Locale
+
+/** A field whose typed text is not stored. */
+@Immutable
+data class SetDraft(
+    val text: String,
+    /** Null for a value that is waiting to be stored and for an empty field, which is only missing. */
+    val error: SetInputError? = null,
+    /** The typed value while it is waiting to be stored. */
+    val value: Double? = null,
+)
+
+data class DraftKey(
+    val setId: String,
+    val field: SetField,
+)
 
 /** Why a typed value is not stored. */
 @Immutable

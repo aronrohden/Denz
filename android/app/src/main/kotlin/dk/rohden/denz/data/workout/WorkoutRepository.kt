@@ -2,7 +2,6 @@ package dk.rohden.denz.data.workout
 
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.domain.workout.MarkReviewed
-import dk.rohden.denz.domain.workout.Workout
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -25,13 +24,8 @@ class WorkoutRepository
         private val writer: WorkoutWriter,
         private val clock: Clock,
     ) {
-        /** Null once the workout is discarded. */
-        fun observe(id: String): Flow<Workout?> =
-            database
-                .workoutDao()
-                .observe(id)
-                .map { it?.toWorkout() }
-                .distinctUntilChanged()
+        /** The stored workout [id], to show and to edit. */
+        fun open(id: String): LoggedWorkout = LoggedWorkout(database, writer, clock, id)
 
         /** Newest first. */
         fun observePendingReviews(): Flow<List<PendingReview>> =

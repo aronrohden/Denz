@@ -18,6 +18,7 @@ import dk.rohden.denz.data.workout.ClosedWorkouts
 import dk.rohden.denz.data.workout.HistoryReader
 import dk.rohden.denz.data.workout.MachineNoteRepository
 import dk.rohden.denz.data.workout.toWorkout
+import dk.rohden.denz.designsystem.setInputText
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.gym.PlateLoad

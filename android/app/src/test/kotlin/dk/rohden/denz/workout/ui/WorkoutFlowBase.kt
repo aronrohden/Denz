@@ -52,6 +52,7 @@ import dk.rohden.denz.data.schedule.ScheduleZoneProvider
 import dk.rohden.denz.data.workout.ClosedWorkouts
 import dk.rohden.denz.data.workout.HistoryReader
 import dk.rohden.denz.data.workout.MachineNoteRepository
+import dk.rohden.denz.data.workout.NoBodyweight
 import dk.rohden.denz.designsystem.LocalRegionalSettings
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DenzTheme
@@ -387,6 +388,10 @@ internal abstract class WorkoutFlowBase {
                 data.programRepository,
                 workouts.installId,
                 workouts.starter,
+                NoBodyweight(),
+                closed,
+                data.planWriter,
+                data.ids,
                 Dispatchers.Default,
             )
         }

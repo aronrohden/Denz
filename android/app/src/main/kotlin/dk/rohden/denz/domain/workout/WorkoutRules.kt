@@ -32,4 +32,24 @@ object WorkoutRules {
             values.weightKg?.let(::isStoredWeight) != false &&
             values.durationSeconds?.let(::isStoredTime) != false &&
             values.distanceM?.let(::isStoredDistance) != false
+
+    /** Only what changes has to be valid, so that an invalid synced value never keeps the others from being fixed. */
+    fun isValidChange(
+        before: SetValues,
+        after: SetValues,
+    ): Boolean = SetField.entries.all { before[it] == after[it] || isValid(SetValues().with(it, after[it])) }
+
+    /** [values] without those that are out of range. */
+    fun validOnly(values: SetValues): SetValues =
+        SetField.entries.fold(values) { kept, field ->
+            if (isValid(SetValues().with(field, values[field]))) kept else kept.with(field, null)
+        }
 }
+
+/** A stored text that is over its limit, cut for display. */
+fun String.ellipsized(maxCodePoints: Int): String =
+    if (codePointCount(0, length) <= maxCodePoints) {
+        this
+    } else {
+        substring(0, offsetByCodePoints(0, maxCodePoints - 1)) + "…"
+    }

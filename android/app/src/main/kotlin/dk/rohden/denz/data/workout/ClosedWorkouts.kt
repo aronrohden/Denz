@@ -17,8 +17,8 @@ data class ClosedWorkout(
 )
 
 /**
- * Finishing and discarding the active workout. Both leave its screen, so the offer to undo them is held here for the
- * whole app. Call on the main thread.
+ * Finishing and discarding a workout. Both leave its screen, so the offer to undo them is held here for the whole app.
+ * Call on the main thread.
  */
 @Singleton
 class ClosedWorkouts
@@ -27,7 +27,7 @@ class ClosedWorkouts
         private val store: ActiveWorkoutStore,
     ) {
         private val offered = MutableStateFlow<ClosedWorkout?>(null)
-        private var inverse: WorkoutEdit? = null
+        private var takeBack: (() -> Unit)? = null
         private var lastId = 0L
 
         val undoable: StateFlow<ClosedWorkout?> = offered.asStateFlow()
@@ -36,17 +36,22 @@ class ClosedWorkouts
 
         fun discard() = close(Discard(), discarded = true)
 
-        /** A workout started meanwhile is the active one, and there is only one, so then nothing is undone. */
+        /** A logged workout discarded from the log, which [restore] brings back. */
+        fun discarded(
+            name: String,
+            restore: () -> Unit,
+        ) = offer(name, discarded = true, restore)
+
         fun undo(id: Long) {
-            val edit = inverse?.takeIf { offered.value?.id == id } ?: return
+            val undone = takeBack?.takeIf { offered.value?.id == id } ?: return
             dismiss(id)
-            if (store.workout.value == null) store.apply(edit)
+            undone()
         }
 
         fun dismiss(id: Long) {
             if (offered.value?.id != id) return
             offered.value = null
-            inverse = null
+            takeBack = null
         }
 
         private fun close(
@@ -54,8 +59,18 @@ class ClosedWorkouts
             discarded: Boolean,
         ) {
             val before = store.workout.value ?: return
-            inverse = edit.inverse(before)
+            val inverse = edit.inverse(before)
             store.apply(edit)
-            offered.value = ClosedWorkout(++lastId, before.name, discarded)
+            // A workout started meanwhile is the active one, and there is only one, so then nothing is undone.
+            offer(before.name, discarded) { if (store.workout.value == null) store.apply(inverse) }
+        }
+
+        private fun offer(
+            name: String,
+            discarded: Boolean,
+            undone: () -> Unit,
+        ) {
+            takeBack = undone
+            offered.value = ClosedWorkout(++lastId, name, discarded)
         }
     }

@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
@@ -312,6 +313,8 @@ internal class WorkoutFlowTest : WorkoutFlowBase() {
 
         awaitDestination<LogDetailRoute>()
         rule.waitUntil(TIMEOUT_MILLIS) { workouts.stored(id)?.log?.state == "completed" }
+        awaitExercise("Barbell Bench press")
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription("Dumbbell Chest fly"))
         awaitExercise("Dumbbell Chest fly")
         awaitText("Push finished")
 

@@ -26,10 +26,6 @@ interface WorkoutDao {
     suspend fun findActive(installId: String): WorkoutRows?
 
     @Transaction
-    @Query("SELECT * FROM workout_log WHERE id = :id AND deleted_at IS NULL")
-    fun observe(id: String): Flow<WorkoutRows?>
-
-    @Transaction
     @Query("SELECT * FROM workout_log WHERE run_id IN (:runIds) AND deleted_at IS NULL")
     fun observeForRuns(runIds: Set<String>): Flow<List<WorkoutRows>>
 

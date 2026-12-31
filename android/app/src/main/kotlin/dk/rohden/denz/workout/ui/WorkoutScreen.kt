@@ -51,6 +51,7 @@ import dk.rohden.denz.designsystem.OverflowAction
 import dk.rohden.denz.designsystem.PillDetail
 import dk.rohden.denz.designsystem.PinnedActionBar
 import dk.rohden.denz.designsystem.TopBarAction
+import dk.rohden.denz.designsystem.missingValuesText
 import dk.rohden.denz.domain.exercise.ExerciseName
 import dk.rohden.denz.domain.workout.SetField
 import java.util.Locale
@@ -488,33 +489,9 @@ private fun ActionBar(
 
 /** Why SET DONE waits, or null while it does not. */
 @Composable
-private fun setDoneHint(action: PrimaryAction.SetDone): String? {
-    if (action.readOnly) return stringResource(R.string.workout_cannot_read)
-    val missing =
-        action.missing.map { field ->
-            stringResource(
-                when (field) {
-                    SetField.REPS -> {
-                        R.string.workout_missing_reps
-                    }
-
-                    SetField.WEIGHT -> {
-                        if (action.assisted) R.string.workout_missing_assistance else R.string.workout_missing_weight
-                    }
-
-                    SetField.DISTANCE -> {
-                        R.string.workout_missing_distance
-                    }
-
-                    SetField.DURATION -> {
-                        R.string.workout_missing_duration
-                    }
-                },
-            )
-        }
-    return when (missing.size) {
-        0 -> null
-        1 -> stringResource(R.string.workout_enter, missing[0])
-        else -> stringResource(R.string.workout_enter_both, missing[0], missing[1])
+private fun setDoneHint(action: PrimaryAction.SetDone): String? =
+    if (action.readOnly) {
+        stringResource(R.string.workout_cannot_read)
+    } else {
+        missingValuesText(action.missing, action.assisted)
     }
-}

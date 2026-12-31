@@ -3,6 +3,9 @@ package dk.rohden.denz.data.workout
 import dk.rohden.denz.data.sync.newSyncedMetadata
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
+import dk.rohden.denz.domain.program.NOTES_MAX_CODE_POINTS
+import dk.rohden.denz.domain.program.PLAN_NAME_MAX_CODE_POINTS
+import dk.rohden.denz.domain.program.PROGRAM_NAME_MAX_CODE_POINTS
 import dk.rohden.denz.domain.program.SetKind
 import dk.rohden.denz.domain.schedule.OccurrenceKey
 import dk.rohden.denz.domain.schedule.SlotKey
@@ -13,6 +16,7 @@ import dk.rohden.denz.domain.workout.Workout
 import dk.rohden.denz.domain.workout.WorkoutExercise
 import dk.rohden.denz.domain.workout.WorkoutSet
 import dk.rohden.denz.domain.workout.WorkoutState
+import dk.rohden.denz.domain.workout.ellipsized
 import dk.rohden.denz.domain.workout.exerciseDisplayOrder
 import dk.rohden.denz.domain.workout.setDisplayOrder
 import java.time.Instant
@@ -34,10 +38,10 @@ private fun WorkoutLogEntity.toWorkout(exercises: List<WorkoutExercise>) =
         id = id,
         occurrence = occurrence(),
         programId = programId,
-        name = name,
-        programName = programName,
-        phaseName = phaseName,
-        dayLabel = dayLabel,
+        name = name.ellipsized(PROGRAM_NAME_MAX_CODE_POINTS),
+        programName = programName?.ellipsized(PROGRAM_NAME_MAX_CODE_POINTS),
+        phaseName = phaseName?.ellipsized(PLAN_NAME_MAX_CODE_POINTS),
+        dayLabel = dayLabel?.ellipsized(PLAN_NAME_MAX_CODE_POINTS),
         startedAt = startedAt,
         zoneId = zoneId,
         state = WorkoutState.fromCode(state),
@@ -49,8 +53,8 @@ private fun WorkoutLogEntity.toWorkout(exercises: List<WorkoutExercise>) =
         ownerInstallId = ownerInstallId,
         currentExerciseId = currentExerciseId,
         gymId = gymId,
-        gymName = gymName,
-        note = note,
+        gymName = gymName?.ellipsized(PLAN_NAME_MAX_CODE_POINTS),
+        note = note?.ellipsized(NOTES_MAX_CODE_POINTS),
         exercises = exercises,
         discardedAt = deletedAt,
     )
@@ -79,8 +83,8 @@ private fun WorkoutExerciseEntity.toExercise(sets: List<WorkoutSet>) =
         blockId = blockId,
         trackingType = TrackingType.fromCode(trackingType),
         convention = WeightConvention.fromCode(convention),
-        planNote = planNote,
-        note = note,
+        planNote = planNote?.ellipsized(NOTES_MAX_CODE_POINTS),
+        note = note?.ellipsized(NOTES_MAX_CODE_POINTS),
         sets = sets,
     )
 
@@ -90,12 +94,16 @@ private fun WorkoutSetEntity.toSet() =
         position = position,
         kind = SetKind.fromCode(kind),
         status = SetStatus.fromCode(status),
-        values = SetValues(reps, weightKg, durationSeconds, distanceM),
-        targets = SetValues(targetReps, targetWeightKg, targetDurationSeconds, targetDistanceM),
-        cooldownSeconds = cooldownSeconds,
+        values = SetValues(reps, weightKg.finite(), durationSeconds.finite(), distanceM.finite()),
+        targets =
+            SetValues(targetReps, targetWeightKg.finite(), targetDurationSeconds.finite(), targetDistanceM.finite()),
+        cooldownSeconds = cooldownSeconds.finite(),
         completedAt = completedAt,
-        note = note,
+        note = note?.ellipsized(NOTES_MAX_CODE_POINTS),
     )
+
+/** An infinite number from storage cannot be shown, and is taken as none. */
+private fun Double?.finite(): Double? = this?.takeIf { it.isFinite() }
 
 internal fun Workout.toLogEntity(now: Instant): WorkoutLogEntity {
     val metadata = newSyncedMetadata(id, now)

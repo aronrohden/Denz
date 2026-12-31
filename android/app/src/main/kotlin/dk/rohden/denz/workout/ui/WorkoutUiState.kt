@@ -6,6 +6,8 @@ import dk.rohden.denz.data.gym.EquipmentAtGym
 import dk.rohden.denz.data.gym.GymOverview
 import dk.rohden.denz.data.masterdata.Exercise
 import dk.rohden.denz.data.masterdata.ExerciseOption
+import dk.rohden.denz.designsystem.DraftKey
+import dk.rohden.denz.designsystem.SetDraft
 import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.domain.exercise.ExerciseName
 import dk.rohden.denz.domain.exercise.WeightConvention
@@ -40,21 +42,6 @@ import dk.rohden.denz.domain.workout.get
 import dk.rohden.denz.domain.workout.historyKey
 import dk.rohden.denz.domain.workout.with
 import dk.rohden.denz.recovery.ui.RecoveryPillModel
-
-/** A field whose typed text is not stored. */
-@Immutable
-data class SetDraft(
-    val text: String,
-    /** Null for a value that is waiting to be stored and for an empty field, which is only missing. */
-    val error: SetInputError? = null,
-    /** The typed value while it is waiting to be stored. */
-    val value: Double? = null,
-)
-
-data class DraftKey(
-    val setId: String,
-    val field: SetField,
-)
 
 /** What a working set is compared with. A value that does not exist is null. */
 @Immutable

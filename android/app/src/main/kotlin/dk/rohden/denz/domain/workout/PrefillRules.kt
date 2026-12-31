@@ -18,7 +18,7 @@ object PrefillRules {
         var position = 0
         return exercise.sets.associate { set ->
             val warmup = set.kind == SetKind.Known.WARMUP
-            val target = if (exercise.showsTargets) set.targets.valid() else SetValues()
+            val target = if (exercise.showsTargets) WorkoutRules.validOnly(set.targets) else SetValues()
             val proposed =
                 if (warmup) {
                     target
@@ -26,9 +26,9 @@ object PrefillRules {
                     val last =
                         history.takeUnless { firstTime }?.let { LastResultRule.at(it, position) }
                     position++
-                    carried.or(target).or(last?.valid() ?: SetValues())
+                    carried.or(target).or(last?.let(WorkoutRules::validOnly) ?: SetValues())
                 }
-            val entered = set.values.valid()
+            val entered = WorkoutRules.validOnly(set.values)
             if (!warmup && set.status == SetStatus.Known.COMPLETED) carried = carried.changedBy(entered, proposed)
             set.id to entered.or(proposed)
         }
@@ -46,10 +46,4 @@ object PrefillRules {
 
     private fun SetValues.or(other: SetValues): SetValues =
         SetField.entries.fold(this) { values, field -> values.with(field, values[field] ?: other[field]) }
-
-    private fun SetValues.valid(): SetValues =
-        SetField.entries.fold(this) { values, field ->
-            val alone = SetValues().with(field, values[field])
-            if (WorkoutRules.isValid(alone)) values else values.with(field, null)
-        }
 }

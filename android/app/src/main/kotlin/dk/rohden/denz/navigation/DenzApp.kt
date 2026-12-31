@@ -122,7 +122,7 @@ fun DenzApp(
                 programsViewModelProvider,
                 calendarViewModelProvider,
                 sessionPreviewViewModelProvider,
-                onOpenWorkoutLog,
+                onOpenWorkoutLog ?: { navController.navigate(LogDetailRoute(it.logId)) { launchSingleTop = true } },
             ) {
                 programEditorDestination(navController, programEditorViewModelProvider, exercisePickerViewModelProvider)
                 exerciseEditorDestination(navController, exerciseEditorViewModelProvider)

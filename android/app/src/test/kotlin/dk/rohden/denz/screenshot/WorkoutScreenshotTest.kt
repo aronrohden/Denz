@@ -26,10 +26,16 @@ import dk.rohden.denz.domain.workout.SetField
 import dk.rohden.denz.domain.workout.SetProgress
 import dk.rohden.denz.domain.workout.SetValues
 import dk.rohden.denz.domain.workout.Steps
+import dk.rohden.denz.domain.workout.Volume
+import dk.rohden.denz.domain.workout.WorkoutState
 import dk.rohden.denz.exercises.ui.ExerciseTitle
 import dk.rohden.denz.home.ui.ResumableWorkout
 import dk.rohden.denz.home.ui.WorkoutEntryCard
 import dk.rohden.denz.home.ui.WorkoutEntryUiState
+import dk.rohden.denz.logdetail.ui.LogDetailScreen
+import dk.rohden.denz.logdetail.ui.LogDetailUiState
+import dk.rohden.denz.logdetail.ui.LogExerciseModel
+import dk.rohden.denz.logdetail.ui.LogSetModel
 import dk.rohden.denz.recovery.ui.RecoveryPillModel
 import dk.rohden.denz.testing.string
 import dk.rohden.denz.workout.ui.ChangeModel
@@ -158,6 +164,67 @@ class WorkoutScreenshotTest(
         rule.checkAccessibility(exemptingTheValueFieldsFromContrast("8", "60", "Reps", "Weight (kg)"))
         rule.captureMatrixScreenshot("WorkoutNotes", case)
     }
+
+    /** A performed workout with a set opened to be edited. */
+    @Test
+    fun theLogOfAWorkoutMatchesItsGoldenAndIsAccessible() {
+        val log =
+            LogDetailUiState(
+                loaded = true,
+                name = "Push",
+                planNames = listOf("Strength", "Day 1"),
+                startedAtMillis = 1_799_101_800_000,
+                zoneId = "Europe/Copenhagen",
+                durationSeconds = 3_900.0,
+                outcome = WorkoutState.Known.COMPLETED,
+                gymName = "Home",
+                volume = Volume(kilograms = 1_440.0, bodyweightReps = 45),
+                editable = true,
+                canSaveAsSession = true,
+                exercises =
+                    listOf(
+                        LogExerciseModel(
+                            id = "press",
+                            name = ExerciseName("Barbell", "Bench press", "Barbell Bench press"),
+                            assisted = false,
+                            status = ExerciseStatus.PARTIAL,
+                            editable = true,
+                            canAddSet = true,
+                            sets =
+                                listOf(
+                                    loggedSet("one", 1, SetProgress.COMPLETED),
+                                    loggedSet("two", 2, SetProgress.SKIPPED),
+                                ),
+                        ),
+                    ),
+            )
+        rule.setContent {
+            MatrixHost {
+                ProvideRegionalSettings {
+                    LogDetailScreen(log, onNavigateUp = {}, exerciseTitle = { ExerciseTitle(it) })
+                }
+            }
+        }
+
+        rule.onNodeWithText("Set 1").performClick()
+        rule.onNodeWithText(string(R.string.workout_mark_skipped)).assertExists()
+        // "Add set" is measured low at the small font size, as on the workout screen.
+        rule.checkAccessibility(exemptingTheValueFieldsFromContrast("8", "60", "Reps", "Weight (kg)", "Add set"))
+        rule.captureMatrixScreenshot("WorkoutLogDetail", case)
+    }
+
+    private fun loggedSet(
+        id: String,
+        number: Int,
+        status: SetProgress,
+    ) = LogSetModel(
+        id = id,
+        number = number,
+        status = status,
+        values = SetValues(reps = 8, weightKg = 60.0),
+        editable = true,
+        fields = listOf(SetField.REPS, SetField.WEIGHT),
+    )
 
     private fun showChangeable() {
         val press =

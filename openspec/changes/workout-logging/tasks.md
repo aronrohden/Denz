@@ -67,11 +67,11 @@
 
 ## 9. The user reviews and edits past workouts, sees volume, and saves a quick workout as a session
 
-- [ ] 9.1 Deliver the "Log detail shows a performed workout" requirement (`LogDetailRoute` from the calendar and after finish, start time in the log's zone, active-and-owned routes to the workout screen, in-progress elsewhere shows Continue here). Verify with ViewModel, navigation and Compose tests
-- [ ] 9.2 Deliver the "Past workouts can be edited" requirement (values, completed ↔ skipped, add and remove sets with undo, notes, plan untouched, derived values follow). Verify with ViewModel and Room tests and a two-device harness test for the "Edits on two devices" and "Discard wins" scenarios
-- [ ] 9.3 Deliver the "Volume uses bodyweight when known" requirement with `VolumeRules` and the `BodyweightSource` seam bound to `NoBodyweight` per D13 (reps fallback, assisted clamped). Verify with pure tests and a fake source returning a bodyweight
-- [ ] 9.4 Deliver the "Save a quick workout as a session" requirement with `SessionFromWorkout` and `PlanWriter`'s subtree insert (draft program, completed sets only, warm-ups kept, undo and Open, not offered for planned workouts). Verify with pure tests and a Robolectric test reading the created plan
-- [ ] 9.5 Deliver the "Stored and synced workout data cannot break logging" requirement per D16. Verify with tests seeding invalid values, unknown codes, dangling rows and invalid zones
+- [x] 9.1 Deliver the "Log detail shows a performed workout" requirement (`LogDetailRoute` from the calendar and after finish, start time in the log's zone, active-and-owned routes to the workout screen, in-progress elsewhere shows Continue here). Verify with ViewModel, navigation and Compose tests
+- [x] 9.2 Deliver the "Past workouts can be edited" requirement (values, completed ↔ skipped, add and remove sets with undo, notes, plan untouched, derived values follow). Verify with ViewModel and Room tests and a two-device harness test for the "Edits on two devices" and "Discard wins" scenarios
+- [x] 9.3 Deliver the "Volume uses bodyweight when known" requirement with `VolumeRules` and the `BodyweightSource` seam bound to `NoBodyweight` per D13 (reps fallback, assisted clamped). Verify with pure tests and a fake source returning a bodyweight
+- [x] 9.4 Deliver the "Save a quick workout as a session" requirement with `SessionFromWorkout` and `PlanWriter`'s subtree insert (draft program, completed sets only, warm-ups kept, undo and Open, not offered for planned workouts). Verify with pure tests and a Robolectric test reading the created plan
+- [x] 9.5 Deliver the "Stored and synced workout data cannot break logging" requirement per D16. Verify with tests seeding invalid values, unknown codes, dangling rows and invalid zones
 - [ ] 9.6 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 10. Other features can follow the live workout, and logging stays fast, accessible and private end to end

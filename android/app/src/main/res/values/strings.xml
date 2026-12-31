@@ -876,6 +876,23 @@
     </plurals>
     <string name="workout_auto_finished_dismiss">Dismiss</string>
     <string name="workout_in_progress">In progress</string>
+    <string name="workout_auto_finished_state">Auto-finished</string>
+    <string name="workout_duration">Duration %1$s</string>
+    <string name="workout_volume">Volume %1$s</string>
+    <string name="workout_volume_separator">" + "</string>
+    <plurals name="workout_bodyweight_reps">
+        <item quantity="one">%1$d bodyweight rep</item>
+        <item quantity="other">%1$d bodyweight reps</item>
+    </plurals>
+    <string name="workout_edit_set">Edit set</string>
+    <string name="workout_close_set">Close set</string>
+    <string name="workout_mark_completed">Mark completed</string>
+    <string name="workout_mark_skipped">Mark skipped</string>
+    <string name="workout_remove_set">Remove set</string>
+    <string name="workout_set_removed">Set of %1$s removed</string>
+    <string name="workout_save_as_session">Save as session</string>
+    <string name="workout_saved_as_session">%1$s saved as a program</string>
+    <string name="workout_open_program">Open program</string>
     <string name="workout_continue_here">Continue here</string>
     <string name="workout_name_and_exercise">%1$s · %2$s</string>
     <string name="workout_rename">Rename</string>
@@ -958,6 +975,8 @@
     <string name="workout_add_note">Add note</string>
     <string name="workout_add_machine_note">Add machine settings</string>
     <string name="workout_edit_note">Edit note</string>
+    <string name="workout_add_exercise_note">Add exercise note</string>
+    <string name="workout_action_for_exercise">%1$s, %2$s</string>
     <string name="workout_show_all">Show all</string>
     <string name="workout_show_less">Show less</string>
     <string name="workout_reopen">Reopen</string>

@@ -8,6 +8,7 @@ import dk.rohden.denz.data.sync.changeField
 import dk.rohden.denz.data.sync.newSyncedMetadata
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.domain.workout.WorkoutRules
+import dk.rohden.denz.domain.workout.ellipsized
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -31,8 +32,12 @@ class MachineNoteRepository
             database
                 .machineNoteDao()
                 .observe(exerciseIds.map { noteId(it, gymId) })
-                .map { rows -> rows.filter { it.text.isNotEmpty() }.associate { it.exerciseId to it.text } }
-                .distinctUntilChanged()
+                .map { rows ->
+                    rows.filter { it.text.isNotEmpty() }.associate {
+                        it.exerciseId to
+                            it.text.ellipsized(WorkoutRules.MACHINE_NOTE_MAX_CODE_POINTS)
+                    }
+                }.distinctUntilChanged()
 
         /** Stores [text] as typed; a text that is not a valid note changes nothing. */
         fun write(

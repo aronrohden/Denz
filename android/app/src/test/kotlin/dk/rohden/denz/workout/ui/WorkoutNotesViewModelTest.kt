@@ -10,6 +10,7 @@ import dk.rohden.denz.data.gym.GymWeights
 import dk.rohden.denz.data.workout.ClosedWorkouts
 import dk.rohden.denz.data.workout.HistoryReader
 import dk.rohden.denz.data.workout.MachineNoteRepository
+import dk.rohden.denz.data.workout.NoBodyweight
 import dk.rohden.denz.data.workout.toWorkout
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
@@ -217,6 +218,10 @@ class WorkoutNotesViewModelTest {
                     data.programRepository,
                     workouts.installId,
                     workouts.starter,
+                    NoBodyweight(),
+                    ClosedWorkouts(store),
+                    data.planWriter,
+                    data.ids,
                     Dispatchers.Main,
                 ),
             )

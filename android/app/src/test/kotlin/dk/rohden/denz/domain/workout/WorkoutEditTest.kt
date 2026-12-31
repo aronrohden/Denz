@@ -248,6 +248,7 @@ class WorkoutEditTest {
                 { Finish() },
                 { AutoFinish(later, AutoFinishReason.Known.INACTIVITY) },
                 { Discard() },
+                { ChangeStatus(set, SetStatus.Known.entries.random(random), values) },
                 { MarkReviewed(random.nextBoolean()) },
             )
         // A finished workout is taken back often, so that the walk keeps reaching the active-only edits.
@@ -291,6 +292,7 @@ class WorkoutEditTest {
                 "AutoFinish",
                 "Discard",
                 "MarkReviewed",
+                "ChangeStatus",
             )
     }
 }
