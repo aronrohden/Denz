@@ -73,6 +73,7 @@ fun SettingsRoute(
         onCrossProgramRecoveryChange = viewModel::selectCrossProgramRecovery,
         onOpenLicences = onOpenLicences,
         modifier = modifier,
+        workout = viewModel.workoutActions,
         defaultContent =
             DefaultContentActions(
                 onShowExercisesChange = viewModel.defaultContent::showExercises,
@@ -108,6 +109,7 @@ fun SettingsScreen(
     onRecoveryModeSelect: (RecoveryMode) -> Unit = {},
     onCrossProgramRecoveryChange: (Boolean) -> Unit = {},
     defaultContent: DefaultContentActions = DefaultContentActions(),
+    workout: WorkoutSettingsActions = WorkoutSettingsActions(),
 ) {
     val context = LocalContext.current
     var noBrowser by rememberSaveable { mutableStateOf(false) }
@@ -157,6 +159,7 @@ fun SettingsScreen(
                     onRecoveryModeSelect = onRecoveryModeSelect,
                     onCrossProgramRecoveryChange = onCrossProgramRecoveryChange,
                 )
+                workoutSection(uiState, workout)
                 defaultContentSection(uiState, defaultContent)
                 aboutSection(uiState.versionName, uiState.versionCode, onOpenLicences, openPrivacyPolicy)
             }

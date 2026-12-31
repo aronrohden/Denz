@@ -157,7 +157,8 @@ public static partial class SyncValidator
                 value = text;
                 return spec.Kind switch
                 {
-                    FieldKind.Text => text.EnumerateRunes().Count() <= spec.MaxLength && !text.Any(char.IsControl),
+                    FieldKind.Text => text.EnumerateRunes().Count() <= spec.MaxLength &&
+                        !text.Any(character => char.IsControl(character) && !(spec.Multiline && character is '\n' or '\r')),
                     FieldKind.Code => Code().IsMatch(text),
                     _ => Uuid().IsMatch(text),
                 };

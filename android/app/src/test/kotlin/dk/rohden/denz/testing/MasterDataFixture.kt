@@ -73,6 +73,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * Compose rule, so that the database is closed only after the screen that reads it is gone.
  */
 class MasterDataFixture(
+    val clock: Clock = Clock.fixed(NOW, ZoneOffset.UTC),
     /** Told the SQL of every statement, for a test of what is read. */
     onQuery: ((String) -> Unit)? = null,
 ) : ExternalResource(),
@@ -98,7 +99,6 @@ class MasterDataFixture(
     private val generated = AtomicInteger()
 
     val queue = LocalUserWriteQueue(scope)
-    val clock: Clock = Clock.fixed(NOW, ZoneOffset.UTC)
     val ids = IdGenerator { "group-${generated.incrementAndGet()}" }
     val repository = MuscleGroupRepository(database, queue, clock)
     val equipmentRepository = EquipmentRepository(database, queue, clock)

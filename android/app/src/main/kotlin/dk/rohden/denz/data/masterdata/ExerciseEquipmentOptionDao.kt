@@ -21,6 +21,17 @@ interface ExerciseEquipmentOptionDao {
     )
     fun observeLive(): Flow<List<OptionWithEquipment>>
 
+    @Query(
+        """
+        SELECT o.*, e.name AS equipment_name, e.show_in_name AS equipment_show_in_name,
+            e.archived AS equipment_archived
+        FROM exercise_equipment_option o
+        JOIN equipment e ON e.id = o.equipment_id AND e.deleted_at IS NULL
+        WHERE o.exercise_id IN (:exerciseIds) AND o.deleted_at IS NULL
+        """,
+    )
+    fun observeForExercises(exerciseIds: List<String>): Flow<List<OptionWithEquipment>>
+
     @Query("SELECT id FROM exercise_equipment_option WHERE exercise_id = :exerciseId AND deleted_at IS NULL")
     fun observeIds(exerciseId: String): Flow<List<String>>
 

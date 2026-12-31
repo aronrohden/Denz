@@ -7,13 +7,13 @@ Makes Denz releasable to invited testers on Google Play: how release builds are 
 ## ADDED Requirements
 
 ### Requirement: Release bundles are signed only with the upload key
-A release bundle intended for Google Play SHALL be signed with the owner's upload key, the same key already registered with Play App Signing for the internal testing track. No new upload key SHALL be created for closed testing. A release bundle SHALL never be signed with the shared debug key. When the upload key is not available to the build, the release bundle SHALL be produced unsigned, so it cannot be uploaded by mistake.
+A release bundle intended for Google Play SHALL be signed with the owner-held upload key registered with Play App Signing. The same key SHALL sign internal and closed testing releases. A release bundle SHALL never be signed with the shared debug key. When the upload key is not available to the build, the release bundle SHALL be produced unsigned, so it cannot be uploaded by mistake.
 
 #### Scenario: Owner builds a release bundle
 - **GIVEN** the upload key is available on the owner's machine
 - **WHEN** the owner builds the release bundle
 - **THEN** the bundle is signed with the upload key
-- **AND** Play Console accepts it as an upload for Denz, with the same upload certificate as the internal testing track releases
+- **AND** Play Console accepts it as an upload for Denz
 
 #### Scenario: Upload key not available
 - **GIVEN** the upload key is not available to the build, for example on a pull request in CI
@@ -56,8 +56,21 @@ The upload key SHALL be usable in CI only if the owner has approved storing it a
 - **WHEN** any CI run builds a release bundle
 - **THEN** the bundle is unsigned
 
+### Requirement: Owner builds reach the Google Play internal testing track
+Signed release bundles SHALL be distributed to the owner's own devices on the Google Play internal testing track before any tester is invited. Until the prod environment exists, Play-installed builds SHALL use dev and SHALL be able to sign in there (assumed).
+
+#### Scenario: Owner installs from Play
+- **GIVEN** the owner uploaded a signed bundle to the internal testing track and prod does not exist yet
+- **WHEN** the owner installs Denz from Play on the S25 Ultra and signs in
+- **THEN** the app starts, sign-in to dev succeeds and a workout can be logged
+
+#### Scenario: Local build replaced by the Play build
+- **GIVEN** a device has a local build signed with the shared debug key, and its data is synced to dev or saved in a full backup
+- **WHEN** the owner uninstalls it, installs Denz from Play, and signs in to dev or restores the backup
+- **THEN** the earlier workouts are shown
+
 ### Requirement: Play-installed builds sign in to prod
-Builds installed from Google Play are signed with Google's app signing key. The prod sign-in configuration SHALL accept builds signed with the app signing key and SHALL NOT accept builds signed with the shared debug key.
+Builds installed from Google Play are signed with Google's app signing key. Once prod exists, the prod sign-in configuration SHALL accept builds signed with the app signing key and SHALL NOT accept builds signed with the shared debug key.
 
 #### Scenario: Tester signs in with a Play-installed build
 - **GIVEN** a tester installed Denz from the closed testing track
@@ -70,13 +83,18 @@ Builds installed from Google Play are signed with Google's app signing key. The 
 - **THEN** the prod environment refuses the sign-in redirect
 
 ### Requirement: Every uploaded build has a unique increasing version
-Each release bundle SHALL carry a version name of the form MAJOR.MINOR.PATCH and a version code derived from it, so a higher version name always gives a higher version code. Each uploaded bundle SHALL be traceable to the exact source it was built from. The scheme already used for the internal testing track (0.1.0, version code 1000) SHALL be kept, so closed testing releases continue above it.
+Each release bundle SHALL carry a version name of the form MAJOR.MINOR.PATCH and a version code derived from it, so a higher version name always gives a higher version code. Each uploaded bundle SHALL be traceable to the exact source it was built from. The first internal testing release SHALL be 0.1.0 with version code 1000, and closed testing releases SHALL continue above it.
 
 #### Scenario: Version code follows the version name
 - **GIVEN** the version name is 1.2.3
 - **WHEN** the release bundle is built
 - **THEN** its version code is greater than the version code of 1.2.2 and of 1.1.99
 - **AND** less than the version code of 1.3.0
+
+#### Scenario: First version
+- **GIVEN** the version name is 0.1.0
+- **WHEN** the release bundle is built
+- **THEN** its version code is 1000 and lower than that of 0.1.1
 
 #### Scenario: First closed testing release continues the internal track versions
 - **GIVEN** the internal testing track already has 0.1.0 with version code 1000
@@ -103,10 +121,10 @@ Each release bundle SHALL carry a version name of the form MAJOR.MINOR.PATCH and
 - **THEN** exactly one tagged commit matches it
 
 ### Requirement: Release builds use the prod environment
-Release builds SHALL use the prod backend, the prod sign-in tenant and the prod privacy and account deletion pages. Debug and test builds SHALL keep using dev. Data SHALL never be copied between dev and prod.
+Once the prod environment exists, release builds SHALL use the prod backend, the prod sign-in tenant and the prod privacy and account deletion pages. Debug and test builds SHALL keep using dev. Data SHALL never be copied between dev and prod.
 
 #### Scenario: Release build talks to prod
-- **GIVEN** a signed-in user on a release build
+- **GIVEN** prod exists and a user is signed in on a release build
 - **WHEN** data syncs
 - **THEN** it is stored in the prod environment only
 

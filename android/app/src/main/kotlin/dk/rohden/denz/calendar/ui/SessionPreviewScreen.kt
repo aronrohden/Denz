@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -54,6 +55,7 @@ fun SessionPreviewRoute(
     viewModel: SessionPreviewViewModel,
     onNavigateUp: () -> Unit,
     onOpenInProgram: (String) -> Unit,
+    onOpenWorkout: (String) -> Unit,
     blockTitleContent: @Composable (ExerciseName) -> Unit,
     blockSummaryContent: @Composable (BlockSummary) -> Unit,
     modifier: Modifier = Modifier,
@@ -64,6 +66,8 @@ fun SessionPreviewRoute(
     LaunchedEffect(state.loaded, state.missing, onNavigateUp) {
         if (state.loaded && state.missing) onNavigateUp()
     }
+    val openWorkout by rememberUpdatedState(onOpenWorkout)
+    LaunchedEffect(viewModel) { viewModel.startedWorkouts.collect { openWorkout(it) } }
     SessionPreviewScreen(
         state = state,
         contentPadding = PaddingValues(0.dp),

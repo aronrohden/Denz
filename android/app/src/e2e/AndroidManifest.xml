@@ -15,6 +15,12 @@
                 <data android:mimeType="application/json" />
             </intent-filter>
         </activity>
+
+        <!-- Runs the app in the language a journey asks for. -->
+        <provider
+            android:name=".designsystem.FakeAppLanguage"
+            android:authorities="${applicationId}.e2e-language"
+            android:exported="false" />
     </application>
 
 </manifest>

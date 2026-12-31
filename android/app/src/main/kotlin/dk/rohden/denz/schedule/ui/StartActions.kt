@@ -23,7 +23,9 @@ data class StartAheadSheetModel(
 )
 
 sealed interface StartActionResult {
-    data object Started : StartActionResult
+    data class Started(
+        val workoutId: String,
+    ) : StartActionResult
 
     data object Unavailable : StartActionResult
 
@@ -72,8 +74,7 @@ class StartActions
                 }
 
                 else -> {
-                    workoutLogging.start(occurrence)
-                    StartActionResult.Started
+                    workoutLogging.start(occurrence)?.let(StartActionResult::Started) ?: StartActionResult.Unavailable
                 }
             }
         }

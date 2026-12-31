@@ -76,6 +76,18 @@ data class SessionPreviewDestination(
     val sessionId: String,
 )
 
+/** The focus screen of a workout, outside the navigation bar. */
+@Serializable
+data class WorkoutRoute(
+    val workoutId: String,
+)
+
+/** A performed workout. */
+@Serializable
+data class LogDetailRoute(
+    val workoutId: String,
+)
+
 @Serializable
 data object ProgramHomeRoute
 

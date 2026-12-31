@@ -21,6 +21,7 @@ import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.defaultUnitsFor
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.time.Clock
@@ -39,6 +40,8 @@ data class ExerciseOption(
     val pbThreshold: PbThreshold? = null,
     val ownPbMinReps: Int? = null,
     val ownPbMinDistanceM: Double? = null,
+    /** Only told by [ExerciseRepository.observeByIds], whose options include the archived ones. */
+    val archived: Boolean = false,
 )
 
 /** An exercise as it is shown: deleted or missing references are already left out. */
@@ -68,6 +71,9 @@ data class Exercise(
     val unsupported: Boolean
         get() = trackingType is TrackingType.Unknown || options.any { it.convention is WeightConvention.Unknown }
 }
+
+/** The name with the equipment of [optionId], or without any when the exercise has no such option. */
+fun Exercise.nameWith(optionId: String?): ExerciseName = options.firstOrNull { it.id == optionId }?.name ?: name
 
 /** An option that is kept out of sight, but still has its pair of equipment and convention. */
 data class ArchivedOption(
@@ -201,6 +207,31 @@ class ExerciseRepository
                     showsDefaultExercises = preferences?.showDefaultExercises ?: true,
                 )
             }
+
+        /**
+         * The exercises [ids], archived ones too. Every option of them is in [Exercise.options], archived ones too,
+         * so that a logged one can still be named.
+         */
+        fun observeByIds(ids: Set<String>): Flow<List<Exercise>> =
+            combine(
+                database.exerciseDao().observeByIds(ids.toList()),
+                database.exerciseOptionDao().observeForExercises(ids.toList()),
+                database.muscleGroupDao().observeLive(),
+                database.variationDao().observeLive(),
+                database.userPreferencesDao().observeLive(),
+            ) { exercises, options, muscleGroups, variations, preferences ->
+                val archived = options.filter { it.option.archived }.mapTo(mutableSetOf()) { it.option.id }
+                exerciseLibrary(
+                    exercises,
+                    options.map { it.copy(option = it.option.copy(archived = false)) },
+                    muscleGroups,
+                    variations,
+                    nameWords,
+                    preferences?.toUserPreferences()?.pbMinRepsDefault ?: DEFAULT_PB_MIN_REPS,
+                ).exercises.map { exercise ->
+                    exercise.copy(options = exercise.options.map { it.copy(archived = it.id in archived) })
+                }
+            }.distinctUntilChanged()
 
         /**
          * The muscles the exercise [id] works, all counting the same whatever their role. Archived groups count,

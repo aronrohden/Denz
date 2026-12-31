@@ -28,6 +28,7 @@ private val textPairs =
         ContrastPair("onErrorContainer on errorContainer", { it.onErrorContainer }, { it.errorContainer }),
         ContrastPair("onBackground on background", { it.onBackground }, { it.background }),
         ContrastPair("onSurface on surface", { it.onSurface }, { it.surface }),
+        ContrastPair("primary on surface", { it.primary }, { it.surface }),
         ContrastPair("onSurface on surfaceDim", { it.onSurface }, { it.surfaceDim }),
         ContrastPair("onSurface on surfaceBright", { it.onSurface }, { it.surfaceBright }),
         ContrastPair("onSurface on surfaceContainerLowest", { it.onSurface }, { it.surfaceContainerLowest }),

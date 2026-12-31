@@ -1,0 +1,34 @@
+package dk.rohden.denz.screenshot
+
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.RoborazziATFAccessibilityCheckOptions
+import com.github.takahirom.roborazzi.RoborazziATFAccessibilityChecker
+import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckPreset
+import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResultUtils.matchesCheckNames
+import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResultUtils.matchesElements
+import com.google.android.apps.common.testing.accessibility.framework.checks.TextContrastCheck
+import com.google.android.apps.common.testing.accessibility.framework.matcher.ElementMatchers.withText
+import org.hamcrest.Matchers.allOf
+import org.hamcrest.Matchers.anyOf
+import org.hamcrest.Matchers.equalTo
+
+// The fields' thin outlines and small labels are only anti-aliased pixels at mdpi, so ATF estimates a lighter
+// colour than the one drawn. ColourContrastTest proves the theme's pairs.
+@OptIn(ExperimentalRoborazziApi::class)
+internal fun exemptingTheValueFieldsFromContrast(vararg texts: String) =
+    RoborazziATFAccessibilityCheckOptions(
+        checker =
+            RoborazziATFAccessibilityChecker(
+                preset = AccessibilityCheckPreset.LATEST,
+                suppressions =
+                    allOf(
+                        matchesCheckNames(equalTo(TextContrastCheck::class.java.simpleName)),
+                        matchesElements(anyOf(texts.map { withText(it) })),
+                    ),
+            ),
+        failureLevel = RoborazziATFAccessibilityChecker.CheckLevel.Warning,
+    )
+
+// The thin letters of the "Add set" text button are measured low in the same way, at the small font size only.
+internal fun addSetAtTheSmallFontSize(case: MatrixCase): Array<String> =
+    if (case.fontScale < 1f) arrayOf("Add set") else emptyArray()

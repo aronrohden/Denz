@@ -5,8 +5,10 @@ import dk.rohden.denz.data.api.model.SyncPullResponse
 import dk.rohden.denz.data.api.model.SyncPushRequest
 import dk.rohden.denz.data.api.model.SyncPushResponse
 import dk.rohden.denz.data.api.model.SyncPushResult
+import dk.rohden.denz.data.sync.FieldKind
 import dk.rohden.denz.data.sync.SyncField
 import dk.rohden.denz.data.sync.SyncMerge
+import dk.rohden.denz.data.sync.SyncRegistry
 import dk.rohden.denz.data.sync.SyncRow
 import dk.rohden.denz.sync.data.toApi
 import kotlinx.serialization.json.JsonNull
@@ -33,8 +35,8 @@ internal class ServerRequest(
 )
 
 /**
- * The Denz API in memory, merging with the rules the backend uses. It knows no type registry, so it stores whatever
- * it is sent, like a backend that is newer than the app.
+ * The Denz API in memory, merging with the rules the backend uses. Apart from the backend's text rule it checks no
+ * row against a registry, so it stores types and fields it does not know, like a backend that is newer than the app.
  */
 internal class FakeSyncServer(
     private val clock: Clock,
@@ -46,6 +48,7 @@ internal class FakeSyncServer(
 
     private val partitions = mutableMapOf<String, MutableMap<Pair<String, String>, Stored>>()
     private var sequence = 0L
+    private val registry = SyncRegistry()
 
     val requests = CopyOnWriteArrayList<ServerRequest>()
     val pushes get() = requests.mapNotNull { it.pushed }
@@ -99,7 +102,7 @@ internal class FakeSyncServer(
                 handle(ServerRequest(accountId, syncPushRequest.rows)) {
                     val results =
                         syncPushRequest.rows.map { row ->
-                            val code = reject(row)
+                            val code = reject(row) ?: textRefusal(row)
                             val merged = if (code == null) merge(accountId, row.toSyncRow()) else null
                             SyncPushResult(
                                 id = row.id,
@@ -168,6 +171,17 @@ internal class FakeSyncServer(
         val merged = SyncMerge.merge(stored, incoming, clock.millis())
         if (merged !== stored) partition[key] = Stored(merged, ++sequence)
         return merged
+    }
+
+    // The backend's rule for control characters, for the types it declares.
+    private fun textRefusal(row: WireRow): String? {
+        val refused =
+            registry.find(row.type)?.fields.orEmpty().any { spec ->
+                val text = row.fields[spec.name]?.v?.syncValue() as? String
+                spec.kind == FieldKind.TEXT &&
+                    text.orEmpty().any { it.isISOControl() && !(spec.multiline && (it == '\n' || it == '\r')) }
+            }
+        return if (refused) "invalid_value" else null
     }
 
     private fun WireRow.toSyncRow() =

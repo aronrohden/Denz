@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -26,6 +27,7 @@ class ViewModelHarness(
     private val scheduler = TestCoroutineScheduler()
     val store = ViewModelStore()
     private val scopes = mutableListOf<Job>()
+    private val cancelled = mutableListOf<Job>()
 
     init {
         Dispatchers.setMain(StandardTestDispatcher(scheduler))
@@ -40,6 +42,12 @@ class ViewModelHarness(
             Thread.sleep(5)
             scheduler.runCurrent()
         }
+    }
+
+    /** Moves the main dispatcher's clock on. */
+    fun advanceBy(millis: Long) {
+        scheduler.advanceTimeBy(millis)
+        scheduler.runCurrent()
     }
 
     /** Runs what the main dispatcher has been given. */
@@ -58,6 +66,17 @@ class ViewModelHarness(
         return ViewModelProvider(store, factory)[key, viewModel::class.java]
     }
 
+    /** Ends [scope], whose work comes to the main dispatcher from other threads, before that dispatcher is reset. */
+    fun endOnClose(scope: CoroutineScope) {
+        cancelled += scope.coroutineContext.job
+    }
+
+    /** Ends the view models and returns once their work is over, so that what it reads can be closed. */
+    fun clear() {
+        store.clear()
+        awaitTrue { scopes.all { it.isCompleted } }
+    }
+
     /** Lets the debounce pass and waits until the writes are stored. */
     fun settle() {
         scheduler.advanceTimeBy(DEBOUNCE_MILLIS)
@@ -69,7 +88,8 @@ class ViewModelHarness(
     // not happen while that dispatcher is being reset.
     override fun close() {
         store.clear()
-        awaitTrue { scopes.all { it.isCompleted } }
+        cancelled.forEach { it.cancel() }
+        awaitTrue { (scopes + cancelled).all { it.isCompleted } }
         Dispatchers.resetMain()
     }
 }

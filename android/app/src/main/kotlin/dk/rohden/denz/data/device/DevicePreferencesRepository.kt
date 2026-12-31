@@ -31,6 +31,8 @@ data class DevicePreferences(
     val theme: ThemePreference = ThemePreference.SYSTEM,
     val welcomeCardHandled: Boolean = false,
     val calendarView: CalendarViewPreference = CalendarViewPreference.MONTH,
+    val keepScreenOnDuringWorkouts: Boolean = true,
+    val setDoneHaptics: Boolean = true,
 )
 
 class DevicePreferencesRepository
@@ -48,6 +50,14 @@ class DevicePreferencesRepository
 
         suspend fun setCalendarView(view: CalendarViewPreference) {
             dataStore.edit { preferences -> preferences[CALENDAR_VIEW_KEY] = view.code }
+        }
+
+        suspend fun setKeepScreenOnDuringWorkouts(keepOn: Boolean) {
+            dataStore.edit { preferences -> preferences[KEEP_SCREEN_ON_KEY] = keepOn }
+        }
+
+        suspend fun setSetDoneHaptics(haptics: Boolean) {
+            dataStore.edit { preferences -> preferences[SET_DONE_HAPTICS_KEY] = haptics }
         }
 
         fun observe(): Flow<DevicePreferences> =
@@ -69,12 +79,16 @@ class DevicePreferencesRepository
                                 it.code == values[CALENDAR_VIEW_KEY] as? String
                             }
                                 ?: CalendarViewPreference.MONTH,
+                        keepScreenOnDuringWorkouts = values[KEEP_SCREEN_ON_KEY] as? Boolean ?: true,
+                        setDoneHaptics = values[SET_DONE_HAPTICS_KEY] as? Boolean ?: true,
                     )
                 }
 
         internal companion object {
             private val THEME_KEY = stringPreferencesKey("theme")
             private val CALENDAR_VIEW_KEY = stringPreferencesKey("calendar_view")
+            private val KEEP_SCREEN_ON_KEY = booleanPreferencesKey("keep_screen_on_workout")
+            private val SET_DONE_HAPTICS_KEY = booleanPreferencesKey("set_done_haptics")
             val WELCOME_CARD_HANDLED_KEY = booleanPreferencesKey("welcome_card_handled")
         }
     }

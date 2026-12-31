@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import java.time.ZoneId
 
+internal const val STARTED_WORKOUT_ID = "started-workout"
+
 internal class FakeWorkoutLoggingBridge(
     initialPerformed: List<Performed> = emptyList(),
     private val destinationForLog: (String) -> WorkoutLogDestination? = { null },
@@ -39,8 +41,9 @@ internal class FakeWorkoutLoggingBridge(
             }
         }
 
-    override suspend fun start(occurrence: OccurrenceKey) {
+    override suspend fun start(occurrence: OccurrenceKey): String {
         starts += occurrence
+        return STARTED_WORKOUT_ID
     }
 
     override fun logDestination(logId: String): WorkoutLogDestination? = destinationForLog(logId)

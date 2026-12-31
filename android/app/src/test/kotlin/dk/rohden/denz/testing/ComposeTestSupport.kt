@@ -338,7 +338,7 @@ private fun exercisePickerViewModel(data: MasterDataFixture): ExercisePickerView
     }
 
 @Composable
-private fun importViewModel(data: MasterDataFixture): ImportViewModel =
+internal fun importViewModel(data: MasterDataFixture): ImportViewModel =
     viewModel {
         ImportViewModel(
             portableReader(),
@@ -590,7 +590,7 @@ internal fun rememberProfileViewModel(
 }
 
 @Composable
-private fun rememberSettingsViewModel(
+internal fun rememberSettingsViewModel(
     preferences: SettingsPreferences?,
     defaultContent: DefaultContentControls?,
 ): SettingsViewModel {

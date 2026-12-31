@@ -108,6 +108,38 @@ class PlanSyncTest {
     }
 
     @Test
+    fun aPlanNoteWithTwoLinesReachesTheOtherDevice() =
+        runTest {
+            val built = shared()
+            val block =
+                built.phases
+                    .first()
+                    .days
+                    .first()
+                    .sessions
+                    .single()
+                    .blocks
+                    .single()
+            later()
+
+            tablet.write(built.id, PlanEdit.SetNotes(block.id, "Slow\nPause at the bottom"))
+            sync(tablet, phone)
+
+            val received =
+                phone
+                    .tree(built.id)
+                    ?.phases
+                    ?.first()
+                    ?.days
+                    ?.first()
+                    ?.sessions
+                    ?.single()
+                    ?.blocks
+                    ?.single()
+            assertThat(received?.notes).isEqualTo("Slow\nPause at the bottom")
+        }
+
+    @Test
     fun aProgramBuiltOnTheTabletIsTheSameOnThePhoneUntilItIsDeleted() =
         runTest {
             signInBoth()

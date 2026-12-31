@@ -10,6 +10,7 @@ import dk.rohden.denz.data.device.ThemeApplier
 import dk.rohden.denz.data.schedule.RunBackfill
 import dk.rohden.denz.data.schedule.RunCompletionWatcher
 import dk.rohden.denz.data.user.LocalUserInitializer
+import dk.rohden.denz.data.workout.AutoFinishSupervisor
 import dk.rohden.denz.portable.data.DefaultContentImporter
 import dk.rohden.denz.portable.data.ImportCache
 import dk.rohden.denz.portable.data.ShareFileStore
@@ -52,6 +53,9 @@ class DenzApplication :
     lateinit var runCompletionWatcher: RunCompletionWatcher
 
     @Inject
+    lateinit var autoFinishSupervisor: AutoFinishSupervisor
+
+    @Inject
     lateinit var workerFactory: HiltWorkerFactory
 
     // WorkManager is initialised when sync first uses it, not at app start.
@@ -67,6 +71,7 @@ class DenzApplication :
         syncTriggers.start()
         runBackfill.start()
         runCompletionWatcher.start()
+        autoFinishSupervisor.start()
         shareFileStore.start()
         importCache.start()
     }

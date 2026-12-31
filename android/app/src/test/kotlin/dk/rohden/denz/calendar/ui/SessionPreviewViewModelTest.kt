@@ -530,14 +530,14 @@ class SessionPreviewViewModelTest {
             throughEpochDay: Long,
         ) = delegate.observePerformedInRange(fromEpochDay, throughEpochDay)
 
-        override suspend fun start(occurrence: OccurrenceKey) {
+        override suspend fun start(occurrence: OccurrenceKey): String {
             decisionKindsAtStart =
                 data.database
                     .scheduleDecisionDao()
                     .findLiveForProgram(programId)
                     .map { it.kind }
                     .toSet()
-            delegate.start(occurrence)
+            return delegate.start(occurrence)
         }
 
         override fun logDestination(logId: String): WorkoutLogDestination? = delegate.logDestination(logId)

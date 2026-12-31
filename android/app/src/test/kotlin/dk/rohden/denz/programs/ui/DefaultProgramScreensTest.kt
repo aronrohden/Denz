@@ -391,6 +391,8 @@ class DefaultProgramScreensTest {
         data.seed(defaultBundle())
         openPrograms()
 
+        // The New program button shows before the programs are read.
+        rule.await(hasText(string(R.string.program_none)))
         rule.onNodeWithText(string(R.string.program_none)).assertIsDisplayed()
         click(R.string.program_start_blank)
 
@@ -477,6 +479,8 @@ class DefaultProgramScreensTest {
 
         openPrograms()
 
+        // The New program button shows before the programs are read.
+        rule.await(hasText(string(R.string.program_none)))
         rule.onNodeWithText(string(R.string.program_none)).assertIsDisplayed()
         none(startDemo)
         click(R.string.program_new)

@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.flowOf
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** The schedule-facing seam to workout logging, which is not part of the app yet. */
+/** The schedule-facing seam to workout logging. */
 interface WorkoutLoggingBridge {
     fun observePerformed(runIds: Set<String>): Flow<List<Performed>>
 
@@ -20,7 +20,8 @@ interface WorkoutLoggingBridge {
 
     val canStart: Boolean
 
-    suspend fun start(occurrence: OccurrenceKey)
+    /** The id of the started workout, or null when none was started. */
+    suspend fun start(occurrence: OccurrenceKey): String?
 
     fun logDestination(logId: String): WorkoutLogDestination?
 }
@@ -30,7 +31,7 @@ data class WorkoutLogDestination(
     val logId: String,
 )
 
-/** Used until workout logging replaces it with its implementation. */
+/** Nothing logged and nothing to start, for a schedule without workout logging. */
 @Singleton
 class NoWorkoutLogging
     @Inject
@@ -46,7 +47,7 @@ class NoWorkoutLogging
 
         override val canStart: Boolean = false
 
-        override suspend fun start(occurrence: OccurrenceKey) = Unit
+        override suspend fun start(occurrence: OccurrenceKey): String? = null
 
         override fun logDestination(logId: String): WorkoutLogDestination? = null
     }

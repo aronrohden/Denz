@@ -276,9 +276,9 @@ private class ScheduleWalk(
             }
 
             is ScheduleSlot.Day -> {
-                if (slot.phaseId !in foreverPhaseIds) {
-                    cursor = membership.enter(phaseById.getValue(slot.phaseId), cursor)
-                }
+                val entered = membership.enter(phaseById.getValue(slot.phaseId), cursor, floor)
+                pullBack(entered)
+                cursor = entered
                 when {
                     membership.isReplacedRepeat(slot) -> membership.leaveOut(slot)
                     slot.passedOver && isSkipped(slot) -> addPassedOver(slot)

@@ -34,7 +34,7 @@ Each change is applied as its own change and PR, and depends only on changes abo
 | 12 | `recovery-validation` (done, archived 2026-12-29) | 8, 11 | - |
 | 13 | `scheduling-calendar` (done, archived 2026-12-30) | 11, 12 | Real-device check, the da-DK and en-US screenshots and the missed-day recording (task 8.4) are still to do |
 | 13a | `defer-performance-to-release` (done, archived 2026-12-30) | - | - |
-| 14 | `workout-logging` | 10, 12, 13 | Approve the upload key; owner checkpoint (real gym session); Play internal track starts |
+| 14 | `workout-logging` | 10, 12, 13 | Owner checkpoint (real gym session, local release build) |
 | 15 | `timers-notifications` | 14 | Samsung Now Bar check on S25 Ultra |
 | 16 | `records-summary` | 14 | - |
 | 17 | `home-current` | 13, 14, 15, 16 | Owner checkpoint (daily use for a week) |
@@ -50,7 +50,6 @@ Blocking (needed before the named change is applied):
 
 | Decision | Change |
 |---|---|
-| Play upload key, stored on the owner's machine (Play requires one; no secretless option) | workout-logging, play-readiness |
 | Prod Azure cost (estimate under $1/month) | play-readiness |
 | Final privacy policy text and developer name | play-readiness |
 | Release gate list (design D15): some targets marked as measured have only looser JVM tests (local write during sync, import preview and save, plan editor opening, other device bounds) and account deletion's 100 ms is missing. Measure them on the device, or accept the JVM tests | play-readiness |
@@ -72,6 +71,7 @@ Non-blocking (assumed defaults in place; listed in each design's Open Questions)
 
 - Azure dev cost, estimated under $1/month (Functions Flex Consumption, StorageV2, Terraform state storage, managed identity, Entra External ID free tier)
 - Google Play Console developer account, one-time $25
+- Play upload key, stored on the owner's machine (Play requires one; no secretless option), 2026-12-31 (play-readiness)
 - Libraries: Retrofit + OkHttp, kotlinx.serialization, Vico, Microsoft.Identity.Web
 - KSP as part of the approved Room/Hilt toolchain (local-user-settings, 2026-12-18)
 - Sync: server merges per field (last write wins) with ETag concurrency; delete wins
@@ -82,7 +82,7 @@ Non-blocking (assumed defaults in place; listed in each design's Open Questions)
 ## Testing checkpoints
 
 Automated tests run on every PR. The owner tests hands-on after app-shell, sync, program-editor, workout-logging and
-home-current. A Play internal testing track starts with workout-logging; broader user testing starts with play-readiness.
+home-current. The Play internal testing track and broader user testing start with play-readiness.
 
 ## Future backlog (out of scope for the 22 changes)
 

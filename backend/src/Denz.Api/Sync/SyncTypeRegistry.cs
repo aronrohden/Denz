@@ -8,7 +8,8 @@ namespace Denz.Api.Sync;
 public enum FieldKind { Text, Code, Ref, Integer, Real, Boolean, Instant }
 
 public sealed record FieldSpec(
-    string Name, FieldKind Kind, bool Nullable, int? MaxLength = null, decimal? Min = null, decimal? Max = null);
+    string Name, FieldKind Kind, bool Nullable, int? MaxLength = null, decimal? Min = null, decimal? Max = null,
+    bool Multiline = false);
 
 public sealed record SyncEntityType(string Code, bool Singleton, IReadOnlyList<FieldSpec> Fields);
 
@@ -59,7 +60,8 @@ public sealed partial class SyncTypeRegistry
             if (!TypeCode().IsMatch(type.Code) || names.Length > MaxFields || names.Distinct().Count() != names.Length ||
                 type.Fields.Any(field => !FieldName().IsMatch(field.Name) || ReservedFields.Contains(field.Name) ||
                     field.Name.EndsWith("_changed_at", StringComparison.Ordinal) ||
-                    (field.Kind == FieldKind.Text && field.MaxLength is not (>= 1 and <= MaxTextLength))))
+                    (field.Kind == FieldKind.Text && field.MaxLength is not (>= 1 and <= MaxTextLength)) ||
+                    (field.Multiline && field.Kind != FieldKind.Text)))
             {
                 throw new InvalidDataException($"Invalid sync type '{type.Code}'.");
             }

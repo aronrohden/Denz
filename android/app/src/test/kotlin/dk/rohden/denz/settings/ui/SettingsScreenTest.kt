@@ -109,10 +109,11 @@ class SettingsScreenTest {
                 .config[SemanticsProperties.CollectionInfo]
                 .rowCount
 
-        assertThat(settingsItemCount).isEqualTo(15)
+        assertThat(settingsItemCount).isEqualTo(22)
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h1600dp")
     fun aPlanningSectionBetweenGeneralAndAboutStartsAtOne() {
         showSettings()
 
@@ -439,6 +440,7 @@ class SettingsScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h1600dp")
     fun tappingThePrivacyPolicyEntryOfflineStillOpensTheBrowserAndKeepsTheAppResponsive() {
         val application = RuntimeEnvironment.getApplication()
         shadowOf(application.getSystemService(ConnectivityManager::class.java)).setDefaultNetworkActive(false)

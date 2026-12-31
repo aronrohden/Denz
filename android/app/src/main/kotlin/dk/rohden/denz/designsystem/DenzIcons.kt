@@ -59,4 +59,7 @@ enum class DenzIcons(
     ExerciseBody(R.drawable.ic_exercise_body),
     ExerciseStretching(R.drawable.ic_exercise_stretching),
     ExerciseKettlebell(R.drawable.ic_exercise_kettlebell),
+    StatusPartial(R.drawable.ic_status_partial),
+    Finish(R.drawable.ic_finish),
+    Help(R.drawable.ic_help),
 }

@@ -280,7 +280,7 @@ class ScheduleRecoveryAdapterTest {
         override val activeWorkout: Flow<Boolean> = flowOf(false)
         override val canStart = false
 
-        override suspend fun start(occurrence: OccurrenceKey) = Unit
+        override suspend fun start(occurrence: OccurrenceKey): String? = null
 
         override fun logDestination(logId: String): WorkoutLogDestination? = null
     }

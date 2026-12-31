@@ -1,0 +1,70 @@
+package dk.rohden.denz.designsystem
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import dk.rohden.denz.R
+import dk.rohden.denz.domain.format.formatNumber
+import dk.rohden.denz.domain.program.formatSetTime
+import dk.rohden.denz.domain.units.DistanceUnit
+import dk.rohden.denz.domain.units.UnitDefaults
+import dk.rohden.denz.domain.units.WeightUnit
+import dk.rohden.denz.domain.workout.SetValues
+import java.math.BigDecimal
+import java.util.Locale
+
+private const val WEIGHT_DIGITS = 2
+private const val DISTANCE_DIGITS = 3
+private const val METRES_PER_KILOMETRE = 1_000
+
+/** The values of a set as they are read, such as "8 reps · 60 kg". Missing ones are left out. */
+@Composable
+fun setValuesText(
+    values: SetValues,
+    units: UnitDefaults,
+    assisted: Boolean = false,
+): String {
+    val locale = LocalRegionalSettings.current.locale
+    val reps = values.reps?.let { pluralStringResource(R.plurals.workout_reps, it, it) }
+    val weight =
+        values.weightKg?.let {
+            val measure = weightText(it, units.weightUnit)
+            if (assisted) stringResource(R.string.workout_assistance_value, measure) else measure
+        }
+    val distance = values.distanceM?.let { distanceText(it, units.distanceUnit, locale) }
+    return listOfNotNull(reps, weight, distance, values.durationSeconds?.let(::formatSetTime))
+        .joinToString(stringResource(R.string.workout_value_separator))
+}
+
+/** A weight in the user's unit, such as "62,5 kg". */
+@Composable
+fun weightText(
+    kilograms: Double,
+    unit: WeightUnit,
+): String =
+    stringResource(
+        R.string.program_measure,
+        unit.format(kilograms, LocalRegionalSettings.current.locale, WEIGHT_DIGITS),
+        stringResource(unit.labelResourceId),
+    )
+
+/** Short distances are read in metres where the unit is kilometres. */
+@Composable
+private fun distanceText(
+    metres: Double,
+    unit: DistanceUnit,
+    locale: Locale,
+): String =
+    if (unit == DistanceUnit.KM && metres < METRES_PER_KILOMETRE) {
+        stringResource(
+            R.string.program_measure,
+            formatNumber(BigDecimal.valueOf(metres), locale, WEIGHT_DIGITS),
+            stringResource(R.string.unit_m),
+        )
+    } else {
+        stringResource(
+            R.string.program_measure,
+            unit.format(metres, locale, DISTANCE_DIGITS),
+            stringResource(unit.labelResourceId),
+        )
+    }

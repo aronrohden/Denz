@@ -34,7 +34,7 @@ Run `.sh` scripts with Git Bash (`& 'C:\Program Files\Git\bin\bash.exe' <script>
 | `changes` | `openspec validate --all --strict`; for CI path changes, `.github/scripts/android-scope.test.sh` |
 | `android-quick` | `.\gradlew.bat quickCheck` from `android/` |
 | `android-assemble` | `.\gradlew.bat assembleDebug assembleRelease`, plus any other command or assertion in the job |
-| `android-device` | `.\gradlew.bat connectedCheck`, `maestro test android\maestro`, the Node script tests (`android/AGENTS.md`) and, from `android/`, `node ci/verify-install-replace.mjs` with `ANDROID_SERIAL` set (needs `assembleDebug` first and the API 31 AVD `denz_phone_api31`, see `docs/dev/setup.md`). CI uses 3-button navigation for Maestro. When the change touches insets, run `connectedCheck` with gesture navigation and rerun the two insets test classes with 3-button (commands and the `assert-every-test-ran.mjs` check are in `.github/workflows/android.yml`) |
+| `android-device` | `.\gradlew.bat connectedCheck`, `maestro test android\maestro`, the Node script tests and the workout log check (`android/AGENTS.md`) and, from `android/`, `node ci/verify-install-replace.mjs` with `ANDROID_SERIAL` set (needs `assembleDebug` first and the API 31 AVD `denz_phone_api31`, see `docs/dev/setup.md`). CI uses 3-button navigation for Maestro. When the change touches insets, run `connectedCheck` with gesture navigation and rerun the two insets test classes with 3-button (commands and the `assert-every-test-ran.mjs` check are in `.github/workflows/android.yml`) |
 | `backend-test` | `dotnet restore backend --locked-mode --warnaserror`, `dotnet test backend --warnaserror` and the script tests in `backend/AGENTS.md` |
 | `backend-contract` | The contract commands in `backend/AGENTS.md` |
 | `infra-static`, `infra-plan` | The offline checks in `infra/AGENTS.md` and `infra/README.md`; for dev changes `infra/apply-dev.ps1 -PlanOnly` |
@@ -83,6 +83,7 @@ A section is a folder of flows under `android/maestro/flows/`. Each one is its o
 | `programs` | Program editor, share and import |
 | `recovery` | Recovery check |
 | `gyms` | Gyms and equipment |
+| `workout` | Planned and quick workouts, offline, in Danish; the job also checks the system log for workout content |
 | `core` | Smoke journey; the job also verifies install-replace |
 
 To extend a journey, edit its flow. To add a flow, put it in the section it belongs to. To add a section, create `flows/<name>/` (lowercase letters, digits and `-`) with a flow and add a row above: the job matrix comes from the folders (`android/ci/maestro-sections.mjs`), and branch protection only lists `android-device`, so no workflow or settings change is needed. `android/maestro/config.yaml` makes `maestro test android\maestro` select every section; CI does not read it, so keep other settings out of it. Commands are in `android/AGENTS.md`.

@@ -449,6 +449,88 @@ class SchedulePlanEditTest : ScheduleIntentsTestFixture() {
         assertThat(ended.sessions.map { it.name }).containsExactly("Legs")
     }
 
+    @Test
+    fun aPhaseTrainedBeforeItsPlannedStartAndThenReplacedKeepsItsRepeatsAndLaterDates() {
+        val schedule = trainedEarly(PhaseLength.Repeat(3))
+        val done = earlyRecords(schedule)
+        val edited = schedule.withDays("base", listOf(addedOn("Upper", jan(7))))
+
+        val before = projectEarly(schedule, jan(7), done)
+        val replaced = projectEarly(edited, jan(7), done)
+
+        assertThat(replaced.dated())
+            .containsExactly(
+                Triple("Intro", 0, jan(5)),
+                Triple("Upper", 1, jan(7)),
+                Triple("Upper", 2, jan(8)),
+                Triple("Legs", 0, jan(9)),
+            )
+        assertThat(replaced.sessions.map { it.status })
+            .containsExactly(SessionStatus.SKIPPED, SessionStatus.TODAY, SessionStatus.PLANNED, SessionStatus.PLANNED)
+        assertThat(before.sessions.single { it.name == "Legs" }.date).isEqualTo(jan(11))
+        assertThat(replaced.isComplete).isFalse()
+    }
+
+    @Test
+    fun aFinishedPhaseTrainedBeforeItsPlannedStartAndThenReplacedMovesNothing() {
+        val schedule = trainedEarly(PhaseLength.Once)
+        val done = earlyRecords(schedule) + record(schedule, "peak", 0, "Legs", jan(7))
+        val edited = schedule.withDays("base", listOf(addedOn("Upper", jan(8))))
+
+        val before = projectEarly(schedule, jan(8), done)
+        val replaced = projectEarly(edited, jan(8), done)
+
+        assertThat(replaced.dated()).containsExactly(Triple("Intro", 0, jan(5)), Triple("Legs", 0, jan(7)))
+        assertThat(replaced.dated())
+            .isEqualTo(before.dated().filter { it.first == "Intro" || it.first == "Legs" })
+        assertThat(replaced.sessions.map { it.status }).containsExactly(SessionStatus.SKIPPED, SessionStatus.DONE)
+        assertThat(replaced.endDate).isEqualTo(jan(7))
+        assertThat(replaced.isComplete).isTrue()
+    }
+
+    @Test
+    fun aForeverPhaseTrainedBeforeItsPlannedStartAndThenReplacedContinuesFromTheEdit() {
+        val schedule = trainedEarly(PhaseLength.Forever)
+        val done = earlyRecords(schedule).take(1)
+        val edited = schedule.withDays("base", listOf(addedOn("Upper", jan(6))))
+
+        val replaced = projectEarly(edited, jan(6), done)
+
+        assertThat(replaced.dated().take(3))
+            .containsExactly(Triple("Intro", 0, jan(5)), Triple("Upper", 0, jan(6)), Triple("Upper", 1, jan(7)))
+        assertThat(replaced.sessions[1].status).isEqualTo(SessionStatus.TODAY)
+        assertThat(replaced.isComplete).isFalse()
+
+        // Performing a new session does not start the phase over.
+        val trained = projectEarly(edited, jan(6), done + record(edited, "base", 0, "Upper", jan(6)))
+        assertThat(trained.dated()).isEqualTo(replaced.dated())
+    }
+
+    private fun trainedEarly(length: PhaseLength) =
+        skeleton(
+            listOf(
+                phase("intro", listOf(training("Intro"))),
+                phase("base", listOf(push, pull), length),
+                phase("peak", listOf(legs)),
+            ),
+        )
+
+    /** The base phase was planned to start on 12 January, and was trained on the 5th and 6th. */
+    private fun earlyRecords(schedule: ScheduleSkeleton) =
+        listOf(record(schedule, "base", 0, "Push", jan(5)), record(schedule, "base", 0, "Pull", jan(6)))
+
+    private fun projectEarly(
+        schedule: ScheduleSkeleton,
+        today: LocalDate,
+        performed: List<Performed>,
+    ) = project(
+        schedule,
+        today,
+        performed = performed,
+        decisions = listOf(skip(OccurrenceKey(run(schedule).id, SlotKey("intro", 0, "intro"), "Intro"), jan(5))),
+        startDay = jan(11),
+    )
+
     private fun skip(
         occurrence: OccurrenceKey,
         date: LocalDate,

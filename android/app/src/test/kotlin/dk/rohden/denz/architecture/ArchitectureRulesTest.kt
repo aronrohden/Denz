@@ -974,6 +974,75 @@ class ArchitectureBoundaryRulesTest : ArchitectureRulesTestSupport() {
     }
 
     @Test
+    fun loggingWorkoutContentIsCaught() {
+        scopeOf(
+            "domain/workout/Workout.kt",
+            """
+            package dk.rohden.denz.domain.workout
+
+            import android.util.Log
+
+            fun report(workout: Workout) = Log.d("workout", workout.name)
+            """.trimIndent(),
+        )
+        scopeOf(
+            "data/workout/WorkoutWriter.kt",
+            """
+            package dk.rohden.denz.data.workout
+
+            fun report(set: WorkoutSet) = println(set.values)
+            """.trimIndent(),
+        )
+        scopeOf(
+            "workout/ui/WorkoutViewModel.kt",
+            """
+            package dk.rohden.denz.workout.ui
+
+            fun report(state: WorkoutUiState) = println(state.name)
+            """.trimIndent(),
+        )
+        assertThat(loggingViolations(scopeOf("domain/workout/Clean.kt", "package dk.rohden.denz.domain.workout")))
+            .hasSize(3)
+    }
+
+    @Test
+    fun loggingWhereWorkoutContentIsShownOrImportedIsCaught() {
+        scopeOf(
+            "logdetail/ui/LogDetailViewModel.kt",
+            """
+            package dk.rohden.denz.logdetail.ui
+
+            import android.util.Log
+
+            fun report(note: String) = Log.i("log", note)
+            """.trimIndent(),
+        )
+        scopeOf(
+            "navigation/WorkoutUndo.kt",
+            """
+            package dk.rohden.denz.navigation
+
+            import dk.rohden.denz.data.workout.ClosedWorkout
+
+            fun report(closed: ClosedWorkout) = println(closed.name)
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "designsystem/WorkoutTexts.kt",
+                """
+                package dk.rohden.denz.designsystem
+
+                import dk.rohden.denz.domain.workout.SetValues
+
+                fun report(values: SetValues) = System.out.print(values)
+                """.trimIndent(),
+            )
+
+        assertThat(loggingViolations(scope)).hasSize(3)
+    }
+
+    @Test
     fun loggingInLocalDataAndAccountUiIsCaught() {
         scopeOf(
             "data/user/UserProfileRepository.kt",
@@ -1651,6 +1720,21 @@ class ArchitectureMasterDataRulesTest : ArchitectureRulesTestSupport() {
             )
 
         assertThat(defaultIdsCallerViolations(scope).single()).contains("OwnDefault.kt")
+    }
+
+    @Test
+    fun machineNotesMayUseDefaultIds() {
+        val scope =
+            scopeOf(
+                "data/workout/MachineNoteRepository.kt",
+                """
+                package dk.rohden.denz.data.workout
+
+                val id = DefaultIds.derived("machine_setting_note", "exercise", "gym")
+                """.trimIndent(),
+            )
+
+        assertThat(defaultIdsCallerViolations(scope)).isEmpty()
     }
 
     @Test

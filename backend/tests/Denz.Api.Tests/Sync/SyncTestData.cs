@@ -16,7 +16,8 @@ internal static class SyncTestData
             {"name":"reps","kind":"integer","nullable":false,"min":1,"max":10},
             {"name":"weight","kind":"real","nullable":false,"min":0,"max":500},
             {"name":"done","kind":"boolean","nullable":false},
-            {"name":"logged_at","kind":"instant","nullable":false}]},
+            {"name":"logged_at","kind":"instant","nullable":false},
+            {"name":"memo","kind":"text","nullable":true,"maxLength":5,"multiline":true}]},
           {"code":"user_profile","singleton":true,"fields":[
             {"name":"display_name","kind":"text","nullable":true,"maxLength":40}]}]}
         """;

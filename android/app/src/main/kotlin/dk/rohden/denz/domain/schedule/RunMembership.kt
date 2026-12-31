@@ -45,10 +45,12 @@ internal class AddedDays(
         cursor: LocalDate,
     ): LocalDate? =
         if (phase.days.all { isAfter(it, cursor) }) {
-            phase.days.mapNotNull(::addedOn).minOrNull()
+            firstAdded(phase)
         } else {
             null
         }
+
+    fun firstAdded(phase: SchedulePhase): LocalDate? = phase.days.mapNotNull(::addedOn).minOrNull()
 
     /** Never after today: nothing from today on has been passed, also when this device's clock runs behind. */
     private fun addedOn(day: ScheduleDay): LocalDate? =
@@ -66,7 +68,7 @@ internal class RunMembership(
     private val skeleton: ScheduleSkeleton,
     private val runId: String,
     private val performedDates: Map<OccurrenceKey, LocalDate>,
-    performedAt: Map<OccurrenceKey, Instant>,
+    private val performedAt: Map<OccurrenceKey, Instant>,
     decisions: Collection<Decision?>,
     private val operations: SequenceWalker.PhaseOperations,
     private val addedDays: AddedDays,
@@ -85,34 +87,45 @@ internal class RunMembership(
     }
 
     /**
-     * Returns the date the walk continues from on reaching a fixed-length phase. When all its days were replaced, and
-     * not only after it was ended, it continues from the day they were added, with the repeat after the last one
-     * performed on the deleted days, or with its last repeat when none is left. Records on the new days do not count
-     * towards this, so performing one does not move the phase on. A finished phase instead continues after what was
-     * performed on the deleted days.
+     * Returns the date the walk continues from on reaching a phase, which is asked once. When all its days were
+     * replaced, and not only after it was ended, it continues from the day they were added. Days are replaced when
+     * they were added after the walk's [cursor], or after the phase was first trained, which can be before it was
+     * planned to start. A fixed-length phase goes on with the repeat after the last one performed on the deleted days,
+     * or with its last repeat when none is left. Records on the new days do not count towards this, so performing one
+     * does not move the phase on. A finished phase instead continues after what was performed on the deleted days.
+     * The date is never before [pullLimit].
      */
     fun enter(
         phase: SchedulePhase,
         cursor: LocalDate,
+        pullLimit: LocalDate,
     ): LocalDate {
         if (phase.id in firstIterations || isReplacedAfterEnd(phase)) return cursor
         firstIterations[phase.id] = 0
-        return addedDays.replacedSince(phase, cursor)?.let { continueReplaced(phase, cursor, it) } ?: cursor
+        val since =
+            addedDays.replacedSince(phase, cursor)
+                ?: addedDays.firstAdded(phase).takeIf { isReplacedSinceTrained(phase) }
+        return since?.let { maxOf(pullLimit, continueReplaced(phase, it)) } ?: cursor
     }
 
+    private fun isReplacedSinceTrained(phase: SchedulePhase): Boolean {
+        val trainedAt =
+            removedDayResolutions(phase).keys.mapNotNull(performedAt::get).minOrNull() ?: return false
+        return phase.days.all { it.createdAt > trainedAt }
+    }
+
+    /** A forever phase has no repeats to take up again. */
     private fun continueReplaced(
         phase: SchedulePhase,
-        cursor: LocalDate,
         since: LocalDate,
     ): LocalDate {
-        val iterations = checkNotNull(phase.iterationCount(operations.extraRepeats[phase.id] ?: 0))
+        val iterations = phase.iterationCount(operations.extraRepeats[phase.id] ?: 0) ?: return since
         val performed = removedDayResolutions(phase).filterKeys { it in performedDates }
         val next = performed.keys.maxOfOrNull { it.slot.iteration + 1 } ?: 0
         // A later phase started after the replacement changes nothing, so the new sessions cannot vanish.
         val finished = next >= iterations && laterPhaseStarted(phase)
         firstIterations[phase.id] = if (finished) iterations else minOf(next, iterations - 1)
-        val afterPerformed = performed.values.maxOfOrNull { it.date.plusDays(1) } ?: cursor
-        return if (finished) maxOf(cursor, afterPerformed) else since
+        return if (finished) performed.values.maxOf { it.date.plusDays(1) } else since
     }
 
     /**

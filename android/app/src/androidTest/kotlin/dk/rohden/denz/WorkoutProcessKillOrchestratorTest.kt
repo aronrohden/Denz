@@ -1,0 +1,113 @@
+package dk.rohden.denz
+
+import android.content.Context
+import android.content.Intent
+import android.database.sqlite.SQLiteDatabase
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.FixMethodOrder
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.MethodSorters
+
+private const val TIMEOUT_MILLIS = 20_000L
+
+/**
+ * A seed and verify pair, run in order. Android Test Orchestrator ends the app process after the first, with a
+ * workout running and a value just typed, and the second reads what the storage kept.
+ */
+@RunWith(AndroidJUnit4::class)
+@FixMethodOrder(MethodSorters.NAME_ASCENDING)
+class WorkoutProcessKillOrchestratorTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @get:Rule
+    val composeRule = createEmptyComposeRule()
+
+    @Test
+    fun test01_startAWorkoutAndType() {
+        val activity = launch()
+        val start = context.getString(R.string.workout_start_empty)
+        awaitText(start)
+        composeRule.onNodeWithText(start).performScrollTo().performClick()
+        val add = context.getString(R.string.workout_add_exercise)
+        awaitText(add)
+        composeRule.onNodeWithText(add).performClick()
+        awaitText(context.getString(R.string.exercise_picker_title))
+        composeRule
+            .onNode(hasSetTextAction() and hasText(context.getString(R.string.exercise_search_label)))
+            .performTextReplacement(EXERCISE)
+        val row = hasContentDescription(EXERCISE, substring = true) and hasClickAction() and hasAnyAncestor(isDialog())
+        await(row)
+        composeRule.onAllNodes(row)[0].performClick()
+        val weight = hasSetTextAction() and hasText("Weight", substring = true)
+        await(weight)
+        composeRule.onNode(weight).performTextReplacement(TYPED)
+
+        // Leaving the app stores what is still being typed.
+        activity.moveToState(Lifecycle.State.CREATED)
+        composeRule.waitUntil(TIMEOUT_MILLIS) { storedWeights() > 0 }
+    }
+
+    @Test
+    fun test02_theWorkoutIsBackWithWhatWasTyped() {
+        try {
+            launch()
+            val resume = context.getString(R.string.workout_resume, "").trim()
+            await(hasText(resume, substring = true) and hasClickAction())
+            composeRule.onNode(hasText(resume, substring = true) and hasClickAction()).performClick()
+
+            await(hasSetTextAction() and hasText(TYPED))
+            await(hasContentDescription(EXERCISE, substring = true))
+        } finally {
+            database().use { it.execSQL("UPDATE workout_log SET deleted_at = ?", arrayOf(System.currentTimeMillis())) }
+        }
+    }
+
+    private fun launch(): ActivityScenario<MainActivity> =
+        ActivityScenario.launch(
+            Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setClass(context, MainActivity::class.java),
+        )
+
+    private fun await(matcher: SemanticsMatcher) =
+        composeRule.waitUntil(TIMEOUT_MILLIS) { composeRule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun awaitText(text: String) =
+        composeRule.waitUntil(TIMEOUT_MILLIS) {
+            composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+        }
+
+    private fun storedWeights(): Int =
+        database().use { database ->
+            database.rawQuery("SELECT COUNT(*) FROM workout_set WHERE weight_kg IS NOT NULL", null).use {
+                it.moveToFirst()
+                it.getInt(0)
+            }
+        }
+
+    private fun database(): SQLiteDatabase =
+        SQLiteDatabase.openDatabase(context.getDatabasePath("denz.db").path, null, SQLiteDatabase.OPEN_READWRITE)
+
+    private companion object {
+        const val EXERCISE = "Chest Press"
+        const val TYPED = "62.5"
+    }
+}
