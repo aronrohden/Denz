@@ -39,6 +39,8 @@ Read the error first. Only if it matches the symptom here and your change does n
 the test in the report. If it fails again, treat it as real. Causes are unconfirmed.
 
 - `FailedWriteTest`: "Dispatchers.Main is used concurrently"
+- Any class, mostly on Linux CI: `UncaughtExceptionsBeforeTest`. The named test is the victim; an earlier test in the same
+  JVM leaked a coroutine. The source is unknown: the full trace in the log holds the original exception, so read it first.
 - `AccountDeletionWorkerTest`: a 20 s wait times out (e.g. `aFailureInFollowingTheWorkDoesNotStopLaterStatusUpdates`)
 - Maestro `recovery` section: fails with no error message, or "Element not found: Later"
 

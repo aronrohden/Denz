@@ -631,6 +631,8 @@ tasks.withType<Test>().configureEach {
     systemProperty("sun.net.client.defaultConnectTimeout", "60000")
     systemProperty("sun.net.client.defaultReadTimeout", "60000")
     if (providers.environmentVariable("CI").isPresent) testLogging.events("started")
+    // `UncaughtExceptionsBeforeTest` names its cause only in the full trace.
+    testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
 }
 
 // The merged release manifest is checked by MergedReleaseManifestTest, which shares its rules with ReleaseManifestPolicyTest.
