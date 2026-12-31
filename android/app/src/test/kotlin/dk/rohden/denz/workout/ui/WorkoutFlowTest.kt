@@ -51,6 +51,7 @@ import dk.rohden.denz.data.schedule.ScheduleResumeEvents
 import dk.rohden.denz.data.schedule.ScheduleWriter
 import dk.rohden.denz.data.schedule.ScheduleZoneProvider
 import dk.rohden.denz.data.workout.ClosedWorkouts
+import dk.rohden.denz.data.workout.HistoryReader
 import dk.rohden.denz.data.workout.WorkoutRepository
 import dk.rohden.denz.designsystem.LocalRegionalSettings
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
@@ -339,7 +340,8 @@ class WorkoutFlowTest {
 
         rule.onNodeWithText(string(R.string.workout_set_done)).performClick()
         rule.waitUntil(TIMEOUT_MILLIS) { statuses().first() == SetStatus.Known.COMPLETED }
-        rule.onNodeWithText("Set 1").performClick()
+        // On the set itself: a tap on what it is compared with opens the details instead.
+        rule.onNodeWithText("Set 1", useUnmergedTree = true).performClick()
         rule.onAllNodesWithText("Reps")[0].performTextReplacement("7")
         // The pause in typing after which the value is stored.
         rule.runOnIdle { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300)) }
@@ -600,6 +602,7 @@ class WorkoutFlowTest {
                 data.exerciseRepository,
                 data.programRepository,
                 WorkoutGymReader(data.gymRepository, GymWeights(data.database, data.preferences, Dispatchers.Default)),
+                HistoryReader(data.database, Dispatchers.Default),
                 Dispatchers.Default,
             )
         }

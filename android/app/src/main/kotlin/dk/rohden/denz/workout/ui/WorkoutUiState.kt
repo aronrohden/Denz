@@ -15,6 +15,12 @@ import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.domain.workout.CurrentRules
 import dk.rohden.denz.domain.workout.ExerciseStatus
+import dk.rohden.denz.domain.workout.FirstTimeRule
+import dk.rohden.denz.domain.workout.HistoryKey
+import dk.rohden.denz.domain.workout.HistorySummary
+import dk.rohden.denz.domain.workout.IncreaseSuggestion
+import dk.rohden.denz.domain.workout.LastResultRule
+import dk.rohden.denz.domain.workout.MinimalPb
 import dk.rohden.denz.domain.workout.PrefillRules
 import dk.rohden.denz.domain.workout.RequiredValues
 import dk.rohden.denz.domain.workout.SetField
@@ -28,6 +34,7 @@ import dk.rohden.denz.domain.workout.Workout
 import dk.rohden.denz.domain.workout.WorkoutExercise
 import dk.rohden.denz.domain.workout.WorkoutSet
 import dk.rohden.denz.domain.workout.get
+import dk.rohden.denz.domain.workout.historyKey
 import dk.rohden.denz.domain.workout.with
 
 /** A field whose typed text is not stored. */
@@ -45,6 +52,21 @@ data class DraftKey(
     val field: SetField,
 )
 
+/** What a working set is compared with. A value that does not exist is null. */
+@Immutable
+data class SetReferences(
+    val target: SetValues? = null,
+    val last: SetValues? = null,
+    val pb: SetValues? = null,
+)
+
+/** The offered weight and how much it differs from the hardest of last time. */
+@Immutable
+data class SuggestionModel(
+    val weightKg: Double,
+    val changeKg: Double,
+)
+
 @Immutable
 data class WorkoutSetModel(
     val id: String,
@@ -58,6 +80,8 @@ data class WorkoutSetModel(
     val drafts: Map<SetField, SetDraft> = emptyMap(),
     /** The fields with − and + buttons. */
     val steps: Map<SetField, Steps> = emptyMap(),
+    /** Only on the working sets of the current exercise, and null when there is nothing to show. */
+    val references: SetReferences? = null,
 )
 
 @Immutable
@@ -114,6 +138,9 @@ data class WorkoutExerciseModel(
     /** Null where no plate calculator is offered. */
     val plates: PlateModel? = null,
     val missingEquipment: MissingEquipmentModel? = null,
+    /** Never done with this equipment. */
+    val firstTime: Boolean = false,
+    val suggestion: SuggestionModel? = null,
 )
 
 /** What the pinned button does. */
@@ -157,6 +184,8 @@ internal data class WorkoutReference(
     val gyms: List<GymOverview> = emptyList(),
     /** By equipment id, at the workout's gym. */
     val equipment: Map<String, EquipmentAtGym> = emptyMap(),
+    /** Empty until loaded; logging does not wait for it. */
+    val history: Map<HistoryKey, HistorySummary> = emptyMap(),
 ) {
     private val byId = exercises.associateBy { it.id }
 
@@ -166,6 +195,16 @@ internal data class WorkoutReference(
         exercise(entry)?.options?.firstOrNull { it.id == entry.optionId }
 
     fun equipmentOf(entry: WorkoutExercise): EquipmentAtGym? = option(entry)?.let { equipment[it.equipmentId] }
+
+    fun prefill(entry: WorkoutExercise): Map<String, SetValues> {
+        val known = history[entry.historyKey]
+        return PrefillRules.prefill(entry, known?.lastResult.orEmpty(), FirstTimeRule.applies(known))
+    }
+
+    fun suggestion(entry: WorkoutExercise) =
+        history[entry.historyKey]?.takeUnless { entry.readOnly }?.let {
+            IncreaseSuggestion.of(entry.trackingType, entry.convention, it.lastWorkout, equipmentOf(entry)?.profile)
+        }
 }
 
 /** The values [set] shows: what is stored on it, or else what is prefilled, with what is typed but not stored. */
@@ -193,14 +232,18 @@ internal fun workoutUiState(
 ): WorkoutUiState {
     val current = CurrentRules.currentExercise(workout)
     val currentSet = CurrentRules.currentSet(workout)
-    val exercises = workout.exercises.map { it.toModel(reference, current?.id, currentSet?.id, drafts) }
+    val exercises =
+        workout.exercises.map { entry ->
+            val model = entry.toModel(reference, current?.id, currentSet?.id, drafts)
+            if (entry.id == current?.id) model.withHistory(entry, reference) else model
+        }
     return WorkoutUiState(
         loaded = true,
         name = workout.name,
         canRename = workout.isQuick,
         exercises = exercises,
         currentExerciseId = current?.id,
-        primary = primaryAction(current, currentSet, drafts),
+        primary = primaryAction(current, currentSet, reference, drafts),
         weightUnit = reference.units.weightUnit,
         distanceUnit = reference.units.distanceUnit,
         gym = gymModel(workout, reference.gyms),
@@ -222,10 +265,11 @@ private fun gymModel(
 private fun primaryAction(
     exercise: WorkoutExercise?,
     set: WorkoutSet?,
+    reference: WorkoutReference,
     drafts: Map<DraftKey, SetDraft>,
 ): PrimaryAction {
     if (exercise == null || set == null) return PrimaryAction.Finish
-    val shown = shownValues(exercise, set, PrefillRules.prefill(exercise), drafts)
+    val shown = shownValues(exercise, set, reference.prefill(exercise), drafts)
     return PrimaryAction.SetDone(
         setId = set.id,
         missing = RequiredValues.missing(exercise, shown),
@@ -243,7 +287,7 @@ private fun WorkoutExercise.toModel(
     drafts: Map<DraftKey, SetDraft>,
 ): WorkoutExerciseModel {
     val known = reference.exercise(this)
-    val prefill = PrefillRules.prefill(this)
+    val prefill = reference.prefill(this)
     val fields = RequiredValues.fields(this)
     val profile = reference.equipmentOf(this)?.profile
     var number = 0
@@ -284,6 +328,42 @@ private fun WorkoutExercise.toModel(
         assisted = assisted,
         plates = plates(profile, models.firstOrNull { it.id == currentSetId }),
         missingEquipment = missingEquipment(reference),
+    )
+}
+
+/** The target, last result and PB of each working set, and what the history suggests. */
+private fun WorkoutExerciseModel.withHistory(
+    entry: WorkoutExercise,
+    reference: WorkoutReference,
+): WorkoutExerciseModel {
+    val history = reference.history[entry.historyKey]
+    val lastResult = history?.lastResult.orEmpty()
+    val pb =
+        history?.let {
+            MinimalPb.of(entry.trackingType, entry.convention, reference.option(entry)?.pbThreshold, it.completed)
+        }
+    val suggestion = reference.suggestion(entry)
+    val stored = entry.sets.associateBy { it.id }
+
+    fun recorded(values: SetValues?) = values?.let { RequiredValues.recorded(entry, it) }?.takeIf { it != SetValues() }
+
+    return copy(
+        sets =
+            sets.map { set ->
+                val number = set.number ?: return@map set
+                val references =
+                    SetReferences(
+                        target = recorded(stored.getValue(set.id).targets.takeIf { entry.showsTargets }),
+                        last = recorded(LastResultRule.at(lastResult, number - 1)),
+                        pb = recorded(pb),
+                    )
+                set.copy(references = references.takeIf { it != SetReferences() })
+            },
+        firstTime = FirstTimeRule.applies(history),
+        suggestion =
+            suggestion
+                ?.takeIf { IncreaseSuggestion.apply(entry, it) != null }
+                ?.let { SuggestionModel(it.weightKg, it.weightKg - it.fromKg) },
     )
 }
 

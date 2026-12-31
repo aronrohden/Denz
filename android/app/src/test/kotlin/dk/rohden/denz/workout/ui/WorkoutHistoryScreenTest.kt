@@ -1,0 +1,205 @@
+package dk.rohden.denz.workout.ui
+
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import assertk.assertThat
+import assertk.assertions.containsExactly
+import assertk.assertions.isEqualTo
+import dk.rohden.denz.R
+import dk.rohden.denz.designsystem.ProvideRegionalSettings
+import dk.rohden.denz.designsystem.theme.DenzTheme
+import dk.rohden.denz.domain.exercise.ExerciseName
+import dk.rohden.denz.domain.gym.PlateLoad
+import dk.rohden.denz.domain.gym.PlateResult
+import dk.rohden.denz.domain.workout.SetField
+import dk.rohden.denz.domain.workout.SetProgress
+import dk.rohden.denz.domain.workout.SetValues
+import dk.rohden.denz.domain.workout.Steps
+import dk.rohden.denz.exercises.ui.ExerciseTitle
+import dk.rohden.denz.testing.string
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+private const val TARGET = "Target 8 reps · 60 kg"
+private const val LAST = "Last 8 reps · 60 kg"
+private const val PB = "PB 5 reps · 70 kg"
+
+/** The comparison of each set and the pills of the history. */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp")
+class WorkoutHistoryScreenTest {
+    @get:Rule
+    val rule = createComposeRule()
+
+    private val applied = mutableListOf<String>()
+
+    private val references =
+        SetReferences(target = SetValues(8, 60.0), last = SetValues(8, 60.0), pb = SetValues(5, 70.0))
+
+    private fun set(
+        number: Int,
+        references: SetReferences?,
+    ) = WorkoutSetModel(
+        id = "set-$number",
+        number = number,
+        status = if (number == 1) SetProgress.CURRENT else SetProgress.PENDING,
+        values = SetValues(8, 60.0),
+        fields = listOf(SetField.REPS, SetField.WEIGHT),
+        steps =
+            mapOf(
+                SetField.REPS to Steps(down = 7.0, up = 9.0),
+                SetField.WEIGHT to Steps(down = 57.5, up = 62.5),
+            ),
+        references = references,
+    )
+
+    private fun show(
+        references: SetReferences? = this.references,
+        firstTime: Boolean = false,
+        suggestion: SuggestionModel? = null,
+        assisted: Boolean = false,
+    ) {
+        val exercise =
+            WorkoutExerciseModel(
+                id = "press",
+                name = ExerciseName("Barbell", "Chest Press", "Barbell Chest Press"),
+                sets = listOf(set(1, references), set(2, references)),
+                assisted = assisted,
+                plates = PlateModel("set-1", 60.0, 20.0, PlateResult.Exact(PlateLoad(60.0, listOf(20.0)))),
+                firstTime = firstTime,
+                suggestion = suggestion,
+            )
+        val state =
+            WorkoutUiState(
+                loaded = true,
+                name = "Push",
+                exercises = listOf(exercise),
+                currentExerciseId = "press",
+                primary = PrimaryAction.SetDone("set-1"),
+            )
+        rule.setContent {
+            DenzTheme {
+                ProvideRegionalSettings {
+                    WorkoutScreen(
+                        state,
+                        WorkoutCallbacks(onApplySuggestion = { applied += it }),
+                        exerciseTitle = { ExerciseTitle(it) },
+                    )
+                }
+            }
+        }
+    }
+
+    private fun set1() =
+        rule.onNode(hasText("Set 1") and hasContentDescription(string(R.string.workout_status_current)))
+
+    private fun texts(node: SemanticsNodeInteraction) =
+        node
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.Text)
+            .orEmpty()
+            .map { it.text }
+
+    @Test
+    fun aSetShowsItsTargetTheLastResultAndThePb() {
+        show()
+
+        assertThat(texts(set1())).containsExactly("Set 1", "8 reps · 60 kg", TARGET, LAST, PB)
+    }
+
+    @Test
+    fun missingValuesAreLeftOut() {
+        show(references = SetReferences(target = SetValues(8, 60.0)), firstTime = true)
+
+        assertThat(texts(set1())).containsExactly("Set 1", "8 reps · 60 kg", TARGET)
+        rule.onNodeWithText(string(R.string.workout_first_time)).assertIsDisplayed()
+        rule.onNode(hasText("Last ", substring = true)).assertDoesNotExist()
+        rule.onNode(hasText("PB ", substring = true)).assertDoesNotExist()
+    }
+
+    @Test
+    fun aScreenReaderReadsTheSetWithItsValuesAndWhatItIsComparedWithAsOne() {
+        show()
+
+        // Number, status, values, target, last result and PB in one node.
+        assertThat(texts(set1())).containsExactly("Set 1", "8 reps · 60 kg", TARGET, LAST, PB)
+        val actions = set1().fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        assertThat(actions.map { it.label }).containsExactly(string(R.string.workout_reference_details))
+
+        rule.runOnIdle { actions.single().action() }
+
+        rule.onNode(hasText("Personal best: 5 reps · 70 kg", substring = true)).assertIsDisplayed()
+    }
+
+    @Test
+    fun aTapOnTheComparisonOpensWhatItMeans() {
+        show()
+
+        rule.onAllNodesWithText(TARGET, useUnmergedTree = true)[0].performTouchInput { click() }
+
+        rule
+            .onNodeWithText(
+                "Target in the plan: 8 reps · 60 kg\nLast time: 8 reps · 60 kg\nPersonal best: 5 reps · 70 kg",
+            ).assertIsDisplayed()
+    }
+
+    @Test
+    fun theSuggestionPillNamesTheStepAndATapAppliesIt() {
+        show(suggestion = SuggestionModel(weightKg = 62.5, changeKg = 2.5))
+
+        rule.onNodeWithText("+2.5 kg  62.5 kg").performClick()
+
+        assertThat(applied).containsExactly("press")
+    }
+
+    @Test
+    fun anAssistedSuggestionReadsAsLessAssistance() {
+        show(suggestion = SuggestionModel(weightKg = 25.0, changeKg = -5.0), assisted = true)
+
+        rule.onNodeWithText("−5 kg  25 kg assistance").assertIsDisplayed()
+    }
+
+    @Test
+    fun atLargeTextTheValuesAndStepsOfTheCurrentSetAndSetDoneShowWithoutScrolling() {
+        RuntimeEnvironment.setFontScale(2f)
+        show(suggestion = SuggestionModel(weightKg = 62.5, changeKg = 2.5))
+
+        val viewport = rule.onNodeWithTag(WORKOUT_CONTENT_TAG).getBoundsInRoot()
+        val fields = listOf("Reps", "Weight (kg)")
+        val controls =
+            fields.flatMap { label ->
+                listOf(
+                    rule.onAllNodesWithText(label, useUnmergedTree = true)[0],
+                    rule.onAllNodesWithContentDescription(string(R.string.stepper_increase, label))[0],
+                    rule.onAllNodesWithContentDescription(string(R.string.stepper_decrease, label))[0],
+                )
+            }
+        controls.forEach {
+            it.assertIsDisplayed()
+            assertThat(it.getBoundsInRoot()).isEqualTo(it.getUnclippedBoundsInRoot())
+            assertThat(it.getBoundsInRoot().bottom <= viewport.bottom).isEqualTo(true)
+        }
+        rule.onNodeWithText(string(R.string.workout_set_done)).assertIsDisplayed()
+    }
+}

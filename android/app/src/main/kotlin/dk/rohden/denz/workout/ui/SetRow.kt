@@ -1,8 +1,10 @@
 package dk.rohden.denz.workout.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -19,11 +21,13 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -36,7 +40,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzIcons
+import dk.rohden.denz.designsystem.DetailPopup
 import dk.rohden.denz.designsystem.LocalRegionalSettings
+import dk.rohden.denz.designsystem.PillDetail
 import dk.rohden.denz.designsystem.SetStatusIcon
 import dk.rohden.denz.designsystem.StepButton
 import dk.rohden.denz.designsystem.decimalErrorMessage
@@ -59,7 +65,7 @@ internal data class ValueInput(
 
 /**
  * One set with its status and values. The current set has value fields; a completed one opens them on a tap while
- * [onToggle] is given.
+ * [onToggle] is given. A screen reader reads the set as one, with what it is compared with.
  */
 @Composable
 internal fun SetRow(
@@ -72,34 +78,146 @@ internal fun SetRow(
     modifier: Modifier = Modifier,
 ) {
     val editable = set.status == SetProgress.COMPLETED && set.fields.isNotEmpty()
+    val current = set.status == SetProgress.CURRENT
     val label =
         set.number?.let { stringResource(R.string.workout_set_number, it) } ?: stringResource(R.string.workout_warmup)
-    Column(modifier.fillMaxWidth()) {
-        Row(
+    var details by rememberSaveable { mutableStateOf(false) }
+    val detailsAction = stringResource(R.string.workout_reference_details).takeIf { set.references != null }
+    val readAsOne = Modifier.readAsOne(detailsAction) { details = true }
+    val references: @Composable (Modifier) -> Unit = { placed ->
+        set.references?.let {
+            ReferenceLine(label, it, assisted, units, details, { open -> details = open }, placed)
+        }
+    }
+    // The fields of the current set come before the comparison, so that large text never pushes them down.
+    Column(modifier.fillMaxWidth().then(if (current) readAsOne else Modifier)) {
+        SetSummary(
+            set = set,
+            label = label,
+            assisted = assisted,
+            units = units,
+            modifier =
+                Modifier
+                    .then(if (editable) Modifier.clickable(onClick = onToggle) else Modifier)
+                    .then(if (current) Modifier else readAsOne),
+        ) { if (!current) references(Modifier) }
+        val showsFields = current || (editable && editing)
+        if (set.fields.isNotEmpty() && showsFields) ValueFields(set, assisted, units, input)
+        if (current) references(Modifier.padding(start = 60.dp, end = 24.dp))
+    }
+}
+
+/** The status, number and values of a set, with [comparison] below them. */
+@Composable
+private fun SetSummary(
+    set: WorkoutSetModel,
+    label: String,
+    assisted: Boolean,
+    units: UnitDefaults,
+    modifier: Modifier = Modifier,
+    comparison: @Composable () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .then(modifier)
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 24.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SetStatusIcon(set.status, Modifier.size(24.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.labelLarge)
+            val values = setValuesText(set.values, units, assisted)
+            if (values.isNotEmpty()) Text(values, style = MaterialTheme.typography.bodyLarge)
+            comparison()
+        }
+    }
+}
+
+@Composable
+private fun ValueFields(
+    set: WorkoutSetModel,
+    assisted: Boolean,
+    units: UnitDefaults,
+    input: ValueInput,
+) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        set.fields.forEach { field -> ValueField(set, field, assisted, units, input) }
+    }
+}
+
+/** One node for a screen reader, which opens the details from its actions. */
+private fun Modifier.readAsOne(
+    detailsAction: String?,
+    onShowDetails: () -> Unit,
+): Modifier =
+    semantics(mergeDescendants = true) {
+        if (detailsAction != null) {
+            customActions =
+                listOf(
+                    CustomAccessibilityAction(detailsAction) {
+                        onShowDetails()
+                        true
+                    },
+                )
+        }
+    }
+
+/** The target, last result and PB of a set, with what each means on a tap. */
+@Composable
+private fun ReferenceLine(
+    title: String,
+    references: SetReferences,
+    assisted: Boolean,
+    units: UnitDefaults,
+    detailsVisible: Boolean,
+    onShowDetails: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val entries =
+        listOfNotNull(
+            references.target?.let {
+                Triple(R.string.workout_reference_target, R.string.workout_reference_target_detail, it)
+            },
+            references.last?.let {
+                Triple(R.string.workout_reference_last, R.string.workout_reference_last_detail, it)
+            },
+            references.pb?.let {
+                Triple(R.string.workout_reference_pb, R.string.workout_reference_pb_detail, it)
+            },
+        ).map { (short, long, values) ->
+            val text = setValuesText(values, units, assisted)
+            stringResource(short, text) to stringResource(long, text)
+        }
+    val show by rememberUpdatedState(onShowDetails)
+    DetailPopup(
+        detail = PillDetail(title, entries.joinToString("\n") { it.second }),
+        visible = detailsVisible,
+        onDismiss = { onShowDetails(false) },
+        modifier = modifier,
+    ) {
+        // A tap without its own semantics keeps the line part of the set for a screen reader.
+        FlowRow(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .then(if (editable) Modifier.clickable(onClick = onToggle) else Modifier)
-                    .semantics(mergeDescendants = true) {}
                     .heightIn(min = 48.dp)
-                    .padding(horizontal = 24.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                    .pointerInput(Unit) { detectTapGestures { show(true) } },
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.Center,
         ) {
-            SetStatusIcon(set.status, Modifier.size(24.dp))
-            Column(Modifier.weight(1f)) {
-                Text(label, style = MaterialTheme.typography.labelLarge)
-                val values = setValuesText(set.values, units, assisted)
-                if (values.isNotEmpty()) Text(values, style = MaterialTheme.typography.bodyLarge)
-            }
-        }
-        val showsFields = set.status == SetProgress.CURRENT || (editable && editing)
-        if (set.fields.isNotEmpty() && showsFields) {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                set.fields.forEach { field -> ValueField(set, field, assisted, units, input) }
+            entries.forEach { (short, _) ->
+                Text(
+                    text = short,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

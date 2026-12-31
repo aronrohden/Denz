@@ -26,6 +26,7 @@ import dk.rohden.denz.data.user.LocalUserEdits
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.data.user.UserPreferencesDao
 import dk.rohden.denz.data.user.UserProfileDao
+import dk.rohden.denz.data.workout.WorkoutExerciseReferenceCheck
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -94,12 +95,13 @@ class HiltGraphTest {
     @Inject
     lateinit var referenceChecks: Set<@JvmSuppressWildcards ExerciseReferenceCheck>
 
-    // Later features contribute their checks; today only programs refer to exercises.
+    // Later features contribute their checks.
     @Test
-    fun onlyProgramsReferToExercises() {
+    fun programsAndWorkoutsReferToExercises() {
         hiltRule.inject()
 
-        assertThat(referenceChecks.map { it::class }).containsExactly(ProgramExerciseReferenceCheck::class)
+        assertThat(referenceChecks.map { it::class })
+            .containsExactly(ProgramExerciseReferenceCheck::class, WorkoutExerciseReferenceCheck::class)
     }
 
     @After

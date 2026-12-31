@@ -9,10 +9,10 @@ import dk.rohden.denz.data.masterdata.ExerciseRepository
 import dk.rohden.denz.data.program.ProgramRepository
 import dk.rohden.denz.data.workout.ActiveWorkoutStore
 import dk.rohden.denz.data.workout.ClosedWorkouts
+import dk.rohden.denz.data.workout.HistoryReader
 import dk.rohden.denz.di.DefaultDispatcher
 import dk.rohden.denz.domain.workout.CompleteSet
 import dk.rohden.denz.domain.workout.CurrentRules
-import dk.rohden.denz.domain.workout.PrefillRules
 import dk.rohden.denz.domain.workout.Rename
 import dk.rohden.denz.domain.workout.RequiredValues
 import dk.rohden.denz.domain.workout.SetGym
@@ -20,6 +20,7 @@ import dk.rohden.denz.domain.workout.SkipExercise
 import dk.rohden.denz.domain.workout.SwitchOption
 import dk.rohden.denz.domain.workout.Workout
 import dk.rohden.denz.domain.workout.WorkoutEdit
+import dk.rohden.denz.domain.workout.historyKey
 import dk.rohden.denz.sync.data.UndoPeriod
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -54,6 +55,7 @@ class WorkoutViewModel
         exercises: ExerciseRepository,
         programs: ProgramRepository,
         gymReader: WorkoutGymReader,
+        historyReader: HistoryReader,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
     ) : ViewModel() {
         private val workoutId: String = checkNotNull(savedState["workoutId"])
@@ -84,8 +86,22 @@ class WorkoutViewModel
                 .flatMapLatest { (gymId, ids) -> gymReader.observeEquipment(gymId, ids) }
                 // Logging does not wait for the gym.
                 .onStart { emit(emptyMap()) }
+        private val history =
+            workout
+                .map { current -> current?.exercises.orEmpty().mapTo(mutableSetOf()) { it.historyKey } }
+                .distinctUntilChanged()
+                .flatMapLatest { historyReader.observe(it, workoutId) }
+                // Nor for the history.
+                .onStart { emit(emptyMap()) }
         private val references =
-            combine(library, programs.observeUnits(), gymReader.observeGyms(), equipment, ::WorkoutReference)
+            combine(
+                library,
+                programs.observeUnits(),
+                gymReader.observeGyms(),
+                equipment,
+                history,
+                ::WorkoutReference,
+            )
         private var lastShown = WorkoutUiState()
 
         /** The values of the sets as the user types and steps them. */
@@ -123,7 +139,7 @@ class WorkoutViewModel
             val entry = CurrentRules.currentExercise(current)?.takeUnless { it.readOnly }
             val set = CurrentRules.currentSet(current)?.takeIf { it.id == setId }
             if (entry == null || set == null) return null
-            val shown = shownValues(entry, set, PrefillRules.prefill(entry), values.drafts.value)
+            val shown = shownValues(entry, set, reference.prefill(entry), values.drafts.value)
             return CompleteSet(set.id, shown).takeIf { RequiredValues.missing(entry, shown).isEmpty() }
         }
 

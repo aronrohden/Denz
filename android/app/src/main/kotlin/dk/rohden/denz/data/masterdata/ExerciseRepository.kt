@@ -215,7 +215,8 @@ class ExerciseRepository
                 database.exerciseOptionDao().observeForExercises(ids.toList()),
                 database.muscleGroupDao().observeLive(),
                 database.variationDao().observeLive(),
-            ) { exercises, options, muscleGroups, variations ->
+                database.userPreferencesDao().observeLive(),
+            ) { exercises, options, muscleGroups, variations, preferences ->
                 val archived = options.filter { it.option.archived }.mapTo(mutableSetOf()) { it.option.id }
                 exerciseLibrary(
                     exercises,
@@ -223,7 +224,7 @@ class ExerciseRepository
                     muscleGroups,
                     variations,
                     nameWords,
-                    DEFAULT_PB_MIN_REPS,
+                    preferences?.toUserPreferences()?.pbMinRepsDefault ?: DEFAULT_PB_MIN_REPS,
                 ).exercises.map { exercise ->
                     exercise.copy(options = exercise.options.map { it.copy(archived = it.id in archived) })
                 }

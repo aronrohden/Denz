@@ -297,3 +297,27 @@ data class WorkoutRows(
     @Relation(parentColumn = "id", entityColumn = "workout_id")
     val sets: List<WorkoutSetEntity>,
 )
+
+/** A working set of a finished workout with what places it. */
+data class HistoryRow(
+    val exerciseId: String,
+    val optionId: String?,
+    val plannedOptionId: String?,
+    val workoutId: String,
+    val startedAt: Instant,
+    val entryPosition: Int,
+    val setId: String,
+    val setPosition: Int,
+    val completedAt: Instant?,
+    val status: String,
+    val reps: Int?,
+    val weightKg: Double?,
+    val durationSeconds: Double?,
+    val distanceM: Double?,
+    val targetReps: Int?,
+    val targetWeightKg: Double?,
+    val targetDurationSeconds: Double?,
+    val targetDistanceM: Double?,
+    val trackingType: String,
+    val convention: String,
+)

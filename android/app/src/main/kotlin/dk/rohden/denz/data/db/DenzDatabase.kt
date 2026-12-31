@@ -36,6 +36,7 @@ import dk.rohden.denz.data.user.UserPreferencesDao
 import dk.rohden.denz.data.user.UserPreferencesEntity
 import dk.rohden.denz.data.user.UserProfileDao
 import dk.rohden.denz.data.user.UserProfileEntity
+import dk.rohden.denz.data.workout.HistoryDao
 import dk.rohden.denz.data.workout.MachineSettingNoteEntity
 import dk.rohden.denz.data.workout.WorkoutDao
 import dk.rohden.denz.data.workout.WorkoutExerciseEntity
@@ -126,6 +127,8 @@ abstract class DenzDatabase : RoomDatabase() {
     abstract fun scheduleDecisionDao(): ScheduleDecisionDao
 
     abstract fun workoutDao(): WorkoutDao
+
+    abstract fun historyDao(): HistoryDao
 
     abstract fun workoutReferenceDao(): WorkoutReferenceDao
 

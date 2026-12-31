@@ -5,7 +5,7 @@ import dk.rohden.denz.data.program.ProgramRepository
 import dk.rohden.denz.data.workout.ActiveWorkoutStore
 import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.workout.EditValues
-import dk.rohden.denz.domain.workout.PrefillRules
+import dk.rohden.denz.domain.workout.IncreaseSuggestion
 import dk.rohden.denz.domain.workout.SetField
 import dk.rohden.denz.domain.workout.SetStatus
 import dk.rohden.denz.domain.workout.ValueSteps
@@ -116,13 +116,22 @@ class ValueEditor internal constructor(
         forget { it.setId == setId }
     }
 
+    /** Puts the suggested weight on the pending working sets, over anything typed there. */
+    fun useSuggestion(exerciseEntryId: String) {
+        flush()
+        val entry = active()?.exercise(exerciseEntryId) ?: return
+        val edit = reference().suggestion(entry)?.let { IncreaseSuggestion.apply(entry, it) } ?: return
+        forget { it.setId in edit.values.keys && it.field == SetField.WEIGHT }
+        store.apply(edit)
+    }
+
     private fun nextValue(
         entry: WorkoutExercise,
         set: WorkoutSet,
         field: SetField,
         up: Boolean,
     ): Double? {
-        val shown = shownValues(entry, set, PrefillRules.prefill(entry), emptyMap())
+        val shown = shownValues(entry, set, reference().prefill(entry), emptyMap())
         val profile = reference().equipmentOf(entry)?.profile
         val steps = ValueSteps.of(field, shown[field], profile, reference().units)
         return if (up) steps?.up else steps?.down

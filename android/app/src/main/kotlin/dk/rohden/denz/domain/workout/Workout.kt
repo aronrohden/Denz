@@ -68,6 +68,9 @@ data class WorkoutExercise(
 
     val hasCompleted: Boolean get() = sets.any { it.status == SetStatus.Known.COMPLETED }
 
+    /** A target belongs to the planned equipment only. */
+    val showsTargets: Boolean get() = optionId == plannedOptionId
+
     companion object {
         /** Stored where there is no code to copy, since a synced code cannot be empty. */
         const val NO_CODE = "none"

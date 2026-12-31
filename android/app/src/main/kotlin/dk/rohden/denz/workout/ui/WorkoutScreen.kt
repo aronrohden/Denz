@@ -68,6 +68,7 @@ data class WorkoutCallbacks(
     val onUseWeight: (String, Double) -> Unit = { _, _ -> },
     val onSwitchOption: (String, String) -> Unit = { _, _ -> },
     val onReplaceExercise: (String) -> Unit = {},
+    val onApplySuggestion: (String) -> Unit = {},
 )
 
 @Composable
@@ -105,6 +106,7 @@ fun WorkoutRoute(
                 onSetGym = viewModel::setGym,
                 onUseWeight = viewModel.values::useWeight,
                 onSwitchOption = viewModel::switchOption,
+                onApplySuggestion = viewModel.values::useSuggestion,
             ),
         exerciseTitle = exerciseTitle,
         modifier = modifier,
@@ -232,15 +234,9 @@ private fun LazyListScope.currentExercise(
     onToggleSet: (String) -> Unit,
 ) {
     item(key = "current") { CurrentHeader(exercise, exerciseTitle) }
-    exercise.missingEquipment?.let { missing ->
-        item(key = "missing-equipment") {
-            MissingEquipmentPill(
-                missing = missing,
-                gym = state.gym.name.orEmpty(),
-                onSwitch = { callbacks.onSwitchOption(exercise.id, it) },
-                onReplace = { callbacks.onReplaceExercise(exercise.id) },
-                modifier = Modifier.padding(horizontal = 24.dp),
-            )
+    if (exercise.firstTime || exercise.suggestion != null || exercise.missingEquipment != null) {
+        item(key = "pills") {
+            ExercisePills(exercise, state, callbacks, Modifier.padding(horizontal = 24.dp))
         }
     }
     exercise.plates?.let { plates ->

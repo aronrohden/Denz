@@ -40,6 +40,8 @@ import dk.rohden.denz.workout.ui.GymChoice
 import dk.rohden.denz.workout.ui.MissingEquipmentModel
 import dk.rohden.denz.workout.ui.PlateModel
 import dk.rohden.denz.workout.ui.PrimaryAction
+import dk.rohden.denz.workout.ui.SetReferences
+import dk.rohden.denz.workout.ui.SuggestionModel
 import dk.rohden.denz.workout.ui.WORKOUT_CONTENT_TAG
 import dk.rohden.denz.workout.ui.WorkoutCallbacks
 import dk.rohden.denz.workout.ui.WorkoutExerciseModel
@@ -84,6 +86,55 @@ class WorkoutScreenshotTest(
         rule.onNodeWithText("Barbell not at Home").assertIsDisplayed()
         rule.checkAccessibility(exemptingTheValueFieldsFromContrast("8", "62.5", "Reps", "Weight (kg)"))
         rule.captureMatrixScreenshot("WorkoutGym", case)
+    }
+
+    /** Targets, last results and PBs of the sets, with the suggestion pill. */
+    @Test
+    fun theHistoryOfAWorkoutMatchesItsGoldenAndIsAccessible() {
+        showComparedWith(
+            SetReferences(
+                target = SetValues(reps = 8, weightKg = 60.0),
+                last = SetValues(reps = 8, weightKg = 60.0),
+                pb = SetValues(reps = 5, weightKg = 70.0),
+            ),
+            suggestion = SuggestionModel(weightKg = 62.5, changeKg = 2.5),
+        )
+
+        rule.onNodeWithText("+2.5 kg  62.5 kg").assertExists()
+        rule.checkAccessibility(exemptingTheValueFieldsFromContrast("8", "60", "Reps", "Weight (kg)"))
+        rule.captureMatrixScreenshot("WorkoutHistory", case)
+    }
+
+    @Test
+    fun anExerciseNeverDoneMatchesItsGoldenAndIsAccessible() {
+        showComparedWith(SetReferences(target = SetValues(reps = 8, weightKg = 60.0)), firstTime = true)
+
+        rule.onNodeWithText(string(R.string.workout_first_time)).assertExists()
+        rule.checkAccessibility(exemptingTheValueFieldsFromContrast("8", "60", "Reps", "Weight (kg)"))
+        rule.captureMatrixScreenshot("WorkoutFirstTime", case)
+    }
+
+    private fun showComparedWith(
+        references: SetReferences,
+        firstTime: Boolean = false,
+        suggestion: SuggestionModel? = null,
+    ) {
+        val press =
+            exercise(
+                "press",
+                "Bench press",
+                ExerciseStatus.CURRENT,
+                set("one", 1, SetProgress.COMPLETED).copy(references = references),
+                set("two", 2, SetProgress.CURRENT).copy(references = references),
+            ).copy(firstTime = firstTime, suggestion = suggestion)
+        val compared = state.copy(exercises = listOf(press), primary = PrimaryAction.SetDone("two"))
+        rule.setContent {
+            MatrixHost {
+                ProvideRegionalSettings {
+                    WorkoutScreen(compared, WorkoutCallbacks(), exerciseTitle = { ExerciseTitle(it) })
+                }
+            }
+        }
     }
 
     @Test

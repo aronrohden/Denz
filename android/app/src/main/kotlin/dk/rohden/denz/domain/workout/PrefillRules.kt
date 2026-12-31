@@ -14,19 +14,17 @@ object PrefillRules {
         history: List<SetValues> = emptyList(),
         firstTime: Boolean = false,
     ): Map<String, SetValues> {
-        // A target belongs to the planned equipment only.
-        val planned = exercise.optionId == exercise.plannedOptionId
         var carried = SetValues()
         var position = 0
         return exercise.sets.associate { set ->
             val warmup = set.kind == SetKind.Known.WARMUP
-            val target = if (planned) set.targets.valid() else SetValues()
+            val target = if (exercise.showsTargets) set.targets.valid() else SetValues()
             val proposed =
                 if (warmup) {
                     target
                 } else {
                     val last =
-                        history.takeUnless { firstTime }?.let { it.getOrNull(position) ?: it.lastOrNull() }
+                        history.takeUnless { firstTime }?.let { LastResultRule.at(it, position) }
                     position++
                     carried.or(target).or(last?.valid() ?: SetValues())
                 }

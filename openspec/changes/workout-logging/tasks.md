@@ -30,10 +30,10 @@
 
 ## 4. Each set shows its target, last result and PB, and honest increase and "First time" hints
 
-- [ ] 4.1 Deliver `HistoryReader` per D7 (one indexed query per key set, finished workouts only, current workout excluded) and the "Last result" requirement (most recent, per option, Nth or last set, skipped-only workouts ignored). Verify with Robolectric Room tests, including one that asserts by query count one indexed query per key set
-- [ ] 4.2 Deliver the "Minimal PB during logging" requirement (`MinimalPb` per tracking type, effective thresholds, assisted direction, warm-ups and out-of-range values excluded) and the "Warm-up sets never count for progression" requirement. Verify with pure JUnit
-- [ ] 4.3 Deliver the "Weight-increase suggestion" requirement (`IncreaseSuggestion`: all preconditions, next gym step, assisted step down, fallback increment, top of range, tap applies to pending working sets) and the "First time for never-done combinations" requirement. Verify with pure JUnit and ViewModel tests
-- [ ] 4.4 Deliver the "Each set shows target, last result and PB" requirement in `SetRow` (omitted values, "First time" pill, rich tooltip details, TalkBack reading). Verify with Compose tests and screenshots
+- [x] 4.1 Deliver `HistoryReader` per D7 (one indexed query per key set, finished workouts only, current workout excluded) and the "Last result" requirement (most recent, per option, Nth or last set, skipped-only workouts ignored). Verify with Robolectric Room tests, including one that asserts by query count one indexed query per key set
+- [x] 4.2 Deliver the "Minimal PB during logging" requirement (`MinimalPb` per tracking type, effective thresholds, assisted direction, warm-ups and out-of-range values excluded) and the "Warm-up sets never count for progression" requirement. Verify with pure JUnit
+- [x] 4.3 Deliver the "Weight-increase suggestion" requirement (`IncreaseSuggestion`: all preconditions, next gym step, assisted step down, fallback increment, top of range, tap applies to pending working sets) and the "First time for never-done combinations" requirement. Verify with pure JUnit and ViewModel tests
+- [x] 4.4 Deliver the "Each set shows target, last result and PB" requirement in `SetRow` (omitted values, "First time" pill, rich tooltip details, TalkBack reading). Verify with Compose tests and screenshots
 - [ ] 4.5 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 5. The user changes the workout on the fly without touching the plan
