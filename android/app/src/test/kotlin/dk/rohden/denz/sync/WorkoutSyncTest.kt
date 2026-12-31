@@ -12,6 +12,7 @@ import dk.rohden.denz.data.program.ProgramRepository
 import dk.rohden.denz.data.schedule.ScheduleZoneProvider
 import dk.rohden.denz.data.workout.ActiveWorkoutStore
 import dk.rohden.denz.data.workout.InstallId
+import dk.rohden.denz.data.workout.MachineNoteRepository
 import dk.rohden.denz.data.workout.WorkoutLoggingBridgeImpl
 import dk.rohden.denz.data.workout.WorkoutStarter
 import dk.rohden.denz.data.workout.WorkoutWriter
@@ -41,6 +42,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -229,4 +231,44 @@ class WorkoutSyncTest {
             assertThat(stored(tablet).state).isEqualTo(WorkoutState.Known.ACTIVE)
             assertThat(bridge.observePerformedInRange(today + 1, today + 1).first()).isEmpty()
         }
+
+    @Test
+    fun aMachineNoteWrittenOnBothDevicesIsOneNoteWithTheLaterText() =
+        runTest {
+            signInBoth()
+            later(serverClock, phone, tablet)
+            val legPress = newId()
+            val central = newId()
+
+            write(phone, legPress, central, "seat 4")
+            later(serverClock, phone, tablet)
+            write(tablet, legPress, central, "seat 5")
+            syncAll(phone, tablet, phone)
+
+            listOf(phone, tablet).forEach { device ->
+                assertThat(machineNotes(device).observe(central, setOf(legPress)).first())
+                    .isEqualTo(mapOf(legPress to "seat 5"))
+                assertThat(noteRows(device)).isEqualTo(1)
+            }
+        }
+
+    private suspend fun noteRows(device: SyncDevice) =
+        withContext(Dispatchers.IO) {
+            device.fixture.database
+                .query("SELECT COUNT(*) FROM machine_setting_note", null)
+                .use { if (it.moveToFirst()) it.getInt(0) else 0 }
+        }
+
+    private fun machineNotes(device: SyncDevice) =
+        MachineNoteRepository(device.fixture.database, device.fixture.queue, device.clock)
+
+    private suspend fun write(
+        device: SyncDevice,
+        exerciseId: String,
+        gymId: String,
+        text: String,
+    ) {
+        machineNotes(device).write(exerciseId, gymId, text)
+        device.fixture.queue.submit {}
+    }
 }

@@ -14,6 +14,7 @@ import dk.rohden.denz.data.masterdata.NewExercise
 import dk.rohden.denz.data.masterdata.NewOption
 import dk.rohden.denz.data.workout.ClosedWorkouts
 import dk.rohden.denz.data.workout.HistoryReader
+import dk.rohden.denz.data.workout.MachineNoteRepository
 import dk.rohden.denz.data.workout.toEntity
 import dk.rohden.denz.data.workout.toLogEntity
 import dk.rohden.denz.data.workout.toWorkout
@@ -176,6 +177,7 @@ class WorkoutHistoryViewModelTest {
                     WorkoutGymReader(data.gymRepository, GymWeights(data.database, data.preferences, Dispatchers.Main)),
                     HistoryReader(data.database, Dispatchers.Main),
                     workouts.recovery(),
+                    MachineNoteRepository(data.database, data.queue, data.clock),
                     data.ids,
                     Dispatchers.Main,
                 ),

@@ -87,6 +87,8 @@ data class WorkoutSetModel(
     val references: SetReferences? = null,
     val canSkip: Boolean = false,
     val canReopen: Boolean = false,
+    val note: String? = null,
+    val canNote: Boolean = false,
 )
 
 @Immutable
@@ -168,6 +170,12 @@ data class WorkoutExerciseModel(
     /** Only for the current exercise, and null when it cannot be read. */
     val change: ChangeModel? = null,
     val recovery: RecoveryPillModel? = null,
+    /** Copied from the plan and read-only. */
+    val planNote: String? = null,
+    val note: String? = null,
+    val canNote: Boolean = false,
+    /** At the workout's gym: empty while there is none, null where none can be kept. */
+    val machineNote: String? = null,
 )
 
 /** What the pinned button does. */
@@ -203,9 +211,16 @@ data class WorkoutUiState(
     val canAddExercise: Boolean = false,
     /** The last change that can be taken back. */
     val undo: UndoPrompt? = null,
+    val note: String? = null,
 ) {
     val units: UnitDefaults get() = UnitDefaults(weightUnit, distanceUnit)
 }
+
+/** The machine settings at one gym, by exercise id. */
+internal data class MachineNotes(
+    val gymId: String,
+    val byExercise: Map<String, String>,
+)
 
 /** What a workout is shown with besides itself. */
 internal data class WorkoutReference(
@@ -218,6 +233,8 @@ internal data class WorkoutReference(
     val history: Map<HistoryKey, HistorySummary> = emptyMap(),
     /** By exercise entry id. */
     val recovery: Map<String, RecoveryPillModel> = emptyMap(),
+    /** Null until loaded, and while there is no gym. */
+    val machineNotes: MachineNotes? = null,
 ) {
     private val byId = exercises.associateBy { it.id }
 
@@ -264,9 +281,14 @@ internal fun workoutUiState(
 ): WorkoutUiState {
     val current = CurrentRules.currentExercise(workout)
     val currentSet = CurrentRules.currentSet(workout)
+    val gym = gymModel(workout, reference.gyms)
+    val machineNotes = reference.machineNotes?.takeIf { it.gymId == gym.selectedId }
     val exercises =
         workout.exercises.map { entry ->
-            val model = entry.toModel(reference, current?.id, currentSet?.id, drafts)
+            val model =
+                entry
+                    .toModel(reference, current?.id, currentSet?.id, drafts)
+                    .copy(machineNote = machineNotes?.let { it.byExercise[entry.exerciseId].orEmpty() })
             if (entry.id == current?.id) {
                 model.withHistory(entry, reference).copy(change = entry.changeModel(reference))
             } else {
@@ -282,8 +304,9 @@ internal fun workoutUiState(
         primary = primaryAction(current, currentSet, reference, drafts),
         weightUnit = reference.units.weightUnit,
         distanceUnit = reference.units.distanceUnit,
-        gym = gymModel(workout, reference.gyms),
+        gym = gym,
         canAddExercise = WorkoutRules.canAddExercise(workout),
+        note = workout.note,
     )
 }
 
@@ -345,6 +368,8 @@ private fun WorkoutExercise.toModel(
                         .toMap(),
                 canSkip = set.status == SetStatus.Known.PENDING && !set.readOnly,
                 canReopen = set.status == SetStatus.Known.SKIPPED && !set.readOnly,
+                note = set.note,
+                canNote = !readOnly && !set.readOnly,
                 steps =
                     if (editable) {
                         fields
@@ -370,6 +395,9 @@ private fun WorkoutExercise.toModel(
         hasPending = hasPending,
         canAddSet = !readOnly && WorkoutRules.canAddSet(this),
         recovery = reference.recovery[id],
+        planNote = planNote,
+        note = note,
+        canNote = !readOnly,
     )
 }
 

@@ -1,5 +1,6 @@
 package dk.rohden.denz.workout.ui
 
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -21,42 +22,62 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dk.rohden.denz.R
+import dk.rohden.denz.designsystem.OverflowAction
+
+/** What a long press on the set offers. */
+@Composable
+internal fun setActions(
+    set: WorkoutSetModel,
+    actions: SetActions,
+): List<OverflowAction> =
+    listOfNotNull(
+        OverflowAction(stringResource(R.string.workout_skip_set)) { actions.onSkip(set.id) }.takeIf { set.canSkip },
+        OverflowAction(
+            stringResource(if (set.note == null) R.string.workout_add_note else R.string.workout_edit_note),
+        ) { actions.onNote(set.id) }.takeIf { set.canNote },
+    )
 
 /** The set as one for a screen reader, with what can be done with it among its actions. */
 @Composable
 internal fun Modifier.setSemantics(
     set: WorkoutSetModel,
     onDetails: () -> Unit,
-    onSkip: () -> Unit,
+    menu: List<OverflowAction>,
 ): Modifier {
     val details = stringResource(R.string.workout_reference_details)
-    val skip = stringResource(R.string.workout_skip_set)
     return readAsOne(
-        listOfNotNull(
-            rowAction(details, onDetails).takeIf { set.references != null },
-            rowAction(skip, onSkip).takeIf { set.canSkip },
-        ),
+        listOfNotNull(rowAction(details, onDetails).takeIf { set.references != null }) +
+            menu.map { rowAction(it.label, it.onClick) },
     )
 }
 
-/** [content] takes the modifier that opens the menu to skip the set on a long press, while [enabled]. */
+/** [content] takes the modifier for a tap, with [onClick], and for the long press that opens [actions]. */
 @Composable
-internal fun SkipOnLongPress(
-    enabled: Boolean,
-    onSkip: () -> Unit,
+internal fun SetMenu(
+    actions: List<OverflowAction>,
+    onClick: (() -> Unit)?,
     content: @Composable (Modifier) -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
+    val open = { menu = true }.takeIf { actions.isNotEmpty() }
     Box {
-        content(if (enabled) Modifier.onLongPress { menu = true } else Modifier)
-        DropdownMenu(expanded = menu && enabled, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.workout_skip_set)) },
-                onClick = {
-                    menu = false
-                    onSkip()
-                },
-            )
+        content(
+            when {
+                onClick != null -> Modifier.combinedClickable(onLongClick = open, onClick = onClick)
+                open != null -> Modifier.onLongPress(open)
+                else -> Modifier
+            },
+        )
+        DropdownMenu(expanded = menu && actions.isNotEmpty(), onDismissRequest = { menu = false }) {
+            actions.forEach { action ->
+                DropdownMenuItem(
+                    text = { Text(action.label) },
+                    onClick = {
+                        menu = false
+                        action.onClick()
+                    },
+                )
+            }
         }
     }
 }

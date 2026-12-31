@@ -45,6 +45,7 @@ import dk.rohden.denz.data.schedule.ScheduleWriter
 import dk.rohden.denz.data.schedule.ScheduleZoneProvider
 import dk.rohden.denz.data.workout.ClosedWorkouts
 import dk.rohden.denz.data.workout.HistoryReader
+import dk.rohden.denz.data.workout.MachineNoteRepository
 import dk.rohden.denz.data.workout.WorkoutRepository
 import dk.rohden.denz.designsystem.LocalRegionalSettings
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
@@ -336,6 +337,7 @@ internal abstract class WorkoutFlowBase {
                 WorkoutGymReader(data.gymRepository, GymWeights(data.database, data.preferences, Dispatchers.Default)),
                 HistoryReader(data.database, Dispatchers.Default),
                 workouts.recovery(dispatcher = Dispatchers.Default),
+                MachineNoteRepository(data.database, data.queue, data.clock),
                 data.ids,
                 Dispatchers.Default,
             )

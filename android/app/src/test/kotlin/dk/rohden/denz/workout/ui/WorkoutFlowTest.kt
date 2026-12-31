@@ -233,6 +233,7 @@ internal class WorkoutFlowTest : WorkoutFlowBase() {
     }
 
     @Test
+    @Config(qualifiers = "h800dp")
     fun setDoneThenUndoThenACorrectionOfACompletedSet() {
         workouts.startStrength()
         startPushFromPlan()
@@ -257,6 +258,7 @@ internal class WorkoutFlowTest : WorkoutFlowBase() {
     }
 
     @Test
+    @Config(qualifiers = "h800dp")
     fun leavingTheScreenRightAfterTypingKeepsTheValue() {
         workouts.startStrength()
         startPushFromPlan()

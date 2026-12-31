@@ -53,8 +53,8 @@
 
 ## 7. Notes on workouts, exercises and sets, and machine-settings notes that come back per gym
 
-- [ ] 7.1 Deliver the "Notes on workouts, exercises and sets" requirement (plain text ≤ 1,000, inline errors, read-only plan notes, autosave). Verify with ViewModel and Compose tests
-- [ ] 7.2 Deliver the "Machine-settings note per exercise and gym" requirement with `MachineNoteRepository` and derived ids per D3 (shown per gym, editable, ≤ 200). Verify with Robolectric Room tests and a two-device harness test for the "Same machine note on two devices" scenario
+- [x] 7.1 Deliver the "Notes on workouts, exercises and sets" requirement (plain text ≤ 1,000, inline errors, read-only plan notes, autosave). Verify with ViewModel and Compose tests
+- [x] 7.2 Deliver the "Machine-settings note per exercise and gym" requirement with `MachineNoteRepository` and derived ids per D3 (shown per gym, editable, ≤ 200). Verify with Robolectric Room tests and a two-device harness test for the "Same machine note on two devices" scenario
 - [ ] 7.3 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 8. A workout is never lost: it survives process death, auto-finishes when abandoned, asks for review and can continue on another device

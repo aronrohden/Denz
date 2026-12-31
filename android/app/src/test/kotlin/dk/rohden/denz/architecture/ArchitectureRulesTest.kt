@@ -1654,6 +1654,21 @@ class ArchitectureMasterDataRulesTest : ArchitectureRulesTestSupport() {
     }
 
     @Test
+    fun machineNotesMayUseDefaultIds() {
+        val scope =
+            scopeOf(
+                "data/workout/MachineNoteRepository.kt",
+                """
+                package dk.rohden.denz.data.workout
+
+                val id = DefaultIds.derived("machine_setting_note", "exercise", "gym")
+                """.trimIndent(),
+            )
+
+        assertThat(defaultIdsCallerViolations(scope)).isEmpty()
+    }
+
+    @Test
     fun defaultContentMayUseDefaultIds() {
         val scope =
             scopeOf(

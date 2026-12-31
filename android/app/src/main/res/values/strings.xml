@@ -928,6 +928,17 @@
     <string name="workout_add_exercise">Add exercise</string>
     <string name="workout_add_set">Add set</string>
     <string name="workout_skip_set">Skip set</string>
+    <string name="workout_note">Workout note</string>
+    <string name="workout_exercise_note">Exercise note</string>
+    <string name="workout_set_note">Set note</string>
+    <string name="workout_plan_note">Plan note</string>
+    <string name="workout_machine_note">Machine settings</string>
+    <string name="workout_machine_note_at">Machine settings at %1$s</string>
+    <string name="workout_add_note">Add note</string>
+    <string name="workout_add_machine_note">Add machine settings</string>
+    <string name="workout_edit_note">Edit note</string>
+    <string name="workout_show_all">Show all</string>
+    <string name="workout_show_less">Show less</string>
     <string name="workout_reopen">Reopen</string>
     <string name="workout_done_now">Doing %1$s now</string>
     <string name="workout_exercise_skipped">%1$s skipped</string>

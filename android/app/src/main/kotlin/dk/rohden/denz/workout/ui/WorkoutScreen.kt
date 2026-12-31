@@ -85,6 +85,9 @@ data class WorkoutCallbacks(
     val onReopenSet: (String) -> Unit = {},
     val onUndoChange: (Long) -> Unit = {},
     val onUndoChangeDismiss: (Long) -> Unit = {},
+    /** Set by the screen, which holds the editor. */
+    val onOpenNote: (EditedNote) -> Unit = {},
+    val onNote: (EditedNote, String) -> Unit = { _, _ -> },
 )
 
 @Composable
@@ -103,13 +106,7 @@ fun WorkoutRoute(
         adding = false
         replacing = null
     }
-    val leave by rememberUpdatedState(onNavigateUp)
-    val showLog by rememberUpdatedState(onShowLog)
-    LaunchedEffect(state.gone) {
-        if (state.gone) {
-            if (state.finished) showLog() else leave()
-        }
-    }
+    LeaveWhenGone(state, onNavigateUp, onShowLog)
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.values.flush() }
     DisposableEffect(viewModel) { onDispose { viewModel.values.flush() } }
     WorkoutScreen(
@@ -140,6 +137,7 @@ fun WorkoutRoute(
                 onReopenSet = viewModel.changes::reopenSet,
                 onUndoChange = viewModel.changes::undo,
                 onUndoChangeDismiss = viewModel.changes.offered::dismiss,
+                onNote = viewModel.notes::write,
             ),
         exerciseTitle = exerciseTitle,
         modifier = modifier,
@@ -156,6 +154,22 @@ fun WorkoutRoute(
     }
 }
 
+/** Leaves the screen once the workout is not the active one any more, to its log after a finish. */
+@Composable
+private fun LeaveWhenGone(
+    state: WorkoutUiState,
+    onNavigateUp: () -> Unit,
+    onShowLog: () -> Unit,
+) {
+    val leave by rememberUpdatedState(onNavigateUp)
+    val showLog by rememberUpdatedState(onShowLog)
+    LaunchedEffect(state.gone) {
+        if (state.gone) {
+            if (state.finished) showLog() else leave()
+        }
+    }
+}
+
 /** Lets the user pick an exercise with its equipment, given as their ids. */
 typealias ExercisePickerSlot = @Composable (onPick: (String, String) -> Unit, onDismiss: () -> Unit) -> Unit
 
@@ -168,6 +182,8 @@ fun WorkoutScreen(
     modifier: Modifier = Modifier,
 ) {
     var renaming by rememberSaveable { mutableStateOf(false) }
+    var noting by rememberSaveable { mutableStateOf<EditedNote?>(null) }
+    val note = OverflowAction(stringResource(R.string.workout_note)) { noting = EditedNote(NoteKind.WORKOUT) }
     val rename = OverflowAction(stringResource(R.string.workout_rename)) { renaming = true }
     val discard = OverflowAction(stringResource(R.string.workout_discard), callbacks.onDiscard)
     DenzScaffold(
@@ -182,13 +198,14 @@ fun WorkoutScreen(
         },
         actions =
             listOf(TopBarAction(DenzIcons.Finish, stringResource(R.string.workout_finish), callbacks.onFinish)),
-        overflowActions = listOfNotNull(rename.takeIf { state.canRename }, discard),
+        overflowActions = listOfNotNull(rename.takeIf { state.canRename }, note, discard),
         pinnedActions = { if (state.loaded) ActionBar(state, callbacks) },
         undoPrompt = state.undo,
         onUndo = callbacks.onUndoChange,
         onUndoPromptDismiss = callbacks.onUndoChangeDismiss,
     ) { padding ->
-        WorkoutContent(state, padding, callbacks, exerciseTitle)
+        WorkoutContent(state, padding, callbacks.copy(onOpenNote = { noting = it }), exerciseTitle)
+        noting?.let { NoteSheet(it, state, callbacks.onNote) { noting = null } }
         if (renaming) {
             RenameSheet(name = state.name, onRename = callbacks.onRename, onDismiss = { renaming = false })
         }
@@ -319,6 +336,7 @@ internal fun LazyListScope.sets(
     editing: String?,
     onToggleSet: (String) -> Unit,
 ) {
+    val openNote = { kind: NoteKind, id: String -> callbacks.onOpenNote(EditedNote(kind, id)) }
     items(exercise.sets, key = { it.id }) { set ->
         SetRow(
             set = set,
@@ -327,15 +345,30 @@ internal fun LazyListScope.sets(
             editing = editing == set.id,
             onToggle = { onToggleSet(set.id) },
             input = ValueInput(callbacks.onType, callbacks.onStep),
-            actions = SetActions(callbacks.onSkipSet, callbacks.onReopenSet),
+            actions = SetActions(callbacks.onSkipSet, callbacks.onReopenSet) { openNote(NoteKind.SET, it) },
         )
     }
-    if (exercise.canAddSet) {
-        item(key = "add-set-${exercise.id}") {
-            TextButton(
-                onClick = { callbacks.onAddSet(exercise.id) },
-                modifier = Modifier.padding(horizontal = 12.dp),
-            ) { Text(stringResource(R.string.workout_add_set)) }
+    val addNote = exercise.canNote && exercise.note == null
+    val addMachineNote = exercise.machineNote?.isEmpty() == true
+    if (exercise.canAddSet || addNote || addMachineNote) {
+        item(key = "add-${exercise.id}") {
+            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                if (exercise.canAddSet) {
+                    TextButton(onClick = { callbacks.onAddSet(exercise.id) }) {
+                        Text(stringResource(R.string.workout_add_set))
+                    }
+                }
+                if (addNote) {
+                    TextButton(onClick = { openNote(NoteKind.EXERCISE, exercise.id) }) {
+                        Text(stringResource(R.string.workout_add_note))
+                    }
+                }
+                if (addMachineNote) {
+                    TextButton(onClick = { openNote(NoteKind.MACHINE, exercise.id) }) {
+                        Text(stringResource(R.string.workout_add_machine_note))
+                    }
+                }
+            }
         }
     }
 }
@@ -355,6 +388,7 @@ private fun LazyListScope.currentExercise(
             ExercisePills(exercise, state, callbacks, Modifier.padding(horizontal = 24.dp))
         }
     }
+    notes(exercise, callbacks.onOpenNote)
     exercise.plates?.let { plates ->
         item(key = "plates") {
             PlateCalculator(plates, state.weightUnit, callbacks.onUseWeight, Modifier.padding(horizontal = 12.dp))

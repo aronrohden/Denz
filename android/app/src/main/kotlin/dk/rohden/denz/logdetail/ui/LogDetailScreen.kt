@@ -75,6 +75,11 @@ fun LogDetailScreen(
                     )
                 }
             }
+            state.note?.let { note ->
+                item(key = "note") {
+                    LogNote(R.string.workout_note, note, Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+                }
+            }
             items(state.exercises, key = { it.id }) { exercise -> LogExercise(exercise, state.units, exerciseTitle) }
         }
     }
@@ -91,6 +96,8 @@ private fun LogExercise(
             exercise.name?.let { exerciseTitle(it) }
                 ?: Text(stringResource(R.string.workout_exercise_missing), style = MaterialTheme.typography.titleMedium)
         }
+        exercise.planNote?.let { LogNote(R.string.workout_plan_note, it) }
+        exercise.note?.let { LogNote(R.string.workout_exercise_note, it) }
         exercise.sets.forEach { set ->
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).semantics(mergeDescendants = true) {},
@@ -107,8 +114,21 @@ private fun LogExercise(
                     )
                     val values = setValuesText(set.values, units, exercise.assisted)
                     if (values.isNotEmpty()) Text(values, style = MaterialTheme.typography.bodyLarge)
+                    set.note?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LogNote(
+    heading: Int,
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+        Text(stringResource(heading), style = MaterialTheme.typography.labelMedium)
+        Text(text, style = MaterialTheme.typography.bodyMedium)
     }
 }

@@ -1,6 +1,5 @@
 package dk.rohden.denz.workout.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,6 +36,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzIcons
@@ -68,12 +68,13 @@ internal data class ValueInput(
 internal data class SetActions(
     val onSkip: (String) -> Unit,
     val onReopen: (String) -> Unit,
+    val onNote: (String) -> Unit,
 )
 
 /**
  * One set with its status and values. The current set has value fields; a completed one opens them on a tap while
- * [onToggle] is given. A pending one is skipped from a long press, and a skipped one reopened. A screen reader reads
- * the set as one, with what it is compared with.
+ * [onToggle] is given. A long press offers to skip a pending one and to note something on any, and a skipped one is
+ * reopened. A screen reader reads the set as one, with what it is compared with.
  */
 @Composable
 internal fun SetRow(
@@ -91,7 +92,8 @@ internal fun SetRow(
     val label =
         set.number?.let { stringResource(R.string.workout_set_number, it) } ?: stringResource(R.string.workout_warmup)
     var details by rememberSaveable { mutableStateOf(false) }
-    val readAsOne = Modifier.setSemantics(set, onDetails = { details = true }, onSkip = { actions.onSkip(set.id) })
+    val menu = setActions(set, actions)
+    val readAsOne = Modifier.setSemantics(set, onDetails = { details = true }, menu)
     val references: @Composable (Modifier) -> Unit = { placed ->
         set.references?.let {
             ReferenceLine(label, it, assisted, units, details, { open -> details = open }, placed)
@@ -99,17 +101,13 @@ internal fun SetRow(
     }
     // The fields of the current set come before the comparison, so that large text never pushes them down.
     Column(modifier.fillMaxWidth().then(if (current) readAsOne else Modifier)) {
-        SkipOnLongPress(set.canSkip, { actions.onSkip(set.id) }) { longPress ->
+        SetMenu(menu, onClick = onToggle.takeIf { editable }) { press ->
             SetSummary(
                 set = set,
                 label = label,
                 assisted = assisted,
                 units = units,
-                modifier =
-                    Modifier
-                        .then(if (editable) Modifier.clickable(onClick = onToggle) else Modifier)
-                        .then(longPress)
-                        .then(if (current) Modifier else readAsOne),
+                modifier = press.then(if (current) Modifier else readAsOne),
             ) { if (!current) references(Modifier) }
         }
         ReopenButton(set.canReopen) { actions.onReopen(set.id) }
@@ -144,6 +142,14 @@ private fun SetSummary(
             Text(label, style = MaterialTheme.typography.labelLarge)
             val values = setValuesText(set.values, units, assisted)
             if (values.isNotEmpty()) Text(values, style = MaterialTheme.typography.bodyLarge)
+            set.note?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = SET_NOTE_LINES,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             comparison()
         }
     }

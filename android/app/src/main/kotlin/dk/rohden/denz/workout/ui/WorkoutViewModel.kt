@@ -10,6 +10,7 @@ import dk.rohden.denz.data.program.ProgramRepository
 import dk.rohden.denz.data.workout.ActiveWorkoutStore
 import dk.rohden.denz.data.workout.ClosedWorkouts
 import dk.rohden.denz.data.workout.HistoryReader
+import dk.rohden.denz.data.workout.MachineNoteRepository
 import dk.rohden.denz.di.DefaultDispatcher
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.workout.CompleteSet
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -56,6 +58,7 @@ class WorkoutViewModel
         gymReader: WorkoutGymReader,
         historyReader: HistoryReader,
         recoveryReader: WorkoutRecoveryReader,
+        machineNoteRepository: MachineNoteRepository,
         ids: IdGenerator,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
     ) : ViewModel() {
@@ -94,6 +97,18 @@ class WorkoutViewModel
                 .flatMapLatest { historyReader.observe(it, workoutId) }
                 // Nor for the history.
                 .onStart { emit(emptyMap()) }
+        private val machineNotes =
+            combine(workout, gymReader.observeGyms()) { current, gyms ->
+                val gymId = current?.gymId ?: gyms.firstOrNull { it.isDefault }?.id
+                gymId to current?.exercises.orEmpty().mapTo(mutableSetOf()) { it.exerciseId }
+            }.distinctUntilChanged()
+                .flatMapLatest { (gymId, ids) ->
+                    if (gymId == null) {
+                        flowOf(null)
+                    } else {
+                        machineNoteRepository.observe(gymId, ids).map { MachineNotes(gymId, it) }
+                    }
+                }.onStart { emit(null) }
         private val recovery =
             recoveryReader
                 .observe(workout)
@@ -110,7 +125,8 @@ class WorkoutViewModel
                     ::WorkoutReference,
                 ),
                 recovery,
-            ) { known, warnings -> known.copy(recovery = warnings) }
+                machineNotes,
+            ) { known, warnings, notes -> known.copy(recovery = warnings, machineNotes = notes) }
         private var lastShown = WorkoutUiState()
 
         /** The values of the sets as the user types and steps them. */
@@ -120,6 +136,8 @@ class WorkoutViewModel
             ExerciseChanges(viewModelScope, store, exercises, ids, dispatcher, values, ::active) { reference }
 
         val order = ExerciseOrder(store, values, ::active)
+
+        val notes = NoteEditor(store, machineNoteRepository, ::active) { reference }
 
         val uiState: StateFlow<WorkoutUiState> =
             combine(

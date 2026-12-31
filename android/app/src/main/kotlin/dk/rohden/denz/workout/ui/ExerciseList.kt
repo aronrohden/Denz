@@ -112,6 +112,7 @@ internal fun ExerciseList(
             reorder.ordered(state.exercises, { it.id }, { REORDER_GROUP }).forEach { exercise ->
                 item(key = exercise.id) { MovableRow(reorder, exercise, state, actions, exerciseTitle) }
                 if (!exercise.hasPending && exercise.id == opened) {
+                    notes(exercise, callbacks.onOpenNote)
                     sets(exercise, state, finished, editing, onToggleSet)
                 }
             }

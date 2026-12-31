@@ -43,6 +43,7 @@ data class LogSetModel(
     val number: Int?,
     val status: SetProgress,
     val values: SetValues,
+    val note: String? = null,
 )
 
 @Immutable
@@ -52,6 +53,8 @@ data class LogExerciseModel(
     val name: ExerciseName?,
     val assisted: Boolean,
     val sets: List<LogSetModel>,
+    val planNote: String? = null,
+    val note: String? = null,
 )
 
 @Immutable
@@ -67,6 +70,7 @@ data class LogDetailUiState(
     val exercises: List<LogExerciseModel> = emptyList(),
     val weightUnit: WeightUnit = WeightUnit.KG,
     val distanceUnit: DistanceUnit = DistanceUnit.KM,
+    val note: String? = null,
 ) {
     val units: UnitDefaults get() = UnitDefaults(weightUnit, distanceUnit)
 }
@@ -120,6 +124,7 @@ class LogDetailViewModel
                 loaded = true,
                 name = workout.name,
                 gymName = workout.gymName,
+                note = workout.note,
                 exercises =
                     workout.exercises.map { entry ->
                         val exercise = byId[entry.exerciseId]
@@ -139,8 +144,11 @@ class LogDetailViewModel
                                         number = if (set.kind == SetKind.Known.WARMUP) null else ++number,
                                         status = StatusRules.set(set, currentSetId = null),
                                         values = set.values,
+                                        note = set.note,
                                     )
                                 },
+                            planNote = entry.planNote,
+                            note = entry.note,
                         )
                     },
                 weightUnit = units.weightUnit,

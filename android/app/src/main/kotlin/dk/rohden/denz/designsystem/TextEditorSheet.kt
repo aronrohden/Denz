@@ -29,7 +29,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 
-/** One line of text in a sheet, handed on while it is typed. */
+/** A text in a sheet, handed on while it is typed. It is one line unless [multiline]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TextEditorSheet(
@@ -41,6 +41,7 @@ fun TextEditorSheet(
     error: @Composable (String) -> String?,
     onTextChange: (String) -> Unit,
     onDismiss: () -> Unit,
+    multiline: Boolean = false,
 ) {
     var typed by rememberSaveable { mutableStateOf(initialText) }
     val message = error(typed)
@@ -71,9 +72,12 @@ fun TextEditorSheet(
                 label = { Text(label) },
                 isError = message != null,
                 supportingText = message?.let { { Text(it) } },
-                singleLine = true,
+                singleLine = !multiline,
                 keyboardOptions =
-                    KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                    KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                        imeAction = if (multiline) ImeAction.Default else ImeAction.Done,
+                    ),
                 keyboardActions = KeyboardActions(onDone = { onDismiss() }),
             )
         }

@@ -13,6 +13,7 @@ import assertk.assertions.isTrue
 import dk.rohden.denz.data.gym.GymWeights
 import dk.rohden.denz.data.workout.ClosedWorkouts
 import dk.rohden.denz.data.workout.HistoryReader
+import dk.rohden.denz.data.workout.MachineNoteRepository
 import dk.rohden.denz.data.workout.toWorkout
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
@@ -111,6 +112,7 @@ class WorkoutViewModelTest {
                     WorkoutGymReader(data.gymRepository, GymWeights(data.database, data.preferences, Dispatchers.Main)),
                     HistoryReader(data.database, Dispatchers.Main),
                     workouts.recovery(),
+                    MachineNoteRepository(data.database, data.queue, data.clock),
                     data.ids,
                     Dispatchers.Main,
                 ),

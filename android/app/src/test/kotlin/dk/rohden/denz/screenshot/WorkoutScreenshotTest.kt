@@ -135,6 +135,30 @@ class WorkoutScreenshotTest(
         captureScreenRoboImage("src/test/screenshots/WorkoutChangeSheet_${case.name}.png")
     }
 
+    @Test
+    fun theNotesOfAWorkoutMatchTheirGoldenAndAreAccessible() {
+        val press =
+            exercise(
+                "press",
+                "Bench press",
+                ExerciseStatus.CURRENT,
+                set("one", 1, SetProgress.COMPLETED).copy(note = "knee felt off", canNote = true),
+                set("two", 2, SetProgress.CURRENT).copy(canNote = true),
+            ).copy(planNote = "pause at bottom", machineNote = "seat 4", note = "elbows in", canNote = true)
+        val noted = state.copy(exercises = listOf(press), primary = PrimaryAction.SetDone("two"))
+        rule.setContent {
+            MatrixHost {
+                ProvideRegionalSettings {
+                    WorkoutScreen(noted, WorkoutCallbacks(), exerciseTitle = { ExerciseTitle(it) })
+                }
+            }
+        }
+
+        rule.onNodeWithText("seat 4").assertExists()
+        rule.checkAccessibility(exemptingTheValueFieldsFromContrast("8", "60", "Reps", "Weight (kg)"))
+        rule.captureMatrixScreenshot("WorkoutNotes", case)
+    }
+
     private fun showChangeable() {
         val press =
             exercise(
