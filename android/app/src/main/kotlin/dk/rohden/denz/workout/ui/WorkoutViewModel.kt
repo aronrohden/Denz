@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dk.rohden.denz.data.masterdata.Exercise
 import dk.rohden.denz.data.masterdata.ExerciseRepository
 import dk.rohden.denz.data.program.ProgramRepository
 import dk.rohden.denz.data.workout.ActiveWorkoutStore
@@ -11,16 +12,14 @@ import dk.rohden.denz.data.workout.ClosedWorkouts
 import dk.rohden.denz.di.DefaultDispatcher
 import dk.rohden.denz.domain.workout.CompleteSet
 import dk.rohden.denz.domain.workout.CurrentRules
-import dk.rohden.denz.domain.workout.EditValues
 import dk.rohden.denz.domain.workout.PrefillRules
 import dk.rohden.denz.domain.workout.Rename
 import dk.rohden.denz.domain.workout.RequiredValues
-import dk.rohden.denz.domain.workout.SetField
-import dk.rohden.denz.domain.workout.SetStatus
+import dk.rohden.denz.domain.workout.SetGym
 import dk.rohden.denz.domain.workout.SkipExercise
+import dk.rohden.denz.domain.workout.SwitchOption
 import dk.rohden.denz.domain.workout.Workout
 import dk.rohden.denz.domain.workout.WorkoutEdit
-import dk.rohden.denz.domain.workout.with
 import dk.rohden.denz.sync.data.UndoPeriod
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -35,8 +34,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.Locale
 import javax.inject.Inject
@@ -54,10 +53,10 @@ class WorkoutViewModel
         private val undoPeriod: UndoPeriod,
         exercises: ExerciseRepository,
         programs: ProgramRepository,
+        gymReader: WorkoutGymReader,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
     ) : ViewModel() {
         private val workoutId: String = checkNotNull(savedState["workoutId"])
-        private val drafts = MutableStateFlow<Map<DraftKey, SetDraft>>(emptyMap())
 
         /** What takes the last SET DONE back, while that is on offer. */
         private val lastSet = MutableStateFlow<WorkoutEdit?>(null)
@@ -65,6 +64,10 @@ class WorkoutViewModel
 
         @Volatile
         private var finished = false
+
+        /** What the screen was last built with, which a tap steps by. */
+        @Volatile
+        private var reference = WorkoutReference()
 
         private val workout =
             combine(flow { emit(store.ensureLoaded()) }, store.workout) { _, active ->
@@ -75,16 +78,28 @@ class WorkoutViewModel
                 .map { current -> current?.exercises.orEmpty().mapTo(mutableSetOf()) { it.exerciseId } }
                 .distinctUntilChanged()
                 .flatMapLatest { exercises.observeByIds(it) }
+        private val equipment =
+            combine(workout, library) { current, known -> current?.gymId to equipmentIds(current, known) }
+                .distinctUntilChanged()
+                .flatMapLatest { (gymId, ids) -> gymReader.observeEquipment(gymId, ids) }
+                // Logging does not wait for the gym.
+                .onStart { emit(emptyMap()) }
+        private val references =
+            combine(library, programs.observeUnits(), gymReader.observeGyms(), equipment, ::WorkoutReference)
         private var lastShown = WorkoutUiState()
 
+        /** The values of the sets as the user types and steps them. */
+        val values = ValueEditor(savedState, viewModelScope, store, programs, ::active) { reference }
+
         val uiState: StateFlow<WorkoutUiState> =
-            combine(workout, library, programs.observeUnits(), drafts, lastSet) { current, known, units, drafts, undo ->
+            combine(workout, references, values.drafts, lastSet) { current, known, drafts, undo ->
+                reference = known
                 // What was last shown stays while the screen is leaving.
                 lastShown =
                     if (current == null) {
                         lastShown.copy(loaded = true, gone = true, finished = finished)
                     } else {
-                        workoutUiState(current, known, units, drafts).copy(canUndoSet = undo != null)
+                        workoutUiState(current, known, drafts).copy(canUndoSet = undo != null)
                     }
                 lastShown
             }.flowOn(dispatcher)
@@ -92,11 +107,12 @@ class WorkoutViewModel
 
         /** Completes the set the button showed; a second tap before the screen moved on does nothing. */
         fun setDone(setId: String) {
+            values.flush()
             val current = active() ?: return
             val edit = completion(current, setId) ?: return
             val inverse = edit.inverse(current)
             store.apply(edit)
-            clearDrafts(setId)
+            values.clearDrafts(setId)
             offerUndo(inverse)
         }
 
@@ -107,8 +123,8 @@ class WorkoutViewModel
             val entry = CurrentRules.currentExercise(current)?.takeUnless { it.readOnly }
             val set = CurrentRules.currentSet(current)?.takeIf { it.id == setId }
             if (entry == null || set == null) return null
-            val values = shownValues(entry, set, PrefillRules.prefill(entry), drafts.value)
-            return CompleteSet(set.id, values).takeIf { RequiredValues.missing(entry, values).isEmpty() }
+            val shown = shownValues(entry, set, PrefillRules.prefill(entry), values.drafts.value)
+            return CompleteSet(set.id, shown).takeIf { RequiredValues.missing(entry, shown).isEmpty() }
         }
 
         fun undoSet() {
@@ -118,45 +134,38 @@ class WorkoutViewModel
             store.apply(inverse)
         }
 
-        /** A valid value is stored at once, an invalid one never, and an empty one removes what was entered. */
-        fun type(
-            setId: String,
-            field: SetField,
-            text: String,
-            locale: Locale,
-        ) {
-            val units = uiState.value.takeIf { it.loaded }?.units ?: return
-            val set = active()?.set(setId) ?: return
-            val key = DraftKey(setId, field)
-            when (val input = parseSetInput(field, text, units, locale)) {
-                is SetInput.Invalid -> {
-                    drafts.update { it + (key to SetDraft(text, input.error)) }
-                }
-
-                is SetInput.Valid -> {
-                    drafts.update { if (input.value == null) it + (key to SetDraft(text)) else it - key }
-                    // A completed set keeps every value it needs.
-                    if (input.value != null || set.status == SetStatus.Known.PENDING) {
-                        store.apply(EditValues(setId, set.values.with(field, input.value)))
-                    }
-                }
-            }
+        fun setGym(gymId: String) {
+            val gym = reference.gyms.firstOrNull { it.id == gymId } ?: return
+            values.flush()
+            store.apply(SetGym(gym.id, gym.name))
         }
 
-        /** Forgets what was typed but not stored, so that the fields show the stored values again. */
-        fun clearDrafts(setId: String) = drafts.update { typed -> typed.filterKeys { it.setId != setId } }
+        fun switchOption(
+            exerciseEntryId: String,
+            optionId: String,
+        ) {
+            val entry = active()?.exercise(exerciseEntryId) ?: return
+            val option = reference.exercise(entry)?.options?.firstOrNull { it.id == optionId } ?: return
+            values.flush()
+            store.apply(SwitchOption(entry.id, option.id, option.convention))
+        }
 
-        fun skipExercise(exerciseEntryId: String) = store.apply(SkipExercise(exerciseEntryId))
+        fun skipExercise(exerciseEntryId: String) {
+            values.flush()
+            store.apply(SkipExercise(exerciseEntryId))
+        }
 
         fun rename(name: String) = store.apply(Rename(name))
 
         fun finish() {
+            values.flush()
             if (active() == null) return
             finished = true
             closedWorkouts.finish()
         }
 
         fun discard() {
+            values.flush()
             if (active() == null) return
             closedWorkouts.discard()
         }
@@ -173,3 +182,13 @@ class WorkoutViewModel
                 }
         }
     }
+
+private fun equipmentIds(
+    workout: Workout?,
+    library: List<Exercise>,
+): Set<String> {
+    val used = workout?.exercises.orEmpty().mapTo(mutableSetOf()) { it.exerciseId }
+    return library
+        .filter { it.id in used }
+        .flatMapTo(mutableSetOf()) { exercise -> exercise.options.map { it.equipmentId } }
+}

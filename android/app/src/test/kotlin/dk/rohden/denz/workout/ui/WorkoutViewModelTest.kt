@@ -10,6 +10,7 @@ import assertk.assertions.isFalse
 import assertk.assertions.isNotNull
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
+import dk.rohden.denz.data.gym.GymWeights
 import dk.rohden.denz.data.workout.ClosedWorkouts
 import dk.rohden.denz.data.workout.toWorkout
 import dk.rohden.denz.domain.exercise.TrackingType
@@ -106,6 +107,7 @@ class WorkoutViewModelTest {
                     period,
                     data.exerciseRepository,
                     data.programRepository,
+                    WorkoutGymReader(data.gymRepository, GymWeights(data.database, data.preferences, Dispatchers.Main)),
                     Dispatchers.Main,
                 ),
             )
@@ -179,7 +181,7 @@ class WorkoutViewModelTest {
     fun aChangedWeightTypedWithACommaCarriesToTheNextSet() {
         startPush()
 
-        viewModel.type(currentSet().id, SetField.WEIGHT, "62,5", DANISH)
+        viewModel.values.type(currentSet().id, SetField.WEIGHT, "62,5", DANISH)
         harness.awaitTrue { currentSet().values.weightKg == 62.5 }
         setDone()
 
@@ -205,7 +207,7 @@ class WorkoutViewModelTest {
         startPush()
         val id = currentSet().id
 
-        viewModel.type(id, SetField.REPS, "1500", Locale.US)
+        viewModel.values.type(id, SetField.REPS, "1500", Locale.US)
 
         harness.awaitTrue { currentSet().drafts.isNotEmpty() }
         assertThat((state.primary as PrimaryAction.SetDone).missing).isEqualTo(listOf(SetField.REPS))
@@ -218,7 +220,7 @@ class WorkoutViewModelTest {
     @Test
     fun aBodyweightSetIsCompletedWithItsRepsAndNoWeight() {
         startAdded(convention = WeightConvention.Known.BODYWEIGHT)
-        viewModel.type(currentSet().id, SetField.REPS, "15", Locale.US)
+        viewModel.values.type(currentSet().id, SetField.REPS, "15", Locale.US)
         harness.awaitTrue { (state.primary as PrimaryAction.SetDone).missing.isEmpty() }
 
         setDone()
@@ -231,11 +233,11 @@ class WorkoutViewModelTest {
     fun aDistanceWithoutADurationWaitsForTheDuration() {
         startAdded(trackingType = TrackingType.Known.DISTANCE_DURATION)
 
-        viewModel.type(currentSet().id, SetField.DISTANCE, "5", Locale.US)
+        viewModel.values.type(currentSet().id, SetField.DISTANCE, "5", Locale.US)
 
         harness.awaitTrue { currentSet().values.distanceM != null }
         assertThat((state.primary as PrimaryAction.SetDone).missing).isEqualTo(listOf(SetField.DURATION))
-        viewModel.type(currentSet().id, SetField.DURATION, "25:00", Locale.US)
+        viewModel.values.type(currentSet().id, SetField.DURATION, "25:00", Locale.US)
         harness.awaitTrue { (state.primary as PrimaryAction.SetDone).missing.isEmpty() }
     }
 
@@ -272,13 +274,14 @@ class WorkoutViewModelTest {
         val first = currentSet().id
         setDone()
 
-        viewModel.type(first, SetField.REPS, "7", Locale.US)
+        viewModel.values.type(first, SetField.REPS, "7", Locale.US)
+        harness.settle()
 
         awaitStored { storedSets()[0].values.reps == 7 }
         assertThat(storedSets()[0].status).isEqualTo(SetStatus.Known.COMPLETED)
         // An empty field removes nothing a completed set needs.
-        viewModel.type(first, SetField.REPS, "", Locale.US)
-        data.awaitWrites()
+        viewModel.values.type(first, SetField.REPS, "", Locale.US)
+        harness.settle()
         assertThat(storedSets()[0].values.reps).isEqualTo(7)
     }
 

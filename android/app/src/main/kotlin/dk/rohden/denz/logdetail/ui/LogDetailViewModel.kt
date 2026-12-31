@@ -62,6 +62,8 @@ data class LogDetailUiState(
     /** It is the workout this device runs, which is shown on the workout screen instead. */
     val activeId: String? = null,
     val name: String = "",
+    /** The copy of the gym's name, which outlives the gym. */
+    val gymName: String? = null,
     val exercises: List<LogExerciseModel> = emptyList(),
     val weightUnit: WeightUnit = WeightUnit.KG,
     val distanceUnit: DistanceUnit = DistanceUnit.KM,
@@ -117,6 +119,7 @@ class LogDetailViewModel
             return LogDetailUiState(
                 loaded = true,
                 name = workout.name,
+                gymName = workout.gymName,
                 exercises =
                     workout.exercises.map { entry ->
                         val exercise = byId[entry.exerciseId]

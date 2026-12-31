@@ -1,6 +1,7 @@
 package dk.rohden.denz.workout.ui
 
 import android.content.Context
+import android.os.Looper
 import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
@@ -43,6 +44,7 @@ import dk.rohden.denz.R
 import dk.rohden.denz.calendar.ui.CalendarViewMode
 import dk.rohden.denz.calendar.ui.CalendarViewModel
 import dk.rohden.denz.calendar.ui.SessionPreviewViewModel
+import dk.rohden.denz.data.gym.GymWeights
 import dk.rohden.denz.data.schedule.DayTicker
 import dk.rohden.denz.data.schedule.ScheduleRepository
 import dk.rohden.denz.data.schedule.ScheduleResumeEvents
@@ -90,8 +92,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Clock
+import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneOffset
 
@@ -337,10 +341,23 @@ class WorkoutFlowTest {
         rule.waitUntil(TIMEOUT_MILLIS) { statuses().first() == SetStatus.Known.COMPLETED }
         rule.onNodeWithText("Set 1").performClick()
         rule.onAllNodesWithText("Reps")[0].performTextReplacement("7")
+        // The pause in typing after which the value is stored.
+        rule.runOnIdle { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300)) }
 
         rule.waitUntil(TIMEOUT_MILLIS) { storedSets().first().values.reps == 7 }
         assertThat(storedSets().first().status).isEqualTo(SetStatus.Known.COMPLETED)
         rule.onNode(hasText("Set 1") and hasText("7 reps", substring = true)).assertIsDisplayed()
+    }
+
+    @Test
+    fun leavingTheScreenRightAfterTypingKeepsTheValue() {
+        workouts.startStrength()
+        startPushFromPlan()
+
+        rule.onNodeWithText("Reps").performTextReplacement("7")
+        rule.onNodeWithContentDescription(string(R.string.workout_minimise)).performClick()
+
+        rule.waitUntil(TIMEOUT_MILLIS) { storedSets().first().values.reps == 7 }
     }
 
     @Test
@@ -582,6 +599,7 @@ class WorkoutFlowTest {
                 UndoWindow(ApplicationProvider.getApplicationContext<Context>()),
                 data.exerciseRepository,
                 data.programRepository,
+                WorkoutGymReader(data.gymRepository, GymWeights(data.database, data.preferences, Dispatchers.Default)),
                 Dispatchers.Default,
             )
         }

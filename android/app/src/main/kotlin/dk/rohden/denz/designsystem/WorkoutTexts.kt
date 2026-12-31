@@ -8,6 +8,7 @@ import dk.rohden.denz.domain.format.formatNumber
 import dk.rohden.denz.domain.program.formatSetTime
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.UnitDefaults
+import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.domain.workout.SetValues
 import java.math.BigDecimal
 import java.util.Locale
@@ -27,18 +28,25 @@ fun setValuesText(
     val reps = values.reps?.let { pluralStringResource(R.plurals.workout_reps, it, it) }
     val weight =
         values.weightKg?.let {
-            val measure =
-                stringResource(
-                    R.string.program_measure,
-                    units.weightUnit.format(it, locale, WEIGHT_DIGITS),
-                    stringResource(units.weightUnit.labelResourceId),
-                )
+            val measure = weightText(it, units.weightUnit)
             if (assisted) stringResource(R.string.workout_assistance_value, measure) else measure
         }
     val distance = values.distanceM?.let { distanceText(it, units.distanceUnit, locale) }
     return listOfNotNull(reps, weight, distance, values.durationSeconds?.let(::formatSetTime))
         .joinToString(stringResource(R.string.workout_value_separator))
 }
+
+/** A weight in the user's unit, such as "62,5 kg". */
+@Composable
+fun weightText(
+    kilograms: Double,
+    unit: WeightUnit,
+): String =
+    stringResource(
+        R.string.program_measure,
+        unit.format(kilograms, LocalRegionalSettings.current.locale, WEIGHT_DIGITS),
+        stringResource(unit.labelResourceId),
+    )
 
 /** Short distances are read in metres where the unit is kilometres. */
 @Composable

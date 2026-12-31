@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -40,6 +41,7 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dk.rohden.denz.R
 import kotlinx.coroutines.delay
@@ -197,6 +199,7 @@ internal fun StepButton(
     icon: DenzIcons,
     description: String,
     enabled: Boolean,
+    minSize: Dp = Dp.Unspecified,
     onStep: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -220,6 +223,7 @@ internal fun StepButton(
             if (!repeated) step()
             repeated = false
         },
+        modifier = Modifier.sizeIn(minWidth = minSize, minHeight = minSize),
         enabled = enabled,
         interactionSource = interaction,
     ) {

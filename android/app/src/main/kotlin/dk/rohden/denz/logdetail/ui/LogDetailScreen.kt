@@ -66,6 +66,15 @@ fun LogDetailScreen(
         },
     ) { padding ->
         LazyColumn(modifier = Modifier.fillMaxWidth(), contentPadding = padding) {
+            state.gymName?.let { gym ->
+                item(key = "gym") {
+                    Text(
+                        text = stringResource(R.string.workout_training_at, gym),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                    )
+                }
+            }
             items(state.exercises, key = { it.id }) { exercise -> LogExercise(exercise, state.units, exerciseTitle) }
         }
     }

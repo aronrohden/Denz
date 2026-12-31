@@ -9,10 +9,13 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziATFAccessibilityCheckOptions
 import com.github.takahirom.roborazzi.RoborazziATFAccessibilityChecker
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckPreset
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResultUtils.matchesCheckNames
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResultUtils.matchesElements
@@ -21,19 +24,26 @@ import com.google.android.apps.common.testing.accessibility.framework.matcher.El
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.domain.exercise.ExerciseName
+import dk.rohden.denz.domain.gym.PlateLoad
+import dk.rohden.denz.domain.gym.PlateResult
 import dk.rohden.denz.domain.workout.ExerciseStatus
 import dk.rohden.denz.domain.workout.SetField
 import dk.rohden.denz.domain.workout.SetProgress
 import dk.rohden.denz.domain.workout.SetValues
+import dk.rohden.denz.domain.workout.Steps
 import dk.rohden.denz.exercises.ui.ExerciseTitle
 import dk.rohden.denz.home.ui.ResumableWorkout
 import dk.rohden.denz.home.ui.WorkoutEntryCard
 import dk.rohden.denz.home.ui.WorkoutEntryUiState
 import dk.rohden.denz.testing.string
+import dk.rohden.denz.workout.ui.GymChoice
+import dk.rohden.denz.workout.ui.MissingEquipmentModel
+import dk.rohden.denz.workout.ui.PlateModel
 import dk.rohden.denz.workout.ui.PrimaryAction
 import dk.rohden.denz.workout.ui.WORKOUT_CONTENT_TAG
 import dk.rohden.denz.workout.ui.WorkoutCallbacks
 import dk.rohden.denz.workout.ui.WorkoutExerciseModel
+import dk.rohden.denz.workout.ui.WorkoutGymModel
 import dk.rohden.denz.workout.ui.WorkoutScreen
 import dk.rohden.denz.workout.ui.WorkoutSetModel
 import dk.rohden.denz.workout.ui.WorkoutUiState
@@ -64,6 +74,63 @@ class WorkoutScreenshotTest(
     /** Every exercise and set status, told apart without colour. */
     @Test
     fun theStatusesInGreyscaleMatchTheirGoldenAndAreAccessible() = assertWorkout("WorkoutGreyscale", greyscale = true)
+
+    /** The gym, the step buttons, the missing-equipment pill and the plate calculator. */
+    @Test
+    fun theGymOfAWorkoutMatchesItsGoldenAndIsAccessible() {
+        showAtGym()
+
+        rule.onNodeWithText("Training at: Home").assertIsDisplayed()
+        rule.onNodeWithText("Barbell not at Home").assertIsDisplayed()
+        rule.checkAccessibility(exemptingTheValueFieldsFromContrast("8", "62.5", "Reps", "Weight (kg)"))
+        rule.captureMatrixScreenshot("WorkoutGym", case)
+    }
+
+    @Test
+    fun thePlateSheetMatchesItsGolden() {
+        showAtGym()
+
+        rule.onNodeWithText(string(R.string.workout_plates)).performScrollTo().performClick()
+
+        rule.onNodeWithText("Use 60 kg").assertIsDisplayed()
+        captureScreenRoboImage("src/test/screenshots/WorkoutPlateSheet_${case.name}.png")
+    }
+
+    private fun showAtGym() {
+        val current =
+            set("one", 1, SetProgress.CURRENT).copy(
+                values = SetValues(reps = 8, weightKg = 62.5),
+                steps =
+                    mapOf(
+                        SetField.REPS to Steps(down = 7.0, up = 9.0),
+                        SetField.WEIGHT to Steps(down = 60.0, up = null),
+                    ),
+            )
+        val press =
+            exercise("press", "Bench press", ExerciseStatus.CURRENT, current).copy(
+                plates =
+                    PlateModel(
+                        "one",
+                        62.5,
+                        20.0,
+                        PlateResult.Nearest(PlateLoad(60.0, listOf(20.0)), PlateLoad(70.0, listOf(20.0, 5.0))),
+                    ),
+                missingEquipment = MissingEquipmentModel("Barbell", emptyList(), canChange = true),
+            )
+        val atGym =
+            state.copy(
+                exercises = listOf(press),
+                primary = PrimaryAction.SetDone("one"),
+                gym = WorkoutGymModel("Home", "home", listOf(GymChoice("home", "Home"))),
+            )
+        rule.setContent {
+            MatrixHost {
+                ProvideRegionalSettings {
+                    WorkoutScreen(atGym, WorkoutCallbacks(), exerciseTitle = { ExerciseTitle(it) })
+                }
+            }
+        }
+    }
 
     private fun assertWorkout(
         subject: String,

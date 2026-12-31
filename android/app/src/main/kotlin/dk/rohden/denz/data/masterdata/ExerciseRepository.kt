@@ -40,6 +40,8 @@ data class ExerciseOption(
     val pbThreshold: PbThreshold? = null,
     val ownPbMinReps: Int? = null,
     val ownPbMinDistanceM: Double? = null,
+    /** Only told by [ExerciseRepository.observeByIds], whose options include the archived ones. */
+    val archived: Boolean = false,
 )
 
 /** An exercise as it is shown: deleted or missing references are already left out. */
@@ -214,6 +216,7 @@ class ExerciseRepository
                 database.muscleGroupDao().observeLive(),
                 database.variationDao().observeLive(),
             ) { exercises, options, muscleGroups, variations ->
+                val archived = options.filter { it.option.archived }.mapTo(mutableSetOf()) { it.option.id }
                 exerciseLibrary(
                     exercises,
                     options.map { it.copy(option = it.option.copy(archived = false)) },
@@ -221,7 +224,9 @@ class ExerciseRepository
                     variations,
                     nameWords,
                     DEFAULT_PB_MIN_REPS,
-                ).exercises
+                ).exercises.map { exercise ->
+                    exercise.copy(options = exercise.options.map { it.copy(archived = it.id in archived) })
+                }
             }.distinctUntilChanged()
 
         /**

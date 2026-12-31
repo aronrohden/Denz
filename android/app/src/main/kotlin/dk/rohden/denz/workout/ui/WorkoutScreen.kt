@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -17,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,6 +33,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzIconButton
@@ -59,6 +63,11 @@ data class WorkoutCallbacks(
     val onRename: (String) -> Unit = {},
     val onFinish: () -> Unit = {},
     val onDiscard: () -> Unit = {},
+    val onStep: (String, SetField, Boolean) -> Unit = { _, _, _ -> },
+    val onSetGym: (String) -> Unit = {},
+    val onUseWeight: (String, Double) -> Unit = { _, _ -> },
+    val onSwitchOption: (String, String) -> Unit = { _, _ -> },
+    val onReplaceExercise: (String) -> Unit = {},
 )
 
 @Composable
@@ -77,6 +86,8 @@ fun WorkoutRoute(
             if (state.finished) showLog() else leave()
         }
     }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.values.flush() }
+    DisposableEffect(viewModel) { onDispose { viewModel.values.flush() } }
     WorkoutScreen(
         state = state,
         callbacks =
@@ -84,12 +95,16 @@ fun WorkoutRoute(
                 onNavigateUp = onNavigateUp,
                 onSetDone = viewModel::setDone,
                 onUndoSet = viewModel::undoSet,
-                onType = viewModel::type,
-                onCloseSet = viewModel::clearDrafts,
+                onType = { set, field, text, locale -> viewModel.values.type(set, field, text, locale) },
+                onCloseSet = viewModel.values::clearDrafts,
                 onSkipExercise = viewModel::skipExercise,
                 onRename = viewModel::rename,
                 onFinish = viewModel::finish,
                 onDiscard = viewModel::discard,
+                onStep = viewModel.values::step,
+                onSetGym = viewModel::setGym,
+                onUseWeight = viewModel.values::useWeight,
+                onSwitchOption = viewModel::switchOption,
             ),
         exerciseTitle = exerciseTitle,
         modifier = modifier,
@@ -142,23 +157,23 @@ private fun WorkoutContent(
         editing?.let(callbacks.onCloseSet)
         editing = setId.takeIf { it != editing }
     }
-    LazyColumn(
-        modifier = Modifier.fillMaxWidth().testTag(WORKOUT_CONTENT_TAG),
-        contentPadding = padding,
-    ) {
-        if (state.loaded && state.exercises.isEmpty()) {
-            item {
-                Text(
-                    text = stringResource(R.string.workout_no_exercises),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
-                )
+    Column(Modifier.fillMaxSize().padding(padding)) {
+        if (state.loaded) GymChip(state.gym, callbacks.onSetGym, Modifier.padding(horizontal = 24.dp))
+        LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f).testTag(WORKOUT_CONTENT_TAG)) {
+            if (state.loaded && state.exercises.isEmpty()) {
+                item {
+                    Text(
+                        text = stringResource(R.string.workout_no_exercises),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                    )
+                }
             }
+            state.exercises.firstOrNull { it.id == state.currentExerciseId }?.let { current ->
+                currentExercise(current, state, callbacks, exerciseTitle, editing, toggleSet)
+            }
+            exerciseOverview(state, callbacks, expanded, { expanded = it }, editing, toggleSet)
         }
-        state.exercises.firstOrNull { it.id == state.currentExerciseId }?.let { current ->
-            currentExercise(current, state, callbacks, exerciseTitle, editing, toggleSet)
-        }
-        exerciseOverview(state, callbacks, expanded, { expanded = it }, editing, toggleSet)
     }
 }
 
@@ -199,12 +214,14 @@ private fun LazyListScope.exerciseOverview(
                     units = state.units,
                     editing = editing == set.id,
                     onToggle = { onToggleSet(set.id) },
-                    onType = callbacks.onType,
+                    input = callbacks.valueInput,
                 )
             }
         }
     }
 }
+
+private val WorkoutCallbacks.valueInput: ValueInput get() = ValueInput(onType, onStep)
 
 private fun LazyListScope.currentExercise(
     exercise: WorkoutExerciseModel,
@@ -215,6 +232,22 @@ private fun LazyListScope.currentExercise(
     onToggleSet: (String) -> Unit,
 ) {
     item(key = "current") { CurrentHeader(exercise, exerciseTitle) }
+    exercise.missingEquipment?.let { missing ->
+        item(key = "missing-equipment") {
+            MissingEquipmentPill(
+                missing = missing,
+                gym = state.gym.name.orEmpty(),
+                onSwitch = { callbacks.onSwitchOption(exercise.id, it) },
+                onReplace = { callbacks.onReplaceExercise(exercise.id) },
+                modifier = Modifier.padding(horizontal = 24.dp),
+            )
+        }
+    }
+    exercise.plates?.let { plates ->
+        item(key = "plates") {
+            PlateCalculator(plates, state.weightUnit, callbacks.onUseWeight, Modifier.padding(horizontal = 12.dp))
+        }
+    }
     if (exercise.readOnly) {
         item(key = "read-only") {
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
@@ -232,7 +265,7 @@ private fun LazyListScope.currentExercise(
             units = state.units,
             editing = editing == set.id,
             onToggle = { onToggleSet(set.id) },
-            onType = callbacks.onType,
+            input = callbacks.valueInput,
         )
     }
 }

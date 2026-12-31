@@ -1,9 +1,14 @@
 package dk.rohden.denz.workout.ui
 
 import androidx.compose.runtime.Immutable
+import dk.rohden.denz.data.gym.EquipmentAtGym
+import dk.rohden.denz.data.gym.GymOverview
 import dk.rohden.denz.data.masterdata.Exercise
+import dk.rohden.denz.data.masterdata.ExerciseOption
 import dk.rohden.denz.domain.exercise.ExerciseName
 import dk.rohden.denz.domain.exercise.WeightConvention
+import dk.rohden.denz.domain.gym.PlateResult
+import dk.rohden.denz.domain.gym.WeightProfile
 import dk.rohden.denz.domain.program.SetKind
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.UnitDefaults
@@ -17,17 +22,22 @@ import dk.rohden.denz.domain.workout.SetProgress
 import dk.rohden.denz.domain.workout.SetStatus
 import dk.rohden.denz.domain.workout.SetValues
 import dk.rohden.denz.domain.workout.StatusRules
+import dk.rohden.denz.domain.workout.Steps
+import dk.rohden.denz.domain.workout.ValueSteps
 import dk.rohden.denz.domain.workout.Workout
 import dk.rohden.denz.domain.workout.WorkoutExercise
 import dk.rohden.denz.domain.workout.WorkoutSet
+import dk.rohden.denz.domain.workout.get
 import dk.rohden.denz.domain.workout.with
 
 /** A field whose typed text is not stored. */
 @Immutable
 data class SetDraft(
     val text: String,
-    /** Null for an empty field, which is only missing. */
+    /** Null for a value that is waiting to be stored and for an empty field, which is only missing. */
     val error: SetInputError? = null,
+    /** The typed value while it is waiting to be stored. */
+    val value: Double? = null,
 )
 
 data class DraftKey(
@@ -46,6 +56,47 @@ data class WorkoutSetModel(
     /** The fields that can be edited, empty for a set that is read-only. */
     val fields: List<SetField> = emptyList(),
     val drafts: Map<SetField, SetDraft> = emptyMap(),
+    /** The fields with − and + buttons. */
+    val steps: Map<SetField, Steps> = emptyMap(),
+)
+
+@Immutable
+data class GymChoice(
+    val id: String,
+    val name: String,
+)
+
+@Immutable
+data class WorkoutGymModel(
+    /** Null while there is no gym, and everything is available. */
+    val name: String? = null,
+    val selectedId: String? = null,
+    val choices: List<GymChoice> = emptyList(),
+)
+
+/** How the current set's weight is loaded on the bar. */
+@Immutable
+data class PlateModel(
+    val setId: String,
+    val targetKg: Double,
+    val barKg: Double,
+    val result: PlateResult,
+)
+
+@Immutable
+data class SwapOption(
+    val optionId: String,
+    val equipment: String,
+)
+
+/** The gym does not have the equipment of the exercise. */
+@Immutable
+data class MissingEquipmentModel(
+    val equipment: String,
+    /** The other equipment the gym has, in the user's order. */
+    val options: List<SwapOption>,
+    /** False once a set is completed, when the exercise can no longer be changed. */
+    val canChange: Boolean,
 )
 
 @Immutable
@@ -60,6 +111,9 @@ data class WorkoutExerciseModel(
     /** Stored by a newer app version in a way this one cannot read. */
     val readOnly: Boolean = false,
     val assisted: Boolean = false,
+    /** Null where no plate calculator is offered. */
+    val plates: PlateModel? = null,
+    val missingEquipment: MissingEquipmentModel? = null,
 )
 
 /** What the pinned button does. */
@@ -91,11 +145,30 @@ data class WorkoutUiState(
     val canUndoSet: Boolean = false,
     val weightUnit: WeightUnit = WeightUnit.KG,
     val distanceUnit: DistanceUnit = DistanceUnit.KM,
+    val gym: WorkoutGymModel = WorkoutGymModel(),
 ) {
     val units: UnitDefaults get() = UnitDefaults(weightUnit, distanceUnit)
 }
 
-/** The values [set] shows: what is stored on it, or else what is prefilled, without what a draft holds back. */
+/** What a workout is shown with besides itself. */
+internal data class WorkoutReference(
+    val exercises: List<Exercise> = emptyList(),
+    val units: UnitDefaults = UnitDefaults(WeightUnit.KG, DistanceUnit.KM),
+    val gyms: List<GymOverview> = emptyList(),
+    /** By equipment id, at the workout's gym. */
+    val equipment: Map<String, EquipmentAtGym> = emptyMap(),
+) {
+    private val byId = exercises.associateBy { it.id }
+
+    fun exercise(entry: WorkoutExercise): Exercise? = byId[entry.exerciseId]
+
+    fun option(entry: WorkoutExercise): ExerciseOption? =
+        exercise(entry)?.options?.firstOrNull { it.id == entry.optionId }
+
+    fun equipmentOf(entry: WorkoutExercise): EquipmentAtGym? = option(entry)?.let { equipment[it.equipmentId] }
+}
+
+/** The values [set] shows: what is stored on it, or else what is prefilled, with what is typed but not stored. */
 internal fun shownValues(
     exercise: WorkoutExercise,
     set: WorkoutSet,
@@ -109,20 +182,18 @@ internal fun shownValues(
             else -> prefill.getValue(set.id)
         }
     return RequiredValues.fields(exercise).fold(stored) { values, field ->
-        if (DraftKey(set.id, field) in drafts) values.with(field, null) else values
+        drafts[DraftKey(set.id, field)]?.let { values.with(field, it.value) } ?: values
     }
 }
 
 internal fun workoutUiState(
     workout: Workout,
-    library: List<Exercise>,
-    units: UnitDefaults,
+    reference: WorkoutReference,
     drafts: Map<DraftKey, SetDraft>,
 ): WorkoutUiState {
-    val byId = library.associateBy { it.id }
     val current = CurrentRules.currentExercise(workout)
     val currentSet = CurrentRules.currentSet(workout)
-    val exercises = workout.exercises.map { it.toModel(byId[it.exerciseId], current?.id, currentSet?.id, drafts) }
+    val exercises = workout.exercises.map { it.toModel(reference, current?.id, currentSet?.id, drafts) }
     return WorkoutUiState(
         loaded = true,
         name = workout.name,
@@ -130,8 +201,21 @@ internal fun workoutUiState(
         exercises = exercises,
         currentExerciseId = current?.id,
         primary = primaryAction(current, currentSet, drafts),
-        weightUnit = units.weightUnit,
-        distanceUnit = units.distanceUnit,
+        weightUnit = reference.units.weightUnit,
+        distanceUnit = reference.units.distanceUnit,
+        gym = gymModel(workout, reference.gyms),
+    )
+}
+
+private fun gymModel(
+    workout: Workout,
+    gyms: List<GymOverview>,
+): WorkoutGymModel {
+    val default = gyms.firstOrNull { it.isDefault }
+    return WorkoutGymModel(
+        name = workout.gymName ?: default?.name,
+        selectedId = workout.gymId ?: default?.id,
+        choices = gyms.map { GymChoice(it.id, it.name) },
     )
 }
 
@@ -153,42 +237,78 @@ private fun primaryAction(
 private val WorkoutExercise.assisted: Boolean get() = convention == WeightConvention.Known.ASSISTED
 
 private fun WorkoutExercise.toModel(
-    known: Exercise?,
+    reference: WorkoutReference,
     currentEntryId: String?,
     currentSetId: String?,
     drafts: Map<DraftKey, SetDraft>,
 ): WorkoutExerciseModel {
+    val known = reference.exercise(this)
     val prefill = PrefillRules.prefill(this)
     val fields = RequiredValues.fields(this)
+    val profile = reference.equipmentOf(this)?.profile
     var number = 0
     val working = sets.filter { it.kind != SetKind.Known.WARMUP }
+    val models =
+        sets.map { set ->
+            val editable = !readOnly && !set.readOnly && set.status != SetStatus.Known.SKIPPED
+            val values = if (readOnly) prefill.getValue(set.id) else shownValues(this, set, prefill, drafts)
+            WorkoutSetModel(
+                id = set.id,
+                number = if (set.kind == SetKind.Known.WARMUP) null else ++number,
+                status = StatusRules.set(set, currentSetId),
+                values = values,
+                fields = if (editable) fields else emptyList(),
+                drafts =
+                    fields
+                        .mapNotNull { field -> drafts[DraftKey(set.id, field)]?.let { field to it } }
+                        .toMap(),
+                steps =
+                    if (editable) {
+                        fields
+                            .mapNotNull { field ->
+                                ValueSteps.of(field, values[field], profile, reference.units)?.let { field to it }
+                            }.toMap()
+                    } else {
+                        emptyMap()
+                    },
+            )
+        }
     return WorkoutExerciseModel(
         id = id,
-        name = known?.let { exercise -> exercise.options.firstOrNull { it.id == optionId }?.name ?: exercise.name },
-        sets =
-            sets.map { set ->
-                val editable = !readOnly && !set.readOnly && set.status != SetStatus.Known.SKIPPED
-                WorkoutSetModel(
-                    id = set.id,
-                    number = if (set.kind == SetKind.Known.WARMUP) null else ++number,
-                    status = StatusRules.set(set, currentSetId),
-                    values =
-                        if (readOnly) {
-                            prefill.getValue(set.id)
-                        } else {
-                            shownValues(this, set, prefill, drafts)
-                        },
-                    fields = if (editable) fields else emptyList(),
-                    drafts =
-                        fields
-                            .mapNotNull { field -> drafts[DraftKey(set.id, field)]?.let { field to it } }
-                            .toMap(),
-                )
-            },
+        name = reference.option(this)?.name ?: known?.name,
+        sets = models,
         status = StatusRules.exercise(this, currentEntryId),
         completedSets = working.count { it.status == SetStatus.Known.COMPLETED },
         workingSets = working.size,
         readOnly = readOnly,
         assisted = assisted,
+        plates = plates(profile, models.firstOrNull { it.id == currentSetId }),
+        missingEquipment = missingEquipment(reference),
     )
+}
+
+private fun WorkoutExercise.plates(
+    profile: WeightProfile?,
+    currentSet: WorkoutSetModel?,
+): PlateModel? {
+    val bar = (profile as? WeightProfile.Bar).takeIf { convention == WeightConvention.Known.TOTAL_INCL_BAR }
+    val target = currentSet?.values?.weightKg
+    if (bar == null || target == null) return null
+    return PlateModel(currentSet.id, target, bar.barKg, bar.plates(target))
+}
+
+private fun WorkoutExercise.missingEquipment(reference: WorkoutReference): MissingEquipmentModel? {
+    val option = reference.option(this)
+    if (readOnly || option == null || reference.equipmentOf(this)?.available != false) return null
+    val canChange = !hasCompleted
+    val others =
+        reference
+            .exercise(this)
+            ?.options
+            .orEmpty()
+            .filter { it.id != option.id && !it.archived && it.convention is WeightConvention.Known }
+            .filter { reference.equipment[it.equipmentId]?.available == true }
+            .sortedBy { it.position }
+            .map { SwapOption(it.id, it.equipmentName) }
+    return MissingEquipmentModel(option.equipmentName, if (canChange) others else emptyList(), canChange)
 }
