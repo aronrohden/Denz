@@ -2,11 +2,13 @@ package dk.rohden.denz.workout.ui
 
 import android.content.Context
 import android.os.Looper
+import android.view.View
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -15,6 +17,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -25,7 +28,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -46,7 +52,6 @@ import dk.rohden.denz.data.schedule.ScheduleZoneProvider
 import dk.rohden.denz.data.workout.ClosedWorkouts
 import dk.rohden.denz.data.workout.HistoryReader
 import dk.rohden.denz.data.workout.MachineNoteRepository
-import dk.rohden.denz.data.workout.WorkoutRepository
 import dk.rohden.denz.designsystem.LocalRegionalSettings
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DenzTheme
@@ -77,6 +82,7 @@ import dk.rohden.denz.testing.WorkoutFixture
 import dk.rohden.denz.testing.emptyExercisesViewModel
 import dk.rohden.denz.testing.emptyGymsViewModel
 import dk.rohden.denz.testing.emptyProgramsViewModel
+import dk.rohden.denz.testing.importViewModel
 import dk.rohden.denz.testing.memoryDevicePreferences
 import dk.rohden.denz.testing.rememberHomeViewModel
 import dk.rohden.denz.testing.rememberProfileViewModel
@@ -107,6 +113,10 @@ internal abstract class WorkoutFlowBase {
 
     protected lateinit var navController: NavHostController
     protected lateinit var backDispatcher: OnBackPressedDispatcher
+    protected lateinit var view: View
+
+    /** Set before the app is shown, to restore it later as after the process has ended. */
+    protected var restoration: StateRestorationTester? = null
     protected val closed by lazy { ClosedWorkouts(workouts.store) }
     protected val workouts by lazy { WorkoutFixture(data, zone = ZoneOffset.UTC) }
     protected val schedules by lazy {
@@ -269,7 +279,8 @@ internal abstract class WorkoutFlowBase {
                 clock = data.clock,
             )
         calendar.setViewMode(CalendarViewMode.LIST)
-        rule.setContent {
+        val app: @Composable () -> Unit = {
+            view = LocalView.current
             backDispatcher = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
             navController = rememberNavController()
             DenzTheme {
@@ -278,29 +289,46 @@ internal abstract class WorkoutFlowBase {
                     CompositionLocalProvider(
                         LocalRegionalSettings provides regional.copy(datePattern = "EEEE, d MMMM yyyy"),
                     ) {
-                        ProvideWorkoutUndo(closed) {
-                            DenzApp(
-                                navController = navController,
-                                homeViewModelProvider = { rememberHomeViewModel() },
-                                profileViewModelProvider = { rememberProfileViewModel() },
-                                exercisesViewModelProvider = { emptyExercisesViewModel() },
-                                gymsViewModelProvider = { emptyGymsViewModel() },
-                                programsViewModelProvider = { emptyProgramsViewModel() },
-                                calendarViewModelProvider = { remember(it) { calendar } },
-                                sessionPreviewViewModelProvider = { previewViewModel(it) },
-                                workoutEntryViewModelProvider = { entryViewModel() },
-                                workoutViewModelProvider = { workoutViewModel(it) },
-                                logDetailViewModelProvider = { logDetailViewModel(it) },
-                                settingsViewModelProvider = { rememberSettingsViewModel(null, null) },
-                                miniBarViewModelProvider = { miniBarViewModel() },
-                                exercisePickerViewModelProvider = { pickerViewModel() },
-                            )
+                        ProvideViewModelStore {
+                            ProvideWorkoutUndo(closed) {
+                                DenzApp(
+                                    navController = navController,
+                                    homeViewModelProvider = { rememberHomeViewModel() },
+                                    profileViewModelProvider = { rememberProfileViewModel() },
+                                    exercisesViewModelProvider = { emptyExercisesViewModel() },
+                                    gymsViewModelProvider = { emptyGymsViewModel() },
+                                    programsViewModelProvider = { emptyProgramsViewModel() },
+                                    calendarViewModelProvider = { remember(it) { calendar } },
+                                    sessionPreviewViewModelProvider = { previewViewModel(it) },
+                                    workoutEntryViewModelProvider = { entryViewModel() },
+                                    workoutViewModelProvider = { workoutViewModel(it) },
+                                    logDetailViewModelProvider = { logDetailViewModel(it) },
+                                    settingsViewModelProvider = { rememberSettingsViewModel(null, null) },
+                                    miniBarViewModelProvider = { miniBarViewModel() },
+                                    exercisePickerViewModelProvider = { pickerViewModel() },
+                                    importViewModelProvider = { importViewModel(data) },
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+        restoration?.setContent(app) ?: rule.setContent(app)
         rule.runOnIdle { navController.navigate(PlanGraph) }
+    }
+
+    /** A restored screen gets view models that hold nothing, as in a new process. */
+    @Composable
+    private fun ProvideViewModelStore(content: @Composable () -> Unit) {
+        if (restoration == null) return content()
+        val owner =
+            remember {
+                object : ViewModelStoreOwner {
+                    override val viewModelStore = ViewModelStore()
+                }
+            }
+        CompositionLocalProvider(LocalViewModelStoreOwner provides owner, content = content)
     }
 
     @Composable
@@ -321,14 +349,16 @@ internal abstract class WorkoutFlowBase {
 
     @Composable
     protected fun entryViewModel(): WorkoutEntryViewModel =
-        viewModel { WorkoutEntryViewModel(workouts.store, workouts.starter, data.exerciseRepository) }
+        viewModel {
+            WorkoutEntryViewModel(workouts.store, workouts.starter, data.exerciseRepository, workouts.repository)
+        }
 
     @Composable
     protected fun workoutViewModel(entry: NavBackStackEntry): WorkoutViewModel {
         val destination = entry.toRoute<WorkoutRoute>()
         return viewModel(entry) {
             WorkoutViewModel(
-                SavedStateHandle(mapOf("workoutId" to destination.workoutId)),
+                createSavedStateHandle(),
                 workouts.store,
                 closed,
                 UndoWindow(ApplicationProvider.getApplicationContext<Context>()),
@@ -338,6 +368,7 @@ internal abstract class WorkoutFlowBase {
                 HistoryReader(data.database, Dispatchers.Default),
                 workouts.recovery(dispatcher = Dispatchers.Default),
                 MachineNoteRepository(data.database, data.queue, data.clock),
+                workouts.device,
                 data.ids,
                 Dispatchers.Default,
             )
@@ -351,9 +382,11 @@ internal abstract class WorkoutFlowBase {
             LogDetailViewModel(
                 SavedStateHandle(mapOf("workoutId" to destination.workoutId)),
                 workouts.store,
-                WorkoutRepository(data.database),
+                workouts.repository,
                 data.exerciseRepository,
                 data.programRepository,
+                workouts.installId,
+                workouts.starter,
                 Dispatchers.Default,
             )
         }

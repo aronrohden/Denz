@@ -1,8 +1,10 @@
 package dk.rohden.denz.data.user
 
+import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.domain.recovery.RecoveryMode
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
+import dk.rohden.denz.domain.workout.AutoFinishSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.time.Duration
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -106,6 +109,76 @@ internal data class PlanningSelections(
     val crossProgramRecovery: Boolean? = null,
 )
 
+internal data class AutoFinishSelections(
+    val afterInactivity: Boolean? = null,
+    val timeout: Duration? = null,
+    val atMidnight: Boolean? = null,
+    val onNewStart: Boolean? = null,
+)
+
+internal data class DeviceWorkoutSelections(
+    val keepScreenOn: Boolean? = null,
+    val setDoneHaptics: Boolean? = null,
+)
+
+/** The Workout settings: when workouts finish themselves, which syncs, and how this device behaves during one. */
+internal class WorkoutSettingsEdits(
+    queue: LocalUserWriteQueue,
+    private val preferences: UserPreferencesRepository,
+    private val device: DevicePreferencesRepository,
+) {
+    private val synced =
+        RoomEdits(
+            queue,
+            AutoFinishSelections(),
+            preferences.observe().map {
+                val stored = it?.autoFinish ?: AutoFinishSettings()
+                AutoFinishSelections(stored.afterInactivity, stored.timeout, stored.atMidnight, stored.onNewStart)
+            },
+        )
+    private val local =
+        RoomEdits(
+            queue,
+            DeviceWorkoutSelections(),
+            device.observe().map { DeviceWorkoutSelections(it.keepScreenOnDuringWorkouts, it.setDoneHaptics) },
+        )
+    val autoFinish = synced.state
+    val deviceState = local.state
+
+    fun selectAfterInactivity(enabled: Boolean) =
+        synced.submit(
+            EditField.AFTER_INACTIVITY,
+            { preferences.setAutoFinish(AutoFinishChoice.AfterInactivity(enabled)) },
+        ) {
+            it.copy(afterInactivity = enabled)
+        }
+
+    fun selectTimeout(timeout: Duration) =
+        synced.submit(EditField.TIMEOUT, {
+            preferences.setAutoFinish(AutoFinishChoice.Timeout(timeout))
+        }) { it.copy(timeout = timeout) }
+
+    fun selectAtMidnight(enabled: Boolean) =
+        synced.submit(EditField.AT_MIDNIGHT, { preferences.setAutoFinish(AutoFinishChoice.AtMidnight(enabled)) }) {
+            it.copy(atMidnight = enabled)
+        }
+
+    fun selectOnNewStart(enabled: Boolean) =
+        synced.submit(EditField.ON_NEW_START, { preferences.setAutoFinish(AutoFinishChoice.OnNewStart(enabled)) }) {
+            it.copy(onNewStart = enabled)
+        }
+
+    fun selectKeepScreenOn(enabled: Boolean) =
+        local.submit(EditField.KEEP_SCREEN_ON, { device.setKeepScreenOnDuringWorkouts(enabled) }) {
+            it.copy(keepScreenOn = enabled)
+        }
+
+    fun selectSetDoneHaptics(enabled: Boolean) =
+        local.submit(EditField.SET_DONE_HAPTICS, { device.setSetDoneHaptics(enabled) }) {
+            it.copy(setDoneHaptics = enabled)
+        }
+}
+
 // Keep identity so a fast rollback still wakes collectors that last saw the same confirmed value.
 internal class EditState<T>(
     val value: T,
@@ -119,6 +192,12 @@ private enum class EditField {
     PB_MIN_REPS,
     RECOVERY_MODE,
     CROSS_PROGRAM_RECOVERY,
+    AFTER_INACTIVITY,
+    TIMEOUT,
+    AT_MIDNIGHT,
+    ON_NEW_START,
+    KEEP_SCREEN_ON,
+    SET_DONE_HAPTICS,
 }
 
 private class RoomEdits<T>(

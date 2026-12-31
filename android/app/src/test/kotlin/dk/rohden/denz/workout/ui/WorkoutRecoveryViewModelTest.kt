@@ -112,6 +112,7 @@ class WorkoutRecoveryViewModelTest {
                     HistoryReader(data.database, Dispatchers.Main),
                     reader,
                     MachineNoteRepository(data.database, data.queue, data.clock),
+                    workouts.device,
                     data.ids,
                     Dispatchers.Main,
                 ),

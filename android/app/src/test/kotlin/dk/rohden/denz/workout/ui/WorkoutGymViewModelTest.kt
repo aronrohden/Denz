@@ -166,6 +166,7 @@ class WorkoutGymViewModelTest {
                     HistoryReader(data.database, Dispatchers.Main),
                     workouts.recovery(),
                     MachineNoteRepository(data.database, data.queue, data.clock),
+                    workouts.device,
                     data.ids,
                     Dispatchers.Main,
                 ),

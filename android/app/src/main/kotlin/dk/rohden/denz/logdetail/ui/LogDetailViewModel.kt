@@ -9,7 +9,9 @@ import dk.rohden.denz.data.masterdata.Exercise
 import dk.rohden.denz.data.masterdata.ExerciseRepository
 import dk.rohden.denz.data.program.ProgramRepository
 import dk.rohden.denz.data.workout.ActiveWorkoutStore
+import dk.rohden.denz.data.workout.InstallId
 import dk.rohden.denz.data.workout.WorkoutRepository
+import dk.rohden.denz.data.workout.WorkoutStarter
 import dk.rohden.denz.di.DefaultDispatcher
 import dk.rohden.denz.domain.exercise.ExerciseName
 import dk.rohden.denz.domain.exercise.WeightConvention
@@ -21,17 +23,20 @@ import dk.rohden.denz.domain.workout.SetProgress
 import dk.rohden.denz.domain.workout.SetValues
 import dk.rohden.denz.domain.workout.StatusRules
 import dk.rohden.denz.domain.workout.Workout
+import dk.rohden.denz.domain.workout.WorkoutState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 private const val STOP_TIMEOUT_MILLIS = 5_000L
@@ -71,6 +76,12 @@ data class LogDetailUiState(
     val weightUnit: WeightUnit = WeightUnit.KG,
     val distanceUnit: DistanceUnit = DistanceUnit.KM,
     val note: String? = null,
+    /** It is active on another install. */
+    val inProgress: Boolean = false,
+    /** It can be taken over, as this device runs no workout of its own. */
+    val canContinue: Boolean = false,
+    /** Set while the note of an auto-finish is to be reviewed. */
+    val skippedByAutoFinish: Int? = null,
 ) {
     val units: UnitDefaults get() = UnitDefaults(weightUnit, distanceUnit)
 }
@@ -82,15 +93,23 @@ class LogDetailViewModel
     constructor(
         savedState: SavedStateHandle,
         store: ActiveWorkoutStore,
-        workouts: WorkoutRepository,
+        private val workouts: WorkoutRepository,
         exercises: ExerciseRepository,
         programs: ProgramRepository,
+        installId: InstallId,
+        private val starter: WorkoutStarter,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
     ) : ViewModel() {
         private val workoutId: String = checkNotNull(savedState["workoutId"])
         private val workout = workouts.observe(workoutId)
-        private val active =
-            combine(flow { emit(store.ensureLoaded()) }, store.workout) { _, current -> current?.id == workoutId }
+
+        /** The install and the id of the workout it runs. */
+        private val device =
+            flow {
+                store.ensureLoaded()
+                val install = installId.get()
+                emitAll(store.workout.map { install to it?.id }.distinctUntilChanged())
+            }
         private val library =
             workout
                 .map { current -> current?.exercises.orEmpty().mapTo(mutableSetOf()) { it.exerciseId } }
@@ -98,21 +117,43 @@ class LogDetailViewModel
                 .flatMapLatest { exercises.observeByIds(it) }
 
         val uiState: StateFlow<LogDetailUiState> =
-            combine(workout, library, programs.observeUnits(), active, ::state)
+            combine(workout, library, programs.observeUnits(), device, ::state)
                 .flowOn(dispatcher)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), LogDetailUiState())
+
+        /** The screen follows the workout over once it is this device's. */
+        fun continueHere() {
+            viewModelScope.launch { starter.continueHere(workoutId) }
+        }
+
+        fun dismissReview() = workouts.markReviewed(workoutId)
 
         private fun state(
             workout: Workout?,
             known: List<Exercise>,
             units: UnitDefaults,
-            active: Boolean,
-        ): LogDetailUiState =
-            when {
-                active -> LogDetailUiState(loaded = true, activeId = workoutId)
-                workout == null -> LogDetailUiState(loaded = true, gone = true)
-                else -> shown(workout, known, units)
+            device: Pair<String, String?>,
+        ): LogDetailUiState {
+            val (install, running) = device
+            return when {
+                running == workoutId -> {
+                    LogDetailUiState(loaded = true, activeId = workoutId)
+                }
+
+                workout == null -> {
+                    LogDetailUiState(loaded = true, gone = true)
+                }
+
+                else -> {
+                    val inProgress = workout.state == WorkoutState.Known.ACTIVE && workout.ownerInstallId != install
+                    shown(workout, known, units).copy(
+                        inProgress = inProgress,
+                        canContinue = inProgress && running == null,
+                        skippedByAutoFinish = workout.reviewCount.takeIf { workout.reviewPending && it > 0 },
+                    )
+                }
             }
+        }
 
         private fun shown(
             workout: Workout,

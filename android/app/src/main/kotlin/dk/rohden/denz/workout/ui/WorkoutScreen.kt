@@ -107,6 +107,7 @@ fun WorkoutRoute(
         replacing = null
     }
     LeaveWhenGone(state, onNavigateUp, onShowLog)
+    val onSetDone = setDoneOnThisDevice(state, viewModel::setDone)
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.values.flush() }
     DisposableEffect(viewModel) { onDispose { viewModel.values.flush() } }
     WorkoutScreen(
@@ -114,7 +115,7 @@ fun WorkoutRoute(
         callbacks =
             WorkoutCallbacks(
                 onNavigateUp = onNavigateUp,
-                onSetDone = viewModel::setDone,
+                onSetDone = onSetDone,
                 onUndoSet = viewModel::undoSet,
                 onType = { set, field, text, locale -> viewModel.values.type(set, field, text, locale) },
                 onCloseSet = viewModel.values::clearDrafts,
@@ -242,8 +243,10 @@ private fun WorkoutContent(
             modifier = modifier,
         )
     }
+    // Nothing that keeps its place may be composed empty first: the sheet would forget that it was expanded.
+    if (!state.loaded) return
     Column(Modifier.fillMaxSize().padding(padding)) {
-        if (state.loaded) GymChip(state.gym, callbacks.onSetGym, Modifier.padding(horizontal = 24.dp))
+        GymChip(state.gym, callbacks.onSetGym, Modifier.padding(horizontal = 24.dp))
         if (twoPanes) {
             Row(Modifier.fillMaxWidth().weight(1f)) {
                 ExerciseList(
@@ -288,7 +291,7 @@ private fun CurrentExercisePane(
 ) {
     val current = state.exercises.firstOrNull { it.id == state.currentExerciseId }
     LazyColumn(modifier = modifier.testTag(WORKOUT_CONTENT_TAG), contentPadding = contentPadding) {
-        if (state.loaded && state.exercises.isEmpty()) {
+        if (state.exercises.isEmpty()) {
             item {
                 Text(
                     text = stringResource(R.string.workout_no_exercises),
@@ -301,7 +304,7 @@ private fun CurrentExercisePane(
             currentExercise(it, state, callbacks, exerciseTitle, editing, onToggleSet) { onChange(it.id) }
             upNext(state.exercises, it)
         }
-        if (state.loaded && state.canAddExercise) {
+        if (state.canAddExercise) {
             item(key = "add-exercise") {
                 TextButton(onClick = callbacks.onAddExercise, modifier = Modifier.padding(horizontal = 12.dp)) {
                     Text(stringResource(R.string.workout_add_exercise))

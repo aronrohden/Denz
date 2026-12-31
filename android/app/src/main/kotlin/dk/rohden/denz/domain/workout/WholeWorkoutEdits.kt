@@ -200,6 +200,21 @@ data object Restore : WorkoutEdit() {
     override fun revert(before: Workout) = Discard(before.discardedAt)
 }
 
+/** Makes another install's active workout the one of [installId]. */
+data class ContinueHere(
+    val installId: String,
+) : WorkoutEdit() {
+    override fun applies(workout: Workout) =
+        workout.state == WorkoutState.Known.ACTIVE && workout.ownerInstallId != installId
+
+    override fun change(
+        workout: Workout,
+        now: Instant,
+    ) = workout.copy(ownerInstallId = installId)
+
+    override fun revert(before: Workout) = ContinueHere(before.ownerInstallId)
+}
+
 data class MarkReviewed(
     val reviewPending: Boolean = false,
 ) : WorkoutEdit() {

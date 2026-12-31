@@ -1,10 +1,14 @@
 package dk.rohden.denz.workout.ui
 
+import android.os.Looper
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -14,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
@@ -27,6 +32,8 @@ import dk.rohden.denz.domain.workout.AutoFinish
 import dk.rohden.denz.domain.workout.AutoFinishReason
 import dk.rohden.denz.domain.workout.ExerciseStatus
 import dk.rohden.denz.domain.workout.SetStatus
+import dk.rohden.denz.domain.workout.SkipSet
+import dk.rohden.denz.navigation.ImportRoute
 import dk.rohden.denz.navigation.LogDetailRoute
 import dk.rohden.denz.navigation.SettingsRoute
 import dk.rohden.denz.navigation.WorkoutRoute
@@ -36,8 +43,10 @@ import dk.rohden.denz.testing.setRow
 import dk.rohden.denz.testing.string
 import org.junit.Rule
 import org.junit.Test
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Clock
+import java.time.Duration
 
 private const val TIMEOUT_MILLIS = 5_000L
 private const val ELAPSED_AT_START = "00:00"
@@ -98,6 +107,83 @@ internal class WorkoutMovingFlowTest : WorkoutFlowBase() {
         assertThat(plannedOrder()).isEqualTo(planned)
         rule.onNodeWithTag(EXERCISE_LIST_TAG).assertIsDisplayed()
     }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun aFinishedExerciseShowsItsSetsInTheListWhereOneCanBeCorrected() {
+        startPushWithThePressFinished()
+        openList()
+
+        listRow("Barbell Bench press").performClick()
+        onList(hasText("Set 1")).performClick()
+        onList(hasSetTextAction() and hasText("Reps")).performTextReplacement("7")
+        // The pause in typing after which the value is stored.
+        rule.runOnIdle { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300)) }
+
+        awaitStored { storedSets().first().values.reps == 7 }
+        onList(hasText("Set 2")).assertIsDisplayed()
+        assertThat(storedSets().first().status).isEqualTo(SetStatus.Known.COMPLETED)
+        assertThat(currentExercise()).isEqualTo("fly")
+        rule.onNodeWithTag(EXERCISE_LIST_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun aSetAddedToAFinishedExerciseInTheListMakesItCurrentAndClosesTheList() {
+        startPushWithThePressFinished()
+        openList()
+        listRow("Barbell Bench press").performClick()
+        assertThat(currentExercise()).isEqualTo("fly")
+
+        onList(hasText(string(R.string.workout_add_set))).performClick()
+
+        rule.waitUntil(TIMEOUT_MILLIS) { currentExercise() == "press" }
+        awaitStored { rule.onAllNodesWithTag(EXERCISE_LIST_TAG).fetchSemanticsNodes().isEmpty() }
+        assertThat(statuses().take(3))
+            .isEqualTo(listOf(SetStatus.Known.COMPLETED, SetStatus.Known.SKIPPED, SetStatus.Known.PENDING))
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun aSetReopenedInTheListMakesItsExerciseCurrentAndClosesTheList() {
+        startPushWithThePressFinished()
+        openList()
+        listRow("Barbell Bench press").performClick()
+
+        onList(hasText(string(R.string.workout_reopen))).performClick()
+
+        rule.waitUntil(TIMEOUT_MILLIS) { currentExercise() == "press" }
+        awaitStored { rule.onAllNodesWithTag(EXERCISE_LIST_TAG).fetchSemanticsNodes().isEmpty() }
+        assertThat(statuses()[1]).isEqualTo(SetStatus.Known.PENDING)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun theMiniBarShowsOnTheImportScreen() {
+        startFromHome()
+        rule.onNodeWithContentDescription(string(R.string.workout_minimise)).performClick()
+        awaitTag(MINI_WORKOUT_BAR_TAG)
+
+        rule.runOnIdle { navController.navigate(ImportRoute()) }
+
+        awaitDestination<ImportRoute>()
+        awaitText(string(R.string.import_title))
+        rule.onNodeWithTag(MINI_WORKOUT_BAR_TAG).assertIsDisplayed()
+    }
+
+    /** "Push" with the press done and skipped, so that the fly is current. */
+    private fun startPushWithThePressFinished() {
+        workouts.startStrength()
+        startPushFromPlan()
+        rule.onNodeWithText(string(R.string.workout_set_done)).performClick()
+        rule.waitUntil(TIMEOUT_MILLIS) { statuses().first() == SetStatus.Known.COMPLETED }
+        rule.runOnIdle { workouts.store.apply(SkipSet(setOf(storedSets()[1].id))) }
+        rule.waitUntil(TIMEOUT_MILLIS) { currentExercise() == "fly" }
+        awaitExercise("Dumbbell Chest fly")
+    }
+
+    private fun onList(matcher: SemanticsMatcher) =
+        rule.onNode(matcher and hasAnyAncestor(hasTestTag(EXERCISE_LIST_TAG)))
 
     @Test
     @Config(qualifiers = "w411dp-h891dp")

@@ -6,14 +6,20 @@ import assertk.assertThat
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
+import assertk.assertions.isNotEqualTo
 import assertk.assertions.isNotNull
 import assertk.assertions.isNull
+import assertk.assertions.isTrue
 import dk.rohden.denz.data.program.ProgramRepository
 import dk.rohden.denz.data.schedule.ScheduleZoneProvider
+import dk.rohden.denz.data.user.AutoFinishChoice
 import dk.rohden.denz.data.workout.ActiveWorkoutStore
+import dk.rohden.denz.data.workout.AutoFinishSupervisor
 import dk.rohden.denz.data.workout.InstallId
 import dk.rohden.denz.data.workout.MachineNoteRepository
+import dk.rohden.denz.data.workout.PendingReview
 import dk.rohden.denz.data.workout.WorkoutLoggingBridgeImpl
+import dk.rohden.denz.data.workout.WorkoutRepository
 import dk.rohden.denz.data.workout.WorkoutStarter
 import dk.rohden.denz.data.workout.WorkoutWriter
 import dk.rohden.denz.data.workout.toWorkout
@@ -22,27 +28,35 @@ import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.program.SetKind
 import dk.rohden.denz.domain.schedule.PerformedState
+import dk.rohden.denz.domain.workout.AutoFinish
+import dk.rohden.denz.domain.workout.AutoFinishReason
+import dk.rohden.denz.domain.workout.CompleteSet
 import dk.rohden.denz.domain.workout.Discard
 import dk.rohden.denz.domain.workout.EditValues
+import dk.rohden.denz.domain.workout.SetStatus
 import dk.rohden.denz.domain.workout.SetValues
 import dk.rohden.denz.domain.workout.Workout
 import dk.rohden.denz.domain.workout.WorkoutEdit
 import dk.rohden.denz.domain.workout.WorkoutExercise
 import dk.rohden.denz.domain.workout.WorkoutSet
 import dk.rohden.denz.domain.workout.WorkoutState
+import dk.rohden.denz.sync.data.FirstFrame
 import dk.rohden.denz.testing.FakeSyncServer
 import dk.rohden.denz.testing.MutableClock
 import dk.rohden.denz.testing.SyncDevice
 import dk.rohden.denz.testing.SyncedLibrary
+import dk.rohden.denz.testing.TestProcess
 import dk.rohden.denz.testing.later
 import dk.rohden.denz.testing.syncAll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -52,6 +66,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.ZoneOffset
 import java.util.UUID
+
+private const val TIMEOUT_MILLIS = 10_000L
 
 private fun newId() = UUID.randomUUID().toString()
 
@@ -97,6 +113,7 @@ class WorkoutSyncTest {
     private suspend fun create(
         device: SyncDevice,
         state: WorkoutState.Known,
+        owner: String = newId(),
     ) {
         val now = device.clock.instant()
         val set = { id: String, position: Int -> WorkoutSet(id, position, SetKind.Known.WORKING) }
@@ -113,7 +130,7 @@ class WorkoutSyncTest {
                 zoneId = "UTC",
                 state = state,
                 lastActivityAt = now,
-                ownerInstallId = newId(),
+                ownerInstallId = owner,
                 exercises =
                     listOf(
                         WorkoutExercise(
@@ -199,22 +216,10 @@ class WorkoutSyncTest {
             create(phone, WorkoutState.Known.ACTIVE)
             syncAll(phone, tablet)
 
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            val database = tablet.fixture.database
-            val installId = InstallId(tablet.fixture.dataStore, IdGenerator { newId() })
-            val store = ActiveWorkoutStore(database, writer(tablet), installId, tablet.clock, tablet.fixture.scope)
-            val starter =
-                WorkoutStarter(
-                    database,
-                    store,
-                    ProgramRepository(database, SyncedLibrary(tablet).exercises, Dispatchers.Default),
-                    installId,
-                    IdGenerator { newId() },
-                    tablet.clock,
-                    ScheduleZoneProvider { ZoneOffset.UTC },
-                    context,
-                )
-            val bridge = WorkoutLoggingBridgeImpl(database, store, starter)
+            val app = app(tablet)
+            val store = app.store
+            val starter = app.starter
+            val bridge = WorkoutLoggingBridgeImpl(tablet.fixture.database, store, starter)
             val today =
                 tablet.clock
                     .instant()
@@ -230,6 +235,155 @@ class WorkoutSyncTest {
             assertThat(starter.startQuick()).isNotNull()
             assertThat(stored(tablet).state).isEqualTo(WorkoutState.Known.ACTIVE)
             assertThat(bridge.observePerformedInRange(today + 1, today + 1).first()).isEmpty()
+        }
+
+    @Test
+    fun aReviewNoteDismissedOnOneDeviceIsGoneOnTheOther() =
+        runTest {
+            signInBoth()
+            later(serverClock, phone, tablet)
+            create(phone, WorkoutState.Known.ACTIVE)
+            edit(phone, AutoFinish(phone.clock.instant(), AutoFinishReason.Known.INACTIVITY))
+            syncAll(phone, tablet)
+            assertThat(reviews(tablet).observePendingReviews().first())
+                .isEqualTo(listOf(PendingReview(workoutId, 1)))
+            later(serverClock, phone, tablet)
+
+            reviews(phone).markReviewed(workoutId)
+            phone.fixture.queue.submit {}
+            syncAll(phone, tablet)
+
+            assertThat(reviews(tablet).observePendingReviews().first()).isEmpty()
+            assertThat(stored(tablet).reviewPending).isFalse()
+        }
+
+    @Test
+    fun continuingOnTheOtherDeviceMovesTheWorkoutThere() =
+        runTest {
+            signInBoth()
+            later(serverClock, phone, tablet)
+            val onTablet = app(tablet)
+            create(tablet, WorkoutState.Known.ACTIVE, owner = onTablet.installId.get())
+            edit(tablet, CompleteSet(firstSet, SetValues(reps = 8)))
+            onTablet.store.ensureLoaded()
+            assertThat(onTablet.store.workout.value).isNotNull()
+            syncAll(tablet, phone)
+            later(serverClock, phone, tablet)
+            val onPhone = app(phone)
+
+            assertThat(onPhone.starter.continueHere(workoutId)).isTrue()
+
+            assertThat(
+                onPhone.store.workout.value
+                    ?.exercises
+                    ?.single()
+                    ?.sets
+                    ?.map { it.status },
+            ).isEqualTo(listOf(SetStatus.Known.COMPLETED, SetStatus.Known.PENDING))
+            phone.fixture.queue.submit {}
+            assertThat(stored(phone).ownerInstallId).isEqualTo(onPhone.installId.get())
+            assertThat(stored(phone).lastActivityAt).isEqualTo(phone.clock.instant())
+            syncAll(phone, tablet)
+
+            assertThat(stored(tablet).ownerInstallId).isEqualTo(onPhone.installId.get())
+            assertThat(stored(tablet).state).isEqualTo(WorkoutState.Known.ACTIVE)
+            // Neither the mini bar nor any start action sees it as the tablet's any more.
+            until { onTablet.store.workout.value == null }
+        }
+
+    @Test
+    fun aWorkoutStartedOnThePhoneFinishesTheOneStillRunningOnTheTablet() =
+        runTest {
+            signInBoth()
+            later(serverClock, phone, tablet)
+            val onTablet = app(tablet)
+            create(tablet, WorkoutState.Known.ACTIVE, owner = onTablet.installId.get())
+            syncAll(tablet, phone)
+            later(serverClock, phone, tablet)
+            val started = checkNotNull(app(phone).starter.startQuick())
+            phone.fixture.queue.submit {}
+            val startedAt = phone.clock.instant()
+            syncAll(phone, tablet)
+            val firstFrame = FirstFrame()
+            val front = TestProcess()
+
+            AutoFinishSupervisor(
+                firstFrame,
+                tablet.fixture.database,
+                onTablet.store,
+                tablet.fixture.preferences,
+                tablet.clock,
+                front.lifecycle,
+                tablet.fixture.scope,
+            ).start()
+            firstFrame.report()
+
+            until { stored(tablet).state == WorkoutState.Known.AUTO_FINISHED }
+            assertThat(started).isNotEqualTo(workoutId)
+            assertThat(stored(tablet).finishedAt).isEqualTo(startedAt)
+            assertThat(stored(tablet).autoFinishReason).isEqualTo(AutoFinishReason.Known.NEW_START)
+        }
+
+    @Test
+    fun aWorkoutPreferenceSyncsAndADevicePreferenceStaysOnItsDevice() =
+        runTest {
+            signInBoth()
+            later(serverClock, phone, tablet)
+
+            phone.fixture.preferences.setAutoFinish(AutoFinishChoice.AtMidnight(false))
+            tablet.fixture.device.setKeepScreenOnDuringWorkouts(false)
+            syncAll(phone, tablet, phone)
+
+            assertThat(autoFinish(tablet).atMidnight).isFalse()
+            assertThat(autoFinish(tablet).onNewStart).isTrue()
+            assertThat(keepsScreenOn(tablet)).isFalse()
+            assertThat(keepsScreenOn(phone)).isTrue()
+        }
+
+    private suspend fun autoFinish(device: SyncDevice) =
+        checkNotNull(
+            device.fixture.preferences
+                .observe()
+                .first(),
+        ).autoFinish
+
+    private suspend fun keepsScreenOn(device: SyncDevice) =
+        device.fixture.device
+            .observe()
+            .first()
+            .keepScreenOnDuringWorkouts
+
+    private fun reviews(device: SyncDevice) = WorkoutRepository(device.fixture.database, writer(device), device.clock)
+
+    private class App(
+        val installId: InstallId,
+        val store: ActiveWorkoutStore,
+        val starter: WorkoutStarter,
+    )
+
+    private fun app(device: SyncDevice): App {
+        val database = device.fixture.database
+        val installId = InstallId(device.fixture.dataStore, IdGenerator { newId() })
+        val store = ActiveWorkoutStore(database, writer(device), installId, device.clock, device.fixture.scope)
+        val starter =
+            WorkoutStarter(
+                database,
+                store,
+                ProgramRepository(database, SyncedLibrary(device).exercises, Dispatchers.Default),
+                installId,
+                IdGenerator { newId() },
+                device.clock,
+                ScheduleZoneProvider { ZoneOffset.UTC },
+                ApplicationProvider.getApplicationContext<Context>(),
+            )
+        return App(installId, store, starter)
+    }
+
+    private suspend fun until(condition: suspend () -> Boolean) =
+        withContext(Dispatchers.Default) {
+            withTimeout(TIMEOUT_MILLIS) {
+                while (!condition()) delay(10)
+            }
         }
 
     @Test

@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.masterdata.Exercise
 import dk.rohden.denz.data.masterdata.ExerciseRepository
 import dk.rohden.denz.data.program.ProgramRepository
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -59,6 +61,7 @@ class WorkoutViewModel
         historyReader: HistoryReader,
         recoveryReader: WorkoutRecoveryReader,
         machineNoteRepository: MachineNoteRepository,
+        devicePreferences: DevicePreferencesRepository,
         ids: IdGenerator,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
     ) : ViewModel() {
@@ -75,9 +78,11 @@ class WorkoutViewModel
         @Volatile
         private var reference = WorkoutReference()
 
+        // Read only once loaded, so that a restored screen never takes "not read yet" for "gone".
         private val workout =
-            combine(flow { emit(store.ensureLoaded()) }, store.workout) { _, active ->
-                active?.takeIf { it.id == workoutId }
+            flow {
+                store.ensureLoaded()
+                emitAll(store.workout.map { active -> active?.takeIf { it.id == workoutId } })
             }
         private val library =
             workout
@@ -126,7 +131,14 @@ class WorkoutViewModel
                 ),
                 recovery,
                 machineNotes,
-            ) { known, warnings, notes -> known.copy(recovery = warnings, machineNotes = notes) }
+                devicePreferences.observe(),
+            ) { known, warnings, notes, device ->
+                known.copy(
+                    recovery = warnings,
+                    machineNotes = notes,
+                    device = device,
+                )
+            }
         private var lastShown = WorkoutUiState()
 
         /** The values of the sets as the user types and steps them. */
@@ -153,22 +165,28 @@ class WorkoutViewModel
                     if (current == null) {
                         lastShown.copy(loaded = true, gone = true, finished = finished)
                     } else {
-                        workoutUiState(current, known, drafts).copy(canUndoSet = undo != null, undo = change?.prompt)
+                        workoutUiState(current, known, drafts).copy(
+                            canUndoSet = undo != null,
+                            undo = change?.prompt,
+                            keepScreenOn = known.device.keepScreenOnDuringWorkouts,
+                            setDoneHaptics = known.device.setDoneHaptics,
+                        )
                     }
                 lastShown
             }.flowOn(dispatcher)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), WorkoutUiState())
 
-        /** Completes the set the button showed; a second tap before the screen moved on does nothing. */
-        fun setDone(setId: String) {
+        /** Completes the set the button showed; a second tap before the screen moved on does nothing and is false. */
+        fun setDone(setId: String): Boolean {
             values.flush()
-            val current = active() ?: return
-            val edit = completion(current, setId) ?: return
+            val current = active()
+            val edit = current?.let { completion(it, setId) } ?: return false
             val inverse = edit.inverse(current)
             store.apply(edit)
             values.clearDrafts(setId)
             current.entryOfSet(setId)?.let { changes.offered.onSetCompleted(it.id) }
             offerUndo(inverse)
+            return true
         }
 
         private fun completion(

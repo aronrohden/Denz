@@ -4,10 +4,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,9 +24,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dk.rohden.denz.R
+import dk.rohden.denz.designsystem.AutoFinishNote
 import dk.rohden.denz.designsystem.DenzIconButton
 import dk.rohden.denz.designsystem.DenzIcons
 import dk.rohden.denz.designsystem.DenzScaffold
+import dk.rohden.denz.designsystem.PinnedActionBar
 import dk.rohden.denz.designsystem.SetStatusIcon
 import dk.rohden.denz.designsystem.setValuesText
 import dk.rohden.denz.domain.exercise.ExerciseName
@@ -44,7 +48,14 @@ fun LogDetailRoute(
     LaunchedEffect(state.gone, state.activeId) {
         state.activeId?.let(openWorkout) ?: if (state.gone) leave() else Unit
     }
-    LogDetailScreen(state, onNavigateUp, exerciseTitle, modifier)
+    LogDetailScreen(
+        state = state,
+        onNavigateUp = onNavigateUp,
+        exerciseTitle = exerciseTitle,
+        modifier = modifier,
+        onContinueHere = viewModel::continueHere,
+        onDismissReview = viewModel::dismissReview,
+    )
 }
 
 @Composable
@@ -53,6 +64,8 @@ fun LogDetailScreen(
     onNavigateUp: () -> Unit,
     exerciseTitle: @Composable (ExerciseName) -> Unit,
     modifier: Modifier = Modifier,
+    onContinueHere: () -> Unit = {},
+    onDismissReview: () -> Unit = {},
 ) {
     DenzScaffold(
         title = state.name,
@@ -64,8 +77,31 @@ fun LogDetailScreen(
                 onClick = onNavigateUp,
             )
         },
+        pinnedActions = {
+            if (state.canContinue) {
+                PinnedActionBar {
+                    Button(onClick = onContinueHere, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                        Text(stringResource(R.string.workout_continue_here))
+                    }
+                }
+            }
+        },
     ) { padding ->
         LazyColumn(modifier = Modifier.fillMaxWidth(), contentPadding = padding) {
+            if (state.inProgress) {
+                item(key = "in-progress") {
+                    Text(
+                        text = stringResource(R.string.workout_in_progress),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                    )
+                }
+            }
+            state.skippedByAutoFinish?.let { skipped ->
+                item(key = "review") {
+                    AutoFinishNote(skipped, onDismissReview, Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+                }
+            }
             state.gymName?.let { gym ->
                 item(key = "gym") {
                     Text(

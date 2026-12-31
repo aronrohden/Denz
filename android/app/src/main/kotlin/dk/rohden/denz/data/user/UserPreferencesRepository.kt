@@ -11,11 +11,34 @@ import dk.rohden.denz.domain.recovery.RecoveryMode
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.domain.units.defaultUnitsFor
+import dk.rohden.denz.domain.workout.AUTO_FINISH_TIMEOUTS
+import dk.rohden.denz.domain.workout.AutoFinishSettings
+import dk.rohden.denz.domain.workout.DEFAULT_AUTO_FINISH_TIMEOUT
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import javax.inject.Inject
+
+/** One choice in the settings of when workouts finish themselves. */
+sealed interface AutoFinishChoice {
+    data class AfterInactivity(
+        val enabled: Boolean,
+    ) : AutoFinishChoice
+
+    data class Timeout(
+        val timeout: Duration,
+    ) : AutoFinishChoice
+
+    data class AtMidnight(
+        val enabled: Boolean,
+    ) : AutoFinishChoice
+
+    data class OnNewStart(
+        val enabled: Boolean,
+    ) : AutoFinishChoice
+}
 
 data class UserPreferences(
     val weightUnit: WeightUnit,
@@ -27,6 +50,7 @@ data class UserPreferences(
     val showDefaultPrograms: Boolean = true,
     /** The user's choice, which may name a gym that is gone; see DefaultGymResolver. */
     val defaultGymId: String? = null,
+    val autoFinish: AutoFinishSettings = AutoFinishSettings(),
 )
 
 class UserPreferencesRepository
@@ -93,6 +117,50 @@ class UserPreferencesRepository
                 copy(defaultGymId = value, defaultGymIdChangedAt = at)
             }
 
+        suspend fun setAutoFinish(choice: AutoFinishChoice) =
+            when (choice) {
+                is AutoFinishChoice.AfterInactivity -> {
+                    change(
+                        choice.enabled,
+                        { autoFinishInactivity.chosenOrShown(autoFinishInactivityChangedAt) },
+                        { autoFinishInactivityChangedAt },
+                    ) { value, at ->
+                        copy(autoFinishInactivity = value, autoFinishInactivityChangedAt = at)
+                    }
+                }
+
+                is AutoFinishChoice.Timeout -> {
+                    require(choice.timeout in AUTO_FINISH_TIMEOUTS)
+                    change(
+                        choice.timeout.seconds.toDouble(),
+                        { autoFinishInactivitySeconds },
+                        { autoFinishInactivitySecondsChangedAt },
+                    ) { value, at ->
+                        copy(autoFinishInactivitySeconds = value, autoFinishInactivitySecondsChangedAt = at)
+                    }
+                }
+
+                is AutoFinishChoice.AtMidnight -> {
+                    change(
+                        choice.enabled,
+                        { autoFinishMidnight.chosenOrShown(autoFinishMidnightChangedAt) },
+                        { autoFinishMidnightChangedAt },
+                    ) { value, at ->
+                        copy(autoFinishMidnight = value, autoFinishMidnightChangedAt = at)
+                    }
+                }
+
+                is AutoFinishChoice.OnNewStart -> {
+                    change(
+                        choice.enabled,
+                        { autoFinishNewStart.chosenOrShown(autoFinishNewStartChangedAt) },
+                        { autoFinishNewStartChangedAt },
+                    ) { value, at ->
+                        copy(autoFinishNewStart = value, autoFinishNewStartChangedAt = at)
+                    }
+                }
+            }
+
         // A value that is already stored changes nothing.
         private suspend fun <T> change(
             value: T,
@@ -137,6 +205,14 @@ internal fun UserPreferencesEntity.toUserPreferences() =
         showDefaultExercises.chosenOrShown(showDefaultExercisesChangedAt),
         showDefaultPrograms.chosenOrShown(showDefaultProgramsChangedAt),
         defaultGymId,
+        AutoFinishSettings(
+            afterInactivity = autoFinishInactivity.chosenOrShown(autoFinishInactivityChangedAt),
+            timeout =
+                Duration.ofSeconds(autoFinishInactivitySeconds.toLong()).takeIf { it in AUTO_FINISH_TIMEOUTS }
+                    ?: DEFAULT_AUTO_FINISH_TIMEOUT,
+            atMidnight = autoFinishMidnight.chosenOrShown(autoFinishMidnightChangedAt),
+            onNewStart = autoFinishNewStart.chosenOrShown(autoFinishNewStartChangedAt),
+        ),
     )
 
 // A row pulled without the field holds false with no change time, which nobody chose.

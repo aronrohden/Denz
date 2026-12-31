@@ -21,7 +21,16 @@ internal fun NavGraphBuilder.home(
             val workoutEntry = workoutEntryViewModelProvider?.invoke()
             HomeScreenRoute(
                 viewModel = homeViewModelProvider(),
-                workoutEntry = workoutEntry?.let { { WorkoutEntryRoute(it, navController::openWorkout) } },
+                workoutEntry =
+                    workoutEntry?.let {
+                        {
+                            WorkoutEntryRoute(
+                                viewModel = it,
+                                onOpenWorkout = navController::openWorkout,
+                                onOpenLog = { id -> navController.navigate(LogDetailRoute(id)) },
+                            )
+                        }
+                    },
             )
         }
     }

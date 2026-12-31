@@ -7,6 +7,7 @@ import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import dk.rohden.denz.data.db.DenzDatabase
+import dk.rohden.denz.data.device.DevicePreferences
 import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.device.ThemeApplier
 import dk.rohden.denz.data.device.ThemeWriteQueue
@@ -20,6 +21,7 @@ import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.WeightUnit
+import dk.rohden.denz.domain.workout.AutoFinishSettings
 import dk.rohden.denz.home.ui.HomeViewModel
 import dk.rohden.denz.home.ui.RepositoryHomeStores
 import dk.rohden.denz.profile.ui.ProfileViewModel
@@ -89,8 +91,13 @@ internal class HomeStorage(
     fun settingsViewModel(): SettingsViewModel {
         val themeWrites = ThemeWriteQueue(ioScope)
         val applier = ThemeApplier(device, ioScope, setApplicationNightMode = {}, themeWriteQueue = themeWrites)
-        return SettingsViewModel(edits, device, applier, themeWrites, NoDefaultContentControls)
+        return SettingsViewModel(edits, device, applier, themeWrites, NoDefaultContentControls, preferences)
     }
+
+    fun storedAutoFinish(): AutoFinishSettings =
+        runBlocking(Dispatchers.IO) { checkNotNull(preferences.observe().first()).autoFinish }
+
+    fun storedDevicePreferences(): DevicePreferences = runBlocking(Dispatchers.IO) { device.observe().first() }
 
     fun withRoomWritesHeld(whileHeld: () -> Unit) {
         val started = CompletableDeferred<Unit>()

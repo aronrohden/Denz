@@ -13,6 +13,7 @@ import dk.rohden.denz.data.schedule.ScheduleZoneProvider
 import dk.rohden.denz.data.workout.ActiveWorkoutStore
 import dk.rohden.denz.data.workout.InstallId
 import dk.rohden.denz.data.workout.WorkoutLoggingBridgeImpl
+import dk.rohden.denz.data.workout.WorkoutRepository
 import dk.rohden.denz.data.workout.WorkoutStarter
 import dk.rohden.denz.data.workout.WorkoutWriter
 import dk.rohden.denz.domain.recovery.RecoveryExecutionCheck
@@ -45,8 +46,22 @@ internal class WorkoutFixture(
     private val dataStore = InstallDataStore()
     val installId = InstallId(dataStore, data.ids)
     val writer = WorkoutWriter(data.database, data.queue, data.clock)
-    val store = newStore()
-    val starter =
+    var store = newStore()
+        private set
+    var starter = newStarter()
+        private set
+    val bridge = WorkoutLoggingBridgeImpl(data.database, store, starter)
+    val repository = WorkoutRepository(data.database, writer, data.clock)
+    val device = memoryDevicePreferences()
+
+    /** Forgets everything held in memory, as when the process ends. The writes are stored first. */
+    fun endProcess() {
+        data.awaitWrites()
+        store = newStore()
+        starter = newStarter()
+    }
+
+    private fun newStarter() =
         WorkoutStarter(
             data.database,
             store,
@@ -57,7 +72,6 @@ internal class WorkoutFixture(
             ScheduleZoneProvider { zone },
             ApplicationProvider.getApplicationContext<Context>(),
         )
-    val bridge = WorkoutLoggingBridgeImpl(data.database, store, starter)
 
     /** The recovery check of a workout, over the stored recovery inputs and the logged workouts. */
     fun recovery(

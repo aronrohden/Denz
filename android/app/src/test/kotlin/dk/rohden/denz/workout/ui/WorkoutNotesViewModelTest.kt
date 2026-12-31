@@ -10,7 +10,6 @@ import dk.rohden.denz.data.gym.GymWeights
 import dk.rohden.denz.data.workout.ClosedWorkouts
 import dk.rohden.denz.data.workout.HistoryReader
 import dk.rohden.denz.data.workout.MachineNoteRepository
-import dk.rohden.denz.data.workout.WorkoutRepository
 import dk.rohden.denz.data.workout.toWorkout
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
@@ -76,6 +75,7 @@ class WorkoutNotesViewModelTest {
                     HistoryReader(data.database, Dispatchers.Main),
                     workouts.recovery(),
                     machineNotes,
+                    workouts.device,
                     data.ids,
                     Dispatchers.Main,
                 ),
@@ -212,9 +212,11 @@ class WorkoutNotesViewModelTest {
                 LogDetailViewModel(
                     SavedStateHandle(mapOf("workoutId" to workoutId)),
                     store,
-                    WorkoutRepository(data.database),
+                    workouts.repository,
                     data.exerciseRepository,
                     data.programRepository,
+                    workouts.installId,
+                    workouts.starter,
                     Dispatchers.Main,
                 ),
             )

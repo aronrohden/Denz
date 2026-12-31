@@ -17,6 +17,7 @@ import dk.rohden.denz.domain.workout.PlannedSource
 import dk.rohden.denz.domain.workout.SnapshotBuilder
 import dk.rohden.denz.domain.workout.Workout
 import dk.rohden.denz.domain.workout.WorkoutStart
+import dk.rohden.denz.domain.workout.WorkoutState
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -25,7 +26,7 @@ import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Starts workouts. Both starts are refused while this install has an active one. */
+/** Starts and takes over workouts. All are refused while this install has an active one. */
 @Singleton
 class WorkoutStarter
     @Inject
@@ -53,6 +54,21 @@ class WorkoutStarter
         suspend fun startQuick(): String? =
             startUnlessActive {
                 SnapshotBuilder.quick(start(context.getString(R.string.workout_quick_name)), idGenerator::newId)
+            }
+
+        /** Takes over a workout that is active on another install. False when it was refused. */
+        suspend fun continueHere(workoutId: String): Boolean =
+            starting.withLock {
+                store.ensureLoaded()
+                val other =
+                    database
+                        .workoutDao()
+                        .findIncludingDeleted(workoutId)
+                        ?.toWorkout()
+                        ?.takeIf { it.state == WorkoutState.Known.ACTIVE && it.discardedAt == null }
+                if (store.workout.value != null || other == null) return@withLock false
+                store.takeOver(other)
+                true
             }
 
         private suspend fun startUnlessActive(build: suspend () -> Workout?): String? =

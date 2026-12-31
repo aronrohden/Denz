@@ -3,6 +3,7 @@ package dk.rohden.denz.data.workout
 import androidx.room.withTransaction
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.di.ApplicationScope
+import dk.rohden.denz.domain.workout.ContinueHere
 import dk.rohden.denz.domain.workout.Workout
 import dk.rohden.denz.domain.workout.WorkoutEdit
 import dk.rohden.denz.domain.workout.WorkoutState
@@ -49,6 +50,7 @@ class ActiveWorkoutStore
         /** The workout the last start or reading was about, which an undo may still be for. */
         private var trackedId: String? = null
         private var stored: Workout? = null
+        private var thisInstall: String? = null
         private val pending = ArrayDeque<Pending>()
 
         val workout: StateFlow<Workout?> = state.asStateFlow()
@@ -69,6 +71,19 @@ class ActiveWorkoutStore
                 trackedId = workout.id
                 enqueue({ workout }) { writer.insert(workout, it) }
             }
+
+        /** Makes [other], active on another install, this one's. The caller has checked that none is active. */
+        suspend fun takeOver(other: Workout) {
+            val edit = ContinueHere(installId.get())
+            withContext(Dispatchers.Main.immediate) {
+                observe()
+                trackedId = other.id
+                val at = clock.instant().truncatedTo(ChronoUnit.MILLIS)
+                enqueue({ edit.apply(it?.takeIf { current -> current.id == other.id } ?: other, at) }) {
+                    writer.write(other.id, edit, at, it)
+                }
+            }
+        }
 
         /** Applies [edit] to the active workout, or to the one it was last applied to. Call on the main thread. */
         fun apply(edit: WorkoutEdit) {
@@ -126,6 +141,7 @@ class ActiveWorkoutStore
                     writer.committed to (dao.findActive(install) ?: tracked?.let { dao.findIncludingDeleted(it) })
                 }
             withContext(Dispatchers.Main.immediate) {
+                thisInstall = install
                 stored = rows?.toWorkout()
                 // A start made while reading keeps its own id.
                 if (trackedId == tracked) trackedId = stored?.id ?: trackedId
@@ -137,8 +153,14 @@ class ActiveWorkoutStore
 
         private fun publish() {
             val current = pending.fold(stored) { workout, entry -> entry.change(workout) }
-            state.value = current?.takeIf { it.state == WorkoutState.Known.ACTIVE && it.discardedAt == null }
+            state.value = current?.takeIf { it.isActiveHere() }
         }
+
+        /** Not one that was continued on another install, which is read for as long as it is tracked. */
+        private fun Workout.isActiveHere(): Boolean =
+            state == WorkoutState.Known.ACTIVE &&
+                discardedAt == null &&
+                (thisInstall == null || ownerInstallId == thisInstall)
 
         private class Pending(
             val sequence: Long,

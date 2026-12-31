@@ -1,6 +1,7 @@
 package dk.rohden.denz.workout.ui
 
 import androidx.compose.runtime.Immutable
+import dk.rohden.denz.data.device.DevicePreferences
 import dk.rohden.denz.data.gym.EquipmentAtGym
 import dk.rohden.denz.data.gym.GymOverview
 import dk.rohden.denz.data.masterdata.Exercise
@@ -212,6 +213,8 @@ data class WorkoutUiState(
     /** The last change that can be taken back. */
     val undo: UndoPrompt? = null,
     val note: String? = null,
+    val keepScreenOn: Boolean = false,
+    val setDoneHaptics: Boolean = false,
 ) {
     val units: UnitDefaults get() = UnitDefaults(weightUnit, distanceUnit)
 }
@@ -235,6 +238,7 @@ internal data class WorkoutReference(
     val recovery: Map<String, RecoveryPillModel> = emptyMap(),
     /** Null until loaded, and while there is no gym. */
     val machineNotes: MachineNotes? = null,
+    val device: DevicePreferences = DevicePreferences(),
 ) {
     private val byId = exercises.associateBy { it.id }
 

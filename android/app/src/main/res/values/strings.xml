@@ -65,6 +65,9 @@
     <string name="stepper_confirm">OK</string>
     <string name="stepper_enter_number">Number</string>
     <string name="stepper_enter_minutes_seconds">Minutes:seconds (m:ss)</string>
+    <string name="stepper_enter_minutes">Minutes</string>
+    <string name="duration_minutes">%1$d min</string>
+    <string name="duration_hours_minutes">%1$d h %2$d min</string>
     <string name="equipment_list_title">Equipment</string>
     <string name="equipment_title">Equipment type</string>
     <string name="equipment_new_title">New equipment type</string>
@@ -444,6 +447,17 @@
     <string name="settings_recovery_mode_refuse_supporting">Block new conflicts</string>
     <string name="settings_cross_program_recovery">Programs affect each other</string>
     <string name="settings_cross_program_recovery_supporting">Check recovery between active programs using their calendar dates</string>
+    <string name="settings_section_workout">Workout</string>
+    <string name="settings_auto_finish_inactivity">After inactivity</string>
+    <string name="settings_auto_finish_inactivity_supporting">Auto-finish a workout with no logged action for this long</string>
+    <string name="settings_auto_finish_timeout">Inactivity timeout</string>
+    <string name="settings_auto_finish_midnight">At midnight</string>
+    <string name="settings_auto_finish_midnight_supporting">Auto-finish at the first midnight after the start</string>
+    <string name="settings_auto_finish_new_start">When another workout starts</string>
+    <string name="settings_auto_finish_new_start_supporting">Auto-finish when a workout starts on any device</string>
+    <string name="settings_keep_screen_on">Keep screen on during workouts</string>
+    <string name="settings_set_done_haptics">Haptic feedback on set done</string>
+    <string name="settings_this_device_only">This device only</string>
     <string name="settings_section_default_content">Default content</string>
     <string name="settings_show_default_exercises">Show default exercises</string>
     <string name="settings_show_default_exercises_supporting">In the Exercises list and pickers</string>
@@ -856,6 +870,13 @@
     <string name="workout_quick_name">Quick workout</string>
     <string name="workout_start_empty">Start empty workout</string>
     <string name="workout_resume">Resume %1$s</string>
+    <plurals name="workout_auto_finished_review">
+        <item quantity="one">Auto-finished: %1$d exercise marked skipped – review</item>
+        <item quantity="other">Auto-finished: %1$d exercises marked skipped – review</item>
+    </plurals>
+    <string name="workout_auto_finished_dismiss">Dismiss</string>
+    <string name="workout_in_progress">In progress</string>
+    <string name="workout_continue_here">Continue here</string>
     <string name="workout_name_and_exercise">%1$s · %2$s</string>
     <string name="workout_rename">Rename</string>
     <string name="workout_rename_title">Rename workout</string>

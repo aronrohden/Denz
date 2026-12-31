@@ -14,6 +14,8 @@ import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.data.user.PlanningEdits
 import dk.rohden.denz.data.user.UnitEdits
 import dk.rohden.denz.data.user.UserPreferences
+import dk.rohden.denz.data.user.UserPreferencesRepository
+import dk.rohden.denz.data.user.WorkoutSettingsEdits
 import dk.rohden.denz.designsystem.MessagePrompt
 import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.domain.exercise.DEFAULT_PB_MIN_REPS
@@ -22,6 +24,7 @@ import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.domain.units.defaultUnitsFor
+import dk.rohden.denz.domain.workout.AutoFinishSettings
 import dk.rohden.denz.portable.data.DEFAULT_CONTENT_HAS_PROGRAMS
 import dk.rohden.denz.portable.data.DefaultContentControls
 import kotlinx.coroutines.CancellationException
@@ -48,6 +51,9 @@ data class SettingsUiState(
     val showDefaultExercises: Boolean = true,
     val showDefaultPrograms: Boolean = true,
     val offersDefaultPrograms: Boolean = DEFAULT_CONTENT_HAS_PROGRAMS,
+    val autoFinish: AutoFinishSettings = AutoFinishSettings(),
+    val keepScreenOnDuringWorkouts: Boolean = true,
+    val setDoneHaptics: Boolean = true,
     /** Set after a restore, while it can be taken back. */
     val undoPrompt: UndoPrompt? = null,
     /** Set when a restore failed. */
@@ -96,6 +102,7 @@ class SettingsViewModel private constructor(
     private val initialUnits: UnitDefaults,
     observationScope: CoroutineScope? = null,
     defaultContentControls: DefaultContentControls? = null,
+    private val workoutSettings: WorkoutSettingsEdits? = null,
 ) : ViewModel() {
     internal constructor(
         preferences: SettingsPreferences,
@@ -106,6 +113,7 @@ class SettingsViewModel private constructor(
         observationScope: CoroutineScope? = null,
         queue: LocalUserWriteQueue = LocalUserWriteQueue(applicationScope),
         defaultContent: DefaultContentControls? = null,
+        workoutSettings: WorkoutSettingsEdits? = null,
     ) : this(
         units = UnitEdits(queue, preferences.observe(), preferences::setWeightUnit, preferences::setDistanceUnit),
         planning =
@@ -121,6 +129,7 @@ class SettingsViewModel private constructor(
         initialUnits = initialUnits,
         observationScope = observationScope,
         defaultContentControls = defaultContent,
+        workoutSettings = workoutSettings,
     )
 
     @Inject
@@ -130,6 +139,7 @@ class SettingsViewModel private constructor(
         themeApplier: ThemeApplier,
         themeWriteQueue: ThemeWriteQueue,
         defaultContent: DefaultContentControls,
+        userPreferencesRepository: UserPreferencesRepository,
     ) : this(
         units = edits.units,
         planning = edits.planning,
@@ -137,6 +147,7 @@ class SettingsViewModel private constructor(
         themeWriteQueue = themeWriteQueue,
         initialUnits = defaultUnitsFor(LocaleList.getDefault()[0].country),
         defaultContentControls = defaultContent,
+        workoutSettings = WorkoutSettingsEdits(edits.queue, userPreferencesRepository, devicePreferencesRepository),
     )
 
     private val mutableUiState = MutableStateFlow(SettingsUiState(initialUnits.weightUnit, initialUnits.distanceUnit))
@@ -155,6 +166,33 @@ class SettingsViewModel private constructor(
         }
         stateScope.launch {
             planning.state.collect { publishPlanning() }
+        }
+        workoutSettings?.let { settings ->
+            stateScope.launch {
+                settings.autoFinish.collect { edited ->
+                    val synced = edited.value
+                    val defaults = AutoFinishSettings()
+                    val autoFinish =
+                        AutoFinishSettings(
+                            afterInactivity = synced.afterInactivity ?: defaults.afterInactivity,
+                            timeout = synced.timeout ?: defaults.timeout,
+                            atMidnight = synced.atMidnight ?: defaults.atMidnight,
+                            onNewStart = synced.onNewStart ?: defaults.onNewStart,
+                        )
+                    mutableUiState.update { it.copy(autoFinish = autoFinish) }
+                }
+            }
+            stateScope.launch {
+                settings.deviceState.collect { edited ->
+                    val device = edited.value
+                    mutableUiState.update {
+                        it.copy(
+                            keepScreenOnDuringWorkouts = device.keepScreenOn ?: true,
+                            setDoneHaptics = device.setDoneHaptics ?: true,
+                        )
+                    }
+                }
+            }
         }
         stateScope.launch {
             themePreferences.observeTheme().collect { stored ->
@@ -190,6 +228,16 @@ class SettingsViewModel private constructor(
         planning.selectCrossProgramRecovery(enabled)
         publishPlanning()
     }
+
+    val workoutActions =
+        WorkoutSettingsActions(
+            onAfterInactivityChange = { workoutSettings?.selectAfterInactivity(it) },
+            onTimeoutChange = { workoutSettings?.selectTimeout(it) },
+            onAtMidnightChange = { workoutSettings?.selectAtMidnight(it) },
+            onNewStartChange = { workoutSettings?.selectOnNewStart(it) },
+            onKeepScreenOnChange = { workoutSettings?.selectKeepScreenOn(it) },
+            onSetDoneHapticsChange = { workoutSettings?.selectSetDoneHaptics(it) },
+        )
 
     private fun publishPlanning() {
         synchronized(lock) {

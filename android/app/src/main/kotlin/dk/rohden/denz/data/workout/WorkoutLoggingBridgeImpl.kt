@@ -13,9 +13,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import java.time.DateTimeException
-import java.time.ZoneId
-import java.time.ZoneOffset
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -75,14 +72,6 @@ class WorkoutLoggingBridgeImpl
         override suspend fun start(occurrence: OccurrenceKey): String? = starter.startPlanned(occurrence)
 
         override fun logDestination(logId: String) = WorkoutLogDestination(logId)
-
-        /** A synced zone that this device does not know counts as UTC. */
-        private fun zoneOf(id: String): ZoneId =
-            try {
-                ZoneId.of(id)
-            } catch (_: DateTimeException) {
-                ZoneOffset.UTC
-            }
 
         private fun WorkoutRows.toPerformed(): Performed {
             val workout = toWorkout()

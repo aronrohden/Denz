@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dk.rohden.denz.data.masterdata.ExerciseRepository
 import dk.rohden.denz.data.workout.ActiveWorkoutStore
+import dk.rohden.denz.data.workout.PendingReview
+import dk.rohden.denz.data.workout.WorkoutRepository
 import dk.rohden.denz.data.workout.WorkoutStarter
 import dk.rohden.denz.domain.workout.CurrentRules
 import dk.rohden.denz.domain.workout.WorkoutExercise
@@ -41,6 +43,8 @@ data class WorkoutEntryUiState(
     val resume: ResumableWorkout? = null,
     /** Set from a start until its workout screen is opened. */
     val startedWorkoutId: String? = null,
+    /** Auto-finished workouts whose note is to be reviewed, newest first. */
+    val reviews: List<PendingReview> = emptyList(),
 )
 
 @HiltViewModel
@@ -51,6 +55,7 @@ class WorkoutEntryViewModel
         private val store: ActiveWorkoutStore,
         private val starter: WorkoutStarter,
         exercises: ExerciseRepository,
+        private val workouts: WorkoutRepository,
     ) : ViewModel() {
         private val startedWorkoutId = MutableStateFlow<String?>(null)
         private val resumable: Flow<ResumableWorkout?> =
@@ -67,8 +72,9 @@ class WorkoutEntryViewModel
                 }
 
         val uiState: StateFlow<WorkoutEntryUiState> =
-            combine(resumable, startedWorkoutId) { resume, started -> WorkoutEntryUiState(true, resume, started) }
-                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), WorkoutEntryUiState())
+            combine(resumable, startedWorkoutId, workouts.observePendingReviews()) { resume, started, reviews ->
+                WorkoutEntryUiState(true, resume, started, reviews)
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), WorkoutEntryUiState())
 
         fun startEmpty() {
             viewModelScope.launch { startedWorkoutId.value = starter.startQuick() }
@@ -77,6 +83,8 @@ class WorkoutEntryViewModel
         fun startedWorkoutOpened() {
             startedWorkoutId.value = null
         }
+
+        fun markReviewed(workoutId: String) = workouts.markReviewed(workoutId)
 
         private fun currentName(
             exercises: ExerciseRepository,
