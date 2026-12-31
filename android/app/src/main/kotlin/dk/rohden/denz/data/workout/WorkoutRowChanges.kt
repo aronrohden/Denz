@@ -140,6 +140,9 @@ internal fun WorkoutSetEntity.changed(
             targetDistanceM = c.value(old.targetDistanceM, new.targetDistanceM, targetDistanceM),
             targetDistanceMChangedAt =
                 c.stamp(old.targetDistanceM, new.targetDistanceM, targetDistanceMChangedAt),
+            cooldownSeconds = c.value(old.cooldownSeconds, new.cooldownSeconds, cooldownSeconds),
+            cooldownSecondsChangedAt =
+                c.stamp(old.cooldownSeconds, new.cooldownSeconds, cooldownSecondsChangedAt),
             completedAt = c.value(old.completedAt, new.completedAt, completedAt),
             completedAtChangedAt = c.stamp(old.completedAt, new.completedAt, completedAtChangedAt),
             note = c.value(old.note, new.note, note),

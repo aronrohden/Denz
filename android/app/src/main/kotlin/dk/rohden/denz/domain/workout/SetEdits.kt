@@ -1,5 +1,6 @@
 package dk.rohden.denz.domain.workout
 
+import dk.rohden.denz.domain.program.SetKind
 import java.time.Instant
 
 data class CompleteSet(
@@ -132,6 +133,27 @@ data class AddSet(
     }
 
     override fun revert(before: Workout) = RemoveSet(set.id, before.pointer)
+
+    companion object {
+        /**
+         * A working set that shows what the last one does: what was logged on a completed one, else the same planned
+         * and entered values.
+         */
+        fun following(
+            exercise: WorkoutExercise,
+            id: String,
+        ): WorkoutSet {
+            val last = exercise.sets.lastOrNull { it.kind != SetKind.Known.WARMUP }
+            return WorkoutSet(
+                id = id,
+                position = (exercise.sets.maxOfOrNull { it.position } ?: -1) + 1,
+                kind = SetKind.Known.WORKING,
+                values = last?.values ?: SetValues(),
+                targets = last?.takeUnless { it.status == SetStatus.Known.COMPLETED }?.targets ?: SetValues(),
+                cooldownSeconds = (last ?: exercise.sets.lastOrNull())?.cooldownSeconds,
+            )
+        }
+    }
 }
 
 data class RemoveSet(

@@ -163,6 +163,8 @@ class WorkoutGymViewModelTest {
                     data.programRepository,
                     WorkoutGymReader(data.gymRepository, GymWeights(data.database, data.preferences, Dispatchers.Main)),
                     HistoryReader(data.database, Dispatchers.Main),
+                    workouts.recovery(),
+                    data.ids,
                     Dispatchers.Main,
                 ),
             )
@@ -505,7 +507,7 @@ class WorkoutGymViewModelTest {
         assertThat(missing.equipment).isEqualTo("Cable")
         assertThat(missing.options.map { it.equipment }).containsExactly("Machine", "Dumbbell")
 
-        viewModel.switchOption(exercise.id, missing.options.first().optionId)
+        viewModel.changes.switchOption(exercise.id, missing.options.first().optionId)
 
         harness.awaitTrue { exercise.missingEquipment == null }
         data.awaitWrites()

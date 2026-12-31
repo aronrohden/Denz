@@ -11,13 +11,12 @@ import dk.rohden.denz.data.workout.ActiveWorkoutStore
 import dk.rohden.denz.data.workout.ClosedWorkouts
 import dk.rohden.denz.data.workout.HistoryReader
 import dk.rohden.denz.di.DefaultDispatcher
+import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.workout.CompleteSet
 import dk.rohden.denz.domain.workout.CurrentRules
 import dk.rohden.denz.domain.workout.Rename
 import dk.rohden.denz.domain.workout.RequiredValues
 import dk.rohden.denz.domain.workout.SetGym
-import dk.rohden.denz.domain.workout.SkipExercise
-import dk.rohden.denz.domain.workout.SwitchOption
 import dk.rohden.denz.domain.workout.Workout
 import dk.rohden.denz.domain.workout.WorkoutEdit
 import dk.rohden.denz.domain.workout.historyKey
@@ -56,6 +55,8 @@ class WorkoutViewModel
         programs: ProgramRepository,
         gymReader: WorkoutGymReader,
         historyReader: HistoryReader,
+        recoveryReader: WorkoutRecoveryReader,
+        ids: IdGenerator,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
     ) : ViewModel() {
         private val workoutId: String = checkNotNull(savedState["workoutId"])
@@ -93,29 +94,46 @@ class WorkoutViewModel
                 .flatMapLatest { historyReader.observe(it, workoutId) }
                 // Nor for the history.
                 .onStart { emit(emptyMap()) }
+        private val recovery =
+            recoveryReader
+                .observe(workout)
+                // Nor for the recovery check.
+                .onStart { emit(emptyMap()) }
         private val references =
             combine(
-                library,
-                programs.observeUnits(),
-                gymReader.observeGyms(),
-                equipment,
-                history,
-                ::WorkoutReference,
-            )
+                combine(
+                    library,
+                    programs.observeUnits(),
+                    gymReader.observeGyms(),
+                    equipment,
+                    history,
+                    ::WorkoutReference,
+                ),
+                recovery,
+            ) { known, warnings -> known.copy(recovery = warnings) }
         private var lastShown = WorkoutUiState()
 
         /** The values of the sets as the user types and steps them. */
         val values = ValueEditor(savedState, viewModelScope, store, programs, ::active) { reference }
 
+        val changes =
+            ExerciseChanges(viewModelScope, store, exercises, ids, dispatcher, values, ::active) { reference }
+
         val uiState: StateFlow<WorkoutUiState> =
-            combine(workout, references, values.drafts, lastSet) { current, known, drafts, undo ->
+            combine(
+                workout,
+                references,
+                values.drafts,
+                lastSet,
+                changes.offered.change,
+            ) { current, known, drafts, undo, change ->
                 reference = known
                 // What was last shown stays while the screen is leaving.
                 lastShown =
                     if (current == null) {
                         lastShown.copy(loaded = true, gone = true, finished = finished)
                     } else {
-                        workoutUiState(current, known, drafts).copy(canUndoSet = undo != null)
+                        workoutUiState(current, known, drafts).copy(canUndoSet = undo != null, undo = change?.prompt)
                     }
                 lastShown
             }.flowOn(dispatcher)
@@ -129,6 +147,7 @@ class WorkoutViewModel
             val inverse = edit.inverse(current)
             store.apply(edit)
             values.clearDrafts(setId)
+            current.entryOfSet(setId)?.let { changes.offered.onSetCompleted(it.id) }
             offerUndo(inverse)
         }
 
@@ -154,21 +173,6 @@ class WorkoutViewModel
             val gym = reference.gyms.firstOrNull { it.id == gymId } ?: return
             values.flush()
             store.apply(SetGym(gym.id, gym.name))
-        }
-
-        fun switchOption(
-            exerciseEntryId: String,
-            optionId: String,
-        ) {
-            val entry = active()?.exercise(exerciseEntryId) ?: return
-            val option = reference.exercise(entry)?.options?.firstOrNull { it.id == optionId } ?: return
-            values.flush()
-            store.apply(SwitchOption(entry.id, option.id, option.convention))
-        }
-
-        fun skipExercise(exerciseEntryId: String) {
-            values.flush()
-            store.apply(SkipExercise(exerciseEntryId))
         }
 
         fun rename(name: String) = store.apply(Rename(name))

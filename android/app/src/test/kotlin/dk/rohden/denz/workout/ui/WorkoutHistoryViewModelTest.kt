@@ -175,6 +175,8 @@ class WorkoutHistoryViewModelTest {
                     data.programRepository,
                     WorkoutGymReader(data.gymRepository, GymWeights(data.database, data.preferences, Dispatchers.Main)),
                     HistoryReader(data.database, Dispatchers.Main),
+                    workouts.recovery(),
+                    data.ids,
                     Dispatchers.Main,
                 ),
             )
@@ -349,7 +351,11 @@ class WorkoutHistoryViewModelTest {
         viewModel.setGym("central")
 
         harness.awaitTrue { state.gym.name == "Central" }
-        awaitGym()
+        // The name arrives before the weights, and until then those of the previous gym still show.
+        harness.awaitTrue {
+            val steps = currentSet().steps[SetField.WEIGHT]
+            steps?.down != null && steps.up == null
+        }
 
         assertThat(currentSet().steps[SetField.WEIGHT]?.up).isNull()
         assertThat(exercise.suggestion).isNull()
@@ -362,7 +368,7 @@ class WorkoutHistoryViewModelTest {
         start()
         assertThat(exercise.firstTime).isFalse()
 
-        viewModel.switchOption(exercise.id, DUMBBELL)
+        viewModel.changes.switchOption(exercise.id, DUMBBELL)
 
         harness.awaitTrue { exercise.firstTime }
         assertThat(exercise.sets.map { it.values }).containsExactly(SetValues(), SetValues(), SetValues())

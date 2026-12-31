@@ -1,5 +1,6 @@
 package dk.rohden.denz.workout.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -10,7 +11,11 @@ import dk.rohden.denz.designsystem.PillDetail
 import dk.rohden.denz.designsystem.PillRow
 import dk.rohden.denz.designsystem.PillSpec
 import dk.rohden.denz.designsystem.weightText
+import dk.rohden.denz.recovery.ui.RecoveryWarningPill
 import kotlin.math.abs
+
+internal val WorkoutExerciseModel.hasPills: Boolean
+    get() = firstTime || suggestion != null || missingEquipment != null || recovery != null
 
 /** What the user should know about the current exercise. */
 @Composable
@@ -32,7 +37,10 @@ internal fun ExercisePills(
                 onReplace = { callbacks.onReplaceExercise(exercise.id) },
             )
         }
-    PillRow(listOfNotNull(firstTime, suggestion, missing), modifier)
+    Column(modifier) {
+        PillRow(listOfNotNull(firstTime, suggestion, missing))
+        exercise.recovery?.let { RecoveryWarningPill(it, readOnly = true) }
+    }
 }
 
 @Composable

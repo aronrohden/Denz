@@ -110,6 +110,8 @@ class WorkoutViewModelTest {
                     data.programRepository,
                     WorkoutGymReader(data.gymRepository, GymWeights(data.database, data.preferences, Dispatchers.Main)),
                     HistoryReader(data.database, Dispatchers.Main),
+                    workouts.recovery(),
+                    data.ids,
                     Dispatchers.Main,
                 ),
             )
@@ -251,7 +253,7 @@ class WorkoutViewModelTest {
         assertThat(exercise.sets.single().fields).isEmpty()
         assertThat((state.primary as PrimaryAction.SetDone).readOnly).isTrue()
 
-        viewModel.skipExercise(exercise.id)
+        viewModel.changes.skipExercise(exercise.id)
 
         awaitStored { storedSets().single().status == SetStatus.Known.SKIPPED }
         harness.awaitTrue { state.primary == PrimaryAction.Finish }

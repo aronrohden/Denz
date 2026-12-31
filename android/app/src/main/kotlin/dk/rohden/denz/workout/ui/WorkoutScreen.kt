@@ -3,6 +3,7 @@ package dk.rohden.denz.workout.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -69,6 +70,13 @@ data class WorkoutCallbacks(
     val onSwitchOption: (String, String) -> Unit = { _, _ -> },
     val onReplaceExercise: (String) -> Unit = {},
     val onApplySuggestion: (String) -> Unit = {},
+    val onDoNow: (String) -> Unit = {},
+    val onAddExercise: () -> Unit = {},
+    val onAddSet: (String) -> Unit = {},
+    val onSkipSet: (String) -> Unit = {},
+    val onReopenSet: (String) -> Unit = {},
+    val onUndoChange: (Long) -> Unit = {},
+    val onUndoChangeDismiss: (Long) -> Unit = {},
 )
 
 @Composable
@@ -77,9 +85,16 @@ fun WorkoutRoute(
     onNavigateUp: () -> Unit,
     onShowLog: () -> Unit,
     exerciseTitle: @Composable (ExerciseName) -> Unit,
+    exercisePicker: ExercisePickerSlot,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var replacing by rememberSaveable { mutableStateOf<String?>(null) }
+    val closePicker = {
+        adding = false
+        replacing = null
+    }
     val leave by rememberUpdatedState(onNavigateUp)
     val showLog by rememberUpdatedState(onShowLog)
     LaunchedEffect(state.gone) {
@@ -98,20 +113,41 @@ fun WorkoutRoute(
                 onUndoSet = viewModel::undoSet,
                 onType = { set, field, text, locale -> viewModel.values.type(set, field, text, locale) },
                 onCloseSet = viewModel.values::clearDrafts,
-                onSkipExercise = viewModel::skipExercise,
+                onSkipExercise = viewModel.changes::skipExercise,
                 onRename = viewModel::rename,
                 onFinish = viewModel::finish,
                 onDiscard = viewModel::discard,
                 onStep = viewModel.values::step,
                 onSetGym = viewModel::setGym,
                 onUseWeight = viewModel.values::useWeight,
-                onSwitchOption = viewModel::switchOption,
+                onSwitchOption = viewModel.changes::switchOption,
                 onApplySuggestion = viewModel.values::useSuggestion,
+                onReplaceExercise = { replacing = it },
+                onDoNow = viewModel.changes::doNow,
+                onAddExercise = { adding = true },
+                onAddSet = viewModel.changes::addSet,
+                onSkipSet = viewModel.changes::skipSet,
+                onReopenSet = viewModel.changes::reopenSet,
+                onUndoChange = viewModel.changes::undo,
+                onUndoChangeDismiss = viewModel.changes.offered::dismiss,
             ),
         exerciseTitle = exerciseTitle,
         modifier = modifier,
     )
+    if (adding || replacing != null) {
+        exercisePicker(
+            { exerciseId, optionId ->
+                replacing?.let { viewModel.changes.replace(it, exerciseId, optionId) }
+                    ?: viewModel.changes.addExercise(exerciseId, optionId)
+                closePicker()
+            },
+            closePicker,
+        )
+    }
 }
+
+/** Lets the user pick an exercise with its equipment, given as their ids. */
+typealias ExercisePickerSlot = @Composable (onPick: (String, String) -> Unit, onDismiss: () -> Unit) -> Unit
 
 /** The focus screen: the current exercise, the other exercises with their status, and one pinned action. */
 @Composable
@@ -138,6 +174,9 @@ fun WorkoutScreen(
             listOf(TopBarAction(DenzIcons.Finish, stringResource(R.string.workout_finish), callbacks.onFinish)),
         overflowActions = listOfNotNull(rename.takeIf { state.canRename }, discard),
         pinnedActions = { if (state.loaded) ActionBar(state, callbacks) },
+        undoPrompt = state.undo,
+        onUndo = callbacks.onUndoChange,
+        onUndoPromptDismiss = callbacks.onUndoChangeDismiss,
     ) { padding ->
         WorkoutContent(state, padding, callbacks, exerciseTitle)
         if (renaming) {
@@ -155,6 +194,8 @@ private fun WorkoutContent(
 ) {
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    var changing by rememberSaveable { mutableStateOf<String?>(null) }
+    val current = state.exercises.firstOrNull { it.id == state.currentExerciseId }
     val toggleSet = { setId: String ->
         editing?.let(callbacks.onCloseSet)
         editing = setId.takeIf { it != editing }
@@ -171,11 +212,22 @@ private fun WorkoutContent(
                     )
                 }
             }
-            state.exercises.firstOrNull { it.id == state.currentExerciseId }?.let { current ->
-                currentExercise(current, state, callbacks, exerciseTitle, editing, toggleSet)
+            current?.let {
+                currentExercise(it, state, callbacks, exerciseTitle, editing, toggleSet) { changing = it.id }
             }
             exerciseOverview(state, callbacks, expanded, { expanded = it }, editing, toggleSet)
+            if (state.loaded && state.canAddExercise) {
+                item(key = "add-exercise") {
+                    TextButton(onClick = callbacks.onAddExercise, modifier = Modifier.padding(horizontal = 12.dp)) {
+                        Text(stringResource(R.string.workout_add_exercise))
+                    }
+                }
+            }
         }
+    }
+    val change = current?.change
+    if (change != null && current.id == changing) {
+        ChangeSheet(current, change, state.gym.name, callbacks, onDismiss = { changing = null })
     }
 }
 
@@ -209,21 +261,56 @@ private fun LazyListScope.exerciseOverview(
             )
         }
         if (!isCurrent && exercise.id == expanded) {
-            items(exercise.sets, key = { it.id }) { set ->
-                SetRow(
-                    set = set,
-                    assisted = exercise.assisted,
-                    units = state.units,
-                    editing = editing == set.id,
-                    onToggle = { onToggleSet(set.id) },
-                    input = callbacks.valueInput,
-                )
+            if (exercise.hasPending) {
+                item(key = "actions-${exercise.id}") { PendingExerciseActions(exercise.id, callbacks) }
             }
+            sets(exercise, state, callbacks, editing, onToggleSet)
         }
     }
 }
 
-private val WorkoutCallbacks.valueInput: ValueInput get() = ValueInput(onType, onStep)
+private fun LazyListScope.sets(
+    exercise: WorkoutExerciseModel,
+    state: WorkoutUiState,
+    callbacks: WorkoutCallbacks,
+    editing: String?,
+    onToggleSet: (String) -> Unit,
+) {
+    items(exercise.sets, key = { it.id }) { set ->
+        SetRow(
+            set = set,
+            assisted = exercise.assisted,
+            units = state.units,
+            editing = editing == set.id,
+            onToggle = { onToggleSet(set.id) },
+            input = ValueInput(callbacks.onType, callbacks.onStep),
+            actions = SetActions(callbacks.onSkipSet, callbacks.onReopenSet),
+        )
+    }
+    if (exercise.canAddSet) {
+        item(key = "add-set-${exercise.id}") {
+            TextButton(
+                onClick = { callbacks.onAddSet(exercise.id) },
+                modifier = Modifier.padding(horizontal = 12.dp),
+            ) { Text(stringResource(R.string.workout_add_set)) }
+        }
+    }
+}
+
+@Composable
+private fun PendingExerciseActions(
+    exerciseEntryId: String,
+    callbacks: WorkoutCallbacks,
+) {
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        TextButton(onClick = { callbacks.onDoNow(exerciseEntryId) }) {
+            Text(stringResource(R.string.workout_do_now))
+        }
+        TextButton(onClick = { callbacks.onSkipExercise(exerciseEntryId) }) {
+            Text(stringResource(R.string.workout_skip_exercise))
+        }
+    }
+}
 
 private fun LazyListScope.currentExercise(
     exercise: WorkoutExerciseModel,
@@ -232,9 +319,10 @@ private fun LazyListScope.currentExercise(
     exerciseTitle: @Composable (ExerciseName) -> Unit,
     editing: String?,
     onToggleSet: (String) -> Unit,
+    onChange: () -> Unit,
 ) {
-    item(key = "current") { CurrentHeader(exercise, exerciseTitle) }
-    if (exercise.firstTime || exercise.suggestion != null || exercise.missingEquipment != null) {
+    item(key = "current") { CurrentHeader(exercise, exerciseTitle, onChange) }
+    if (exercise.hasPills) {
         item(key = "pills") {
             ExercisePills(exercise, state, callbacks, Modifier.padding(horizontal = 24.dp))
         }
@@ -254,22 +342,14 @@ private fun LazyListScope.currentExercise(
             }
         }
     }
-    items(exercise.sets, key = { it.id }) { set ->
-        SetRow(
-            set = set,
-            assisted = exercise.assisted,
-            units = state.units,
-            editing = editing == set.id,
-            onToggle = { onToggleSet(set.id) },
-            input = callbacks.valueInput,
-        )
-    }
+    sets(exercise, state, callbacks, editing, onToggleSet)
 }
 
 @Composable
 private fun CurrentHeader(
     exercise: WorkoutExerciseModel,
     exerciseTitle: @Composable (ExerciseName) -> Unit,
+    onChange: () -> Unit,
 ) {
     var help by rememberSaveable { mutableStateOf(false) }
     Row(
@@ -281,6 +361,9 @@ private fun CurrentHeader(
         Column(Modifier.weight(1f).semantics { heading() }) {
             exercise.name?.let { exerciseTitle(it) }
                 ?: Text(stringResource(R.string.workout_exercise_missing), style = MaterialTheme.typography.titleMedium)
+        }
+        if (exercise.change != null) {
+            TextButton(onClick = onChange) { Text(stringResource(R.string.workout_change)) }
         }
         val label = stringResource(R.string.workout_help)
         DetailPopup(

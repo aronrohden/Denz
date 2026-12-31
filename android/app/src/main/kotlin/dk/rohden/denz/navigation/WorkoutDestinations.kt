@@ -7,6 +7,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavOptionsBuilder
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
+import dk.rohden.denz.exercises.ui.ExercisePickerViewModel
 import dk.rohden.denz.exercises.ui.ExerciseTitle
 import dk.rohden.denz.logdetail.ui.LogDetailViewModel
 import dk.rohden.denz.workout.ui.WorkoutViewModel
@@ -28,6 +29,7 @@ internal fun NavGraphBuilder.workoutDestination(
     navController: NavHostController,
     viewModelProvider: @Composable (NavBackStackEntry) -> WorkoutViewModel,
     logDetailViewModelProvider: @Composable (NavBackStackEntry) -> LogDetailViewModel,
+    pickerViewModelProvider: @Composable () -> ExercisePickerViewModel,
 ) {
     composable<LogDetailRoute> { entry ->
         LogDetailScreenRoute(
@@ -49,6 +51,15 @@ internal fun NavGraphBuilder.workoutDestination(
                 }
             },
             exerciseTitle = { ExerciseTitle(it) },
+            exercisePicker = { onPick, onDismiss ->
+                ExercisePicker(
+                    navController = navController,
+                    opener = entry,
+                    viewModelProvider = pickerViewModelProvider,
+                    onPick = { onPick(it.exerciseId, it.optionId) },
+                    onDismiss = onDismiss,
+                )
+            },
         )
     }
 }

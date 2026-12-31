@@ -5,6 +5,7 @@ import dk.rohden.denz.data.gym.EquipmentAtGym
 import dk.rohden.denz.data.gym.GymOverview
 import dk.rohden.denz.data.masterdata.Exercise
 import dk.rohden.denz.data.masterdata.ExerciseOption
+import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.domain.exercise.ExerciseName
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.gym.PlateResult
@@ -32,10 +33,12 @@ import dk.rohden.denz.domain.workout.Steps
 import dk.rohden.denz.domain.workout.ValueSteps
 import dk.rohden.denz.domain.workout.Workout
 import dk.rohden.denz.domain.workout.WorkoutExercise
+import dk.rohden.denz.domain.workout.WorkoutRules
 import dk.rohden.denz.domain.workout.WorkoutSet
 import dk.rohden.denz.domain.workout.get
 import dk.rohden.denz.domain.workout.historyKey
 import dk.rohden.denz.domain.workout.with
+import dk.rohden.denz.recovery.ui.RecoveryPillModel
 
 /** A field whose typed text is not stored. */
 @Immutable
@@ -82,6 +85,24 @@ data class WorkoutSetModel(
     val steps: Map<SetField, Steps> = emptyMap(),
     /** Only on the working sets of the current exercise, and null when there is nothing to show. */
     val references: SetReferences? = null,
+    val canSkip: Boolean = false,
+    val canReopen: Boolean = false,
+)
+
+@Immutable
+data class EquipmentChoice(
+    val optionId: String,
+    val equipment: String,
+    val available: Boolean,
+)
+
+/** What the current exercise can be changed to. */
+@Immutable
+data class ChangeModel(
+    /** The other equipment it allows, in the user's order. */
+    val equipment: List<EquipmentChoice> = emptyList(),
+    /** False once a set is completed, when only skipping is left. */
+    val canChange: Boolean = true,
 )
 
 @Immutable
@@ -141,6 +162,12 @@ data class WorkoutExerciseModel(
     /** Never done with this equipment. */
     val firstTime: Boolean = false,
     val suggestion: SuggestionModel? = null,
+    /** Whether there is a pending set left to do. */
+    val hasPending: Boolean = false,
+    val canAddSet: Boolean = false,
+    /** Only for the current exercise, and null when it cannot be read. */
+    val change: ChangeModel? = null,
+    val recovery: RecoveryPillModel? = null,
 )
 
 /** What the pinned button does. */
@@ -173,6 +200,9 @@ data class WorkoutUiState(
     val weightUnit: WeightUnit = WeightUnit.KG,
     val distanceUnit: DistanceUnit = DistanceUnit.KM,
     val gym: WorkoutGymModel = WorkoutGymModel(),
+    val canAddExercise: Boolean = false,
+    /** The last change that can be taken back. */
+    val undo: UndoPrompt? = null,
 ) {
     val units: UnitDefaults get() = UnitDefaults(weightUnit, distanceUnit)
 }
@@ -186,6 +216,8 @@ internal data class WorkoutReference(
     val equipment: Map<String, EquipmentAtGym> = emptyMap(),
     /** Empty until loaded; logging does not wait for it. */
     val history: Map<HistoryKey, HistorySummary> = emptyMap(),
+    /** By exercise entry id. */
+    val recovery: Map<String, RecoveryPillModel> = emptyMap(),
 ) {
     private val byId = exercises.associateBy { it.id }
 
@@ -235,7 +267,11 @@ internal fun workoutUiState(
     val exercises =
         workout.exercises.map { entry ->
             val model = entry.toModel(reference, current?.id, currentSet?.id, drafts)
-            if (entry.id == current?.id) model.withHistory(entry, reference) else model
+            if (entry.id == current?.id) {
+                model.withHistory(entry, reference).copy(change = entry.changeModel(reference))
+            } else {
+                model
+            }
         }
     return WorkoutUiState(
         loaded = true,
@@ -247,6 +283,7 @@ internal fun workoutUiState(
         weightUnit = reference.units.weightUnit,
         distanceUnit = reference.units.distanceUnit,
         gym = gymModel(workout, reference.gyms),
+        canAddExercise = WorkoutRules.canAddExercise(workout),
     )
 }
 
@@ -306,6 +343,8 @@ private fun WorkoutExercise.toModel(
                     fields
                         .mapNotNull { field -> drafts[DraftKey(set.id, field)]?.let { field to it } }
                         .toMap(),
+                canSkip = set.status == SetStatus.Known.PENDING && !set.readOnly,
+                canReopen = set.status == SetStatus.Known.SKIPPED && !set.readOnly,
                 steps =
                     if (editable) {
                         fields
@@ -328,6 +367,9 @@ private fun WorkoutExercise.toModel(
         assisted = assisted,
         plates = plates(profile, models.firstOrNull { it.id == currentSetId }),
         missingEquipment = missingEquipment(reference),
+        hasPending = hasPending,
+        canAddSet = !readOnly && WorkoutRules.canAddSet(this),
+        recovery = reference.recovery[id],
     )
 }
 
@@ -382,13 +424,30 @@ private fun WorkoutExercise.missingEquipment(reference: WorkoutReference): Missi
     if (readOnly || option == null || reference.equipmentOf(this)?.available != false) return null
     val canChange = !hasCompleted
     val others =
-        reference
-            .exercise(this)
-            ?.options
-            .orEmpty()
-            .filter { it.id != option.id && !it.archived && it.convention is WeightConvention.Known }
+        otherOptions(reference)
             .filter { reference.equipment[it.equipmentId]?.available == true }
-            .sortedBy { it.position }
             .map { SwapOption(it.id, it.equipmentName) }
     return MissingEquipmentModel(option.equipmentName, if (canChange) others else emptyList(), canChange)
+}
+
+private fun WorkoutExercise.otherOptions(reference: WorkoutReference): List<ExerciseOption> =
+    reference
+        .exercise(this)
+        ?.options
+        .orEmpty()
+        .filter { it.id != optionId && !it.archived && it.convention is WeightConvention.Known }
+        .sortedBy { it.position }
+
+private fun WorkoutExercise.changeModel(reference: WorkoutReference): ChangeModel? {
+    // Equipment that the gym has not told about yet counts as there.
+    val choices = {
+        otherOptions(reference).map {
+            EquipmentChoice(it.id, it.equipmentName, reference.equipment[it.equipmentId]?.available != false)
+        }
+    }
+    return when {
+        readOnly -> null
+        hasCompleted -> ChangeModel(canChange = false)
+        else -> ChangeModel(choices())
+    }
 }

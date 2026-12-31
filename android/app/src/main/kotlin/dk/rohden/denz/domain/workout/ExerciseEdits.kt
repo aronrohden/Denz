@@ -2,6 +2,7 @@ package dk.rohden.denz.domain.workout
 
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
+import dk.rohden.denz.domain.program.SetKind
 import java.time.Instant
 
 data class SkipExercise(
@@ -97,17 +98,30 @@ data class SwitchOption(
     val exerciseEntryId: String,
     val optionId: String?,
     val convention: WeightConvention,
+    /** By set id, what an undo puts back. The switch itself drops what was entered for the other equipment. */
+    val restored: Map<String, SetValues> = emptyMap(),
 ) : WorkoutEdit() {
     override fun applies(workout: Workout) = workout.editableExercise(exerciseEntryId)?.hasCompleted == false
 
     override fun change(
         workout: Workout,
         now: Instant,
-    ) = workout.updateExercise(exerciseEntryId) { it.copy(optionId = optionId, convention = convention) }
+    ) = workout.updateExercise(exerciseEntryId) { entry ->
+        entry.copy(
+            optionId = optionId,
+            convention = convention,
+            sets = entry.sets.map { if (it.readOnly) it else it.copy(values = restored[it.id] ?: SetValues()) },
+        )
+    }
 
     override fun revert(before: Workout): WorkoutEdit {
         val entry = checkNotNull(before.exercise(exerciseEntryId))
-        return SwitchOption(exerciseEntryId, entry.optionId, entry.convention)
+        return SwitchOption(
+            exerciseEntryId,
+            entry.optionId,
+            entry.convention,
+            entry.sets.associate { it.id to it.values },
+        )
     }
 }
 
@@ -132,6 +146,7 @@ data class ReplaceExercise(
             optionId: String?,
             trackingType: TrackingType,
             convention: WeightConvention,
+            cooldownSeconds: Double,
         ): WorkoutExercise =
             entry.copy(
                 exerciseId = exerciseId,
@@ -141,7 +156,10 @@ data class ReplaceExercise(
                 trackingType = trackingType,
                 convention = convention,
                 planNote = null,
-                sets = entry.sets.map { it.copy(values = SetValues(), targets = SetValues()) },
+                sets =
+                    entry.sets.map {
+                        it.copy(values = SetValues(), targets = SetValues(), cooldownSeconds = cooldownSeconds)
+                    },
             )
     }
 }
@@ -160,6 +178,34 @@ data class AddExercise(
     ) = workout.copy(exercises = (workout.exercises + exercise).sortedWith(exerciseDisplayOrder))
 
     override fun revert(before: Workout) = RemoveExercise(exercise.id, before.pointer)
+
+    companion object {
+        private const val NEW_SETS = 3
+
+        /** An exercise added at the end, with empty working sets. */
+        fun added(
+            workout: Workout,
+            exerciseId: String,
+            optionId: String,
+            trackingType: TrackingType,
+            convention: WeightConvention,
+            cooldownSeconds: Double,
+            newId: () -> String,
+        ) = WorkoutExercise(
+            id = newId(),
+            position = (workout.exercises.maxOfOrNull { it.position } ?: -1) + 1,
+            exerciseId = exerciseId,
+            optionId = optionId,
+            plannedOptionId = null,
+            blockId = null,
+            trackingType = trackingType,
+            convention = convention,
+            sets =
+                List(NEW_SETS) {
+                    WorkoutSet(newId(), it, SetKind.Known.WORKING, cooldownSeconds = cooldownSeconds)
+                },
+        )
+    }
 }
 
 /** Takes back an added exercise. */

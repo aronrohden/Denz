@@ -94,8 +94,7 @@ fun DenzApp(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val selected = backStackEntry?.destination?.topLevelDestination()
     val showsImport = backStackEntry?.destination?.hasRoute<ImportRoute>() ?: (importRequest != null)
-    val focused =
-        backStackEntry?.destination?.let { it.hasRoute<WorkoutRoute>() || it.hasRoute<LogDetailRoute>() } == true
+    val focused = backStackEntry?.destination?.isFocused == true
     DenzNavigationScaffold(
         selected = selected,
         onSelect = { navController.open(it, selected) },
@@ -135,7 +134,12 @@ fun DenzApp(
                 gymEditorDestination(navController, gymEditorViewModelProvider)
             }
             importDestination(navController, importViewModelProvider)
-            workoutDestination(navController, workoutViewModelProvider, logDetailViewModelProvider)
+            workoutDestination(
+                navController,
+                workoutViewModelProvider,
+                logDetailViewModelProvider,
+                exercisePickerViewModelProvider,
+            )
             profile(
                 navController,
                 profileViewModelProvider,
@@ -269,6 +273,10 @@ private fun syncBadges(needsAttention: Boolean): Map<TopLevelDestination, String
     } else {
         emptyMap()
     }
+
+/** A screen without the navigation around it. */
+private val NavDestination.isFocused: Boolean
+    get() = hasRoute<WorkoutRoute>() || hasRoute<LogDetailRoute>()
 
 private fun NavDestination.topLevelDestination(): TopLevelDestination? =
     TopLevelDestination.entries.firstOrNull { destination ->

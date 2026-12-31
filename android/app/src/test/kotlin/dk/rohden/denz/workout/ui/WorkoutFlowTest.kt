@@ -13,9 +13,14 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -27,7 +32,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -61,9 +68,11 @@ import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.program.SetKind
 import dk.rohden.denz.domain.schedule.ScheduleProjector
 import dk.rohden.denz.domain.workout.AddExercise
+import dk.rohden.denz.domain.workout.CurrentRules
 import dk.rohden.denz.domain.workout.SetStatus
 import dk.rohden.denz.domain.workout.WorkoutExercise
 import dk.rohden.denz.domain.workout.WorkoutSet
+import dk.rohden.denz.exercises.ui.ExercisePickerViewModel
 import dk.rohden.denz.home.ui.WorkoutEntryViewModel
 import dk.rohden.denz.logdetail.ui.LogDetailViewModel
 import dk.rohden.denz.navigation.DenzApp
@@ -150,7 +159,7 @@ class WorkoutFlowTest {
     }
 
     @Test
-    @Config(qualifiers = "h900dp")
+    @Config(qualifiers = "h1100dp")
     fun startingTodaysSessionOpensItAndItShowsAsPerformedAndResumable() {
         workouts.startStrength()
         showPlan()
@@ -460,6 +469,103 @@ class WorkoutFlowTest {
         ).isEqualTo(id)
     }
 
+    @Test
+    fun skippingAnExerciseFromChangeMovesOnAndUndoBringsItBack() {
+        workouts.startStrength()
+        startPushFromPlan()
+
+        rule.onNodeWithText(string(R.string.workout_change)).performClick()
+        rule.onNodeWithText(string(R.string.workout_skip_exercise)).performClick()
+
+        rule.waitUntil(TIMEOUT_MILLIS) { statuses().count { it == SetStatus.Known.SKIPPED } == 2 }
+        awaitText("Barbell Bench press skipped")
+
+        rule.onNodeWithText(string(R.string.action_undo)).performClick()
+
+        rule.waitUntil(TIMEOUT_MILLIS) { statuses().all { it == SetStatus.Known.PENDING } }
+        assertThat(currentExercise()).isEqualTo("press")
+    }
+
+    @Test
+    @Config(qualifiers = "h1100dp")
+    fun aLongPressSkipsOneSetAndReopenMakesItPendingAndCurrentAgain() {
+        workouts.startStrength()
+        startPushFromPlan()
+
+        rule.onNodeWithText("Set 2", useUnmergedTree = true).performTouchInput { longClick() }
+        rule.onNodeWithText(string(R.string.workout_skip_set)).performClick()
+        rule.waitUntil(TIMEOUT_MILLIS) { statuses()[1] == SetStatus.Known.SKIPPED }
+        // Set 1 goes too, so that the fly is current.
+        rule.onNodeWithText(string(R.string.workout_set_done)).performClick()
+        rule.waitUntil(TIMEOUT_MILLIS) { statuses()[0] == SetStatus.Known.COMPLETED }
+
+        rule.onNodeWithText("Barbell Bench press").performClick()
+        rule.onNodeWithText(string(R.string.workout_reopen)).performClick()
+
+        rule.waitUntil(TIMEOUT_MILLIS) { statuses()[1] == SetStatus.Known.PENDING }
+        assertThat(currentExercise()).isEqualTo("press")
+        rule.onNode(hasText("Set 2") and hasContentDescription(string(R.string.workout_status_current))).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "h1100dp")
+    fun aPendingExerciseIsDoneNowFromItsRow() {
+        workouts.startStrength()
+        startPushFromPlan()
+
+        rule.onNodeWithText("Dumbbell Chest fly").performClick()
+        rule.onNodeWithText(string(R.string.workout_do_now)).performClick()
+
+        rule.waitUntil(TIMEOUT_MILLIS) { exerciseIds() == listOf("fly", "press") }
+        assertThat(currentExercise()).isEqualTo("fly")
+    }
+
+    @Test
+    @Config(qualifiers = "h1100dp")
+    fun replaceAndAddChooseTheExerciseWithItsEquipmentInThePicker() {
+        workouts.startStrength()
+        data.addChestExercise("pullover", "Own pullover", equipment = "cable")
+        startPushFromPlan()
+
+        rule.onNodeWithText(string(R.string.workout_change)).performClick()
+        rule.onNodeWithText(string(R.string.workout_replace)).performClick()
+        pick("Cable Own pullover")
+
+        awaitStored { exerciseIds() == listOf("pullover", "fly") }
+        awaitText("Barbell Bench press replaced")
+
+        rule.onNodeWithTag(WORKOUT_CONTENT_TAG).performScrollToNode(hasText(string(R.string.workout_add_exercise)))
+        rule.onNodeWithText(string(R.string.workout_add_exercise)).performClick()
+        pick("Barbell Bench press")
+
+        awaitStored { exerciseIds() == listOf("pullover", "fly", "press") }
+        assertThat(
+            workouts.store.workout.value
+                ?.exercises
+                ?.last()
+                ?.sets
+                ?.size,
+        ).isEqualTo(3)
+    }
+
+    private fun pick(name: String) {
+        awaitText(string(R.string.exercise_picker_title))
+        rule.onNode(hasSetTextAction() and hasText(string(R.string.exercise_search_label))).performTextReplacement(name)
+        val row = hasContentDescription(name) and hasClickAction() and hasAnyAncestor(isDialog())
+        rule.waitUntil(TIMEOUT_MILLIS) { rule.onAllNodes(row).fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodes(row)[0].performClick()
+    }
+
+    private fun exerciseIds() =
+        workouts.store.workout.value
+            ?.exercises
+            ?.map { it.exerciseId }
+
+    private fun currentExercise() =
+        workouts.store.workout.value
+            ?.let(CurrentRules::currentExercise)
+            ?.exerciseId
+
     private fun startPushFromPlan() {
         showPlan()
         val session = string(R.string.calendar_session_heading, "Strength", "Push")
@@ -532,6 +638,13 @@ class WorkoutFlowTest {
     private fun awaitText(text: String) =
         rule.waitUntil(TIMEOUT_MILLIS) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
+    /** For what is stored after a read, which reading the store alone does not wait for. */
+    private fun awaitStored(condition: () -> Boolean) =
+        rule.waitUntil(TIMEOUT_MILLIS) {
+            rule.waitForIdle()
+            condition()
+        }
+
     private fun awaitWorkoutScreen() =
         rule.waitUntil(TIMEOUT_MILLIS) {
             // Reading the back stack alone does not run the main looper.
@@ -577,6 +690,7 @@ class WorkoutFlowTest {
                                 workoutEntryViewModelProvider = { entryViewModel() },
                                 workoutViewModelProvider = { workoutViewModel(it) },
                                 logDetailViewModelProvider = { logDetailViewModel(it) },
+                                exercisePickerViewModelProvider = { pickerViewModel() },
                             )
                         }
                     }
@@ -585,6 +699,18 @@ class WorkoutFlowTest {
         }
         rule.runOnIdle { navController.navigate(PlanGraph) }
     }
+
+    @Composable
+    private fun pickerViewModel(): ExercisePickerViewModel =
+        viewModel {
+            ExercisePickerViewModel(
+                data.exerciseRepository,
+                data.queue,
+                createSavedStateHandle(),
+                Dispatchers.Default,
+                data.defaultContent,
+            )
+        }
 
     @Composable
     private fun entryViewModel(): WorkoutEntryViewModel =
@@ -603,6 +729,8 @@ class WorkoutFlowTest {
                 data.programRepository,
                 WorkoutGymReader(data.gymRepository, GymWeights(data.database, data.preferences, Dispatchers.Default)),
                 HistoryReader(data.database, Dispatchers.Default),
+                workouts.recovery(dispatcher = Dispatchers.Default),
+                data.ids,
                 Dispatchers.Default,
             )
         }

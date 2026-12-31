@@ -63,9 +63,17 @@ internal data class ValueInput(
     val onStep: (String, SetField, Boolean) -> Unit,
 )
 
+/** What can be done with a set besides its values. */
+@Immutable
+internal data class SetActions(
+    val onSkip: (String) -> Unit,
+    val onReopen: (String) -> Unit,
+)
+
 /**
  * One set with its status and values. The current set has value fields; a completed one opens them on a tap while
- * [onToggle] is given. A screen reader reads the set as one, with what it is compared with.
+ * [onToggle] is given. A pending one is skipped from a long press, and a skipped one reopened. A screen reader reads
+ * the set as one, with what it is compared with.
  */
 @Composable
 internal fun SetRow(
@@ -75,6 +83,7 @@ internal fun SetRow(
     editing: Boolean,
     onToggle: () -> Unit,
     input: ValueInput,
+    actions: SetActions,
     modifier: Modifier = Modifier,
 ) {
     val editable = set.status == SetProgress.COMPLETED && set.fields.isNotEmpty()
@@ -82,8 +91,7 @@ internal fun SetRow(
     val label =
         set.number?.let { stringResource(R.string.workout_set_number, it) } ?: stringResource(R.string.workout_warmup)
     var details by rememberSaveable { mutableStateOf(false) }
-    val detailsAction = stringResource(R.string.workout_reference_details).takeIf { set.references != null }
-    val readAsOne = Modifier.readAsOne(detailsAction) { details = true }
+    val readAsOne = setSemantics(set, onDetails = { details = true }, onSkip = { actions.onSkip(set.id) })
     val references: @Composable (Modifier) -> Unit = { placed ->
         set.references?.let {
             ReferenceLine(label, it, assisted, units, details, { open -> details = open }, placed)
@@ -91,16 +99,20 @@ internal fun SetRow(
     }
     // The fields of the current set come before the comparison, so that large text never pushes them down.
     Column(modifier.fillMaxWidth().then(if (current) readAsOne else Modifier)) {
-        SetSummary(
-            set = set,
-            label = label,
-            assisted = assisted,
-            units = units,
-            modifier =
-                Modifier
-                    .then(if (editable) Modifier.clickable(onClick = onToggle) else Modifier)
-                    .then(if (current) Modifier else readAsOne),
-        ) { if (!current) references(Modifier) }
+        SkipOnLongPress(set.canSkip, { actions.onSkip(set.id) }) { longPress ->
+            SetSummary(
+                set = set,
+                label = label,
+                assisted = assisted,
+                units = units,
+                modifier =
+                    Modifier
+                        .then(if (editable) Modifier.clickable(onClick = onToggle) else Modifier)
+                        .then(longPress)
+                        .then(if (current) Modifier else readAsOne),
+            ) { if (!current) references(Modifier) }
+        }
+        ReopenButton(set.canReopen) { actions.onReopen(set.id) }
         val showsFields = current || (editable && editing)
         if (set.fields.isNotEmpty() && showsFields) ValueFields(set, assisted, units, input)
         if (current) references(Modifier.padding(start = 60.dp, end = 24.dp))
@@ -151,23 +163,6 @@ private fun ValueFields(
         set.fields.forEach { field -> ValueField(set, field, assisted, units, input) }
     }
 }
-
-/** One node for a screen reader, which opens the details from its actions. */
-private fun Modifier.readAsOne(
-    detailsAction: String?,
-    onShowDetails: () -> Unit,
-): Modifier =
-    semantics(mergeDescendants = true) {
-        if (detailsAction != null) {
-            customActions =
-                listOf(
-                    CustomAccessibilityAction(detailsAction) {
-                        onShowDetails()
-                        true
-                    },
-                )
-        }
-    }
 
 /** The target, last result and PB of a set, with what each means on a tap. */
 @Composable

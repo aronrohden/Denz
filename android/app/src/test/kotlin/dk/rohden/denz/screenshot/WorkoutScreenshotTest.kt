@@ -35,7 +35,10 @@ import dk.rohden.denz.exercises.ui.ExerciseTitle
 import dk.rohden.denz.home.ui.ResumableWorkout
 import dk.rohden.denz.home.ui.WorkoutEntryCard
 import dk.rohden.denz.home.ui.WorkoutEntryUiState
+import dk.rohden.denz.recovery.ui.RecoveryPillModel
 import dk.rohden.denz.testing.string
+import dk.rohden.denz.workout.ui.ChangeModel
+import dk.rohden.denz.workout.ui.EquipmentChoice
 import dk.rohden.denz.workout.ui.GymChoice
 import dk.rohden.denz.workout.ui.MissingEquipmentModel
 import dk.rohden.denz.workout.ui.PlateModel
@@ -112,6 +115,57 @@ class WorkoutScreenshotTest(
         rule.onNodeWithText(string(R.string.workout_first_time)).assertExists()
         rule.checkAccessibility(exemptingTheValueFieldsFromContrast("8", "60", "Reps", "Weight (kg)"))
         rule.captureMatrixScreenshot("WorkoutFirstTime", case)
+    }
+
+    /** The Change and add actions, the recovery warning and a skipped set that can be reopened. */
+    @Test
+    fun theChangeActionsMatchTheirGoldenAndAreAccessible() {
+        showChangeable()
+
+        rule.onNodeWithText("Chest 20h/48h").assertExists()
+        // "Add set" is measured the same way at the small font size.
+        rule.checkAccessibility(exemptingTheValueFieldsFromContrast("8", "60", "Reps", "Weight (kg)", "Add set"))
+        rule.captureMatrixScreenshot("WorkoutChange", case)
+    }
+
+    @Test
+    fun theChangeSheetMatchesItsGolden() {
+        showChangeable()
+
+        rule.onNodeWithText(string(R.string.workout_change)).performClick()
+
+        rule.onNodeWithText("Dumbbell").assertIsDisplayed()
+        captureScreenRoboImage("src/test/screenshots/WorkoutChangeSheet_${case.name}.png")
+    }
+
+    private fun showChangeable() {
+        val press =
+            exercise(
+                "press",
+                "Bench press",
+                ExerciseStatus.CURRENT,
+                set("one", 1, SetProgress.SKIPPED).copy(canReopen = true),
+                set("two", 2, SetProgress.CURRENT).copy(canSkip = true),
+            ).copy(
+                hasPending = true,
+                canAddSet = true,
+                change = ChangeModel(listOf(EquipmentChoice("dumbbells", "Dumbbell", available = false))),
+                recovery = RecoveryPillModel("Chest", 20, 48, 0),
+            )
+        val changeable =
+            state.copy(
+                exercises = listOf(press),
+                primary = PrimaryAction.SetDone("two"),
+                gym = WorkoutGymModel("Home"),
+                canAddExercise = true,
+            )
+        rule.setContent {
+            MatrixHost {
+                ProvideRegionalSettings {
+                    WorkoutScreen(changeable, WorkoutCallbacks(), exerciseTitle = { ExerciseTitle(it) })
+                }
+            }
+        }
     }
 
     private fun showComparedWith(

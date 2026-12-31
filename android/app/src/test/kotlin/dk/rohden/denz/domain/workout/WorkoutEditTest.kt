@@ -220,6 +220,7 @@ class WorkoutEditTest {
                     "other-option",
                     TrackingType.Known.REPS,
                     WeightConvention.Known.SINGLE,
+                    90.0,
                 )
             } ?: added
         val edits =

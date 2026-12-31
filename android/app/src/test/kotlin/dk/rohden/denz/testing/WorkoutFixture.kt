@@ -6,19 +6,28 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.test.core.app.ApplicationProvider
 import dk.rohden.denz.data.program.start
+import dk.rohden.denz.data.recovery.ProjectedSession
+import dk.rohden.denz.data.recovery.ProjectedSessionsSource
+import dk.rohden.denz.data.recovery.RecoveryInputsReader
 import dk.rohden.denz.data.schedule.ScheduleZoneProvider
 import dk.rohden.denz.data.workout.ActiveWorkoutStore
 import dk.rohden.denz.data.workout.InstallId
 import dk.rohden.denz.data.workout.WorkoutLoggingBridgeImpl
 import dk.rohden.denz.data.workout.WorkoutStarter
 import dk.rohden.denz.data.workout.WorkoutWriter
+import dk.rohden.denz.domain.recovery.RecoveryExecutionCheck
 import dk.rohden.denz.domain.schedule.OccurrenceKey
 import dk.rohden.denz.domain.schedule.SlotKey
+import dk.rohden.denz.workout.ui.WorkoutRecoveryCheck
+import dk.rohden.denz.workout.ui.WorkoutRecoveryReader
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import java.time.LocalDate
 import java.time.ZoneId
@@ -49,6 +58,19 @@ internal class WorkoutFixture(
             ApplicationProvider.getApplicationContext<Context>(),
         )
     val bridge = WorkoutLoggingBridgeImpl(data.database, store, starter)
+
+    /** The recovery check of a workout, over the stored recovery inputs and the logged workouts. */
+    fun recovery(
+        projected: ProjectedSessionsSource = NoProjectedSessions,
+        dispatcher: CoroutineDispatcher = Dispatchers.Main,
+        check: WorkoutRecoveryCheck = RecoveryExecutionCheck::check,
+    ) = WorkoutRecoveryReader(
+        RecoveryInputsReader(data.database, dispatcher),
+        bridge,
+        projected,
+        data.programRepository,
+        check,
+    )
 
     /** As after a process start. */
     fun newStore() = ActiveWorkoutStore(data.database, writer, installId, data.clock, data.scope)
@@ -90,6 +112,13 @@ internal class WorkoutFixture(
                     .single()
             }
         return OccurrenceKey(run.id, SlotKey("base", 0, "push-day"), "push")
+    }
+
+    private object NoProjectedSessions : ProjectedSessionsSource {
+        override fun observeUpcoming(
+            from: LocalDate,
+            days: Int,
+        ): Flow<List<ProjectedSession>> = flowOf(emptyList())
     }
 
     private class InstallDataStore : DataStore<Preferences> {
