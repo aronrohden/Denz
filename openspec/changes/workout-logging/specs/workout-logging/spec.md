@@ -79,10 +79,10 @@ At most one workout SHALL be active on a device: the device's own workout, start
 - **GIVEN** a workout is in progress on the tablet and none on the phone
 - **WHEN** the phone syncs
 - **THEN** the phone can still start a workout
-- **AND** the tablet's workout is shown in progress in the calendar and its log detail
+- **AND** the phone's calendar shows the tablet's workout as done, and its log detail shows it in progress
 
 ### Requirement: Continue a workout on another device
-The log detail of a workout in progress on another device SHALL offer Continue here, unless this device has its own active workout. Continue here SHALL make it this device's active workout from then on and open the workout screen. The other device SHALL then show it in progress, not as its active workout (assumed).
+The log detail of a workout in progress on another device SHALL offer Continue here, unless this device has its own active workout. Continue here SHALL make it this device's active workout and open the workout screen. The other device SHALL then show it in progress, not as its active workout (assumed). From then on the midnight and new-start auto-finish rules SHALL count from the moment of Continue here, not from the start.
 
 #### Scenario: Switch from tablet to phone
 - **GIVEN** "Push" was started on the tablet and the phone has no active workout
@@ -94,6 +94,21 @@ The log detail of a workout in progress on another device SHALL offer Continue h
 - **GIVEN** the phone has its own active workout
 - **WHEN** the user opens the log detail of the tablet's workout in progress
 - **THEN** Continue here is not offered
+
+#### Scenario: Continue yesterday's workout
+- **GIVEN** all auto-finish rules are on, "Push" was started on the tablet yesterday at 20:00 and is still in progress, and another workout was started and finished on the phone at 07:00 today
+- **WHEN** the user chooses Continue here on the phone at 08:00 and logs a set
+- **THEN** "Push" stays active on the phone
+
+#### Scenario: Midnight after continuing
+- **GIVEN** only the midnight rule is on and a workout started yesterday was continued on the phone at 08:00 today
+- **WHEN** the next local midnight in the workout's start time zone passes
+- **THEN** the workout is auto-finished at that midnight
+
+#### Scenario: Another workout starts after continuing
+- **GIVEN** the rule "When another workout starts" is on and a workout was continued on the phone at 08:00
+- **WHEN** a workout started on the tablet at 09:00 syncs to the phone
+- **THEN** the phone auto-finishes the continued workout at 09:00
 
 ### Requirement: Choose the gym at workout start
 The workout screen SHALL show "Training at: <gym>", preset to the resolved default gym from `gyms`. The user SHALL be able to change the gym at any time during the workout. Steppers, availability hints, the plate calculator and machine-settings notes SHALL then follow the chosen gym. Sets already logged SHALL keep their values. The workout SHALL store the gym's id and a copy of its name.
@@ -640,7 +655,7 @@ The user SHALL be able to discard the active workout or a past workout. The work
 - **THEN** the workout returns unchanged
 
 ### Requirement: Abandoned workouts auto-finish
-An active workout SHALL auto-finish at the first enabled rule: no logging action for the inactivity timeout (default 3 h); the first local midnight after its start, in its start time zone (assumed); or another workout starting on any device. The finish instant is when the rule applied, even if the app was not running (assumed). Pending sets become skipped. Only the owning device applies the rules (assumed). With all rules off, it stays active.
+An active workout SHALL auto-finish at the first enabled rule: no logging action for the inactivity timeout (default 3 h); the first local midnight after its start or Continue here, in its start time zone (assumed); or another workout starting later on any device. The finish instant is when the rule applied, even if the app was not running (assumed). Pending sets become skipped. Only the owning device applies the rules (assumed). With all rules off, it stays active.
 
 #### Scenario: Inactivity
 - **GIVEN** the inactivity rule is on with 3 h and the last set was logged at 18:10
@@ -672,6 +687,36 @@ An active workout SHALL auto-finish at the first enabled rule: no logging action
 - **WHEN** the tablet syncs while the phone is off
 - **THEN** the tablet shows the workout in progress
 - **AND** the phone auto-finishes it at the due instant when Denz next runs there
+
+### Requirement: Auto-finish never overrides what another device logged
+While signed in and online, a device SHALL fetch the account's changes before it applies a due auto-finish, and SHALL apply it only if the workout is still its own and still due. The wait SHALL be at most 15 seconds (assumed) and SHALL NOT block the app. When signed out, offline or when the fetch fails, the auto-finish SHALL still be applied. Changes made on another device after the last activity this device knows of SHALL win over its auto-finish.
+
+#### Scenario: Continued elsewhere, then the old device opens online
+- **GIVEN** a workout from the tablet was continued on the phone, and the tablet has not synced since
+- **WHEN** the user opens Denz on the tablet online after the inactivity timeout has passed for the tablet's last known activity
+- **THEN** the tablet fetches the changes first and does not auto-finish the workout
+- **AND** the tablet shows the workout in progress
+
+#### Scenario: Continued elsewhere, then the old device opens offline
+- **GIVEN** a workout from the tablet was continued on the phone at 19:00, where the user completed two more sets and left one pending
+- **WHEN** the tablet, which has not synced since 18:30, auto-finishes the workout offline and syncs later
+- **THEN** both devices show the workout active on the phone, with the two sets completed and the last one pending
+
+#### Scenario: Edited elsewhere without continuing
+- **GIVEN** the tablet's workout is in progress with its last activity at 18:30, and the user completed a set of it at 19:00 in the log detail on the phone
+- **WHEN** the tablet auto-finishes the workout offline and both sync later
+- **THEN** both devices show that set completed
+
+#### Scenario: Fetch does not answer
+- **GIVEN** the device is signed in and online, a workout is due to auto-finish and the cloud does not answer
+- **WHEN** 15 seconds have passed
+- **THEN** the workout is auto-finished at the instant the rule applied
+- **AND** the app could be used the whole time
+
+#### Scenario: Signed out or offline
+- **GIVEN** the device is signed out or has no network and its active workout is due to auto-finish
+- **WHEN** the user opens the app
+- **THEN** the workout is auto-finished without waiting
 
 ### Requirement: Auto-finished workouts ask for review
 An auto-finished workout SHALL show "Auto-finished: N exercises marked skipped – review", where N counts exercises that had a set skipped by the auto-finish. The note SHALL show on its log detail and on the interim Home entry until the user reviews or dismisses it. That state SHALL sync. Correcting the log SHALL follow the past-workout edit rules.
@@ -891,12 +936,39 @@ When signed in, workouts with their exercises, sets and notes, and machine-setti
 #### Scenario: Live workout seen elsewhere
 - **GIVEN** a workout is active on the phone
 - **WHEN** the tablet syncs
-- **THEN** the tablet shows the workout as in progress, and the calendar on the tablet counts it as performed today
+- **THEN** the log detail on the tablet shows the workout in progress
+- **AND** the calendar on the tablet shows it as done today
 
 #### Scenario: Same machine note on two devices
 - **GIVEN** both devices are offline
 - **WHEN** the user writes "seat 4" for Leg Press at "Central" on the phone and "seat 5" later on the tablet, then both sync
 - **THEN** both devices show one note "seat 5"
+
+### Requirement: Notes sync with their line breaks
+Notes that may have line breaks in the app SHALL sync with their line breaks unchanged: workout, exercise and set notes, plan notes in workouts and programs, and machine-settings notes. The cloud SHALL accept line breaks only in fields declared as multi-line. It SHALL refuse line breaks in every other text field, and all other control characters in every text field.
+
+#### Scenario: Note with two lines
+- **GIVEN** the user is signed in and types a set note with two lines on the phone
+- **WHEN** both devices sync
+- **THEN** the tablet shows the note with the same two lines and Profile shows no sync error
+
+#### Scenario: Plan note with a line break
+- **GIVEN** an exercise in a program has a plan note with two lines
+- **WHEN** the user starts a workout from it and both devices sync
+- **THEN** the program and the workout on the other device show the plan note with both lines
+
+#### Scenario: Line break in a name
+- **WHEN** a request sends a workout name with a line break
+- **THEN** the cloud refuses that item and stores the others
+
+#### Scenario: Other control character in a note
+- **WHEN** a request sends a note with a tab or a null character
+- **THEN** the cloud refuses that item and stores the others
+
+#### Scenario: Note refused before the cloud was updated
+- **GIVEN** the cloud refused a note with a line break before it accepted them
+- **WHEN** the cloud has been updated and the device syncs
+- **THEN** the note is sent again and accepted without an edit
 
 ### Requirement: Stored and synced workout data cannot break logging
 Workout data from disk or sync SHALL be re-checked when read. Out-of-range values SHALL be shown but SHALL NOT count for PBs, last results, suggestions or volume. Unknown codes SHALL be kept and shown read-only. Sets or exercises whose parent is missing SHALL be hidden. Nothing SHALL crash.

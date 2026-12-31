@@ -218,21 +218,36 @@ Alternative considered: a ViewModel-only state that writes per action and waits 
 
 ### D9. Auto-finish (`AutoFinishRules`, `AutoFinishSupervisor`)
 
-- `InstallId`: a random UUID per install in the device-preferences DataStore, created on first use. A workout's `owner_install_id` is set at start and on Continue here. Only the owning install treats it as its active workout, shows the mini bar and applies the rules. Every other install shows it as in progress. This avoids a device with stale `last_activity_at` finishing a workout that is still in use elsewhere.
+- `InstallId`: a random UUID per install in the device-preferences DataStore, created on first use. A workout's `owner_install_id` is set at start and on Continue here. Only the owning install treats it as its active workout, shows the mini bar and applies the rules. Every other install shows its log detail as in progress. Ownership alone does not stop a stale finish: a device that handed its workout over and has not synced since still believes it is the owner. The three safeguards under "Stale owner" below cover that.
 - `AutoFinishRules.due(workout, prefs, laterStartsOfOtherWorkouts, zoneRules) → (instant, reason)?` (pure):
   - inactivity: `last_activity_at + timeout`;
-  - midnight: the start of the day after the local start date in `zone_id`;
-  - new start: the earliest `started_at` of any other live workout started after this one.
+  - midnight: the start of the day after the local date of the **count-from instant** in `zone_id`;
+  - new start: the earliest `started_at` of any other live workout started after the count-from instant.
 
   It returns the earliest enabled instant.
+- **Count-from instant**: the takeover instant when the workout was continued on another device, otherwise `started_at`. It needs no new column. Only the insert and Continue here write `owner_install_id`, so its synced stamp `owner_install_id_changed_at` is the instant of the last takeover:
+  - the insert gives that stamp and `created_at` the same time, so the workout was taken over exactly when the stamp is later than `created_at`. Comparing with `started_at` would be wrong, because the insert runs slightly after the start;
+  - the mapping exposes it on the `Workout` model as a nullable `continuedAt`, and `ContinueHere` sets it at once in memory. `AutoFinishSupervisor` passes the count-from instant to `observeFirstStartAfter`;
+  - the stamp syncs with its field, so every device derives the same instant. If the server or `stamp` moves it (a wrong clock), it stays the best known takeover time;
+  - `last_activity_at` cannot serve, because it moves with every action.
 - `AutoFinishSupervisor` (application scope) evaluates the owned active workout:
   - after the first frame on process start;
   - on `ProcessLifecycleOwner` `ON_START`;
   - on every change of the workout, the preferences or the set of live workouts (sync arrivals included).
 
-  When a due instant is in the past, it applies `AutoFinish(instant, reason)`: pending sets become skipped, `state = auto_finished`, `finished_at = instant`, `review_count` = exercises with newly skipped sets, and `review_pending = review_count > 0`. Otherwise it waits with a `delay` until the instant while the process lives (re-armed on change).
-- **No background work** (assumed): a workout abandoned while the app is not running is finished, with the correct instant, the next time the owning install runs Denz. Other devices show it in progress meanwhile. Scheduling already counts started workouts as performed, so calendars stay right. This keeps the change free of WorkManager jobs and battery cost.
-- **Continue here** (log detail of another install's in-progress workout) writes `owner_install_id` and `last_activity_at` and loads it into the store. It is hidden while this install owns an active workout.
+  When a due instant is in the past, it first syncs (safeguard 1 below) and then applies `AutoFinish(instant, reason)`: pending sets become skipped, `state = auto_finished`, `finished_at = instant`, `review_count` = exercises with newly skipped sets, and `review_pending = review_count > 0`. Otherwise it waits with a `delay` until the instant while the process lives (re-armed on change).
+- **Stale owner**: three safeguards keep a device that has not synced from destroying what was logged elsewhere.
+  1. **Pull before the finish.** When an instant is due and the account is signed in (not waiting for a new sign-in) and `NetworkMonitor.isOnline()`, the supervisor calls `SyncScheduler.syncNow()` and observes `sync_state` until `last_success_at` is at or after the start of the wait. A run succeeds only after its pull is complete.
+     - The wait ends early when a run that started after the wait began records a failure, and after 15 s at the latest (assumed). Signed out, offline, failed or timed out: it goes on without the pull.
+     - Rows that arrive restart the evaluation (`collectLatest`). The wait belongs to the workout and its due instant, so a restart continues the same wait and its limit and never asks for a second sync.
+     - Afterwards it evaluates again from the store and the current later starts, on the main thread as today: still active, still owned by this install, still due, and at the newly calculated instant. Otherwise it does nothing.
+     - The wait is a coroutine in the application scope. No screen waits for it, and the workout stays usable meanwhile. An action made during the wait counts.
+  2. **Early stamps.** `WorkoutWriter` stamps every field that `AutoFinish` changes with the workout's stored `last_activity_at` instead of the clock. `stamp(previous, last_activity_at)` moves it to 1 ms after the field's own stamp where that is later. The finish therefore still syncs when nobody else changed the field, and loses to any later change made elsewhere. `finished_at` keeps the due instant as its value. Undo, review and later edits are stamped with the clock as usual.
+  3. **Continue here re-stamps.** In the same transaction, `WorkoutWriter` writes these fields with the takeover instant as stamp (through `stamp`), although their values do not change: `state` (active), `finished_at`, `auto_finish_reason`, `review_pending` and `review_count` of the workout, and `status` of every pending set. `changeField` skips equal values, so this is an explicit re-stamp. The five workout fields go together, so an active workout never carries a finish time or review note from the old device. Completed and skipped sets and all values keep their stamps.
+
+  Safeguard 1 avoids the wrong finish when online. Safeguards 2 and 3 make the merge correct when the device was offline or the other device had not uploaded yet.
+- **No background work** (assumed): a workout abandoned while the app is not running is finished, with the correct instant, the next time the owning install runs Denz. Meanwhile its log detail shows it in progress on other devices. Scheduling already counts started workouts as performed, so calendars show it as done on every device and stay right. This keeps the change free of WorkManager jobs and battery cost.
+- **Continue here** (log detail of another install's in-progress workout) writes `owner_install_id` and `last_activity_at`, both at the takeover instant, re-stamps the fields of safeguard 3 and loads the workout into the store. It is hidden while this install owns an active workout.
 - **Review**: opening the log detail from the note, or dismissing it, applies `MarkReviewed` (`review_pending = 0`) through `WorkoutWriter`. `WorkoutRepository.observePendingReviews()` lists finished workouts with `review_pending = 1`, newest first, for the interim Home entry (D19) and later `home-current`.
 
 ### D10. Focus mode, navigation and the mini bar
@@ -357,15 +372,21 @@ Alternative considered: a ViewModel-only state that writes per action and waits 
 | `machine_setting_note` | `exercise_id`, `gym_id` refs; `text` text ≤ 200 |
 | `user_preferences` (exists) | + the four auto-finish fields (boolean, real 1,800–43,200) |
 
-- Entries are added to `SyncRegistry` and `sync-types.json`. The schema ↔ registry ↔ contract checks and the generic backend tests cover them without backend code.
+- Entries are added to `SyncRegistry` and `sync-types.json`. The schema ↔ registry ↔ contract checks and the generic backend tests cover them. The only backend code is the multi-line rule below.
+- **Multi-line text**: the backend refuses every control character in a text field today, so a note with a line break never syncs. Plan notes in `program_block` already have this problem.
+  - A text field may declare `"multiline": true` in `sync-types.json`. Absent means false, and `SyncTypeRegistry` refuses it on other kinds. It is an optional member of `FieldSpec` in the backend and in the app's `SyncRegistry`. Both canonical forms include it only when it is declared.
+  - `SyncValidator` accepts `\n` and `\r` in declared fields only. All other control characters, and line breaks in every other text field, stay `invalid_value`. Length limits do not change.
+  - Declared: `workout_log.note`, `workout_exercise.note` and `plan_note`, `workout_set.note`, `machine_setting_note.text` (the app edits it in the same multi-line sheet and `isValidMachineNote` allows line breaks) and `program_block.notes`.
+  - The registry version changes, and `backend/contracts/fixtures/sync/push-response.json` with it. Devices with the new app fetch everything once (sync D12). Notes that were refused are sent again without an edit, because refusals from another registry version are dropped.
+  - Older clients keep working: the request and response shapes do not change, they already read any string, and the backend accepts everything it accepted before. The OpenAPI document stays the same, so the contract compatibility check (`oasdiff` in the backend workflow) must pass without the `api-breaking-change` label.
 - **Convergence**:
   - two devices editing different sets merge per field;
   - the same field resolves by the later stamp;
   - discard (tombstone) wins;
   - machine notes use derived ids, so concurrent creation is one row;
-  - auto-finish is applied only by the owner install (D9), so two devices never race on it.
+  - auto-finish is applied only by the install that believes it is the owner. After Continue here an unsynced old owner can still apply it, so it pulls first, its changes carry early stamps, and Continue here re-stamps the active state and the pending sets (D9). Later changes from elsewhere win.
 - **Partial arrival**: sets before their entry or workout are hidden until it arrives.
-- The two-device harness covers the spec's sync scenarios, including a live workout seen on the other device and Continue here.
+- The two-device harness covers the spec's sync scenarios, including a live workout seen on the other device, Continue here, a stale owner that auto-finishes online and offline, and notes with line breaks. The fake server applies the backend's text rule for single-line and multi-line fields, so a refused note fails the test.
 
 ### D19. Interim Home entry
 
@@ -399,14 +420,14 @@ It is tested with `MigrationTestHelper` in `connectedCheck`. The schema conventi
 
 | Area (spec requirement) | Test type | Runs in |
 |---|---|---|
-| `StatusRules`, `CurrentRules`, `RequiredValues`, `PrefillRules` (all five sources, carry forward, warm-ups, first time), `LastResultRule`, `MinimalPb` (every tracking type, assisted, thresholds), `IncreaseSuggestion` (each precondition, assisted, fallback, top of range), `AutoFinishRules` (each rule, earliest wins, DST and zone cases in Europe/Copenhagen and America/New_York), `VolumeRules`, `SnapshotBuilder`, `SessionFromWorkout`, `WorkoutRules` | Pure JUnit with fixed clocks; da-DK/en-US and kg/lb where formatting matters | quickCheck |
+| `StatusRules`, `CurrentRules`, `RequiredValues`, `PrefillRules` (all five sources, carry forward, warm-ups, first time), `LastResultRule`, `MinimalPb` (every tracking type, assisted, thresholds), `IncreaseSuggestion` (each precondition, assisted, fallback, top of range), `AutoFinishRules` (each rule, earliest wins, counted from the start and from a takeover, DST and zone cases in Europe/Copenhagen and America/New_York), `VolumeRules`, `SnapshotBuilder`, `SessionFromWorkout`, `WorkoutRules` | Pure JUnit with fixed clocks; da-DK/en-US and kg/lb where formatting matters | quickCheck |
 | `ScheduleProjector`: phase trained before its planned start, then all days replaced (D15): repeats left, finished and forever phase; dates, statuses and `isComplete` | Pure JUnit, with scheduling's existing plan-edit and property tests | quickCheck |
 | `WorkoutEdit` | Property tests with seeded generated workouts (hand-written generators, scheduling D17 style): `apply` then `inverse` restores; statuses stay consistent; the current pointer always points at pending sets or none | quickCheck |
-| `ActiveWorkoutStore` + `WorkoutWriter`: optimistic apply, ordered writes, overlay with concurrent sync emission, rehydration and `ensureLoaded`, write failure; `AutoFinishSupervisor` with fake clock and lifecycle; `HistoryReader` queries; `ExerciseRepository.observeByIds` (archived included); reference check; bridge flows (range by zone); machine note derived ids | Robolectric + in-memory Room + Turbine, fake `Clock`/`IdGenerator`/`InstallId` | quickCheck |
+| `ActiveWorkoutStore` + `WorkoutWriter`: optimistic apply, ordered writes, overlay with concurrent sync emission, rehydration and `ensureLoaded`, write failure; `AutoFinishSupervisor` with fake clock and lifecycle, and its wait for a sync (success, ownership or activity changed by the pull, failure, 15 s limit, offline, signed out, one sync per due instant); stamps of `AutoFinish` and `ContinueHere`, and `continuedAt` from the stored stamps; `HistoryReader` queries; `ExerciseRepository.observeByIds` (archived included); reference check; bridge flows (range by zone); machine note derived ids | Robolectric + in-memory Room + Turbine, fake `Clock`/`IdGenerator`/`InstallId` | quickCheck |
 | ViewModels: workout UiState mapping, undo prompts, debounced typed values with `SavedStateHandle` restore, recovery pills with a fake check, gym switch, log detail edits, Save as session, Settings Workout, interim Home card | JUnit + coroutines-test + Turbine | quickCheck |
 | Screens: workout screen (phone, tablet two-pane, light/dark, 200% portrait/landscape), set rows, pills and popups, plate sheet, Change sheet, progress strip and expanded list (greyscale statuses), mini bar on each top-level destination, log detail, Settings, Home card, TalkBack labels and announcements | Compose UI on Robolectric + Roborazzi with ATF | quickCheck |
 | Reorder gestures and Move actions; keep-screen-on flag set and cleared; haptic call gated by the setting | Compose UI tests with injected input; Robolectric view assertions | quickCheck |
-| Sync: registry/contract checks; two-device scenarios (different sets, same field, discard wins, live workout seen elsewhere, Continue here, same machine note) | sync's checks and harness; backend generic tests | quickCheck / `dotnet test backend` |
+| Sync: registry/contract checks; two-device scenarios (different sets, same field, discard wins, live workout seen elsewhere, Continue here, stale owner online and offline, notes with line breaks, same machine note); line breaks accepted only in multi-line fields, other control characters refused everywhere | sync's checks and harness; backend generic tests, `SyncValidator` and `SyncTypeRegistry` tests | quickCheck / `dotnet test backend` |
 | Process death: recreate the activity with saved state and kill the process mid-workout | Robolectric recreation tests and an instrumented test | quickCheck / `connectedCheck` |
 | Migration | `MigrationTestHelper` | `connectedCheck` |
 | Journey: offline → start planned session → SET DONE ×3 → stepper → type "62,5" (da-DK) → Change to other equipment → Do now → skip set → undo → leave to Plan → mini bar → return → process kill and relaunch → finish → log detail edit; quick workout → Save as session | Maestro flow (smoke tag), StrictMode clean | Local emulator (`maestro test`) |
@@ -441,7 +462,7 @@ It is tested with `MigrationTestHelper` in `connectedCheck`. The schema conventi
   - (4) gym and master-data rows used for steps and plates (validated by their owners, used defensively).
 - **Untrusted inputs**:
   - values go through app-shell's strict parser and `WorkoutRules` ranges;
-  - notes are plain text, length-limited, control characters other than line breaks refused, never rendered as links or markup;
+  - notes are plain text, length-limited, control characters other than line breaks refused by the app and, for the declared multi-line fields, by the backend (D18), never rendered as links or markup. Every other text field still refuses line breaks;
   - synced rows are re-validated on read (D16), and all queries use Room parameters.
 - **Privacy / logging**: no workout name, exercise, value or note is written to logcat, crash data or build output (Konsist rule D21, plus a captured-log test in the Maestro flow). `owner_install_id` is a random id with no device information.
 - **Permissions**: none added. Keep-screen-on is a window flag, and haptics need no permission.
@@ -455,12 +476,15 @@ It is tested with `MigrationTestHelper` in `connectedCheck`. The schema conventi
 ## Risks / Trade-offs
 
 - [The in-memory store and Room diverge after a crash during a write] → Each edit is one transaction, and rehydration reads Room. At most the last uncommitted action is lost, and typed values are flushed on `ON_STOP`.
-- [Auto-finish only runs when the owning install runs Denz, so an abandoned workout shows "in progress" on other devices until then] → Accepted (assumed). Scheduling counts it as performed, and the finish instant is still correct when it is applied. A background job can be added later without changing the rules.
+- [Auto-finish only runs when the owning install runs Denz, so the log detail of an abandoned workout shows "in progress" on other devices until then] → Accepted (assumed). Scheduling counts it as performed, and the finish instant is still correct when it is applied. A background job can be added later without changing the rules.
 - [A lost phone leaves its workout owned by it forever] → Continue here on another device takes ownership.
+- [A device that handed its workout over but has not synced auto-finishes it, and its skipped sets override what was logged later elsewhere] → It pulls first when signed in and online, its finish carries early stamps, and Continue here re-stamps the active state and pending sets (D9). A device clock that is wrong by minutes can still let the stale finish win for a field. The server limits clocks that are ahead, and the user can reopen the sets.
+- [The old device completed a set that it had not uploaded when the user chose Continue here elsewhere] → The later re-stamp makes that set pending again. Its logged values are kept and show in the pending set, so one SET DONE restores it. Accepted (assumed), because without the re-stamp a stale finish could skip every pending set.
+- [Opening the app with a workout that is due can show it as active for up to 15 s while the sync runs] → Only when signed in and online with a slow answer. The app stays usable and the finish instant is unaffected.
 - [Carry forward can surprise a user who changes one set on purpose (for example a lighter back-off set)] → Only unedited pending sets change, the values are visible before SET DONE, and the rule is recorded as assumed for owner review.
 - [Equipment and Replace locked after the first completed set] → A conservative rule that protects history meaning. The workaround (add the exercise again) is explained in the hint in `ChangeSheet`. Owner review.
 - [History query cost grows with years of logs] → Indexed by exercise and filtered by key set. The cost is measured at the release performance gate (`play-readiness` D15). Aggregate tables can be added later without changing behaviour.
-- [Two devices editing a live workout at the same time] → Per-field merge works. Only the owner advances auto-finish and shows the mini bar. Concurrent current-pointer changes resolve by the later stamp.
+- [Two devices editing a live workout at the same time] → Per-field merge works. Only the owner applies auto-finish and shows the mini bar, and a stale owner's auto-finish loses to later changes (D9). Concurrent current-pointer changes resolve by the later stamp.
 - [Snapshot copies a block whose exercise is later deleted] → Logged exercises can only be archived (reference check). Unlogged entries of a deleted exercise show as unresolved and read-only.
 - [The minimal PB differs from `records-summary`'s full engine] → Clearly scoped and replaced there. The difference is only in which PB is shown during logging.
 - [The 120 Hz target on large workouts at 200% font] → Lazy rows with stable models. Measured at the release performance gate (`play-readiness` D15) with the large workout, and the tablet two-pane layout on the Tab S9.
@@ -472,7 +496,7 @@ It is tested with `MigrationTestHelper` in `connectedCheck`. The schema conventi
 - **Scheduling**: the `NoWorkoutLogging` binding is replaced. Start and Start early appear, and past days stay without performed sessions until the first workout.
 - **Home**: the interim entry card is added to the placeholder.
 - **Release build**: unchanged. It keeps app-shell's interim debug-key signing and the dev configuration until `play-readiness`.
-- **Rollout**: the existing required checks (`android-quick`, `android-assemble`, `android-device`, and backend checks for the `sync-types.json` entries). No new required checks. After merge, `deploy-dev` deploys the allowlist before devices upload logs. Until then, rows are kept and retried automatically (sync D12).
+- **Rollout**: the existing required checks (`android-quick`, `android-assemble`, `android-device`, and the backend checks for the `sync-types.json` entries and the multi-line rule, including the contract compatibility check). No new required checks. After merge, `deploy-dev` deploys the backend with the allowlist before devices upload logs. Until then, rows are kept and retried automatically (sync D12).
 - **Owner checkpoint**: a real gym session with a local release build, installed over adb on the S25 Ultra, before `timers-notifications` starts. The build has the same signature as earlier local builds, so it updates them and keeps their data.
 - **Rollback**: revert the PR. An older build refuses the newer database version, so test devices clear app data (owner test data only). Synced logs stay in Table Storage and are ignored by older clients.
 

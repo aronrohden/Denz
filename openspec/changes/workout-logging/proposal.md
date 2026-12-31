@@ -27,7 +27,7 @@ After `scheduling-calendar` the user can build programs, see when each session i
 - **Notes and gym helpers.** Notes per session, per exercise and per set. A machine-settings note per exercise and gym (for example "seat position 4") that comes back every time. A plate calculator for barbell-type equipment using the gym's plate set.
 - **Never lose a workout.**
   - The workout survives process death and resumes exactly where it was.
-  - Abandoned workouts **auto-finish** at the first of: an inactivity timeout (proposed default 3 h), local midnight, or another session starting. Each rule can be configured. Unfinished exercises become skipped, and a "review" note tells the user, who can correct the log later.
+  - Abandoned workouts **auto-finish** at the first of: an inactivity timeout (proposed default 3 h), local midnight, or another session starting. For a workout continued on another device, midnight and another session starting count from that moment. Each rule can be configured. Unfinished exercises become skipped, and a "review" note tells the user, who can correct the log later.
 - **Focus mode and the mini workout bar.**
   - The workout screen hides the navigation bar and uses the full height, and the user can leave it at any time.
   - While a workout runs, a **mini workout bar** above the navigation on every other screen shows the current exercise and returns to the workout on tap.
@@ -86,7 +86,7 @@ After `scheduling-calendar` the user can build programs, see when each session i
   - the real binding of `scheduling-calendar`'s workout-logging contract;
   - a fix deferred from `scheduling-calendar`: a phase trained before its planned start whose days are then all replaced is no longer scheduled again. The `scheduling` spec already requires this.
 
-  Backend: only the sync contract entries for the new types. Infrastructure and release signing: no change.
+  Backend: the sync contract entries for the new types, and a small validation change: line breaks are accepted in text fields the contract declares as multi-line (notes, including the existing plan notes of programs, which have never synced with a line break). The API shape does not change and older apps keep working. Infrastructure and release signing: no change.
 - **Dependencies on other changes**:
   - `app-shell`: shared patterns (pinned action bar, pills with rich tooltip, undo snackbar and its undo window, regional decimal input), the navigation frame (this change adds the mini bar slot to it), benchmarks;
   - `local-user-settings`: entity convention, user and device preferences, Settings;
@@ -99,7 +99,7 @@ After `scheduling-calendar` the user can build programs, see when each session i
 
   Later consumers: `timers-notifications`, `records-summary`, `home-current`, `body-metrics`, `goals-achievements`, `progress-views`.
 - **Offline behaviour**: logging works fully offline and signed out. The gym is the main offline place. Every action is stored locally at once, and nothing waits for the network.
-- **Sync**: new synced fact types (logs, performed exercises and sets, machine-settings notes) merged per field with delete winning. Edits of a past log on two devices converge. Derived values never sync. Only the device that owns an active workout auto-finishes it, so two devices never race on it (assumed). The user can continue a workout on another device.
+- **Sync**: new synced fact types (logs, performed exercises and sets, machine-settings notes) merged per field with delete winning. Edits of a past log on two devices converge. Derived values never sync. Notes sync with their line breaks. The user can continue a workout on another device. Only the device that owns an active workout auto-finishes it (assumed). A device that has not yet learned that its workout was continued elsewhere syncs first when it can, and its auto-finish never overrides later changes from the other device.
 - **Performance**: the workout screen is the most performance-sensitive screen in the app. Targets: SET DONE visible in under 50 ms, smooth 120 Hz rendering on the S25 Ultra, and resume after process death in under 1 s. No logging action waits on storage. Scheduling recalculation stays deferred while a workout runs. Targets are measured at the release performance gate (`play-readiness` D15).
 - **Security**: no new runtime permissions except keep-screen-on (a window flag, no permission). All typed values and notes are validated, notes stay plain text, and no workout content is ever written to system logs. No new key material, and no secrets in the repository or CI.
 - **Cost**: no Azure cost beyond small Table Storage growth (a few dozen entities per workout) within the approved dev estimate.
