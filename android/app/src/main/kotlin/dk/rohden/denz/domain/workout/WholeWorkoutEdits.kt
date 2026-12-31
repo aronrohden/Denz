@@ -211,7 +211,7 @@ data class ContinueHere(
     override fun change(
         workout: Workout,
         now: Instant,
-    ) = workout.copy(ownerInstallId = installId)
+    ) = workout.copy(ownerInstallId = installId, continuedAt = now)
 
     override fun revert(before: Workout) = ContinueHere(before.ownerInstallId)
 }

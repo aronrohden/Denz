@@ -86,6 +86,12 @@ class ActiveWorkoutStore
             loaded.await()
         }
 
+        /** Reads storage now, so that [workout] includes what was committed before this call. */
+        suspend fun reload() {
+            ensureLoaded()
+            refresh()
+        }
+
         /** Shows a new workout at once and stores it. The caller has checked that none is active. */
         suspend fun start(workout: Workout): Deferred<Boolean> =
             withContext(Dispatchers.Main.immediate) {

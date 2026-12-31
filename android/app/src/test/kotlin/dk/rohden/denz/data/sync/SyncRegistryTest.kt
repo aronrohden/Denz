@@ -134,6 +134,7 @@ class SyncRegistryTest {
                         maxLength = field["maxLength"]?.jsonPrimitive?.int,
                         min = field["min"]?.jsonPrimitive?.content?.toBigDecimal(),
                         max = field["max"]?.jsonPrimitive?.content?.toBigDecimal(),
+                        multiline = field["multiline"]?.jsonPrimitive?.boolean == true,
                     )
                 },
         )

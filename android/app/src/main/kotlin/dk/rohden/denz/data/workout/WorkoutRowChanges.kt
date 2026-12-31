@@ -31,6 +31,9 @@ private class FieldChanges(
         metadata = change.metadata
         return change.changedAt
     }
+
+    /** The stamp of a field that counts as changed now although its value stays. */
+    fun restamp(stored: Instant): Instant = stamp(old = false, new = true, stored)
 }
 
 /** The stored row after [edit], or null when it changed nothing. */
@@ -149,6 +152,27 @@ internal fun WorkoutSetEntity.changed(
             noteChangedAt = c.stamp(old.note, new.note, noteChangedAt),
         )
     }) { copy(updatedAt = it.updatedAt, localRevision = it.localRevision) }
+
+/** The five fields of the finish, together, so that an active workout carries nothing of another device's finish. */
+internal fun WorkoutLogEntity.restampedActive(at: Instant): WorkoutLogEntity =
+    checkNotNull(
+        changedBy(at, { c ->
+            copy(
+                stateChangedAt = c.restamp(stateChangedAt),
+                finishedAtChangedAt = c.restamp(finishedAtChangedAt),
+                autoFinishReasonChangedAt = c.restamp(autoFinishReasonChangedAt),
+                reviewPendingChangedAt = c.restamp(reviewPendingChangedAt),
+                reviewCountChangedAt = c.restamp(reviewCountChangedAt),
+            )
+        }) { copy(updatedAt = it.updatedAt, localRevision = it.localRevision) },
+    )
+
+internal fun WorkoutSetEntity.restampedStatus(at: Instant): WorkoutSetEntity =
+    checkNotNull(
+        changedBy(at, { c -> copy(statusChangedAt = c.restamp(statusChangedAt)) }) {
+            copy(updatedAt = it.updatedAt, localRevision = it.localRevision)
+        },
+    )
 
 /** Deleted at exactly [at], which marks the rows that went together, or restored when [at] is null. */
 internal fun WorkoutLogEntity.deletedSince(

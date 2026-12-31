@@ -272,13 +272,15 @@ internal abstract class WorkoutFlowBase {
 
     protected fun showPlan() {
         val calendar =
-            CalendarViewModel(
-                schedules,
-                memoryDevicePreferences(),
-                Dispatchers.Unconfined,
-                workouts.bridge,
-                actions,
-                clock = data.clock,
+            sharing.end(
+                CalendarViewModel(
+                    schedules,
+                    memoryDevicePreferences(),
+                    Dispatchers.Unconfined,
+                    workouts.bridge,
+                    actions,
+                    clock = data.clock,
+                ),
             )
         calendar.setViewMode(CalendarViewMode.LIST)
         val app: @Composable () -> Unit = {
@@ -336,43 +338,52 @@ internal abstract class WorkoutFlowBase {
     @Composable
     protected fun pickerViewModel(): ExercisePickerViewModel =
         viewModel {
-            ExercisePickerViewModel(
-                data.exerciseRepository,
-                data.queue,
-                createSavedStateHandle(),
-                Dispatchers.Default,
-                data.defaultContent,
+            sharing.end(
+                ExercisePickerViewModel(
+                    data.exerciseRepository,
+                    data.queue,
+                    createSavedStateHandle(),
+                    Dispatchers.Default,
+                    data.defaultContent,
+                ),
             )
         }
 
     @Composable
     protected fun miniBarViewModel(): MiniBarViewModel =
-        viewModel { MiniBarViewModel(workouts.store, data.exerciseRepository, data.clock) }
+        viewModel { sharing.end(MiniBarViewModel(workouts.store, data.exerciseRepository, data.clock)) }
 
     @Composable
     protected fun entryViewModel(): WorkoutEntryViewModel =
         viewModel {
-            WorkoutEntryViewModel(workouts.store, workouts.starter, data.exerciseRepository, workouts.repository)
+            sharing.end(
+                WorkoutEntryViewModel(workouts.store, workouts.starter, data.exerciseRepository, workouts.repository),
+            )
         }
 
     @Composable
     protected fun workoutViewModel(entry: NavBackStackEntry): WorkoutViewModel {
         val destination = entry.toRoute<WorkoutRoute>()
         return viewModel(entry) {
-            WorkoutViewModel(
-                createSavedStateHandle(),
-                workouts.store,
-                closed,
-                UndoWindow(ApplicationProvider.getApplicationContext<Context>()),
-                data.exerciseRepository,
-                data.programRepository,
-                WorkoutGymReader(data.gymRepository, GymWeights(data.database, data.preferences, Dispatchers.Default)),
-                HistoryReader(data.database, Dispatchers.Default),
-                workouts.recovery(dispatcher = Dispatchers.Default),
-                MachineNoteRepository(data.database, data.queue, data.clock),
-                workouts.device,
-                data.ids,
-                Dispatchers.Default,
+            sharing.end(
+                WorkoutViewModel(
+                    createSavedStateHandle(),
+                    workouts.store,
+                    closed,
+                    UndoWindow(ApplicationProvider.getApplicationContext<Context>()),
+                    data.exerciseRepository,
+                    data.programRepository,
+                    WorkoutGymReader(
+                        data.gymRepository,
+                        GymWeights(data.database, data.preferences, Dispatchers.Default),
+                    ),
+                    HistoryReader(data.database, Dispatchers.Default),
+                    workouts.recovery(dispatcher = Dispatchers.Default),
+                    MachineNoteRepository(data.database, data.queue, data.clock),
+                    workouts.device,
+                    data.ids,
+                    Dispatchers.Default,
+                ),
             )
         }
     }
@@ -381,19 +392,21 @@ internal abstract class WorkoutFlowBase {
     protected fun logDetailViewModel(entry: NavBackStackEntry): LogDetailViewModel {
         val destination = entry.toRoute<LogDetailRoute>()
         return viewModel(entry) {
-            LogDetailViewModel(
-                SavedStateHandle(mapOf("workoutId" to destination.workoutId)),
-                workouts.store,
-                workouts.repository,
-                data.exerciseRepository,
-                data.programRepository,
-                workouts.installId,
-                workouts.starter,
-                NoBodyweight(),
-                closed,
-                data.planWriter,
-                data.ids,
-                Dispatchers.Default,
+            sharing.end(
+                LogDetailViewModel(
+                    SavedStateHandle(mapOf("workoutId" to destination.workoutId)),
+                    workouts.store,
+                    workouts.repository,
+                    data.exerciseRepository,
+                    data.programRepository,
+                    workouts.installId,
+                    workouts.starter,
+                    NoBodyweight(),
+                    closed,
+                    data.planWriter,
+                    data.ids,
+                    Dispatchers.Default,
+                ),
             )
         }
     }
@@ -402,25 +415,27 @@ internal abstract class WorkoutFlowBase {
     protected fun previewViewModel(entry: NavBackStackEntry): SessionPreviewViewModel {
         val destination = entry.toRoute<SessionPreviewDestination>()
         return viewModel(entry) {
-            SessionPreviewViewModel(
-                savedState =
-                    SavedStateHandle(
-                        mapOf(
-                            "runId" to destination.runId,
-                            "phaseId" to destination.phaseId,
-                            "iteration" to destination.iteration,
-                            "dayId" to destination.dayId,
-                            "sessionId" to destination.sessionId,
+            sharing.end(
+                SessionPreviewViewModel(
+                    savedState =
+                        SavedStateHandle(
+                            mapOf(
+                                "runId" to destination.runId,
+                                "phaseId" to destination.phaseId,
+                                "iteration" to destination.iteration,
+                                "dayId" to destination.dayId,
+                                "sessionId" to destination.sessionId,
+                            ),
                         ),
-                    ),
-                schedules = schedules,
-                programs = data.programRepository,
-                workoutLogging = workouts.bridge,
-                scheduleActions = actions,
-                startActions = StartActions(workouts.bridge, actions),
-                recoveryAdapter = null,
-                clock = data.clock,
-                dispatcher = Dispatchers.Default,
+                    schedules = schedules,
+                    programs = data.programRepository,
+                    workoutLogging = workouts.bridge,
+                    scheduleActions = actions,
+                    startActions = StartActions(workouts.bridge, actions),
+                    recoveryAdapter = null,
+                    clock = data.clock,
+                    dispatcher = Dispatchers.Default,
+                ),
             )
         }
     }

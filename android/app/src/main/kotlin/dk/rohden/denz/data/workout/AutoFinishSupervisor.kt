@@ -11,13 +11,18 @@ import dk.rohden.denz.domain.workout.AutoFinishRules
 import dk.rohden.denz.domain.workout.AutoFinishSettings
 import dk.rohden.denz.domain.workout.Workout
 import dk.rohden.denz.sync.data.FirstFrame
+import dk.rohden.denz.sync.data.PullBeforeAutoFinish
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -44,10 +49,14 @@ class AutoFinishSupervisor
         private val database: DenzDatabase,
         private val store: ActiveWorkoutStore,
         private val preferences: UserPreferencesRepository,
+        private val pull: PullBeforeAutoFinish,
         private val clock: Clock,
         @ProcessLifecycle private val lifecycle: Lifecycle,
         @ApplicationScope private val scope: CoroutineScope,
     ) {
+        // The sync asked for before finishing one workout at one instant, so that each is only asked for once.
+        private var sync: Pair<Pair<String, Instant>, Deferred<Unit>>? = null
+
         fun start() {
             scope.launch {
                 firstFrame.await()
@@ -60,17 +69,14 @@ class AutoFinishSupervisor
             store.ensureLoaded()
             val laterStart =
                 store.workout
-                    .map { workout -> workout?.let { it.id to it.startedAt } }
+                    .map { workout -> workout?.let { it.id to it.countFrom } }
                     .distinctUntilChanged()
                     .flatMapLatest { running ->
                         if (running == null) {
                             flowOf(null)
                         } else {
-                            val (id, startedAt) = running
-                            database
-                                .abandonedWorkoutDao()
-                                .observeFirstStartAfter(id, startedAt.toEpochMilli())
-                                .map { id to it?.let(Instant::ofEpochMilli) }
+                            val (id, countFrom) = running
+                            firstStartAfter(id, countFrom).map { id to it }
                         }
                     }
             val settings = preferences.observe().map { it?.autoFinish ?: AutoFinishSettings() }.distinctUntilChanged()
@@ -84,19 +90,46 @@ class AutoFinishSupervisor
             }.collectLatest { check -> check?.let { finishWhenDue(it) } }
         }
 
+        private fun firstStartAfter(
+            id: String,
+            countFrom: Instant,
+        ): Flow<Instant?> =
+            database
+                .abandonedWorkoutDao()
+                .observeFirstStartAfter(id, countFrom.toEpochMilli())
+                .map { it?.let(Instant::ofEpochMilli) }
+
         private suspend fun finishWhenDue(check: Check) {
+            var due: AutoFinishDue
             while (true) {
-                val due = check.due(check.workout) ?: return
+                due = check.due(check.workout) ?: return
                 val wait = Duration.between(clock.instant(), due.at)
                 if (wait <= Duration.ZERO) break
                 delay(wait.toMillis())
             }
+            awaitSync(check.workout.id, due.at)
+            // What the sync stored may not have reached the store or the later starts yet.
+            store.reload()
+            val later = firstStartAfter(check.workout.id, check.workout.countFrom).first()
+            val checked = check.copy(laterStarts = listOfNotNull(later))
             withContext(Dispatchers.Main.immediate) {
                 // An action made meanwhile counts, and a write that failed is not retried until its message was shown.
                 val current = store.workout.value?.takeIf { it.id == check.workout.id } ?: return@withContext
-                val due = check.due(current)?.takeIf { it.at <= clock.instant() }
-                if (due != null && !store.writeFailed.value) store.apply(AutoFinish(due.at, due.reason))
+                val dueNow = checked.due(current)?.takeIf { it.at <= clock.instant() }
+                if (dueNow != null && !store.writeFailed.value) store.apply(AutoFinish(dueNow.at, dueNow.reason))
             }
+        }
+
+        // Not cancelled with the check: rows that arrive restart the check, which then continues the same wait.
+        private suspend fun awaitSync(
+            workoutId: String,
+            dueAt: Instant,
+        ) {
+            val key = workoutId to dueAt
+            val wait =
+                sync?.takeIf { it.first == key }?.second
+                    ?: scope.async { pull.await() }.also { sync = key to it }
+            wait.await()
         }
 
         private data class Check(

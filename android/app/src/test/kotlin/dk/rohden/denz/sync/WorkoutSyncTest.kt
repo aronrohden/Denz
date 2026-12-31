@@ -3,6 +3,7 @@ package dk.rohden.denz.sync
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import assertk.assertThat
+import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
@@ -41,6 +42,8 @@ import dk.rohden.denz.domain.workout.WorkoutExercise
 import dk.rohden.denz.domain.workout.WorkoutSet
 import dk.rohden.denz.domain.workout.WorkoutState
 import dk.rohden.denz.sync.data.FirstFrame
+import dk.rohden.denz.sync.data.PullBeforeAutoFinish
+import dk.rohden.denz.sync.data.SyncOutcome
 import dk.rohden.denz.testing.FakeSyncServer
 import dk.rohden.denz.testing.MutableClock
 import dk.rohden.denz.testing.SyncDevice
@@ -48,6 +51,7 @@ import dk.rohden.denz.testing.SyncedLibrary
 import dk.rohden.denz.testing.TestProcess
 import dk.rohden.denz.testing.later
 import dk.rohden.denz.testing.syncAll
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -64,10 +68,12 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.time.Duration
 import java.time.ZoneOffset
 import java.util.UUID
 
 private const val TIMEOUT_MILLIS = 10_000L
+private const val SETTLE_MILLIS = 500L
 
 private fun newId() = UUID.randomUUID().toString()
 
@@ -86,6 +92,8 @@ class WorkoutSyncTest {
     private val entryId = newId()
     private val firstSet = newId()
     private val secondSet = newId()
+    private val thirdSet = newId()
+    private val allSets = listOf(firstSet, secondSet, thirdSet, newId())
 
     @Before
     fun open() {
@@ -114,6 +122,7 @@ class WorkoutSyncTest {
         device: SyncDevice,
         state: WorkoutState.Known,
         owner: String = newId(),
+        setIds: List<String> = listOf(firstSet, secondSet),
     ) {
         val now = device.clock.instant()
         val set = { id: String, position: Int -> WorkoutSet(id, position, SetKind.Known.WORKING) }
@@ -143,7 +152,7 @@ class WorkoutSyncTest {
                             trackingType = TrackingType.Known.REPS_WEIGHT,
                             // As an exercise without equipment: the server must still accept the row.
                             convention = WeightConvention.fromCode(WorkoutExercise.NO_CODE),
-                            sets = listOf(set(firstSet, 0), set(secondSet, 1)),
+                            sets = setIds.mapIndexed { position, id -> set(id, position) },
                         ),
                     ),
             )
@@ -304,24 +313,155 @@ class WorkoutSyncTest {
             phone.fixture.queue.submit {}
             val startedAt = phone.clock.instant()
             syncAll(phone, tablet)
-            val firstFrame = FirstFrame()
-            val front = TestProcess()
 
-            AutoFinishSupervisor(
-                firstFrame,
-                tablet.fixture.database,
-                onTablet.store,
-                tablet.fixture.preferences,
-                tablet.clock,
-                front.lifecycle,
-                tablet.fixture.scope,
-            ).start()
-            firstFrame.report()
+            supervise(tablet, onTablet)
 
             until { stored(tablet).state == WorkoutState.Known.AUTO_FINISHED }
             assertThat(started).isNotEqualTo(workoutId)
             assertThat(stored(tablet).finishedAt).isEqualTo(startedAt)
             assertThat(stored(tablet).autoFinishReason).isEqualTo(AutoFinishReason.Known.NEW_START)
+        }
+
+    /**
+     * The tablet starts a workout and completes its first set. The phone continues it, completes two more and uploads,
+     * which the tablet does not fetch. Returns once the tablet's workout is long overdue there.
+     */
+    private suspend fun continuedOnThePhoneWithoutTheTabletKnowing(): App {
+        signInBoth()
+        later(serverClock, phone, tablet)
+        val onTablet = app(tablet)
+        create(tablet, WorkoutState.Known.ACTIVE, onTablet.installId.get(), allSets)
+        edit(tablet, CompleteSet(firstSet, SetValues(reps = 8)))
+        onTablet.store.ensureLoaded()
+        syncAll(tablet, phone)
+        later(serverClock, phone, tablet)
+        assertThat(app(phone).starter.continueHere(workoutId)).isTrue()
+        phone.fixture.queue.submit {}
+        later(serverClock, phone, tablet)
+        edit(phone, CompleteSet(secondSet, SetValues(reps = 7)))
+        edit(phone, CompleteSet(thirdSet, SetValues(reps = 6)))
+        assertThat(phone.sync()).isEqualTo(SyncOutcome.SUCCESS)
+        serverClock.advance(Duration.ofHours(4))
+        phone.clock.advance(Duration.ofHours(4))
+        tablet.clock.advance(Duration.ofHours(4))
+        return onTablet
+    }
+
+    private suspend fun assertActiveOnThePhoneOnBothDevices(owner: String) {
+        listOf(phone, tablet).forEach { device ->
+            val workout = stored(device)
+            assertThat(workout.state).isEqualTo(WorkoutState.Known.ACTIVE)
+            assertThat(workout.ownerInstallId).isEqualTo(owner)
+            assertThat(workout.finishedAt).isNull()
+            assertThat(workout.autoFinishReason).isNull()
+            assertThat(workout.reviewPending).isFalse()
+            assertThat(workout.reviewCount).isEqualTo(0)
+            assertThat(statuses(device)).containsExactly(
+                SetStatus.Known.COMPLETED,
+                SetStatus.Known.COMPLETED,
+                SetStatus.Known.COMPLETED,
+                SetStatus.Known.PENDING,
+            )
+        }
+    }
+
+    private suspend fun statuses(device: SyncDevice) =
+        stored(device)
+            .exercises
+            .single()
+            .sets
+            .map { it.status }
+
+    @Test
+    fun aStaleOwnerThatIsOnlineFetchesFirstAndLeavesTheWorkoutAlone() =
+        runTest {
+            val onTablet = continuedOnThePhoneWithoutTheTabletKnowing()
+            val owner = stored(phone).ownerInstallId
+            val synced = CompletableDeferred<SyncOutcome>()
+
+            supervise(tablet, onTablet) { synced.complete(tablet.sync()) }
+
+            until { synced.isCompleted && onTablet.store.workout.value == null }
+            settle()
+            assertThat(synced.await()).isEqualTo(SyncOutcome.SUCCESS)
+            assertThat(stored(tablet).state).isEqualTo(WorkoutState.Known.ACTIVE)
+            assertThat(stored(tablet).ownerInstallId).isEqualTo(owner)
+            syncAll(tablet, phone, tablet)
+            assertActiveOnThePhoneOnBothDevices(owner)
+        }
+
+    @Test
+    fun aStaleOwnerThatIsOfflineFinishesAndLosesToThePhoneAtTheNextSync() =
+        runTest {
+            val onTablet = continuedOnThePhoneWithoutTheTabletKnowing()
+            val owner = stored(phone).ownerInstallId
+            tablet.fixture.online = false
+
+            supervise(tablet, onTablet) { error("No sync is asked for offline") }
+
+            until { stored(tablet).state == WorkoutState.Known.AUTO_FINISHED }
+            assertThat(statuses(tablet)).containsExactly(
+                SetStatus.Known.COMPLETED,
+                SetStatus.Known.SKIPPED,
+                SetStatus.Known.SKIPPED,
+                SetStatus.Known.SKIPPED,
+            )
+            tablet.fixture.online = true
+            syncAll(tablet, phone, tablet)
+            assertActiveOnThePhoneOnBothDevices(owner)
+        }
+
+    @Test
+    fun aSetCompletedElsewhereWinsOverAnOfflineAutomaticFinish() =
+        runTest {
+            signInBoth()
+            later(serverClock, phone, tablet)
+            val onTablet = app(tablet)
+            create(tablet, WorkoutState.Known.ACTIVE, onTablet.installId.get())
+            onTablet.store.ensureLoaded()
+            syncAll(tablet, phone)
+            later(serverClock, phone, tablet)
+            edit(phone, CompleteSet(firstSet, SetValues(reps = 9)))
+            assertThat(phone.sync()).isEqualTo(SyncOutcome.SUCCESS)
+            tablet.clock.advance(Duration.ofHours(4))
+            tablet.fixture.online = false
+
+            supervise(tablet, onTablet)
+
+            until { stored(tablet).state == WorkoutState.Known.AUTO_FINISHED }
+            serverClock.advance(Duration.ofHours(4))
+            phone.clock.advance(Duration.ofHours(4))
+            syncAll(tablet, phone, tablet)
+            listOf(phone, tablet).forEach { device ->
+                assertThat(statuses(device).first()).isEqualTo(SetStatus.Known.COMPLETED)
+                assertThat(reps(device).first()).isEqualTo(9)
+            }
+        }
+
+    @Test
+    fun notesWithLineBreaksReachTheOtherDeviceUnchanged() =
+        runTest {
+            signInBoth()
+            later(serverClock, phone, tablet)
+            val logged = signedOutWorkout(phone, 0, "seat low\r\ngrip wide\nslow")
+            val legPress = newId()
+            val central = newId()
+            write(phone, legPress, central, "seat 4\nback 2")
+
+            syncAll(phone, tablet)
+
+            val received =
+                tablet.fixture.database
+                    .workoutDao()
+                    .findIncludingDeleted(logged.id)
+            assertThat(received?.toWorkout()).isEqualTo(logged)
+            assertThat(machineNotes(tablet).observe(central, setOf(legPress)).first())
+                .isEqualTo(mapOf(legPress to "seat 4\nback 2"))
+            assertThat(
+                phone.fixture.database
+                    .syncStateDao()
+                    .rejections(),
+            ).isEmpty()
         }
 
     @Test
@@ -363,6 +503,7 @@ class WorkoutSyncTest {
     private suspend fun signedOutWorkout(
         device: SyncDevice,
         number: Int,
+        lines: String = "one line",
     ): Workout {
         val now = device.clock.instant()
         val entry = { position: Int ->
@@ -375,7 +516,8 @@ class WorkoutSyncTest {
                 blockId = null,
                 trackingType = TrackingType.Known.REPS_WEIGHT,
                 convention = WeightConvention.Known.TOTAL_INCL_BAR,
-                note = "exercise note $number",
+                planNote = "plan note $lines",
+                note = "exercise note $lines",
                 sets =
                     List(2) {
                         WorkoutSet(
@@ -385,7 +527,7 @@ class WorkoutSyncTest {
                             status = SetStatus.Known.COMPLETED,
                             values = SetValues(reps = 8 + number, weightKg = 60.0 + it),
                             completedAt = now,
-                            note = "set note $number",
+                            note = "set note $lines",
                         )
                     },
             )
@@ -405,7 +547,7 @@ class WorkoutSyncTest {
                 finishedAt = now,
                 lastActivityAt = now,
                 ownerInstallId = newId(),
-                note = "workout note $number",
+                note = "workout note $lines",
                 exercises = listOf(entry(0), entry(1)),
             )
         val writer = writer(device)
@@ -451,6 +593,35 @@ class WorkoutSyncTest {
             )
         return App(installId, store, starter)
     }
+
+    /** Runs the supervisor of a signed-in device, with [requestSync] in place of WorkManager. */
+    private fun supervise(
+        device: SyncDevice,
+        app: App,
+        requestSync: suspend () -> Unit = {},
+    ) {
+        val firstFrame = FirstFrame()
+        AutoFinishSupervisor(
+            firstFrame,
+            device.fixture.database,
+            app.store,
+            device.fixture.preferences,
+            PullBeforeAutoFinish(
+                device.fixture.repository.state,
+                device.fixture.network,
+                requestSync,
+                device.fixture.database,
+                device.clock,
+            ),
+            device.clock,
+            TestProcess().lifecycle,
+            device.fixture.scope,
+        ).start()
+        firstFrame.report()
+    }
+
+    /** Lets a check that is under way come to its end, so that a finish it should not make would show. */
+    private suspend fun settle() = withContext(Dispatchers.Default) { delay(SETTLE_MILLIS) }
 
     private suspend fun until(condition: suspend () -> Boolean) =
         withContext(Dispatchers.Default) {

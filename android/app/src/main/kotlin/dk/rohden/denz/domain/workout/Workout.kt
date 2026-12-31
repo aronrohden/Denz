@@ -31,7 +31,11 @@ data class Workout(
     val note: String? = null,
     val exercises: List<WorkoutExercise> = emptyList(),
     val discardedAt: Instant? = null,
+    /** When the workout was last continued on another install. */
+    val continuedAt: Instant? = null,
 ) {
+    /** What the midnight and new-start auto-finish rules count from. */
+    val countFrom: Instant get() = continuedAt ?: startedAt
     val isQuick: Boolean get() = occurrence == null
 
     val readOnly: Boolean get() = state is WorkoutState.Unknown

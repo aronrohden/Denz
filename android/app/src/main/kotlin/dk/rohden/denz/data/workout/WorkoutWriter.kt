@@ -4,6 +4,9 @@ import androidx.room.withTransaction
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.masterdata.unlessWriteFails
 import dk.rohden.denz.data.user.LocalUserWriteQueue
+import dk.rohden.denz.domain.workout.AutoFinish
+import dk.rohden.denz.domain.workout.ContinueHere
+import dk.rohden.denz.domain.workout.SetStatus
 import dk.rohden.denz.domain.workout.Workout
 import dk.rohden.denz.domain.workout.WorkoutEdit
 import kotlinx.coroutines.CompletableDeferred
@@ -63,15 +66,31 @@ class WorkoutWriter
                 val rows = database.workoutDao().findIncludingDeleted(workoutId) ?: return@enqueue
                 val before = rows.toWorkout()
                 val after = edit.apply(before, at)
-                if (after != before) store(rows, before, after)
+                if (after != before) {
+                    store(rows, before, after, stampTime(edit, before, at))
+                    if (edit is ContinueHere) database.workoutDao().restampActive(workoutId, at)
+                }
+            }
+
+        // An automatic finish counts as made at the last action this device knows of, so that what another device did
+        // later wins over it. A takeover counts as made when it was chosen.
+        private fun stampTime(
+            edit: WorkoutEdit,
+            before: Workout,
+            at: Instant,
+        ): Instant =
+            when (edit) {
+                is AutoFinish -> before.lastActivityAt
+                is ContinueHere -> at
+                else -> clock.instant()
             }
 
         private suspend fun store(
             rows: WorkoutRows,
             before: Workout,
             after: Workout,
+            now: Instant,
         ) {
-            val now = clock.instant()
             storeExercises(rows, before, after, now)
             storeSets(rows, before, after, now)
             var log = rows.log.changed(before.toLogEntity(now), after.toLogEntity(now), now) ?: rows.log
@@ -178,3 +197,17 @@ class WorkoutWriter
             return result
         }
     }
+
+/** Stamps the active state and the pending sets with [at], so that they win over an earlier finish elsewhere. */
+private suspend fun WorkoutDao.restampActive(
+    workoutId: String,
+    at: Instant,
+) {
+    val rows = checkNotNull(findIncludingDeleted(workoutId))
+    update(rows.log.restampedActive(at))
+    updateSets(
+        rows.sets
+            .filter { it.deletedAt == null && it.status == SetStatus.Known.PENDING.code }
+            .map { it.restampedStatus(at) },
+    )
+}

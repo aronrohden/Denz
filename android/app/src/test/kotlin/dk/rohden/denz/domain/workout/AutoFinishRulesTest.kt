@@ -96,6 +96,19 @@ class AutoFinishRulesTest {
     }
 
     @Test
+    fun aContinuedWorkoutCountsMidnightAndNewStartsFromTheTakeover() {
+        val workout =
+            running("2026-03-02T20:00:00Z", lastActivity = "2026-03-03T08:00:00Z")
+                .copy(continuedAt = at("2026-03-03T08:00:00Z"))
+        val starts = listOf("2026-03-03T07:00:00Z")
+
+        assertThat(due(workout, AutoFinishSettings(afterInactivity = false), starts))
+            .isEqualTo(AutoFinishDue(at("2026-03-04T00:00:00Z"), MIDNIGHT))
+        assertThat(due(workout, laterStarts = starts + "2026-03-03T09:00:00Z"))
+            .isEqualTo(AutoFinishDue(at("2026-03-03T09:00:00Z"), NEW_START))
+    }
+
+    @Test
     fun theEarliestEnabledRuleWins() {
         val workout = running("2026-03-02T22:00:00Z")
         val later = listOf("2026-03-02T23:00:00Z")

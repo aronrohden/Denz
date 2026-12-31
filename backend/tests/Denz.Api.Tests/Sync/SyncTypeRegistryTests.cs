@@ -86,11 +86,21 @@ public sealed class SyncTypeRegistryTests
     [InlineData("""{"code":"Bad","singleton":false,"fields":[]}""")]
     [InlineData("""{"code":"a","singleton":false,"fields":[{"name":"x","kind":"text","nullable":false}]}""")]
     [InlineData("""{"code":"a","singleton":false,"fields":[{"name":"x","kind":"text","nullable":false,"maxLength":2001}]}""")]
+    [InlineData("""{"code":"a","singleton":false,"fields":[{"name":"x","kind":"code","nullable":false,"multiline":true}]}""")]
     [InlineData("""{"code":"a","singleton":false,"fields":[{"name":"seq","kind":"code","nullable":false}]}""")]
     [InlineData("""{"code":"a","singleton":false,"fields":[{"name":"x_changed_at","kind":"code","nullable":false}]}""")]
     [InlineData("""{"code":"a","singleton":false,"fields":[{"name":"x","kind":"code","nullable":false},{"name":"x","kind":"code","nullable":false}]}""")]
     public void RefusesAnUnusableDeclaration(string type) =>
         Assert.Throws<InvalidDataException>(() => SyncTypeRegistry.Parse($$"""{"types":[{{type}}]}"""));
+
+    // Notes keep their line breaks; names and every other text stay on one line.
+    [Fact]
+    public void DeclaresOnlyTheNoteFieldsAsMultiline() =>
+        Assert.Equal(
+            ["machine_setting_note.text", "program_block.notes", "workout_exercise.note", "workout_exercise.plan_note", "workout_log.note", "workout_set.note"],
+            SyncTypeRegistry.Load().Types
+                .SelectMany(type => type.Fields.Where(field => field.Multiline).Select(field => $"{type.Code}.{field.Name}"))
+                .Order(StringComparer.Ordinal));
 
     [Fact]
     public void RefusesUnknownDeclarationMembers() =>

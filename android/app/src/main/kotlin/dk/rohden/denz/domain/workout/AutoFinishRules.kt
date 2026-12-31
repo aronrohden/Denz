@@ -38,11 +38,11 @@ object AutoFinishRules {
             AutoFinishDue(workout.lastActivityAt.plus(settings.timeout), AutoFinishReason.Known.INACTIVITY)
                 .takeIf { settings.afterInactivity }
         val midnight =
-            AutoFinishDue(midnightAfter(workout.startedAt, zone), AutoFinishReason.Known.MIDNIGHT)
+            AutoFinishDue(midnightAfter(workout.countFrom, zone), AutoFinishReason.Known.MIDNIGHT)
                 .takeIf { settings.atMidnight }
         val newStart =
             laterStarts
-                .filter { it > workout.startedAt }
+                .filter { it > workout.countFrom }
                 .minOrNull()
                 ?.let { AutoFinishDue(it, AutoFinishReason.Known.NEW_START) }
                 ?.takeIf { settings.onNewStart }

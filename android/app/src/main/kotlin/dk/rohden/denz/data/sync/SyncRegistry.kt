@@ -28,6 +28,8 @@ data class FieldSpec(
     val maxLength: Int? = null,
     val min: BigDecimal? = null,
     val max: BigDecimal? = null,
+    /** A text that may hold line breaks. */
+    val multiline: Boolean = false,
 )
 
 /** A synced table. A [singleton] has one row per account, whose wire id is [SINGLETON_ID]. */
@@ -85,6 +87,7 @@ class SyncRegistry(
                 field.max?.let { put("max", JsonPrimitive(it)) }
                 field.maxLength?.let { put("maxLength", it) }
                 field.min?.let { put("min", JsonPrimitive(it)) }
+                if (field.multiline) put("multiline", true)
                 put("name", field.name)
                 put("nullable", field.nullable)
             },
@@ -342,7 +345,7 @@ private val denzTypes =
                     FieldSpec("position", FieldKind.INTEGER, min = BigDecimal(0), max = BigDecimal(9_999)),
                     FieldSpec("exercise_id", FieldKind.REF),
                     FieldSpec("option_id", FieldKind.REF, nullable = true),
-                    FieldSpec("notes", FieldKind.TEXT, nullable = true, maxLength = 1_000),
+                    FieldSpec("notes", FieldKind.TEXT, nullable = true, maxLength = 1_000, multiline = true),
                     FieldSpec("customised", FieldKind.BOOLEAN),
                     FieldSpec("default_key", FieldKind.TEXT, nullable = true, maxLength = 100),
                 ),
@@ -467,7 +470,7 @@ private val denzTypes =
                     FieldSpec("current_exercise_id", FieldKind.REF, nullable = true),
                     FieldSpec("gym_id", FieldKind.REF, nullable = true),
                     FieldSpec("gym_name", FieldKind.TEXT, nullable = true, maxLength = 40),
-                    FieldSpec("note", FieldKind.TEXT, nullable = true, maxLength = 1_000),
+                    FieldSpec("note", FieldKind.TEXT, nullable = true, maxLength = 1_000, multiline = true),
                 ),
         ),
         SyncEntityType(
@@ -483,8 +486,8 @@ private val denzTypes =
                     FieldSpec("block_id", FieldKind.REF, nullable = true),
                     FieldSpec("tracking_type", FieldKind.CODE),
                     FieldSpec("convention", FieldKind.CODE),
-                    FieldSpec("plan_note", FieldKind.TEXT, nullable = true, maxLength = 1_000),
-                    FieldSpec("note", FieldKind.TEXT, nullable = true, maxLength = 1_000),
+                    FieldSpec("plan_note", FieldKind.TEXT, nullable = true, maxLength = 1_000, multiline = true),
+                    FieldSpec("note", FieldKind.TEXT, nullable = true, maxLength = 1_000, multiline = true),
                 ),
         ),
         SyncEntityType(
@@ -561,7 +564,7 @@ private val denzTypes =
                         max = BigDecimal(604_800),
                     ),
                     FieldSpec("completed_at", FieldKind.INSTANT, nullable = true),
-                    FieldSpec("note", FieldKind.TEXT, nullable = true, maxLength = 1_000),
+                    FieldSpec("note", FieldKind.TEXT, nullable = true, maxLength = 1_000, multiline = true),
                 ),
         ),
         SyncEntityType(
@@ -571,7 +574,7 @@ private val denzTypes =
                 listOf(
                     FieldSpec("exercise_id", FieldKind.REF),
                     FieldSpec("gym_id", FieldKind.REF),
-                    FieldSpec("text", FieldKind.TEXT, maxLength = 200),
+                    FieldSpec("text", FieldKind.TEXT, maxLength = 200, multiline = true),
                 ),
         ),
     )

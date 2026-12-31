@@ -175,7 +175,7 @@
         { "name": "position", "kind": "integer", "nullable": false, "min": 0, "max": 9999 },
         { "name": "exercise_id", "kind": "ref", "nullable": false },
         { "name": "option_id", "kind": "ref", "nullable": true },
-        { "name": "notes", "kind": "text", "nullable": true, "maxLength": 1000 },
+        { "name": "notes", "kind": "text", "nullable": true, "maxLength": 1000, "multiline": true },
         { "name": "customised", "kind": "boolean", "nullable": false },
         { "name": "default_key", "kind": "text", "nullable": true, "maxLength": 100 }
       ]
@@ -248,7 +248,7 @@
         { "name": "current_exercise_id", "kind": "ref", "nullable": true },
         { "name": "gym_id", "kind": "ref", "nullable": true },
         { "name": "gym_name", "kind": "text", "nullable": true, "maxLength": 40 },
-        { "name": "note", "kind": "text", "nullable": true, "maxLength": 1000 }
+        { "name": "note", "kind": "text", "nullable": true, "maxLength": 1000, "multiline": true }
       ]
     },
     {
@@ -263,8 +263,8 @@
         { "name": "block_id", "kind": "ref", "nullable": true },
         { "name": "tracking_type", "kind": "code", "nullable": false },
         { "name": "convention", "kind": "code", "nullable": false },
-        { "name": "plan_note", "kind": "text", "nullable": true, "maxLength": 1000 },
-        { "name": "note", "kind": "text", "nullable": true, "maxLength": 1000 }
+        { "name": "plan_note", "kind": "text", "nullable": true, "maxLength": 1000, "multiline": true },
+        { "name": "note", "kind": "text", "nullable": true, "maxLength": 1000, "multiline": true }
       ]
     },
     {
@@ -286,7 +286,7 @@
         { "name": "target_distance_m", "kind": "real", "nullable": true, "min": 0, "max": 100000000 },
         { "name": "cooldown_seconds", "kind": "real", "nullable": true, "min": 0, "max": 604800 },
         { "name": "completed_at", "kind": "instant", "nullable": true },
-        { "name": "note", "kind": "text", "nullable": true, "maxLength": 1000 }
+        { "name": "note", "kind": "text", "nullable": true, "maxLength": 1000, "multiline": true }
       ]
     },
     {
@@ -295,7 +295,7 @@
       "fields": [
         { "name": "exercise_id", "kind": "ref", "nullable": false },
         { "name": "gym_id", "kind": "ref", "nullable": false },
-        { "name": "text", "kind": "text", "nullable": false, "maxLength": 200 }
+        { "name": "text", "kind": "text", "nullable": false, "maxLength": 200, "multiline": true }
       ]
     }
   ]

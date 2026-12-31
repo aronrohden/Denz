@@ -5,6 +5,7 @@ import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNotNull
 import assertk.assertions.isNull
+import dk.rohden.denz.auth.data.AccountState
 import dk.rohden.denz.data.user.AutoFinishChoice
 import dk.rohden.denz.domain.workout.AutoFinishReason
 import dk.rohden.denz.domain.workout.CompleteSet
@@ -14,6 +15,9 @@ import dk.rohden.denz.domain.workout.UndoComplete
 import dk.rohden.denz.domain.workout.Workout
 import dk.rohden.denz.domain.workout.WorkoutState
 import dk.rohden.denz.sync.data.FirstFrame
+import dk.rohden.denz.sync.data.PullBeforeAutoFinish
+import dk.rohden.denz.sync.data.SyncStateEntity
+import dk.rohden.denz.testing.FakeNetworkMonitor
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.MasterDataFixture.Companion.NOW
 import dk.rohden.denz.testing.MutableClock
@@ -24,6 +28,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -33,6 +38,8 @@ import org.robolectric.RobolectricTestRunner
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
+import java.time.temporal.ChronoUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /** The supervisor over real storage, with a clock and a lifecycle the test moves. Workouts start at [NOW]. */
 @RunWith(RobolectricTestRunner::class)
@@ -44,6 +51,12 @@ class AutoFinishSupervisorTest {
     private val firstFrame = FirstFrame()
     private val process = TestProcess()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val account = MutableStateFlow<AccountState>(AccountState.SignedOut)
+    private val network = FakeNetworkMonitor()
+    private val syncs = AtomicInteger()
+
+    /** What the sync asked for before a finish does. Nothing: it does not answer. */
+    private var onSync: suspend () -> Unit = {}
 
     @After
     fun close() {
@@ -53,16 +66,25 @@ class AutoFinishSupervisorTest {
         data.close()
     }
 
-    private fun supervise() {
-        AutoFinishSupervisor(
+    private fun supervisor(): AutoFinishSupervisor {
+        val requestSync: suspend () -> Unit = {
+            syncs.incrementAndGet()
+            onSync()
+        }
+        return AutoFinishSupervisor(
             firstFrame,
             data.database,
             workouts.store,
             data.preferences,
+            PullBeforeAutoFinish(account, network, requestSync, data.database, clock),
             clock,
             process.lifecycle,
             scope,
-        ).start()
+        )
+    }
+
+    private fun supervise() {
+        supervisor().start()
         firstFrame.report()
         harness.runCurrent()
     }
@@ -249,15 +271,7 @@ class AutoFinishSupervisorTest {
     fun nothingHappensBeforeTheFirstFrame() {
         val id = startPush()
         clock.advance(Duration.ofHours(5))
-        AutoFinishSupervisor(
-            firstFrame,
-            data.database,
-            workouts.store,
-            data.preferences,
-            clock,
-            process.lifecycle,
-            scope,
-        ).start()
+        supervisor().start()
 
         assertThat(staysActive(id)).isEqualTo(true)
 
@@ -298,5 +312,217 @@ class AutoFinishSupervisorTest {
         passed(Duration.ofHours(3))
 
         awaitFinished(id)
+    }
+
+    /** A workout that became due an hour ago, on a signed-in device that has asked for its sync. */
+    private fun dueAndWaiting(): String {
+        val id = startPush()
+        setDone()
+        clock.advance(Duration.ofHours(4))
+        account.value = AccountState.SignedIn(null)
+        supervise()
+        harness.awaitTrue { syncs.get() == 1 }
+        return id
+    }
+
+    private fun syncState(
+        succeeded: Instant? = null,
+        attempted: Instant = clock.instant(),
+        failures: Int = 0,
+    ) = runBlocking {
+        data.database.syncStateDao().save(
+            SyncStateEntity(
+                accountId = "account",
+                boundAt = 0,
+                cursor = "",
+                registryHash = "",
+                lastSuccessAt = succeeded?.toEpochMilli(),
+                lastAttemptAt = attempted.toEpochMilli(),
+                consecutiveFailures = failures,
+            ),
+        )
+    }
+
+    /** As a pull would, past the queue. */
+    private fun pulled(
+        id: String,
+        change: (WorkoutLogEntity) -> WorkoutLogEntity,
+    ) = runBlocking { data.database.workoutDao().update(change(checkNotNull(workouts.stored(id)).log)) }
+
+    @Test
+    fun aSignedInDeviceFinishesOnlyOnceItsSyncSucceeded() {
+        val id = dueAndWaiting()
+        assertThat(staysActive(id)).isEqualTo(true)
+
+        syncState(succeeded = clock.instant())
+
+        assertThat(awaitFinished(id).finishedAt).isEqualTo(NOW.plus(Duration.ofHours(3)))
+        assertThat(syncs.get()).isEqualTo(1)
+    }
+
+    @Test
+    fun aWorkoutThatTheSyncShowsContinuedElsewhereIsNotFinished() {
+        onSync = {
+            pulled(startedId) { it.copy(ownerInstallId = "phone") }
+            syncState(succeeded = clock.instant())
+        }
+        startedId = startPush()
+        clock.advance(Duration.ofHours(4))
+        account.value = AccountState.SignedIn(null)
+
+        supervise()
+
+        harness.awaitTrue { syncs.get() == 1 && workouts.store.workout.value == null }
+        assertThat(staysActive(startedId)).isEqualTo(true)
+    }
+
+    @Test
+    fun aWorkoutThatTheSyncShowsStillInUseIsNotFinished() {
+        onSync = {
+            pulled(startedId) { it.copy(lastActivityAt = clock.instant()) }
+            syncState(succeeded = clock.instant())
+        }
+        startedId = startPush()
+        clock.advance(Duration.ofHours(4))
+        account.value = AccountState.SignedIn(null)
+
+        supervise()
+
+        harness.awaitTrue { syncs.get() == 1 }
+        assertThat(staysActive(startedId)).isEqualTo(true)
+    }
+
+    @Test
+    fun onlyAFailureOfARunStartedAfterTheWaitEndsIt() {
+        syncState(attempted = clock.instant(), failures = 2)
+        val id = dueAndWaiting()
+        val before = clock.instant().minusMillis(1)
+
+        // The run that was under way fails, then the one asked for starts.
+        syncState(attempted = before, failures = 3)
+        assertThat(staysActive(id)).isEqualTo(true)
+        syncState(failures = 3)
+        assertThat(staysActive(id)).isEqualTo(true)
+
+        syncState(failures = 4)
+
+        awaitFinished(id)
+    }
+
+    @Test
+    fun aSyncThatDoesNotAnswerIsGivenUpAfterFifteenSeconds() {
+        val id = dueAndWaiting()
+
+        harness.advanceBy(14_999)
+        assertThat(staysActive(id)).isEqualTo(true)
+        harness.advanceBy(1)
+
+        assertThat(awaitFinished(id).finishedAt).isEqualTo(NOW.plus(Duration.ofHours(3)))
+    }
+
+    @Test
+    fun checkingAgainDuringTheWaitAsksForNoSecondSyncAndKeepsItsLimit() {
+        val id = dueAndWaiting()
+
+        harness.advanceBy(10_000)
+        passed(Duration.ofSeconds(10))
+        assertThat(staysActive(id)).isEqualTo(true)
+        harness.advanceBy(5_000)
+
+        awaitFinished(id)
+        assertThat(syncs.get()).isEqualTo(1)
+    }
+
+    @Test
+    fun anActionDuringTheWaitKeepsTheWorkoutActive() {
+        val id = dueAndWaiting()
+
+        setDone()
+        syncState(succeeded = clock.instant())
+
+        assertThat(staysActive(id)).isEqualTo(true)
+    }
+
+    @Test
+    fun anOfflineDeviceFinishesWithoutWaiting() {
+        network.online = false
+        account.value = AccountState.SignedIn(null)
+        val id = startPush()
+        clock.advance(Duration.ofHours(4))
+
+        supervise()
+
+        awaitFinished(id)
+        assertThat(syncs.get()).isEqualTo(0)
+    }
+
+    @Test
+    fun aDeviceWaitingForANewSignInFinishesWithoutWaiting() {
+        account.value = AccountState.SignInAgain(null)
+        val id = startPush()
+        clock.advance(Duration.ofHours(4))
+
+        supervise()
+
+        awaitFinished(id)
+        assertThat(syncs.get()).isEqualTo(0)
+    }
+
+    /** A workout of another install, started at [NOW], beside one that started the next morning, continued here. */
+    private fun continuedTheNextDay(): String {
+        val id = startPush()
+        data.awaitWrites()
+        pulled(id) { it.copy(ownerInstallId = "tablet") }
+        startedId = id
+        clock.advance(Duration.ofHours(21))
+        insertOtherWorkout(clock.instant())
+        clock.advance(Duration.ofHours(1))
+        workouts.endProcess()
+        assertThat(workouts.await { workouts.starter.continueHere(id) }).isEqualTo(true)
+        data.awaitWrites()
+        return id
+    }
+
+    @Test
+    fun aWorkoutContinuedTheNextDayStaysActive() {
+        val id = continuedTheNextDay()
+        supervise()
+        setDone()
+
+        assertThat(staysActive(id)).isEqualTo(true)
+    }
+
+    @Test
+    fun midnightAfterContinuingIsTheNextOne() {
+        workouts.await { data.preferences.setAutoFinish(AutoFinishChoice.AfterInactivity(false)) }
+        val id = continuedTheNextDay()
+        val midnight =
+            clock
+                .instant()
+                .truncatedTo(ChronoUnit.DAYS)
+                .plus(Duration.ofDays(1))
+        supervise()
+        assertThat(staysActive(id)).isEqualTo(true)
+
+        passed(Duration.ofDays(1))
+
+        val finished = awaitFinished(id)
+        assertThat(finished.finishedAt).isEqualTo(midnight)
+        assertThat(finished.autoFinishReason).isEqualTo(AutoFinishReason.Known.MIDNIGHT)
+    }
+
+    @Test
+    fun aWorkoutStartedAfterContinuingFinishesItAtThatStart() {
+        val id = continuedTheNextDay()
+        supervise()
+        val started = clock.instant().plus(Duration.ofHours(1))
+        clock.advance(Duration.ofMinutes(90))
+
+        val other = stored(id).copy(id = "later", startedAt = started, ownerInstallId = "tablet")
+        runBlocking { data.database.workoutDao().insert(other.toLogEntity(clock.instant())) }
+
+        val finished = awaitFinished(id)
+        assertThat(finished.finishedAt).isEqualTo(started)
+        assertThat(finished.autoFinishReason).isEqualTo(AutoFinishReason.Known.NEW_START)
     }
 }

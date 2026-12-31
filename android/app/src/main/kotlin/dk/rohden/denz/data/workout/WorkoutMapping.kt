@@ -57,6 +57,8 @@ private fun WorkoutLogEntity.toWorkout(exercises: List<WorkoutExercise>) =
         note = note?.ellipsized(NOTES_MAX_CODE_POINTS),
         exercises = exercises,
         discardedAt = deletedAt,
+        // Only the insert, which also sets the creation time, and Continue here write the owner.
+        continuedAt = ownerInstallIdChangedAt.takeIf { it > createdAt },
     )
 
 internal fun WorkoutLogEntity.occurrence(): OccurrenceKey? {
