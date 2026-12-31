@@ -87,6 +87,7 @@ class MainActivity : ComponentActivity() {
                                     syncNeedsAttention = syncNeedsAttention,
                                     homeViewModelProvider = { hiltViewModel() },
                                     workoutEntryViewModelProvider = { hiltViewModel() },
+                                    miniBarViewModelProvider = { hiltViewModel() },
                                     importRequest = importRequest,
                                 )
                             }

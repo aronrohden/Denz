@@ -590,7 +590,7 @@ internal fun rememberProfileViewModel(
 }
 
 @Composable
-private fun rememberSettingsViewModel(
+internal fun rememberSettingsViewModel(
     preferences: SettingsPreferences?,
     defaultContent: DefaultContentControls?,
 ): SettingsViewModel {

@@ -3,6 +3,7 @@ package dk.rohden.denz.designsystem
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dk.rohden.denz.R
@@ -12,6 +13,8 @@ import dk.rohden.denz.navigation.TopLevelDestination
 import dk.rohden.denz.testing.assertScreenClearOfSystemBarsAndCutout
 import dk.rohden.denz.testing.isThreeButtonNavigation
 import dk.rohden.denz.testing.string
+import dk.rohden.denz.workout.ui.MiniBarUiState
+import dk.rohden.denz.workout.ui.MiniWorkoutBar
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -31,10 +34,23 @@ class PinnedActionsRespectSystemBarsTest {
         rule.assertScreenClearOfSystemBarsAndCutout()
     }
 
-    private fun showScreenWithPinnedAction() {
+    @Test
+    fun theMiniWorkoutBarAndThePinnedActionsAboveItStayClearOfTheSystemBarsAlsoWhenTheBottomBarHides() {
+        showScreenWithPinnedAction {
+            MiniWorkoutBar(MiniBarUiState("workout", "Push", 0), elapsedSeconds = { 0 }, onOpen = {})
+        }
+
+        rule.assertScreenClearOfSystemBarsAndCutout()
+    }
+
+    private fun showScreenWithPinnedAction(accessory: (@Composable () -> Unit)? = null) {
         rule.setContent {
             DenzTheme {
-                DenzNavigationScaffold(selected = TopLevelDestination.Plan, onSelect = {}) {
+                DenzNavigationScaffold(
+                    selected = TopLevelDestination.Plan,
+                    onSelect = {},
+                    bottomAccessory = accessory,
+                ) {
                     DenzScaffold(
                         title = string(R.string.plan_title),
                         pinnedActions = { Button(onClick = {}) { Text(string(R.string.home_placeholder)) } },

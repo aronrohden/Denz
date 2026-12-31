@@ -1,28 +1,15 @@
 package dk.rohden.denz.workout.ui
 
-import android.content.Context
 import android.os.Looper
 import androidx.activity.BackEventCompat
-import androidx.activity.OnBackPressedDispatcher
-import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.remember
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.onAllNodesWithContentDescription
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -33,131 +20,33 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
-import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.createSavedStateHandle
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavBackStackEntry
-import androidx.navigation.NavDestination.Companion.hasRoute
-import androidx.navigation.NavHostController
-import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
-import androidx.test.core.app.ApplicationProvider
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNotEqualTo
 import assertk.assertions.isNotNull
 import assertk.assertions.isTrue
 import dk.rohden.denz.R
-import dk.rohden.denz.calendar.ui.CalendarViewMode
-import dk.rohden.denz.calendar.ui.CalendarViewModel
-import dk.rohden.denz.calendar.ui.SessionPreviewViewModel
-import dk.rohden.denz.data.gym.GymWeights
-import dk.rohden.denz.data.schedule.DayTicker
-import dk.rohden.denz.data.schedule.ScheduleRepository
-import dk.rohden.denz.data.schedule.ScheduleResumeEvents
-import dk.rohden.denz.data.schedule.ScheduleWriter
-import dk.rohden.denz.data.schedule.ScheduleZoneProvider
-import dk.rohden.denz.data.workout.ClosedWorkouts
-import dk.rohden.denz.data.workout.HistoryReader
-import dk.rohden.denz.data.workout.WorkoutRepository
-import dk.rohden.denz.designsystem.LocalRegionalSettings
-import dk.rohden.denz.designsystem.ProvideRegionalSettings
-import dk.rohden.denz.designsystem.theme.DenzTheme
-import dk.rohden.denz.domain.exercise.TrackingType
-import dk.rohden.denz.domain.exercise.WeightConvention
-import dk.rohden.denz.domain.program.SetKind
-import dk.rohden.denz.domain.schedule.ScheduleProjector
-import dk.rohden.denz.domain.workout.AddExercise
-import dk.rohden.denz.domain.workout.CurrentRules
 import dk.rohden.denz.domain.workout.SetStatus
-import dk.rohden.denz.domain.workout.WorkoutExercise
-import dk.rohden.denz.domain.workout.WorkoutSet
-import dk.rohden.denz.exercises.ui.ExercisePickerViewModel
-import dk.rohden.denz.home.ui.WorkoutEntryViewModel
-import dk.rohden.denz.logdetail.ui.LogDetailViewModel
-import dk.rohden.denz.navigation.DenzApp
 import dk.rohden.denz.navigation.LogDetailRoute
-import dk.rohden.denz.navigation.PlanGraph
-import dk.rohden.denz.navigation.ProvideWorkoutUndo
 import dk.rohden.denz.navigation.SessionPreviewDestination
-import dk.rohden.denz.navigation.WorkoutRoute
 import dk.rohden.denz.navigation.navigationItem
-import dk.rohden.denz.schedule.ui.ScheduleActions
-import dk.rohden.denz.schedule.ui.StartActions
-import dk.rohden.denz.sync.data.UndoWindow
-import dk.rohden.denz.testing.MasterDataFixture
-import dk.rohden.denz.testing.SharingScopes
-import dk.rohden.denz.testing.WorkoutFixture
 import dk.rohden.denz.testing.dayRow
-import dk.rohden.denz.testing.emptyExercisesViewModel
-import dk.rohden.denz.testing.emptyGymsViewModel
-import dk.rohden.denz.testing.emptyProgramsViewModel
-import dk.rohden.denz.testing.memoryDevicePreferences
-import dk.rohden.denz.testing.rememberHomeViewModel
-import dk.rohden.denz.testing.rememberProfileViewModel
 import dk.rohden.denz.testing.sessionRow
 import dk.rohden.denz.testing.string
-import kotlinx.coroutines.Dispatchers
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Clock
 import java.time.Duration
 import java.time.LocalDate
-import java.time.ZoneOffset
 
 private const val TIMEOUT_MILLIS = 5_000L
+private const val ELAPSED_AT_START = "00:00"
 
 /** From the calendar and Home into a workout and back, over real storage. */
-@RunWith(RobolectricTestRunner::class)
-class WorkoutFlowTest {
-    @get:Rule(order = 0)
-    val data = MasterDataFixture()
-
-    @get:Rule(order = 1)
-    internal val sharing = SharingScopes()
-
-    @get:Rule(order = 2)
-    val rule = createComposeRule()
-
-    private lateinit var navController: NavHostController
-    private lateinit var backDispatcher: OnBackPressedDispatcher
-    private val closed by lazy { ClosedWorkouts(workouts.store) }
-    private val workouts by lazy { WorkoutFixture(data, zone = ZoneOffset.UTC) }
-    private val schedules by lazy {
-        ScheduleRepository(
-            database = data.database,
-            programs = data.programRepository,
-            ticker =
-                DayTicker(
-                    ApplicationProvider.getApplicationContext(),
-                    data.clock,
-                    Dispatchers.Default,
-                    ScheduleZoneProvider { ZoneOffset.UTC },
-                    ScheduleResumeEvents { {} },
-                ),
-            workoutLogging = workouts.bridge,
-            dispatcher = Dispatchers.Default,
-            calculateProjection =
-                { skeleton, run, today, horizon, zone, decisions, performed ->
-                    ScheduleProjector.project(skeleton, run, today, horizon, zone, decisions, performed)
-                },
-            sharingScope = sharing.create(),
-        )
-    }
-    private val actions by lazy {
-        ScheduleActions(
-            schedules,
-            ScheduleWriter(data.database, data.queue, data.clock, data.planWriter),
-            data.clock,
-            data.ids,
-            data.scope,
-        )
-    }
-
+internal class WorkoutFlowTest : WorkoutFlowBase() {
     @Test
     @Config(qualifiers = "h1100dp")
     fun startingTodaysSessionOpensItAndItShowsAsPerformedAndResumable() {
@@ -179,9 +68,16 @@ class WorkoutFlowTest {
         awaitWorkoutScreen()
         awaitExercise("Barbell Bench press")
         rule.onNodeWithText("Push").assertIsDisplayed()
-        // The plan's targets: two sets of the press and, once shown, one of the fly.
-        rule.onNodeWithText("Dumbbell Chest fly").performClick()
-        rule.onAllNodes(hasText("8 reps · 132.28 lb", substring = true)).assertCountEquals(3)
+        // The plan's targets: two sets of the press and, once it is current, one of the fly.
+        val target = hasText("8 reps · 132.28 lb", substring = true)
+        rule.onAllNodes(target).assertCountEquals(2)
+        openList()
+        listRow("Dumbbell Chest fly").performClick()
+        rule.waitUntil(TIMEOUT_MILLIS) { currentExercise() == "fly" }
+        rule.waitUntil(TIMEOUT_MILLIS) { rule.onAllNodes(target).fetchSemanticsNodes().size == 1 }
+        openList()
+        listRow("Barbell Bench press").performClick()
+        rule.waitUntil(TIMEOUT_MILLIS) { currentExercise() == "press" }
 
         // The calendar counts the session as performed, and its preview no longer offers Start.
         rule.onNodeWithContentDescription(string(R.string.workout_minimise)).performClick()
@@ -499,7 +395,8 @@ class WorkoutFlowTest {
         rule.onNodeWithText(string(R.string.workout_set_done)).performClick()
         rule.waitUntil(TIMEOUT_MILLIS) { statuses()[0] == SetStatus.Known.COMPLETED }
 
-        rule.onNodeWithText("Barbell Bench press").performClick()
+        openList()
+        listRow("Barbell Bench press").performClick()
         rule.onNodeWithText(string(R.string.workout_reopen)).performClick()
 
         rule.waitUntil(TIMEOUT_MILLIS) { statuses()[1] == SetStatus.Known.PENDING }
@@ -509,11 +406,11 @@ class WorkoutFlowTest {
 
     @Test
     @Config(qualifiers = "h1100dp")
-    fun aPendingExerciseIsDoneNowFromItsRow() {
+    fun aPendingExerciseIsDoneNowFromItsRowInTheList() {
         workouts.startStrength()
         startPushFromPlan()
 
-        rule.onNodeWithText("Dumbbell Chest fly").performClick()
+        openList()
         rule.onNodeWithText(string(R.string.workout_do_now)).performClick()
 
         rule.waitUntil(TIMEOUT_MILLIS) { exerciseIds() == listOf("fly", "press") }
@@ -546,235 +443,5 @@ class WorkoutFlowTest {
                 ?.sets
                 ?.size,
         ).isEqualTo(3)
-    }
-
-    private fun pick(name: String) {
-        awaitText(string(R.string.exercise_picker_title))
-        rule.onNode(hasSetTextAction() and hasText(string(R.string.exercise_search_label))).performTextReplacement(name)
-        val row = hasContentDescription(name) and hasClickAction() and hasAnyAncestor(isDialog())
-        rule.waitUntil(TIMEOUT_MILLIS) { rule.onAllNodes(row).fetchSemanticsNodes().isNotEmpty() }
-        rule.onAllNodes(row)[0].performClick()
-    }
-
-    private fun exerciseIds() =
-        workouts.store.workout.value
-            ?.exercises
-            ?.map { it.exerciseId }
-
-    private fun currentExercise() =
-        workouts.store.workout.value
-            ?.let(CurrentRules::currentExercise)
-            ?.exerciseId
-
-    private fun startPushFromPlan() {
-        showPlan()
-        val session = string(R.string.calendar_session_heading, "Strength", "Push")
-        awaitText(session)
-        rule.onNodeWithText(session).performClick()
-        awaitText(string(R.string.program_start))
-        rule.onNodeWithText(string(R.string.program_start)).performClick()
-        awaitWorkoutScreen()
-        awaitExercise("Barbell Bench press")
-    }
-
-    /** A quick workout with one added exercise of [sets] sets and no targets. */
-    private fun startQuickWithSets(sets: Int) {
-        showPlan()
-        rule.navigationItem(R.string.home_title).performClick()
-        awaitText(string(R.string.workout_start_empty))
-        rule.onNodeWithText(string(R.string.workout_start_empty)).performScrollTo().performClick()
-        awaitText(string(R.string.workout_no_exercises))
-        rule.runOnIdle {
-            workouts.store.apply(
-                AddExercise(
-                    WorkoutExercise(
-                        id = "added",
-                        position = 0,
-                        exerciseId = "press",
-                        optionId = "press-option",
-                        plannedOptionId = null,
-                        blockId = null,
-                        trackingType = TrackingType.Known.REPS_WEIGHT,
-                        convention = WeightConvention.Known.TOTAL_INCL_BAR,
-                        sets = List(sets) { WorkoutSet("added-$it", it, SetKind.Known.WORKING) },
-                    ),
-                ),
-            )
-        }
-        awaitExercise("Barbell Bench press")
-    }
-
-    private fun startFromHome() {
-        data.seed()
-        data.addChestExercise("press", "Bench press")
-        startQuickWithSets(8)
-    }
-
-    private fun storedSets() =
-        workouts.store.workout.value
-            ?.exercises
-            ?.flatMap { it.sets }
-            .orEmpty()
-
-    private fun statuses() = storedSets().map { it.status }
-
-    private fun isEnabled(text: String) =
-        rule
-            .onNodeWithText(text)
-            .fetchSemanticsNode()
-            .config
-            .contains(SemanticsProperties.Disabled)
-            .not()
-
-    private inline fun <reified T : Any> awaitDestination() =
-        rule.waitUntil(TIMEOUT_MILLIS) {
-            rule.waitForIdle()
-            navController.currentDestination?.hasRoute<T>() == true
-        }
-
-    private fun awaitTag(tag: String) =
-        rule.waitUntil(TIMEOUT_MILLIS) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
-
-    private fun awaitText(text: String) =
-        rule.waitUntil(TIMEOUT_MILLIS) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
-
-    /** For what is stored after a read, which reading the store alone does not wait for. */
-    private fun awaitStored(condition: () -> Boolean) =
-        rule.waitUntil(TIMEOUT_MILLIS) {
-            rule.waitForIdle()
-            condition()
-        }
-
-    private fun awaitWorkoutScreen() =
-        rule.waitUntil(TIMEOUT_MILLIS) {
-            // Reading the back stack alone does not run the main looper.
-            rule.waitForIdle()
-            navController.currentDestination?.hasRoute<WorkoutRoute>() == true
-        }
-
-    private fun awaitExercise(name: String) =
-        rule.waitUntil(TIMEOUT_MILLIS) {
-            rule.onAllNodesWithContentDescription(name).fetchSemanticsNodes().isNotEmpty()
-        }
-
-    private fun showPlan() {
-        val calendar =
-            CalendarViewModel(
-                schedules,
-                memoryDevicePreferences(),
-                Dispatchers.Unconfined,
-                workouts.bridge,
-                actions,
-                clock = data.clock,
-            )
-        calendar.setViewMode(CalendarViewMode.LIST)
-        rule.setContent {
-            backDispatcher = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
-            navController = rememberNavController()
-            DenzTheme {
-                ProvideRegionalSettings {
-                    val regional = LocalRegionalSettings.current
-                    CompositionLocalProvider(
-                        LocalRegionalSettings provides regional.copy(datePattern = "EEEE, d MMMM yyyy"),
-                    ) {
-                        ProvideWorkoutUndo(closed) {
-                            DenzApp(
-                                navController = navController,
-                                homeViewModelProvider = { rememberHomeViewModel() },
-                                profileViewModelProvider = { rememberProfileViewModel() },
-                                exercisesViewModelProvider = { emptyExercisesViewModel() },
-                                gymsViewModelProvider = { emptyGymsViewModel() },
-                                programsViewModelProvider = { emptyProgramsViewModel() },
-                                calendarViewModelProvider = { remember(it) { calendar } },
-                                sessionPreviewViewModelProvider = { previewViewModel(it) },
-                                workoutEntryViewModelProvider = { entryViewModel() },
-                                workoutViewModelProvider = { workoutViewModel(it) },
-                                logDetailViewModelProvider = { logDetailViewModel(it) },
-                                exercisePickerViewModelProvider = { pickerViewModel() },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        rule.runOnIdle { navController.navigate(PlanGraph) }
-    }
-
-    @Composable
-    private fun pickerViewModel(): ExercisePickerViewModel =
-        viewModel {
-            ExercisePickerViewModel(
-                data.exerciseRepository,
-                data.queue,
-                createSavedStateHandle(),
-                Dispatchers.Default,
-                data.defaultContent,
-            )
-        }
-
-    @Composable
-    private fun entryViewModel(): WorkoutEntryViewModel =
-        viewModel { WorkoutEntryViewModel(workouts.store, workouts.starter, data.exerciseRepository) }
-
-    @Composable
-    private fun workoutViewModel(entry: NavBackStackEntry): WorkoutViewModel {
-        val destination = entry.toRoute<WorkoutRoute>()
-        return viewModel(entry) {
-            WorkoutViewModel(
-                SavedStateHandle(mapOf("workoutId" to destination.workoutId)),
-                workouts.store,
-                closed,
-                UndoWindow(ApplicationProvider.getApplicationContext<Context>()),
-                data.exerciseRepository,
-                data.programRepository,
-                WorkoutGymReader(data.gymRepository, GymWeights(data.database, data.preferences, Dispatchers.Default)),
-                HistoryReader(data.database, Dispatchers.Default),
-                workouts.recovery(dispatcher = Dispatchers.Default),
-                data.ids,
-                Dispatchers.Default,
-            )
-        }
-    }
-
-    @Composable
-    private fun logDetailViewModel(entry: NavBackStackEntry): LogDetailViewModel {
-        val destination = entry.toRoute<LogDetailRoute>()
-        return viewModel(entry) {
-            LogDetailViewModel(
-                SavedStateHandle(mapOf("workoutId" to destination.workoutId)),
-                workouts.store,
-                WorkoutRepository(data.database),
-                data.exerciseRepository,
-                data.programRepository,
-                Dispatchers.Default,
-            )
-        }
-    }
-
-    @Composable
-    private fun previewViewModel(entry: NavBackStackEntry): SessionPreviewViewModel {
-        val destination = entry.toRoute<SessionPreviewDestination>()
-        return viewModel(entry) {
-            SessionPreviewViewModel(
-                savedState =
-                    SavedStateHandle(
-                        mapOf(
-                            "runId" to destination.runId,
-                            "phaseId" to destination.phaseId,
-                            "iteration" to destination.iteration,
-                            "dayId" to destination.dayId,
-                            "sessionId" to destination.sessionId,
-                        ),
-                    ),
-                schedules = schedules,
-                programs = data.programRepository,
-                workoutLogging = workouts.bridge,
-                scheduleActions = actions,
-                startActions = StartActions(workouts.bridge, actions),
-                recoveryAdapter = null,
-                clock = data.clock,
-                dispatcher = Dispatchers.Default,
-            )
-        }
     }
 }

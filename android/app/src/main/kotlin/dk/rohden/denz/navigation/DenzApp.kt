@@ -50,6 +50,7 @@ import dk.rohden.denz.programs.ui.ProgramsViewModel
 import dk.rohden.denz.settings.ui.LicenceViewModel
 import dk.rohden.denz.settings.ui.LicencesViewModel
 import dk.rohden.denz.settings.ui.SettingsViewModel
+import dk.rohden.denz.workout.ui.MiniBarViewModel
 import dk.rohden.denz.workout.ui.WorkoutViewModel
 import dk.rohden.denz.account.ui.AccountDeletionRoute as AccountDeletionScreenRoute
 import dk.rohden.denz.profile.ui.ProfileRoute as ProfileScreenRoute
@@ -90,16 +91,17 @@ fun DenzApp(
     workoutEntryViewModelProvider: (@Composable () -> WorkoutEntryViewModel)? = null,
     workoutViewModelProvider: @Composable (NavBackStackEntry) -> WorkoutViewModel = { hiltViewModel(it) },
     logDetailViewModelProvider: @Composable (NavBackStackEntry) -> LogDetailViewModel = { hiltViewModel(it) },
+    miniBarViewModelProvider: (@Composable () -> MiniBarViewModel)? = null,
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val selected = backStackEntry?.destination?.topLevelDestination()
     val showsImport = backStackEntry?.destination?.hasRoute<ImportRoute>() ?: (importRequest != null)
-    val focused = backStackEntry?.destination?.isFocused == true
     DenzNavigationScaffold(
         selected = selected,
         onSelect = { navController.open(it, selected) },
         badges = syncBadges(syncNeedsAttention),
-        showsNavigation = !showsImport && !focused,
+        showsNavigation = !showsImport && backStackEntry?.destination?.isFocused != true,
+        bottomAccessory = miniWorkoutBar(navController, backStackEntry?.destination, miniBarViewModelProvider),
     ) {
         NavHost(
             navController = navController,

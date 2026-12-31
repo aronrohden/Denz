@@ -45,10 +45,10 @@
 
 ## 6. The session progress bar, the expanded list and the mini workout bar let the user move around freely
 
-- [ ] 6.1 Deliver the "Session progress bar" requirement (weighted segments with status shapes and icons, current marker, same-frame updates, 40 exercises without scrolling, merged TalkBack summary). Verify with Compose tests and greyscale screenshots
+- [x] 6.1 Deliver the "Session progress bar" requirement (weighted segments with status shapes and icons, current marker, same-frame updates, 40 exercises without scrolling, merged TalkBack summary). Verify with Compose tests and greyscale screenshots
 - [ ] 6.2 Deliver the "Expanded exercise list with jump, swap and reorder" requirement: `BottomSheetScaffold` peek and expand, Jump, Do now, drag through `ReorderableLazyList`, Move up/down with announcements, back collapses first, log-only order. Verify with Compose gesture tests and a plan-unchanged test
-- [ ] 6.3 Deliver the "Tablet shows the list beside the current exercise" requirement (two panes at ≥ 840 dp). Verify with screenshots at 600, 840 and 1,280 dp
-- [ ] 6.4 Deliver the "Mini workout bar on every other screen" requirement: add the bottom accessory slot to app-shell's `DenzNavigationScaffold` per D10 (adds to app-shell: above the bar on phones, beside the rail on tablets, stays visible when the bar hides on scroll, its height in the content padding), `MiniWorkoutBar` in that slot and on `LogDetailRoute`, `MiniBarViewModel`, name, current exercise, elapsed time, empty cooldown slot, tap to return, hidden on the workout screen and when no workout is owned. Verify with Compose tests on each top-level destination, Settings and the log detail, a hide-on-scroll test and a scroll-to-end test
+- [x] 6.3 Deliver the "Tablet shows the list beside the current exercise" requirement (two panes at ≥ 840 dp). Verify with screenshots at 600, 840 and 1,280 dp
+- [x] 6.4 Deliver the "Mini workout bar on every other screen" requirement: add the bottom accessory slot to app-shell's `DenzNavigationScaffold` per D10 (adds to app-shell: above the bar on phones, beside the rail on tablets, stays visible when the bar hides on scroll, its height in the content padding), `MiniWorkoutBar` in that slot and on `LogDetailRoute`, `MiniBarViewModel`, name, current exercise, elapsed time, empty cooldown slot, tap to return, hidden on the workout screen and when no workout is owned. Verify with Compose tests on each top-level destination, Settings and the log detail, a hide-on-scroll test and a scroll-to-end test
 - [ ] 6.5 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 7. Notes on workouts, exercises and sets, and machine-settings notes that come back per gym

@@ -917,6 +917,14 @@
     <string name="workout_equipment_unavailable">Not at %1$s</string>
     <string name="workout_change_after_completed">A set is done, so this exercise can only be skipped. To use other equipment, add the exercise again.</string>
     <string name="workout_do_now">Do now</string>
+    <string name="workout_show_exercises">Show exercises</string>
+    <string name="workout_hide_exercises">Hide exercises</string>
+    <string name="workout_progress_summary">Completed: %1$d, partial: %2$d, skipped: %3$d, pending: %4$d</string>
+    <string name="workout_progress_current">%1$s. Current: %2$s</string>
+    <string name="workout_moved">%1$s moved to position %2$d of %3$d</string>
+    <string name="workout_up_next">Up next: %1$s</string>
+    <string name="workout_open">Open workout</string>
+    <string name="workout_mini_progress">%1$s %2$d/%3$d</string>
     <string name="workout_add_exercise">Add exercise</string>
     <string name="workout_add_set">Add set</string>
     <string name="workout_skip_set">Skip set</string>

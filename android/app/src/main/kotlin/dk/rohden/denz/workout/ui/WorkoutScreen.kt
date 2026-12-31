@@ -1,16 +1,17 @@
 package dk.rohden.denz.workout.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -18,6 +19,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -37,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.window.core.layout.WindowSizeClass
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzIconButton
 import dk.rohden.denz.designsystem.DenzIcons
@@ -52,6 +56,8 @@ import dk.rohden.denz.domain.workout.SetField
 import java.util.Locale
 
 const val WORKOUT_CONTENT_TAG = "workout_content"
+
+private val ListPaneWidth = 320.dp
 
 @Immutable
 data class WorkoutCallbacks(
@@ -72,6 +78,8 @@ data class WorkoutCallbacks(
     val onApplySuggestion: (String) -> Unit = {},
     val onDoNow: (String) -> Unit = {},
     val onAddExercise: () -> Unit = {},
+    val onJump: (String) -> Unit = {},
+    val onReorder: (List<String>) -> Unit = {},
     val onAddSet: (String) -> Unit = {},
     val onSkipSet: (String) -> Unit = {},
     val onReopenSet: (String) -> Unit = {},
@@ -125,6 +133,8 @@ fun WorkoutRoute(
                 onReplaceExercise = { replacing = it },
                 onDoNow = viewModel.changes::doNow,
                 onAddExercise = { adding = true },
+                onJump = viewModel.order::jump,
+                onReorder = viewModel.order::reorder,
                 onAddSet = viewModel.changes::addSet,
                 onSkipSet = viewModel.changes::skipSet,
                 onReopenSet = viewModel.changes::reopenSet,
@@ -149,7 +159,7 @@ fun WorkoutRoute(
 /** Lets the user pick an exercise with its equipment, given as their ids. */
 typealias ExercisePickerSlot = @Composable (onPick: (String, String) -> Unit, onDismiss: () -> Unit) -> Unit
 
-/** The focus screen: the current exercise, the other exercises with their status, and one pinned action. */
+/** The focus screen: the current exercise, the progress of the session and one pinned action. */
 @Composable
 fun WorkoutScreen(
     state: WorkoutUiState,
@@ -192,7 +202,6 @@ private fun WorkoutContent(
     callbacks: WorkoutCallbacks,
     exerciseTitle: @Composable (ExerciseName) -> Unit,
 ) {
-    var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var changing by rememberSaveable { mutableStateOf<String?>(null) }
     val current = state.exercises.firstOrNull { it.id == state.currentExerciseId }
@@ -200,29 +209,47 @@ private fun WorkoutContent(
         editing?.let(callbacks.onCloseSet)
         editing = setId.takeIf { it != editing }
     }
+    val twoPanes =
+        currentWindowAdaptiveInfoV2()
+            .windowSizeClass
+            .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
+    val currentPane: @Composable (Modifier, PaddingValues) -> Unit = { modifier, contentPadding ->
+        CurrentExercisePane(
+            state = state,
+            callbacks = callbacks,
+            exerciseTitle = exerciseTitle,
+            editing = editing,
+            onToggleSet = toggleSet,
+            onChange = { changing = it },
+            contentPadding = contentPadding,
+            modifier = modifier,
+        )
+    }
     Column(Modifier.fillMaxSize().padding(padding)) {
         if (state.loaded) GymChip(state.gym, callbacks.onSetGym, Modifier.padding(horizontal = 24.dp))
-        LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f).testTag(WORKOUT_CONTENT_TAG)) {
-            if (state.loaded && state.exercises.isEmpty()) {
-                item {
-                    Text(
-                        text = stringResource(R.string.workout_no_exercises),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
-                    )
-                }
+        if (twoPanes) {
+            Row(Modifier.fillMaxWidth().weight(1f)) {
+                ExerciseList(
+                    state = state,
+                    callbacks = callbacks,
+                    exerciseTitle = exerciseTitle,
+                    editing = editing,
+                    onToggleSet = toggleSet,
+                    onLeave = {},
+                    modifier = Modifier.width(ListPaneWidth).fillMaxHeight(),
+                )
+                VerticalDivider()
+                currentPane(Modifier.weight(1f).fillMaxHeight(), PaddingValues())
             }
-            current?.let {
-                currentExercise(it, state, callbacks, exerciseTitle, editing, toggleSet) { changing = it.id }
-            }
-            exerciseOverview(state, callbacks, expanded, { expanded = it }, editing, toggleSet)
-            if (state.loaded && state.canAddExercise) {
-                item(key = "add-exercise") {
-                    TextButton(onClick = callbacks.onAddExercise, modifier = Modifier.padding(horizontal = 12.dp)) {
-                        Text(stringResource(R.string.workout_add_exercise))
-                    }
-                }
-            }
+        } else {
+            ExerciseSheet(
+                state = state,
+                callbacks = callbacks,
+                exerciseTitle = exerciseTitle,
+                editing = editing,
+                onToggleSet = toggleSet,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            ) { sheetPadding -> currentPane(Modifier.fillMaxSize(), sheetPadding) }
         }
     }
     val change = current?.change
@@ -231,45 +258,61 @@ private fun WorkoutContent(
     }
 }
 
-/** Every exercise with its status; one that is not current shows its sets on a tap. */
-private fun LazyListScope.exerciseOverview(
+@Composable
+private fun CurrentExercisePane(
     state: WorkoutUiState,
     callbacks: WorkoutCallbacks,
-    expanded: String?,
-    onExpand: (String?) -> Unit,
+    exerciseTitle: @Composable (ExerciseName) -> Unit,
     editing: String?,
     onToggleSet: (String) -> Unit,
+    onChange: (String) -> Unit,
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
 ) {
-    if (state.exercises.isNotEmpty()) {
-        item(key = "exercises") {
-            Text(
-                text = stringResource(R.string.workout_exercises),
-                style = MaterialTheme.typography.titleMedium,
-                modifier =
-                    Modifier
-                        .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 8.dp)
-                        .semantics { heading() },
-            )
-        }
-    }
-    state.exercises.forEach { exercise ->
-        val isCurrent = exercise.id == state.currentExerciseId
-        item(key = "row-${exercise.id}") {
-            ExerciseRow(
-                exercise = exercise,
-                onClick = { onExpand(exercise.id.takeIf { it != expanded }) }.takeUnless { isCurrent },
-            )
-        }
-        if (!isCurrent && exercise.id == expanded) {
-            if (exercise.hasPending) {
-                item(key = "actions-${exercise.id}") { PendingExerciseActions(exercise.id, callbacks) }
+    val current = state.exercises.firstOrNull { it.id == state.currentExerciseId }
+    LazyColumn(modifier = modifier.testTag(WORKOUT_CONTENT_TAG), contentPadding = contentPadding) {
+        if (state.loaded && state.exercises.isEmpty()) {
+            item {
+                Text(
+                    text = stringResource(R.string.workout_no_exercises),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                )
             }
-            sets(exercise, state, callbacks, editing, onToggleSet)
+        }
+        current?.let {
+            currentExercise(it, state, callbacks, exerciseTitle, editing, onToggleSet) { onChange(it.id) }
+            upNext(state.exercises, it)
+        }
+        if (state.loaded && state.canAddExercise) {
+            item(key = "add-exercise") {
+                TextButton(onClick = callbacks.onAddExercise, modifier = Modifier.padding(horizontal = 12.dp)) {
+                    Text(stringResource(R.string.workout_add_exercise))
+                }
+            }
         }
     }
 }
 
-private fun LazyListScope.sets(
+/** Names the exercise that follows the current one. */
+private fun LazyListScope.upNext(
+    exercises: List<WorkoutExerciseModel>,
+    current: WorkoutExerciseModel,
+) {
+    val index = exercises.indexOf(current)
+    val next = (exercises.drop(index + 1) + exercises.take(index)).firstOrNull { it.hasPending } ?: return
+    item(key = "up-next") {
+        val name = next.name?.full ?: stringResource(R.string.workout_exercise_missing)
+        Text(
+            text = stringResource(R.string.workout_up_next, name),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+        )
+    }
+}
+
+internal fun LazyListScope.sets(
     exercise: WorkoutExerciseModel,
     state: WorkoutUiState,
     callbacks: WorkoutCallbacks,
@@ -293,21 +336,6 @@ private fun LazyListScope.sets(
                 onClick = { callbacks.onAddSet(exercise.id) },
                 modifier = Modifier.padding(horizontal = 12.dp),
             ) { Text(stringResource(R.string.workout_add_set)) }
-        }
-    }
-}
-
-@Composable
-private fun PendingExerciseActions(
-    exerciseEntryId: String,
-    callbacks: WorkoutCallbacks,
-) {
-    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-        TextButton(onClick = { callbacks.onDoNow(exerciseEntryId) }) {
-            Text(stringResource(R.string.workout_do_now))
-        }
-        TextButton(onClick = { callbacks.onSkipExercise(exerciseEntryId) }) {
-            Text(stringResource(R.string.workout_skip_exercise))
         }
     }
 }
@@ -373,37 +401,6 @@ private fun CurrentHeader(
         ) {
             DenzIconButton(icon = DenzIcons.Help.drawable, label = label, onClick = { help = true })
         }
-    }
-}
-
-/** An exercise with its status and working sets done; a tap shows its sets. */
-@Composable
-private fun ExerciseRow(
-    exercise: WorkoutExerciseModel,
-    onClick: (() -> Unit)?,
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .then(onClick?.let { Modifier.clickable(onClick = it) } ?: Modifier)
-                .semantics(mergeDescendants = true) {}
-                .heightIn(min = 48.dp)
-                .padding(horizontal = 24.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ExerciseStatusIcon(exercise.status, Modifier.size(24.dp))
-        Text(
-            text = exercise.name?.full ?: stringResource(R.string.workout_exercise_missing),
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text =
-                stringResource(R.string.workout_exercise_progress, exercise.completedSets, exercise.workingSets),
-            style = MaterialTheme.typography.labelLarge,
-        )
     }
 }
 

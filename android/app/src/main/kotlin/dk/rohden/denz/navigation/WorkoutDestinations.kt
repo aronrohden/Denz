@@ -2,6 +2,8 @@ package dk.rohden.denz.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDestination
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavOptionsBuilder
@@ -10,6 +12,8 @@ import androidx.navigation.toRoute
 import dk.rohden.denz.exercises.ui.ExercisePickerViewModel
 import dk.rohden.denz.exercises.ui.ExerciseTitle
 import dk.rohden.denz.logdetail.ui.LogDetailViewModel
+import dk.rohden.denz.workout.ui.MiniBarViewModel
+import dk.rohden.denz.workout.ui.MiniWorkoutBarRoute
 import dk.rohden.denz.workout.ui.WorkoutViewModel
 import dk.rohden.denz.logdetail.ui.LogDetailRoute as LogDetailScreenRoute
 import dk.rohden.denz.workout.ui.WorkoutRoute as WorkoutScreenRoute
@@ -20,6 +24,16 @@ internal fun NavHostController.openWorkout(
 ) = navigate(WorkoutRoute(workoutId)) {
     launchSingleTop = true
     options()
+}
+
+/** The way back to the active workout, on every screen but its own. */
+internal fun miniWorkoutBar(
+    navController: NavHostController,
+    destination: NavDestination?,
+    viewModelProvider: (@Composable () -> MiniBarViewModel)?,
+): (@Composable () -> Unit)? {
+    if (viewModelProvider == null || destination == null || destination.hasRoute<WorkoutRoute>()) return null
+    return { MiniWorkoutBarRoute(viewModelProvider(), onOpen = { navController.openWorkout(it) }) }
 }
 
 /** Where a finished workout is shown, with the offer to undo the finish. */

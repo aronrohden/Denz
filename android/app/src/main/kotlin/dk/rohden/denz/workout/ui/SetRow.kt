@@ -91,7 +91,7 @@ internal fun SetRow(
     val label =
         set.number?.let { stringResource(R.string.workout_set_number, it) } ?: stringResource(R.string.workout_warmup)
     var details by rememberSaveable { mutableStateOf(false) }
-    val readAsOne = setSemantics(set, onDetails = { details = true }, onSkip = { actions.onSkip(set.id) })
+    val readAsOne = Modifier.setSemantics(set, onDetails = { details = true }, onSkip = { actions.onSkip(set.id) })
     val references: @Composable (Modifier) -> Unit = { placed ->
         set.references?.let {
             ReferenceLine(label, it, assisted, units, details, { open -> details = open }, placed)

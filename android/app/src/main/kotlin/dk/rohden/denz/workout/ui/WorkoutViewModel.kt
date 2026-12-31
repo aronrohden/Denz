@@ -119,6 +119,8 @@ class WorkoutViewModel
         val changes =
             ExerciseChanges(viewModelScope, store, exercises, ids, dispatcher, values, ::active) { reference }
 
+        val order = ExerciseOrder(store, values, ::active)
+
         val uiState: StateFlow<WorkoutUiState> =
             combine(
                 workout,

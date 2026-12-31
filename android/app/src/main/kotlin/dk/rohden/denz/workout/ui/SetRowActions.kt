@@ -24,14 +24,14 @@ import dk.rohden.denz.R
 
 /** The set as one for a screen reader, with what can be done with it among its actions. */
 @Composable
-internal fun setSemantics(
+internal fun Modifier.setSemantics(
     set: WorkoutSetModel,
     onDetails: () -> Unit,
     onSkip: () -> Unit,
 ): Modifier {
     val details = stringResource(R.string.workout_reference_details)
     val skip = stringResource(R.string.workout_skip_set)
-    return Modifier.readAsOne(
+    return readAsOne(
         listOfNotNull(
             rowAction(details, onDetails).takeIf { set.references != null },
             rowAction(skip, onSkip).takeIf { set.canSkip },

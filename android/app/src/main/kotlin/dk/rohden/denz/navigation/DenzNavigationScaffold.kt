@@ -1,6 +1,12 @@
 package dk.rohden.denz.navigation
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -16,10 +22,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -29,7 +39,10 @@ import dk.rohden.denz.designsystem.BottomBarControl
 import dk.rohden.denz.designsystem.LocalBottomBarControl
 import kotlinx.coroutines.launch
 
-/** [badges] puts a dot on a destination and names what its item is called while it has one. */
+/**
+ * [badges] puts a dot on a destination and names what its item is called while it has one. [bottomAccessory] sits
+ * below the content: above the bottom bar, or beside the rail, and stays when the bottom bar hides.
+ */
 @Composable
 fun DenzNavigationScaffold(
     selected: TopLevelDestination?,
@@ -37,6 +50,7 @@ fun DenzNavigationScaffold(
     modifier: Modifier = Modifier,
     badges: Map<TopLevelDestination, String> = emptyMap(),
     showsNavigation: Boolean = true,
+    bottomAccessory: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val layoutType = currentWindowAdaptiveInfoV2().windowSizeClass.navigationType(showsNavigation)
@@ -62,7 +76,7 @@ fun DenzNavigationScaffold(
                 modifier = modifier,
                 layoutType = layoutType,
                 state = scaffoldState,
-                content = { movableContent() },
+                content = { WithBottomAccessory(bottomAccessory, movableContent) },
             )
         } else {
             NavigationSuiteScaffold(
@@ -84,9 +98,26 @@ fun DenzNavigationScaffold(
                 navigationSuiteType = layoutType,
                 navigationItemVerticalArrangement = Arrangement.Center,
                 state = scaffoldState,
-                content = { movableContent() },
+                content = { WithBottomAccessory(bottomAccessory, movableContent) },
             )
         }
+    }
+}
+
+/** The content gets the room above the accessory, whose height counts as used of the insets below the content. */
+@Composable
+private fun WithBottomAccessory(
+    accessory: (@Composable () -> Unit)?,
+    content: @Composable () -> Unit,
+) {
+    var heightPx by remember { mutableIntStateOf(0) }
+    val height = with(LocalDensity.current) { heightPx.toDp() }
+    Column(Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier.fillMaxWidth().weight(1f).consumeWindowInsets(PaddingValues(bottom = height)),
+            propagateMinConstraints = true,
+        ) { content() }
+        Box(Modifier.fillMaxWidth().onSizeChanged { heightPx = it.height }) { accessory?.invoke() }
     }
 }
 

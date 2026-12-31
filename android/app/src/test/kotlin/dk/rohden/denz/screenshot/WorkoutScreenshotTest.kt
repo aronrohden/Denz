@@ -4,6 +4,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -12,15 +13,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
-import com.github.takahirom.roborazzi.RoborazziATFAccessibilityCheckOptions
-import com.github.takahirom.roborazzi.RoborazziATFAccessibilityChecker
 import com.github.takahirom.roborazzi.captureScreenRoboImage
-import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckPreset
-import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResultUtils.matchesCheckNames
-import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResultUtils.matchesElements
-import com.google.android.apps.common.testing.accessibility.framework.checks.TextContrastCheck
-import com.google.android.apps.common.testing.accessibility.framework.matcher.ElementMatchers.withText
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.domain.exercise.ExerciseName
@@ -38,9 +33,14 @@ import dk.rohden.denz.home.ui.WorkoutEntryUiState
 import dk.rohden.denz.recovery.ui.RecoveryPillModel
 import dk.rohden.denz.testing.string
 import dk.rohden.denz.workout.ui.ChangeModel
+import dk.rohden.denz.workout.ui.EXERCISE_LIST_TAG
 import dk.rohden.denz.workout.ui.EquipmentChoice
 import dk.rohden.denz.workout.ui.GymChoice
+import dk.rohden.denz.workout.ui.MiniBarExercise
+import dk.rohden.denz.workout.ui.MiniBarUiState
+import dk.rohden.denz.workout.ui.MiniWorkoutBar
 import dk.rohden.denz.workout.ui.MissingEquipmentModel
+import dk.rohden.denz.workout.ui.PROGRESS_STRIP_TAG
 import dk.rohden.denz.workout.ui.PlateModel
 import dk.rohden.denz.workout.ui.PrimaryAction
 import dk.rohden.denz.workout.ui.SetReferences
@@ -52,9 +52,6 @@ import dk.rohden.denz.workout.ui.WorkoutGymModel
 import dk.rohden.denz.workout.ui.WorkoutScreen
 import dk.rohden.denz.workout.ui.WorkoutSetModel
 import dk.rohden.denz.workout.ui.WorkoutUiState
-import org.hamcrest.Matchers.allOf
-import org.hamcrest.Matchers.anyOf
-import org.hamcrest.Matchers.equalTo
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -76,7 +73,7 @@ class WorkoutScreenshotTest(
     @Test
     fun theWorkoutMatchesItsGoldenAndIsAccessible() = assertWorkout("Workout", greyscale = false)
 
-    /** Every exercise and set status, told apart without colour. */
+    /** Every exercise and set status, told apart without colour, on the progress strip and in the list. */
     @Test
     fun theStatusesInGreyscaleMatchTheirGoldenAndAreAccessible() = assertWorkout("WorkoutGreyscale", greyscale = true)
 
@@ -268,6 +265,13 @@ class WorkoutScreenshotTest(
         rule.onNodeWithText(string(R.string.home_title)).assertDoesNotExist()
         rule.checkAccessibility(exemptingTheValueFieldsFromContrast("8", "60", "Reps", "Weight (kg)"))
         rule.captureMatrixScreenshot(subject, case)
+        // The list is beside the current exercise on the tablet and behind the strip on the phone.
+        if (case.device == Device.Phone) {
+            // Without a touch, whose ripple would be in the golden.
+            rule.onNodeWithTag(PROGRESS_STRIP_TAG).performSemanticsAction(SemanticsActions.OnClick)
+            rule.checkAccessibility(exemptingTheValueFieldsFromContrast("8", "60", "Reps", "Weight (kg)"))
+            rule.captureMatrixScreenshot("${subject}List", case)
+        }
         // TalkBack names every status.
         listOf(
             R.string.workout_status_pending,
@@ -276,25 +280,9 @@ class WorkoutScreenshotTest(
             R.string.workout_status_partial,
             R.string.workout_status_skipped,
         ).forEach { status ->
-            rule.onNodeWithTag(WORKOUT_CONTENT_TAG).performScrollToNode(hasContentDescription(string(status)))
+            rule.onNodeWithTag(EXERCISE_LIST_TAG).performScrollToNode(hasContentDescription(string(status)))
         }
     }
-
-    // The fields'' thin outlines and small labels are only anti-aliased pixels at mdpi, so ATF estimates a lighter
-    // colour than the one drawn. ColourContrastTest proves the theme's pairs.
-    private fun exemptingTheValueFieldsFromContrast(vararg texts: String) =
-        RoborazziATFAccessibilityCheckOptions(
-            checker =
-                RoborazziATFAccessibilityChecker(
-                    preset = AccessibilityCheckPreset.LATEST,
-                    suppressions =
-                        allOf(
-                            matchesCheckNames(equalTo(TextContrastCheck::class.java.simpleName)),
-                            matchesElements(anyOf(texts.map { withText(it) })),
-                        ),
-                ),
-            failureLevel = RoborazziATFAccessibilityChecker.CheckLevel.Warning,
-        )
 
     private val state =
         WorkoutUiState(
@@ -333,6 +321,7 @@ class WorkoutScreenshotTest(
         status = status,
         completedSets = 1,
         workingSets = 3,
+        hasPending = status == ExerciseStatus.CURRENT || status == ExerciseStatus.PENDING,
     )
 
     private fun set(
@@ -346,6 +335,18 @@ class WorkoutScreenshotTest(
         values = SetValues(reps = 8, weightKg = 60.0),
         fields = listOf(SetField.REPS, SetField.WEIGHT),
     )
+
+    @Test
+    fun theMiniWorkoutBarMatchesItsGoldenAndIsAccessible() {
+        val workout = MiniBarUiState("log", "Push", 0, MiniBarExercise("Barbell Bench press", 2, 3))
+        rule.setContent {
+            MatrixHost { MiniWorkoutBar(workout, elapsedSeconds = { 754 }, onOpen = {}) }
+        }
+
+        rule.onNodeWithText("12:34", useUnmergedTree = true).assertIsDisplayed()
+        rule.checkAccessibility()
+        rule.captureMatrixScreenshot("MiniWorkoutBar", case)
+    }
 
     @Test
     fun theOfferToResumeMatchesItsGoldenAndIsAccessible() =
