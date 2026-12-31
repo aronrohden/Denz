@@ -71,6 +71,12 @@ class ViewModelHarness(
         cancelled += scope.coroutineContext.job
     }
 
+    /** Ends the view models and returns once their work is over, so that what it reads can be closed. */
+    fun clear() {
+        store.clear()
+        awaitTrue { scopes.all { it.isCompleted } }
+    }
+
     /** Lets the debounce pass and waits until the writes are stored. */
     fun settle() {
         scheduler.advanceTimeBy(DEBOUNCE_MILLIS)

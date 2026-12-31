@@ -161,7 +161,7 @@ class ExerciseLibraryOfflineTest {
         )
         editor(exerciseId("deadlift")).settings.setCooldown(180)
         awaitWrites()
-        harness.store.clear()
+        harness.clear()
 
         repeat(2) {
             clock.now += Duration.ofDays(2)

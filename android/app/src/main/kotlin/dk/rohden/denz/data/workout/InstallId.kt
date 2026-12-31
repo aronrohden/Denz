@@ -17,8 +17,11 @@ class InstallId
         private val dataStore: DataStore<Preferences>,
         private val idGenerator: IdGenerator,
     ) {
+        /** The id if it has been made. Before that, no workout can be this install's. */
+        suspend fun find(): String? = dataStore.data.first()[KEY]
+
         suspend fun get(): String =
-            dataStore.data.first()[KEY]
+            find()
                 ?: checkNotNull(
                     dataStore.edit { preferences ->
                         if (preferences[KEY] == null) preferences[KEY] = idGenerator.newId()

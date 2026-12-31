@@ -163,12 +163,14 @@ class ActiveWorkoutStore
         }
 
         private suspend fun refresh() {
-            val install = installId.get()
+            // Not made here: every process reads the store, and none needs to write before there is a workout.
+            val install = installId.find()
             val tracked = withContext(Dispatchers.Main.immediate) { trackedId }
             val (committed, rows) =
                 database.withTransaction {
                     val dao = database.workoutDao()
-                    writer.committed to (dao.findActive(install) ?: tracked?.let { dao.findIncludingDeleted(it) })
+                    writer.committed to
+                        (install?.let { dao.findActive(it) } ?: tracked?.let { dao.findIncludingDeleted(it) })
                 }
             withContext(Dispatchers.Main.immediate) {
                 thisInstall = install

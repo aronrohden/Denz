@@ -103,6 +103,14 @@ class ActiveWorkoutStoreTest {
     }
 
     @Test
+    fun readingWithNoWorkoutMakesNoInstallId() {
+        workouts.await { store.ensureLoaded() }
+
+        assertThat(store.workout.value).isNull()
+        assertThat(workouts.await { workouts.installId.find() }).isNull()
+    }
+
+    @Test
     fun aRejectedWriteDropsTheEditAndSaysSo() {
         val id = startQuick()
         harness.awaitTrue { workouts.stored(id) != null }
