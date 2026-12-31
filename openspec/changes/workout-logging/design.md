@@ -165,7 +165,7 @@ Alternatives considered: one JSON column with the workout's sets was rejected by
 - **`WorkoutWriter`** (application scope, one coroutine, `Mutex`) writes each edit in one Room transaction with the convention's per-field helpers. Konsist allows only it to call the workout DAOs' write methods.
 - **Overlay reconciliation** (program-editor D7 pattern): the store observes Room for the workout and re-applies uncommitted edits (sequence number above the last committed one) on top of each emission. Changes from sync (another device editing the same workout) therefore merge in without flicker. On a write failure the edit is dropped and an error snackbar shows (not expected for local SQLite).
 - **Typed values**: field text lives in `SavedStateHandle`. Valid values become `EditValues` after a 300 ms debounce, and are flushed on SET DONE, on leaving the screen and on `ON_STOP`.
-- **Undo**: `CompleteSet` produces the pinned undo (D11) carrying `UndoComplete`. Skip exercise, finish, discard and remove set use app-shell's undo prompt. Sync's undo hold equals the undo window, so a discarded workout undone in time never leaves the device.
+- **Undo**: `CompleteSet` produces the pinned undo (D11) carrying `UndoComplete`. Do now, Skip exercise, change of equipment (`SwitchOption`), Replace, finish, discard and remove set use app-shell's undo prompt. For change of equipment and Replace, the undo also ends once a set of that exercise is completed. Sync's undo hold equals the undo window, so a discarded workout undone in time never leaves the device.
 - **Past workouts** (log detail) use the same edits and writer without the store. Their ViewModel applies edits to its own overlay over the Room `Flow` of that workout.
 
 Alternative considered: a ViewModel-only state that writes per action and waits for Room. Rejected, because a Room round trip plus invalidation is several frames and would miss the 50 ms target under load. The store also serves the mini bar, the bridge and later features without a second source.
@@ -272,7 +272,7 @@ Alternative considered: a ViewModel-only state that writes per action and waits 
 
 - For quick workouts, and for entries added or replaced during any workout, the ViewModel calls `RecoveryExecutionCheck.check` on `Dispatchers.Default` with:
   - the candidate: the entry's exercise at the workout's `started_at`, timed;
-  - performed workouts of the last 7 days (assumed window) from `WorkoutRepository`;
+  - performed workouts of the last 7 days (assumed window) from `WorkoutLoggingBridge` (`observePerformedInRange`, D15);
   - planned sessions from `ProjectedSessionsSource` (bound by scheduling) for the next 7 days;
   - `RecoveryInputs` and the cross-program preference.
 - The resulting `RecoveryWarning`s map to `StatusPill`s ("Chest 20h/48h") with `DetailPopup` reasons, built with recovery-validation's string pattern. Mode `Off` returns none (recovery-validation D10). Warnings never gate any edit.
