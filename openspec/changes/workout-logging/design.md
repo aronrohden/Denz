@@ -246,6 +246,7 @@ Alternative considered: a ViewModel-only state that writes per action and waits 
   - body: `BottomSheetScaffold` with the progress strip as the sheet's peek and the full exercise list as its expanded content;
   - content: a `LazyColumn` for the current exercise: header (`ExerciseTitle` from exercise-master-data D18 with the equipment as plain text, a Change text button, status, `PillRow` with first time, suggestion, missing equipment and recovery), plan note, machine-settings note, plate button, then `SetRow`s, then an "Up next" row;
   - `PinnedActionBar`: SET DONE (or Finish workout) with the undo slot beside it.
+- **Current set in view** (`keepCurrentSetInView`, phone and tablet): the content scrolls the current set's value fields and steppers into view, clear of the progress strip and `PinnedActionBar`, when another set becomes current, the window size changes, or something appears above them (such as pills, notes or the plate button). They and SET DONE are therefore visible without the user scrolling, also at 200% font scale and in landscape. A newly current exercise is first scrolled to its name. On very small screens or at 200% font scale the name may still scroll out of view to make room for the fields. A screen restored as it was keeps its scroll position.
 - **Tablet** (≥ 840 dp, assumed): a two-pane `Row` with the exercise list pane (same list composable, reorderable) at a fixed width and the current exercise pane. There is no sheet.
 - **Progress strip**: a `Row` of weighted segments (`Modifier.weight(1f)`, 2 dp gaps), each shaped and iconed by status. At 40 exercises a phone segment is about 7 dp, which still fits without scrolling (assumed). It carries one merged semantics node with the summary description and a tap/drag-up handle of at least 48 dp.
 - **Expanded list**: `ReorderableLazyList` rows (status, `ExerciseTitle`, "2/3"). Tap on an exercise with pending sets is `Jump` and collapses the sheet. Tap on one with no pending set (finished or skipped) shows or hides its `SetRow`s and Add set below the row, and leaves the current exercise and the sheet as they are. Reopening or adding a set there makes that exercise current and collapses the sheet. The row action is Do now. Drag and TalkBack Move up/down are `Reorder`. Back collapses first (`BackHandler` while expanded).
@@ -259,6 +260,7 @@ Alternative considered: a ViewModel-only state that writes per action and waits 
 - **Exercise help**: an info icon in the exercise header opens a `DetailPopup` with short logging help, including "For one-sided work, log the weaker side". It is shown for every exercise, because master data has no one-sided flag.
 - **Set rows**:
   - the current set has value fields with steppers and a target/last/PB line;
+  - the value fields are one per line, or side by side on low, wide windows (height < 480 dp and width ≥ 600 dp, such as a phone in landscape), where the lines would not all fit;
   - a completed set is tappable to edit (inline fields);
   - a skipped set offers Reopen while the workout is active;
   - row long-press gives Skip set, Add note and Remove (pending sets only);
