@@ -214,7 +214,7 @@ Alternative considered: a ViewModel-only state that writes per action and waits 
   Per hand, single and stack values are per implement, the same scale as entry (gyms D6). Assisted shows "Assistance".
 - **Plate calculator** (`PlateSheet`, `DetailPopup` bottom sheet): offered when the option's convention is `total_incl_bar`. It shows `profile.plates(weight)` (exact, or nearest lower and higher) with bar weight and per-side plates heaviest first, and "Use 60 kg" applies `EditValues`.
 - **Missing equipment**: the availability of the current option's equipment at the gym. When it is unavailable, a warning `StatusPill` shows. Its `DetailPopup` lists the exercise's live options whose equipment is available, in position order with the first marked "Suggested", plus Replace with another exercise and Keep. Choosing one is `SwitchOption`.
-- **Gym change** (`GymSheet`, from the top-bar chip): `SetGym` writes `gym_id` and the `gym_name` copy. Profiles re-resolve, and completed values are untouched.
+- **Gym change** (`GymSheet`, from the gym chip below the top bar): `SetGym` writes `gym_id` and the `gym_name` copy. Profiles re-resolve, and completed values are untouched.
 
 ### D9. Auto-finish (`AutoFinishRules`, `AutoFinishSupervisor`)
 
@@ -241,7 +241,8 @@ Alternative considered: a ViewModel-only state that writes per action and waits 
 - **Mini bar slot (adds to `app-shell`)**: app-shell's `DenzNavigationScaffold` has no slot for it, so this change adds a generic bottom accessory slot: above the bottom bar on phones, at the bottom of the content area beside the rail on tablets. The scaffold adds the accessory's measured height to the content padding it hands to screens, so lists can scroll the last item clear (spec). When the bottom bar hides on scroll, the accessory stays visible at the bottom edge above the system bar (assumed: it is the way back to the workout). The root destinations outside the navigation suite other than `WorkoutRoute` (`LogDetailRoute`) place the same `MiniWorkoutBar` at the bottom of their own `DenzScaffold`, so the bar shows on every other screen.
 - **Mini bar**: `MiniWorkoutBar` fills that slot. It collects `ActiveWorkoutStore` through a small `MiniBarViewModel` (activity scope). It shows when a workout is owned and the current destination is not `WorkoutRoute`, with name, current exercise "Cable Row 2/3" (full name, exercise-master-data D18) and the elapsed time (a `ticker` recomposing only the time text once per second). It also has a cooldown slot that renders nothing until `timers-notifications` fills it.
 - **Workout screen layout** (phone):
-  - top bar: a Minimise navigation icon (down chevron with label; same effect as back), workout name, gym chip ("Training at: Central"), Finish, overflow (Rename for quick workouts, workout note, Discard);
+  - top bar: a Minimise navigation icon (down chevron with label; same effect as back), workout name, Finish, overflow (Rename for quick workouts, workout note, Discard);
+  - gym chip ("Training at: Central"): directly below the top bar, above the scrolling content, because it does not fit in the bar at 200% font scale (owner decision);
   - body: `BottomSheetScaffold` with the progress strip as the sheet's peek and the full exercise list as its expanded content;
   - content: a `LazyColumn` for the current exercise: header (`ExerciseTitle` from exercise-master-data D18 with the equipment as plain text, a Change text button, status, `PillRow` with first time, suggestion, missing equipment and recovery), plan note, machine-settings note, plate button, then `SetRow`s, then an "Up next" row;
   - `PinnedActionBar`: SET DONE (or Finish workout) with the undo slot beside it.

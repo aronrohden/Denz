@@ -7,7 +7,7 @@ Defines how a running workout is presented so it stays fast and distraction-free
 ## ADDED Requirements
 
 ### Requirement: Focus mode uses the full height
-The workout screen SHALL hide the navigation bar (phones) and the navigation rail (tablets) and use the full height between the system bars. It SHALL never draw under the system bars. The primary action (SET DONE, or Finish workout) SHALL be pinned in the bottom thumb zone. The gym chip, Finish and an overflow with rare actions (Discard workout) SHALL be in the top bar.
+The workout screen SHALL hide the navigation bar (phones) and the navigation rail (tablets) and use the full height between the system bars. It SHALL never draw under the system bars. The primary action (SET DONE, or Finish workout) SHALL be pinned in the bottom thumb zone. Finish and an overflow with rare actions (Discard workout) SHALL be in the top bar. The gym chip SHALL be directly below the top bar.
 
 #### Scenario: Navigation hidden
 - **GIVEN** a workout is active
