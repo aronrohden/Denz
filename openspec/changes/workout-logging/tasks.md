@@ -78,9 +78,9 @@
 
 - [x] 10.1 Deliver the "Workout progress is available to other features" requirement per D15 (`active` snapshot with entry, exercise, option and set ids, `ensureLoaded`, buffered `events` for set completed, undone and finished, `observeLatestFinishedAt`, `observePendingReviews`, `afterFinishDestination`). Verify with Turbine tests, an on-demand load test after a simulated process death, and a slow-consumer test showing logging is not delayed
 - [x] 10.2 Deliver the "The workout screen is accessible" requirement across the workout screen, list, mini bar and log detail (200% in portrait and landscape with SET DONE and steppers visible, 56 dp primary controls, TalkBack readings). Verify with ATF-checked Roborazzi screenshots and Compose assertions
-- [ ] 10.3 Deliver the "Workout content never reaches system logs" requirement (Konsist rule from D21 and a captured-log check in the Maestro flow). Verify that the rule fails on a violating sample
+- [x] 10.3 Deliver the "Workout content never reaches system logs" requirement (Konsist rule from D21 and a captured-log check in the Maestro flow). Verify that the rule fails on a violating sample
 - [x] 10.4 Deliver the functional part of the "Workout screen performance" requirement: the tap shows before the write, only the affected rows recompose, and there is no main-thread I/O. Verified by ViewModel and Compose tests and StrictMode in the Maestro flow
-- [ ] 10.5 Add the Maestro flow from D23 (offline planned workout journey incl. da-DK typed input, mini bar, process kill, finish, log edit, quick workout saved as a session) to the smoke set. Cover the "Logging works offline and signed out" and "Focus mode works offline and signed out" requirements. Verify it passes locally
+- [x] 10.5 Add the Maestro flow from D23 (offline planned workout journey incl. da-DK typed input, mini bar, process kill, finish, log edit, quick workout saved as a session) to the smoke set. Cover the "Logging works offline and signed out" and "Focus mode works offline and signed out" requirements. Verify it passes locally
 - [ ] 10.6 Run `.\gradlew.bat quickCheck`, `.\gradlew.bat connectedCheck` and `maestro test android\maestro` and confirm all pass
 
 ## 11. The complete workout logging feature passes every local check and is ready for the owner's real gym session

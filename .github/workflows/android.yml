@@ -122,7 +122,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: node --test ci/assert-every-test-ran.test.mjs ci/verify-install-replace.test.mjs ci/maestro-sections.test.mjs ci/compare-benchmarks.test.mjs ci/performance-gate.test.mjs
+      - run: node --test ci/assert-every-test-ran.test.mjs ci/verify-install-replace.test.mjs ci/maestro-sections.test.mjs ci/verify-workout-log.test.mjs ci/compare-benchmarks.test.mjs ci/performance-gate.test.mjs
       - name: List the Maestro sections
         id: sections
         run: |
@@ -203,7 +203,8 @@ jobs:
 
   # One job and emulator per section of the Maestro flows (maestro/flows/<section>/), against the e2e build: the debug build with a fake
   # sign-in, whose StrictMode crashes on main-thread disk or network access from app code. They run with 3-button
-  # navigation. In the core section, the debug APK then replaces itself.
+  # navigation. In the core section, the debug APK then replaces itself. In the
+  # workout section, the system log that Maestro captured is then checked for workout content.
   android-device-flows:
     needs: android-device-build
     runs-on: ubuntu-latest
@@ -256,6 +257,7 @@ jobs:
             adb push maestro/fixtures/sled-push.denz.json maestro/fixtures/my-split.denz.json /sdcard/Download/
             adb shell touch /sdcard/Download/sled-push.denz.json /sdcard/Download/my-split.denz.json
             maestro test --test-output-dir=build/maestro-results "maestro/flows/$SECTION"
+            if [ "$SECTION" = workout ]; then node ci/verify-workout-log.mjs build/maestro-results; fi
             if [ "$SECTION" = core ]; then ANDROID_SERIAL=emulator-5554 node ci/verify-install-replace.mjs; fi
       - name: Upload Maestro recordings
         if: always()

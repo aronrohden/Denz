@@ -58,6 +58,8 @@ the test in the report. If it fails again, treat it as real. Causes are unconfir
 - **`device offline` right after starting**: wait, with a time limit, until `adb shell getprop sys.boot_completed`
   prints `1`.
 - **Offline for good, black screen, or tests hang after a snapshot restore**: `android emulator start <avd> --cold`.
+- **"Denz isn't responding" with `eglCreateWindowSurface` or `RenderProxy::setStopped` in the ANR trace**: the render
+  thread is waiting on the emulator's GPU, not on app code. Cold-boot and rerun.
 - **A script seems to hang after it finished**: a lingering `adb` daemon. End with `adb -s <serial> emu kill` and
   `adb kill-server`, also on failure (`try`/`finally`). Not while another agent uses a device: `kill-server` disconnects
   it.
@@ -70,6 +72,8 @@ the test in the report. If it fails again, treat it as real. Causes are unconfir
   `adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton` and wait until
   `adb shell settings get secure navigation_mode` prints `0`. Afterwards switch back with the same command ending in
   `navbar.gestural`, which `connectedCheck` expects.
+- **A tap on the back arrow does nothing after Enter in a text field**: the "Navigate up" tooltip appears and takes the
+  tap. Use `back` in the flow.
 
 ## Git and GitHub
 

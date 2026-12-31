@@ -1,0 +1,264 @@
+appId: dk.rohden.denz
+name: Workout journey
+onFlowComplete:
+  - stopRecording
+  - setAirplaneMode: disabled
+  # Resets the app's language.
+  - clearState
+---
+# ci/verify-workout-log.mjs looks for what is typed here in the log that Maestro captures: no name, note or weight may be in it.
+- setAirplaneMode: enabled
+- launchApp:
+    clearState: true
+    arguments:
+      fakeLanguage: da-DK
+- startRecording: workout
+- tapOn: "Set"
+- tapOn: "Weight unit, kg"
+- tapOn: "Distance unit, km"
+- tapOn: "Luk arket"
+- assertNotVisible: "Your name and units"
+- tapOn: "Plan"
+- tapOn: "Programs"
+- tapOn: "Start blank"
+- assertVisible: "Program name"
+- inputText: "Winter block"
+- pressKey: Enter
+- tapOn: "Actions for Session 1, Day 1"
+- tapOn: "Rename"
+- tapOn: "Session name"
+- inputText: "Heavy Tuesday"
+- pressKey: Enter
+- tapOn: "Luk arket"
+- assertNotVisible: "Session name"
+
+# Three exercises. The first has a target, typed with a decimal comma.
+- tapOn: "Heavy Tuesday, Day 1, No exercises"
+- tapOn: "\\+ Exercise"
+- tapOn: "Search exercises"
+- inputText: "back squat"
+- pressKey: Enter
+- assertNotVisible: "Ab Wheel Rollout"
+- tapOn: "Barbell Back Squat"
+- assertVisible: "Actions for Barbell Back Squat"
+- tapOn: "\\+ Exercise"
+- tapOn: "Search exercises"
+- inputText: "chest press"
+- pressKey: Enter
+- assertNotVisible: "Ab Wheel Rollout"
+- tapOn: "Barbell Chest Press"
+- assertVisible: "Actions for Barbell Chest Press"
+- tapOn: "\\+ Exercise"
+- tapOn: "Search exercises"
+- inputText: "pullover"
+- pressKey: Enter
+- assertNotVisible: "Ab Wheel Rollout"
+- tapOn: "Dumbbell Pullover"
+- assertVisible: "Actions for Dumbbell Pullover"
+- tapOn: "Barbell Back Squat"
+- assertVisible: "Edit exercise"
+- scrollUntilVisible:
+    element: "Customise each set"
+- scroll
+- tapOn:
+    text: "Reps"
+    below: "Working sets"
+- inputText: "8"
+- pressKey: Enter
+- tapOn:
+    text: "Weight \\(kg\\)"
+    below: "Working sets"
+- inputText: "47,5"
+- pressKey: Enter
+# Not by its name, which its tooltip also shows once the focus leaves the field.
+- back
+- assertVisible: "3 . 8 @ 47,5 kg"
+- back
+- assertVisible: "Heavy Tuesday, Day 1, 3 exercises .*"
+- tapOn: "Start"
+- assertVisible: "Choose a start date"
+- tapOn: "Start on this date"
+- assertNotVisible: "Choose a start date"
+- tapOn: "Navigate up"
+
+# Started from the calendar.
+- tapOn: "Calendar"
+- tapOn: "List"
+- tapOn: "Winter block . Heavy Tuesday"
+- assertVisible: "3 exercises"
+- tapOn: "Start"
+- assertVisible: "SET DONE"
+
+# The first exercise as planned, with a note.
+- assertVisible: "Completed: 0, partial: 0, skipped: 0, pending: 2. Current: Barbell Back Squat"
+- tapOn: "Add note"
+- assertVisible: "Exercise note"
+- inputText: "Left knee wobbles"
+- tapOn: "Luk arket"
+- assertVisible: "Left knee wobbles"
+- tapOn: "SET DONE"
+- assertVisible: "Undo"
+- tapOn: "SET DONE"
+- tapOn: "SET DONE"
+- assertVisible: "Completed: 1, partial: 0, skipped: 0, pending: 1. Current: Barbell Chest Press"
+
+# The second one with other equipment than planned, and values that are typed and stepped.
+- assertVisible: "Enter reps and weight"
+- tapOn: "Change"
+- assertVisible: "Change exercise"
+- tapOn: "Dumbbell"
+- assertNotVisible: "Change exercise"
+- assertVisible: "Equipment changed for .*Chest Press"
+- assertVisible: ".*Current: Dumbbell Chest Press"
+- tapOn: "Reps"
+- inputText: "9"
+- pressKey: Enter
+- tapOn: "Weight \\(kg\\)"
+- inputText: "62,5"
+- pressKey: Enter
+- assertVisible: "9 reps . 62,5 kg"
+- tapOn: "SET DONE"
+- tapOn: "Increase Reps"
+- assertVisible: "10 reps . 62,5 kg"
+- tapOn: "SET DONE"
+
+# The third exercise now, before the second is done.
+- tapOn: ".*Current: Dumbbell Chest Press"
+- assertVisible: "2/3"
+- tapOn: "Do now"
+- assertVisible: "Doing Dumbbell Pullover now"
+- assertVisible: "Completed: 1, partial: 1, skipped: 0, pending: 0. Current: Dumbbell Pullover"
+
+# A skipped set is reopened, and a completed one is undone with the values it was logged with.
+- longPressOn: "Set 1"
+- tapOn: "Skip set"
+- assertVisible: "Skipped"
+- tapOn: "Reopen"
+- assertNotVisible: "Reopen"
+- assertNotVisible: "Skipped"
+- tapOn: "Reps"
+- inputText: "7"
+- pressKey: Enter
+- tapOn: "Weight \\(kg\\)"
+- inputText: "17,5"
+- pressKey: Enter
+- tapOn: "SET DONE"
+- assertVisible: "Completed"
+- tapOn: "Undo"
+- assertNotVisible: "Completed"
+- assertVisible: "7 reps . 17,5 kg"
+- tapOn: "SET DONE"
+
+# Dragged by its handle, the last exercise ends up first.
+- tapOn: ".*Current: Dumbbell Pullover"
+- swipe:
+    from: "Reorder Dumbbell Chest Press"
+    direction: UP
+    duration: 2000
+- assertVisible:
+    text: "Dumbbell Chest Press"
+    above: "Barbell Back Squat"
+- assertVisible:
+    text: "Dumbbell Pullover"
+    below: "Barbell Back Squat"
+- back
+- assertNotVisible: "Reorder .*"
+
+# Left for the plan, and back through the mini bar.
+- tapOn: "Minimise"
+- assertNotVisible: "SET DONE"
+- assertVisible: "Programs"
+- tapOn: "Dumbbell Pullover 2/3"
+- assertVisible: "SET DONE"
+- assertVisible: "Completed: 1, partial: 1, skipped: 0, pending: 0. Current: Dumbbell Pullover"
+
+# The process dies in the background. The workout is back with its order, its sets and a value that was only typed.
+- tapOn: "Weight \\(kg\\)"
+- eraseText
+- inputText: "18,75"
+- pressKey: Enter
+- assertVisible: "7 reps . 18,75 kg"
+- pressKey: Home
+- killApp
+- launchApp:
+    stopApp: false
+- assertVisible: "7 reps . 18,75 kg"
+- assertVisible: "7 reps . 17,5 kg"
+- tapOn: ".*Current: Dumbbell Pullover"
+- assertVisible:
+    text: "Dumbbell Chest Press"
+    above: "Barbell Back Squat"
+- assertVisible:
+    text: "Dumbbell Pullover"
+    below: "Barbell Back Squat"
+- assertVisible: "3/3"
+- assertVisible: "2/3"
+- assertVisible: "1/3"
+- back
+- assertNotVisible: "Reorder .*"
+
+# Finished with sets left.
+- tapOn: "Finish"
+- assertVisible: "Heavy Tuesday finished"
+- assertVisible: "Winter block .*"
+
+# A past set is corrected, and the volume follows.
+- assertVisible: "Volume 3.637,5 kg"
+- tapOn: "9 reps . 62,5 kg"
+- tapOn: "Weight \\(kg\\)"
+- eraseText
+- inputText: "64,25"
+- pressKey: Enter
+- assertVisible: "9 reps . 64,25 kg"
+- scrollUntilVisible:
+    element: "Volume 3.669 kg"
+    direction: UP
+
+# Stored: a restarted app shows the same log and has no workout to resume. Its program is done, so it is under "Other".
+- launchApp
+- assertVisible: "Start empty workout"
+- tapOn: "Plan"
+- tapOn: "List"
+- tapOn: "Other . Heavy Tuesday"
+- assertVisible: "Volume 3.669 kg"
+- assertVisible: "9 reps . 64,25 kg"
+- assertVisible: "Left knee wobbles"
+- tapOn: "Navigate up"
+
+# A quick workout, saved as a session. Back leads Home; the system has a button named that too.
+- back
+- tapOn: "Start empty workout"
+- assertVisible: "No exercises yet"
+- tapOn: "More options"
+- tapOn: "Rename"
+- tapOn:
+    text: "Quick workout"
+    below: "Rename workout"
+- eraseText
+- inputText: "Garage extras"
+- pressKey: Enter
+- assertNotVisible: "Rename workout"
+- assertVisible: "Garage extras"
+- tapOn: "Add exercise"
+- tapOn: "Search exercises"
+- inputText: "chest fly"
+- pressKey: Enter
+- assertNotVisible: "Ab Wheel Rollout"
+- tapOn: "Cable Chest Fly"
+- assertVisible: "Enter reps and weight"
+- tapOn: "Reps"
+- inputText: "13"
+- pressKey: Enter
+- tapOn: "Weight \\(kg\\)"
+- inputText: "22,5"
+- pressKey: Enter
+- tapOn: "SET DONE"
+- tapOn: "Finish"
+- assertVisible: "Garage extras finished"
+- tapOn: "Save as session"
+- assertVisible: "Garage extras saved as a program"
+- tapOn: "Open program"
+- assertVisible: "Session 1, Day 1, 1 exercise .*"
+- tapOn: "Session 1, Day 1, 1 exercise .*"
+- assertVisible: "Cable Chest Fly"
+- assertVisible: "1 . 13 @ 22,5 kg"
