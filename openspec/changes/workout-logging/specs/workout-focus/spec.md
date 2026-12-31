@@ -85,16 +85,23 @@ The workout screen SHALL show a slim, always-visible strip with one segment per 
 
 ### Requirement: Expanded exercise list with jump, swap and reorder
 Tapping or swiping up on the strip SHALL expand it into the full list of exercises with status, option and set progress. In the list, the user SHALL be able to:
-- jump: tap an exercise to make it current without changing the order;
+- jump: tap an exercise with pending sets to make it current, keeping the order;
+- tap any other exercise to only show its sets;
 - Do now on a pending exercise (swap with the current one);
 - drag to reorder, with Move up and Move down for TalkBack.
 
 All of these change only this workout. Swiping down or back SHALL collapse the list.
 
 #### Scenario: Jump to an exercise
-- **GIVEN** the list is expanded and Chest Press is current
+- **GIVEN** the list is expanded, Chest Press is current and Curls has pending sets
 - **WHEN** the user taps Curls
 - **THEN** Curls becomes current, the order is unchanged and the list collapses
+
+#### Scenario: Show the sets of a finished exercise
+- **GIVEN** the list is expanded, Rows is current and every set of Chest Press is completed or skipped
+- **WHEN** the user taps Chest Press
+- **THEN** the sets of Chest Press are shown in the list, where they can be corrected, reopened or added to
+- **AND** Rows is still current and the list stays expanded
 
 #### Scenario: Drag to reorder
 - **GIVEN** the order is Chest Press, Rows, Curls
