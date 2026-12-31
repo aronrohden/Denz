@@ -577,7 +577,7 @@ Each exercise SHALL have one machine-settings note per gym (for example "seat po
 For exercises whose option uses the total-including-bar convention, the exercise SHALL offer a plate calculator. It SHALL show the bar weight and the plates per side, heaviest first, for the current set's weight, using the chosen gym's bar and plate set. When the weight cannot be loaded exactly, it SHALL show the nearest lower and higher loadable weights, and the user SHALL be able to apply one to the set.
 
 #### Scenario: Exact load
-- **GIVEN** a 20 kg barbell, unlimited plates and the set shows 100 kg
+- **GIVEN** a 20 kg barbell and a gym with only 25, 10 and 5 kg plates, and the set shows 100 kg
 - **WHEN** the user opens the plate calculator
 - **THEN** it shows the 20 kg bar and per side 25 kg, 10 kg, 5 kg
 
