@@ -212,7 +212,7 @@ The cases are in [`owner/test-owner.ps1`](owner/test-owner.ps1) and its `fixture
 | Full owner suite on the Windows PC | **Passed** on 2027-01-01 (commit `425c236`): 702 cases passed, none skipped. |
 | `StateStorage` on Linux, before the merge | **Passed** on 2027-01-01 under the owner's sign-in: `Verified: StateStorage.`, exit 0. |
 | `-PlanOnly` for both roots on Linux, before the merge | **Passed** on 2027-01-01 under the owner's sign-in (commit `5dc7a8b`): `foundation: no changes.`, `compute: no changes.`, exit 0. Nothing was applied. |
-| `Bootstrap` and `Grants` on Linux, after the merge | **Not run** yet. |
+| `Bootstrap` and `Grants` on Linux, after the merge | **Passed** on 2027-01-01 under the owner's sign-in, from a clean clone on `main` (commit `dff96fd`): `Bootstrap drift check: clean.` and `Verified: Grants.`, exit 0. Management group and tenant root scopes were not read directly; inherited grants are those Azure lists at subscription scope. |
 | `Protected` and `Package` on Linux | **Not run**: needs the next deployment. |
 | A real apply from Linux | **Not run.** |
 

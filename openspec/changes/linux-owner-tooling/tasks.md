@@ -47,7 +47,7 @@ Rules for every task:
 
 These can only follow the merge, because both checks require the checked-out commit to be on `main`.
 
-- [ ] 6.1 **Live, read-only, under the owner's sign-in**: from a clean clone on `main` on Linux, run `infra/owner/verify.ps1 Bootstrap` and then `Grants`. Verify `clean` and `Verified: Grants.` with exit `0`, and record the sanitized results in `infra/verification.md`
+- [x] 6.1 **Live, read-only, under the owner's sign-in**: from a clean clone on `main` on Linux, run `infra/owner/verify.ps1 Bootstrap` and then `Grants`. Verify `clean` and `Verified: Grants.` with exit `0`, and record the sanitized results in `infra/verification.md`
 
 ## Workflow follow-up
 
