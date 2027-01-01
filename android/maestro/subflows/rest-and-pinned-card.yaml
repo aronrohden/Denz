@@ -31,11 +31,19 @@ name: Rest, the mini bar and the pinned card through one workout
 - tapOn:
     text: "SET DONE"
     waitToSettleTimeoutMs: 500
+- evalScript: ${output.restStartedBy = Date.now()}
 - assertVisible: "Rest, 1 minute [12]?[0-9] seconds? left\\. Next: .*Chest Fly, set 2 of 3"
 - tapOn:
     text: "\\+30 s"
     waitToSettleTimeoutMs: 500
-- assertVisible: "Rest, (1 minute [345][0-9] seconds|2 minutes) left\\. Next: .*Chest Fly, set 2 of 3"
+# These taps can take half a minute on a slow runner, so the time left is compared with the time that passed.
+# The rest started before restStartedBy, so without the 30 s at most 90 s minus that time is left. The 5 s on top
+# cover the rounding up to whole seconds and a screen that lags behind.
+- evalScript: ${output.restReadFrom = Date.now()}
+- copyTextFrom: "Rest, .* left\\. Next: .*Chest Fly, set 2 of 3"
+- evalScript: ${output.restMinutes = Number((maestro.copiedText.match(/([0-9]+) minute/) || [0, 0])[1])}
+- evalScript: ${output.restSeconds = Number((maestro.copiedText.match(/([0-9]+) second/) || [0, 0])[1])}
+- assertTrue: ${output.restMinutes * 60 + output.restSeconds > 95 - (output.restReadFrom - output.restStartedBy) / 1000}
 
 # It counts down in the mini bar of another screen.
 - tapOn:
