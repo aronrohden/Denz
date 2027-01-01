@@ -175,7 +175,9 @@ class WorkoutViewModel
                         )
                     }
                 lastShown
-            }.combine(rest.state) { shown, timer -> shown.withRest(timer?.takeIf { it.workoutId == workoutId }) }
+            }.combine(
+                rest.stateOnceRestored,
+            ) { shown, timer -> shown.withRest(timer?.takeIf { it.workoutId == workoutId }) }
                 .flowOn(dispatcher)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), WorkoutUiState())
 

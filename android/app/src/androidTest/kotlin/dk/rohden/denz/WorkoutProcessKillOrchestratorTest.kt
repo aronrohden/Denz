@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -20,6 +21,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dk.rohden.denz.workout.ui.REST_PANEL_TAG
 import org.junit.FixMethodOrder
 import org.junit.Rule
 import org.junit.Test
@@ -58,21 +60,31 @@ class WorkoutProcessKillOrchestratorTest {
         composeRule.onAllNodes(row)[0].performClick()
         val weight = hasSetTextAction() and hasText("Weight", substring = true)
         await(weight)
+        composeRule.onNode(weight).performTextReplacement(FIRST_WEIGHT)
+        val reps = hasSetTextAction() and hasText(context.getString(R.string.workout_field_reps))
+        composeRule.onNode(reps).performTextReplacement("8")
+        composeRule.onNodeWithText(context.getString(R.string.workout_set_done)).performClick()
+        val extend = context.getString(R.string.workout_rest_extend)
+        awaitText(extend)
+        // Long enough that the rest still runs when the next process has started.
+        repeat(EXTENSIONS) { composeRule.onNodeWithText(extend).performClick() }
+        await(weight)
         composeRule.onNode(weight).performTextReplacement(TYPED)
 
         // Leaving the app stores what is still being typed.
         activity.moveToState(Lifecycle.State.CREATED)
-        composeRule.waitUntil(TIMEOUT_MILLIS) { storedWeights() > 0 }
+        composeRule.waitUntil(TIMEOUT_MILLIS) { storedWeights() > 1 }
     }
 
     @Test
-    fun test02_theWorkoutIsBackWithWhatWasTyped() {
+    fun test02_theWorkoutIsBackWithWhatWasTypedAndTheRunningRest() {
         try {
             launch()
             val resume = context.getString(R.string.workout_resume, "").trim()
             await(hasText(resume, substring = true) and hasClickAction())
             composeRule.onNode(hasText(resume, substring = true) and hasClickAction()).performClick()
 
+            await(hasTestTag(REST_PANEL_TAG))
             await(hasSetTextAction() and hasText(TYPED))
             await(hasContentDescription(EXERCISE, substring = true))
         } finally {
@@ -109,5 +121,7 @@ class WorkoutProcessKillOrchestratorTest {
     private companion object {
         const val EXERCISE = "Chest Press"
         const val TYPED = "62.5"
+        const val FIRST_WEIGHT = "60"
+        const val EXTENSIONS = 8
     }
 }

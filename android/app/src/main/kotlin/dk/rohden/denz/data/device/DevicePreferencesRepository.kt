@@ -33,6 +33,8 @@ data class DevicePreferences(
     val calendarView: CalendarViewPreference = CalendarViewPreference.MONTH,
     val keepScreenOnDuringWorkouts: Boolean = true,
     val setDoneHaptics: Boolean = true,
+    val restEndVibrate: Boolean = true,
+    val restEndSound: Boolean = false,
 )
 
 class DevicePreferencesRepository
@@ -60,6 +62,14 @@ class DevicePreferencesRepository
             dataStore.edit { preferences -> preferences[SET_DONE_HAPTICS_KEY] = haptics }
         }
 
+        suspend fun setRestEndVibrate(vibrate: Boolean) {
+            dataStore.edit { preferences -> preferences[REST_END_VIBRATE_KEY] = vibrate }
+        }
+
+        suspend fun setRestEndSound(sound: Boolean) {
+            dataStore.edit { preferences -> preferences[REST_END_SOUND_KEY] = sound }
+        }
+
         fun observe(): Flow<DevicePreferences> =
             dataStore.data
                 .catch { exception ->
@@ -81,6 +91,8 @@ class DevicePreferencesRepository
                                 ?: CalendarViewPreference.MONTH,
                         keepScreenOnDuringWorkouts = values[KEEP_SCREEN_ON_KEY] as? Boolean ?: true,
                         setDoneHaptics = values[SET_DONE_HAPTICS_KEY] as? Boolean ?: true,
+                        restEndVibrate = values[REST_END_VIBRATE_KEY] as? Boolean ?: true,
+                        restEndSound = values[REST_END_SOUND_KEY] as? Boolean ?: false,
                     )
                 }
 
@@ -89,6 +101,8 @@ class DevicePreferencesRepository
             private val CALENDAR_VIEW_KEY = stringPreferencesKey("calendar_view")
             private val KEEP_SCREEN_ON_KEY = booleanPreferencesKey("keep_screen_on_workout")
             private val SET_DONE_HAPTICS_KEY = booleanPreferencesKey("set_done_haptics")
+            private val REST_END_VIBRATE_KEY = booleanPreferencesKey("rest_end_vibrate")
+            private val REST_END_SOUND_KEY = booleanPreferencesKey("rest_end_sound")
             val WELCOME_CARD_HANDLED_KEY = booleanPreferencesKey("welcome_card_handled")
         }
     }

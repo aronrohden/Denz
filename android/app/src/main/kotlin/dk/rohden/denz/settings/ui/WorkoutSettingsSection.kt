@@ -31,6 +31,8 @@ data class WorkoutSettingsActions(
     val onNewStartChange: (Boolean) -> Unit = {},
     val onKeepScreenOnChange: (Boolean) -> Unit = {},
     val onSetDoneHapticsChange: (Boolean) -> Unit = {},
+    val onRestEndVibrateChange: (Boolean) -> Unit = {},
+    val onRestEndSoundChange: (Boolean) -> Unit = {},
 )
 
 internal fun LazyListScope.workoutSection(
@@ -79,6 +81,20 @@ internal fun LazyListScope.workoutSection(
         checked = uiState.setDoneHaptics,
         tag = SETTINGS_HAPTICS_ROW_TAG,
         onChange = actions.onSetDoneHapticsChange,
+    )
+    switchRow(
+        title = R.string.settings_rest_end_vibrate,
+        supportingText = R.string.settings_this_device_only,
+        checked = uiState.restEndVibrate,
+        tag = SETTINGS_REST_VIBRATE_ROW_TAG,
+        onChange = actions.onRestEndVibrateChange,
+    )
+    switchRow(
+        title = R.string.settings_rest_end_sound,
+        supportingText = R.string.settings_this_device_only,
+        checked = uiState.restEndSound,
+        tag = SETTINGS_REST_SOUND_ROW_TAG,
+        onChange = actions.onRestEndSoundChange,
     )
 }
 
@@ -157,3 +173,5 @@ const val SETTINGS_AT_MIDNIGHT_ROW_TAG = "settings_at_midnight_row"
 const val SETTINGS_NEW_START_ROW_TAG = "settings_new_start_row"
 const val SETTINGS_KEEP_SCREEN_ON_ROW_TAG = "settings_keep_screen_on_row"
 const val SETTINGS_HAPTICS_ROW_TAG = "settings_haptics_row"
+const val SETTINGS_REST_VIBRATE_ROW_TAG = "settings_rest_vibrate_row"
+const val SETTINGS_REST_SOUND_ROW_TAG = "settings_rest_sound_row"

@@ -90,6 +90,34 @@ class WorkoutSettingsTest {
     }
 
     @Test
+    fun theRestEndVibratesByDefaultAndPlaysNoSound() {
+        show()
+
+        scrollTo(SETTINGS_REST_VIBRATE_ROW_TAG)
+        rule.onNodeWithTag(SETTINGS_REST_VIBRATE_ROW_TAG).assertIsOn()
+        scrollTo(SETTINGS_REST_SOUND_ROW_TAG)
+        rule.onNodeWithTag(SETTINGS_REST_SOUND_ROW_TAG).assertIsOff()
+    }
+
+    @Test
+    fun theRestEndSettingsAreStoredOnThisDeviceOnlyAndChangeNoSyncedRow() {
+        show()
+        rule.waitForIdle()
+        val synced = storage.storedRoomEdits()
+
+        toggle(SETTINGS_REST_VIBRATE_ROW_TAG)
+        rule.onNodeWithTag(SETTINGS_REST_VIBRATE_ROW_TAG).assertIsOff()
+        toggle(SETTINGS_REST_SOUND_ROW_TAG)
+        rule.onNodeWithTag(SETTINGS_REST_SOUND_ROW_TAG).assertIsOn()
+
+        awaitStored {
+            !storage.storedDevicePreferences().restEndVibrate && storage.storedDevicePreferences().restEndSound
+        }
+        storage.drainEdits()
+        assertThat(storage.storedRoomEdits()).isEqualTo(synced)
+    }
+
+    @Test
     fun theTimeoutStepsByHalfAnHourAndIsStoredAtOnce() {
         show()
         rule.onNodeWithTag(SETTINGS_CONTENT_TAG).performScrollToNode(hasContentDescription(decrease))

@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import assertk.assertions.isFalse
 import assertk.assertions.isGreaterThanOrEqualTo
 import assertk.assertions.isNotEqualTo
 import assertk.assertions.isNull
@@ -30,9 +31,11 @@ import dk.rohden.denz.navigation.LogDetailRoute
 import dk.rohden.denz.navigation.PlanRoute
 import dk.rohden.denz.navigation.SettingsRoute
 import dk.rohden.denz.navigation.navigationItem
+import dk.rohden.denz.testing.forgetVibrations
 import dk.rohden.denz.testing.restEntry
 import dk.rohden.denz.testing.restWorkout
 import dk.rohden.denz.testing.string
+import dk.rohden.denz.testing.vibratedAsNotification
 import org.junit.Test
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -234,9 +237,28 @@ internal class RestPanelFlowTest : WorkoutFlowBase() {
         runOut(90)
 
         assertThat(timer()).isNull()
+        awaitStored { vibratedAsNotification() }
         rule.onNodeWithText(string(R.string.workout_set_done)).assertIsDisplayed()
         text("Set 2").assertIsDisplayed()
         rule.onNodeWithText("60").assertIsDisplayed()
+    }
+
+    @Test
+    fun reopeningTheWorkoutScreenDoesNotSignalARestAgain() {
+        startResting()
+        rest()
+        runOut(90)
+        awaitStored { vibratedAsNotification() }
+        forgetVibrations()
+
+        rule.runOnIdle { navController.navigate(PlanRoute) }
+        awaitTag(MINI_WORKOUT_BAR_TAG)
+        rule.onNodeWithTag(MINI_WORKOUT_BAR_TAG).performClick()
+        awaitWorkoutScreen()
+        pass(90)
+
+        assertThat(vibratedAsNotification()).isFalse()
+        rule.onNodeWithTag(REST_PANEL_TAG).assertDoesNotExist()
     }
 
     @Test
@@ -316,7 +338,10 @@ internal class RestPanelFlowTest : WorkoutFlowBase() {
         rule.waitForIdle()
         text("Rest 0:57").assertIsDisplayed()
 
+        assertThat(vibratedAsNotification()).isFalse()
+
         runOut(57)
+        awaitStored { vibratedAsNotification() }
         rule.onNodeWithTag(MINI_WORKOUT_BAR_TAG).assertIsDisplayed()
         rule
             .onNode(

@@ -24,6 +24,7 @@ import dk.rohden.denz.settings.ui.LicencesScreen
 import dk.rohden.denz.settings.ui.LicencesUiState
 import dk.rohden.denz.settings.ui.SETTINGS_CONTENT_TAG
 import dk.rohden.denz.settings.ui.SETTINGS_RECOVERY_MODE_ROW_TAG
+import dk.rohden.denz.settings.ui.SETTINGS_REST_SOUND_ROW_TAG
 import dk.rohden.denz.settings.ui.SettingsScreen
 import dk.rohden.denz.settings.ui.SettingsUiState
 import dk.rohden.denz.testing.memoryDevicePreferences
@@ -143,6 +144,27 @@ class PlaceholderScreensScreenshotTest(
 
         rule.checkAccessibility()
         rule.captureMatrixScreenshot("SettingsPlanning", case)
+    }
+
+    @Test
+    fun settingsRestEndRowsMatchTheirGoldenAndAreAccessible() {
+        rule.setContent {
+            MatrixHost {
+                SettingsScreen(
+                    uiState = SettingsUiState(versionName = "0.1.0", versionCode = 1),
+                    onNavigateUp = {},
+                    onWeightUnitSelect = {},
+                    onDistanceUnitSelect = {},
+                    onThemeSelect = {},
+                    onOpenLicences = {},
+                    onPbMinRepsSelect = {},
+                )
+            }
+        }
+        rule.onNodeWithTag(SETTINGS_CONTENT_TAG).performScrollToNode(hasTestTag(SETTINGS_REST_SOUND_ROW_TAG))
+
+        rule.checkAccessibility()
+        rule.captureMatrixScreenshot("SettingsRestEnd", case)
     }
 
     @Test

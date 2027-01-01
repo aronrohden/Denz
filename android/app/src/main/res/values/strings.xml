@@ -457,6 +457,8 @@
     <string name="settings_auto_finish_new_start_supporting">Auto-finish when a workout starts on any device</string>
     <string name="settings_keep_screen_on">Keep screen on during workouts</string>
     <string name="settings_set_done_haptics">Haptic feedback on set done</string>
+    <string name="settings_rest_end_vibrate">Vibrate when rest ends</string>
+    <string name="settings_rest_end_sound">Sound when rest ends</string>
     <string name="settings_this_device_only">This device only</string>
     <string name="settings_section_default_content">Default content</string>
     <string name="settings_show_default_exercises">Show default exercises</string>

@@ -56,6 +56,8 @@ data class SettingsUiState(
     val autoFinish: AutoFinishSettings = AutoFinishSettings(),
     val keepScreenOnDuringWorkouts: Boolean = true,
     val setDoneHaptics: Boolean = true,
+    val restEndVibrate: Boolean = true,
+    val restEndSound: Boolean = false,
     /** Set after a restore, while it can be taken back. */
     val undoPrompt: UndoPrompt? = null,
     /** Set when a restore failed. */
@@ -191,6 +193,8 @@ class SettingsViewModel private constructor(
                         it.copy(
                             keepScreenOnDuringWorkouts = device.keepScreenOn ?: true,
                             setDoneHaptics = device.setDoneHaptics ?: true,
+                            restEndVibrate = device.restEndVibrate ?: true,
+                            restEndSound = device.restEndSound ?: false,
                         )
                     }
                 }
@@ -239,6 +243,8 @@ class SettingsViewModel private constructor(
             onNewStartChange = { workoutSettings?.selectOnNewStart(it) },
             onKeepScreenOnChange = { workoutSettings?.selectKeepScreenOn(it) },
             onSetDoneHapticsChange = { workoutSettings?.selectSetDoneHaptics(it) },
+            onRestEndVibrateChange = { workoutSettings?.selectRestEndVibrate(it) },
+            onRestEndSoundChange = { workoutSettings?.selectRestEndSound(it) },
         )
 
     private fun publishPlanning() {

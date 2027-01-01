@@ -109,7 +109,7 @@ class SettingsScreenTest {
                 .config[SemanticsProperties.CollectionInfo]
                 .rowCount
 
-        assertThat(settingsItemCount).isEqualTo(22)
+        assertThat(settingsItemCount).isEqualTo(24)
     }
 
     @Test

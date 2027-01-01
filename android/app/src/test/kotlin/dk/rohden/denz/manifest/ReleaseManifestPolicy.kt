@@ -7,8 +7,11 @@ private val networkPermissions = setOf("android.permission.INTERNET", "android.p
 
 // WorkManager keeps the device awake while it works, and its work survives a restart.
 private val workPermissions = setOf("android.permission.WAKE_LOCK", "android.permission.RECEIVE_BOOT_COMPLETED")
+
+// The end of a rest vibrates.
+private const val VIBRATE = "android.permission.VIBRATE"
 private val allowedPermissions =
-    networkPermissions + workPermissions + "dk.rohden.denz.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+    networkPermissions + workPermissions + VIBRATE + "dk.rohden.denz.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
 private const val JOB_SERVICE = "androidx.work.impl.background.systemjob.SystemJobService"
 private const val BIND_JOB_SERVICE = "android.permission.BIND_JOB_SERVICE"
 private const val PROFILE_RECEIVER = "androidx.profileinstaller.ProfileInstallReceiver"
