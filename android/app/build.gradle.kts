@@ -361,11 +361,11 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             // One test JVM per four cores: 4-core CI runners stay at one.
-            // Each application that Robolectric creates stays in memory, and the default 512 MB runs out late in a
-            // full run.
+            // The default 512 MB is too small for a full run: Konsist's parsed sources and the coverage data stay in
+            // memory beside the Robolectric sandbox, and the live heap reaches about 1 GB.
             all {
                 it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 4).coerceAtLeast(1)
-                it.maxHeapSize = "1g"
+                it.maxHeapSize = "2g"
             }
         }
     }

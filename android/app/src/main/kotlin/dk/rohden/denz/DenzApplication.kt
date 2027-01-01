@@ -12,6 +12,7 @@ import dk.rohden.denz.data.schedule.RunCompletionWatcher
 import dk.rohden.denz.data.timer.RestTimerController
 import dk.rohden.denz.data.user.LocalUserInitializer
 import dk.rohden.denz.data.workout.AutoFinishSupervisor
+import dk.rohden.denz.di.ApplicationScope
 import dk.rohden.denz.notifications.CooldownFinishedRenderer
 import dk.rohden.denz.notifications.NotificationStartup
 import dk.rohden.denz.notifications.pinned.PinnedSessionPublisher
@@ -20,6 +21,8 @@ import dk.rohden.denz.portable.data.DefaultContentImporter
 import dk.rohden.denz.portable.data.ImportCache
 import dk.rohden.denz.portable.data.ShareFileStore
 import dk.rohden.denz.sync.data.SyncTriggers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancel
 import javax.inject.Inject
 
 @HiltAndroidApp
@@ -78,6 +81,10 @@ class DenzApplication :
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
 
+    @Inject
+    @ApplicationScope
+    lateinit var applicationScope: CoroutineScope
+
     // WorkManager is initialised when sync first uses it, not at app start.
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
@@ -99,5 +106,12 @@ class DenzApplication :
         reminderScheduler.start()
         shareFileStore.start()
         importCache.start()
+    }
+
+    // Android never calls this on a device. Robolectric does after each test, where work left running keeps the
+    // finished application in memory.
+    override fun onTerminate() {
+        applicationScope.cancel()
+        super.onTerminate()
     }
 }

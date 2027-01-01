@@ -24,9 +24,11 @@ Keeping it useful:
   then rerun. Not while another agent is building: it stops their daemon too.
 - **A test run hangs**: targeted runs stop after 4 minutes, full runs after 15. Read the thread dump in
   `android/app/build/reports/hung-tests/` before rerunning.
-- **A full run times out and its log holds `OutOfMemoryError: Java heap space`**: not a hang. The unit test heap is too
-  small (`maxHeapSize` in `app/build.gradle.kts`); every Robolectric application stays in memory, so it grows with the
-  number of tests.
+- **A full run times out and its log holds `OutOfMemoryError: Java heap space`**: not a hang. Look for finished Robolectric
+  applications that stay reachable (`jcmd <pid> GC.class_histogram`, count `DenzApplication`): work left running, or an
+  observer on a process-wide object such as `ProcessLifecycleOwner`, keeps them all. `DenzApplication.onTerminate` cancels
+  the application scope for this, so run app-lifetime work in that scope. Konsist's sources and coverage data need about
+  1 GB by themselves (`maxHeapSize` in `app/build.gradle.kts`).
 - **`classes.jar ... used by another process`, or timing failures under load**: check for a second build first. Run full
   suites one at a time.
 - **Spotless or Detekt fails after a long run**: run `.\gradlew.bat spotlessApply detekt` first. `spotlessApply` cannot
