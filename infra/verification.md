@@ -180,11 +180,11 @@ The `apply dev` cases in [`fixtures-apply-dev.ps1`](owner/fixtures-apply-dev.ps1
 
 The cases are in [`owner/test-owner.ps1`](owner/test-owner.ps1) and its `fixtures-*.ps1` files, with the stand-ins described above. A case not marked Windows or Linux exists on both. Cases for an unsupported system replace `$IsWindows` and `$IsLinux`; no such machine was used. The suite lets Git reach local repositories only (`GIT_ALLOW_PROTOCOL=file`), and `stand-in refusal: Git refuses the * protocol` requires the refusal for `https` and `ssh`.
 
-**Status:** the full suite passed on Linux on 2027-01-01 (commit `7801561`: 718 cases passed, none skipped). Nothing of this change has run on Windows. The live runs are listed below.
+**Status:** the full suite passed on Linux on 2027-01-01 (commit `7801561`: 718 cases passed, none skipped) and on Windows on 2027-01-01 (commit `425c236`: 702 cases passed, none skipped; Linux defines 18 cases of its own and Windows 2). The live runs are listed below.
 
 | Spec scenario | Automated assertion |
 |---|---|
-| **A check on Linux** | `bootstrap drift check *`, `protected verification *`, `grant check *`, `grant preview *`, `grant check Package *`, `package *`, `RBAC *` and `shared storage *` (state storage) require the same verdicts and exit codes on both systems, apart from the cases marked here. `bootstrap drift check clean` requires GET and HEAD only, and `grant preview owners` GET only. That Windows still gives them is unproven until its run. |
+| **A check on Linux** | `bootstrap drift check *`, `protected verification *`, `grant check *`, `grant preview *`, `grant check Package *`, `package *`, `RBAC *` and `shared storage *` (state storage) require the same verdicts and exit codes on both systems, apart from the cases marked here. `bootstrap drift check clean` requires GET and HEAD only, and `grant preview owners` GET only. |
 | **A check on an unsupported operating system** | `guarded shell refuses an unsupported system` requires `Unsupported operating system.`; `guarded shell refuses an unsupported system before sign-in: *` requires, for each of the nine `verify.ps1` checks, its incomplete verdict, exit 1 and no sign-in. |
 | **Settings that change how Terraform runs** | `guarded shell refuses main CLI file`, `extra.tfrc` and `extra.tfrc.json` require `Unverified Terraform CLI configuration.` for files below `APPDATA` (Windows) or `HOME` (Linux); `guarded shell accepts no overrides` accepts a settings folder without one. Linux: `guarded shell refuses unset HOME` and `empty HOME` require `Unverified home folder.`. `apply dev tools and sign-in check: terraform CLI configuration` requires no `init` or `plan`. That the drift check runs its shell check before sign-in rests on `bootstrap drift check shell override`. |
 | **Temporary copies cannot be kept private** | `private path refuses an open folder`, `the folder of another user` and `a file without a private folder above it`, with `accepts a private folder and what lies below it` as the control; `local path refuses a linked folder`. `bootstrap drift check linked temporary directory` and `temporary directory in the clone` require `incomplete (temporary files)` and an empty temporary folder; `public temporary directory` does so on Windows. |
@@ -209,7 +209,7 @@ The cases are in [`owner/test-owner.ps1`](owner/test-owner.ps1) and its `fixture
 | Manual and live checks | Result |
 |---|---|
 | An agent shows the plan and asks before `-Apply` | Manual: the agent rule; no code to test. |
-| Full owner suite on the Windows PC | **Not run** yet. |
+| Full owner suite on the Windows PC | **Passed** on 2027-01-01 (commit `425c236`): 702 cases passed, none skipped. |
 | `StateStorage` on Linux, before the merge | **Passed** on 2027-01-01 under the owner's sign-in: `Verified: StateStorage.`, exit 0. |
 | `-PlanOnly` for both roots on Linux, before the merge | **Passed** on 2027-01-01 under the owner's sign-in (commit `5dc7a8b`): `foundation: no changes.`, `compute: no changes.`, exit 0. Nothing was applied. |
 | `Bootstrap` and `Grants` on Linux, after the merge | **Not run** yet. |
