@@ -310,7 +310,7 @@ Exercise statuses:
 - **THEN** each status is distinguishable by its icon
 
 ### Requirement: Each set shows target, last result and PB
-For the current exercise, each working set SHALL show its plan target (when the workout has one for the current option), the last result for the same set position, and the exercise's PB for the current exercise and equipment option. Missing values SHALL be omitted, never shown as zero. Details SHALL open as a rich tooltip on tap.
+For the current exercise, each working set SHALL show its plan target (when the workout has one for the current option), the last result for the same set position, and the exercise's PB for the current exercise and equipment option. Missing values SHALL be omitted, never shown as zero. The PB SHALL be the main record of `personal-records`. Details SHALL open on tap as a rich tooltip, or as a sheet when they are long.
 
 #### Scenario: All three shown
 - **GIVEN** Barbell Chest Press has the target 8 @ 60 kg, last time 8 @ 60 kg and a PB of 70 kg × 5
@@ -344,24 +344,6 @@ The last result of an exercise and equipment option SHALL be its completed worki
 - **GIVEN** in the most recent workout every Barbell Chest Press set was skipped
 - **WHEN** Barbell Chest Press is logged
 - **THEN** the last result comes from the workout before it
-
-### Requirement: Minimal PB during logging
-Until `records-summary` replaces it (assumed), the PB SHALL be the best completed working set of that exercise and option across finished workouts, excluding the current one and warm-ups. Best per tracking type: Reps × Weight: heaviest weight with reps ≥ the effective PB minimum reps (assisted: least assistance; bodyweight: most reps). Reps: most reps. Duration: longest. Distance and Distance + Duration: longest distance (assumed). Weight + Distance: heaviest at ≥ the minimum distance.
-
-#### Scenario: Minimum reps respected
-- **GIVEN** the effective PB minimum reps for Barbell Chest Press is 5, with past sets 3 × 90 kg and 5 × 80 kg
-- **WHEN** the PB is shown
-- **THEN** it is 80 kg × 5
-
-#### Scenario: Assisted PB
-- **GIVEN** Assisted Machine Pull-Up was done with 30 kg and with 20 kg assistance
-- **WHEN** the PB is shown
-- **THEN** it is 20 kg assistance
-
-#### Scenario: Warm-ups never count
-- **GIVEN** the heaviest Barbell Squat set was a 5 × 120 kg warm-up and the heaviest working set 5 × 100 kg
-- **WHEN** the PB is shown
-- **THEN** it is 100 kg × 5
 
 ### Requirement: Weight-increase suggestion
 For Reps × Weight exercises with an entered weight, the exercise SHALL show an increase suggestion only when the last result's workout completed every working set of that exercise and option, every target reps was reached, and no later working set was lighter than an earlier one (for assisted: had more assistance). Tapping it SHALL apply it to the pending working sets. Prefill SHALL not change otherwise.
@@ -624,12 +606,12 @@ A set SHALL record one value per field. There SHALL be no separate left and righ
 - **THEN** the set has one reps value, and the help suggests logging 8
 
 ### Requirement: Finish a workout
-The user SHALL be able to finish the active workout at any time. When no pending set remains, the primary action SHALL become Finish workout (assumed). On finish, pending sets SHALL become skipped, the workout SHALL be completed with its finish instant, and the log detail SHALL open until `records-summary` provides the summary (assumed). An undo prompt SHALL be offered.
+The user SHALL be able to finish the active workout at any time. When no pending set remains, the primary action SHALL become Finish workout (assumed). On finish, pending sets SHALL become skipped, the workout SHALL be completed with its finish instant, and the workout summary of `workout-summary` SHALL open. An undo prompt SHALL be offered.
 
 #### Scenario: Finish with everything done
 - **GIVEN** every set of the active workout is completed or skipped
 - **WHEN** the user taps Finish workout
-- **THEN** the workout is completed and its log detail opens
+- **THEN** the workout is completed and its summary opens
 
 #### Scenario: Finish early
 - **GIVEN** Curls still has 3 pending sets
@@ -719,7 +701,7 @@ While signed in and online, a device SHALL fetch the account's changes before it
 - **THEN** the workout is auto-finished without waiting
 
 ### Requirement: Auto-finished workouts ask for review
-An auto-finished workout SHALL show "Auto-finished: N exercises marked skipped – review", where N counts exercises that had a set skipped by the auto-finish. The note SHALL show on its log detail and on the interim Home entry until the user reviews or dismisses it. That state SHALL sync. Correcting the log SHALL follow the past-workout edit rules.
+An auto-finished workout SHALL show "Auto-finished: N exercises marked skipped – review", where N counts exercises that had a set skipped by the auto-finish. The note SHALL show on its log detail, on its summary and on the interim Home entry until the user reviews or dismisses it. That state SHALL sync. Correcting the log SHALL follow the past-workout edit rules.
 
 #### Scenario: Review note
 - **GIVEN** a workout auto-finished with pending sets in 2 exercises
@@ -777,7 +759,7 @@ A workout's volume SHALL be the sum of reps × load of its completed sets with w
 - **THEN** that set adds 600 kg
 
 ### Requirement: Log detail shows a performed workout
-The log detail SHALL show the workout's name, program and session copy, date and time in its start time zone, duration, gym, state (completed or auto-finished), review note, notes, volume, and every exercise in order with option, status, sets with values, statuses, warm-up marks, targets and notes. It SHALL open from a done session in the calendar and after finishing. An active workout SHALL open its workout screen instead (assumed).
+The log detail SHALL show the workout's name, program and session copy, date and time in its start time zone, duration, gym, state (completed or auto-finished), review note, notes, volume, and every exercise in order with option, status, sets with values, statuses, warm-up marks, targets and notes. It SHALL open from a done session in the calendar and from Edit log on the workout summary. An active workout SHALL open its workout screen instead (assumed).
 
 #### Scenario: Open from the calendar
 - **GIVEN** "Push" was performed on Monday
