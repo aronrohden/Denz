@@ -119,6 +119,8 @@ internal data class AutoFinishSelections(
 internal data class DeviceWorkoutSelections(
     val keepScreenOn: Boolean? = null,
     val setDoneHaptics: Boolean? = null,
+    val restEndVibrate: Boolean? = null,
+    val restEndSound: Boolean? = null,
 )
 
 /** The Workout settings: when workouts finish themselves, which syncs, and how this device behaves during one. */
@@ -140,7 +142,14 @@ internal class WorkoutSettingsEdits(
         RoomEdits(
             queue,
             DeviceWorkoutSelections(),
-            device.observe().map { DeviceWorkoutSelections(it.keepScreenOnDuringWorkouts, it.setDoneHaptics) },
+            device.observe().map {
+                DeviceWorkoutSelections(
+                    it.keepScreenOnDuringWorkouts,
+                    it.setDoneHaptics,
+                    it.restEndVibrate,
+                    it.restEndSound,
+                )
+            },
         )
     val autoFinish = synced.state
     val deviceState = local.state
@@ -177,6 +186,16 @@ internal class WorkoutSettingsEdits(
         local.submit(EditField.SET_DONE_HAPTICS, { device.setSetDoneHaptics(enabled) }) {
             it.copy(setDoneHaptics = enabled)
         }
+
+    fun selectRestEndVibrate(enabled: Boolean) =
+        local.submit(EditField.REST_END_VIBRATE, { device.setRestEndVibrate(enabled) }) {
+            it.copy(restEndVibrate = enabled)
+        }
+
+    fun selectRestEndSound(enabled: Boolean) =
+        local.submit(EditField.REST_END_SOUND, { device.setRestEndSound(enabled) }) {
+            it.copy(restEndSound = enabled)
+        }
 }
 
 // Keep identity so a fast rollback still wakes collectors that last saw the same confirmed value.
@@ -198,9 +217,11 @@ private enum class EditField {
     ON_NEW_START,
     KEEP_SCREEN_ON,
     SET_DONE_HAPTICS,
+    REST_END_VIBRATE,
+    REST_END_SOUND,
 }
 
-private class RoomEdits<T>(
+internal class RoomEdits<T>(
     private val queue: LocalUserWriteQueue,
     initial: T,
     observed: Flow<T>,
@@ -210,7 +231,7 @@ private class RoomEdits<T>(
 
     private val lock = Any()
     private var confirmed = EditState(initial)
-    private val pending = mutableMapOf<EditField, Change<T>>()
+    private val pending = mutableMapOf<Any, Change<T>>()
     private val readGeneration = MutableStateFlow(0L)
 
     init {
@@ -229,7 +250,7 @@ private class RoomEdits<T>(
     }
 
     fun submit(
-        field: EditField,
+        field: Any,
         write: suspend () -> Unit,
         apply: (T) -> T,
     ) {

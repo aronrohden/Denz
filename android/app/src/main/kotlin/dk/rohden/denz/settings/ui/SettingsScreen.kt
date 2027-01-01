@@ -74,6 +74,7 @@ fun SettingsRoute(
         onOpenLicences = onOpenLicences,
         modifier = modifier,
         workout = viewModel.workoutActions,
+        notifications = viewModel.notificationActions,
         defaultContent =
             DefaultContentActions(
                 onShowExercisesChange = viewModel.defaultContent::showExercises,
@@ -110,6 +111,7 @@ fun SettingsScreen(
     onCrossProgramRecoveryChange: (Boolean) -> Unit = {},
     defaultContent: DefaultContentActions = DefaultContentActions(),
     workout: WorkoutSettingsActions = WorkoutSettingsActions(),
+    notifications: NotificationSettingsActions = NotificationSettingsActions(),
 ) {
     val context = LocalContext.current
     var noBrowser by rememberSaveable { mutableStateOf(false) }
@@ -120,6 +122,7 @@ fun SettingsScreen(
             noBrowser = true
         }
     }
+    val turnOnNotifications = rememberTurnOnNotifications(uiState.notifications, notifications)
     DenzScaffold(
         title = stringResource(R.string.settings_title),
         modifier = modifier,
@@ -160,6 +163,7 @@ fun SettingsScreen(
                     onCrossProgramRecoveryChange = onCrossProgramRecoveryChange,
                 )
                 workoutSection(uiState, workout)
+                notificationsSection(uiState.notifications, notifications, turnOnNotifications)
                 defaultContentSection(uiState, defaultContent)
                 aboutSection(uiState.versionName, uiState.versionCode, onOpenLicences, openPrivacyPolicy)
             }

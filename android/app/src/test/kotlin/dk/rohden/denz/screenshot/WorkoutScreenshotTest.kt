@@ -21,6 +21,7 @@ import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.domain.exercise.ExerciseName
 import dk.rohden.denz.domain.gym.PlateLoad
 import dk.rohden.denz.domain.gym.PlateResult
+import dk.rohden.denz.domain.timer.RestTimer
 import dk.rohden.denz.domain.workout.ExerciseStatus
 import dk.rohden.denz.domain.workout.SetField
 import dk.rohden.denz.domain.workout.SetProgress
@@ -49,6 +50,9 @@ import dk.rohden.denz.workout.ui.MissingEquipmentModel
 import dk.rohden.denz.workout.ui.PROGRESS_STRIP_TAG
 import dk.rohden.denz.workout.ui.PlateModel
 import dk.rohden.denz.workout.ui.PrimaryAction
+import dk.rohden.denz.workout.ui.RestModel
+import dk.rohden.denz.workout.ui.RestNext
+import dk.rohden.denz.workout.ui.RestSlot
 import dk.rohden.denz.workout.ui.SetReferences
 import dk.rohden.denz.workout.ui.SuggestionModel
 import dk.rohden.denz.workout.ui.WORKOUT_CONTENT_TAG
@@ -63,6 +67,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.ParameterizedRobolectricTestRunner.Parameters
+import java.time.Instant
 
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @OptIn(ExperimentalRoborazziApi::class)
@@ -428,6 +433,45 @@ class WorkoutScreenshotTest(
         fields = listOf(SetField.REPS, SetField.WEIGHT),
     )
 
+    /** The ring, what comes next and the buttons, in the current exercise pane on the tablet. */
+    @Test
+    fun aRestMatchesItsGoldenAndIsAccessible() {
+        val resting = state.copy(rest = RestModel(restTimer(), RestNext("Barbell Bench press", 2, 3, NEXT, false)))
+        rule.setContent {
+            MatrixHost {
+                ProvideRegionalSettings {
+                    WorkoutScreen(
+                        resting,
+                        WorkoutCallbacks(restMillisLeft = { 72_000 }),
+                        exerciseTitle = { ExerciseTitle(it) },
+                    )
+                }
+            }
+        }
+
+        rule.onNodeWithText("1:12", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.workout_set_done)).assertIsDisplayed()
+        rule.checkAccessibility(exemptingTheValueFieldsFromContrast("8", "60", "Reps", "Weight (kg)"))
+        rule.captureMatrixScreenshot("WorkoutRest", case)
+    }
+
+    @Test
+    fun theMiniWorkoutBarWithARestMatchesItsGoldenAndIsAccessible() {
+        val workout =
+            MiniBarUiState("log", "Push", 0, MiniBarExercise("Barbell Bench press", 2, 3), rest = restTimer())
+        rule.setContent {
+            MatrixHost {
+                MiniWorkoutBar(workout, elapsedSeconds = { 754 }, onOpen = {}, cooldown = {
+                    RestSlot(restTimer(), millisLeft = { 58_000 })
+                })
+            }
+        }
+
+        rule.onNodeWithText("Rest 0:58", useUnmergedTree = true).assertIsDisplayed()
+        rule.checkAccessibility()
+        rule.captureMatrixScreenshot("MiniWorkoutBarRest", case)
+    }
+
     @Test
     fun theMiniWorkoutBarMatchesItsGoldenAndIsAccessible() {
         val workout = MiniBarUiState("log", "Push", 0, MiniBarExercise("Barbell Bench press", 2, 3))
@@ -466,7 +510,11 @@ class WorkoutScreenshotTest(
         rule.captureMatrixScreenshot(subject, case)
     }
 
+    private fun restTimer() = RestTimer("one", "log", "one", Instant.EPOCH, Instant.EPOCH.plusSeconds(90), 90)
+
     companion object {
+        private val NEXT = SetValues(reps = 8, weightKg = 60.0)
+
         @JvmStatic
         @Parameters(name = "{0}")
         fun cases(): List<MatrixCase> = MatrixCase.all

@@ -7,8 +7,18 @@ private val networkPermissions = setOf("android.permission.INTERNET", "android.p
 
 // WorkManager keeps the device awake while it works, and its work survives a restart.
 private val workPermissions = setOf("android.permission.WAKE_LOCK", "android.permission.RECEIVE_BOOT_COMPLETED")
+
+// The end of a rest vibrates.
+private const val VIBRATE = "android.permission.VIBRATE"
+
+// Notifications, and the workout's card as a Live Update.
+private val notificationPermissions =
+    setOf("android.permission.POST_NOTIFICATIONS", "android.permission.POST_PROMOTED_NOTIFICATIONS")
+
+private const val DENZ_PACKAGE = "dk.rohden.denz."
 private val allowedPermissions =
-    networkPermissions + workPermissions + "dk.rohden.denz.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+    networkPermissions + workPermissions + notificationPermissions + VIBRATE +
+        "dk.rohden.denz.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
 private const val JOB_SERVICE = "androidx.work.impl.background.systemjob.SystemJobService"
 private const val BIND_JOB_SERVICE = "android.permission.BIND_JOB_SERVICE"
 private const val PROFILE_RECEIVER = "androidx.profileinstaller.ProfileInstallReceiver"
@@ -41,6 +51,7 @@ fun releaseManifestViolations(
     violations += redirectViolations(application, redirectPath)
 
     violations += exportViolations(application)
+    violations += ownComponentViolations(application)
     return violations
 }
 
@@ -62,6 +73,13 @@ private fun exportViolations(application: Element): List<String> {
                 guard != null && component.getAttribute("android:permission") != guard
             }.map { "does not guard ${it.androidName()} with ${guards.getValue(it.androidName())}" }
     return unexpected + unguarded
+}
+
+/** Denz has no service, and only its launcher activity takes anything from other apps. */
+private fun ownComponentViolations(application: Element): List<String> {
+    fun own(tag: String) = application.children(tag).filter { it.androidName().startsWith(DENZ_PACKAGE) }
+    return own("service").map { "declares the service ${it.androidName()}" } +
+        own("receiver").filter { it.isExported() }.map { "exports the Denz receiver ${it.androidName()}" }
 }
 
 private fun cleartextViolations(

@@ -349,6 +349,7 @@ android {
     lint {
         warningsAsErrors = true
         abortOnError = true
+        error += "UnspecifiedImmutableFlag"
         // GradleDependency: flags a newer compose-bom than the pinned one; versions are bumped deliberately, not by lint.
         // ObsoleteLintCustomCheck: androidx.lifecycle's lint.jar uses a Kotlin API this AGP's lint lacks, so only its
         // UnsafeLifecycleWhenUsage and RepeatOnLifecycleWrongUsage checks are skipped (no code in the app uses either API).
@@ -360,7 +361,12 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             // One test JVM per four cores: 4-core CI runners stay at one.
-            all { it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 4).coerceAtLeast(1) }
+            // The default 512 MB is too small for a full run: Konsist's parsed sources and the coverage data stay in
+            // memory beside the Robolectric sandbox, and the live heap reaches about 1 GB.
+            all {
+                it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 4).coerceAtLeast(1)
+                it.maxHeapSize = "2g"
+            }
         }
     }
 }
@@ -494,6 +500,7 @@ dependencies {
     implementation(libs.androidx.compose.material3.adaptive.navigation.suite)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.text.google.fonts)
+    implementation(libs.androidx.core)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
@@ -550,6 +557,7 @@ dependencies {
     androidTestImplementation(libs.androidx.test.espresso.core)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.uiautomator)
     androidTestUtil(libs.androidx.test.orchestrator)
     androidTestImplementation(libs.assertk)
     androidTestImplementation(libs.androidx.room.testing)

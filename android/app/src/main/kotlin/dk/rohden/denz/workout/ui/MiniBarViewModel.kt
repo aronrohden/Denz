@@ -7,14 +7,17 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dk.rohden.denz.data.masterdata.Exercise
 import dk.rohden.denz.data.masterdata.ExerciseRepository
 import dk.rohden.denz.data.masterdata.nameWith
+import dk.rohden.denz.data.timer.RestTimerController
 import dk.rohden.denz.data.workout.ActiveWorkoutStore
 import dk.rohden.denz.domain.program.SetKind
+import dk.rohden.denz.domain.timer.RestTimer
 import dk.rohden.denz.domain.workout.CurrentRules
 import dk.rohden.denz.domain.workout.Workout
 import dk.rohden.denz.domain.workout.WorkoutExercise
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -42,6 +45,8 @@ data class MiniBarUiState(
     val startedAtMillis: Long,
     /** Null when nothing is pending. */
     val exercise: MiniBarExercise? = null,
+    /** Null while nobody rests. */
+    val rest: RestTimer? = null,
 )
 
 /** The active workout as every other screen shows it. */
@@ -52,6 +57,7 @@ class MiniBarViewModel
     constructor(
         store: ActiveWorkoutStore,
         exercises: ExerciseRepository,
+        private val rest: RestTimerController,
         private val clock: Clock,
     ) : ViewModel() {
         /** Null while there is no active workout. */
@@ -65,7 +71,11 @@ class MiniBarViewModel
                         val state = summary.state
                         state.copy(exercise = state.exercise?.copy(name = nameOf(entry, known)))
                     }
+                }.combine(rest.state) { state, timer ->
+                    state?.copy(rest = timer?.takeIf { it.workoutId == state.workoutId })
                 }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)
+
+        fun restMillisLeft(timer: RestTimer): Long = rest.millisLeft(timer)
 
         fun elapsedSeconds(startedAtMillis: Long): Long =
             ((clock.millis() - startedAtMillis) / MILLIS_PER_SECOND).coerceAtLeast(0)

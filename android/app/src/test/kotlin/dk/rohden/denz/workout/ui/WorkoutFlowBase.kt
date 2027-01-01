@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -78,6 +79,7 @@ import dk.rohden.denz.schedule.ui.ScheduleActions
 import dk.rohden.denz.schedule.ui.StartActions
 import dk.rohden.denz.sync.data.UndoWindow
 import dk.rohden.denz.testing.MasterDataFixture
+import dk.rohden.denz.testing.MutableClock
 import dk.rohden.denz.testing.SharingScopes
 import dk.rohden.denz.testing.WorkoutFixture
 import dk.rohden.denz.testing.emptyExercisesViewModel
@@ -104,8 +106,11 @@ private const val ELAPSED_AT_START = "00:00"
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp")
 internal abstract class WorkoutFlowBase {
+    /** The time of the storage and the rest timer, which a test can move on. */
+    internal val clock = MutableClock(MasterDataFixture.NOW)
+
     @get:Rule(order = 0)
-    val data = MasterDataFixture()
+    val data = MasterDataFixture(clock)
 
     @get:Rule(order = 1)
     internal val sharing = SharingScopes()
@@ -120,6 +125,7 @@ internal abstract class WorkoutFlowBase {
     /** Set before the app is shown, to restore it later as after the process has ended. */
     protected var restoration: StateRestorationTester? = null
     protected val closed by lazy { ClosedWorkouts(workouts.store) }
+
     protected val workouts by lazy { WorkoutFixture(data, zone = ZoneOffset.UTC) }
     protected val schedules by lazy {
         ScheduleRepository(
@@ -251,6 +257,23 @@ internal abstract class WorkoutFlowBase {
     protected fun awaitText(text: String) =
         rule.waitUntil(TIMEOUT_MILLIS) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
+    /**
+     * The node with [text] once it is there. The screen's state is put together on a background dispatcher, which
+     * waiting for idle does not wait for.
+     */
+    protected fun awaitShown(
+        text: String,
+        substring: Boolean = false,
+    ): SemanticsNodeInteraction {
+        rule.waitUntil(TIMEOUT_MILLIS) {
+            rule
+                .onAllNodesWithText(text, substring = substring, useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        return rule.onNodeWithText(text, substring = substring, useUnmergedTree = true)
+    }
+
     /** For what is stored after a read, which reading the store alone does not wait for. */
     protected fun awaitStored(condition: () -> Boolean) =
         rule.waitUntil(TIMEOUT_MILLIS) {
@@ -351,7 +374,7 @@ internal abstract class WorkoutFlowBase {
 
     @Composable
     protected fun miniBarViewModel(): MiniBarViewModel =
-        viewModel { sharing.end(MiniBarViewModel(workouts.store, data.exerciseRepository, data.clock)) }
+        viewModel { sharing.end(MiniBarViewModel(workouts.store, data.exerciseRepository, workouts.rest, data.clock)) }
 
     @Composable
     protected fun entryViewModel(): WorkoutEntryViewModel =
@@ -381,6 +404,9 @@ internal abstract class WorkoutFlowBase {
                     workouts.recovery(dispatcher = Dispatchers.Default),
                     MachineNoteRepository(data.database, data.queue, data.clock),
                     workouts.device,
+                    workouts.rest,
+                    workouts.notificationPermission,
+                    workouts.interactions,
                     data.ids,
                     Dispatchers.Default,
                 ),

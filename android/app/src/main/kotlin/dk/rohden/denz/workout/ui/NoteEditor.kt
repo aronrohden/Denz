@@ -1,14 +1,14 @@
 package dk.rohden.denz.workout.ui
 
-import dk.rohden.denz.data.workout.ActiveWorkoutStore
 import dk.rohden.denz.data.workout.MachineNoteRepository
 import dk.rohden.denz.domain.workout.EditNote
 import dk.rohden.denz.domain.workout.NoteTarget
 import dk.rohden.denz.domain.workout.Workout
+import dk.rohden.denz.domain.workout.WorkoutEdit
 
 /** Stores the notes of a workout while they are typed. A text that is not a valid note is not stored. */
 class NoteEditor internal constructor(
-    private val store: ActiveWorkoutStore,
+    private val apply: (WorkoutEdit) -> Unit,
     private val machineNotes: MachineNoteRepository,
     private val active: () -> Workout?,
     private val reference: () -> WorkoutReference,
@@ -24,7 +24,7 @@ class NoteEditor internal constructor(
                 NoteKind.SET -> NoteTarget.OfSet(note.id)
                 NoteKind.MACHINE -> return writeMachineNote(note.id, text)
             }
-        if (active() != null) store.apply(EditNote(target, text.ifEmpty { null }))
+        if (active() != null) apply(EditNote(target, text.ifEmpty { null }))
     }
 
     private fun writeMachineNote(

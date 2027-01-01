@@ -8,6 +8,7 @@ import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.masterdata.Exercise
 import dk.rohden.denz.data.masterdata.ExerciseRepository
 import dk.rohden.denz.data.program.ProgramRepository
+import dk.rohden.denz.data.timer.RestTimerController
 import dk.rohden.denz.data.workout.ActiveWorkoutStore
 import dk.rohden.denz.data.workout.ClosedWorkouts
 import dk.rohden.denz.data.workout.HistoryReader
@@ -22,6 +23,8 @@ import dk.rohden.denz.domain.workout.SetGym
 import dk.rohden.denz.domain.workout.Workout
 import dk.rohden.denz.domain.workout.WorkoutEdit
 import dk.rohden.denz.domain.workout.historyKey
+import dk.rohden.denz.notifications.NotificationPermission
+import dk.rohden.denz.notifications.pinned.SessionInteractions
 import dk.rohden.denz.sync.data.UndoPeriod
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -62,10 +65,19 @@ class WorkoutViewModel
         recoveryReader: WorkoutRecoveryReader,
         machineNoteRepository: MachineNoteRepository,
         devicePreferences: DevicePreferencesRepository,
+        val rest: RestTimerController,
+        val notificationPermission: NotificationPermission,
+        private val interactions: SessionInteractions,
         ids: IdGenerator,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
     ) : ViewModel() {
         private val workoutId: String = checkNotNull(savedState["workoutId"])
+
+        /** Each edit the user makes on this screen goes through here. */
+        private val edit: (WorkoutEdit) -> Unit = {
+            interactions.signal()
+            store.apply(it)
+        }
 
         /** What takes the last SET DONE back, while that is on offer. */
         private val lastSet = MutableStateFlow<WorkoutEdit?>(null)
@@ -142,14 +154,14 @@ class WorkoutViewModel
         private var lastShown = WorkoutUiState()
 
         /** The values of the sets as the user types and steps them. */
-        val values = ValueEditor(savedState, viewModelScope, store, programs, ::active) { reference }
+        val values = ValueEditor(savedState, viewModelScope, store, edit, programs, ::active) { reference }
 
         val changes =
-            ExerciseChanges(viewModelScope, store, exercises, ids, dispatcher, values, ::active) { reference }
+            ExerciseChanges(viewModelScope, edit, exercises, ids, dispatcher, values, ::active) { reference }
 
-        val order = ExerciseOrder(store, values, ::active)
+        val order = ExerciseOrder(edit, values, ::active)
 
-        val notes = NoteEditor(store, machineNoteRepository, ::active) { reference }
+        val notes = NoteEditor(edit, machineNoteRepository, ::active) { reference }
 
         val uiState: StateFlow<WorkoutUiState> =
             combine(
@@ -173,16 +185,39 @@ class WorkoutViewModel
                         )
                     }
                 lastShown
-            }.flowOn(dispatcher)
+            }.combine(
+                rest.stateOnceRestored,
+            ) { shown, timer -> shown.withRest(timer?.takeIf { it.workoutId == workoutId }) }
+                .flowOn(dispatcher)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), WorkoutUiState())
+
+        private val onScreen = MutableStateFlow(false)
+
+        init {
+            // The Undo of a set logged from the card, offered once the screen shows it.
+            viewModelScope.launch {
+                combine(onScreen, interactions.pendingUndo) { shown, _ -> shown }
+                    .collect { shown -> if (shown) interactions.takeUndo(workoutId)?.let(::offerUndo) }
+            }
+        }
+
+        fun opened() {
+            onScreen.value = true
+            interactions.signal()
+        }
+
+        fun hidden() {
+            onScreen.value = false
+            values.flush()
+        }
 
         /** Completes the set the button showed; a second tap before the screen moved on does nothing and is false. */
         fun setDone(setId: String): Boolean {
             values.flush()
             val current = active()
-            val edit = current?.let { completion(it, setId) } ?: return false
-            val inverse = edit.inverse(current)
-            store.apply(edit)
+            val completed = current?.let { completion(it, setId) } ?: return false
+            val inverse = completed.inverse(current)
+            edit(completed)
             values.clearDrafts(setId)
             current.entryOfSet(setId)?.let { changes.offered.onSetCompleted(it.id) }
             offerUndo(inverse)
@@ -204,17 +239,17 @@ class WorkoutViewModel
             val inverse = lastSet.value ?: return
             undoOffer?.cancel()
             lastSet.value = null
-            store.apply(inverse)
+            edit(inverse)
         }
 
         fun setGym(gymId: String) {
             val gym = reference.gyms.firstOrNull { it.id == gymId } ?: return
             values.flush()
-            if (active() != null) store.apply(SetGym(gym.id, gym.name))
+            if (active() != null) edit(SetGym(gym.id, gym.name))
         }
 
         fun rename(name: String) {
-            if (active() != null) store.apply(Rename(name))
+            if (active() != null) edit(Rename(name))
         }
 
         fun finish() {

@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="denz_surface">#1A1D12</color>
+    <color name="denz_pinned_tracker">#EDF4F5</color>
+    <color name="denz_pinned_completed">#B8CDC0</color>
+    <color name="denz_pinned_partial">#606342</color>
+    <color name="denz_pinned_skipped">#8A8C6A</color>
+    <color name="denz_pinned_current">#C9B98A</color>
+    <color name="denz_pinned_pending">#47473E</color>
 </resources>

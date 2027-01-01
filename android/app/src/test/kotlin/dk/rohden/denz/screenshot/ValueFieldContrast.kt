@@ -32,3 +32,7 @@ internal fun exemptingTheValueFieldsFromContrast(vararg texts: String) =
 // The thin letters of the "Add set" text button are measured low in the same way, at the small font size only.
 internal fun addSetAtTheSmallFontSize(case: MatrixCase): Array<String> =
     if (case.fontScale < 1f) arrayOf("Add set") else emptyArray()
+
+// The reminder style's supporting line in Settings is measured low in the same way, at the small font size only.
+internal fun reminderStyleAtTheSmallFontSize(case: MatrixCase): Array<String> =
+    if (case.fontScale < 1f) arrayOf("Once a day at most") else emptyArray()

@@ -3,6 +3,7 @@ agp = "9.5.3"
 kotlin = "2.5.0"
 composeBom = "2026.09.00"
 activityCompose = "1.13.0"
+androidxCore = "1.19.0"
 spotless = "8.12.0"
 ktlint = "1.8.0"
 detekt = "2.0.0-alpha.8"
@@ -48,6 +49,7 @@ okhttp-mockwebserver = { module = "com.squareup.okhttp3:mockwebserver3", version
 retrofit = { module = "com.squareup.retrofit2:retrofit", version.ref = "retrofit" }
 retrofit-converter-kotlinx-serialization = { module = "com.squareup.retrofit2:converter-kotlinx-serialization", version.ref = "retrofit" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
+androidx-core = { module = "androidx.core:core", version.ref = "androidxCore" }
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 androidx-compose-foundation = { module = "androidx.compose.foundation:foundation" }
 androidx-compose-material3 = { module = "androidx.compose.material3:material3" }

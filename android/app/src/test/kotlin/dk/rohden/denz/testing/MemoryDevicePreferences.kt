@@ -7,10 +7,9 @@ import dk.rohden.denz.data.device.DevicePreferencesRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
-internal fun memoryDevicePreferences(): DevicePreferencesRepository =
-    DevicePreferencesRepository(MemoryDevicePreferencesDataStore())
+internal fun memoryDevicePreferences(): DevicePreferencesRepository = DevicePreferencesRepository(MemoryDataStore())
 
-private class MemoryDevicePreferencesDataStore : DataStore<Preferences> {
+internal class MemoryDataStore : DataStore<Preferences> {
     private val state = MutableStateFlow(emptyPreferences())
 
     override val data: Flow<Preferences> = state

@@ -1,6 +1,7 @@
 package dk.rohden.denz.workout.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -23,7 +24,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,8 +38,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowSizeClass
 import dk.rohden.denz.R
@@ -54,8 +52,10 @@ import dk.rohden.denz.designsystem.PinnedActionBar
 import dk.rohden.denz.designsystem.TopBarAction
 import dk.rohden.denz.designsystem.missingValuesText
 import dk.rohden.denz.domain.exercise.ExerciseName
+import dk.rohden.denz.domain.timer.RestTimer
 import dk.rohden.denz.domain.workout.SetField
 import dk.rohden.denz.domain.workout.SetProgress
+import dk.rohden.denz.notifications.ui.AskOnFirstWorkoutStart
 import java.util.Locale
 
 const val WORKOUT_CONTENT_TAG = "workout_content"
@@ -92,6 +92,9 @@ data class WorkoutCallbacks(
     /** Set by the screen, which holds the editor. */
     val onOpenNote: (EditedNote) -> Unit = {},
     val onNote: (EditedNote, String) -> Unit = { _, _ -> },
+    val onSkipRest: () -> Unit = {},
+    val onExtendRest: () -> Unit = {},
+    val restMillisLeft: (RestTimer) -> Long = { 0 },
 )
 
 @Composable
@@ -111,15 +114,15 @@ fun WorkoutRoute(
         replacing = null
     }
     LeaveWhenGone(state, onNavigateUp, onShowLog)
-    val onSetDone = setDoneOnThisDevice(state, viewModel::setDone)
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.values.flush() }
-    DisposableEffect(viewModel) { onDispose { viewModel.values.flush() } }
+    AskOnFirstWorkoutStart(viewModel.notificationPermission)
+    FollowVisibility(onShow = viewModel::opened, onHide = viewModel::hidden)
+
     WorkoutScreen(
         state = state,
         callbacks =
             WorkoutCallbacks(
                 onNavigateUp = onNavigateUp,
-                onSetDone = onSetDone,
+                onSetDone = setDoneOnThisDevice(state, viewModel::setDone),
                 onUndoSet = viewModel::undoSet,
                 onType = { set, field, text, locale -> viewModel.values.type(set, field, text, locale) },
                 onCloseSet = viewModel.values::clearDrafts,
@@ -144,6 +147,9 @@ fun WorkoutRoute(
                 onUndoChange = viewModel.changes::undo,
                 onUndoChangeDismiss = viewModel.changes.offered::dismiss,
                 onNote = viewModel.notes::write,
+                onSkipRest = viewModel.rest::skip,
+                onExtendRest = viewModel.rest::extendBy30,
+                restMillisLeft = viewModel.rest::millisLeft,
             ),
         exerciseTitle = exerciseTitle,
         modifier = modifier,
@@ -250,32 +256,36 @@ private fun WorkoutContent(
     }
     // Nothing that keeps its place may be composed empty first: the sheet would forget that it was expanded.
     if (!state.loaded) return
-    Column(Modifier.fillMaxSize().padding(padding)) {
-        GymChip(state.gym, callbacks.onSetGym, Modifier.padding(horizontal = 24.dp))
-        if (twoPanes) {
-            Row(Modifier.fillMaxWidth().weight(1f)) {
-                ExerciseList(
+    // The announcer lies over the content, so that it takes no room.
+    Box(Modifier.fillMaxSize().padding(padding)) {
+        Column(Modifier.fillMaxSize()) {
+            GymChip(state.gym, callbacks.onSetGym, Modifier.padding(horizontal = 24.dp))
+            if (twoPanes) {
+                Row(Modifier.fillMaxWidth().weight(1f)) {
+                    ExerciseList(
+                        state = state,
+                        callbacks = callbacks,
+                        exerciseTitle = exerciseTitle,
+                        editing = editing,
+                        onToggleSet = toggleSet,
+                        onLeave = {},
+                        modifier = Modifier.width(ListPaneWidth).fillMaxHeight(),
+                    )
+                    VerticalDivider()
+                    currentPane(Modifier.weight(1f).fillMaxHeight(), PaddingValues())
+                }
+            } else {
+                ExerciseSheet(
                     state = state,
                     callbacks = callbacks,
                     exerciseTitle = exerciseTitle,
                     editing = editing,
                     onToggleSet = toggleSet,
-                    onLeave = {},
-                    modifier = Modifier.width(ListPaneWidth).fillMaxHeight(),
-                )
-                VerticalDivider()
-                currentPane(Modifier.weight(1f).fillMaxHeight(), PaddingValues())
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                ) { sheetPadding -> currentPane(Modifier.fillMaxSize(), sheetPadding) }
             }
-        } else {
-            ExerciseSheet(
-                state = state,
-                callbacks = callbacks,
-                exerciseTitle = exerciseTitle,
-                editing = editing,
-                onToggleSet = toggleSet,
-                modifier = Modifier.fillMaxWidth().weight(1f),
-            ) { sheetPadding -> currentPane(Modifier.fillMaxSize(), sheetPadding) }
         }
+        RestAnnouncer(state.rest)
     }
     val change = current?.change
     if (change != null && current.id == changing) {
@@ -296,12 +306,19 @@ private fun CurrentExercisePane(
 ) {
     val current = state.exercises.firstOrNull { it.id == state.currentExerciseId }
     val listState = rememberLazyListState()
-    val currentFields = Modifier.keepCurrentSetInView(listState, current, contentPadding.calculateBottomPadding())
+    val currentFields =
+        Modifier.keepCurrentSetInView(
+            listState,
+            current,
+            contentPadding.calculateBottomPadding(),
+            state.rest?.timer?.id,
+        )
     LazyColumn(
         state = listState,
         modifier = modifier.testTag(WORKOUT_CONTENT_TAG),
         contentPadding = contentPadding,
     ) {
+        item(key = "rest") { RestPanelSlot(state.rest, state.units, callbacks) }
         if (state.exercises.isEmpty()) {
             item {
                 Text(
@@ -415,20 +432,20 @@ private fun LazyListScope.currentExercise(
     currentFields: Modifier,
     onChange: () -> Unit,
 ) {
+    // Each row above the sets has its place also while it is empty: what it shows is read after the screen is first
+    // laid out, and a row added above would move a restored scroll position.
     item(key = "current") { CurrentHeader(exercise, exerciseTitle, onChange) }
-    if (exercise.hasPills) {
-        item(key = "pills") {
-            ExercisePills(exercise, state, callbacks, Modifier.padding(horizontal = 24.dp))
+    item(key = "pills") {
+        if (exercise.hasPills) ExercisePills(exercise, state, callbacks, Modifier.padding(horizontal = 24.dp))
+    }
+    if (exercise.hasNotes) notes(exercise, callbacks.onOpenNote) else item(key = "notes-${exercise.id}") {}
+    item(key = "plates") {
+        exercise.plates?.let {
+            PlateCalculator(it, state.weightUnit, callbacks.onUseWeight, Modifier.padding(horizontal = 12.dp))
         }
     }
-    notes(exercise, callbacks.onOpenNote)
-    exercise.plates?.let { plates ->
-        item(key = "plates") {
-            PlateCalculator(plates, state.weightUnit, callbacks.onUseWeight, Modifier.padding(horizontal = 12.dp))
-        }
-    }
-    if (exercise.readOnly) {
-        item(key = "read-only") {
+    item(key = "read-only") {
+        if (exercise.readOnly) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
                 Text(stringResource(R.string.workout_cannot_read), style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = { callbacks.onSkipExercise(exercise.id) }) {

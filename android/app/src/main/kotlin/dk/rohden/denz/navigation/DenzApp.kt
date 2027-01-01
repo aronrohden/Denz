@@ -1,6 +1,5 @@
 package dk.rohden.denz.navigation
 
-import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -14,7 +13,6 @@ import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
-import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
@@ -25,7 +23,6 @@ import dk.rohden.denz.account.ui.AccountDeletionViewModel
 import dk.rohden.denz.calendar.ui.CalendarViewModel
 import dk.rohden.denz.calendar.ui.SessionPreviewViewModel
 import dk.rohden.denz.data.schedule.WorkoutLogDestination
-import dk.rohden.denz.designsystem.theme.DenzMotion
 import dk.rohden.denz.exercises.ui.EquipmentEditorViewModel
 import dk.rohden.denz.exercises.ui.EquipmentListViewModel
 import dk.rohden.denz.exercises.ui.ExerciseEditorViewModel
@@ -92,6 +89,7 @@ fun DenzApp(
     workoutViewModelProvider: @Composable (NavBackStackEntry) -> WorkoutViewModel = { hiltViewModel(it) },
     logDetailViewModelProvider: @Composable (NavBackStackEntry) -> LogDetailViewModel = { hiltViewModel(it) },
     miniBarViewModelProvider: (@Composable () -> MiniBarViewModel)? = null,
+    routeRequest: RouteRequest? = null,
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val selected = backStackEntry?.destination?.topLevelDestination()
@@ -103,16 +101,10 @@ fun DenzApp(
         showsNavigation = !showsImport && backStackEntry?.destination?.isFocused != true,
         bottomAccessory = miniWorkoutBar(navController, backStackEntry?.destination, miniBarViewModelProvider),
     ) {
-        NavHost(
+        DenzNavHost(
             navController = navController,
             // A screen opened for another app's file holds only its import.
             startDestination = importRequest?.let { ImportRoute(it.source) } ?: HomeGraph,
-            enterTransition = { if (switchesTopLevel()) DenzMotion.TopLevelEnter else DenzMotion.ForwardEnter },
-            exitTransition = { if (switchesTopLevel()) DenzMotion.TopLevelExit else DenzMotion.ForwardExit },
-            popEnterTransition = { if (switchesTopLevel()) DenzMotion.TopLevelEnter else DenzMotion.BackEnter },
-            popExitTransition = { if (switchesTopLevel()) DenzMotion.TopLevelExit else DenzMotion.BackExit },
-            predictivePopEnterTransition = { DenzMotion.PredictiveBackEnter },
-            predictivePopExitTransition = { DenzMotion.PredictiveBackExit },
         ) {
             home(navController, homeViewModelProvider, workoutEntryViewModelProvider)
             plan(
@@ -151,6 +143,7 @@ fun DenzApp(
                 licenceViewModelProvider,
             )
         }
+        OpenRequestedRoute(navController, routeRequest)
     }
 }
 
@@ -280,13 +273,10 @@ private fun syncBadges(needsAttention: Boolean): Map<TopLevelDestination, String
 private val NavDestination.isFocused: Boolean
     get() = hasRoute<WorkoutRoute>() || hasRoute<LogDetailRoute>()
 
-private fun NavDestination.topLevelDestination(): TopLevelDestination? =
+internal fun NavDestination.topLevelDestination(): TopLevelDestination? =
     TopLevelDestination.entries.firstOrNull { destination ->
         hierarchy.any { it.hasRoute(destination.graph::class) }
     }
-
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.switchesTopLevel(): Boolean =
-    initialState.destination.topLevelDestination() != targetState.destination.topLevelDestination()
 
 private fun NavHostController.open(
     destination: TopLevelDestination,

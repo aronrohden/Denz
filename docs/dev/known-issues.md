@@ -26,6 +26,11 @@ The entries above are for Windows; on Linux the shell is bash.
   then rerun. Not while another agent is building: it stops their daemon too.
 - **A test run hangs**: targeted runs stop after 4 minutes, full runs after 15. Read the thread dump in
   `android/app/build/reports/hung-tests/` before rerunning.
+- **A full run times out and its log holds `OutOfMemoryError: Java heap space`**: not a hang. Look for finished Robolectric
+  applications that stay reachable (`jcmd <pid> GC.class_histogram`, count `DenzApplication`): work left running, or an
+  observer on a process-wide object such as `ProcessLifecycleOwner`, keeps them all. `DenzApplication.onTerminate` cancels
+  the application scope for this, so run app-lifetime work in that scope. Konsist's sources and coverage data need about
+  1 GB by themselves (`maxHeapSize` in `app/build.gradle.kts`).
 - **`classes.jar ... used by another process`, or timing failures under load**: check for a second build first. Run full
   suites one at a time.
 - **Spotless or Detekt fails after a long run**: run `.\gradlew.bat spotlessApply detekt` first. `spotlessApply` cannot
@@ -34,6 +39,15 @@ The entries above are for Windows; on Linux the shell is bash.
   store in `HookedDataStore` (`testing/AccountFixture.kt`), which retries these.
 - **"Multiple DataStores active for the same file"** is a different problem: create one store per file, and cancel and
   join the old store's scope before reopening it.
+- **A Hilt test passes alone but its stored state leaks or is undone in a larger run**: the app's DataStores outlive a
+  test of the JVM, and applications that earlier Robolectric tests started still follow them. Give the test its own
+  stores: `@UninstallModules(DataStoreModule::class)` with `@BindValue` `MemoryDataStore`s, as in `ReminderTapTest`.
+- **A screen test passes alone but now and then misses a text, or a tap does nothing**: the screen state is put together on
+  `Dispatchers.Default`, which `waitForIdle` does not wait for. Wait for the node (`awaitShown` in `WorkoutFlowBase`).
+  To reproduce, add a temporary `onEach { delay(100) }` to the state flow.
+- **An instrumented test sets a field and the old text is stored**: `performTextReplacement` takes the focus, and a
+  keyboard that is still starting can write its stale text back. Set the text without focus, as `enter` in
+  `WorkoutProcessKillOrchestratorTest` does.
 
 ## Intermittent tests
 
@@ -42,6 +56,8 @@ the test in the report. If it fails again, treat it as real. Causes are unconfir
 
 - `FailedWriteTest`: "Dispatchers.Main is used concurrently"
 - `AccountDeletionWorkerTest`: a 20 s wait times out (e.g. `aFailureInFollowingTheWorkDoesNotStopLaterStatusUpdates`)
+- `AccountRepositorySignOutTest`: `UncaughtExceptionsBeforeTest` from another test's coroutine. To find it, register a
+  temporary `CoroutineExceptionHandler` under `src/test/resources/META-INF/services` that writes each stack trace to a file.
 - Maestro `recovery` section: fails with no error message, or "Element not found: Later"
 
 ## Screenshots

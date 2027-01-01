@@ -2,7 +2,9 @@ package dk.rohden.denz.testing
 
 import android.content.Context
 import android.os.LocaleList
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
 import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
@@ -24,6 +26,10 @@ import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.domain.workout.AutoFinishSettings
 import dk.rohden.denz.home.ui.HomeViewModel
 import dk.rohden.denz.home.ui.RepositoryHomeStores
+import dk.rohden.denz.notifications.NotificationGate
+import dk.rohden.denz.notifications.NotificationPermission
+import dk.rohden.denz.notifications.NotificationPrefs
+import dk.rohden.denz.notifications.NotificationSettings
 import dk.rohden.denz.profile.ui.ProfileViewModel
 import dk.rohden.denz.settings.ui.SettingsViewModel
 import kotlinx.coroutines.CompletableDeferred
@@ -65,6 +71,9 @@ internal class HomeStorage(
     private lateinit var preferences: UserPreferencesRepository
     private lateinit var device: DevicePreferencesRepository
     private lateinit var edits: LocalUserEdits
+    private lateinit var notificationPrefs: NotificationPrefs
+    private lateinit var notificationGate: NotificationGate
+    private lateinit var deviceState: DataStore<Preferences>
 
     init {
         LocaleList.setDefault(LocaleList(Locale.forLanguageTag("da-DK")))
@@ -91,8 +100,30 @@ internal class HomeStorage(
     fun settingsViewModel(): SettingsViewModel {
         val themeWrites = ThemeWriteQueue(ioScope)
         val applier = ThemeApplier(device, ioScope, setApplicationNightMode = {}, themeWriteQueue = themeWrites)
-        return SettingsViewModel(edits, device, applier, themeWrites, NoDefaultContentControls, preferences)
+        return SettingsViewModel(
+            edits,
+            device,
+            applier,
+            themeWrites,
+            NoDefaultContentControls,
+            preferences,
+            notificationPrefs,
+            notificationGate,
+            NotificationPermission(deviceState, notificationPrefs, notificationGate, Dispatchers.IO),
+        )
     }
+
+    fun storedNotificationSettings(): NotificationSettings =
+        runBlocking(Dispatchers.IO) { notificationPrefs.observe().first() }
+
+    fun notificationPermissionRequested(): Boolean =
+        runBlocking(Dispatchers.IO) {
+            deviceState.data
+                .first()
+                .asMap()
+                .values
+                .contains(true)
+        }
 
     fun storedAutoFinish(): AutoFinishSettings =
         runBlocking(Dispatchers.IO) { checkNotNull(preferences.observe().first()).autoFinish }
@@ -174,6 +205,15 @@ internal class HomeStorage(
         preferences = UserPreferencesRepository(database, localUser, clock)
         val dataStore = PreferenceDataStoreFactory.create(scope = ioScope) { File(folder, "device.preferences_pb") }
         device = DevicePreferencesRepository(dataStore)
+        notificationPrefs = NotificationPrefs(dataStore)
+        notificationGate =
+            NotificationGate(
+                ApplicationProvider.getApplicationContext(),
+                notificationPrefs,
+                TestProcess().lifecycle,
+                Dispatchers.IO,
+            )
+        deviceState = PreferenceDataStoreFactory.create(scope = ioScope) { File(folder, "state.preferences_pb") }
         runBlocking(Dispatchers.IO) { localUser.ensureLocalUser() }
         edits = LocalUserEdits(localUser, preferences, LocalUserWriteQueue(ioScope))
     }
