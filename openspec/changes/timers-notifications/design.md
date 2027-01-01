@@ -134,14 +134,15 @@ dk.rohden.denz.workout.ui        (exists) + RestPanel, RestSlot (fills MiniWorko
   - Persistence and alarm work run on an IO coroutine after the state change: `RestTimerStore.save(timer?)` (one JSON value in the `device_state` DataStore) and `RestEndAlarm.set(endsAt, timerId)` or `cancel()`.
 - **Rehydration**: on process start (and before handling a broadcast, D8), `RestTimerStore.load()`:
   - if the timer's workout is still the owned active one and the timer is not over, it is restored;
-  - if it is over, it is dropped silently (spec "ended while closed").
-- **End of rest while the process lives and the app is foreground**: a coroutine `delay`s until `endsAt`, re-armed on every state change. At the end, if `ProcessLifecycleOwner` is at least `STARTED`, `RestAlerter.alert(prefs)` runs: vibration when on, sound when on and `ringerMode == NORMAL`. Then `alerted = true` and the state clears (auto-advance). If the app is not started, the alarm path handles it.
-- **End of rest in the background** (`RestEndAlarm`): `AlarmManager.setAndAllowWhileIdle(RTC_WAKEUP, endsAt)` to the non-exported `RestEndReceiver` through an immutable explicit `PendingIntent` that carries the timer id. It is inexact and never early. The receiver uses `goAsync`, loads the store, and checks that the timer id matches and that it was not skipped or alerted. Then:
-  - when the app is not started and now − `endsAt` ≤ 5 min (assumed), it posts Cooldown finished through `NotificationPoster`;
-  - it sets `alerted`, clears the timer and lets the pinned card refresh.
+  - the stored rest is kept until 5 min past its end, so that the alarm can still post "Rest over" from a cold process;
+  - if it is over when Denz is on screen, it is dropped silently (spec "ended while closed").
+- **End of rest while the process lives and the app is foreground**: a coroutine `delay`s until `endsAt`, re-armed on every state change. At the end, if `ProcessLifecycleOwner` is at least `STARTED`, `RestAlerter.alert(prefs)` runs: vibration when on, sound when on and `ringerMode == NORMAL`. The state clears (auto-advance), and only the path that cleared it alerts. A rest that ended while Denz was away is cleared without an alert on return. If the app is not started, the alarm path handles it.
+- **End of rest in the background** (`RestEndAlarm`): `AlarmManager.setAndAllowWhileIdle(RTC_WAKEUP, endsAt)` to the non-exported `RestEndReceiver` through an immutable explicit `PendingIntent` that carries the timer id. It is inexact and never early. The receiver uses `goAsync`, loads the store, and takes the timer: it clears it atomically, only when the timer id matches, the rest is over and the app is not started. A skipped or already signalled rest is no longer there to take. Then:
+  - when it took the timer and now − `endsAt` ≤ 5 min (assumed), it posts Cooldown finished through `NotificationPoster`;
+  - it lets the pinned card refresh in every case.
 
   The pinned card's countdown chronometer shows the exact end on the system side even when the alarm runs late.
-- **Dedupe**: `alerted` and the timer id guarantee one alert per rest across both paths (spec "One alert per rest").
+- **Dedupe**: the timer id and atomic clearing (compare-and-set on `state`) guarantee one alert per rest across both paths: whichever path clears the timer signals it (spec "One alert per rest"). Nothing sets `alerted`. The field stays in the stored format, and a stored rest that has it set is ignored.
 - **`RestAlerter`**:
   - vibration is a short two-pulse `VibrationEffect` with notification usage attributes, so the system vibration intensity applies (assumed);
   - sound is the default notification `Ringtone` with `USAGE_NOTIFICATION_EVENT`, played once;
@@ -158,7 +159,7 @@ dk.rohden.denz.workout.ui        (exists) + RestPanel, RestSlot (fills MiniWorko
   - SET DONE stays in `PinnedActionBar`.
 - **Rendering cost**:
   - the progress lambda reads a frame-driven fraction in the draw phase only (`withFrameMillis` loop while the panel is composed and the lifecycle is `RESUMED`), so the ring animates without recomposition;
-  - the text recomposes once per second from a `produceState` ticker aligned to whole seconds of `endsAt`;
+  - the rest panel recomposes once per second from a `produceState` ticker aligned to whole seconds of `endsAt`, because it reads the seconds for the time text and for its screen-reader description. Nothing outside the panel recomposes;
   - the panel's model is `@Immutable`.
 - **Auto-advance**: when the state clears, the panel leaves with the app-shell small-component motion and the list `animateScrollToItem`s the current set.
 - **Accessibility**:
@@ -210,7 +211,7 @@ dk.rohden.denz.workout.ui        (exists) + RestPanel, RestSlot (fills MiniWorko
 - **`PinnedSessionPublisher`** (application scope, started from the background initializer) combines:
   - `ActiveWorkoutStore.active`, plus the store's full `Workout` state for the current set id, set positions and counts (Context);
   - `RestTimerController.state`;
-  - `NotificationGate.observeEnabled(PINNED)` and `canPromote()`;
+  - `NotificationGate.observeEnabled(PINNED)`;
   - the dismissed flag;
   - `setDoneReady`: whether the current set's required values can be prefilled. This comes from `HistoryReader.observe` for the current key, `PrefillRules` and `RequiredValues`, computed on `Dispatchers.Default` with `distinctUntilChanged` on the key.
 
@@ -219,29 +220,30 @@ dk.rohden.denz.workout.ui        (exists) + RestPanel, RestSlot (fills MiniWorko
   - title (workout name);
   - text (full name, exercise-master-data D18): "Barbell Chest Press · Set 2 of 3", or "Rest · Next: Barbell Chest Press · Set 2 of 3";
   - summary: "2 of 6 exercises done, 1 skipped";
-  - segments: one per exercise in order, length = set count (min 1), status;
+  - segments: one per exercise in order, length = set count (min 1), status, merged to at most 10 (see "Segment cap");
   - progress = resolved sets; the current exercise index for the point;
   - chronometer: `startedAt` counting up, or `endsAt` counting down during rest;
   - actions: `setDone` (only when `setDoneReady` and a current set exists), `skip` (rest or set);
   - the ids the actions target (workout, set, timer).
-- **Rate limiting**: `distinctUntilChanged` on the model, then a throttle that posts the first change at once and later changes at most once per second with the latest value. Rendering and `notify` run on the poster's single-parallelism IO dispatcher. Chronometers tick on the system side, so there are no time-only updates.
+- **Rate limiting**: `distinctUntilChanged` on the model, then a throttle that posts the first change at once and later changes at most once per second with the latest value. A card action and the end-of-rest alarm refresh the card at once, outside the throttle, because their process may end right after. Both paths share one lock and the last posted model, so identical content is never posted again. Rendering and `notify` run on the poster's single-parallelism IO dispatcher. Chronometers tick on the system side, so there are no time-only updates.
 - **`PinnedCardRenderer`**:
-  - **API 36+**: platform `Notification.Builder` on `pinned_session`. `ProgressStyle` has `setStyledByProgress(false)`, segments coloured from the brand fitness colours (completed = progress, partial = progress container, skipped = outline variant, current = primary, pending = surface variant; light/dark from night-qualified colour resources), one `Point` at the start of the current exercise, and the `DenzIcons` dumbbell as tracker icon. The builder also sets:
+  - **API 36+**: `NotificationCompat.Builder` on `pinned_session`. `ProgressStyle` has `setStyledByProgress(false)`, one `Point` at the start of the current exercise in the current colour, and the `DenzIcons` dumbbell as tracker icon, tinted `onSurface`. Segment colours are night-qualified colour resources with the values of these theme roles: completed = `primary`, partial = `primaryContainer`, skipped = `outline`, current = `tertiary`, pending = `surfaceVariant`. The builder also sets:
     - `setRequestPromotedOngoing(true)`, `setOngoing(true)`, `setOnlyAlertOnce(true)`, a content title, no custom views, not colorized;
-    - `setShortCriticalText` with "2/6" outside rest (assumed);
+    - no short critical text (such as "2/6"): it would replace the chronometer in the status bar chip, which the spec requires;
     - `setWhen` + `setUsesChronometer` + `setChronometerCountDown(rest)`;
     - category progress, a content intent to `WorkoutRoute`, a delete intent, actions, and the public version.
 
-    If the platform caps segments or points (checked on the API 36 emulator), trailing pending exercises are merged into one pending segment (assumed).
+    **Segment cap**: Android 16's `ProgressStyle` draws at most 10 segments; with more it draws one bar without statuses. Evidence: read by the implementer in the Android 16 platform source, not tried on a device. One segment per exercise is therefore infeasible above 10 exercises. `PinnedCardRules` merges neighbours until 10 are left: the last two pending ones first, then the first two of equal status, then the first two that are not current. Merged exercises of different status count as partial. The current exercise is never merged, and the text summary states the exact progress.
   - **API 31–35**: `NotificationCompat.Builder` with the same fields, `setProgress(totalSets, resolvedSets, false)` and the same chronometer and actions.
 - **Actions**: `PendingIntent.getBroadcast` to the non-exported `PinnedActionReceiver`, built by `DenzPendingIntents` (always `FLAG_IMMUTABLE`, explicit component, request code per action). Extras are the action code, workout id, set id and timer id. `Notification.Action.Builder.setAuthenticationRequired(true)` (assumed, spec).
 - **`PinnedActionHandler`** (from the receiver with `goAsync`, on the application scope, 8 s timeout):
   1. validate the extras: known action code, ids ≤ 36 characters in UUID form;
   2. `ActiveWorkoutStore.ensureLoaded()` (added to `workout-logging`, see Context);
   3. `RestTimerController` rehydrates;
-  4. check that the owned active workout id matches and that the current set id equals the extra (stale → no change). For Skip rest, the timer id must match;
-  5. Set done: recompute the prefill with `HistoryReader.observe(key).first()`, `PrefillRules` and `RequiredValues`. When values are missing, do nothing. Otherwise apply `EditValues` + `CompleteSet` through the store on `Main.immediate`, exactly as the UI does, which emits `SetCompleted` and starts the timer. Skip set applies `SkipSet`. Skip rest calls `skipIfId`;
+  4. check that the owned active workout id matches. For Set done and Skip set, the current set id must equal the extra. For Skip rest, the timer id must match instead, and the set is not checked. Anything stale changes nothing;
+  5. Set done: recompute the prefill with `HistoryReader.observe(key).first()`, `PrefillRules` and `RequiredValues`. When values are missing, do nothing. Otherwise apply `CompleteSet` alone, which carries the prefilled values, through the store on `Main.immediate`, as the UI does. That emits `SetCompleted` and starts the timer. Skip set applies `SkipSet`. Skip rest calls `skipIfId`;
   6. the publisher refreshes the card from the new state.
+- **Undo after Set done**: `SessionInteractions` holds the inverse edit in memory until the workout screen of that workout is shown, which takes it and offers the usual Undo. If the process ends first, the offer is lost; the logged set is not.
 - **Dismissal**: the delete intent goes to the non-exported `PinnedDismissReceiver`, which stores `pinned_dismissed_workout = workoutId` in `device_state` and memory. The publisher's model is null while the flag matches the active workout. `SessionInteractions.signal()` clears the flag. It is called by `WorkoutViewModel` on screen open and on every user-dispatched edit (spec). Background changes (timer, sync) never clear it. On API 31–33 the system does not let users swipe ongoing notifications away, which is acceptable.
 - **Removal**: model null when there is no owned active workout (finish, discard, auto-finish, takeover), when the category is off, or when posting is not allowed. The poster cancels id 1.
 
@@ -256,10 +258,10 @@ dk.rohden.denz.workout.ui        (exists) + RestPanel, RestSlot (fills MiniWorko
 - **`ReminderRules.evaluate(inputs) → ReminderPlan`** (pure): `post` and `withdraw` actions for now, plus `nextWakeAt: Instant?`.
   - Gentle: due at `reminderTime` today if not posted today, the daily cap (3) is not reached, a `TODAY` session exists, nothing was started today, no workout is active, no pin-before-start for that session is visible, and now − due ≤ 60 min.
   - On schedule: for each timed `TODAY` occurrence not started and not reminded, due at its time, grouped by equal time, with the cap, the active check and the 60 min lateness rule.
-  - Missed: at `reminderTime` when the category is on, not posted today, and some pending missed key is not in the ledger.
+  - Missed: from `reminderTime` until the end of the day when the category is on, not posted today, and some pending missed key is not in the ledger. It has no 60 min lateness drop, because it is as useful later the same day.
   - Pin before start: active window [time − 60 min, midnight) for the earliest unstarted timed `TODAY` occurrence, or [`reminderTime`, midnight) for an untimed one, unless dismissed today.
   - Withdraw: a reminder whose occurrence is started, skipped or moved; missed when none of its keys is still pending; pin before start at start or resolution.
-  - Times are local wall-clock in the current zone (`ZonedDateTime.of(today, time, zone)`), so travel and DST follow scheduling D10.
+  - Times are local wall-clock in the current zone (`ZonedDateTime.of(today, time, zone)`), so travel and DST follow scheduling D10. A zone change is seen while the process lives, and otherwise at the next start or wake-up (see Risks).
 - **`ReminderScheduler`** (application scope, started from the background initializer) observes the inputs with `conflate` and `mapLatest` on `Dispatchers.Default`. It applies the immediate actions through the renderers and `NotificationPoster`, writes the ledger, and enqueues unique one-time work `reminders` (`REPLACE`) with `initialDelay = nextWakeAt − now`. It runs whenever the process runs (UI, sync worker, broadcasts), so withdrawals after synced changes happen promptly.
 - **`ReminderWorker`** (`@HiltWorker`) reads each input once (`first()`), runs the same `evaluate`, applies it, and enqueues the next wake-up. It has no constraints (no network). WorkManager persists the work across reboots and process death.
 - **Expiry without wake-ups**: reminder, missed and pin-before-start notifications are posted with `setTimeoutAfter(untilLocalMidnight)`, so day-end removal needs no job.
@@ -273,7 +275,8 @@ dk.rohden.denz.workout.ui        (exists) + RestPanel, RestSlot (fills MiniWorko
 
 - Content intents are explicit activity intents to `MainActivity` with an internal route extra (`workout/{id}`, `session/{occurrence}`, `calendar/today`, `calendar/missed/{programId}`), built by `DenzPendingIntents` with `FLAG_IMMUTABLE`.
 - `MainActivity` maps the extra to the type-safe routes through a small `NotificationRouteParser` that validates the ids.
-- No intent filters are added, so other apps cannot reach these routes.
+- No intent filters are added. `MainActivity` is the exported launcher, so any app can start it with this extra. The route is therefore untrusted: it is validated, and it only navigates. It never changes data. An unknown route, or a workout route without a valid id, is ignored; a malformed session route opens Plan > Calendar on today.
+- The program id in `calendar/missed/{programId}` is written but ignored by the parser: every `calendar/…` route opens Plan > Calendar on today, which shows the missed-sessions prompts of all programs, that program's included.
 - An unknown or deleted target falls back to Plan > Calendar on today (spec "Target gone").
 - `DenzPendingIntents.content(route)` is the one builder for content intents. `body-metrics` adds its `body/entry` route to `NotificationRouteParser` (mapped to its entry destination). Until then the route does not exist.
 
@@ -288,7 +291,7 @@ dk.rohden.denz.workout.ui        (exists) + RestPanel, RestSlot (fills MiniWorko
 - `NotificationsSettingsSection` sits after `WorkoutSettingsSection` and before body-metrics' section (body-metrics D11 expects that order). `SettingsUiState` gains `NotificationsUi` (style, time, category switches, channel-off flags, `PermissionState`, Live Updates allowed). Rows:
   1. a "Notifications are off for Denz" banner row with Turn on, when not `granted`;
   2. a "Live Updates are off for Denz" row on API 36+ when `canPromote()` is false, opening `ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS` with `EXTRA_APP_PACKAGE` (`ActivityNotFoundException` → app notification settings);
-  3. Workout reminders: a segmented choice Off | Gentle | On schedule;
+  3. Workout reminders: the shared `PreferenceChoice` with Off | Gentle | On schedule. It is a radio list with a supporting text per style where the three segments do not fit the row, as on phones, and a segmented choice where they do;
   4. Reminder time: an M3 `TimePicker` dialog with `RegionalSettings.is24Hour`, shown when Gentle, Missed sessions or Pin before start is on;
   5. switch rows for Pinned session, Pin before start, Cooldown finished, Missed sessions and Body metrics, each with a trailing icon button "System settings" (`ACTION_CHANNEL_NOTIFICATION_SETTINGS`) and a `StatusIcon` + "Off in system settings" when the channel is blocked.
 - System state is re-read on `ON_RESUME` off the main thread. Writes are optimistic through `NotificationPrefs`.
@@ -315,7 +318,7 @@ dk.rohden.denz.workout.ui        (exists) + RestPanel, RestSlot (fills MiniWorko
 ### D15. Untrusted inputs
 
 - Intent extras (actions, alarms, dismissals, content routes) are validated (D8, D10). Unknown values do nothing.
-- DataStore JSON (timer, ledger) is parsed strictly. A parse failure resets it to empty, and a timer longer than 600 s or ending more than 600 s in the future is dropped.
+- DataStore JSON (timer, ledger) is parsed strictly. A parse failure resets it to empty, and a timer longer than 600 s, ending more than 600 s in the future or ended more than 5 min ago is dropped.
 - Synced data (names in notification text) is cut to 60 characters and has control characters stripped before it goes into notification text.
 
 ### D16. Konsist and checks added
@@ -354,8 +357,8 @@ A merged-manifest unit test asserts:
 
 - **Main-thread impact**:
   - At SET DONE: one `RestRules.decide` over in-memory maps (microseconds) and a `StateFlow` update in the same dispatcher turn. DataStore writes and the `AlarmManager` call run on IO after it.
-  - Rest panel: draw-phase-only ring animation, one text recomposition per second, `@Immutable` models. The mini bar slot recomposes one text per second.
-  - Notifications: the model is built on `Dispatchers.Default`, rendering and `notify` on a single IO lane, throttled to ≤ 1 post/s. Chronometers count on the system side.
+  - Rest panel: draw-phase-only ring animation, one recomposition of the panel per second and none outside it, `@Immutable` models. The mini bar slot recomposes one text per second.
+  - Notifications: the model is built on `Dispatchers.Default`, rendering and `notify` on a single IO lane, throttled to ≤ 1 post/s except for an immediate update after a card action or the end of a rest. Chronometers count on the system side.
   - Reminders: evaluated off the main thread with `conflate`/`mapLatest`. Projection reads reuse scheduling's memoised flow.
 - **Battery**: one inexact alarm per rest (cancelled on skip or undo), one WorkManager wake-up per planned reminder or daily check (typically 1–4 a day), no polling, no services. Expiry uses `setTimeoutAfter` instead of jobs.
 - **Expected latency** (targets, S25 Ultra, release):
@@ -379,7 +382,7 @@ A merged-manifest unit test asserts:
 - **Attack surface and mitigations**:
   - all receivers are `exported=false` and every `PendingIntent` is explicit and `FLAG_IMMUTABLE` (Konsist, Lint and a manifest test);
   - extras are validated and actions are checked against the current owned workout and set, so stale or forged values change nothing;
-  - no intent filters or deep-link schemes are added;
+  - no intent filters or deep-link schemes are added. `MainActivity` is the exported launcher, so other apps can send it the route extra: it is validated and only navigates, never changing data (D10);
   - card actions require unlock (`setAuthenticationRequired`, assumed);
   - names are cut and sanitised (D15).
 - **Privacy**:
@@ -397,12 +400,13 @@ No cost impact. No Azure resource or paid service is added. All behaviour runs o
 
 - [Inexact alarms can deliver the background "Rest over" late, by tens of seconds when the device is idle or batching] → The pinned card's system-side countdown is always exact. The in-app alert is exact while Denz is on screen. Late alerts beyond 5 min are dropped. The owner measures screen-off latency on the S25 Ultra. If it is unacceptable, a later change may propose exact alarms or a short-lived service for owner approval (outside this change's scope).
 - [Samsung battery optimisation ("sleeping apps") delays WorkManager reminders or alarms] → Reminders tolerate up to 60 min of lateness and are then dropped, never posted out of context. The owner check records the behaviour. Settings is not changed to ask for battery exemptions.
-- [The platform caps `ProgressStyle` segments or points, or Samsung's Now Bar renders the card differently] → Merging trailing pending segments (D8), the instrumented API 36 check, and the owner Now Bar check. The text summary always carries the progress.
+- [The platform caps `ProgressStyle` at 10 segments (read in the platform source, not tried on a device), or Samsung's Now Bar renders the card differently] → Merging neighbouring segments (D8), the instrumented API 36 check, and the owner Now Bar check. The text summary always carries the progress.
 - [Live Update promotion refused for a `LOW` importance channel on some builds] → The instrumented test asserts promotion. If it fails, the channel moves to `DEFAULT` with `setSilent`, using a new channel id, recorded in the PR.
 - [Robolectric may not fully support API 36 notification styles] → API 36 rendering is also covered by the instrumented test in `connectedCheck`.
 - [Unlock-required actions reduce the value of the lock-screen card in the gym] → A conservative default (assumed). A one-line change if the owner prefers actions without unlock (Open Questions).
 - [Card actions in a cold process must rehydrate the workout and history within the broadcast window] → An 8 s timeout inside `goAsync`'s window, measured at < 3 s. On timeout nothing is applied and the card refreshes on the next start.
-- [Two sources of "end of rest" (in-process delay and alarm)] → One timer id and the `alerted` flag dedupe them, with tests for both orders.
+- [Two sources of "end of rest" (in-process delay and alarm)] → One timer id and atomic clearing dedupe them, with tests for both orders.
+- [Flying east while Denz's process is dead: the planned wake-up keeps its old instant, which is later than the same wall-clock time in the new zone] → Known limitation. An On schedule or Gentle reminder can then be late, and is dropped when more than 60 min late; Missed sessions is posted late. Opening Denz or any other process start plans again in the new zone. There is no manifest receiver for time zone changes. Flying west only wakes Denz early, and it then plans again.
 - [Default Gentle reminders and the first-start permission prompt may feel intrusive] → One prompt per install, at a moment where the benefit is visible. Gentle posts at most once a day, and everything can be turned off in one place.
 - [Defaults Off for Missed sessions and Body metrics mean fewer prompts than some users want] → Conservative (assumed, owner can flip the defaults).
 - Trade-off: notification settings and timer state do not sync. Each device asks and remembers on its own. That fits the device-preference rule and keeps the sync contract unchanged.

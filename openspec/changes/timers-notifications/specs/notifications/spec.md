@@ -190,12 +190,17 @@ Denz SHALL post at most 3 Workout reminders per local day (assumed) and never tw
 - **THEN** no reminder is posted at 18:00
 
 ### Requirement: Missed sessions notify once per newly missed session
-When Missed sessions is on, Denz SHALL post at most one Missed sessions notification per local day, at the Reminder time. It SHALL post only when an active program has pending missed sessions that no earlier notification named. It SHALL name them and say that they can be pushed, skipped or picked up. Each session SHALL be named at most once.
+When Missed sessions is on, Denz SHALL post at most one Missed sessions notification per local day, at the Reminder time. It SHALL post only when an active program has pending missed sessions that no earlier notification named. It SHALL name them and say that they can be pushed, skipped or picked up. Each session SHALL be named at most once. A notification the device delayed SHALL still be posted later the same day.
 
 #### Scenario: Newly missed
 - **GIVEN** Missed sessions is on and "Push" planned yesterday was not done or resolved
 - **WHEN** it is the Reminder time today
 - **THEN** one notification "Missed: Push (yesterday)" is posted with the text "Push, skip or pick up the slack in Denz"
+
+#### Scenario: Delayed by the device
+- **GIVEN** Missed sessions is on with Reminder time 17:00, "Push" is newly missed and the device delayed the check until 18:30
+- **WHEN** the delayed check runs
+- **THEN** the notification about "Push" is posted
 
 #### Scenario: Still missed the next day
 - **GIVEN** a notification about "Push" was posted yesterday and "Push" is still pending
@@ -241,7 +246,7 @@ While a workout is active and owned by this device, Denz SHALL keep one ongoing 
 - **THEN** the phone's pinned card disappears and the tablet shows its own
 
 ### Requirement: On Android 16 and later the pinned card is a Live Update
-On Android 16 and later, the pinned card SHALL ask to be promoted as a Live Update. Its progress bar SHALL have one segment per exercise in workout order, sized by set count and coloured by status (completed, partial, skipped, current, pending). A marker SHALL show the current exercise. When the user has turned off Live Updates for Denz, the card SHALL show as standard ongoing, and Settings > Notifications SHALL say so and link to that setting.
+On Android 16 and later, the pinned card SHALL ask to be promoted as a Live Update. A marker on its progress bar SHALL show the current exercise. When the user has turned off Live Updates for Denz, the card SHALL show as standard ongoing, and Settings > Notifications SHALL say so and link to that setting.
 
 #### Scenario: Promoted card
 - **GIVEN** an Android 16 or later device where Live Updates are allowed for Denz
@@ -253,6 +258,20 @@ On Android 16 and later, the pinned card SHALL ask to be promoted as a Live Upda
 - **WHEN** a workout is active
 - **THEN** the card shows as a standard ongoing notification with the same content and actions
 - **AND** Settings > Notifications shows "Live Updates are off for Denz" with a link to that Android setting
+
+### Requirement: The Live Update progress bar shows each exercise's status
+Its progress bar SHALL have one segment per exercise in workout order, sized by set count and coloured by status (completed, partial, skipped, current, pending). When the workout has more exercises than Android can draw as segments (10), neighbouring exercises SHALL be merged, trailing pending ones first. The current exercise SHALL keep its own segment, and the text SHALL state the exact progress.
+
+#### Scenario: More exercises than segments
+- **GIVEN** an Android 16 or later device and a workout with 14 exercises, 2 completed, the third current and 11 pending
+- **WHEN** the card is shown
+- **THEN** its progress bar has 10 segments: one for each of the first 9 exercises and one for the last 5 pending ones together
+- **AND** the third segment is the current exercise alone and the text says "2 of 14 exercises done"
+
+#### Scenario: Late in a long workout
+- **GIVEN** an Android 16 or later device and a workout with 40 exercises where the 39th is current
+- **WHEN** the card is shown
+- **THEN** its progress bar has at most 10 segments and the current exercise has one of its own
 
 #### Scenario: Status not by colour alone
 - **GIVEN** the card is promoted
@@ -449,12 +468,17 @@ Every category SHALL work without network and without sign-in, using only data o
 - **THEN** the phone posts no reminder
 
 ### Requirement: Notifications are light on battery and never stall the app
-The pinned card SHALL be updated only when its content changes and at most once per second; chronometers SHALL count without updates. No notification SHALL be built or posted on the main thread. Background wake-ups SHALL be at most one per rest end plus one per planned reminder or daily check. A card action SHALL apply within 1 s with Denz running and 3 s from a cold start on the reference device (assumed).
+The pinned card SHALL be updated only when its content changes and at most once per second, except that a card action or the end of a rest MAY update it at once. Chronometers SHALL count without updates. No notification SHALL be built or posted on the main thread. Background wake-ups SHALL be at most one per rest end plus one per planned reminder or daily check. A card action SHALL apply within 1 s with Denz running and 3 s from a cold start on the reference device (assumed).
 
 #### Scenario: Rapid logging
 - **GIVEN** the pinned card is shown
 - **WHEN** the user logs 5 sets within 3 seconds in the app
 - **THEN** the card is updated at most 4 times and ends showing the latest state
+
+#### Scenario: Nothing changed
+- **GIVEN** the pinned card already shows the current state
+- **WHEN** a card action or the end of a rest asks for an update that changes nothing on the card
+- **THEN** the card is not posted again
 
 #### Scenario: Cold action
 - **GIVEN** Denz's process was ended while a workout is active and the card is shown

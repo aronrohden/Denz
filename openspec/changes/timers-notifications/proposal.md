@@ -25,7 +25,7 @@ After `workout-logging` the owner can log a real gym session, but Denz does noth
 - **No spam**: duplicates are suppressed, daily caps apply, no reminders while a workout is running, and a reminder is withdrawn once its session starts or is resolved.
 - **Missed sessions**: when the category is on, at most one notification a day about sessions that have newly become missed. It points to the push, skip or pick-up prompt from `scheduling-calendar`.
 - **Pinned session card ("boarding pass")**: always shown while a workout is active on this device, when the category is on and notifications are allowed.
-  - On **Android 16 and later** it is a **Live Update**: a promoted ongoing notification with one progress segment per exercise, coloured by status, a marker at the current exercise and a chronometer. The chronometer shows elapsed workout time, or the rest countdown during rest.
+  - On **Android 16 and later** it is a **Live Update**: a promoted ongoing notification with one progress segment per exercise (neighbours merged above the 10 that Android can draw), coloured by status, a marker at the current exercise and a chronometer. The chronometer shows elapsed workout time, or the rest countdown during rest.
   - It has **Set done** and **Skip** actions ("Skip rest" during rest, "Skip set" otherwise) that change the log directly, without opening the app.
   - Older Android versions get a standard ongoing notification with the same content and actions.
   - There is **no foreground service**. When the user swipes the card away, it stays away until the next interaction with the session.
@@ -87,7 +87,7 @@ After `workout-logging` the owner can log a real gym session, but Denz does noth
   - Background work is limited to one inexact wake-up at the end of each rest and a few reminder jobs per day.
   - Targets are measured at the release performance gate (`play-readiness` D15).
 - **Security**:
-  - New surface: notification content on the lock screen (minimal public versions) and notification actions that change the log (non-exported receivers, immutable explicit pending intents, validated extras, unlock required).
+  - New surface: notification content on the lock screen (minimal public versions) and notification actions that change the log (non-exported receivers, immutable explicit pending intents, validated extras, unlock required). The exported launcher activity also reads a route extra that any app can send: it is validated and only navigates.
   - New permissions: posting notifications (runtime, requested in context), promoted notifications and vibration (install-time).
   - No secrets, accounts or network.
 - **Cost**: no Azure or paid-service cost.
