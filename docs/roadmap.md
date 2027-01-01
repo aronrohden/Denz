@@ -34,8 +34,8 @@ Each change is applied as its own change and PR, and depends only on changes abo
 | 12 | `recovery-validation` (done, archived 2026-12-29) | 8, 11 | - |
 | 13 | `scheduling-calendar` (done, archived 2026-12-30) | 11, 12 | Real-device check, the da-DK and en-US screenshots and the missed-day recording (task 8.4) are still to do |
 | 13a | `defer-performance-to-release` (done, archived 2026-12-30) | - | - |
-| 14 | `workout-logging` | 10, 12, 13 | Owner checkpoint (real gym session, local release build) |
-| 15 | `timers-notifications` | 14 | Samsung Now Bar check on S25 Ultra |
+| 14 | `workout-logging` (done, archived 2027-01-01) | 10, 12, 13 | Owner checkpoint (real gym session, local release build) |
+| 15 | `timers-notifications` (done, archived 2027-01-01) | 14 | Owner check passed on the S25 Ultra |
 | 16 | `records-summary` | 14 | - |
 | 17 | `home-current` | 13, 14, 15, 16 | Owner checkpoint (daily use for a week) |
 | 18 | `progress-views` | 16, 17 | - |
