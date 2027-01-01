@@ -115,7 +115,7 @@ fun WorkoutRoute(
     }
     LeaveWhenGone(state, onNavigateUp, onShowLog)
     AskOnFirstWorkoutStart(viewModel.notificationPermission)
-    FollowVisibility(onShow = viewModel::opened, onHide = viewModel.values::flush)
+    FollowVisibility(onShow = viewModel::opened, onHide = viewModel::hidden)
 
     WorkoutScreen(
         state = state,

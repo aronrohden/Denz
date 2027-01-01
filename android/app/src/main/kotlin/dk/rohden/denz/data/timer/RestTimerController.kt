@@ -102,6 +102,25 @@ class RestTimerController
             }
         }
 
+        /**
+         * For a [change] made without a screen. It sees the stored rest, a set it logs gets the rest it calls for, and
+         * what it leaves is stored before this returns, as the process may end then.
+         */
+        suspend fun <T> withoutScreen(change: suspend () -> T): T {
+            restored.await()
+            rest.awaitLoaded(
+                store.active.value
+                    ?.exercises
+                    .orEmpty()
+                    .mapTo(mutableSetOf()) { it.exerciseId },
+            )
+            val result = change()
+            val running = timer.value
+            timers.save(running)
+            alarm.follow(running)
+            return result
+        }
+
         /** Ends the rest without an alert. */
         fun skip() {
             timer.value = null
@@ -157,21 +176,17 @@ class RestTimerController
         private fun restAfter(completed: WorkoutEvent.SetCompleted): RestTimer? {
             val active = store.active.value ?: return null
             val decision = RestRules.decide(completed, active, rest.info.value) as? RestDecision.Start
-            return decision?.let { timerOf(completed, active.workoutId, it.seconds) }
+            return decision?.let {
+                RestTimer(
+                    id = "${completed.setId}:${completed.at.toEpochMilli()}",
+                    workoutId = active.workoutId,
+                    setId = completed.setId,
+                    startedAt = completed.at,
+                    endsAt = completed.at.plusSeconds(it.seconds.toLong()),
+                    lengthSeconds = it.seconds,
+                )
+            }
         }
-
-        private fun timerOf(
-            completed: WorkoutEvent.SetCompleted,
-            workoutId: String,
-            seconds: Int,
-        ) = RestTimer(
-            id = "${completed.setId}:${completed.at.toEpochMilli()}",
-            workoutId = workoutId,
-            setId = completed.setId,
-            startedAt = completed.at,
-            endsAt = completed.at.plusSeconds(seconds.toLong()),
-            lengthSeconds = seconds,
-        )
 
         /** Runs only while Denz is on screen. A delay stops while the device sleeps, so each return checks again. */
         private suspend fun endWhenOver(running: RestTimer) {

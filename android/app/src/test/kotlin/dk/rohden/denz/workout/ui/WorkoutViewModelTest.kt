@@ -28,6 +28,8 @@ import dk.rohden.denz.domain.workout.SetStatus
 import dk.rohden.denz.domain.workout.SetValues
 import dk.rohden.denz.domain.workout.WorkoutExercise
 import dk.rohden.denz.domain.workout.WorkoutSet
+import dk.rohden.denz.notifications.pinned.PinnedAction
+import dk.rohden.denz.notifications.pinned.PinnedActionRequest
 import dk.rohden.denz.sync.data.UndoPeriod
 import dk.rohden.denz.sync.data.UndoWindow
 import dk.rohden.denz.testing.MasterDataFixture
@@ -150,6 +152,46 @@ class WorkoutViewModelTest {
         assertThat(storedSets()[0].completedAt).isNotNull()
         assertThat(currentSet().id).isEqualTo(storedSets()[1].id)
         assertThat(currentSet().number).isEqualTo(2)
+    }
+
+    private fun setDoneFromTheCard(setId: String) =
+        workouts.await {
+            val publisher = workouts.pinnedSession(dispatcher = Dispatchers.Main, posterDispatcher = Dispatchers.Main)
+            workouts
+                .pinnedActions(publisher)
+                .handle(PinnedActionRequest(PinnedAction.SET_DONE, workoutId, setId = setId))
+        }
+
+    @Test
+    fun aSetLoggedFromTheCardShowsAsDoneAndCanBeUndoneWhenTheScreenIsShown() {
+        startPush()
+        val first = currentSet().id
+        setDoneFromTheCard(first)
+        harness.advanceBy(defaultPeriod.current().toMillis() * 2)
+
+        viewModel.opened()
+        harness.awaitTrue { state.canUndoSet }
+        viewModel.undoSet()
+
+        awaitStored { storedSets()[0].status == SetStatus.Known.PENDING }
+        assertThat(storedSets()[0].values).isEqualTo(SetValues(reps = 8, weightKg = 60.0))
+        harness.awaitTrue { currentSet().id == first }
+        assertThat(workouts.rest.state.value).isNull()
+    }
+
+    @Test
+    fun aSetLoggedFromTheCardWhileTheScreenIsUpReplacesTheUndo() {
+        startPush()
+        viewModel.opened()
+        setDone()
+        val second = currentSet().id
+
+        setDoneFromTheCard(second)
+        harness.awaitTrue { workouts.interactions.pendingUndo.value == null }
+        viewModel.undoSet()
+
+        awaitStored { storedSets()[1].status == SetStatus.Known.PENDING }
+        assertThat(storedSets()[0].status).isEqualTo(SetStatus.Known.COMPLETED)
     }
 
     @Test

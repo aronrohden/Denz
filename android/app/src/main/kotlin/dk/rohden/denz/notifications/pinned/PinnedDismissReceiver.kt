@@ -9,8 +9,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-private val uuid = Regex("""[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}""")
-
 /** Receives the delete intent of the pinned card. */
 @AndroidEntryPoint
 class PinnedDismissReceiver : BroadcastReceiver() {

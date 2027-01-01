@@ -191,7 +191,25 @@ class WorkoutViewModel
                 .flowOn(dispatcher)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), WorkoutUiState())
 
-        fun opened() = interactions.signal()
+        private val onScreen = MutableStateFlow(false)
+
+        init {
+            // The Undo of a set logged from the card, offered once the screen shows it.
+            viewModelScope.launch {
+                combine(onScreen, interactions.pendingUndo) { shown, _ -> shown }
+                    .collect { shown -> if (shown) interactions.takeUndo(workoutId)?.let(::offerUndo) }
+            }
+        }
+
+        fun opened() {
+            onScreen.value = true
+            interactions.signal()
+        }
+
+        fun hidden() {
+            onScreen.value = false
+            values.flush()
+        }
 
         /** Completes the set the button showed; a second tap before the screen moved on does nothing and is false. */
         fun setDone(setId: String): Boolean {

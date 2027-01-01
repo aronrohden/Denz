@@ -31,6 +31,7 @@ import dk.rohden.denz.notifications.NotificationGate
 import dk.rohden.denz.notifications.NotificationPermission
 import dk.rohden.denz.notifications.NotificationPoster
 import dk.rohden.denz.notifications.NotificationPrefs
+import dk.rohden.denz.notifications.pinned.PinnedActionHandler
 import dk.rohden.denz.notifications.pinned.PinnedCardRenderer
 import dk.rohden.denz.notifications.pinned.PinnedDismissal
 import dk.rohden.denz.notifications.pinned.PinnedSessionPublisher
@@ -134,6 +135,17 @@ internal class WorkoutFixture(
             dispatcher,
         )
     }
+
+    /** The buttons of the card [publisher] keeps, in the process there is now. */
+    fun pinnedActions(publisher: PinnedSessionPublisher = pinnedSession()) =
+        PinnedActionHandler(
+            store,
+            rest,
+            HistoryReader(data.database, Dispatchers.Default),
+            data.queue,
+            interactions,
+            publisher,
+        )
 
     val repository = WorkoutRepository(data.database, writer, data.clock)
 

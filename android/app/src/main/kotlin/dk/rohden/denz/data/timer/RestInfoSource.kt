@@ -8,14 +8,15 @@ import dk.rohden.denz.domain.timer.ExerciseRestInfo
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -33,15 +34,23 @@ class RestInfoSource
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
         @ApplicationScope scope: CoroutineScope,
     ) {
-        val info: StateFlow<Map<String, ExerciseRestInfo>> =
-            store.active
-                .map { workout -> workout?.exercises.orEmpty().mapTo(mutableSetOf()) { it.exerciseId } }
-                .distinctUntilChanged()
-                .flatMapLatest { ids ->
-                    if (ids.isEmpty()) {
-                        flowOf(emptyMap())
-                    } else {
-                        exercises.observeByIds(ids).map { known ->
+        private val read = MutableStateFlow<Map<String, ExerciseRestInfo>>(emptyMap())
+
+        /** The ids [read] was last read for. */
+        private val readFor = MutableStateFlow<Set<String>>(emptySet())
+
+        val info: StateFlow<Map<String, ExerciseRestInfo>> = read.asStateFlow()
+
+        init {
+            scope.launch(dispatcher) {
+                store.active
+                    .map { workout -> workout?.exercises.orEmpty().mapTo(mutableSetOf()) { it.exerciseId } }
+                    .distinctUntilChanged()
+                    .flatMapLatest { ids ->
+                        val found = if (ids.isEmpty()) flowOf(emptyList()) else exercises.observeByIds(ids)
+                        found.map { ids to it }
+                    }.collect { (ids, known) ->
+                        read.value =
                             known.associate { exercise ->
                                 exercise.id to
                                     ExerciseRestInfo(
@@ -49,8 +58,13 @@ class RestInfoSource
                                         exercise.muscles.mapTo(mutableSetOf()) { it.id },
                                     )
                             }
-                        }
+                        readFor.value = ids
                     }
-                }.flowOn(dispatcher)
-                .stateIn(scope, SharingStarted.Eagerly, emptyMap())
+            }
+        }
+
+        /** Returns once [info] holds what storage has of [ids]. */
+        suspend fun awaitLoaded(ids: Set<String>) {
+            readFor.first { it.containsAll(ids) }
+        }
     }

@@ -59,6 +59,7 @@ class PinnedCardRenderer
                             putExtra(PinnedDismissReceiver.EXTRA_WORKOUT_ID, model.workoutId)
                         },
                     )
+                    requests(model).forEach { addAction(button(it)) }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
                         setRequestPromotedOngoing(true)
                         setStyle(segments(model))
@@ -67,6 +68,46 @@ class PinnedCardRenderer
                     }
                 }
             }
+        }
+
+        private fun requests(model: PinnedCardModel): List<PinnedActionRequest> {
+            val setId = model.set?.setId
+            val setDone =
+                PinnedActionRequest(PinnedAction.SET_DONE, model.workoutId, setId = setId)
+                    .takeIf { model.actions.setDone }
+            val skip =
+                when (model.actions.skip) {
+                    CardSkip.SET -> {
+                        PinnedActionRequest(PinnedAction.SKIP_SET, model.workoutId, setId = setId)
+                    }
+
+                    CardSkip.REST -> {
+                        PinnedActionRequest(PinnedAction.SKIP_REST, model.workoutId, timerId = model.rest?.timerId)
+                    }
+
+                    null -> {
+                        null
+                    }
+                }
+            return listOfNotNull(setDone, skip)
+        }
+
+        /** Used only once the device is unlocked. */
+        private fun button(request: PinnedActionRequest): NotificationCompat.Action {
+            val label =
+                when (request.action) {
+                    PinnedAction.SET_DONE -> R.string.notification_pinned_set_done
+                    PinnedAction.SKIP_SET -> R.string.workout_skip_set
+                    PinnedAction.SKIP_REST -> R.string.notification_pinned_skip_rest
+                }
+            val press =
+                pendingIntents.broadcast(PinnedActionReceiver::class.java, request.action.ordinal) {
+                    request.writeTo(this)
+                }
+            return NotificationCompat.Action
+                .Builder(null, context.getString(label), press)
+                .setAuthenticationRequired(true)
+                .build()
         }
 
         private fun line(model: PinnedCardModel): String? =

@@ -21,6 +21,7 @@ import dk.rohden.denz.data.timer.RestTimerController
 import dk.rohden.denz.data.workout.ActiveWorkoutStore
 import dk.rohden.denz.data.workout.InstallId
 import dk.rohden.denz.di.ApplicationScope
+import dk.rohden.denz.domain.workout.SetStatus
 import dk.rohden.denz.notifications.NotificationCategory
 import dk.rohden.denz.testing.restEntry
 import dk.rohden.denz.testing.restWorkout
@@ -56,6 +57,7 @@ class PinnedCardDeliveryTest {
 
     // The device state file is one for the whole test run, so each test has its own workout.
     private val workoutId = UUID.randomUUID().toString()
+    private val setIds = List(2) { UUID.randomUUID().toString() }
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val manager = context.getSystemService(NotificationManager::class.java)
 
@@ -105,7 +107,9 @@ class PinnedCardDeliveryTest {
     private fun card(): Notification {
         val owner = scope.async { installId.get() }
         await { owner.isCompleted }
-        val workout = restWorkout(owner.getCompleted(), restEntry("press", 90.0, 90.0), id = workoutId)
+        val press = restEntry("press", 90.0, 90.0)
+        val sets = press.sets.zip(setIds) { set, id -> set.copy(id = id) }
+        val workout = restWorkout(owner.getCompleted(), press.copy(sets = sets), id = workoutId)
         rest.start()
         val started = scope.async { store.start(workout).await() }
         await { started.isCompleted && store.active.value != null }
@@ -139,6 +143,38 @@ class PinnedCardDeliveryTest {
         val refreshed = scope.async { publisher.refresh() }
         await { refreshed.isCompleted }
         assertThat(shown()).isNull()
+    }
+
+    private fun statusOfTheFirstSet() =
+        store.workout.value
+            ?.set(setIds.first())
+            ?.status
+
+    @Test
+    fun theSetDoneButtonLogsTheSet() {
+        val button = card().actions.single { it.title.toString() == string(R.string.notification_pinned_set_done) }
+
+        button.actionIntent.send()
+
+        await { statusOfTheFirstSet() == SetStatus.Known.COMPLETED }
+        await { rest.state.value?.setId == setIds.first() }
+    }
+
+    @Test
+    fun aButtonBroadcastWithForeignExtrasChangesNothing() {
+        card()
+
+        listOf("resting", "x".repeat(10_000)).forEach { id ->
+            context.sendBroadcast(
+                Intent(context, PinnedActionReceiver::class.java)
+                    .putExtra(PinnedActionRequest.EXTRA_ACTION, PinnedAction.SKIP_SET.code)
+                    .putExtra(PinnedActionRequest.EXTRA_WORKOUT_ID, workoutId)
+                    .putExtra(PinnedActionRequest.EXTRA_SET_ID, id),
+            )
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertThat(statusOfTheFirstSet()).isEqualTo(SetStatus.Known.PENDING)
     }
 
     @Test

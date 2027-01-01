@@ -1054,4 +1054,6 @@
         <item quantity="one">%1$d rep</item>
         <item quantity="other">%1$d reps</item>
     </plurals>
+    <string name="notification_pinned_set_done">Set done</string>
+    <string name="notification_pinned_skip_rest">Skip rest</string>
 </resources>

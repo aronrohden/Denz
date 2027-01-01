@@ -74,6 +74,11 @@
             android:name=".data.timer.RestEndReceiver"
             android:exported="false" />
 
+        <!-- The buttons of the workout's card: Set done, Skip set and Skip rest. -->
+        <receiver
+            android:name=".notifications.pinned.PinnedActionReceiver"
+            android:exported="false" />
+
         <!-- Told when the user swipes the workout's card away. -->
         <receiver
             android:name=".notifications.pinned.PinnedDismissReceiver"

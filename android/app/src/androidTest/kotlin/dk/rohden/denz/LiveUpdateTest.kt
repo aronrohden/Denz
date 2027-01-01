@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.SystemClock
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -24,6 +25,9 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
@@ -32,10 +36,13 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.regex.Pattern
 
 private const val TIMEOUT_MILLIS = 20_000L
 private const val PINNED_ID = 1
 private const val EXERCISE = "Chest Press"
+private const val WEIGHT_LABEL = "Weight"
+private const val POLL_MILLIS = 100L
 
 /** The pinned card as a real Android 16 or later takes it. */
 @SdkSuppress(minSdkVersion = Build.VERSION_CODES.BAKLAVA)
@@ -46,6 +53,8 @@ class LiveUpdateTest {
 
     @get:Rule
     val composeRule = createEmptyComposeRule()
+
+    private val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
 
     @Before
     fun allowNotifications() {
@@ -79,6 +88,62 @@ class LiveUpdateTest {
             discard()
         }
         composeRule.waitUntil(TIMEOUT_MILLIS) { card() == null }
+    }
+
+    @Test
+    fun setDoneAndSkipRestFromTheShadeChangeTheLogAndTheCardAndSetDoneCanBeUndoneInDenz() {
+        val scenario = launch()
+        startWorkoutWithAnExercise()
+        try {
+            enter(context.getString(R.string.workout_field_reps), "8")
+            enter(WEIGHT_LABEL, "60")
+            composeRule.waitForIdle()
+            device.pressHome()
+
+            tapInShade(context.getString(R.string.notification_pinned_set_done))
+            awaitCardText { it.startsWith(context.getString(R.string.notification_pinned_rest)) && "Set 2 of" in it }
+
+            tapInShade(context.getString(R.string.notification_pinned_skip_rest))
+            awaitCardText { it.startsWith("Barbell") && "Set 2 of" in it }
+
+            device.pressBack()
+            checkNotNull(card()).contentIntent.send()
+            val undo = hasText(context.getString(R.string.action_undo)) and hasClickAction()
+            await(undo)
+            await(hasContentDescription(context.getString(R.string.workout_status_completed)))
+            composeRule.onNode(undo).performClick()
+
+            awaitCardText { "Set 1 of" in it }
+        } finally {
+            device.pressBack()
+            checkNotNull(card()).contentIntent.send()
+            await(hasText(context.getString(R.string.workout_set_done)))
+            discard()
+            scenario.close()
+        }
+    }
+
+    private fun enter(
+        label: String,
+        value: String,
+    ) {
+        val field = hasSetTextAction() and hasText(label, substring = true)
+        await(field)
+        composeRule.onNode(field).performScrollTo().performTextReplacement(value)
+    }
+
+    private fun tapInShade(label: String) {
+        device.openNotification()
+        val button = By.text(Pattern.compile(Pattern.quote(label), Pattern.CASE_INSENSITIVE))
+        checkNotNull(device.wait(Until.findObject(button), TIMEOUT_MILLIS)) { "No $label in the shade" }.click()
+    }
+
+    private fun awaitCardText(condition: (String) -> Boolean) {
+        val until = SystemClock.uptimeMillis() + TIMEOUT_MILLIS
+        while (card()?.text()?.let(condition) != true) {
+            check(SystemClock.uptimeMillis() < until) { "The card reads ${card()?.text()}" }
+            SystemClock.sleep(POLL_MILLIS)
+        }
     }
 
     private fun card(): Notification? = manager.activeNotifications.firstOrNull { it.id == PINNED_ID }?.notification
