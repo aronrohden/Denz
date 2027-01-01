@@ -22,11 +22,11 @@ Rules for every task:
 
 ## 3. The dev apply command plans and applies on Linux, and a plan shown there cannot be replaced by a second run
 
-- [ ] 3.1 Create and verify the apply folder on Linux per design D3 (requirement "Only the plan that was shown is applied", scenario "Plan files cannot be kept private"). Verify with `apply dev refuses a private folder*` for a linked folder, an open one and a missing local data folder
-- [ ] 3.2 Allow one run per user and machine on Linux per design D4 (scenarios "A second run on the same machine" and "A run ended without cleaning up"). Verify with `apply dev second run*` cases that use a second process: while planning, asking and applying, after a kill, and with locking switched off
-- [ ] 3.3 Prove that a plan changed after it was checked is not applied on Linux (scenario "The plan is changed after it was checked"). Verify with the changed-plan cases of `apply dev*`, with the change made by a program outside .NET
-- [ ] 3.4 Make the remaining `apply dev*` cases pass on Linux (requirement "One local command applies dev infrastructure", scenarios "The same command on Linux" and "Unsupported operating system"). Verify with `-CaseFilter 'apply dev*'`, including the script cases that run in their own process
-- [ ] 3.5 Describe both systems in the apply section of `infra/owner/README.md`: requirements, plan folder, second run, the accepted last-moment risk, a clone inside a private home folder, and `tmux` or `screen` over SSH. Verify each named path and message against the code
+- [x] 3.1 Create and verify the apply folder on Linux per design D3 (requirement "Only the plan that was shown is applied", scenario "Plan files cannot be kept private"). Verify with `apply dev refuses a private folder*` for a linked folder, an open one and a missing local data folder
+- [x] 3.2 Allow one run per user and machine on Linux per design D4 (scenarios "A second run on the same machine" and "A run ended without cleaning up"). Verify with `apply dev second run*` cases that use a second process: while planning, asking and applying, after a kill, and with locking switched off
+- [x] 3.3 Prove that a plan changed after it was checked is not applied on Linux (scenario "The plan is changed after it was checked"). Verify with the changed-plan cases of `apply dev*`, with the change made by a program outside .NET
+- [x] 3.4 Make the remaining `apply dev*` cases pass on Linux (requirement "One local command applies dev infrastructure", scenarios "The same command on Linux" and "Unsupported operating system"). Verify with `-CaseFilter 'apply dev*'`, including the script cases that run in their own process
+- [x] 3.5 Describe both systems in the apply section of `infra/owner/README.md`: requirements, plan folder, second run, the accepted last-moment risk, a clone inside a private home folder, and `tmux` or `screen` over SSH. Verify each named path and message against the code
 
 ## 4. Someone starting on either machine finds instructions that match it
 

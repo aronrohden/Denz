@@ -34,7 +34,7 @@ Dev infrastructure is applied with [one command](#apply-dev-infrastructure). Sta
 
 ### Apply dev infrastructure
 
-Run it from any clone on any Windows PC with PowerShell 7.4+, Git, Terraform 1.14.9 and the owner's `az` sign-in to the `rohdenfamily` tenant and the dev subscription. It needs no file, record or clearance from an earlier operation or another PC.
+Run it from any clone on any Windows or Linux machine with PowerShell 7.4+, Git, Terraform 1.14.9 and the owner's `az` sign-in to the `rohdenfamily` tenant and the dev subscription. Other operating systems are refused before sign-in. It needs no file, record or clearance from an earlier operation or another machine.
 
 ```powershell
 pwsh -NoProfile -File infra/apply-dev.ps1
@@ -44,7 +44,8 @@ The command applies the foundation (`infra/bootstrap`) and then dev compute (`in
 
 Before planning a root, it stops with the reason and changes nothing unless all of this holds:
 
-- Terraform is 1.14.9 and the shell has no `CI`, `TF_`, `ARM_`, `AZAPI_`, `AZURE_` or Git override variable (`AZURE_DEVOPS_EXT_PAT` counts) and no Terraform CLI configuration file.
+- Terraform is 1.14.9 and the shell has no `CI`, `TF_`, `ARM_`, `AZAPI_`, `AZURE_` or Git override variable (`AZURE_DEVOPS_EXT_PAT` counts) and no Terraform CLI configuration file where [Terraform reads it](#repeatable-bootstrap-drift-check) on that system.
+- On Linux, [no other run](#one-run-at-a-time-and-what-linux-does-not-hold) of the command by your user is active on the machine.
 - `origin` is `github.com/aronrohden/Denz`, over HTTPS or SSH.
 - No `errored.tfstate` is left in either root.
 - Everything under `infra/` and `backend/scripts/publish-dev.ps1`, which the command loads, is committed, including files Git ignores that Terraform would load. The commit need not be pushed or merged.
@@ -77,15 +78,34 @@ An agent shows the summary in the conversation and runs `-Apply` only after the 
 | `1` | Stopped, declined or failed |
 | `2` | `-PlanOnly` kept a plan with changes |
 
-Plans lie in `%LOCALAPPDATA%\Denz\apply-dev\<root>`, at most one per root. A plan is deleted after a no, an apply attempt or when a new run plans that root; one kept by `-PlanOnly` stays until then. Losing the folder costs nothing: plan again.
+Plans lie in one folder per root, at most one per root:
+
+| System | Folder |
+|---|---|
+| Windows | `%LOCALAPPDATA%\Denz\apply-dev\<root>` |
+| Linux | `~/.local/share/Denz/apply-dev/<root>`, or `$XDG_DATA_HOME/Denz/apply-dev/<root>` when that variable is set |
+
+A folder that is a link or that other ordinary users can open stops the command before Terraform opens the state. On Linux that means the `apply-dev` folder and each root's folder: they must belong to you and have no group or other permissions. The command creates them with mode `0700`, together with a missing local data folder, and never repairs an existing one: check what it holds, then fix or delete it. A plan is deleted after a no, an apply attempt or when a new run plans that root; one kept by `-PlanOnly` stays until then. Losing the folder costs nothing: plan again.
+
+#### One run at a time, and what Linux does not hold
+
+On Linux one run of the command per user and machine is allowed, also while it waits for your answer, because a new run deletes the kept plans. A second run stops before planning with `Another run of this command is active on this machine.` and leaves the kept plans as they are. The lock is the file `run.lock` in the `apply-dev` folder. It is released when the run ends, also when it is killed or crashes: leave the file there. If file locking is switched off (`DOTNET_SYSTEM_IO_DISABLEFILELOCKING`) or the file system ignores it, the command stops with `File locking is switched off or ignored here, so a second run could not be stopped.` Windows has no such lock: a plan that a second run deletes or replaces makes the first stop with `The plan is gone` or `The plan file differs from the one shown`, and a plan being applied cannot be deleted.
+
+The plan is compared with the one shown immediately before the apply. On Windows the file then stays locked until the apply ends. A file hold on Linux stops no other program: a change that another program of your own user makes after that comparison is not prevented. That account can already change Azure directly.
+
+On Linux, also:
+
+- Keep the clone inside a home folder that other users cannot open. Terraform writes `errored.tfstate` into the clone with your umask.
+- Over SSH, run the command inside `tmux` or `screen`. A dropped session ends Terraform during an apply, which can leave a lease on the state and partial changes, as closing the console window does on Windows.
 
 ### After a failed or stopped apply
 
 | The command says | Do |
 |---|---|
 | `foundation apply failed` or `compute apply failed` with Terraform's error | Fix the cause and run the command again. Terraform kept what it created, and the new plan holds only what is left. Nothing has to be cleared first |
-| `Terraform could not save the state to Azure` or `Unsaved state exists` | Keep `errored.tfstate`. It may be the only record of what was created. [Restore it](#one-off-state-restore) on that PC before anything else is applied. Other PCs cannot see the file, so nothing stops them |
+| `Terraform could not save the state to Azure` or `Unsaved state exists` | Keep `errored.tfstate`. It may be the only record of what was created. [Restore it](#one-off-state-restore) on that machine before anything else is applied. Other machines cannot see the file, so nothing stops them |
 | `state is in use` | Wait until the other apply or deployment has finished, then run again. Do not break the lock |
+| `Another run of this command is active on this machine` | Finish or stop that run, then run again. Do not delete `run.lock` |
 | `Saved plan is stale` | The state changed after planning. Run again and read the new plan |
 | `The <name> state in Azure is not usable` | Never create a new state. Diagnose the blob and its versions and [restore it](#one-off-state-restore) |
 | `main has infrastructure changes that this branch lacks` | Merge `origin/main` and run again |

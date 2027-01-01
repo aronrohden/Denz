@@ -132,6 +132,26 @@ function Invoke-FixtureDevRun {
     return @{ Code = $code; Output = ($lines -join "`n") }
 }
 
+# On Linux the change comes from a program outside .NET, which no file hold of the command can bind.
+function Set-FixtureChangedPlan {
+    param([string]$Plan, [string]$Change)
+    if ($IsLinux) {
+        $command = switch ($Change) {
+            'altered' { 'printf x >> "$1"' }
+            'replaced' { 'printf "another plan" > "$1.new" && mv "$1.new" "$1"' }
+            'removed' { 'rm "$1"' }
+        }
+        & sh -c $command sh $Plan
+        if ($LASTEXITCODE) { throw 'The plan was not changed.' }
+        return
+    }
+    switch ($Change) {
+        'altered' { [IO.File]::AppendAllText($Plan,'x') }
+        'replaced' { [IO.File]::WriteAllText($Plan,'another plan') }
+        'removed' { [IO.File]::Delete($Plan) }
+    }
+}
+
 # Runs a case in a fresh clone. The functions below are the only Azure and console the command sees.
 function Invoke-FixtureDev {
     param([scriptblock]$Check, [string]$Main = $fixtureMain, [string]$Compute = $fixtureCompute)
@@ -280,14 +300,7 @@ Test-Case 'apply dev refuses a second use of the same plan' {
 foreach ($change in 'altered','replaced','removed') {
     Test-Case "apply dev refuses a plan file that was $change after it was shown" {
         Invoke-FixtureDev {
-            $console.Hook = {
-                $plan = Join-Path $devPrivateDirectory 'foundation/plan.tfplan'
-                switch ($change) {
-                    'altered' { [IO.File]::AppendAllText($plan,'x') }
-                    'replaced' { [IO.File]::WriteAllText($plan,'another plan') }
-                    'removed' { [IO.File]::Delete($plan) }
-                }
-            }
+            $console.Hook = { Set-FixtureChangedPlan (Join-Path $devPrivateDirectory 'foundation/plan.tfplan') $change }
             $run = Invoke-FixtureDevRun
             $expected = if ($change -ceq 'removed') { 'The plan is gone.' } else { 'The plan file differs from the one shown.' }
             Assert-Fixture ($run.Code -eq 1 -and $run.Output -clike "*Stopped: $expected Nothing was applied.*") "Not refused: $($run.Output)"
@@ -603,6 +616,7 @@ foreach ($scenario in $identityCases.Keys) {
     Test-Case "apply dev tools and sign-in check: $scenario" {
         Invoke-FixtureDev {
             $previousClient, $previousVariable, $previousData, $previousGit = $env:ARM_CLIENT_ID, $env:TF_VAR_location, $env:APPDATA, $env:GIT_DIR
+            $previousHome = $env:HOME
             try {
                 if ($scenario -cin 'signed out','wrong tenant','wrong subscription','service principal') {
                     ${function:Connect-Owner} = $realConnectOwner
@@ -623,9 +637,11 @@ foreach ($scenario in $identityCases.Keys) {
                     'authentication override' { $env:ARM_CLIENT_ID = 'fixture' }
                     'variable override' { $env:TF_VAR_location = 'fixture' }
                     'terraform CLI configuration' {
-                        $env:APPDATA = Join-Path (Split-Path $dev.Clone -Parent) 'appdata'
-                        $null = [IO.Directory]::CreateDirectory("$env:APPDATA/terraform.d")
-                        [IO.File]::WriteAllText("$env:APPDATA/terraform.d/extra.tfrc",'')
+                        $settings = Join-Path (Split-Path $dev.Clone -Parent) 'settings'
+                        if ($IsWindows) { $env:APPDATA = $settings; $folder = "$settings/terraform.d" }
+                        else { $env:HOME = $settings; $folder = "$settings/.terraform.d" }
+                        $null = [IO.Directory]::CreateDirectory($folder)
+                        [IO.File]::WriteAllText("$folder/extra.tfrc",'')
                     }
                     'Git override' { $env:GIT_DIR = Join-Path $dev.Origin '.git' }
                     'wrong terraform version' {
@@ -643,6 +659,7 @@ foreach ($scenario in $identityCases.Keys) {
             finally {
                 $env:ARM_CLIENT_ID, $env:TF_VAR_location = $previousClient, $previousVariable
                 $env:APPDATA = $previousData
+                $env:HOME = $previousHome
                 [Environment]::SetEnvironmentVariable('GIT_DIR',($previousGit ?? [NullString]::Value))
             }
         }
@@ -670,17 +687,22 @@ foreach ($scenario in 'missing','empty','oversized','malformed','unreadable','an
     }
 }
 
-# The script in its own process, so it has to load everything it uses by itself.
-Test-Case 'apply dev script runs on its own' {
-    $dir = [IO.Directory]::CreateTempSubdirectory('denz-apply-dev-script-')
-    try {
-        $dev = New-FixtureDevClone $dir.FullName $fixtureMain
-        $worker = Join-Path $dir.FullName 'worker.ps1'
-        [IO.File]::WriteAllText($worker,@'
-param($Script, $Clone, $Private, $State, $FoundationState, $ComputeState)
+Test-Case 'apply dev refuses an unsupported system before sign-in' {
+    Invoke-FixtureDev {
+        $run = Invoke-OnUnsupportedSystem { Invoke-FixtureDevRun }
+        Assert-Fixture ($run.Code -eq 1 -and $run.Output -ceq 'Stopped: Unsupported operating system.') "Not refused: $($run.Output)"
+        Assert-Fixture (!$calls.Count -and !$azure.Requests.Count -and !$console.Prompts.Count -and
+            !(Test-Path -LiteralPath $devPrivateDirectory)) "Went on: $calls"
+    }
+}
+
+# The command in a process of its own with stand-ins for Azure. An empty $Private leaves the script's own folder.
+# With -Hold it stops at its prompt, with a child process running, and writes the child's ID to that file.
+$fixtureDevWorker = @'
+param($Script, $Clone, $Private, $State, $FoundationState, $ComputeState, [switch]$PlanOnly, [string]$Apply, [string]$Hold)
 . $Script
 $devRepository = $Clone
-$devPrivateDirectory = $Private
+if ($Private) { $devPrivateDirectory = $Private }
 $devRoots.foundation.Backend = @{ type = 'local'; config = @{ path = $FoundationState.Replace('\','/') } }
 $devRoots.compute.Backend = @{ type = 'local'; config = @{ path = $ComputeState.Replace('\','/') } }
 function Test-DenzOrigin { $true }
@@ -701,14 +723,36 @@ function Send-OwnerRequest {
     @{ Status = 200; Bytes = $bytes; Length = [long]$bytes.Length; ETag = '"stable"'; 'x-ms-version-id' = $version
         'x-ms-lease-status' = 'unlocked'; 'x-ms-lease-state' = 'available' }
 }
-function Read-Host { 'yes' }
+function Read-Host {
+    if ($Hold) {
+        $child = [Diagnostics.Process]::Start('sleep','600')
+        [IO.File]::WriteAllText("$Hold.new","$($child.Id)")
+        [IO.File]::Move("$Hold.new",$Hold)
+        Start-Sleep -Seconds 600
+    }
+    'yes'
+}
 $code = -1
-Invoke-DevApply ([ref]$code)
+Invoke-DevApply ([ref]$code) -PlanOnly:$PlanOnly -Apply $Apply
 exit $code
-'@)
+'@
+
+function Get-FixtureDevWorkerArgument {
+    param($Dev, [string]$Private)
+    $worker = Join-Path (Split-Path $Dev.Clone -Parent) 'worker.ps1'
+    [IO.File]::WriteAllText($worker,$fixtureDevWorker)
+    '-NoProfile','-NonInteractive','-File',$worker,(Join-Path $PSScriptRoot '../apply-dev.ps1'),$Dev.Clone,$Private,
+        (ConvertTo-Json (Get-FixtureDevState) -Depth 10 -Compress),$Dev.State,$Dev.Compute.State
+}
+
+# The script in its own process, so it has to load everything it uses by itself.
+Test-Case 'apply dev script runs on its own' {
+    $dir = [IO.Directory]::CreateTempSubdirectory('denz-apply-dev-script-')
+    try {
+        $dev = New-FixtureDevClone $dir.FullName $fixtureMain
+        $arguments = Get-FixtureDevWorkerArgument $dev (Join-Path $dir.FullName 'private')
         $script = Join-Path $PSScriptRoot '../apply-dev.ps1'
-        $state = ConvertTo-Json (Get-FixtureDevState) -Depth 10 -Compress
-        $output = @(pwsh -NoProfile -NonInteractive -File $worker $script $dev.Clone (Join-Path $dir.FullName 'private') $state $dev.State $dev.Compute.State *>&1) -join "`n"
+        $output = @(pwsh @arguments *>&1) -join "`n"
         Assert-Fixture ($LASTEXITCODE -eq 0 -and $output -clike '*A second plan confirms that nothing is left to change.*') "Failed: $output"
         Assert-Fixture ((Get-FixtureStateResource $dev) -join ',' -ceq 'terraform_data.group') 'Not applied.'
         Assert-Fixture ($output -clike '*compute: no changes.*') "Compute not planned: $output"
@@ -878,7 +922,7 @@ foreach ($scenario in 'unknown hash','changed file','replaced by a newer plan','
             $options = @{}
             switch ($scenario) {
                 'unknown hash' { $digest = '0' * 64 }
-                'changed file' { [IO.File]::AppendAllText((Join-Path $devPrivateDirectory 'foundation/plan.tfplan'),'x') }
+                'changed file' { Set-FixtureChangedPlan (Join-Path $devPrivateDirectory 'foundation/plan.tfplan') altered }
                 'replaced by a newer plan' {
                     Set-FixtureDevMain $dev ($fixtureMain.Replace('"one"','"two"'))
                     $null = Invoke-FixtureDevPlanOnly
@@ -990,7 +1034,10 @@ foreach ($scenario in @('none') + @($productionCases.Keys)) {
 Test-Case 'apply dev has no production target and applies nothing without a kept plan hash' {
     $dir = [IO.Directory]::CreateTempSubdirectory('denz-apply-dev-arguments-')
     $path = $env:PATH
+    $data = $env:XDG_DATA_HOME
     try {
+        # On Linux the script locks its own private folder, which must not be the real one.
+        $env:XDG_DATA_HOME = Join-Path $dir.FullName 'data'
         $marker = Join-Path $dir.FullName 'called'
         Set-FixtureStandIn $dir.FullName terraform -Record $marker -Output '{"terraform_version":"1.14.9"}'
         Set-FixtureStandIn $dir.FullName az -Record $marker -ExitCode 1
@@ -1011,6 +1058,7 @@ Test-Case 'apply dev has no production target and applies nothing without a kept
     }
     finally {
         $env:PATH = $path
+        [Environment]::SetEnvironmentVariable('XDG_DATA_HOME',($data ?? [NullString]::Value))
         Remove-Item -LiteralPath $dir.FullName -Recurse -Force
     }
 }
@@ -1154,24 +1202,57 @@ foreach ($status in 404,403) {
     }
 }
 
-foreach ($mode in 'asked','kept') {
-    Test-Case "apply dev keeps the plan file from being written while Terraform reads it, $mode" {
-        Invoke-FixtureDev {
-            if ($mode -ceq 'kept') { $plan = Invoke-FixtureDevPlanOnly }
-            $blocked = [Collections.Generic.List[string]]::new()
-            function Invoke-DevTerraform {
-                param([string]$Directory, [string[]]$Arguments, [string]$DataDirectory, [switch]$Live)
-                # A kept plan is exported under the same hold as it is applied.
-                if ($Arguments[0] -ceq 'apply' -or ($mode -ceq 'kept' -and $Arguments[0] -ceq 'show')) {
-                    try { [IO.File]::AppendAllText((Join-Path $devPrivateDirectory 'foundation/plan.tfplan'),'x') }
-                    catch [Management.Automation.MethodInvocationException] { $blocked.Add($Arguments[0]) }
+if ($IsWindows) {
+    foreach ($mode in 'asked','kept') {
+        Test-Case "apply dev keeps the plan file from being written while Terraform reads it, $mode" {
+            Invoke-FixtureDev {
+                if ($mode -ceq 'kept') { $plan = Invoke-FixtureDevPlanOnly }
+                $blocked = [Collections.Generic.List[string]]::new()
+                function Invoke-DevTerraform {
+                    param([string]$Directory, [string[]]$Arguments, [string]$DataDirectory, [switch]$Live)
+                    # A kept plan is exported under the same hold as it is applied.
+                    if ($Arguments[0] -ceq 'apply' -or ($mode -ceq 'kept' -and $Arguments[0] -ceq 'show')) {
+                        try { [IO.File]::AppendAllText((Join-Path $devPrivateDirectory 'foundation/plan.tfplan'),'x') }
+                        catch [Management.Automation.MethodInvocationException] { $blocked.Add($Arguments[0]) }
+                    }
+                    & $realDevTerraform $Directory $Arguments $DataDirectory -Live:$Live
                 }
-                & $realDevTerraform $Directory $Arguments $DataDirectory -Live:$Live
+                $run = if ($mode -ceq 'kept') { Invoke-FixtureDevRun -Apply $plan.Digest } else { Invoke-FixtureDevRun }
+                $expected = if ($mode -ceq 'kept') { 'show,apply' } else { 'apply' }
+                Assert-Fixture (($blocked -join ',') -ceq $expected) "Written during: $($run.Output)"
+                Assert-Fixture ($run.Code -eq 0 -and (Get-FixtureStateResource $dev) -join ',' -ceq 'terraform_data.group') "Not applied: $($run.Output)"
             }
-            $run = if ($mode -ceq 'kept') { Invoke-FixtureDevRun -Apply $plan.Digest } else { Invoke-FixtureDevRun }
-            $expected = if ($mode -ceq 'kept') { 'show,apply' } else { 'apply' }
-            Assert-Fixture (($blocked -join ',') -ceq $expected) "Written during: $($run.Output)"
-            Assert-Fixture ($run.Code -eq 0 -and (Get-FixtureStateResource $dev) -join ',' -ceq 'terraform_data.group') "Not applied: $($run.Output)"
+        }
+    }
+}
+else {
+    # Linux has no hold that stops another program, so the comparison before the apply has to catch its change.
+    foreach ($mode in 'asked','kept') {
+        foreach ($change in 'altered','replaced','removed') {
+            Test-Case "apply dev refuses a plan that another program $change during the export, $mode" {
+                Invoke-FixtureDev {
+                    if ($mode -ceq 'kept') { $plan = Invoke-FixtureDevPlanOnly }
+                    $changed = [Collections.Generic.List[string]]::new()
+                    function Invoke-DevTerraform {
+                        param([string]$Directory, [string[]]$Arguments, [string]$DataDirectory, [switch]$Live)
+                        $calls.Add($Arguments[0])
+                        $result = & $realDevTerraform $Directory $Arguments $DataDirectory -Live:$Live
+                        # The asked form reads the plan twice before its prompt: the change follows the last read.
+                        if ($Arguments[0] -ceq 'show' -and ($mode -ceq 'kept' -or $Arguments[1] -cne '-json')) {
+                            Set-FixtureChangedPlan (Join-Path $devPrivateDirectory 'foundation/plan.tfplan') $change
+                            $changed.Add($Arguments[0])
+                        }
+                        return $result
+                    }
+                    $calls.Clear()
+                    $run = if ($mode -ceq 'kept') { Invoke-FixtureDevRun -Apply $plan.Digest } else { Invoke-FixtureDevRun }
+                    $expected = if ($change -ceq 'removed') { 'The plan is gone.' } else { 'The plan file differs from the one shown.' }
+                    Assert-Fixture ($changed.Count -eq 1 -and $run.Code -eq 1 -and $run.Output -clike "*Stopped: $expected Nothing was applied.*") `
+                        "Not refused: $($run.Output)"
+                    Assert-Fixture ('apply' -cnotin $calls -and (Get-FixtureStateDigest $dev) -ceq 'absent') 'Something was applied.'
+                    Assert-Fixture (!(Get-FixturePlanFile)) 'Plan files remain.'
+                }
+            }
         }
     }
 }
@@ -1193,28 +1274,183 @@ Test-Case 'apply dev warns about unsaved state also when the apply is interrupte
     }
 }
 
-foreach ($scenario in 'readable by others','linked') {
-    Test-Case "apply dev refuses a private folder that is $scenario" {
+function New-FixturePrivateFolder {
+    param([string]$Path)
+    if ($IsLinux) { $null = [IO.Directory]::CreateDirectory($Path,[IO.UnixFileMode]'UserRead, UserWrite, UserExecute') }
+    else { $null = [IO.Directory]::CreateDirectory($Path) }
+}
+
+# Only Linux checks the apply folder itself, which holds the run lock.
+$privateFolders = @('foundation') + @(if ($IsLinux) { 'apply' })
+foreach ($place in $privateFolders) {
+    foreach ($scenario in 'readable by others','linked') {
+        $suffix = if ($place -ceq 'apply') { ', the apply folder itself' }
+        Test-Case "apply dev refuses a private folder that is $scenario$suffix" {
+            Invoke-FixtureDev {
+                $folder = if ($place -ceq 'apply') { $devPrivateDirectory } else { Join-Path $devPrivateDirectory $place }
+                if ($place -cne 'apply') { New-FixturePrivateFolder $devPrivateDirectory }
+                if ($scenario -ceq 'linked') {
+                    $target = Join-Path (Split-Path $dev.Clone -Parent) 'target'
+                    New-FixturePrivateFolder $target
+                    New-FixtureLink $folder $target
+                }
+                else {
+                    New-FixturePrivateFolder $folder
+                    Open-FixtureAccess $folder
+                }
+                $run = Invoke-FixtureDevRun
+                $expected = if ($scenario -ceq 'linked') { 'Linked local path.' } else { 'Unverified private access permissions.' }
+                Assert-Fixture ($run.Code -eq 1 -and $run.Output -clike "*Stopped: $expected*") "Accepted: $($run.Output)"
+                Assert-Fixture ('init' -cnotin $calls -and !(Get-FixturePlanFile)) "Terraform went on: $calls"
+                if ($scenario -ceq 'linked') {
+                    Assert-Fixture (!(Get-ChildItem -LiteralPath $target -Force)) 'Written through the link.'
+                    [IO.Directory]::Delete($folder)
+                }
+            }
+        }
+    }
+}
+
+foreach ($place in $privateFolders) {
+    $suffix = if ($place -ceq 'apply') { ', the apply folder itself' }
+    Test-Case "apply dev refuses a private folder opened to others before -Apply$suffix" {
         Invoke-FixtureDev {
-            $folder = Join-Path $devPrivateDirectory 'foundation'
-            if ($scenario -ceq 'linked') {
-                $target = Join-Path (Split-Path $dev.Clone -Parent) 'target'
-                $null = [IO.Directory]::CreateDirectory($target)
-                $null = [IO.Directory]::CreateDirectory($devPrivateDirectory)
-                $null = New-Item -ItemType Junction -Path $folder -Target $target
+            $plan = Invoke-FixtureDevPlanOnly
+            Open-FixtureAccess $(if ($place -ceq 'apply') { $devPrivateDirectory } else { Join-Path $devPrivateDirectory $place })
+            $calls.Clear()
+            $run = Invoke-FixtureDevRun -Apply $plan.Digest
+            Assert-Fixture ($run.Code -eq 1 -and $run.Output -clike '*Stopped: Unverified private access permissions.*') "Accepted: $($run.Output)"
+            Assert-Fixture (($calls -join ',') -ceq 'version' -and (Get-FixtureStateDigest $dev) -ceq 'absent') "Terraform went on: $calls"
+        }
+    }
+}
+
+if ($IsLinux) {
+    # The script keeps its own folder here, below a local data folder that does not exist yet.
+    Test-Case 'apply dev refuses a private folder only if unsafe: a missing local data folder is created' {
+        $dir = [IO.Directory]::CreateTempSubdirectory('denz-apply-dev-data-')
+        $data = $env:XDG_DATA_HOME
+        try {
+            $dev = New-FixtureDevClone $dir.FullName $fixtureMain
+            $env:XDG_DATA_HOME = Join-Path $dir.FullName 'missing/share'
+            $arguments = Get-FixtureDevWorkerArgument $dev ''
+            $output = @(pwsh @arguments *>&1) -join "`n"
+            Assert-Fixture ($LASTEXITCODE -eq 0 -and (Get-FixtureStateResource $dev) -join ',' -ceq 'terraform_data.group') "Failed: $output"
+            foreach ($folder in 'Denz/apply-dev','Denz/apply-dev/foundation','Denz/apply-dev/compute') {
+                $mode = [IO.File]::GetUnixFileMode((Join-Path $env:XDG_DATA_HOME $folder))
+                Assert-Fixture ($mode -eq [IO.UnixFileMode]'UserRead, UserWrite, UserExecute') "$folder is $mode"
             }
-            else {
-                $directory = [IO.Directory]::CreateDirectory($folder)
-                $acl = Get-Acl -LiteralPath $folder
-                $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
-                    [Security.Principal.SecurityIdentifier]::new('S-1-1-0'),'Read','Allow'))
-                [IO.FileSystemAclExtensions]::SetAccessControl($directory,$acl)
+        }
+        finally {
+            [Environment]::SetEnvironmentVariable('XDG_DATA_HOME',($data ?? [NullString]::Value))
+            Remove-Item -LiteralPath $dir.FullName -Recurse -Force
+        }
+    }
+}
+
+# Only Linux allows one run at a time.
+function Get-FixturePlanDigest {
+    @(Get-FixturePlanFile | Sort-Object FullName | ForEach-Object { "$($_.FullName) $((Get-FileHash -LiteralPath $_.FullName).Hash)" }) -join "`n"
+}
+
+function Invoke-FixtureSecondRun {
+    param($Dev, [string[]]$Options)
+    $arguments = Get-FixtureDevWorkerArgument $Dev $devPrivateDirectory
+    $output = @(pwsh @arguments @Options *>&1) -join "`n"
+    return @{ Code = $LASTEXITCODE; Output = $output }
+}
+
+if ($IsLinux) {
+    $activeRun = 'Stopped: Another run of this command is active on this machine.'
+    foreach ($phase in 'planning','asking','applying') {
+        Test-Case "apply dev second run is refused while the first is $phase" {
+            Invoke-FixtureDev -Compute $fixtureComputeResource {
+                $kept = Invoke-FixtureDevPlanOnly -Root compute
+                $keptFile = Join-Path $devPrivateDirectory 'compute/plan.tfplan'
+                $second = @{}
+                $startSecond = {
+                    $before = Get-FixturePlanDigest
+                    $shown = (Get-FileHash -LiteralPath (Join-Path $devPrivateDirectory 'foundation/plan.tfplan')).Hash
+                    $second.Runs = @(
+                        Invoke-FixtureSecondRun $dev '-PlanOnly'
+                        Invoke-FixtureSecondRun $dev '-Apply',$shown
+                        Invoke-FixtureSecondRun $dev '-Apply',$kept.Digest
+                    )
+                    $second.Unchanged = $before -and (Get-FixturePlanDigest) -ceq $before
+                }
+                function Invoke-DevTerraform {
+                    param([string]$Directory, [string[]]$Arguments, [string]$DataDirectory, [switch]$Live)
+                    if ($phase -ceq 'applying' -and $Arguments[0] -ceq 'apply') { . $startSecond }
+                    & $realDevTerraform $Directory $Arguments $DataDirectory -Live:$Live
+                    if ($phase -ceq 'planning' -and $Arguments[0] -ceq 'plan' -and !$second.Count) { . $startSecond }
+                }
+                if ($phase -ceq 'asking') { $console.Hook = $startSecond }
+                $run = Invoke-FixtureDevRun -Root foundation
+                Assert-Fixture ($second.Runs.Count -eq 3) "No second run: $($run.Output)"
+                foreach ($other in $second.Runs) {
+                    Assert-Fixture ($other.Code -eq 1 -and $other.Output -ceq $activeRun) "Not stopped before planning: $($other.Output)"
+                }
+                Assert-Fixture $second.Unchanged 'The second run touched the kept plan files.'
+                Assert-Fixture ($run.Code -eq 0 -and (Get-FixtureStateResource $dev) -join ',' -ceq 'terraform_data.group' -and
+                    (Get-FixtureStateDigest $dev.Compute) -ceq 'absent') "The first run did not finish: $($run.Output)"
+                Assert-Fixture ((Get-FileHash -LiteralPath $keptFile).Hash -ceq $kept.Digest) 'The kept plan changed.'
             }
-            $run = Invoke-FixtureDevRun
-            $expected = if ($scenario -ceq 'linked') { 'Linked local path.' } else { 'Unverified private access permissions.' }
-            Assert-Fixture ($run.Code -eq 1 -and $run.Output -clike "*Stopped: $expected*") "Accepted: $($run.Output)"
-            Assert-Fixture ('init' -cnotin $calls -and !(Get-FixturePlanFile)) "Terraform went on: $calls"
-            if ($scenario -ceq 'linked') { [IO.Directory]::Delete($folder) }
+        }
+    }
+
+    Test-Case 'apply dev second run starts after the first was killed with its child still running' {
+        Invoke-FixtureDev {
+            $hold = Join-Path (Split-Path $dev.Clone -Parent) 'hold'
+            $info = [Diagnostics.ProcessStartInfo]::new('pwsh')
+            foreach ($argument in @(Get-FixtureDevWorkerArgument $dev $devPrivateDirectory) + '-Hold' + $hold) { $info.ArgumentList.Add($argument) }
+            $info.RedirectStandardOutput = $info.RedirectStandardError = $true
+            $first = [Diagnostics.Process]::Start($info)
+            $child = $null
+            try {
+                $output = $first.StandardOutput.ReadToEndAsync()
+                $errors = $first.StandardError.ReadToEndAsync()
+                $waited = [Diagnostics.Stopwatch]::StartNew()
+                while (!(Test-Path -LiteralPath $hold)) {
+                    if ($first.HasExited) { throw "The first run did not reach its prompt: $($output.Result) $($errors.Result)" }
+                    Assert-Fixture ($waited.Elapsed.TotalMinutes -lt 5) 'The first run did not reach its prompt.'
+                    Start-Sleep -Milliseconds 100
+                }
+                $child = [Diagnostics.Process]::GetProcessById([int][IO.File]::ReadAllText($hold))
+                $refused = Invoke-FixtureDevRun
+                Assert-Fixture ($refused.Code -eq 1 -and $refused.Output -ceq $activeRun) "Not refused: $($refused.Output)"
+
+                $first.Kill()
+                $first.WaitForExit()
+                $run = Invoke-FixtureDevRun
+                Assert-Fixture (!$child.HasExited) 'The child of the killed run ended too early.'
+                Assert-Fixture ($run.Code -eq 0 -and (Get-FixtureStateResource $dev) -join ',' -ceq 'terraform_data.group') `
+                    "Blocked by the killed run: $($run.Output)"
+            }
+            finally {
+                if (!$first.HasExited) { $first.Kill($true) }
+                if ($child) { $child.Kill() }
+                $first.Dispose()
+            }
+        }
+    }
+
+    Test-Case 'apply dev second run could not be stopped with locking switched off, so nothing runs' {
+        Invoke-FixtureDev {
+            $plan = Invoke-FixtureDevPlanOnly
+            $before = Get-FixturePlanDigest
+            $locking = $env:DOTNET_SYSTEM_IO_DISABLEFILELOCKING
+            try {
+                $env:DOTNET_SYSTEM_IO_DISABLEFILELOCKING = '1'
+                foreach ($options in @('-PlanOnly'), @('-Apply',$plan.Digest)) {
+                    $run = Invoke-FixtureSecondRun $dev $options
+                    Assert-Fixture ($run.Code -eq 1 -and
+                        $run.Output -ceq 'Stopped: File locking is switched off or ignored here, so a second run could not be stopped.') `
+                        "Not stopped: $($run.Output)"
+                }
+            }
+            finally { [Environment]::SetEnvironmentVariable('DOTNET_SYSTEM_IO_DISABLEFILELOCKING',($locking ?? [NullString]::Value)) }
+            Assert-Fixture ($before -and (Get-FixturePlanDigest) -ceq $before -and (Get-FixtureStateDigest $dev) -ceq 'absent') `
+                'The kept plan or the state changed.'
         }
     }
 }

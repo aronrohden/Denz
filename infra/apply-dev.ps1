@@ -14,7 +14,8 @@ param(
 . "$PSScriptRoot/owner/storage-verification.ps1"
 
 $devRepository = Split-Path $PSScriptRoot -Parent
-$devPrivateDirectory = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Denz/apply-dev'
+# Without DoNotVerify the path is empty on Linux while the folder is missing.
+$devPrivateDirectory = Join-Path ([Environment]::GetFolderPath('LocalApplicationData','DoNotVerify')) 'Denz/apply-dev'
 $devRestore = 'infra/owner/README.md, "One-off state restore"'
 $devProtected = 'azapi_resource.state','azapi_resource.state_container','azapi_resource.external_tenant'
 $devRoots = [ordered]@{
@@ -153,12 +154,24 @@ function Assert-DevOwner {
 }
 
 function New-DevPrivateDirectory {
-    param([string]$Name)
-    $directory = [IO.Path]::GetFullPath((Join-Path $devPrivateDirectory $Name))
-    $null = [IO.Directory]::CreateDirectory($directory)
+    param([string]$Path)
+    $directory = [IO.Path]::GetFullPath($Path)
+    if ($IsLinux) { $null = [IO.Directory]::CreateDirectory($directory,[IO.UnixFileMode]'UserRead, UserWrite, UserExecute') }
+    else { $null = [IO.Directory]::CreateDirectory($directory) }
     $null = Get-BootstrapApplyItem $directory -Directory
-    Assert-BootstrapApplyPrivatePath $directory
+    Assert-BootstrapApplyPrivatePath $directory -TopFolder
     return $directory
+}
+
+# One run per user and machine on Linux, because a new run deletes kept plans. Deleting the file would allow two locks.
+function Lock-DevRun {
+    $path = Join-Path (New-DevPrivateDirectory $devPrivateDirectory) 'run.lock'
+    try { $lock = [IO.File]::Open($path,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None) }
+    catch [IO.IOException] { throw 'Another run of this command is active on this machine.' }
+    try { [IO.File]::Open($path,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None).Dispose() }
+    catch [IO.IOException] { return $lock }
+    $lock.Dispose()
+    throw 'File locking is switched off or ignored here, so a second run could not be stopped.'
 }
 
 function Remove-DevPlanFile {
@@ -277,7 +290,7 @@ function Assert-DevStillFree {
 
 function Get-DevWork {
     param([string]$Name)
-    $directory = New-DevPrivateDirectory $Name
+    $directory = New-DevPrivateDirectory (Join-Path $devPrivateDirectory $Name)
     return @{
         Name = $Name
         Root = $devRoots[$Name]
@@ -315,7 +328,8 @@ function Read-DevPlan {
     return $changes
 }
 
-# Held without write sharing, so the file that was checked is the one Terraform reads.
+# On Windows the hold keeps the checked file unchanged for Terraform. Linux has no such hold: there only this
+# comparison, made again right before the apply, protects the plan.
 function Open-DevPlan {
     param([string]$Plan, [string]$Sha256)
     if (!(Test-Path -LiteralPath $Plan -PathType Leaf)) { throw 'The plan is gone. Nothing was applied.' }
@@ -466,8 +480,10 @@ function Invoke-DevApply {
     $PSNativeCommandUseErrorActionPreference = $false
     $ProgressPreference = $VerbosePreference = $DebugPreference = 'SilentlyContinue'
     $ExitCode.Value = 1
+    $lock = $null
     try {
         Assert-DevTool
+        if ($IsLinux) { $lock = Lock-DevRun }
         Assert-DevNoUnsavedState
         $names = @(if ($Root) { $Root.ToLowerInvariant() } else { $devRoots.Keys })
         if ($Apply) { $names = @(Find-DevKeptPlan $names $Apply) }
@@ -485,6 +501,7 @@ function Invoke-DevApply {
         }
     }
     catch { Write-Host "Stopped: $($_.Exception.Message)" }
+    finally { if ($lock) { $lock.Dispose() } }
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
