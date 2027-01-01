@@ -64,10 +64,10 @@ function Assert-BootstrapApplyShell {
         $directory = "$env:APPDATA/terraform.d"
     }
     else {
-        # Terraform reads HOME as it is now, and the user database without it. $HOME is fixed when PowerShell starts.
-        $userHome = if ($env:HOME) { $env:HOME } else { $HOME }
-        $files = "$userHome/.terraformrc"
-        $directory = "$userHome/.terraform.d"
+        # Terraform reads HOME as it is now, and the user database without it. $HOME is not that folder then.
+        if (!$env:HOME) { throw 'Unverified home folder.' }
+        $files = "$env:HOME/.terraformrc"
+        $directory = "$env:HOME/.terraform.d"
     }
     foreach ($path in $files) {
         if (Test-Path -LiteralPath $path) { throw 'Unverified Terraform CLI configuration.' }

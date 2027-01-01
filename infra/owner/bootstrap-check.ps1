@@ -45,6 +45,8 @@ function Read-BootstrapCheckState {
 function New-CheckDirectory {
     param([string]$Prefix, [ref]$Path)
     $Path.Value = [IO.Directory]::CreateTempSubdirectory($Prefix).FullName
+    # The Windows access check does not look for links.
+    $null = Get-BootstrapApplyItem $Path.Value -Directory
     Assert-BootstrapApplyPrivatePath $Path.Value -TopFolder
     $comparison = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
     if ($Path.Value.StartsWith($ownerToolingRoot + [IO.Path]::DirectorySeparatorChar,$comparison)) { throw 'Directory is inside the clone.' }

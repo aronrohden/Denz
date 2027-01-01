@@ -305,14 +305,17 @@ exit $code
 }
 
 foreach ($name in '','TERRAFORM_CONFIG','TF_LOG','AZURE_CONFIG_DIR','GIT_SSL_NO_VERIFY','GIT_SSH','GIT_SSH_COMMAND','GIT_TRACE','GIT_TRACE2_EVENT',
-    'GIT_CURL_VERBOSE','main CLI file','extra.tfrc','extra.tfrc.json') {
+    'GIT_CURL_VERBOSE','main CLI file','extra.tfrc','extra.tfrc.json' + @(if ($IsLinux) { 'unset HOME','empty HOME' })) {
     Test-Case "guarded shell $(if ($name) { "refuses $name" } else { 'accepts no overrides' })" {
         $dir = [IO.Directory]::CreateTempSubdirectory('denz-shell-')
         $profileVariable = if ($IsWindows) { 'APPDATA' } else { 'HOME' }
         $variable = if ($name -cmatch '\A[A-Z0-9_]+\z') { $name } else { $profileVariable }
         $previous = [Environment]::GetEnvironmentVariable($variable)
         try {
-            if ($variable -ceq $profileVariable) {
+            if ($name -clike '* HOME') {
+                [Environment]::SetEnvironmentVariable($variable,$(if ($name -ceq 'empty HOME') { '' } else { [NullString]::Value }))
+            }
+            elseif ($variable -ceq $profileVariable) {
                 $main,$settings = if ($IsWindows) { 'terraform.rc','terraform.d' } else { '.terraformrc','.terraform.d' }
                 $null = [IO.Directory]::CreateDirectory((Join-Path $dir.FullName "$settings/plugins"))
                 if ($name) {
@@ -328,7 +331,7 @@ foreach ($name in '','TERRAFORM_CONFIG','TF_LOG','AZURE_CONFIG_DIR','GIT_SSL_NO_
             [Environment]::SetEnvironmentVariable($variable,$previous ?? [NullString]::Value)
             $dir.Delete($true)
         }
-    } $(if ($name -clike '*.tfrc*' -or $name -ceq 'main CLI file') { 'Unverified Terraform CLI configuration.' } elseif ($name -ceq 'TF_LOG') { 'Unsafe authentication or tooling overrides.' } elseif ($name) { 'Unverified shell overrides.' })
+    } $(if ($name -clike '*.tfrc*' -or $name -ceq 'main CLI file') { 'Unverified Terraform CLI configuration.' } elseif ($name -ceq 'TF_LOG') { 'Unsafe authentication or tooling overrides.' } elseif ($name -clike '* HOME') { 'Unverified home folder.' } elseif ($name) { 'Unverified shell overrides.' })
 }
 
 Test-Case 'local path refuses a hard link' {

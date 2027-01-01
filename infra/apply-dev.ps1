@@ -167,7 +167,12 @@ function New-DevPrivateDirectory {
 function Lock-DevRun {
     $path = Join-Path (New-DevPrivateDirectory $devPrivateDirectory) 'run.lock'
     try { $lock = [IO.File]::Open($path,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None) }
-    catch [IO.IOException] { throw 'Another run of this command is active on this machine.' }
+    catch [IO.IOException] {
+        $failure = $_.Exception.GetBaseException()
+        # A held lock is EWOULDBLOCK, 11. Anything else is another fault.
+        if ($failure.HResult -ne 11) { throw "The run lock cannot be opened: $($failure.Message)" }
+        throw 'Another run of this command is active on this machine.'
+    }
     try { [IO.File]::Open($path,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None).Dispose() }
     catch [IO.IOException] { return $lock }
     $lock.Dispose()
@@ -383,7 +388,7 @@ function Complete-DevApply {
         if (Test-Path -LiteralPath $unsaved) {
             if ($applied) { Write-Host $applied.Errors }
             Write-Host "WARNING: Terraform could not save the state to Azure. Unsaved state is in $unsaved."
-            Write-Host "Keep that file and restore it on this PC before anything else is applied ($devRestore)."
+            Write-Host "Keep that file and restore it on this machine before anything else is applied ($devRestore)."
         }
     }
     if (Test-Path -LiteralPath $unsaved) { return 1 }

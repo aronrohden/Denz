@@ -54,8 +54,12 @@ function Set-FixtureStandIn {
 $refusalFolder = [IO.Directory]::CreateTempSubdirectory('denz-refusal-')
 $refusedCallLog = Join-Path $refusalFolder.FullName 'called'
 $suitePath = $env:PATH
+# A Git credential helper can call gh by its full path, so Git may only reach local repositories.
+$suiteProtocol = $env:GIT_ALLOW_PROTOCOL
+$env:GIT_ALLOW_PROTOCOL = 'file'
 function Remove-SuiteRefusal {
     $env:PATH = $suitePath
+    [Environment]::SetEnvironmentVariable('GIT_ALLOW_PROTOCOL',($suiteProtocol ?? [NullString]::Value))
     Remove-Item -LiteralPath $refusalFolder.FullName -Recurse -Force
 }
 trap { Remove-SuiteRefusal; break }
@@ -162,6 +166,13 @@ foreach ($name in 'az','gh') {
             finally { Remove-Item -LiteralPath $refusedCallLog -ErrorAction Ignore }
             if ($suiteFailure -cne "Refused command called ($Case): $name") { throw "The suite did not fail: $suiteFailure" }
         }
+    }
+}
+
+foreach ($protocol in 'https','ssh') {
+    Test-Case "stand-in refusal: Git refuses the $protocol protocol" {
+        $output = @(git ls-remote "${protocol}://unreachable.invalid/repository.git" 2>&1) -join "`n"
+        if ($LASTEXITCODE -ne 128 -or $output -cne "fatal: transport '$protocol' not allowed") { throw "Not refused: $output" }
     }
 }
 

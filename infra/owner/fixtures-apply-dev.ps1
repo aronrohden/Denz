@@ -1434,6 +1434,17 @@ if ($IsLinux) {
         }
     }
 
+    Test-Case 'apply dev second run is not reported when the run lock cannot be opened' {
+        Invoke-FixtureDev {
+            New-FixturePrivateFolder $devPrivateDirectory
+            New-FixtureLink (Join-Path $devPrivateDirectory 'run.lock') (Join-Path $devPrivateDirectory 'missing/run.lock')
+            $run = Invoke-FixtureDevRun
+            Assert-Fixture ($run.Code -eq 1 -and $run.Output -clike '*Stopped: The run lock cannot be opened: Could not find *') `
+                "Wrong reason: $($run.Output)"
+            Assert-Fixture ('init' -cnotin $calls -and !(Get-FixturePlanFile)) "Terraform went on: $calls"
+        }
+    }
+
     Test-Case 'apply dev second run could not be stopped with locking switched off, so nothing runs' {
         Invoke-FixtureDev {
             $plan = Invoke-FixtureDevPlanOnly

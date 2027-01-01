@@ -85,11 +85,11 @@ Plans lie in one folder per root, at most one per root:
 | Windows | `%LOCALAPPDATA%\Denz\apply-dev\<root>` |
 | Linux | `~/.local/share/Denz/apply-dev/<root>`, or `$XDG_DATA_HOME/Denz/apply-dev/<root>` when that variable is set |
 
-A folder that is a link or that other ordinary users can open stops the command before Terraform opens the state. On Linux that means the `apply-dev` folder and each root's folder: they must belong to you and have no group or other permissions. The command creates them with mode `0700`, together with a missing local data folder, and never repairs an existing one: check what it holds, then fix or delete it. A plan is deleted after a no, an apply attempt or when a new run plans that root; one kept by `-PlanOnly` stays until then. Losing the folder costs nothing: plan again.
+A folder that is a link or that other ordinary users can open stops the command before Terraform opens the state. On Linux that means the `apply-dev` folder and each root's folder: they must belong to you and have no group or other permissions. The command creates them with mode `0700`, together with a missing local data folder, and never repairs an existing one: check what it holds, then fix or delete it. On Linux the folders above `TMPDIR`, `XDG_DATA_HOME` and the home folder must not be writable by other users (the defaults are fine). A plan is deleted after a no, an apply attempt or when a new run plans that root; one kept by `-PlanOnly` stays until then. Losing the folder costs nothing: plan again.
 
 #### One run at a time, and what Linux does not hold
 
-On Linux one run of the command per user and machine is allowed, also while it waits for your answer, because a new run deletes the kept plans. A second run stops before planning with `Another run of this command is active on this machine.` and leaves the kept plans as they are. The lock is the file `run.lock` in the `apply-dev` folder. It is released when the run ends, also when it is killed or crashes: leave the file there. If file locking is switched off (`DOTNET_SYSTEM_IO_DISABLEFILELOCKING`) or the file system ignores it, the command stops with `File locking is switched off or ignored here, so a second run could not be stopped.` Windows has no such lock: a plan that a second run deletes or replaces makes the first stop with `The plan is gone` or `The plan file differs from the one shown`, and a plan being applied cannot be deleted.
+On Linux one run of the command per user and machine is allowed, also while it waits for your answer, because a new run deletes the kept plans. A second run stops before planning with `Another run of this command is active on this machine.` and leaves the kept plans as they are. The lock is the file `run.lock` in the `apply-dev` folder. It is released when the run ends, also when it is killed or crashes: leave the file there. If file locking is switched off (`DOTNET_SYSTEM_IO_DISABLEFILELOCKING`) or the file system ignores it, the command stops with `File locking is switched off or ignored here, so a second run could not be stopped.` Any other fault in opening `run.lock` stops with `The run lock cannot be opened:` and the system's reason. Windows has no such lock: a plan that a second run deletes or replaces makes the first stop with `The plan is gone` or `The plan file differs from the one shown`, and a plan being applied cannot be deleted.
 
 The plan is compared with the one shown immediately before the apply. On Windows the file then stays locked until the apply ends. A file hold on Linux stops no other program: a change that another program of your own user makes after that comparison is not prevented. That account can already change Azure directly.
 
@@ -183,6 +183,8 @@ One command checks whether dev matches `main`: it compares established remote bo
 | Windows | `$HOME/.terraformrc`, `%APPDATA%\terraform.rc`, and `*.tfrc` or `*.tfrc.json` files in `%APPDATA%\terraform.d` |
 | Linux | `$HOME/.terraformrc`, and `*.tfrc` or `*.tfrc.json` files in `$HOME/.terraform.d` |
 
+On Linux an unset or empty `HOME` is refused, because Terraform would still find a home folder.
+
 ```powershell
 pwsh -NoProfile -File infra/owner/verify.ps1 Bootstrap
 ```
@@ -220,7 +222,7 @@ A resource or output that the state lacks or holds beyond what the checked-out c
 | `policy` | Plan export, plan consistency and D11 |
 | `temporary files` | The temporary directory could not be created privately outside the clone, or could not be removed. The verdict prints its path if it still exists: delete it |
 
-The temporary directory is a new folder in `%TEMP%` on Windows, and in `$TMPDIR`, or `/tmp` without it, on Linux. On Linux it has mode `0700`, and a temporary folder reached through a link is refused. A process killed from outside can leave a `denz-bootstrap-check-*` directory there. It holds a copy of bootstrap state: delete it.
+The temporary directory is a new folder in `%TEMP%` on Windows, and in `$TMPDIR`, or `/tmp` without it, on Linux. On Linux it has mode `0700`. On both systems a temporary folder reached through a link is refused. A process killed from outside can leave a `denz-bootstrap-check-*` directory there. It holds a copy of bootstrap state: delete it.
 
 On Windows the check holds the copied state, the plan and the policy scripts so that no program can write them while they are read. A file hold on Linux stops no other program. The state copy, sources and backend metadata are compared again after planning and after policy, which finds a lasting change. On Linux, a file that another program of your own user changes and puts back between two comparisons, or a plan file it changes while the plan is evaluated, is not detected.
 
