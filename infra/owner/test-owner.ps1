@@ -11,6 +11,121 @@ function Read-GitHubEvidence { throw 'GitHub invoked without a fixture.' }
 function Assert-TransportPosture { throw 'Transport invoked without a fixture.' }
 function terraform { throw 'Unexpected process invocation in fixture.' }
 
+function Get-FixtureStandInPath {
+    param([string]$Directory, [string]$Name)
+    Join-Path $Directory $(if ($IsWindows) { "$Name.cmd" } else { $Name })
+}
+
+function Assert-FixtureStandIn {
+    param([string]$Directory, [string]$Name)
+    $file = Get-FixtureStandInPath $Directory $Name
+    $resolved = pwsh -NoProfile -NonInteractive -Command "(Get-Command -Name $Name -ErrorAction Ignore | Select-Object -First 1).Source"
+    $found = if ($IsWindows) { $resolved -ieq $file } else { $resolved -ceq $file }
+    if (!$found -or (!$IsWindows -and !([IO.File]::GetUnixFileMode($file) -band [IO.UnixFileMode]::UserExecute))) {
+        throw "Stand-in not in use: $Name."
+    }
+}
+
+function Set-FixtureStandIn {
+    param([string]$Directory, [string]$Name, [string]$Record, [string]$Diagnostic, [string]$Output, [int]$ExitCode)
+    $lines = if ($IsWindows) {
+        '@echo off'
+        if ($Record) { "echo $Name>>`"$Record`"" }
+        if ($Diagnostic) { "echo $Diagnostic 1>&2" }
+        if ($Output) { "echo $Output" }
+        "exit /b $ExitCode"
+    }
+    else {
+        '#!/bin/sh'
+        if ($Record) { "echo $Name >> '$Record'" }
+        if ($Diagnostic) { "echo '$Diagnostic' >&2" }
+        if ($Output) { "echo '$Output'" }
+        "exit $ExitCode"
+    }
+    $file = Get-FixtureStandInPath $Directory $Name
+    $newline = if ($IsWindows) { "`r`n" } else { "`n" }
+    [IO.File]::WriteAllText($file, ($lines -join $newline) + $newline)
+    if (!$IsWindows) { [IO.File]::SetUnixFileMode($file, 'UserRead, UserWrite, UserExecute') }
+    $env:PATH = $Directory + [IO.Path]::PathSeparator + $env:PATH
+    Assert-FixtureStandIn $Directory $Name
+}
+
+# A case without its own stand-in must never reach the real az or gh and the owner's sign-in.
+$refusalFolder = [IO.Directory]::CreateTempSubdirectory('denz-refusal-')
+$refusedCallLog = Join-Path $refusalFolder.FullName 'called'
+$suitePath = $env:PATH
+# A Git credential helper can call gh by its full path, so Git may only reach local repositories.
+$suiteProtocol = $env:GIT_ALLOW_PROTOCOL
+$env:GIT_ALLOW_PROTOCOL = 'file'
+function Remove-SuiteRefusal {
+    $env:PATH = $suitePath
+    [Environment]::SetEnvironmentVariable('GIT_ALLOW_PROTOCOL',($suiteProtocol ?? [NullString]::Value))
+    Remove-Item -LiteralPath $refusalFolder.FullName -Recurse -Force
+}
+trap { Remove-SuiteRefusal; break }
+function az { Add-Content -LiteralPath $refusedCallLog 'az'; throw 'Refused: az has no stand-in.' }
+function gh { Add-Content -LiteralPath $refusedCallLog 'gh'; throw 'Refused: gh has no stand-in.' }
+foreach ($name in 'az','gh') {
+    Set-FixtureStandIn $refusalFolder.FullName $name -Record $refusedCallLog -Diagnostic "Refused: $name has no stand-in." -ExitCode 1
+}
+
+$temporaryVariable = if ($IsWindows) { 'TMP' } else { 'TMPDIR' }
+# Proves that new temporary folders land there, so a check cannot leave files where the case does not look.
+function Set-FixtureTemporaryFolder {
+    param([string]$Path)
+    [Environment]::SetEnvironmentVariable($temporaryVariable,$Path)
+    $probe = [IO.Directory]::CreateTempSubdirectory('denz-probe-')
+    $probe.Delete()
+    if ($probe.Parent.FullName -cne $Path) { throw 'Temporary folders do not land in the case folder.' }
+}
+
+function New-FixtureLink {
+    param([string]$Path, [string]$Target)
+    $null = New-Item -ItemType $(if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }) -Path $Path -Target $Target
+}
+
+# The system variables are read-only and shared by every scope, so the replaced values are put back.
+function Invoke-OnUnsupportedSystem {
+    param([scriptblock]$Action)
+    $systems = $IsWindows,$IsLinux
+    try {
+        Set-Variable IsWindows $false -Force
+        Set-Variable IsLinux $false -Force
+        & $Action
+    }
+    finally {
+        Set-Variable IsWindows $systems[0] -Force
+        Set-Variable IsLinux $systems[1] -Force
+    }
+}
+
+function Open-FixtureAccess {
+    param([string]$Path)
+    if ($IsWindows) {
+        $acl = Get-Acl -LiteralPath $Path
+        $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
+            [Security.Principal.SecurityIdentifier]::new('S-1-1-0'),'Read','Allow'))
+        Set-Acl -LiteralPath $Path -AclObject $acl
+        return
+    }
+    $mode = [IO.UnixFileMode]'UserRead, UserWrite, GroupRead, OtherRead'
+    if (Test-Path -LiteralPath $Path -PathType Container) { $mode = $mode -bor [IO.UnixFileMode]'UserExecute, GroupExecute, OtherExecute' }
+    [IO.File]::SetUnixFileMode($Path,$mode)
+}
+
+# Makes the removal of the folder above $Path fail until the returned script block runs.
+function Stop-FixtureRemoval {
+    param([string]$Path)
+    if ($IsWindows) {
+        $stream = [IO.File]::Open($Path,[IO.FileMode]::Create,[IO.FileAccess]::Write,[IO.FileShare]::None)
+        return { $stream.Dispose() }.GetNewClosure()
+    }
+    $folder = [IO.Directory]::CreateDirectory($Path).FullName
+    [IO.File]::WriteAllText((Join-Path $folder 'file'),'')
+    [IO.File]::SetUnixFileMode($folder,'UserRead, UserExecute')
+    return { [IO.File]::SetUnixFileMode($folder,'UserRead, UserWrite, UserExecute') }.GetNewClosure()
+}
+
 function Test-Case {
     param([string]$Case, [scriptblock]$Check, [string]$Failure, [switch]$AllowSkip)
     if ($Case -notlike $CaseFilter) { return }
@@ -18,6 +133,9 @@ function Test-Case {
     $result = @()
     try { $result = @(& $Check) }
     catch { $message = $_.Exception.Message }
+    if (Test-Path -LiteralPath $refusedCallLog) {
+        throw "Refused command called ($Case): $(@(Get-Content -LiteralPath $refusedCallLog) -join ',')"
+    }
     if ("$message $result" -match 'fixture-private') { throw "Unredacted diagnostics ($Case)." }
     if ($AllowSkip -and !$message -and $result.Count -eq 1 -and $result[0] -is [hashtable] -and $result[0].SkipReason) {
         return "Skipped: $Case ($($result[0].SkipReason))"
@@ -26,6 +144,62 @@ function Test-Case {
         throw "Unexpected verdict ($Case): $message"
     }
     "Passed: $Case"
+}
+
+foreach ($name in 'az','gh') {
+    foreach ($process in 'suite','new') {
+        Test-Case "stand-in refusal: $name called in the $process process fails the suite" {
+            $suiteFailure = ''
+            try {
+                Test-Case $Case {
+                    if ($process -ceq 'suite') {
+                        try { & $name }
+                        catch { if ($_.Exception.Message -cne "Refused: $name has no stand-in.") { throw } }
+                    }
+                    else {
+                        $output = @(pwsh -NoProfile -NonInteractive -Command $name 2>&1) -join "`n"
+                        if ($LASTEXITCODE -ne 1 -or $output -cnotlike "*Refused: $name has no stand-in.*") { throw 'Not refused.' }
+                    }
+                }
+            }
+            catch { $suiteFailure = $_.Exception.Message }
+            finally { Remove-Item -LiteralPath $refusedCallLog -ErrorAction Ignore }
+            if ($suiteFailure -cne "Refused command called ($Case): $name") { throw "The suite did not fail: $suiteFailure" }
+        }
+    }
+}
+
+foreach ($protocol in 'https','ssh') {
+    Test-Case "stand-in refusal: Git refuses the $protocol protocol" {
+        $output = @(git ls-remote "${protocol}://unreachable.invalid/repository.git" 2>&1) -join "`n"
+        if ($LASTEXITCODE -ne 128 -or $output -cne "fatal: transport '$protocol' not allowed") { throw "Not refused: $output" }
+    }
+}
+
+foreach ($mode in 'working','not executable','hidden') {
+    Test-Case "stand-in that is $mode" {
+        $dir = [IO.Directory]::CreateTempSubdirectory('denz-stand-in-')
+        $path = $env:PATH
+        try {
+            $bin = (New-Item -ItemType Directory (Join-Path $dir.FullName 'bin')).FullName
+            Set-FixtureStandIn $bin az -Output 'stand-in ran'
+            switch ($mode) {
+                'not executable' {
+                    $file = Get-FixtureStandInPath $bin az
+                    if ($IsWindows) { [IO.File]::Move($file, [IO.Path]::ChangeExtension($file, $null)) }
+                    else { [IO.File]::SetUnixFileMode($file, 'UserRead, UserWrite') }
+                }
+                'hidden' { Set-FixtureStandIn (New-Item -ItemType Directory (Join-Path $dir.FullName 'other')).FullName az }
+            }
+            Assert-FixtureStandIn $bin az
+            $output = @(pwsh -NoProfile -NonInteractive -Command az) -join "`n"
+            if ($LASTEXITCODE -or $output -cne 'stand-in ran') { throw "The stand-in did not run: $output" }
+        }
+        finally {
+            $env:PATH = $path
+            $dir.Delete($true)
+        }
+    } $(if ($mode -cne 'working') { 'Stand-in not in use: az.' })
 }
 
 Test-Case 'state inspection rejects a header named Count' {
@@ -487,5 +661,42 @@ foreach ($code in 'AuthorizationPermissionMismatch','AuthorizationFailure','Auth
 . "$PSScriptRoot/fixtures-bootstrap-check.ps1"
 . "$PSScriptRoot/fixtures-protected-check.ps1"
 . "$PSScriptRoot/fixtures-grant-check.ps1"
+
+Test-Case 'guarded shell refuses an unsupported system' {
+    Invoke-OnUnsupportedSystem { Assert-OwnerShell }
+} 'Unsupported operating system.'
+
+foreach ($ownerCheck in 'Bootstrap','Preflight','StateStorage','Recovery','NoStateRole','Grants','GitHub','Protected','Package') {
+    Test-Case "guarded shell refuses an unsupported system before sign-in: $ownerCheck" {
+        $dir = [IO.Directory]::CreateTempSubdirectory('denz-system-')
+        try {
+            $clone = New-FixtureGrantClone $dir.FullName 'valid'
+            $ownerToolingRoot = $clone.Clone
+            $calls = [Collections.Generic.List[string]]::new()
+            function Connect-Owner { $calls.Add('sign-in'); throw 'Synthetic sign-in stop.' }
+            function Assert-DeploymentRevision { @{} }
+            $options = @{ Revision = Invoke-FixtureGit $clone.Clone rev-parse HEAD; RunId = '1'; RolelessConfig = $dir.FullName }
+            $code = -1
+            $null = Invoke-OwnerCheck $ownerCheck $options ([ref]$code) *>&1
+            if (($calls -join ',') -cne 'sign-in') { throw 'A supported system did not reach sign-in.' }
+            $calls.Clear()
+
+            $output = @(Invoke-OnUnsupportedSystem { Invoke-OwnerCheck $ownerCheck $options ([ref]$code) *>&1 })
+
+            $expected = switch ($ownerCheck) {
+                'Bootstrap' { 'Bootstrap drift check: incomplete (checkout). No sign-off.' }
+                'Protected' { 'Protected verification: incomplete (checkout). No sign-off.' }
+                { $_ -cin 'Grants','Package' } { "Incomplete verification: $ownerCheck. No approval or sign-off."; $grantLimitation }
+                default { "Incomplete verification: $ownerCheck. No approval or sign-off." }
+            }
+            if ($code -ne 1 -or ($output -join "`n") -cne (@($expected) -join "`n") -or $calls.Count) {
+                throw "Not refused before sign-in: $code; $($output -join ' | ')"
+            }
+        }
+        finally { Remove-Item -LiteralPath $dir.FullName -Recurse -Force }
+    }
+}
+
 $realConnectOwner = ${function:Connect-Owner}
 . "$PSScriptRoot/fixtures-apply-dev.ps1"
+Remove-SuiteRefusal

@@ -4,6 +4,7 @@
 $foundationStateLineage = '77f19748-67f4-fc10-84dc-e07c63bc0e46'
 
 function Assert-OwnerShell {
+    if (!$IsWindows -and !$IsLinux) { throw 'Unsupported operating system.' }
     $unsafe = @(Get-ChildItem Env: | Where-Object Name -Match '^(ARM_|AZAPI_|TF_(CLI_ARGS|LOG|DATA_DIR|WORKSPACE|VAR_|CLOUD_|CLI_CONFIG_FILE)|AZURE_HTTP_USER_AGENT|GH_(DEBUG|HOST|REPO)|GITHUB_ACTIONS$)')
     if ($unsafe.Count) { throw 'Unsafe authentication or tooling overrides.' }
 }
@@ -55,21 +56,35 @@ function Read-OwnerOperationFile {
 
 function Assert-BootstrapApplyShell {
     Assert-OwnerShell
-    if (!$IsWindows -or @(Get-ChildItem Env: | Where-Object Name -Match '^(CI$|TF_|ARM_|AZAPI_|AZURE_|TERRAFORM_CONFIG$|GIT_(SSL_NO_VERIFY$|SSH(_COMMAND)?$|TRACE|CURL_VERBOSE$|DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|CONFIG|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|REPLACE_REF_BASE|CEILING_DIRECTORIES))').Count) {
+    if (@(Get-ChildItem Env: | Where-Object Name -Match '^(CI$|TF_|ARM_|AZAPI_|AZURE_|TERRAFORM_CONFIG$|GIT_(SSL_NO_VERIFY$|SSH(_COMMAND)?$|TRACE|CURL_VERBOSE$|DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|CONFIG|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|REPLACE_REF_BASE|CEILING_DIRECTORIES))').Count) {
         throw 'Unverified shell overrides.'
     }
-    foreach ($path in @("$HOME/.terraformrc", "$env:APPDATA/terraform.rc")) {
+    if ($IsWindows) {
+        $files = "$HOME/.terraformrc", "$env:APPDATA/terraform.rc"
+        $directory = "$env:APPDATA/terraform.d"
+    }
+    else {
+        # Terraform reads HOME as it is now, and the user database without it. $HOME is not that folder then.
+        if (!$env:HOME) { throw 'Unverified home folder.' }
+        $files = "$env:HOME/.terraformrc"
+        $directory = "$env:HOME/.terraform.d"
+    }
+    foreach ($path in $files) {
         if (Test-Path -LiteralPath $path) { throw 'Unverified Terraform CLI configuration.' }
     }
-    $directory = "$env:APPDATA/terraform.d"
     if ((Test-Path -LiteralPath $directory) -and
         @(Get-ChildItem -LiteralPath $directory -Force | Where-Object Name -Match '\.tfrc(\.json)?\z').Count) {
         throw 'Unverified Terraform CLI configuration.'
     }
 }
 
+# A top folder holds the private copies. Below it, Terraform and Git create files with the umask on Linux.
 function Assert-BootstrapApplyPrivatePath {
-    param([string]$Path)
+    param([string]$Path, [switch]$TopFolder)
+    if ($IsLinux) {
+        Assert-LinuxPrivatePath $Path -TopFolder:$TopFolder
+        return
+    }
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     try { $trusted = @($identity.User.Value,'S-1-5-18','S-1-5-32-544') }
     finally { $identity.Dispose() }
@@ -78,6 +93,21 @@ function Assert-BootstrapApplyPrivatePath {
     if ($acl.GetOwner($sidType).Value -notin $trusted -or @($acl.GetAccessRules($true,$true,$sidType) | Where-Object {
         $_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -notin $trusted
     }).Count) { throw 'Unverified private access permissions.' }
+}
+
+function Assert-LinuxPrivatePath {
+    param([string]$Path, [switch]$TopFolder)
+    if ($TopFolder) { $null = Get-BootstrapApplyItem $Path -Directory }
+    $user = (Get-Item -LiteralPath "/proc/$PID").UnixStat.UserId
+    $others = [IO.UnixFileMode]'GroupRead, GroupWrite, GroupExecute, OtherRead, OtherWrite, OtherExecute'
+    $component = $Path
+    while ($component) {
+        $entry = Get-Item -LiteralPath $component -Force
+        if ($entry.UnixStat.UserId -ne $user) { break }
+        if ($entry.PSIsContainer -and !([IO.File]::GetUnixFileMode($component) -band $others)) { return }
+        $component = if (!$TopFolder) { [IO.Path]::GetDirectoryName($component) }
+    }
+    throw 'Unverified private access permissions.'
 }
 
 function Assert-OwnerPinnedCheckout {

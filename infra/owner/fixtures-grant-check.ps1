@@ -203,8 +203,7 @@ foreach ($grantCase in @(foreach ($check in 'Grants','Package') { foreach ($base
             $clone = New-FixtureGrantClone $dir.FullName $(if ($grantCase.Baseline -ceq 'missing tooling') { 'valid' } else { $grantCase.Baseline })
             if ($grantCase.Baseline -ceq 'missing tooling') { [IO.File]::Delete((Join-Path $clone.Clone 'infra/policy/plan-check.ps1')) }
             $bin = (New-Item -ItemType Directory (Join-Path $dir.FullName 'bin')).FullName
-            [IO.File]::WriteAllText((Join-Path $bin 'az.cmd'),"@echo called> `"%~dp0called`"`r`n@echo fixture-private 1>&2`r`n@exit /b 1`r`n")
-            $env:PATH = "$bin;$path"
+            Set-FixtureStandIn $bin az -Record (Join-Path $bin 'called') -Diagnostic 'fixture-private' -ExitCode 1
             $output = @(pwsh -NoProfile -NonInteractive -File (Join-Path $clone.Clone 'infra/owner/verify.ps1') $grantCase.Check *>&1)
             if ($LASTEXITCODE -ne 1 -or ($output -join "`n") -cne "Incomplete verification: $($grantCase.Check). No approval or sign-off.`n$grantLimitation" -or
                 (Test-Path (Join-Path $bin 'called')) -ne ($grantCase.Baseline -ceq 'valid')) { throw "Unexpected script result: $LASTEXITCODE $($output -join ' | ')" }

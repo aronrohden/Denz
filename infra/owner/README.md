@@ -34,7 +34,7 @@ Dev infrastructure is applied with [one command](#apply-dev-infrastructure). Sta
 
 ### Apply dev infrastructure
 
-Run it from any clone on any Windows PC with PowerShell 7.4+, Git, Terraform 1.14.9 and the owner's `az` sign-in to the `rohdenfamily` tenant and the dev subscription. It needs no file, record or clearance from an earlier operation or another PC.
+Run it from any clone on any Windows or Linux machine with PowerShell 7.4+, Git, Terraform 1.14.9 and the owner's `az` sign-in to the `rohdenfamily` tenant and the dev subscription. Other operating systems are refused before sign-in. It needs no file, record or clearance from an earlier operation or another machine.
 
 ```powershell
 pwsh -NoProfile -File infra/apply-dev.ps1
@@ -44,7 +44,8 @@ The command applies the foundation (`infra/bootstrap`) and then dev compute (`in
 
 Before planning a root, it stops with the reason and changes nothing unless all of this holds:
 
-- Terraform is 1.14.9 and the shell has no `CI`, `TF_`, `ARM_`, `AZAPI_`, `AZURE_` or Git override variable (`AZURE_DEVOPS_EXT_PAT` counts) and no Terraform CLI configuration file.
+- Terraform is 1.14.9 and the shell has no `CI`, `TF_`, `ARM_`, `AZAPI_`, `AZURE_` or Git override variable (`AZURE_DEVOPS_EXT_PAT` counts) and no Terraform CLI configuration file where [Terraform reads it](#repeatable-bootstrap-drift-check) on that system.
+- On Linux, [no other run](#one-run-at-a-time-and-what-linux-does-not-hold) of the command by your user is active on the machine.
 - `origin` is `github.com/aronrohden/Denz`, over HTTPS or SSH.
 - No `errored.tfstate` is left in either root.
 - Everything under `infra/` and `backend/scripts/publish-dev.ps1`, which the command loads, is committed, including files Git ignores that Terraform would load. The commit need not be pushed or merged.
@@ -77,15 +78,34 @@ An agent shows the summary in the conversation and runs `-Apply` only after the 
 | `1` | Stopped, declined or failed |
 | `2` | `-PlanOnly` kept a plan with changes |
 
-Plans lie in `%LOCALAPPDATA%\Denz\apply-dev\<root>`, at most one per root. A plan is deleted after a no, an apply attempt or when a new run plans that root; one kept by `-PlanOnly` stays until then. Losing the folder costs nothing: plan again.
+Plans lie in one folder per root, at most one per root:
+
+| System | Folder |
+|---|---|
+| Windows | `%LOCALAPPDATA%\Denz\apply-dev\<root>` |
+| Linux | `~/.local/share/Denz/apply-dev/<root>`, or `$XDG_DATA_HOME/Denz/apply-dev/<root>` when that variable is set |
+
+A folder that is a link or that other ordinary users can open stops the command before Terraform opens the state. On Linux that means the `apply-dev` folder and each root's folder: they must belong to you and have no group or other permissions. The command creates them with mode `0700`, together with a missing local data folder, and never repairs an existing one: check what it holds, then fix or delete it. On Linux the folders above `TMPDIR`, `XDG_DATA_HOME` and the home folder must not be writable by other users (the defaults are fine). A plan is deleted after a no, an apply attempt or when a new run plans that root; one kept by `-PlanOnly` stays until then. Losing the folder costs nothing: plan again.
+
+#### One run at a time, and what Linux does not hold
+
+On Linux one run of the command per user and machine is allowed, also while it waits for your answer, because a new run deletes the kept plans. A second run stops before planning with `Another run of this command is active on this machine.` and leaves the kept plans as they are. The lock is the file `run.lock` in the `apply-dev` folder. It is released when the run ends, also when it is killed or crashes: leave the file there. If file locking is switched off (`DOTNET_SYSTEM_IO_DISABLEFILELOCKING`) or the file system ignores it, the command stops with `File locking is switched off or ignored here, so a second run could not be stopped.` Any other fault in opening `run.lock` stops with `The run lock cannot be opened:` and the system's reason. Windows has no such lock: a plan that a second run deletes or replaces makes the first stop with `The plan is gone` or `The plan file differs from the one shown`, and a plan being applied cannot be deleted.
+
+The plan is compared with the one shown immediately before the apply. On Windows the file then stays locked until the apply ends. A file hold on Linux stops no other program: a change that another program of your own user makes after that comparison is not prevented. That account can already change Azure directly.
+
+On Linux, also:
+
+- Keep the clone inside a home folder that other users cannot open. Terraform writes `errored.tfstate` into the clone with your umask.
+- Over SSH, run the command inside `tmux` or `screen`. A dropped session ends Terraform during an apply, which can leave a lease on the state and partial changes, as closing the console window does on Windows.
 
 ### After a failed or stopped apply
 
 | The command says | Do |
 |---|---|
 | `foundation apply failed` or `compute apply failed` with Terraform's error | Fix the cause and run the command again. Terraform kept what it created, and the new plan holds only what is left. Nothing has to be cleared first |
-| `Terraform could not save the state to Azure` or `Unsaved state exists` | Keep `errored.tfstate`. It may be the only record of what was created. [Restore it](#one-off-state-restore) on that PC before anything else is applied. Other PCs cannot see the file, so nothing stops them |
+| `Terraform could not save the state to Azure` or `Unsaved state exists` | Keep `errored.tfstate`. It may be the only record of what was created. [Restore it](#one-off-state-restore) on that machine before anything else is applied. Other machines cannot see the file, so nothing stops them |
 | `state is in use` | Wait until the other apply or deployment has finished, then run again. Do not break the lock |
+| `Another run of this command is active on this machine` | Finish or stop that run, then run again. Do not delete `run.lock` |
 | `Saved plan is stale` | The state changed after planning. Run again and read the new plan |
 | `The <name> state in Azure is not usable` | Never create a new state. Diagnose the blob and its versions and [restore it](#one-off-state-restore) |
 | `main has infrastructure changes that this branch lacks` | Merge `origin/main` and run again |
@@ -156,7 +176,14 @@ Limits: a change to an existing role's permissions or to a grant makes the drift
 
 ### Repeatable bootstrap drift check
 
-One command checks whether dev matches `main`: it compares established remote bootstrap state and the live resources with the checked-out commit. Run it from any clone, in a Windows PowerShell 7.4+ shell without Terraform, ARM, Azure or Git overrides, under the owner's `az` sign-in:
+One command checks whether dev matches `main`: it compares established remote bootstrap state and the live resources with the checked-out commit. Run it from any clone on Windows or Linux, in a PowerShell 7.4+ shell without Terraform, ARM, Azure or Git overrides, under the owner's `az` sign-in. Other operating systems are refused, as by every `verify.ps1` check. There must be no Terraform CLI configuration file where Terraform reads it; a settings folder without one is accepted:
+
+| System | Must not exist |
+|---|---|
+| Windows | `$HOME/.terraformrc`, `%APPDATA%\terraform.rc`, and `*.tfrc` or `*.tfrc.json` files in `%APPDATA%\terraform.d` |
+| Linux | `$HOME/.terraformrc`, and `*.tfrc` or `*.tfrc.json` files in `$HOME/.terraform.d` |
+
+On Linux an unset or empty `HOME` is refused, because Terraform would still find a home folder.
 
 ```powershell
 pwsh -NoProfile -File infra/owner/verify.ps1 Bootstrap
@@ -193,9 +220,11 @@ A resource or output that the state lacks or holds beyond what the checked-out c
 | `planning` | Refresh and plan from the unchanged captured copy |
 | `freshness` | Unchanged version and ETag, and no lease. Run again |
 | `policy` | Plan export, plan consistency and D11 |
-| `temporary files` | The temporary directory could not be created privately or removed. The verdict prints its path if it still exists: delete it |
+| `temporary files` | The temporary directory could not be created privately outside the clone, or could not be removed. The verdict prints its path if it still exists: delete it |
 
-A process killed from outside can leave a `denz-bootstrap-check-*` directory in `%TEMP%`. It holds a copy of bootstrap state: delete it.
+The temporary directory is a new folder in `%TEMP%` on Windows, and in `$TMPDIR`, or `/tmp` without it, on Linux. On Linux it has mode `0700`. On both systems a temporary folder reached through a link is refused. A process killed from outside can leave a `denz-bootstrap-check-*` directory there. It holds a copy of bootstrap state: delete it.
+
+On Windows the check holds the copied state, the plan and the policy scripts so that no program can write them while they are read. A file hold on Linux stops no other program. The state copy, sources and backend metadata are compared again after planning and after policy, which finds a lasting change. On Linux, a file that another program of your own user changes and puts back between two comparisons, or a plan file it changes while the plan is evaluated, is not detected.
 
 ## Customer tenant and identity
 
@@ -258,7 +287,7 @@ az account set --subscription 6a803e98-cebf-4e80-abac-1dc32db85b80
 
 1. Verify the signed-in owner, the external tenant id in `env/dev.tfvars`, the workforce backend and the revision. Use a fresh PowerShell 7 shell for this procedure and check that nothing overrides it:
    - no environment variable starting with `TF_`, `ARM_`, `AZURE_` or `AZAPI_`, and no `TERRAFORM_CONFIG`: `Get-ChildItem Env: | Where-Object Name -Match '^(TF_|ARM_|AZURE_|AZAPI_|TERRAFORM_CONFIG$)'` returns nothing;
-   - no Terraform CLI configuration: neither `$HOME/.terraformrc` nor `$env:APPDATA/terraform.rc` exists, and `$env:APPDATA/terraform.d` holds no `*.tfrc` or `*.tfrc.json` file;
+   - no Terraform CLI configuration file, as listed for the [drift check](#repeatable-bootstrap-drift-check) on your system;
    - no `*.auto.tfvars` or `*.auto.tfvars.json` file in `infra/identity`.
 2. Check the state blob before Terraform opens it, and note its version and ETag:
 
@@ -269,7 +298,7 @@ az account set --subscription 6a803e98-cebf-4e80-abac-1dc32db85b80
    ```
 
    The blob must exist, be unleased, have the lineage noted at state setup and, after the first apply, hold resources. If it is missing, empty or leased, stop here and run no Terraform command: diagnose, and restore a lost state under its own approval.
-3. Plan without a lease into a private directory outside the checkout, and check the plan:
+3. Plan without a lease into a private directory outside the checkout, and check the plan. On Linux, create that directory with `mkdir -m 700`, so that no other user can open it:
 
    ```powershell
    terraform -chdir=infra/identity init -input=false -lockfile=readonly -backend-config=env/dev.backend.hcl
@@ -316,13 +345,13 @@ It signs in nowhere. With `-TenantId` and `-Subdomain` it also requires the publ
 
 ## Storage posture, isolation, and versions
 
-- Run `pwsh -NoProfile -File infra/owner/verify.ps1 StateStorage` after state setup. It checks ARM policy, HTTPS, version and retention settings, authenticated state readability, specific anonymous denials for both container listing and ranged state reads, and the complete shared resource and diagnostic settings inventory. Use an OpenSSL-backed `curl` capable of offering TLS 1.0 and 1.1, as for the dev verifier. A local protocol or connection error is not peer refusal. On Windows (2026-12-23), the OpenSSL-backed `curl` from the official MSYS2 base archive worked: download `msys2-base-x86_64-20261216.sfx.exe` from the [2026-12-16 release](https://github.com/msys2/msys2-installer/releases/tag/2026-12-16), verify its SHA-256 is `A05733F07E50A41649316ED7D850F50ECAF1750B2A1BFBA3FD31F9D9DFE41024`, extract it to a temporary directory without installing, and use its `curl`. Windows' own `curl` (Schannel, cannot offer TLS 1.0/1.1), Git for Windows' `curl` (Schannel only) and curl.se 8.24.0_4 (LibreSSL, `no protocols available`) did not. This `curl` writes a real file named `NUL`, so `denz-tls-*` folders can stay in `%TEMP%` after `StateStorage`; they hold only anonymous response headers and can be deleted. The shared-key check establishes explicit ARM policy only; key- and SAS-denial handling is exercised with synthetic responses. Do not retrieve real keys or send signed probes. `deploy-dev` independently checks dev storage and inventory.
+- Run `pwsh -NoProfile -File infra/owner/verify.ps1 StateStorage` after state setup. It checks ARM policy, HTTPS, version and retention settings, authenticated state readability, specific anonymous denials for both container listing and ranged state reads, and the complete shared resource and diagnostic settings inventory. Use an OpenSSL-backed `curl` capable of offering TLS 1.0 and 1.1, as for the dev verifier; the first `curl` on `PATH` is used. A local protocol or connection error is not peer refusal. On Linux, the `curl` of Ubuntu 26.04 (8.18.0 with OpenSSL 3.5.5) offered both versions against a local server (2027-01-01). On Windows (2026-12-23), the OpenSSL-backed `curl` from the official MSYS2 base archive worked: download `msys2-base-x86_64-20261216.sfx.exe` from the [2026-12-16 release](https://github.com/msys2/msys2-installer/releases/tag/2026-12-16), verify its SHA-256 is `A05733F07E50A41649316ED7D850F50ECAF1750B2A1BFBA3FD31F9D9DFE41024`, extract it to a temporary directory without installing, and use its `curl`. Windows' own `curl` (Schannel, cannot offer TLS 1.0/1.1), Git for Windows' `curl` (Schannel only) and curl.se 8.24.0_4 (LibreSSL, `no protocols available`) did not. This `curl` writes a real file named `NUL`, so `denz-tls-*` folders can stay in `%TEMP%` after `StateStorage`; they hold only anonymous response headers and can be deleted. The shared-key check establishes explicit ARM policy only; key- and SAS-denial handling is exercised with synthetic responses. Do not retrieve real keys or send signed probes. `deploy-dev` independently checks dev storage and inventory.
 - For roleless authentication evidence, use a separately authorized personal Entra test user with no state data role, signed in under a different private `AZURE_CONFIG_DIR` on the same tenant and subscription. From the owner's normal configuration run `pwsh -NoProfile -File infra/owner/verify.ps1 NoStateRole -RolelessConfig $rolelessConfig`. The target must be readable and stable for the owner before and after the test; the other identity must receive `AuthorizationPermissionMismatch`. The grants check verifies the plan and deployment scopes. An eligible live PR verifies the plan identity's reads after the CI handoff. A separately approved run verifies deployment writes only after a protected deployment runs. Evaluate prohibited writes and deletes as grant boundaries without exercising them on established state.
 - Disposable recovery and lease verification use only a separately approved fresh `owner-proof-<32 lowercase hex>.tfstate` key in the dev state container. Creating a proof blob, writing a successor, acquiring a test lease and cleaning up each require the matching cleared procedure and separate authority. Keep the proof state resource-free. Cleanup removes only the current proof blob; its versions remain because the owner role cannot delete versions. `Recovery -DisposableBlob $proofName` in `verify.ps1` is a read-only comparison of that disposable blob's previous and current versions, not permission to restore. A contention check must verify `LeaseAlreadyPresent` and unchanged ETag and size while releasing only its own lease. Never break an established lock or overwrite established state to demonstrate recovery. The owner request function refuses every method except GET and HEAD on both state containers, apart from acquiring and releasing a lease on such a proof blob. Task 6.10 also rehearses the [one-off restore](#one-off-state-restore) on disposable state.
 
 ## Effective grants
 
-Run from a clean clone on `main`, under the same conditions as the [repeatable drift check](#repeatable-bootstrap-drift-check), before approval and after repair:
+Run from a clean clone on `main` on Windows or Linux, under the same conditions as the [repeatable drift check](#repeatable-bootstrap-drift-check), before approval and after repair:
 
 ```powershell
 pwsh -NoProfile -File infra/owner/verify.ps1 Grants
@@ -373,7 +402,7 @@ Run protected verification from any clone, under the same conditions as the [rep
 pwsh -NoProfile -File infra/owner/verify.ps1 Protected -Revision $appliedSha -RunId $appliedRunId
 ```
 
-It needs no approval, clearance, attempt record, receipt, retained copy or prepared checkout, and approves nothing. The agent may run it. It confirms that the run is the latest successful apply on `main`: a newer run that is still waiting, or that was rejected, cancelled or expired before any step ran, does not count; one whose apply started without verified success does. It then runs the repeatable bootstrap drift check against the checked-out commit on `main`, plans the dev root exported from Git at that revision against a temporary copy of dev state with a local backend (GET and HEAD only, same version and ETag checks), and compares the app and ordinary site settings in memory (one read-only POST lists the app settings). Unlike the bootstrap drift check, which also reports the differences Terraform found on refresh (`resource_drift`), this command judges dev by the planned changes only, so a refresh difference that needs no change is not listed. The temporary directory is removed on every exit. A process killed from outside can leave a `denz-protected-check-*` directory in `%TEMP%`: delete it.
+It needs no approval, clearance, attempt record, receipt, retained copy or prepared checkout, and approves nothing. The agent may run it. It confirms that the run is the latest successful apply on `main`: a newer run that is still waiting, or that was rejected, cancelled or expired before any step ran, does not count; one whose apply started without verified success does. It then runs the repeatable bootstrap drift check against the checked-out commit on `main`, plans the dev root exported from Git at that revision against a temporary copy of dev state with a local backend (GET and HEAD only, same version and ETag checks), and compares the app and ordinary site settings in memory (one read-only POST lists the app settings). Unlike the bootstrap drift check, which also reports the differences Terraform found on refresh (`resource_drift`), this command judges dev by the planned changes only, so a refresh difference that needs no change is not listed. The temporary directory is removed on every exit. The directory lies in the same [temporary folder](#repeatable-bootstrap-drift-check) as the drift check's, with the same privacy rules and the same limit of file holds on Linux. A process killed from outside can leave a `denz-protected-check-*` directory there: delete it.
 
 A correctly shaped health response with a stale running SHA after a publish failure, or a correctly shaped degraded `503`, still permits drift diagnosis and evaluation of a restricted correction. Clean sign-off requires a healthy `200` for the exact applied SHA, and `Package` also requires that exact healthy SHA. Malformed health evidence blocks verification.
 
