@@ -12,6 +12,7 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.domain.exercise.ExerciseName
+import dk.rohden.denz.domain.timer.RestTimer
 import dk.rohden.denz.domain.workout.ExerciseStatus
 import dk.rohden.denz.domain.workout.SetField
 import dk.rohden.denz.domain.workout.SetProgress
@@ -29,6 +30,8 @@ import dk.rohden.denz.workout.ui.MiniBarUiState
 import dk.rohden.denz.workout.ui.MiniWorkoutBar
 import dk.rohden.denz.workout.ui.PROGRESS_STRIP_TAG
 import dk.rohden.denz.workout.ui.PrimaryAction
+import dk.rohden.denz.workout.ui.RestModel
+import dk.rohden.denz.workout.ui.RestNext
 import dk.rohden.denz.workout.ui.WorkoutCallbacks
 import dk.rohden.denz.workout.ui.WorkoutExerciseModel
 import dk.rohden.denz.workout.ui.WorkoutScreen
@@ -39,6 +42,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.ParameterizedRobolectricTestRunner.Parameters
+import java.time.Instant
 
 private const val SETTLING_FRAMES = 120
 
@@ -77,6 +81,20 @@ class WorkoutLandscapeScreenshotTest(
 
         rule.checkAccessibility(exemptingTheValueFieldsFromContrast("8", "60", "Reps", "Weight (kg)"))
         rule.captureMatrixScreenshot("WorkoutLandscapeList", case)
+    }
+
+    @Test
+    fun aRestShowsItsTimeAndButtonsAndIsAccessible() {
+        val timer = RestTimer("press-1", "log", "press-1", Instant.EPOCH, Instant.EPOCH.plusSeconds(90), 90)
+        val next = RestNext("Barbell Bench press", 2, 3, SetValues(reps = 8, weightKg = 60.0), false)
+        showWorkout(RestModel(timer, next), WorkoutCallbacks(restMillisLeft = { 72_000 }))
+
+        listOf("1:12", string(R.string.workout_rest_skip), string(R.string.workout_rest_extend)).forEach {
+            rule.onNodeWithText(it, useUnmergedTree = true).assertIsDisplayed()
+        }
+        rule.onNodeWithText(string(R.string.workout_set_done)).assertIsDisplayed()
+        rule.checkAccessibility(exemptingTheValueFieldsFromContrast("8", "60", "Reps", "Weight (kg)"))
+        rule.captureMatrixScreenshot("WorkoutRestLandscape", case)
     }
 
     @Test
@@ -135,7 +153,10 @@ class WorkoutLandscapeScreenshotTest(
         rule.captureMatrixScreenshot("WorkoutLogDetailLandscape", case)
     }
 
-    private fun showWorkout() {
+    private fun showWorkout(
+        rest: RestModel? = null,
+        callbacks: WorkoutCallbacks = WorkoutCallbacks(),
+    ) {
         val state =
             WorkoutUiState(
                 loaded = true,
@@ -148,6 +169,7 @@ class WorkoutLandscapeScreenshotTest(
                 currentExerciseId = "press",
                 primary = PrimaryAction.SetDone("press-2"),
                 canUndoSet = true,
+                rest = rest,
             )
         // The current set is scrolled into view by collapsing the top bar. Where that animation ends depends on how its
         // frames fall between the layouts, so each frame is stepped and laid out by itself.
@@ -155,7 +177,7 @@ class WorkoutLandscapeScreenshotTest(
         rule.setContent {
             MatrixHost {
                 ProvideRegionalSettings {
-                    WorkoutScreen(state, WorkoutCallbacks(), exerciseTitle = { ExerciseTitle(it) })
+                    WorkoutScreen(state, callbacks, exerciseTitle = { ExerciseTitle(it) })
                 }
             }
         }

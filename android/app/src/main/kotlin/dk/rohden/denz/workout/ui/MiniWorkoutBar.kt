@@ -50,11 +50,12 @@ fun MiniWorkoutBarRoute(
             elapsedSeconds = viewModel::elapsedSeconds,
             onOpen = { onOpen(workout.workoutId) },
             modifier = modifier,
+            cooldown = { workout.rest?.let { RestSlot(it, viewModel::restMillisLeft) } },
         )
     }
 }
 
-/** [cooldown] is where a countdown goes; nothing fills it yet. */
+/** [cooldown] is where the countdown of a rest goes. */
 @Composable
 fun MiniWorkoutBar(
     state: MiniBarUiState,

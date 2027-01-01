@@ -205,6 +205,8 @@ data class WorkoutUiState(
     val note: String? = null,
     val keepScreenOn: Boolean = false,
     val setDoneHaptics: Boolean = false,
+    /** Null while nobody rests. */
+    val rest: RestModel? = null,
 ) {
     val units: UnitDefaults get() = UnitDefaults(weightUnit, distanceUnit)
 }

@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -50,6 +51,11 @@ internal class WorkoutRestoreTest : WorkoutFlowBase() {
         startPushFromPlan()
         rule.onNodeWithText(string(R.string.workout_set_done)).performClick()
         rule.waitUntil(TIMEOUT_MILLIS) { statuses().first() == SetStatus.Known.COMPLETED }
+        // The rest ends here, as it does not outlive the process.
+        awaitTag(REST_PANEL_TAG)
+        rule.onNodeWithText(string(R.string.workout_rest_skip)).performClick()
+        rule.waitUntil(TIMEOUT_MILLIS) { rule.onAllNodesWithTag(REST_PANEL_TAG).fetchSemanticsNodes().isEmpty() }
+        rule.waitForIdle()
         rule.onNode(hasSetTextAction() and hasText("Weight (lb)")).performTextReplacement("62.5")
 
         endAndReopen()

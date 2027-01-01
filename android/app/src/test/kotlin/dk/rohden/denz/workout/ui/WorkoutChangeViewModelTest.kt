@@ -200,6 +200,7 @@ class WorkoutChangeViewModelTest {
                     workouts.recovery(),
                     MachineNoteRepository(data.database, data.queue, data.clock),
                     workouts.device,
+                    workouts.rest,
                     data.ids,
                     Dispatchers.Main,
                 ),

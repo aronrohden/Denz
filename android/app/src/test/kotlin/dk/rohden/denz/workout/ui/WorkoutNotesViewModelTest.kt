@@ -77,6 +77,7 @@ class WorkoutNotesViewModelTest {
                     workouts.recovery(),
                     machineNotes,
                     workouts.device,
+                    workouts.rest,
                     data.ids,
                     Dispatchers.Main,
                 ),

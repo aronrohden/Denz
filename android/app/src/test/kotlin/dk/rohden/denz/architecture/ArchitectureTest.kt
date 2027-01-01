@@ -68,6 +68,7 @@ class ArchitectureTest {
                 ::streamOpeningViolations,
                 ::portableDtoViolations,
                 ::gymDomainViolations,
+                ::timerDomainViolations,
                 ::gymChildDeletionViolations,
                 ::programDomainViolations,
                 ::programWriteViolations,

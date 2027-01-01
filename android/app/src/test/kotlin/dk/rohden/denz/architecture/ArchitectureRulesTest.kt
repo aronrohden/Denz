@@ -2133,3 +2133,34 @@ class ArchitectureProgramRulesTest : ArchitectureRulesTestSupport() {
         assertThat(loggingViolations(scope)).hasSize(1)
     }
 }
+
+class ArchitectureTimerRulesTest : ArchitectureRulesTestSupport() {
+    private fun violationsOf(body: String) =
+        timerDomainViolations(
+            scopeOf(
+                "domain/timer/Rules.kt",
+                """
+                |package dk.rohden.denz.domain.timer
+                |
+                |$body
+                """.trimMargin(),
+            ),
+        )
+
+    @Test
+    fun anImportOutsideDomainIsCaught() {
+        assertThat(violationsOf("import android.os.SystemClock")).hasSize(1)
+    }
+
+    @Test
+    fun readingTheTimeIsCaught() {
+        assertThat(violationsOf("fun now() = java.time.Instant.now()")).hasSize(1)
+    }
+
+    @Test
+    fun domainAndJavaTimeImportsAreAllowed() {
+        assertThat(
+            violationsOf("import java.time.Instant\nimport dk.rohden.denz.domain.workout.WorkoutEvent"),
+        ).isEmpty()
+    }
+}

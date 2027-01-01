@@ -8,6 +8,7 @@ import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.masterdata.Exercise
 import dk.rohden.denz.data.masterdata.ExerciseRepository
 import dk.rohden.denz.data.program.ProgramRepository
+import dk.rohden.denz.data.timer.RestTimerController
 import dk.rohden.denz.data.workout.ActiveWorkoutStore
 import dk.rohden.denz.data.workout.ClosedWorkouts
 import dk.rohden.denz.data.workout.HistoryReader
@@ -62,6 +63,7 @@ class WorkoutViewModel
         recoveryReader: WorkoutRecoveryReader,
         machineNoteRepository: MachineNoteRepository,
         devicePreferences: DevicePreferencesRepository,
+        val rest: RestTimerController,
         ids: IdGenerator,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
     ) : ViewModel() {
@@ -173,7 +175,8 @@ class WorkoutViewModel
                         )
                     }
                 lastShown
-            }.flowOn(dispatcher)
+            }.combine(rest.state) { shown, timer -> shown.withRest(timer?.takeIf { it.workoutId == workoutId }) }
+                .flowOn(dispatcher)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), WorkoutUiState())
 
         /** Completes the set the button showed; a second tap before the screen moved on does nothing and is false. */

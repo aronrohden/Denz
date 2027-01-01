@@ -59,6 +59,10 @@ private const val GYM_DATA_PACKAGE = "$DATA_PACKAGE.gym"
 private const val GYM_DOMAIN_PACKAGE = "$DOMAIN_PACKAGE.gym"
 private val importsOfPureRules = listOf("java.", "kotlin.", "$DOMAIN_PACKAGE.")
 
+private const val TIMER_DOMAIN_PACKAGE = "$DOMAIN_PACKAGE.timer"
+private val timerSystemTime =
+    Regex("""\b(?:Instant\.now|LocalDate\.now|ZoneId\.systemDefault)\s*\(""")
+
 private const val PROGRAM_DATA_PACKAGE = "$DATA_PACKAGE.program"
 private const val PROGRAM_DOMAIN_PACKAGE = "$DOMAIN_PACKAGE.program"
 private const val SCHEDULE_DATA_PACKAGE = "$DATA_PACKAGE.schedule"
@@ -643,6 +647,13 @@ fun gymDomainViolations(scope: KoScope): List<String> =
 
 private fun KoFileDeclaration.importsMoreThanPureRules(): Boolean =
     imports.any { import -> importsOfPureRules.none { import.name.startsWith(it) } }
+
+/** The rest rules are pure Kotlin that every surface of a rest timer shares, and get the time as an input. */
+fun timerDomainViolations(scope: KoScope): List<String> =
+    scope.files
+        .filter { it.packageName == TIMER_DOMAIN_PACKAGE }
+        .filter { file -> file.importsMoreThanPureRules() || timerSystemTime.containsMatchIn(file.text) }
+        .map { "${it.path}: domain.timer imports only domain, java and kotlin, and receives the time as an input" }
 
 /** The plan rules are pure Kotlin that training can use. */
 fun programDomainViolations(scope: KoScope): List<String> =

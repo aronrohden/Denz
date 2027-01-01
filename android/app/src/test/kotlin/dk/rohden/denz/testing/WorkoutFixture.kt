@@ -10,6 +10,8 @@ import dk.rohden.denz.data.recovery.ProjectedSession
 import dk.rohden.denz.data.recovery.ProjectedSessionsSource
 import dk.rohden.denz.data.recovery.RecoveryInputsReader
 import dk.rohden.denz.data.schedule.ScheduleZoneProvider
+import dk.rohden.denz.data.timer.RestInfoSource
+import dk.rohden.denz.data.timer.RestTimerController
 import dk.rohden.denz.data.workout.ActiveWorkoutStore
 import dk.rohden.denz.data.workout.InstallId
 import dk.rohden.denz.data.workout.WorkoutLoggingBridgeImpl
@@ -53,6 +55,10 @@ internal class WorkoutFixture(
     val writer = WorkoutWriter(data.database, data.queue, data.clock)
     var store = newStore()
         private set
+    lateinit var restInfo: RestInfoSource
+        private set
+    var rest = newRest()
+        private set
     var starter = newStarter()
         private set
     val bridge = WorkoutLoggingBridgeImpl(data.database, store, starter)
@@ -63,7 +69,15 @@ internal class WorkoutFixture(
     fun endProcess() {
         data.awaitWrites()
         store = newStore()
+        rest = newRest()
         starter = newStarter()
+    }
+
+    /** The rest timer of [store], started as the app starts it. */
+    private fun newRest(): RestTimerController {
+        val scope = if (harness == null) data.scope else storeScope
+        restInfo = RestInfoSource(store, data.exerciseRepository, Dispatchers.Default, scope)
+        return RestTimerController(store, restInfo, data.clock, scope).apply { start() }
     }
 
     private fun newStarter() =
