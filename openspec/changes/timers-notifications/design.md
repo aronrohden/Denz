@@ -319,7 +319,7 @@ dk.rohden.denz.workout.ui        (exists) + RestPanel, RestSlot (fills MiniWorko
 
 - Intent extras (actions, alarms, dismissals, content routes) are validated (D8, D10). Unknown values do nothing.
 - DataStore JSON (timer, ledger) is parsed strictly. A parse failure resets it to empty, and a timer longer than 600 s, ending more than 600 s in the future or ended more than 5 min ago is dropped.
-- Synced data (names in notification text) is cut to 60 characters and has control characters stripped before it goes into notification text.
+- Synced data (names in notification text) is cut to 60 characters and has control characters, formatting characters and line or paragraph separators stripped before it goes into notification text.
 
 ### D16. Konsist and checks added
 
