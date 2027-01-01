@@ -77,7 +77,8 @@ async function main() {
   const serialArgument = process.argv.indexOf("--serial");
   const serial = serialArgument >= 0 ? process.argv[serialArgument + 1] : process.env.ANDROID_SERIAL;
   const runAdb = (args) => runProcess("adb", args);
-  const runGradle = (args) => runProcess("gradlew.bat", args, { ...process.env, ANDROID_SERIAL: serial });
+  const gradlew = process.platform === "win32" ? "gradlew.bat" : "./gradlew";
+  const runGradle = (args) => runProcess(gradlew, args, { ...process.env, ANDROID_SERIAL: serial });
   await runDeviceRestartVerification({
     serial,
     runAdb,

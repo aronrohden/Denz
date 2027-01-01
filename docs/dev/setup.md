@@ -1,4 +1,17 @@
-# Development environment (Windows, PowerShell 7)
+# Development environment
+
+## Linux (Ubuntu 26.04 server)
+
+Use the versions in the Windows section below; the Linux archives and checksums are the ones in `.github/workflows`.
+
+- System packages (needs `sudo`): `openjdk-21-jdk-headless nodejs npm unzip jq`, `azure-cli` from [Microsoft's apt repository](https://learn.microsoft.com/cli/azure/install-azure-cli-linux), the `powershell` snap, and the emulator libraries `libpulse0 libnss3 libxkbfile1 libxkbcommon0 libxcomposite1 libxcursor1 libxdamage1 libxi6 libxtst6 libx11-6 libasound2t64 libgbm1 libdrm2 libgl1`. Add yourself to the `kvm` group (`sudo usermod -aG kvm $USER`) and sign in again.
+- .NET: install the latest .NET 10 SDK into `~/.dotnet` with [`dotnet-install.sh --channel 10.0`](https://dot.net/v1/dotnet-install.sh) and set `DOTNET_ROOT`. Ubuntu's `dotnet-sdk-10.0` (10.0.116) cannot read this repo's SHA-256 git format and fails the build with `Unsupported repository extension 'objectformat'`.
+- Other tools go in `~/.local/bin` without `sudo`: `gh`, Terraform, TFLint, Trivy, actionlint, ShellCheck, zizmor, oasdiff, Functions Core Tools, OpenSpec (version in `android.yml`), Spectral (`npm install --global --prefix ~/.local`) and Maestro.
+- Android: install the [Android CLI](https://developer.android.com/tools/agents/android-cli), then the packages listed below plus `cmdline-tools/latest` and `system-images/android-31/google_apis/x86_64` into `~/Android/Sdk`. Create both AVDs with `avdmanager create avd -n <name> -k <image> -d pixel_9_pro_xl`.
+- Set `ANDROID_HOME`, `DOTNET_ROOT` and the Maestro variables in a file that both `~/.profile` and `~/.bashrc` source first, so that non-interactive shells get them.
+- Sign in with `gh auth login`, `gh auth setup-git` and `az login --use-device-code --tenant <tenant>`.
+
+## Windows (PowerShell 7)
 
 - JDK 21 (Microsoft OpenJDK), Node, gh, az (signed in to tenant rohdenfamily), terraform, Docker, .NET 10 SDK installed.
 - .NET 10 SDK: install with `winget install --id Microsoft.DotNet.SDK.10 --exact`, open a new shell, and verify `dotnet --version` reports 10.x.
