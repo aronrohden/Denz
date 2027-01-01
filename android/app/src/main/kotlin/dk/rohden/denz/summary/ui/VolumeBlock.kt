@@ -15,12 +15,15 @@ import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.distanceText
 import dk.rohden.denz.designsystem.volumeText
 import dk.rohden.denz.domain.comparison.Comparison
+import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.records.ui.comparisonText
 
 // A total converted to pounds reads whole, as its decimals were never entered.
 private const val POUND_DIGITS = 0
 private const val KILOGRAM_DIGITS = 2
+private const val KILOMETRE_DIGITS = 3
+private const val MILE_DIGITS = 2
 
 /** What was lifted and how far it went, each with what it compares to. */
 @Composable
@@ -34,8 +37,10 @@ internal fun VolumeBlock(state: SummaryUiState) {
             Total(volumeText(it, state.units, digits), state.volumeComparison)
         }
         state.distanceM?.let {
+            val unit = state.units.distanceUnit
+            val digits = if (unit == DistanceUnit.MI) MILE_DIGITS else KILOMETRE_DIGITS
             Total(
-                stringResource(R.string.summary_distance, distanceText(it, state.units.distanceUnit)),
+                stringResource(R.string.summary_distance, distanceText(it, unit, digits)),
                 state.distanceComparison,
             )
         }

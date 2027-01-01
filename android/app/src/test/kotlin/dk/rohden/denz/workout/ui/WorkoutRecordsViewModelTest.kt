@@ -410,6 +410,51 @@ class WorkoutRecordsViewModelTest {
         assertThat(shown()).isNull()
     }
 
+    /** 25 weights of 5 kg apart, ten reps each, and a set still to do. */
+    private fun startAfterManyWeights(convention: WeightConvention.Known) {
+        val option = NewOption(OPTION, equipmentId("barbell"), convention, 0)
+        exercise(TrackingType.Known.REPS_WEIGHT, option = option)
+        val values = Array(25) { SetValues(reps = 10, weightKg = (it + 1) * 5.0) }
+        performed(TrackingType.Known.REPS_WEIGHT, *values, optionId = OPTION, convention = convention)
+        start(entry(TrackingType.Known.REPS_WEIGHT, pending(), optionId = OPTION, convention = convention))
+        harness.awaitTrue { shown() != null }
+    }
+
+    private fun listedRepWeights() =
+        checkNotNull(shown())
+            .all
+            .filter { it.type == RecordType.REPS_AT_WEIGHT }
+            .map { it.value.weightKg }
+
+    @Test
+    fun theDetailsListMostRepsForTheTwentyHeaviestWeights() {
+        startAfterManyWeights(WeightConvention.Known.TOTAL_INCL_BAR)
+
+        assertThat(listedRepWeights()).isEqualTo((25 downTo 6).map { it * 5.0 })
+        assertThat(checkNotNull(shown()).all.map { it.type }.filter { it != RecordType.REPS_AT_WEIGHT })
+            .containsExactly(RecordType.HEAVIEST, RecordType.E1RM)
+    }
+
+    @Test
+    fun aBeatenRecordBelowTheListedWeightsIsStillListedAsBeaten() {
+        startAfterManyWeights(WeightConvention.Known.TOTAL_INCL_BAR)
+
+        workouts.store.apply(CompleteSet("$EXERCISE-pending", SetValues(reps = 12, weightKg = 5.0)))
+
+        harness.awaitTrue { beaten("$EXERCISE-pending").isNotEmpty() }
+        val beaten = checkNotNull(set("$EXERCISE-pending")?.references).beaten
+        assertThat(beaten.map { it.type to it.value })
+            .containsExactly(RecordType.REPS_AT_WEIGHT to RecordValue(weightKg = 5.0, reps = 12))
+        assertThat(listedRepWeights()).isEqualTo((25 downTo 6).map { it * 5.0 })
+    }
+
+    @Test
+    fun anAssistedExerciseListsMostRepsForTheTwentyLeastAssistedWeights() {
+        startAfterManyWeights(WeightConvention.Known.ASSISTED)
+
+        assertThat(listedRepWeights()).isEqualTo((20 downTo 1).map { it * 5.0 })
+    }
+
     private fun shownWeight() = shown()?.main?.value?.weightKg
 
     private fun currentWeight(id: String) =

@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
@@ -84,9 +85,18 @@ class WorkoutSummaryViewModel
                 .map { current -> current?.exercises.orEmpty().mapTo(mutableSetOf()) { it.exerciseId } }
                 .distinctUntilChanged()
                 .flatMapLatest { exercises.observeByIds(it) }
+
+        // Read anew once the finish is stored, as records read before it lack the sets of this workout.
+        private val sessionRecords =
+            workout
+                .map { it != null && it.state != WorkoutState.Known.ACTIVE }
+                .distinctUntilChanged()
+                .flatMapLatest { finished ->
+                    if (finished) records.observeSessionRecords(workoutId) else flowOf(null)
+                }
         private val newRecords =
             combine(
-                records.observeSessionRecords(workoutId),
+                sessionRecords,
                 library,
                 records.status.updatingPercent(),
                 ::NewRecords,
@@ -139,19 +149,20 @@ class WorkoutSummaryViewModel
                     SummaryUiState(loaded = true, discarded = true)
                 }
 
-                // The finish is still being stored.
-                workout.state == WorkoutState.Known.ACTIVE -> {
+                // The finish is still being stored, or its records are still to be read.
+                workout.state == WorkoutState.Known.ACTIVE || records.session == null -> {
                     SummaryUiState()
                 }
 
                 else -> {
-                    shown(workout, records, hooked, with)
+                    shown(workout, records, records.session, hooked, with)
                 }
             }
 
         private fun shown(
             workout: Workout,
             records: NewRecords,
+            session: SessionRecords,
             hooked: Hooked,
             with: ShownWith,
         ): SummaryUiState {
@@ -163,7 +174,7 @@ class WorkoutSummaryViewModel
                 loaded = true,
                 name = workout.name,
                 skippedByAutoFinish = workout.reviewCount.takeIf { workout.reviewPending && it > 0 },
-                victories = records.session.exercises.map { victory(it, byId[it.key.exerciseId]) },
+                victories = session.exercises.map { victory(it, byId[it.key.exerciseId]) },
                 achievements = hooked.achievements,
                 goals = hooked.goals,
                 updatingRecords = records.updatingPercent,
@@ -190,7 +201,7 @@ class WorkoutSummaryViewModel
         )
 
         private class NewRecords(
-            val session: SessionRecords,
+            val session: SessionRecords?,
             val library: List<Exercise>,
             val updatingPercent: Int?,
         )

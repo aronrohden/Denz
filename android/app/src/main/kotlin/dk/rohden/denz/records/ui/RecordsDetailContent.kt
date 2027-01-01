@@ -20,6 +20,8 @@ import dk.rohden.denz.domain.records.RecordType
 import dk.rohden.denz.domain.records.RecordValue
 import dk.rohden.denz.domain.units.UnitDefaults
 
+private const val MAX_LISTED_WEIGHTS = 20
+
 @Immutable
 data class ShownRecord(
     val type: RecordType,
@@ -39,8 +41,21 @@ data class ShownRecords(
 /** Null when there is no record. */
 fun shownRecords(records: CurrentRecords): ShownRecords? {
     val setup = records.setup ?: return null
-    val all = records.all.map { it.shown() }
+    val all = records.listed(setup.convention).map { it.shown() }
     return ShownRecords(setup.convention, records.main?.shown(), all).takeIf { all.isNotEmpty() }
+}
+
+/** Every record, with most reps at a weight for the hardest weights only. */
+private fun CurrentRecords.listed(convention: WeightConvention): List<RecordEvent> {
+    // Heaviest first, and the hardest with assistance is the one with the least of it.
+    val weights = all.filter { it.type == RecordType.REPS_AT_WEIGHT }
+    val dropped =
+        if (convention == WeightConvention.Known.ASSISTED) {
+            weights.dropLast(MAX_LISTED_WEIGHTS)
+        } else {
+            weights.drop(MAX_LISTED_WEIGHTS)
+        }
+    return all - dropped.toSet()
 }
 
 fun RecordEvent.shown() = ShownRecord(type, value, source.startedAt.toEpochMilli())

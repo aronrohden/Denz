@@ -56,7 +56,9 @@ The entries above are for Windows; on Linux the shell is bash.
 Read the error first. Only if it matches the symptom here and your change does not touch that code, rerun once and name
 the test in the report. If it fails again, treat it as real. Causes are unconfirmed.
 
-- `FailedWriteTest`: "Dispatchers.Main is used concurrently"
+- `FailedWriteTest`: "Dispatchers.Main is used concurrently". `aRejectedDeleteOfAnItemSaysNothingAndKeepsIt` can also get
+  an unexpected `refused=[MessagePrompt]`: it deletes a muscle group that default exercises use, so the "in use" refusal
+  can arrive before the assertion (confirmed with a delay; test not fixed yet)
 - `AccountDeletionWorkerTest`: a 20 s wait times out (e.g. `aFailureInFollowingTheWorkDoesNotStopLaterStatusUpdates`)
 - `AccountRepositorySignOutTest`: `UncaughtExceptionsBeforeTest` from another test's coroutine. To find it, register a
   temporary `CoroutineExceptionHandler` under `src/test/resources/META-INF/services` that writes each stack trace to a file.

@@ -37,6 +37,7 @@ internal fun ExerciseSheet(
                 Column(Modifier.fillMaxSize()) {
                     ProgressStrip(
                         statuses = state.exercises.map { it.status },
+                        modifier = callbacks.celebratedBadge.coverModifier,
                         description = progressSummary(state.exercises),
                         toggle =
                             StripToggle(

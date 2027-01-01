@@ -207,7 +207,7 @@ class RecordsRepositoryTest {
 
     @Test
     fun anOutOfRangeValueNeverCountsAndTheOthersStillDo() {
-        store("synced", 0, done(5, 100_000.0), done(5, 100.0), done(5, Double.NaN))
+        store("synced", 0, done(5, 100_000.0), done(5, 100.0), done(5, Double.NaN), done(5, Double.POSITIVE_INFINITY))
 
         assertThat(records().all.mapNotNull { it.value.weightKg }.distinct()).containsExactly(100.0)
     }
@@ -255,6 +255,18 @@ class RecordsRepositoryTest {
 
         assertThat(records.main?.value).isEqualTo(RecordValue(25.0, 5))
         assertThat(records[RecordType.E1RM]).isNotNull()
+    }
+
+    @Test
+    fun aStoredDefaultMinimumOutOfRangeIsReadAsTheUsualOne() {
+        store("synced", 0, done(5, 100.0), key = SQUAT)
+        setPbMinReps(5)
+        runBlocking(Dispatchers.IO) {
+            val stored = checkNotNull(data.database.userPreferencesDao().findLive())
+            data.database.userPreferencesDao().update(stored.copy(pbMinRepsDefault = 1_000))
+        }
+
+        assertThat(heaviest(SQUAT)).isNotNull()
     }
 
     @Test

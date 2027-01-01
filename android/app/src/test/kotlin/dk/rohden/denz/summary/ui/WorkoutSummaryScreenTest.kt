@@ -2,9 +2,13 @@ package dk.rohden.denz.summary.ui
 
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -13,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -90,19 +95,22 @@ class WorkoutSummaryScreenTest {
         ),
     )
 
+    private var shown by mutableStateOf<SummaryUiState?>(null)
+
     private fun show(
         state: SummaryUiState,
         fontScale: Float = 1f,
         bodyCard: String = "",
     ) {
         val regional = RegionalSettings.resolve(Locale.US, true, ZoneId.of("Europe/Copenhagen"))
+        shown = state
         rule.setContent {
             DenzTheme {
                 CompositionLocalProvider(
                     LocalRegionalSettings provides regional,
                     LocalDensity provides Density(LocalDensity.current.density, fontScale),
                 ) {
-                    WorkoutSummaryScreen(state, callbacks, bodyCard = { Text(bodyCard) })
+                    WorkoutSummaryScreen(checkNotNull(shown), callbacks, bodyCard = { Text(bodyCard) })
                 }
             }
         }
@@ -165,6 +173,46 @@ class WorkoutSummaryScreenTest {
 
         rule.onNodeWithText("Updating records 40%").assertIsDisplayed()
         rule.onNodeWithText("Heaviest 85 kg × 5, was 80 kg × 5", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun aRecalculationOfASummaryWithoutAPbIsToldToo() {
+        show(plain.copy(updatingRecords = 40))
+
+        rule.onNodeWithText("Updating records 40%").assertIsDisplayed()
+        assertThat(top("Updating records 40%")).isLessThan(top(volume))
+    }
+
+    // Longer than the screen from the stats down, so that a list could keep them where they are.
+    private val long = List(80) { "Weigh in" }.joinToString("\n")
+
+    @Test
+    fun victoriesThatArriveLaterAreInViewWhileTheListIsNotScrolled() {
+        show(plain.copy(bodyCardDue = true), bodyCard = long)
+
+        shown = plain.copy(bodyCardDue = true, victories = listOf(victory("a", "Press")))
+
+        rule.onNodeWithText("1 new PB").assertIsDisplayed()
+    }
+
+    @Test
+    fun anAchievementThatArrivesLaterIsInViewWhileTheListIsNotScrolled() {
+        show(plain.copy(bodyCardDue = true), bodyCard = long)
+
+        shown = plain.copy(bodyCardDue = true, achievements = listOf(earned))
+
+        rule.onNodeWithText(earned.title, useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun aScrolledListStaysWhereItIsWhenContentArrivesAboveIt() {
+        show(plain.copy(bodyCardDue = true), bodyCard = long)
+        // To the body card, the third entry.
+        rule.onNodeWithTag(SUMMARY_LIST_TAG).performScrollToIndex(2)
+
+        shown = plain.copy(bodyCardDue = true, victories = listOf(victory("a", "Press")))
+
+        rule.onNodeWithText("1 new PB").assertIsNotDisplayed()
     }
 
     @Test
@@ -245,6 +293,15 @@ class WorkoutSummaryScreenTest {
     }
 
     @Test
+    fun aTotalDistanceInMilesHasAtMostTwoDecimals() {
+        show(
+            plain.copy(volume = null, distanceM = 5_000.0, units = UnitDefaults(WeightUnit.LB, DistanceUnit.MI)),
+        )
+
+        rule.onNodeWithText("Distance 3.11 mi", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
     fun aVolumeWithoutAComparisonIsShownAlone() {
         show(plain.copy(volume = Volume(kilograms = 8.0)))
 
@@ -279,7 +336,7 @@ class WorkoutSummaryScreenTest {
         val note = "Auto-finished: 2 exercises marked skipped – review"
 
         assertThat(top(note)).isLessThan(top("1 new PB"))
-        rule.onNodeWithText(note).performClick()
+        rule.onNodeWithText("Review").assertIsDisplayed().performClick()
         rule.onNodeWithText("Dismiss").performClick()
 
         assertThat(called).containsExactly("review", "dismiss")

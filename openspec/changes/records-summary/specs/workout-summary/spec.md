@@ -138,12 +138,17 @@ The summary SHALL show the workout's volume as `workout-logging` defines it, in 
 - **THEN** the volume is shown without a comparison
 
 ### Requirement: Comparison catalogue and choice
-Comparisons SHALL come from one catalogue of everyday objects with a weight and of known distances, shared with `progress-views` (assumed). The chosen comparison SHALL give a count of at least 1, preferring counts from 2 to 20 (assumed), and SHALL be the same each time the same workout's summary is shown with the same volume. Counts below 10 SHALL show one fraction digit (assumed).
+Comparisons SHALL come from one catalogue of everyday objects with a weight and of known distances, shared with `progress-views` (assumed). The chosen comparison SHALL give a count of at least 1, preferring counts from 2 to 20 (assumed), and SHALL be the same each time the same workout's summary is shown with the same volume. Counts below 10 SHALL show at most one fraction digit, and a whole count SHALL show none.
 
 #### Scenario: Readable count preferred
 - **GIVEN** a catalogue with a small car of 1,300 kg and an elephant of 6,000 kg
 - **WHEN** a volume of 8,450 kg is compared
 - **THEN** the comparison is "≈ 6.5 small cars"
+
+#### Scenario: Whole count
+- **GIVEN** a catalogue with a small car of 1,300 kg and an elephant of 6,000 kg
+- **WHEN** a volume of 7,800 kg is compared
+- **THEN** the comparison is "≈ 6 small cars"
 
 #### Scenario: Same comparison on reopen
 - **GIVEN** a summary showed "≈ 6.5 small cars"

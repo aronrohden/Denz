@@ -6,9 +6,14 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -18,6 +23,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.navigation.NavDestination.Companion.hasRoute
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import assertk.assertions.isLessThan
 import assertk.assertions.isNotEqualTo
 import dk.rohden.denz.R
 import dk.rohden.denz.domain.exercise.TrackingType
@@ -272,6 +278,122 @@ internal class WorkoutNewRecordFlowTest : WorkoutFlowBase() {
         setRecordAndAwaitAnnouncement("82.5")
 
         assertThat(haptic()).isEqualTo(HapticFeedbackConstants.LONG_PRESS)
+    }
+
+    private fun addFly() {
+        data.addChestExercise("fly", "Chest fly")
+        rule.runOnIdle {
+            workouts.store.apply(
+                AddExercise(
+                    WorkoutExercise(
+                        id = "fly-entry",
+                        position = 1,
+                        exerciseId = "fly",
+                        optionId = "fly-option",
+                        plannedOptionId = null,
+                        blockId = null,
+                        trackingType = TrackingType.Known.REPS_WEIGHT,
+                        convention = WeightConvention.Known.TOTAL_INCL_BAR,
+                        sets = listOf(WorkoutSet("fly-set", 0, SetKind.Known.WORKING)),
+                    ),
+                ),
+            )
+        }
+        rule.waitForIdle()
+    }
+
+    private fun briefBadge() = rule.onAllNodesWithTag(BRIEF_BADGE_TAG)
+
+    private fun inBriefBadge(text: String) =
+        rule.onNode(hasText(text) and hasAnyAncestor(hasTestTag(BRIEF_BADGE_TAG)), useUnmergedTree = true)
+
+    private fun awaitBriefBadge() =
+        rule.waitUntil(TIMEOUT_MILLIS) {
+            rule.mainClock.advanceTimeByFrame()
+            briefBadge().fetchSemanticsNodes().isNotEmpty()
+        }
+
+    @Test
+    fun aRecordOnTheLastSetOfAnExerciseIsCelebratedOnTheBriefBadgeForAboutTwoSeconds() {
+        startAfterEarlierRecord(sets = 1)
+        addFly()
+
+        setRecordAndAwaitAnnouncement("82.5")
+        awaitBriefBadge()
+
+        assertThat(currentExercise()).isEqualTo("fly")
+        inBriefBadge(BADGE).assertIsDisplayed()
+        inBriefBadge("Barbell Bench press").assertIsDisplayed()
+        announcements().assertCountEquals(1)
+        assertThat(haptic()).isEqualTo(HapticFeedbackConstants.LONG_PRESS)
+        rule.mainClock.advanceTimeBy(1_800)
+        briefBadge().assertCountEquals(1)
+        val late = rule.mainClock.currentTime
+        // The screen's state is put together on a background dispatcher, which follows some frames later.
+        rule.waitUntil(TIMEOUT_MILLIS) {
+            rule.mainClock.advanceTimeByFrame()
+            briefBadge().fetchSemanticsNodes().isEmpty() && announcements().fetchSemanticsNodes().isEmpty()
+        }
+        assertThat(rule.mainClock.currentTime - late).isLessThan(1_000L)
+    }
+
+    @Test
+    fun aRecordWhoseSetStaysInViewHasNoBriefBadge() {
+        startAfterEarlierRecord()
+
+        setRecordAndAwaitAnnouncement("82.5")
+
+        var brief = false
+        rule.waitUntil(TIMEOUT_MILLIS) {
+            rule.mainClock.advanceTimeByFrame()
+            brief = brief || briefBadge().fetchSemanticsNodes().isNotEmpty()
+            announcements().fetchSemanticsNodes().isEmpty()
+        }
+        assertThat(brief).isEqualTo(false)
+        awaitBadges(1)
+    }
+
+    @Test
+    fun undoingTheSetRemovesTheBriefBadgeAtOnce() {
+        startAfterEarlierRecord(sets = 1)
+        addFly()
+        setRecordAndAwaitAnnouncement("82.5")
+        awaitBriefBadge()
+        val shownAt = rule.mainClock.currentTime
+
+        rule.onNodeWithText(string(R.string.action_undo)).performClick()
+        rule.waitUntil(TIMEOUT_MILLIS) {
+            rule.mainClock.advanceTimeByFrame()
+            briefBadge().fetchSemanticsNodes().isEmpty()
+        }
+
+        assertThat(rule.mainClock.currentTime - shownAt).isLessThan(1_000L)
+    }
+
+    @Test
+    fun aRecordSetFromTheNotificationHasNoBriefBadgeAlsoWhenItsSetIsOutOfView() {
+        startAfterEarlierRecord(sets = 1)
+        addFly()
+        rule.onNodeWithContentDescription(string(R.string.workout_minimise)).performClick()
+        rule.waitUntil(TIMEOUT_MILLIS) {
+            rule.waitForIdle()
+            navController.currentDestination?.hasRoute<WorkoutRoute>() != true
+        }
+
+        rule.runOnIdle { workouts.store.apply(CompleteSet("added-0", SetValues(reps = 5, weightKg = 82.5))) }
+        rule.runOnUiThread {
+            navController.navigate(
+                WorkoutRoute(
+                    workouts.store.workout.value!!
+                        .id,
+                ),
+            )
+        }
+        awaitExercise("Barbell Chest fly")
+
+        briefBadge().assertCountEquals(0)
+        announcements().assertCountEquals(0)
+        assertThat(haptic()).isNotEqualTo(HapticFeedbackConstants.LONG_PRESS)
     }
 
     @Test

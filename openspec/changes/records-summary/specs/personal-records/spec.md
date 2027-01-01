@@ -256,7 +256,7 @@ Changing an option's PB minimum reps or minimum distance, or the global "PB mini
 - **THEN** the fastest pace comes from runs of at least 5 km
 
 ### Requirement: Long recalculations show non-blocking progress
-When a recalculation of many records takes longer than 300 ms (assumed), the screens that show the affected records SHALL keep showing the previous values with an "Updating records" indication with progress. These are the workout screen and the workout summary. No interaction SHALL be blocked.
+When a recalculation of many records takes longer than 300 ms (assumed), the screens that show the affected records SHALL keep showing the previous values with an "Updating records" indication with progress. The workout screen SHALL show it once, for the current exercise, also when its current set shows no PB. The workout summary SHALL show it also while it lists no new PB. No interaction SHALL be blocked.
 
 #### Scenario: Default change on a long history
 - **GIVEN** the workout screen shows records and recalculating them after a change of "PB minimum reps (default)" takes longer than 300 ms
@@ -268,6 +268,16 @@ When a recalculation of many records takes longer than 300 ms (assumed), the scr
 - **GIVEN** the workout screen or a summary shows records
 - **WHEN** a recalculation of them takes longer than 300 ms
 - **THEN** the previous records are shown with the "Updating records" indication and never a blank or a spinner in their place
+
+#### Scenario: Current set without a PB
+- **GIVEN** the current set of the current exercise shows no PB
+- **WHEN** a recalculation takes longer than 300 ms
+- **THEN** the workout screen shows "Updating records" once, for the current exercise
+
+#### Scenario: Summary without a PB
+- **GIVEN** a summary is shown that lists no new PB
+- **WHEN** a recalculation of its records takes longer than 300 ms
+- **THEN** the summary shows "Updating records" until it finishes
 
 ### Requirement: New record detected when a set is completed
 When the user completes a set in a workout and it is a new record, the set SHALL show one "New PB" badge with a trophy icon and one record type ("New PB · Heaviest"). The badge SHALL use the personal-record accent and never colour alone. Undoing or editing the set so it is no longer a record SHALL remove the badge.
@@ -339,8 +349,47 @@ The celebration, its haptic and its announcement SHALL happen only for a set com
 - **THEN** the set shows "New PB · Heaviest"
 - **AND** no animation, haptic or announcement happens for it
 
+### Requirement: Brief badge when the set is out of view
+When a set that is to be celebrated has its badge out of view, for example because SET DONE moved on to the next exercise, the workout screen SHALL celebrate it on a brief badge instead. It SHALL show the set badge's content with the exercise's full name, and disappear by itself after about 2 s (assumed). The limits, haptic and announcement of the in-workout celebration SHALL apply once in total. It SHALL never take touches, or cover or delay SET DONE.
+
+#### Scenario: Record on the last set of an exercise
+- **GIVEN** the last set of Barbell Chest Press is current and the heaviest record is 80 kg × 5
+- **WHEN** the user taps SET DONE on 82.5 kg × 5 and the next exercise becomes current
+- **THEN** a brief badge shows the trophy, "New PB · Heaviest" and "Barbell Chest Press" in the personal-record accent
+- **AND** it animates in once within 500 ms and disappears by itself after about 2 s
+
+#### Scenario: Set badge in view
+- **GIVEN** the completed set stays in view on the workout screen
+- **WHEN** it becomes a new record
+- **THEN** only the set's own badge is celebrated and no brief badge is shown
+
+#### Scenario: Logging goes on under the brief badge
+- **GIVEN** the brief badge is shown
+- **WHEN** the user taps SET DONE, or anything beneath the badge
+- **THEN** the tap works as if the badge were not there
+
+#### Scenario: One haptic and one announcement
+- **GIVEN** TalkBack and "Haptic feedback on set done" are on
+- **WHEN** a new record is celebrated on the brief badge
+- **THEN** one celebration haptic and one "New personal record" announcement are given, and the badge itself gets no TalkBack focus
+
+#### Scenario: Brief badge with Remove animations
+- **GIVEN** the system "Remove animations" setting is on
+- **WHEN** a new record is celebrated on the brief badge
+- **THEN** the badge appears without animation and disappears after about 2 s
+
+#### Scenario: Record undone while the brief badge is shown
+- **GIVEN** the brief badge is shown
+- **WHEN** the user taps Undo last set
+- **THEN** the brief badge disappears at once
+
+#### Scenario: No brief badge for a set from the notification
+- **GIVEN** a record set was completed from the pinned notification
+- **WHEN** the workout screen is opened
+- **THEN** no brief badge is shown
+
 ### Requirement: PB shown during logging
-The PB shown for each working set during a workout SHALL come from these records and replace the minimal PB of `workout-logging`. It SHALL include sets completed earlier in the same workout (assumed). The shown PB is the main record of the tracking type; tapping it SHALL open the set's details (a rich tooltip, or a sheet when they are long), which list every record of the exercise and equipment option next to the target and last result.
+The PB shown for each working set during a workout SHALL come from these records and replace the minimal PB of `workout-logging`. It SHALL include sets completed earlier in the same workout (assumed). The shown PB is the main record of the tracking type; tapping it SHALL open the set's details (a rich tooltip, or a sheet when they are long), which list the records of the exercise and equipment option next to the target and last result.
 
 #### Scenario: Main record shown per tracking type
 - **GIVEN** Running has the records longest 10 km and fastest pace 5:00 /km
@@ -357,6 +406,19 @@ The PB shown for each working set during a workout SHALL come from these records
 - **GIVEN** Chest Press is logged with Barbell and has Dumbbell records
 - **WHEN** the user changes the equipment to Dumbbell
 - **THEN** the PB shows the Dumbbell Chest Press record
+
+### Requirement: Records listed in the set details
+The set details SHALL list every record of the exercise and equipment option, except that most reps at a weight SHALL be listed for at most the 20 heaviest weights (least assistance for assisted options) (assumed). The records the set itself beat SHALL always be listed.
+
+#### Scenario: Many weights
+- **GIVEN** Barbell Chest Press was done with 25 different weights
+- **WHEN** the user opens the set details
+- **THEN** they list the heaviest, the estimated 1RM and most reps for the 20 heaviest weights
+
+#### Scenario: Beaten record below the listed weights
+- **GIVEN** Barbell Chest Press was done with 25 different weights and a set beat the most reps at the lightest one
+- **WHEN** the user opens that set's details
+- **THEN** the beaten record is listed among the records this set beat
 
 ### Requirement: Records are shown in the user's units and region format
 Weights SHALL show in kg or lb, distances in km or mi (metres below 1 km, assumed), durations as m:ss or h:mm:ss, pace per km or per mi, and numbers in the region's format. Changing a unit SHALL change only the display, never which set holds a record.

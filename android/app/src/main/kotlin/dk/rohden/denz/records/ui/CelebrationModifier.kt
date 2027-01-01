@@ -42,7 +42,8 @@ fun rememberCelebration(
         celebration.scale.snapTo(if (playing) DenzMotion.CELEBRATION_SCALE else 1f)
         celebration.pulse.snapTo(0f)
         if (!playing) return@LaunchedEffect
-        // Side by side, so that the whole takes no longer than its parts add up to.
+        // Both are started at once and the pulse waits for the scale-up, so that they are seen one after the other
+        // and no frame between them adds to the time.
         launch {
             celebration.scale.animateTo(
                 1f,

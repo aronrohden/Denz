@@ -58,6 +58,7 @@ import dk.rohden.denz.testing.MasterDataFixture.Companion.equipmentId
 import dk.rohden.denz.testing.WorkoutFixture
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -84,6 +85,10 @@ class WorkoutSummaryViewModelTest {
     private val data = MasterDataFixture()
     private val workouts by lazy { WorkoutFixture(data) }
     private val viewModels = ViewModelStore()
+
+    // Every view model there was, as one that another replaces is cancelled but may still run.
+    private val viewModelJobs = mutableListOf<Job>()
+    private val gates = mutableListOf<GatedDispatcher>()
     private var bodyweightKg: Double? = null
     private var earlier = 0
     private var achievements: SessionAchievementsSource = NoSessionAchievements()
@@ -111,9 +116,10 @@ class WorkoutSummaryViewModelTest {
 
     @After
     fun close() {
-        val job = if (::viewModel.isInitialized) viewModel.viewModelScope.coroutineContext.job else null
+        // Also after a failure, as what is held back would never end.
+        gates.forEach { it.open() }
         viewModels.clear()
-        runBlocking { job?.cancelAndJoin() }
+        runBlocking { viewModelJobs.forEach { it.cancelAndJoin() } }
         // The rest timer reads storage, which the database must outlast.
         workouts.stopProcess()
         data.close()
@@ -142,6 +148,7 @@ class WorkoutSummaryViewModelTest {
                 workouts.device,
                 Dispatchers.Default,
             )
+        viewModelJobs += viewModel.viewModelScope.coroutineContext.job
         viewModels.put("summary", viewModel)
     }
 
@@ -443,6 +450,36 @@ class WorkoutSummaryViewModelTest {
     }
 
     @Test
+    fun aStoredDistanceOutOfRangeIsLeftOutOfTheTotal() {
+        store(run(runs(1_000_001.0) + runs(5_000.0) + runs(Double.POSITIVE_INFINITY)))
+
+        assertThat(summary().distanceM).isEqualTo(5_000.0)
+    }
+
+    @Test
+    fun theSummaryOfAFinishIsShownOnlyWithTheRecordsOfItsSets() {
+        before(entry(sets(5 to 80.0)))
+        val closed = ClosedWorkouts(workouts.store)
+        val install = workouts.await { workouts.installId.get() }
+        val done = entry(sets(5 to 85.0).map { it.copy(id = "done", completedAt = STARTED) }).copy(id = "entry")
+        runBlocking { workouts.store.start(activeWorkout(done).copy(ownerInstallId = install)).await() }
+        val gate = GatedDispatcher().also { gates += it }
+        open("workout", records = workouts.records(gate))
+        val collected = data.scope.launch { viewModel.uiState.collect {} }
+        gate.runUntil({ viewModel.uiState.value.activeId != null })
+        gate.runUntilQuiet()
+
+        runBlocking(Dispatchers.Main) { closed.finish() }
+
+        // The finished workout is read, while its records are still held back.
+        await { it.activeId == null }
+        assertThat(viewModel.uiState.value.loaded).isFalse()
+        gate.open()
+        assertThat(await { it.loaded && it.activeId == null }.victories.size).isEqualTo(1)
+        collected.cancel()
+    }
+
+    @Test
     fun aVolumeBelowTheLightestObjectHasNoComparison() {
         store(entry(sets(4 to 2.0)))
 
@@ -547,7 +584,7 @@ class WorkoutSummaryViewModelTest {
     fun aLongRecalculationKeepsThePreviousVictoriesAndShowsProgress() {
         before(entry(sets(8 to 80.0)))
         store(entry(sets(3 to 90.0)))
-        val gate = GatedDispatcher()
+        val gate = GatedDispatcher().also { gates += it }
         val records = workouts.records(gate)
         open(records = records)
         val collected = data.scope.launch { viewModel.uiState.collect {} }

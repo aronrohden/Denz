@@ -21,6 +21,8 @@ data class PbCelebration(
     val setId: String,
     val record: ShownRecord,
     val convention: WeightConvention,
+    /** In full, and null when the exercise is gone. */
+    val exerciseName: String?,
 )
 
 /** A set completed with SET DONE on the screen. */
@@ -56,14 +58,13 @@ class NewRecordCelebration {
         reference: WorkoutReference,
         state: WorkoutUiState,
     ): PbCelebration? {
-        val references =
-            state.exercises
-                .flatMap { it.sets }
-                .firstOrNull { it.id == set.setId }
-                ?.references
+        val exercise = state.exercises.firstOrNull { entry -> entry.sets.any { it.id == set.setId } }
+        val references = exercise?.sets?.firstOrNull { it.id == set.setId }?.references
         val record = references?.beaten?.firstOrNull()
         val convention = references?.pb?.convention
-        if (record != null && convention != null) return PbCelebration(set.id, set.setId, record, convention)
+        if (record != null && convention != null) {
+            return PbCelebration(set.id, set.setId, record, convention, exercise.name?.full)
+        }
         // Judged once: what only later turns out to be a record, as after a sync, is not celebrated.
         val judged =
             workout.set(set.setId)?.status == SetStatus.Known.COMPLETED &&

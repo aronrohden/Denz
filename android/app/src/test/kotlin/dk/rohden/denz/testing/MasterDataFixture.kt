@@ -1,6 +1,7 @@
 package dk.rohden.denz.testing
 
 import android.content.Context
+import android.os.Looper
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.room.Room
@@ -61,6 +62,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.junit.rules.ExternalResource
+import org.robolectric.Shadows.shadowOf
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -299,11 +301,24 @@ class MasterDataFixture(
     override fun close() {
         awaitWrites()
         editorScope.cancel()
-        scope.cancel()
+        join(scope)
         database.close()
     }
 
+    // What still runs here, such as the rest timer of a process, reads the database.
+    private fun join(ended: CoroutineScope) {
+        val job = ended.coroutineContext.job
+        job.cancel()
+        val deadline = System.currentTimeMillis() + JOIN_MILLIS
+        while (!job.isCompleted) {
+            check(System.currentTimeMillis() < deadline) { "Work outlived the test" }
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(1)
+        }
+    }
+
     companion object {
+        private const val JOIN_MILLIS = 10_000L
         val NOW: Instant = Instant.parse("2026-12-20T08:00:00Z")
 
         fun defaultId(slug: String) = DefaultIds.of("muscle_group", "muscle.$slug")

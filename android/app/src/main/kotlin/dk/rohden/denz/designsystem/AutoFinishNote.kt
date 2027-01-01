@@ -2,6 +2,7 @@ package dk.rohden.denz.designsystem
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -25,6 +26,8 @@ fun AutoFinishNote(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     onReview: (() -> Unit)? = null,
+    /** Gives Review a button of its own, beside Dismiss, where the text is not what is tapped. */
+    reviewButton: Boolean = false,
 ) {
     Column(modifier.fillMaxWidth()) {
         Text(
@@ -32,7 +35,7 @@ fun AutoFinishNote(
                 pluralStringResource(R.plurals.workout_auto_finished_review, skippedExercises, skippedExercises),
             style = MaterialTheme.typography.bodyLarge,
             modifier =
-                if (onReview == null) {
+                if (onReview == null || reviewButton) {
                     Modifier
                 } else {
                     Modifier
@@ -42,8 +45,11 @@ fun AutoFinishNote(
                         .wrapContentHeight()
                 },
         )
-        TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
-            Text(stringResource(R.string.workout_auto_finished_dismiss))
+        FlowRow(Modifier.align(Alignment.End)) {
+            if (reviewButton && onReview != null) {
+                TextButton(onClick = onReview) { Text(stringResource(R.string.workout_auto_finished_review_action)) }
+            }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.workout_auto_finished_dismiss)) }
         }
     }
 }

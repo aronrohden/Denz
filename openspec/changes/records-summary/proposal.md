@@ -23,7 +23,8 @@ After `workout-logging` and `timers-notifications` the user can train and log re
   - Only sets logged with the option's current tracking type and weight-entry convention count. Exercises without equipment work like total weight, with the global default minimum reps and no minimum distance.
 - **New PB detection at SET DONE.**
   - When a completed set beats a record, the workout screen marks the set with a gold "New PB" badge and icon, plays a short animation and gives a haptic tick. One badge names one record, also when several are beaten; its details list all. A record set completed from the pinned notification, or otherwise while the workout screen is not shown, gets the badge only.
-  - The PB shown for each set during logging now comes from this engine and replaces `workout-logging`'s minimal PB lookup. Records set earlier in the same workout count (assumed). Tapping the PB opens all records for that exercise and equipment.
+  - When the screen has moved on from the set, as after an exercise's last set, a brief badge with the exercise name celebrates the record instead. It disappears by itself and never gets in the way of logging.
+  - The PB shown for each set during logging now comes from this engine and replaces `workout-logging`'s minimal PB lookup. Records set earlier in the same workout count (assumed). Tapping the PB opens the records for that exercise and equipment (most reps for at most the 20 heaviest weights).
   - Undoing or editing the set removes the badge again.
 - **Workout summary screen.**
   - Opens after the user finishes a workout, in place of the log detail.

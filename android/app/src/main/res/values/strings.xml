@@ -926,6 +926,7 @@
         <item quantity="other">Auto-finished: %1$d exercises marked skipped – review</item>
     </plurals>
     <string name="workout_auto_finished_dismiss">Dismiss</string>
+    <string name="workout_auto_finished_review_action">Review</string>
     <string name="workout_in_progress">In progress</string>
     <string name="workout_auto_finished_state">Auto-finished</string>
     <string name="workout_duration">Duration %1$s</string>

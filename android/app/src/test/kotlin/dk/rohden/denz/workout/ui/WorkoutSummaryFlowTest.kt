@@ -184,7 +184,8 @@ internal class WorkoutSummaryFlowTest : WorkoutFlowBase() {
     fun reviewOnTheSummaryOpensTheLogAndIsThenReviewed() {
         val id = summaryOfAnAutoFinishedPush()
 
-        awaitShown(note).performClick()
+        awaitText(note)
+        rule.onNodeWithText("Review").performClick()
 
         awaitDestination<LogDetailRoute>()
         awaitStored { !stored(id).reviewPending }

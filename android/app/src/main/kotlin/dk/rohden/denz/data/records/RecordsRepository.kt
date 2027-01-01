@@ -3,6 +3,7 @@ package dk.rohden.denz.data.records
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.masterdata.Exercise
 import dk.rohden.denz.data.masterdata.ExerciseRepository
+import dk.rohden.denz.data.user.toUserPreferences
 import dk.rohden.denz.di.DefaultDispatcher
 import dk.rohden.denz.domain.exercise.DEFAULT_PB_MIN_REPS
 import dk.rohden.denz.domain.exercise.TrackingType
@@ -100,7 +101,9 @@ class RecordsRepository
                 .flowOn(dispatcher)
 
         private fun defaultMinReps(): Flow<Int> =
-            database.userPreferencesDao().observeLive().map { it?.pbMinRepsDefault ?: DEFAULT_PB_MIN_REPS }
+            database.userPreferencesDao().observeLive().map {
+                it?.toUserPreferences()?.pbMinRepsDefault ?: DEFAULT_PB_MIN_REPS
+            }
 
         private fun inputs(
             keys: Set<RecordKey>,

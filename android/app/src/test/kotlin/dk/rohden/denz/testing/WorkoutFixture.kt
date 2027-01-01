@@ -89,7 +89,13 @@ internal class WorkoutFixture(
     val process = TestProcess()
 
     // The stores follow the database and answer on the main dispatcher.
-    private val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { harness?.endOnClose(it) }
+    private val storeScope =
+        CoroutineScope(
+            SupervisorJob(
+                data.scope.coroutineContext.job
+                    .takeIf { harness == null },
+            ) + Dispatchers.Unconfined,
+        ).also { harness?.endOnClose(it) }
     private var processScope = newProcessScope()
     val installId = InstallId(dataStore, data.ids)
     val writer = WorkoutWriter(data.database, data.queue, data.clock)

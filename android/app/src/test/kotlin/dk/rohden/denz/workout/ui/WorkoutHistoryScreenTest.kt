@@ -236,8 +236,51 @@ class WorkoutHistoryScreenTest {
         rule.onNodeWithText(string(R.string.workout_set_done)).assertIsDisplayed()
     }
 
+    private fun assertProgressOnce(
+        sets: List<WorkoutSetModel>,
+        primary: PrimaryAction,
+    ) {
+        val exercise =
+            WorkoutExerciseModel(
+                id = "press",
+                name = ExerciseName("Barbell", "Chest Press", "Barbell Chest Press"),
+                sets = sets,
+            )
+        val state =
+            WorkoutUiState(
+                loaded = true,
+                name = "Push",
+                exercises = listOf(exercise),
+                currentExerciseId = "press".takeIf { primary is PrimaryAction.SetDone },
+                primary = primary,
+                updatingRecords = 40,
+            )
+        rule.setContent {
+            DenzTheme {
+                ProvideRegionalSettings {
+                    WorkoutScreen(state, WorkoutCallbacks(), exerciseTitle = { ExerciseTitle(it) })
+                }
+            }
+        }
+
+        rule.onNodeWithText("Updating records 40%").assertIsDisplayed()
+        rule.onAllNodesWithText("Updating records 40%", useUnmergedTree = true).assertCountEquals(1)
+    }
+
     @Test
-    fun aRecalculationShowsItsProgressBesideThePreviousRecordOfTheCurrentSet() {
+    fun aRecalculationIsToldOnceWhileTheCurrentSetHasNoPb() =
+        assertProgressOnce(listOf(set(1, null), set(2, null)), PrimaryAction.SetDone("set-1"))
+
+    @Test
+    fun aRecalculationIsToldOnceWhileTheCurrentSetIsAWarmUp() =
+        assertProgressOnce(listOf(set(1, null).copy(number = null)), PrimaryAction.SetDone("set-1"))
+
+    @Test
+    fun aRecalculationIsToldOnceWhenEverySetIsDone() =
+        assertProgressOnce(listOf(set(1, null).copy(status = SetProgress.COMPLETED)), PrimaryAction.Finish)
+
+    @Test
+    fun aRecalculationShowsItsProgressWithThePreviousRecordOfTheCurrentSet() {
         show(updatingRecords = 40)
 
         rule.onNodeWithText("Updating records 40%", useUnmergedTree = true).assertIsDisplayed()

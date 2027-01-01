@@ -1,31 +1,21 @@
 package dk.rohden.denz.workout.ui
 
-import android.view.HapticFeedbackConstants
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.platform.LocalView
-import dk.rohden.denz.designsystem.theme.DenzMotion
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import dk.rohden.denz.records.ui.recordAnnouncement
-import kotlinx.coroutines.delay
 
-/** Gives the extra haptic of a new record and, once its celebration is over, ends it. */
+/** What lies over the content: the celebration of a new record and what a screen reader is told. */
 @Composable
-internal fun CelebrateOnThisDevice(
+internal fun BoxScope.RecordOverlays(
     state: WorkoutUiState,
+    badge: CelebratedBadge,
     onEnd: (Long) -> Unit,
 ) {
-    val view = LocalView.current
-    val haptics by rememberUpdatedState(state.setDoneHaptics)
-    val end by rememberUpdatedState(onEnd)
-    val id = state.pbCelebration?.id
-    LaunchedEffect(id) {
-        if (id == null) return@LaunchedEffect
-        if (haptics) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-        delay((DenzMotion.CELEBRATION_MILLIS + DenzMotion.CELEBRATION_SETTLE_MILLIS).toLong())
-        end(id)
-    }
+    CelebrateNewRecord(state, badge, onEnd)
+    BriefBadge(state.pbCelebration, badge, Modifier.align(Alignment.TopCenter))
+    WorkoutAnnouncers(state)
 }
 
 /**

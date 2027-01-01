@@ -10,6 +10,7 @@ import dk.rohden.denz.summary.ui.SummarySection.BODY_CARD
 import dk.rohden.denz.summary.ui.SummarySection.NOTHING_LOGGED
 import dk.rohden.denz.summary.ui.SummarySection.REVIEW_NOTE
 import dk.rohden.denz.summary.ui.SummarySection.STATS
+import dk.rohden.denz.summary.ui.SummarySection.UPDATING
 import dk.rohden.denz.summary.ui.SummarySection.VICTORIES
 import dk.rohden.denz.summary.ui.SummarySection.VOLUME
 import dk.rohden.denz.summary.ui.SummarySection.WORKOUT_DONE
@@ -25,6 +26,17 @@ class SummarySectionsTest {
     @Test
     fun victoriesLeadFollowedByTheStatsAndThenTheVolume() {
         order(lifted.copy(victories = listOf(victory))).containsExactly(VICTORIES, STATS, VOLUME)
+    }
+
+    @Test
+    fun aRecalculationWithoutAListedPbIsToldAfterTheReviewNote() {
+        order(lifted.copy(updatingRecords = 40, skippedByAutoFinish = 2))
+            .containsExactly(REVIEW_NOTE, UPDATING, VOLUME, STATS)
+    }
+
+    @Test
+    fun aRecalculationWithAListedPbIsToldWithTheVictories() {
+        order(lifted.copy(updatingRecords = 40, victories = listOf(victory))).containsExactly(VICTORIES, STATS, VOLUME)
     }
 
     @Test

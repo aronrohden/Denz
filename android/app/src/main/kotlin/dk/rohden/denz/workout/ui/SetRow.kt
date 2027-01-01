@@ -38,7 +38,6 @@ import dk.rohden.denz.domain.workout.SetField
 import dk.rohden.denz.domain.workout.SetProgress
 import dk.rohden.denz.records.ui.PbBadge
 import dk.rohden.denz.records.ui.RecordsDetailContent
-import dk.rohden.denz.records.ui.UpdatingRecordsPill
 import dk.rohden.denz.records.ui.recordText
 import java.util.Locale
 
@@ -76,10 +75,9 @@ internal fun SetRow(
     actions: SetActions,
     modifier: Modifier = Modifier,
     fieldsModifier: Modifier = Modifier,
+    badgeModifier: Modifier = Modifier,
     /** Whether the set's new record is being celebrated. */
     celebrating: Boolean = false,
-    /** The percentage of a records recalculation to show on the PB line. */
-    updatingRecords: Int? = null,
 ) {
     val editable = set.status == SetProgress.COMPLETED && set.fields.isNotEmpty()
     val current = set.status == SetProgress.CURRENT
@@ -98,8 +96,8 @@ internal fun SetRow(
                 details,
                 { open -> details = open },
                 placed,
+                badgeModifier,
                 celebrating,
-                updatingRecords,
             )
         }
     }
@@ -208,8 +206,8 @@ private fun ReferenceLine(
     detailsVisible: Boolean,
     onShowDetails: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    badgeModifier: Modifier = Modifier,
     celebrating: Boolean = false,
-    updatingRecords: Int? = null,
 ) {
     val entries =
         listOfNotNull(
@@ -251,7 +249,9 @@ private fun ReferenceLine(
             verticalArrangement = Arrangement.Center,
         ) {
             val named = beaten.firstOrNull()
-            if (records != null && named != null) PbBadge(named.type, records.convention, celebrating)
+            if (records != null && named != null) {
+                PbBadge(named.type, records.convention, celebrating, badgeModifier)
+            }
             (entries.map { it.first } + listOfNotNull(pb)).forEach { short ->
                 Text(
                     text = short,
@@ -260,7 +260,6 @@ private fun ReferenceLine(
                     modifier = Modifier.align(Alignment.CenterVertically),
                 )
             }
-            updatingRecords?.let { UpdatingRecordsPill(it, Modifier.align(Alignment.CenterVertically)) }
         }
     }
 }

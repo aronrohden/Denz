@@ -9,14 +9,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -33,6 +36,7 @@ import dk.rohden.denz.designsystem.DenzScaffold
 import dk.rohden.denz.designsystem.PinnedActionBar
 import dk.rohden.denz.designsystem.cappedContentWidth
 import dk.rohden.denz.records.ui.Celebration
+import dk.rohden.denz.records.ui.UpdatingRecordsPill
 
 const val SUMMARY_LIST_TAG = "workout_summary_list"
 
@@ -86,6 +90,14 @@ fun WorkoutSummaryScreen(
 ) {
     // Above the list, so that an entry that is scrolled out and back does not celebrate again.
     val celebration = rememberSummaryCelebration(state, callbacks.onCelebrated)
+    val list = rememberLazyListState()
+    // Records and what other features provide can arrive above the first entry. A list that has not been scrolled
+    // would keep that entry where it is, with the victories out of view above it.
+    SideEffect {
+        Snapshot.withoutReadObservation {
+            if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) list.requestScrollToItem(0)
+        }
+    }
     DenzScaffold(
         title = state.name,
         modifier = modifier,
@@ -100,6 +112,7 @@ fun WorkoutSummaryScreen(
     ) { padding ->
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
+                state = list,
                 modifier = Modifier.cappedContentWidth().fillMaxHeight().testTag(SUMMARY_LIST_TAG),
                 contentPadding = padding,
             ) {
@@ -134,7 +147,16 @@ private fun LazyListScope.section(
                     onDismiss = callbacks.onDismissReview,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
                     onReview = callbacks.onReview,
+                    reviewButton = true,
                 )
+            }
+        }
+
+        SummarySection.UPDATING -> {
+            item(key = section) {
+                state.updatingRecords?.let {
+                    UpdatingRecordsPill(it, Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+                }
             }
         }
 
