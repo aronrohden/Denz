@@ -992,10 +992,8 @@ Test-Case 'apply dev has no production target and applies nothing without a kept
     $path = $env:PATH
     try {
         $marker = Join-Path $dir.FullName 'called'
-        [IO.File]::WriteAllText((Join-Path $dir.FullName 'terraform.cmd'),
-            "@echo terraform>>`"$marker`"`r`n@echo {`"terraform_version`":`"1.14.9`"}`r`n")
-        [IO.File]::WriteAllText((Join-Path $dir.FullName 'az.cmd'),"@echo az>>`"$marker`"`r`n@exit /b 1`r`n")
-        $env:PATH = "$($dir.FullName);$path"
+        Set-FixtureStandIn $dir.FullName terraform -Record $marker -Output '{"terraform_version":"1.14.9"}'
+        Set-FixtureStandIn $dir.FullName az -Record $marker -ExitCode 1
         $script = Join-Path $PSScriptRoot '../apply-dev.ps1'
         $hash = '0' * 64
         $refused = @(

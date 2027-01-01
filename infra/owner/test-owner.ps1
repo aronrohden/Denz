@@ -11,6 +11,60 @@ function Read-GitHubEvidence { throw 'GitHub invoked without a fixture.' }
 function Assert-TransportPosture { throw 'Transport invoked without a fixture.' }
 function terraform { throw 'Unexpected process invocation in fixture.' }
 
+function Get-FixtureStandInPath {
+    param([string]$Directory, [string]$Name)
+    Join-Path $Directory $(if ($IsWindows) { "$Name.cmd" } else { $Name })
+}
+
+function Assert-FixtureStandIn {
+    param([string]$Directory, [string]$Name)
+    $file = Get-FixtureStandInPath $Directory $Name
+    $resolved = pwsh -NoProfile -NonInteractive -Command "(Get-Command -Name $Name -ErrorAction Ignore | Select-Object -First 1).Source"
+    $found = if ($IsWindows) { $resolved -ieq $file } else { $resolved -ceq $file }
+    if (!$found -or (!$IsWindows -and !([IO.File]::GetUnixFileMode($file) -band [IO.UnixFileMode]::UserExecute))) {
+        throw "Stand-in not in use: $Name."
+    }
+}
+
+function Set-FixtureStandIn {
+    param([string]$Directory, [string]$Name, [string]$Record, [string]$Diagnostic, [string]$Output, [int]$ExitCode)
+    $lines = if ($IsWindows) {
+        '@echo off'
+        if ($Record) { "echo $Name>>`"$Record`"" }
+        if ($Diagnostic) { "echo $Diagnostic 1>&2" }
+        if ($Output) { "echo $Output" }
+        "exit /b $ExitCode"
+    }
+    else {
+        '#!/bin/sh'
+        if ($Record) { "echo $Name >> '$Record'" }
+        if ($Diagnostic) { "echo '$Diagnostic' >&2" }
+        if ($Output) { "echo '$Output'" }
+        "exit $ExitCode"
+    }
+    $file = Get-FixtureStandInPath $Directory $Name
+    $newline = if ($IsWindows) { "`r`n" } else { "`n" }
+    [IO.File]::WriteAllText($file, ($lines -join $newline) + $newline)
+    if (!$IsWindows) { [IO.File]::SetUnixFileMode($file, 'UserRead, UserWrite, UserExecute') }
+    $env:PATH = $Directory + [IO.Path]::PathSeparator + $env:PATH
+    Assert-FixtureStandIn $Directory $Name
+}
+
+# A case without its own stand-in must never reach the real az or gh and the owner's sign-in.
+$refusalFolder = [IO.Directory]::CreateTempSubdirectory('denz-refusal-')
+$refusedCallLog = Join-Path $refusalFolder.FullName 'called'
+$suitePath = $env:PATH
+function Remove-SuiteRefusal {
+    $env:PATH = $suitePath
+    Remove-Item -LiteralPath $refusalFolder.FullName -Recurse -Force
+}
+trap { Remove-SuiteRefusal; break }
+function az { Add-Content -LiteralPath $refusedCallLog 'az'; throw 'Refused: az has no stand-in.' }
+function gh { Add-Content -LiteralPath $refusedCallLog 'gh'; throw 'Refused: gh has no stand-in.' }
+foreach ($name in 'az','gh') {
+    Set-FixtureStandIn $refusalFolder.FullName $name -Record $refusedCallLog -Diagnostic "Refused: $name has no stand-in." -ExitCode 1
+}
+
 function Test-Case {
     param([string]$Case, [scriptblock]$Check, [string]$Failure, [switch]$AllowSkip)
     if ($Case -notlike $CaseFilter) { return }
@@ -18,6 +72,9 @@ function Test-Case {
     $result = @()
     try { $result = @(& $Check) }
     catch { $message = $_.Exception.Message }
+    if (Test-Path -LiteralPath $refusedCallLog) {
+        throw "Refused command called ($Case): $(@(Get-Content -LiteralPath $refusedCallLog) -join ',')"
+    }
     if ("$message $result" -match 'fixture-private') { throw "Unredacted diagnostics ($Case)." }
     if ($AllowSkip -and !$message -and $result.Count -eq 1 -and $result[0] -is [hashtable] -and $result[0].SkipReason) {
         return "Skipped: $Case ($($result[0].SkipReason))"
@@ -26,6 +83,55 @@ function Test-Case {
         throw "Unexpected verdict ($Case): $message"
     }
     "Passed: $Case"
+}
+
+foreach ($name in 'az','gh') {
+    foreach ($process in 'suite','new') {
+        Test-Case "stand-in refusal: $name called in the $process process fails the suite" {
+            $suiteFailure = ''
+            try {
+                Test-Case $Case {
+                    if ($process -ceq 'suite') {
+                        try { & $name }
+                        catch { if ($_.Exception.Message -cne "Refused: $name has no stand-in.") { throw } }
+                    }
+                    else {
+                        $output = @(pwsh -NoProfile -NonInteractive -Command $name 2>&1) -join "`n"
+                        if ($LASTEXITCODE -ne 1 -or $output -cnotlike "*Refused: $name has no stand-in.*") { throw 'Not refused.' }
+                    }
+                }
+            }
+            catch { $suiteFailure = $_.Exception.Message }
+            finally { Remove-Item -LiteralPath $refusedCallLog -ErrorAction Ignore }
+            if ($suiteFailure -cne "Refused command called ($Case): $name") { throw "The suite did not fail: $suiteFailure" }
+        }
+    }
+}
+
+foreach ($mode in 'working','not executable','hidden') {
+    Test-Case "stand-in that is $mode" {
+        $dir = [IO.Directory]::CreateTempSubdirectory('denz-stand-in-')
+        $path = $env:PATH
+        try {
+            $bin = (New-Item -ItemType Directory (Join-Path $dir.FullName 'bin')).FullName
+            Set-FixtureStandIn $bin az -Output 'stand-in ran'
+            switch ($mode) {
+                'not executable' {
+                    $file = Get-FixtureStandInPath $bin az
+                    if ($IsWindows) { [IO.File]::Move($file, [IO.Path]::ChangeExtension($file, $null)) }
+                    else { [IO.File]::SetUnixFileMode($file, 'UserRead, UserWrite') }
+                }
+                'hidden' { Set-FixtureStandIn (New-Item -ItemType Directory (Join-Path $dir.FullName 'other')).FullName az }
+            }
+            Assert-FixtureStandIn $bin az
+            $output = @(pwsh -NoProfile -NonInteractive -Command az) -join "`n"
+            if ($LASTEXITCODE -or $output -cne 'stand-in ran') { throw "The stand-in did not run: $output" }
+        }
+        finally {
+            $env:PATH = $path
+            $dir.Delete($true)
+        }
+    } $(if ($mode -cne 'working') { 'Stand-in not in use: az.' })
 }
 
 Test-Case 'state inspection rejects a header named Count' {
@@ -489,3 +595,4 @@ foreach ($code in 'AuthorizationPermissionMismatch','AuthorizationFailure','Auth
 . "$PSScriptRoot/fixtures-grant-check.ps1"
 $realConnectOwner = ${function:Connect-Owner}
 . "$PSScriptRoot/fixtures-apply-dev.ps1"
+Remove-SuiteRefusal

@@ -496,9 +496,8 @@ foreach ($mode in 'unclean clone','missing tooling','no deployment evidence') {
             $fixture = New-FixtureCheckClone $dir.FullName $mode
             $bin = (New-Item -ItemType Directory (Join-Path $dir.FullName 'bin')).FullName
             $called = Join-Path $dir.FullName 'gh-called'
-            [IO.File]::WriteAllText((Join-Path $bin 'az.cmd'),"@echo fixture-private 1>&2`r`n@exit /b 1`r`n")
-            [IO.File]::WriteAllText((Join-Path $bin 'gh.cmd'),"@echo x>`"$called`"`r`n@echo fixture-private 1>&2`r`n@exit /b 1`r`n")
-            $env:PATH = "$bin;$path"
+            Set-FixtureStandIn $bin az -Diagnostic 'fixture-private' -ExitCode 1
+            Set-FixtureStandIn $bin gh -Record $called -Diagnostic 'fixture-private' -ExitCode 1
             if ($mode -ceq 'unclean clone') { [IO.File]::WriteAllText((Join-Path $fixture.Clone 'fixture-private.txt'),'private') }
             if ($mode -ceq 'missing tooling') { [IO.File]::Delete((Join-Path $fixture.Clone 'infra/policy/plan-check.ps1')) }
             $output = @(pwsh -NoProfile -NonInteractive -File (Join-Path $fixture.Clone 'infra/owner/verify.ps1') Protected `
