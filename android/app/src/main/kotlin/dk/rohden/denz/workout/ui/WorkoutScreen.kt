@@ -58,6 +58,7 @@ import dk.rohden.denz.domain.exercise.ExerciseName
 import dk.rohden.denz.domain.timer.RestTimer
 import dk.rohden.denz.domain.workout.SetField
 import dk.rohden.denz.domain.workout.SetProgress
+import dk.rohden.denz.notifications.ui.AskOnFirstWorkoutStart
 import java.util.Locale
 
 const val WORKOUT_CONTENT_TAG = "workout_content"
@@ -116,7 +117,7 @@ fun WorkoutRoute(
         replacing = null
     }
     LeaveWhenGone(state, onNavigateUp, onShowLog)
-    val onSetDone = setDoneOnThisDevice(state, viewModel::setDone)
+    AskOnFirstWorkoutStart(viewModel.notificationPermission)
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.values.flush() }
     DisposableEffect(viewModel) { onDispose { viewModel.values.flush() } }
     WorkoutScreen(
@@ -124,7 +125,7 @@ fun WorkoutRoute(
         callbacks =
             WorkoutCallbacks(
                 onNavigateUp = onNavigateUp,
-                onSetDone = onSetDone,
+                onSetDone = setDoneOnThisDevice(state, viewModel::setDone),
                 onUndoSet = viewModel::undoSet,
                 onType = { set, field, text, locale -> viewModel.values.type(set, field, text, locale) },
                 onCloseSet = viewModel.values::clearDrafts,

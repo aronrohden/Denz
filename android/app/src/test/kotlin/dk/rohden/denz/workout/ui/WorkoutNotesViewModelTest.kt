@@ -78,6 +78,7 @@ class WorkoutNotesViewModelTest {
                     machineNotes,
                     workouts.device,
                     workouts.rest,
+                    workouts.notificationPermission,
                     data.ids,
                     Dispatchers.Main,
                 ),

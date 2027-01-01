@@ -1,8 +1,10 @@
 package dk.rohden.denz
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
+import android.os.Build
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -21,7 +23,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import dk.rohden.denz.workout.ui.REST_PANEL_TAG
+import org.junit.Before
 import org.junit.FixMethodOrder
 import org.junit.Rule
 import org.junit.Test
@@ -41,6 +45,17 @@ class WorkoutProcessKillOrchestratorTest {
 
     @get:Rule
     val composeRule = createEmptyComposeRule()
+
+    // The first workout start asks for the notification permission, whose dialog would cover the workout.
+    @Before
+    fun allowNotifications() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            InstrumentationRegistry
+                .getInstrumentation()
+                .uiAutomation
+                .grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     @Test
     fun test01_startAWorkoutAndType() {

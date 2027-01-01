@@ -163,7 +163,7 @@ class PlaceholderScreensScreenshotTest(
         }
         rule.onNodeWithTag(SETTINGS_CONTENT_TAG).performScrollToNode(hasTestTag(SETTINGS_REST_SOUND_ROW_TAG))
 
-        rule.checkAccessibility()
+        rule.checkAccessibility(exemptingTheValueFieldsFromContrast(*reminderStyleAtTheSmallFontSize(case)))
         rule.captureMatrixScreenshot("SettingsRestEnd", case)
     }
 

@@ -221,7 +221,7 @@ private enum class EditField {
     REST_END_SOUND,
 }
 
-private class RoomEdits<T>(
+internal class RoomEdits<T>(
     private val queue: LocalUserWriteQueue,
     initial: T,
     observed: Flow<T>,
@@ -231,7 +231,7 @@ private class RoomEdits<T>(
 
     private val lock = Any()
     private var confirmed = EditState(initial)
-    private val pending = mutableMapOf<EditField, Change<T>>()
+    private val pending = mutableMapOf<Any, Change<T>>()
     private val readGeneration = MutableStateFlow(0L)
 
     init {
@@ -250,7 +250,7 @@ private class RoomEdits<T>(
     }
 
     fun submit(
-        field: EditField,
+        field: Any,
         write: suspend () -> Unit,
         apply: (T) -> T,
     ) {

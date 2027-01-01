@@ -5,6 +5,7 @@ import assertk.assertions.contains
 import assertk.assertions.doesNotContain
 import assertk.assertions.hasSize
 import assertk.assertions.isEmpty
+import assertk.assertions.isTrue
 import com.lemonappdev.konsist.api.Konsist
 import com.lemonappdev.konsist.api.container.KoScope
 import org.junit.Rule
@@ -2162,5 +2163,106 @@ class ArchitectureTimerRulesTest : ArchitectureRulesTestSupport() {
         assertThat(
             violationsOf("import java.time.Instant\nimport dk.rohden.denz.domain.workout.WorkoutEvent"),
         ).isEmpty()
+    }
+}
+
+class ArchitectureNotificationRulesTest : ArchitectureRulesTestSupport() {
+    private fun scope(vararg files: Pair<String, String>): KoScope =
+        files
+            .map { (path, body) ->
+                val packageName = path.substringBeforeLast('/').replace('/', '.')
+                val source =
+                    buildString {
+                        appendLine("package dk.rohden.denz.$packageName")
+                        appendLine()
+                        appendLine(body)
+                    }
+                scopeOf("$path.kt", source)
+            }.last()
+
+    private fun List<String>.files() = map { it.substringBefore(".kt:").substringAfterLast("junit").replace('\\', '/') }
+
+    private fun assertCaught(
+        violations: List<String>,
+        vararg files: String,
+    ) {
+        assertThat(violations).hasSize(files.size)
+        files.forEach { file -> assertThat(violations.files().any { it.endsWith(file) }, name = file).isTrue() }
+    }
+
+    @Test
+    fun aScreenThatReachesTheNotificationManagerOrTheAlarmManagerIsCaught() {
+        val made =
+            scope(
+                "home/ui/Card" to "val manager = NotificationManagerCompat.from(context)",
+                "home/ui/Hero" to "val manager = context.getSystemService(NotificationManager::class.java)",
+                "home/ui/Timer" to "val alarms = context.getSystemService(AlarmManager::class.java)",
+                "notifications/Poster" to "val manager = NotificationManagerCompat.from(context)",
+                "data/timer/Alarm" to "val alarms = context.getSystemService(AlarmManager::class.java)",
+            )
+
+        assertCaught(notificationApiViolations(made), "home/ui/Card", "home/ui/Hero", "home/ui/Timer")
+    }
+
+    @Test
+    fun anInAppCardThatPostsIsCaught() {
+        val post = "fun show(poster: NotificationPoster) = Unit"
+        val made =
+            scope(
+                "home/ui/Card" to post,
+                "notifications/reminders/Renderer" to post,
+                "data/timer/Receiver" to post,
+                "data/body/Worker" to post,
+            )
+
+        assertCaught(notificationPosterViolations(made), "home/ui/Card")
+    }
+
+    @Test
+    fun aPendingIntentMadeElsewhereIsCaught() {
+        val made =
+            scope(
+                "notifications/Renderer" to "fun tap() = PendingIntent.getBroadcast(context, 0, intent, 0)",
+                "notifications/DenzPendingIntents" to "fun tap() = PendingIntent.getActivity(context, 0, intent, 0)",
+            )
+
+        assertCaught(pendingIntentViolations(made), "notifications/Renderer")
+    }
+
+    @Test
+    fun reminderAndCardRulesThatReadTheTimeOrUseAndroidAreCaught() {
+        val made =
+            scope(
+                "notifications/reminders/ReminderRules" to "fun now() = java.time.Instant.now()",
+                "notifications/pinned/PinnedCardRules" to "import android.app.Notification",
+                "notifications/Scheduler" to "fun now() = java.time.Instant.now()",
+            )
+
+        assertCaught(
+            notificationRuleViolations(made),
+            "notifications/reminders/ReminderRules",
+            "notifications/pinned/PinnedCardRules",
+        )
+    }
+
+    @Test
+    fun loggingInNotificationCodeIsCaught() {
+        val logged = "fun show(title: String) = println(title)"
+        val made = scope("notifications/Renderer" to logged, "notifications/pinned/Card" to logged)
+
+        assertCaught(loggingViolations(made), "notifications/Renderer", "notifications/pinned/Card")
+    }
+
+    @Test
+    fun theNotificationPackagesAreAllowedAndTheirPermissionHelperIsShared() {
+        val made =
+            scope(
+                "notifications/pinned/Card" to "",
+                "notifications/Poster" to "",
+                "settings/ui/Section" to "import dk.rohden.denz.notifications.ui.Requester",
+            )
+
+        assertThat(packageLayoutViolations(made)).isEmpty()
+        assertThat(layerDirectionViolations(made)).isEmpty()
     }
 }

@@ -20,7 +20,7 @@ private val rootPackageFiles = setOf("DenzApplication", "MainActivity", "StrictM
 private val allowedSubPackage =
     Regex(
         """^$ROOT_PACKAGE\.((navigation|designsystem)(\.\w+)*|""" +
-            """domain(\.\w+)+|di|data(\.\w+)+|[a-z]+\.(ui|data)(\.\w+)*)$""",
+            """domain(\.\w+)+|di|data(\.\w+)+|[a-z]+\.(ui|data)(\.\w+)*|notifications(\.\w+)*)$""",
     )
 private val featurePackage =
     Regex("""^$ROOT_PACKAGE\.(?!navigation\.|designsystem\.|domain\.)([a-z]+)\.(ui|data)(\.|$)""")
@@ -62,6 +62,15 @@ private val importsOfPureRules = listOf("java.", "kotlin.", "$DOMAIN_PACKAGE.")
 private const val TIMER_DOMAIN_PACKAGE = "$DOMAIN_PACKAGE.timer"
 private val timerSystemTime =
     Regex("""\b(?:Instant\.now|LocalDate\.now|ZoneId\.systemDefault)\s*\(""")
+
+private const val NOTIFICATIONS_PACKAGE = "$ROOT_PACKAGE.notifications"
+private const val TIMER_DATA_PACKAGE = "$DATA_PACKAGE.timer"
+private const val BODY_DATA_PACKAGE = "$DATA_PACKAGE.body"
+private const val PENDING_INTENTS_FILE = "DenzPendingIntents"
+private val systemSchedulingName = Regex("""\b(?:NotificationManager|NotificationManagerCompat|AlarmManager)\b""")
+private val posterName = Regex("""\bNotificationPoster\b""")
+private val pendingIntentCreation = Regex("""\bPendingIntent\s*\.\s*get\w+\s*\(|\bgetPendingIntent\s*\(""")
+private val pureNotificationRules = setOf("ReminderRules", "PinnedCardRules")
 
 private const val PROGRAM_DATA_PACKAGE = "$DATA_PACKAGE.program"
 private const val PROGRAM_DOMAIN_PACKAGE = "$DOMAIN_PACKAGE.program"
@@ -233,7 +242,7 @@ fun layerDirectionViolations(scope: KoScope): List<String> =
                 add("a feature data package must not import a ui package")
             }
             val hosted = if (file.packageName == PROFILE_UI_PACKAGE) featuresHostedByProfile else emptyList()
-            val allowedUi = setOfNotNull(ownFeature) + hosted + setOf("recovery", "schedule")
+            val allowedUi = setOfNotNull(ownFeature) + hosted + setOf("recovery", "schedule", "notifications")
             if (ownFeature != null && importedUiFeatures.any { it !in allowedUi }) {
                 add("a feature must not import another feature's ui")
             }
@@ -299,6 +308,7 @@ fun loggingViolations(scope: KoScope): List<String> =
             sharedDataPackage.containsMatchIn(file.packageName) ||
                 file.handlesDenzFiles() ||
                 file.handlesWorkouts() ||
+                file.isNotificationCode() ||
                 file.packageName in
                 setOf(
                     "$ROOT_PACKAGE.home.ui",
@@ -654,6 +664,40 @@ fun timerDomainViolations(scope: KoScope): List<String> =
         .filter { it.packageName == TIMER_DOMAIN_PACKAGE }
         .filter { file -> file.importsMoreThanPureRules() || timerSystemTime.containsMatchIn(file.text) }
         .map { "${it.path}: domain.timer imports only domain, java and kotlin, and receives the time as an input" }
+
+private fun KoFileDeclaration.isNotificationCode(): Boolean =
+    packageName == NOTIFICATIONS_PACKAGE || packageName.startsWith("$NOTIFICATIONS_PACKAGE.")
+
+/** One gate for what is shown and scheduled, so that nothing else can post past the user's settings. */
+fun notificationApiViolations(scope: KoScope): List<String> =
+    scope.files
+        .filterNot { it.isNotificationCode() || it.packageName == TIMER_DATA_PACKAGE }
+        .filter { systemSchedulingName.containsMatchIn(it.text) }
+        .map { "${it.path}: only notifications and data.timer use NotificationManager and AlarmManager" }
+
+/** A card inside Denz never notifies: only the owners of the notification rules post. */
+fun notificationPosterViolations(scope: KoScope): List<String> =
+    scope.files
+        .filterNot {
+            it.isNotificationCode() || it.packageName in setOf(TIMER_DATA_PACKAGE, BODY_DATA_PACKAGE)
+        }.filter { posterName.containsMatchIn(it.text) }
+        .map { "${it.path}: only notifications, data.timer and data.body use NotificationPoster" }
+
+/** One maker keeps every pending intent immutable and explicit. */
+fun pendingIntentViolations(scope: KoScope): List<String> =
+    scope.files
+        .filterNot { it.name == PENDING_INTENTS_FILE && it.packageName == NOTIFICATIONS_PACKAGE }
+        .filter { pendingIntentCreation.containsMatchIn(it.text) }
+        .map { "${it.path}: only DenzPendingIntents creates a PendingIntent" }
+
+/** The reminder and card rules get the time as an input and know nothing of Android. */
+fun notificationRuleViolations(scope: KoScope): List<String> =
+    scope.files
+        .filter { it.name in pureNotificationRules }
+        .filter { file ->
+            file.imports.any { it.name.startsWith("android.") || it.name.startsWith("androidx.") } ||
+                timerSystemTime.containsMatchIn(file.text)
+        }.map { "${it.path}: the notification rules are pure Kotlin and receive the time as an input" }
 
 /** The plan rules are pure Kotlin that training can use. */
 fun programDomainViolations(scope: KoScope): List<String> =

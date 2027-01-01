@@ -201,6 +201,7 @@ class WorkoutChangeViewModelTest {
                     MachineNoteRepository(data.database, data.queue, data.clock),
                     workouts.device,
                     workouts.rest,
+                    workouts.notificationPermission,
                     data.ids,
                     Dispatchers.Main,
                 ),

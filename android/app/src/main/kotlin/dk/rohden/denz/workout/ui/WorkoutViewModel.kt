@@ -23,6 +23,7 @@ import dk.rohden.denz.domain.workout.SetGym
 import dk.rohden.denz.domain.workout.Workout
 import dk.rohden.denz.domain.workout.WorkoutEdit
 import dk.rohden.denz.domain.workout.historyKey
+import dk.rohden.denz.notifications.NotificationPermission
 import dk.rohden.denz.sync.data.UndoPeriod
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -64,6 +65,7 @@ class WorkoutViewModel
         machineNoteRepository: MachineNoteRepository,
         devicePreferences: DevicePreferencesRepository,
         val rest: RestTimerController,
+        val notificationPermission: NotificationPermission,
         ids: IdGenerator,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
     ) : ViewModel() {

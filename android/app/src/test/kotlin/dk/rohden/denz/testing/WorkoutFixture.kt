@@ -23,6 +23,9 @@ import dk.rohden.denz.data.workout.WorkoutWriter
 import dk.rohden.denz.domain.recovery.RecoveryExecutionCheck
 import dk.rohden.denz.domain.schedule.OccurrenceKey
 import dk.rohden.denz.domain.schedule.SlotKey
+import dk.rohden.denz.notifications.NotificationGate
+import dk.rohden.denz.notifications.NotificationPermission
+import dk.rohden.denz.notifications.NotificationPrefs
 import dk.rohden.denz.workout.ui.WorkoutRecoveryCheck
 import dk.rohden.denz.workout.ui.WorkoutRecoveryReader
 import kotlinx.coroutines.CoroutineDispatcher
@@ -73,6 +76,16 @@ internal class WorkoutFixture(
     lateinit var restInfo: RestInfoSource
         private set
     val device = memoryDevicePreferences()
+    val notificationPrefs = NotificationPrefs(MemoryDataStore())
+    val notificationGate =
+        NotificationGate(
+            ApplicationProvider.getApplicationContext(),
+            notificationPrefs,
+            process.lifecycle,
+            Dispatchers.Unconfined,
+        )
+    val notificationPermission =
+        NotificationPermission(deviceState, notificationPrefs, notificationGate, Dispatchers.Unconfined)
     var rest = newRest()
         private set
     var starter = newStarter()

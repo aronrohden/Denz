@@ -3,6 +3,7 @@ package dk.rohden.denz.manifest
 import assertk.assertThat
 import assertk.assertions.contains
 import assertk.assertions.containsExactly
+import assertk.assertions.containsExactlyInAnyOrder
 import assertk.assertions.isEmpty
 import org.junit.Test
 
@@ -41,6 +42,41 @@ class ReleaseManifestPolicyTest {
 
         assertThat(violations).contains("does not declare the permission $INTERNET")
         assertThat(violations).contains("does not declare the permission $NETWORK_STATE")
+    }
+
+    @Test
+    fun anExactAlarmFullScreenOrForegroundServicePermissionIsReported() {
+        listOf(
+            "SCHEDULE_EXACT_ALARM",
+            "USE_EXACT_ALARM",
+            "USE_FULL_SCREEN_INTENT",
+            "FOREGROUND_SERVICE",
+            "FOREGROUND_SERVICE_HEALTH",
+        ).map { "android.permission.$it" }.forEach { permission ->
+            val permissions = listOf(OWN_PERMISSION, INTERNET, NETWORK_STATE, permission)
+
+            val violations = releaseManifestViolations(manifest(permissions = permissions))
+
+            assertThat(violations, name = permission).containsExactly("declares the unexpected permission $permission")
+        }
+    }
+
+    @Test
+    fun aDenzServiceOrAnExportedDenzReceiverIsReported() {
+        val own =
+            """
+            <service android:name="dk.rohden.denz.data.timer.RestService" android:exported="false" />
+            <receiver android:name="dk.rohden.denz.data.timer.RestEndReceiver" android:exported="true" />
+            """.trimIndent()
+
+        val violations =
+            releaseManifestViolations(manifest(components = "$LAUNCHER$PROFILE_INSTALLER$REDIRECT$own"))
+
+        assertThat(violations).containsExactlyInAnyOrder(
+            "declares the service dk.rohden.denz.data.timer.RestService",
+            "exports dk.rohden.denz.data.timer.RestEndReceiver",
+            "exports the Denz receiver dk.rohden.denz.data.timer.RestEndReceiver",
+        )
     }
 
     @Test

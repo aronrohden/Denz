@@ -26,6 +26,10 @@ import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.domain.units.defaultUnitsFor
 import dk.rohden.denz.domain.workout.AutoFinishSettings
+import dk.rohden.denz.notifications.NotificationGate
+import dk.rohden.denz.notifications.NotificationPermission
+import dk.rohden.denz.notifications.NotificationPrefs
+import dk.rohden.denz.notifications.NotificationSettingsEdits
 import dk.rohden.denz.portable.data.DEFAULT_CONTENT_HAS_PROGRAMS
 import dk.rohden.denz.portable.data.DefaultContentControls
 import kotlinx.coroutines.CancellationException
@@ -58,11 +62,43 @@ data class SettingsUiState(
     val setDoneHaptics: Boolean = true,
     val restEndVibrate: Boolean = true,
     val restEndSound: Boolean = false,
+    val notifications: NotificationsUi = NotificationsUi(),
     /** Set after a restore, while it can be taken back. */
     val undoPrompt: UndoPrompt? = null,
     /** Set when a restore failed. */
     val messagePrompt: MessagePrompt? = null,
 )
+
+internal class NotificationSources(
+    val edits: NotificationSettingsEdits,
+    val gate: NotificationGate,
+    val permission: NotificationPermission,
+)
+
+private fun NotificationSources.observeInto(
+    scope: CoroutineScope,
+    state: MutableStateFlow<SettingsUiState>,
+) {
+    fun update(change: (NotificationsUi) -> NotificationsUi) =
+        state.update { it.copy(notifications = change(it.notifications)) }
+    scope.launch {
+        edits.state.collect { edited -> update { it.copy(settings = edited.value) } }
+    }
+    scope.launch {
+        gate.system.collect { system ->
+            update {
+                it.copy(
+                    permitted = system.permitted,
+                    channelsOff = system.channelsOff,
+                    liveUpdatesOff = system.liveUpdatesOff,
+                )
+            }
+        }
+    }
+    scope.launch {
+        permission.observeRequested().collect { requested -> update { it.copy(permissionRequested = requested) } }
+    }
+}
 
 internal interface SettingsPreferences {
     fun observe(): Flow<UserPreferences?>
@@ -107,6 +143,7 @@ class SettingsViewModel private constructor(
     observationScope: CoroutineScope? = null,
     defaultContentControls: DefaultContentControls? = null,
     private val workoutSettings: WorkoutSettingsEdits? = null,
+    private val notificationSources: NotificationSources? = null,
 ) : ViewModel() {
     internal constructor(
         preferences: SettingsPreferences,
@@ -118,6 +155,7 @@ class SettingsViewModel private constructor(
         queue: LocalUserWriteQueue = LocalUserWriteQueue(applicationScope),
         defaultContent: DefaultContentControls? = null,
         workoutSettings: WorkoutSettingsEdits? = null,
+        notifications: NotificationSources? = null,
     ) : this(
         units = UnitEdits(queue, preferences.observe(), preferences::setWeightUnit, preferences::setDistanceUnit),
         planning =
@@ -134,6 +172,7 @@ class SettingsViewModel private constructor(
         observationScope = observationScope,
         defaultContentControls = defaultContent,
         workoutSettings = workoutSettings,
+        notificationSources = notifications,
     )
 
     @Inject
@@ -144,6 +183,9 @@ class SettingsViewModel private constructor(
         themeWriteQueue: ThemeWriteQueue,
         defaultContent: DefaultContentControls,
         userPreferencesRepository: UserPreferencesRepository,
+        notificationPrefs: NotificationPrefs,
+        notificationGate: NotificationGate,
+        notificationPermission: NotificationPermission,
     ) : this(
         units = edits.units,
         planning = edits.planning,
@@ -152,6 +194,12 @@ class SettingsViewModel private constructor(
         initialUnits = defaultUnitsFor(LocaleList.getDefault()[0].country),
         defaultContentControls = defaultContent,
         workoutSettings = WorkoutSettingsEdits(edits.queue, userPreferencesRepository, devicePreferencesRepository),
+        notificationSources =
+            NotificationSources(
+                NotificationSettingsEdits(edits.queue, notificationPrefs),
+                notificationGate,
+                notificationPermission,
+            ),
     )
 
     private val mutableUiState = MutableStateFlow(SettingsUiState(initialUnits.weightUnit, initialUnits.distanceUnit))
@@ -165,6 +213,7 @@ class SettingsViewModel private constructor(
     val defaultContent = DefaultContentRequests(defaultContentControls, stateScope, mutableUiState)
 
     init {
+        notificationSources?.observeInto(stateScope, mutableUiState)
         stateScope.launch {
             units.state.collect { publishUnits() }
         }
@@ -209,6 +258,15 @@ class SettingsViewModel private constructor(
             }
         }
     }
+
+    val notificationActions =
+        NotificationSettingsActions(
+            onStyleSelect = { notificationSources?.edits?.selectStyle(it) },
+            onReminderTimeSet = { notificationSources?.edits?.selectReminderMinutes(it) },
+            onCategoryChange = { category, on -> notificationSources?.edits?.selectCategory(category, on) },
+            onPermissionRequest = { stateScope.launch { notificationSources?.permission?.markRequested() } },
+            onSystemStateChange = { notificationSources?.gate?.refresh() },
+        )
 
     fun selectWeightUnit(weightUnit: WeightUnit) {
         units.selectWeight(weightUnit)
