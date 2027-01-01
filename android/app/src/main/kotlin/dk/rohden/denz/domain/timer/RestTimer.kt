@@ -17,4 +17,7 @@ data class RestTimer(
 object RestLimits {
     const val MAX_SECONDS = 600
     const val EXTEND_STEP_SECONDS = 30
+
+    /** How long after its end a rest is still worth telling about. */
+    const val LATEST_NOTICE_SECONDS = 300
 }

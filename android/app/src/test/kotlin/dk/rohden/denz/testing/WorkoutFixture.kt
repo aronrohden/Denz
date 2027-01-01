@@ -11,6 +11,7 @@ import dk.rohden.denz.data.recovery.ProjectedSessionsSource
 import dk.rohden.denz.data.recovery.RecoveryInputsReader
 import dk.rohden.denz.data.schedule.ScheduleZoneProvider
 import dk.rohden.denz.data.timer.RestAlerter
+import dk.rohden.denz.data.timer.RestEndAlarm
 import dk.rohden.denz.data.timer.RestInfoSource
 import dk.rohden.denz.data.timer.RestTimerController
 import dk.rohden.denz.data.timer.RestTimerStore
@@ -23,6 +24,7 @@ import dk.rohden.denz.data.workout.WorkoutWriter
 import dk.rohden.denz.domain.recovery.RecoveryExecutionCheck
 import dk.rohden.denz.domain.schedule.OccurrenceKey
 import dk.rohden.denz.domain.schedule.SlotKey
+import dk.rohden.denz.notifications.DenzPendingIntents
 import dk.rohden.denz.notifications.NotificationGate
 import dk.rohden.denz.notifications.NotificationPermission
 import dk.rohden.denz.notifications.NotificationPrefs
@@ -123,6 +125,11 @@ internal class WorkoutFixture(
             restInfo,
             restTimers,
             alerter,
+            RestEndAlarm(
+                ApplicationProvider.getApplicationContext(),
+                DenzPendingIntents(ApplicationProvider.getApplicationContext()),
+                data.clock,
+            ),
             data.clock,
             process.lifecycle,
             processScope,

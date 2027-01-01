@@ -12,6 +12,7 @@ import dk.rohden.denz.data.schedule.RunCompletionWatcher
 import dk.rohden.denz.data.timer.RestTimerController
 import dk.rohden.denz.data.user.LocalUserInitializer
 import dk.rohden.denz.data.workout.AutoFinishSupervisor
+import dk.rohden.denz.notifications.CooldownFinishedRenderer
 import dk.rohden.denz.notifications.NotificationStartup
 import dk.rohden.denz.portable.data.DefaultContentImporter
 import dk.rohden.denz.portable.data.ImportCache
@@ -64,6 +65,9 @@ class DenzApplication :
     lateinit var notificationStartup: NotificationStartup
 
     @Inject
+    lateinit var cooldownFinished: CooldownFinishedRenderer
+
+    @Inject
     lateinit var workerFactory: HiltWorkerFactory
 
     // WorkManager is initialised when sync first uses it, not at app start.
@@ -81,6 +85,7 @@ class DenzApplication :
         runCompletionWatcher.start()
         autoFinishSupervisor.start()
         restTimerController.start()
+        cooldownFinished.start()
         notificationStartup.start()
         shareFileStore.start()
         importCache.start()

@@ -68,9 +68,17 @@ class RestTimerStoreTest {
     }
 
     @Test
-    fun aRestThatIsOverOrSignalledOrRemovedIsNone() {
+    fun aRestIsReadForFiveMinutesAfterItsEndSoThatTheEndCanBeTold() {
         save(timer)
-        assertThat(loadAt(90)).isNull()
+
+        assertThat(loadAt(90)).isEqualTo(timer)
+        assertThat(loadAt(390)).isEqualTo(timer)
+        assertThat(loadAt(391)).isNull()
+    }
+
+    @Test
+    fun aRestThatIsSignalledOrRemovedIsNone() {
+        save(timer)
 
         save(timer.copy(alerted = true))
         assertThat(loadAt(1)).isNull()

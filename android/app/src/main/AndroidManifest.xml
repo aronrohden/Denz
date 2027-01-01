@@ -69,6 +69,11 @@
             </intent-filter>
         </activity>
 
+        <!-- Receives the alarm at the end of a rest. -->
+        <receiver
+            android:name=".data.timer.RestEndReceiver"
+            android:exported="false" />
+
         <!-- Hands shared Denz files to the app the user picks, with a read grant for that one file. -->
         <provider
             android:name="androidx.core.content.FileProvider"

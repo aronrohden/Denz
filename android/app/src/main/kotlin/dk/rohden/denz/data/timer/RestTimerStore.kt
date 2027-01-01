@@ -5,7 +5,6 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dk.rohden.denz.di.DeviceState
-import dk.rohden.denz.domain.timer.RestClock
 import dk.rohden.denz.domain.timer.RestLimits
 import dk.rohden.denz.domain.timer.RestTimer
 import kotlinx.coroutines.flow.first
@@ -26,8 +25,8 @@ class RestTimerStore
         @DeviceState private val dataStore: DataStore<Preferences>,
     ) {
         /**
-         * The stored rest if it still runs at [now]. One that is over, was signalled, cannot be read or is longer than
-         * a rest can be counts as none.
+         * The stored rest if it still runs at [now] or ended so lately that its end can still be told. One that was
+         * signalled, cannot be read or is longer than a rest can be counts as none.
          */
         suspend fun load(now: Instant): RestTimer? {
             val text =
@@ -36,7 +35,7 @@ class RestTimerStore
                 } catch (_: IOException) {
                     null
                 }
-            return text?.let(::decode)?.takeIf { it.runsAt(now) }
+            return text?.let(::decode)?.takeIf { it.countsAt(now) }
         }
 
         /** A write that fails is dropped: the rest then ends with the process. */
@@ -79,11 +78,11 @@ class RestTimerStore
                 null
             }
 
-        private fun RestTimer.runsAt(now: Instant): Boolean =
+        private fun RestTimer.countsAt(now: Instant): Boolean =
             !alerted &&
                 lengthSeconds in 1..RestLimits.MAX_SECONDS &&
                 endsAt <= now + Duration.ofSeconds(RestLimits.MAX_SECONDS.toLong()) &&
-                !RestClock.isOver(this, now)
+                endsAt >= now - Duration.ofSeconds(RestLimits.LATEST_NOTICE_SECONDS.toLong())
 
         @Serializable
         private data class StoredRestTimer(

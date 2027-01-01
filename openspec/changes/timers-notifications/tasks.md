@@ -26,8 +26,8 @@
 
 ## 4. When rest ends while Denz is not on screen, a "Rest over" notification alerts once, never early and never far too late
 
-- [ ] 4.1 Deliver `RestEndAlarm` and the non-exported `RestEndReceiver` per design D4: an inexact `setAndAllowWhileIdle` alarm through an immutable explicit `PendingIntent`, set, moved and cancelled with the timer, and a receiver that validates the timer id, honours skip and alerted, and drops alerts more than 5 min late. Verified by Robolectric `ShadowAlarmManager` tests and receiver tests with a fake clock, covering both orders of in-app and alarm end
-- [ ] 4.2 Deliver the Cooldown finished notification through `NotificationPoster`: "Rest over · Next: …" with public "Rest over", tap to the workout screen, removed on the next logged set or when Denz is opened, not posted while Denz is on screen, and channel vibration on and sound off. Delivers "Cooldown finished alerts when rest ends outside Denz". Verified by Robolectric notification tests for each scenario
+- [x] 4.1 Deliver `RestEndAlarm` and the non-exported `RestEndReceiver` per design D4: an inexact `setAndAllowWhileIdle` alarm through an immutable explicit `PendingIntent`, set, moved and cancelled with the timer, and a receiver that validates the timer id, honours skip and alerted, and drops alerts more than 5 min late. Verified by Robolectric `ShadowAlarmManager` tests and receiver tests with a fake clock, covering both orders of in-app and alarm end
+- [x] 4.2 Deliver the Cooldown finished notification through `NotificationPoster`: "Rest over · Next: …" with public "Rest over", tap to the workout screen, removed on the next logged set or when Denz is opened, not posted while Denz is on screen, and channel vibration on and sound off. Delivers "Cooldown finished alerts when rest ends outside Denz". Verified by Robolectric notification tests for each scenario
 - [ ] 4.3 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 5. While a workout is active the pinned session card shows progress, the current set or rest countdown, as a Live Update on Android 16+ and as a standard ongoing notification on older Android

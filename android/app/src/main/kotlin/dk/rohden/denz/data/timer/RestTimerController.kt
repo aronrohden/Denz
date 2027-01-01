@@ -43,6 +43,7 @@ class RestTimerController
         private val rest: RestInfoSource,
         private val timers: RestTimerStore,
         private val alerter: RestAlerter,
+        private val alarm: RestEndAlarm,
         private val clock: Clock,
         @ProcessLifecycle private val lifecycle: Lifecycle,
         @ApplicationScope private val scope: CoroutineScope,
@@ -93,7 +94,11 @@ class RestTimerController
             scope.launch {
                 // Not before, or the stored rest would be removed unread.
                 restoring.join()
-                timer.collect(timers::save)
+                timer.collect {
+                    timers.save(it)
+                    // Saved first, so that the alarm finds what it was set for.
+                    alarm.follow(it)
+                }
             }
         }
 
@@ -113,11 +118,31 @@ class RestTimerController
 
         fun millisLeft(timer: RestTimer): Long = RestClock.remaining(timer, clock.instant()).toMillis()
 
+        /**
+         * Removes and returns the rest [timerId] names if it is over while Denz is not on screen, for the caller to
+         * tell about. Otherwise null: the end is then signalled on screen, or there is nothing to tell.
+         */
+        suspend fun takeEndedAway(timerId: String): RestTimer? {
+            restored.await()
+            return withContext(Dispatchers.Main.immediate) {
+                timer.value?.takeIf {
+                    it.id == timerId &&
+                        !onScreen &&
+                        RestClock.isOver(it, clock.instant()) &&
+                        timer.compareAndSet(it, null)
+                }
+            }
+        }
+
+        private val onScreen get() = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+
         private suspend fun restore() {
             val saved = timers.load(clock.instant()) ?: return
             store.ensureLoaded()
             withContext(Dispatchers.Main.immediate) {
-                if (store.active.value?.workoutId == saved.workoutId) timer.value = saved
+                // One that ended while Denz was gone is not shown on screen.
+                val shown = !(onScreen && RestClock.isOver(saved, clock.instant()))
+                if (shown && store.active.value?.workoutId == saved.workoutId) timer.value = saved
             }
         }
 

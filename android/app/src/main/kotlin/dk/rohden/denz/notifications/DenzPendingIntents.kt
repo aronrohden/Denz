@@ -1,6 +1,7 @@
 package dk.rohden.denz.notifications
 
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -20,7 +21,26 @@ class DenzPendingIntents
             PendingIntent.getActivity(
                 context,
                 route.hashCode(),
-                Intent(context, MainActivity::class.java).putExtra(EXTRA_ROUTE, route),
+                Intent(context, MainActivity::class.java)
+                    .putExtra(EXTRA_ROUTE, route)
+                    // To the activity that is already there, when there is one.
+                    .addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                    ),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+
+        /** A broadcast to a receiver of Denz. One with the same receiver replaces the one before it. */
+        fun broadcast(
+            receiver: Class<out BroadcastReceiver>,
+            extras: Intent.() -> Unit,
+        ): PendingIntent =
+            PendingIntent.getBroadcast(
+                context,
+                0,
+                Intent(context, receiver).apply(extras),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
 
