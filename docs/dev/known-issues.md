@@ -15,6 +15,8 @@ Keeping it useful:
 - **"An empty pipe element"**: `foreach (...) {...}` cannot be piped. Assign it to a variable first.
 - **Plain `bash` is WSL**: run `.sh` scripts with `& 'C:\Program Files\Git\bin\bash.exe' <script>`.
 
+The entries above are for Windows; on Linux the shell is bash.
+
 ## Gradle and unit tests
 
 - **`-P` properties are split at the dot** ("Task '.incremental=false' not found"): quote them, `"-Pksp.incremental=false"`.
@@ -66,6 +68,8 @@ the test in the report. If it fails again, treat it as real. Causes are unconfir
 
 ## Maestro
 
+- **Linux: the command is killed with "the process daemon stopped"** during the `e2e` install and Maestro run
+  (cause unconfirmed): run them as a background command, which worked.
 - **"Element not found ... sled-push.denz.json"**: old or numbered copies sort above the fixture. Run
   `adb shell rm -f '/sdcard/Download/*.denz*.json'`, then push and `touch` as in `android/AGENTS.md`.
 - **A flow fails locally but not in CI**: one known difference is that CI uses 3-button navigation. Switch with

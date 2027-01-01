@@ -65,8 +65,9 @@ The planning and apply details are in the Testing, Planning flow and Apply flow 
 - **Never commit** anything `.gitignore` excludes (build outputs, Terraform state, keystores, `local.properties`, `.env`). The only exception is an approved debug keystore.
 
 ## Environment
-- Windows, PowerShell 7 (`pwsh`), JDK 21, .NET 10, Terraform, Docker, Node, `gh`, `az` (signed in to tenant rohdenfamily). Android SDK at `%LOCALAPPDATA%\Android\Sdk`, AVD `denz_phone_api37`. Installs and pinned versions: `docs/dev/setup.md`.
-- Python is not installed; `python` on `Path` is only the Microsoft Store stub.
+- Work happens on a Windows PC or an Ubuntu server; check which one the session is on. Both have PowerShell 7 (`pwsh`), JDK 21, .NET 10, Terraform, Node, `gh`, `az` (signed in to tenant rohdenfamily) and the AVD `denz_phone_api37`. Installs, pinned versions and differences: `docs/dev/setup.md`.
+- Windows: Docker is installed, the Android SDK is at `%LOCALAPPDATA%\Android\Sdk`, and Python is only the Microsoft Store stub.
+- Linux: no Docker or passwordless `sudo`, the Android SDK is at `~/Android/Sdk`, and the emulator runs `--headless`. `infra/apply-dev.ps1` and `infra/owner/verify.ps1` run on Windows only.
 - opencode V2 only. The repo uses SHA-256 git objects, so `snapshots` stays off in `opencode.json`.
 
 ## Commands
