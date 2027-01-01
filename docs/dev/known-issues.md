@@ -65,6 +65,11 @@ the test in the report. If it fails again, treat it as real. Causes are unconfir
 - **A script seems to hang after it finished**: a lingering `adb` daemon. End with `adb -s <serial> emu kill` and
   `adb kill-server`, also on failure (`try`/`finally`). Not while another agent uses a device: `kill-server` disconnects
   it.
+- **Linux: the emulator aborts during or just after boot** ("Emulator process has exited early", `VK_TIMEOUT` or
+  `VK_ERROR_DEVICE_LOST` in `emulator.log`, `GPU HANG` in `journalctl -k`): the Intel GPU hung (cause unconfirmed, 4 of
+  18 starts on 2027-01-01). Start it again, up to three times. A run that lost the device this way did not fail on app
+  code; rerun it. If it keeps crashing, start with the emulator binary and `-no-window -gpu lavapipe -feature
+  -GuestAngle` (software, much slower).
 
 ## Maestro
 
