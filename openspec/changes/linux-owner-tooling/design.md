@@ -68,7 +68,7 @@ Today the shell check stops the script cases before they reach `az` or `gh`. Onc
 - **Verification.** These top folders must not be links, must belong to the current user and must themselves have no group or other permissions. An existing folder that fails is refused, never repaired.
 - **Files and subfolders** need the current user as owner and an owner-only folder at or above them, with every folder in between owned by the same user. Requiring a private mode on each file was rejected: Terraform, Git and PowerShell create them with the umask, and no other user can reach a file below a `0700` folder. The protected check also creates ordinary subfolders in its temporary folder.
 - Extended access lists need no check: their entries are limited by the group bits, which are zero.
-- On Linux the temporary folder is checked for links before anything is written. The inside-the-clone check compares with the system's separator, and case-sensitively on Linux.
+- On both systems the temporary folder is checked for links before anything is written into it. The inside-the-clone check compares with the system's separator, and case-sensitively on Linux.
 - Windows keeps its identity and access list check unchanged.
 
 ### D4. One run per user and machine on Linux, and no promise of a file lock

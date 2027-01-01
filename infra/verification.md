@@ -180,7 +180,7 @@ The `apply dev` cases in [`fixtures-apply-dev.ps1`](owner/fixtures-apply-dev.ps1
 
 The cases are in [`owner/test-owner.ps1`](owner/test-owner.ps1) and its `fixtures-*.ps1` files, with the stand-ins described above. A case not marked Windows or Linux exists on both. Cases for an unsupported system replace `$IsWindows` and `$IsLinux`; no such machine was used. The suite lets Git reach local repositories only (`GIT_ALLOW_PROTOCOL=file`), and `stand-in refusal: Git refuses the * protocol` requires the refusal for `https` and `ssh`.
 
-**Status:** cases were run on Linux in targeted runs while writing. The full suite has **not** yet run on Linux, and nothing of this change has run on Windows. No live run has been made.
+**Status:** the full suite passed on Linux on 2027-01-01 (commit `7801561`: 718 cases passed, none skipped). Nothing of this change has run on Windows. The live runs are listed below.
 
 | Spec scenario | Automated assertion |
 |---|---|
@@ -209,8 +209,9 @@ The cases are in [`owner/test-owner.ps1`](owner/test-owner.ps1) and its `fixture
 | Manual and live checks | Result |
 |---|---|
 | An agent shows the plan and asks before `-Apply` | Manual: the agent rule; no code to test. |
-| Full owner suite on Linux and on the Windows PC | **Not run** yet. |
-| `StateStorage` and `-PlanOnly` for both roots on Linux, before the merge | **Not run** yet. |
+| Full owner suite on the Windows PC | **Not run** yet. |
+| `StateStorage` on Linux, before the merge | **Passed** on 2027-01-01 under the owner's sign-in: `Verified: StateStorage.`, exit 0. |
+| `-PlanOnly` for both roots on Linux, before the merge | **Not run** yet. |
 | `Bootstrap` and `Grants` on Linux, after the merge | **Not run** yet. |
 | `Protected` and `Package` on Linux | **Not run**: needs the next deployment. |
 | A real apply from Linux | **Not run.** |
