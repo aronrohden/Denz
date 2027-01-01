@@ -24,7 +24,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,8 +38,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowSizeClass
 import dk.rohden.denz.R
@@ -118,8 +115,8 @@ fun WorkoutRoute(
     }
     LeaveWhenGone(state, onNavigateUp, onShowLog)
     AskOnFirstWorkoutStart(viewModel.notificationPermission)
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.values.flush() }
-    DisposableEffect(viewModel) { onDispose { viewModel.values.flush() } }
+    FollowVisibility(onShow = viewModel::opened, onHide = viewModel.values::flush)
+
     WorkoutScreen(
         state = state,
         callbacks =
@@ -435,20 +432,20 @@ private fun LazyListScope.currentExercise(
     currentFields: Modifier,
     onChange: () -> Unit,
 ) {
+    // Each row above the sets has its place also while it is empty: what it shows is read after the screen is first
+    // laid out, and a row added above would move a restored scroll position.
     item(key = "current") { CurrentHeader(exercise, exerciseTitle, onChange) }
-    if (exercise.hasPills) {
-        item(key = "pills") {
-            ExercisePills(exercise, state, callbacks, Modifier.padding(horizontal = 24.dp))
+    item(key = "pills") {
+        if (exercise.hasPills) ExercisePills(exercise, state, callbacks, Modifier.padding(horizontal = 24.dp))
+    }
+    if (exercise.hasNotes) notes(exercise, callbacks.onOpenNote) else item(key = "notes-${exercise.id}") {}
+    item(key = "plates") {
+        exercise.plates?.let {
+            PlateCalculator(it, state.weightUnit, callbacks.onUseWeight, Modifier.padding(horizontal = 12.dp))
         }
     }
-    notes(exercise, callbacks.onOpenNote)
-    exercise.plates?.let { plates ->
-        item(key = "plates") {
-            PlateCalculator(plates, state.weightUnit, callbacks.onUseWeight, Modifier.padding(horizontal = 12.dp))
-        }
-    }
-    if (exercise.readOnly) {
-        item(key = "read-only") {
+    item(key = "read-only") {
+        if (exercise.readOnly) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
                 Text(stringResource(R.string.workout_cannot_read), style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = { callbacks.onSkipExercise(exercise.id) }) {

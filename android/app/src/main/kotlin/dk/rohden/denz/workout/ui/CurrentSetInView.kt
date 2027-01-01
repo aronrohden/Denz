@@ -82,6 +82,9 @@ internal fun Modifier.keepCurrentSetInView(
     return this then remember(fields) { Modifier.bringIntoViewRequester(fields).onSizeChanged { height = it.height } }
 }
 
+/** The rest panel, the header, the pills, the notes, the plate calculator and the read-only notice. */
+private const val ROWS_ABOVE_SETS = 6
+
 /** Where the list puts the set [setId]: below the rest panel, the header and what comes before the sets. */
 private fun WorkoutExerciseModel.itemIndexOf(setId: String): Int =
-    listOf(true, true, hasPills, hasNotes, plates != null, readOnly).count { it } + sets.indexOfFirst { it.id == setId }
+    ROWS_ABOVE_SETS + sets.indexOfFirst { it.id == setId }

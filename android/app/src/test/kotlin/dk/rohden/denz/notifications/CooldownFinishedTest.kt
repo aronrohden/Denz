@@ -92,7 +92,7 @@ class CooldownFinishedTest {
 
     /** As the receiver does, in the process there is now. */
     private fun deliver(timerId: String) =
-        workouts.await { RestEndHandler(workouts.rest, renderer(), clock).handle(timerId) }
+        workouts.await { RestEndHandler(workouts.rest, renderer(), workouts.pinnedSession(), clock).handle(timerId) }
 
     private fun startResting(): RestTimer {
         val owner = workouts.await { workouts.installId.get() }

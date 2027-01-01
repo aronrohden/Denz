@@ -32,14 +32,15 @@ class DenzPendingIntents
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
 
-        /** A broadcast to a receiver of Denz. One with the same receiver replaces the one before it. */
+        /** A broadcast to a receiver of Denz, replacing an earlier one with the same receiver and [requestCode]. */
         fun broadcast(
             receiver: Class<out BroadcastReceiver>,
+            requestCode: Int = 0,
             extras: Intent.() -> Unit,
         ): PendingIntent =
             PendingIntent.getBroadcast(
                 context,
-                0,
+                requestCode,
                 Intent(context, receiver).apply(extras),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )

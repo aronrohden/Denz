@@ -3,4 +3,11 @@
     <color name="denz_mist">#EDF4F5</color>
     <color name="denz_fjord">#606342</color>
     <color name="denz_surface">#EDF4F5</color>
+    <!-- The pinned card's progress bar, which Android draws; the values of the theme roles of the same meaning. -->
+    <color name="denz_pinned_tracker">#353A26</color>
+    <color name="denz_pinned_completed">#606342</color>
+    <color name="denz_pinned_partial">#B8CDC0</color>
+    <color name="denz_pinned_skipped">#8C7F58</color>
+    <color name="denz_pinned_current">#6B5F3C</color>
+    <color name="denz_pinned_pending">#E5E3D5</color>
 </resources>

@@ -14,8 +14,15 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/** A clock that Android counts on its own, from [at] or down to it. */
+data class NotificationChronometer(
+    val at: Instant,
+    val countsDown: Boolean,
+)
 
 /** What a notification says. The poster adds its channel, id and lock-screen privacy. */
 class NotificationDraft internal constructor(
@@ -30,6 +37,9 @@ class NotificationDraft internal constructor(
 
     /** From [DenzPendingIntents]. */
     var contentIntent: PendingIntent? = null
+
+    /** Shown on a locked screen too. */
+    var chronometer: NotificationChronometer? = null
 
     internal var configuration: NotificationCompat.Builder.() -> Unit = {}
         private set
@@ -80,6 +90,11 @@ class NotificationPoster
                 NotificationManagerCompat.from(context).cancel(category.notificationId)
             }
 
+        suspend fun isShown(category: NotificationCategory): Boolean =
+            withContext(lane) {
+                NotificationManagerCompat.from(context).activeNotifications.any { it.id == category.notificationId }
+            }
+
         /** Removes what is shown of a category as it is turned off. Never returns. */
         internal suspend fun cancelWhenTurnedOff() {
             prefs
@@ -99,6 +114,7 @@ class NotificationPoster
         ): Notification =
             builder(category)
                 .apply(draft.configuration)
+                .count(draft.chronometer)
                 .setContentTitle(draft.title)
                 .setContentText(draft.text)
                 .setContentIntent(draft.contentIntent)
@@ -108,8 +124,19 @@ class NotificationPoster
                     builder(category)
                         .setContentTitle(context.getString(publicVersion))
                         .setContentIntent(draft.contentIntent)
+                        .count(draft.chronometer)
                         .build(),
                 ).build()
+
+        private fun NotificationCompat.Builder.count(
+            chronometer: NotificationChronometer?,
+        ): NotificationCompat.Builder =
+            chronometer?.let {
+                setWhen(it.at.toEpochMilli())
+                    .setShowWhen(true)
+                    .setUsesChronometer(true)
+                    .setChronometerCountDown(it.countsDown)
+            } ?: this
 
         private fun builder(category: NotificationCategory) =
             NotificationCompat

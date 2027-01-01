@@ -491,6 +491,16 @@
     <string name="notification_public_next_workout">Next workout today</string>
     <string name="notification_public_rest_over">Rest over</string>
     <string name="notification_public_missed_session">Missed session</string>
+    <string name="notification_pinned_rest">Rest</string>
+    <string name="notification_pinned_next">Next: %1$s</string>
+    <plurals name="notification_pinned_done">
+        <item quantity="one">%1$d of %2$d exercise done</item>
+        <item quantity="other">%1$d of %2$d exercises done</item>
+    </plurals>
+    <plurals name="notification_pinned_skipped">
+        <item quantity="one">%1$s, %2$d skipped</item>
+        <item quantity="other">%1$s, %2$d skipped</item>
+    </plurals>
     <string name="settings_section_default_content">Default content</string>
     <string name="settings_show_default_exercises">Show default exercises</string>
     <string name="settings_show_default_exercises_supporting">In the Exercises list and pickers</string>

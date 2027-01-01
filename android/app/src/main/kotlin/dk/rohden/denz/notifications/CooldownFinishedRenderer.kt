@@ -11,8 +11,6 @@ import dk.rohden.denz.di.ProcessLifecycle
 import dk.rohden.denz.domain.program.SetKind
 import dk.rohden.denz.domain.workout.CurrentRules
 import dk.rohden.denz.domain.workout.WorkoutEvent
-import dk.rohden.denz.domain.workout.WorkoutExercise
-import dk.rohden.denz.domain.workout.WorkoutSet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -73,27 +71,10 @@ class CooldownFinishedRenderer
             val workout = store.workout.value?.takeIf { it.id == workoutId }
             val entry = workout?.let(CurrentRules::currentExercise)
             val set = workout?.let(CurrentRules::currentSet)
-            return if (entry == null || set == null) {
-                null
-            } else {
-                listOf(nameOf(entry), positionOf(set, entry))
-                    .joinToString(context.getString(R.string.workout_value_separator))
-            }
-        }
-
-        private suspend fun nameOf(entry: WorkoutExercise): String {
-            val exercise = exercises.observeByIds(setOf(entry.exerciseId)).first().firstOrNull()
-            val name = exercise?.options?.firstOrNull { it.id == entry.optionId }?.name ?: exercise?.name
-            return name?.let { notificationName(it.full) } ?: context.getString(R.string.workout_exercise_missing)
-        }
-
-        private fun positionOf(
-            set: WorkoutSet,
-            entry: WorkoutExercise,
-        ): String {
-            if (set.kind == SetKind.Known.WARMUP) return context.getString(R.string.workout_warmup)
+            if (entry == null || set == null) return null
+            val known = exercises.observeByIds(setOf(entry.exerciseId)).first()
             val working = entry.sets.filter { it.kind != SetKind.Known.WARMUP }
-            val number = working.indexOfFirst { it.id == set.id } + 1
-            return context.getString(R.string.workout_rest_set_of, number, working.size)
+            val number = working.indexOfFirst { it.id == set.id }.takeIf { it >= 0 }?.plus(1)
+            return context.setLine(entryName(entry, known), number, working.size)
         }
     }

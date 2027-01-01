@@ -11,6 +11,7 @@ import dk.rohden.denz.domain.workout.IncreaseSuggestion
 import dk.rohden.denz.domain.workout.SetField
 import dk.rohden.denz.domain.workout.ValueSteps
 import dk.rohden.denz.domain.workout.Workout
+import dk.rohden.denz.domain.workout.WorkoutEdit
 import dk.rohden.denz.domain.workout.WorkoutExercise
 import dk.rohden.denz.domain.workout.WorkoutSet
 import dk.rohden.denz.domain.workout.get
@@ -24,11 +25,12 @@ class ValueEditor internal constructor(
     savedState: SavedStateHandle,
     scope: CoroutineScope,
     private val store: ActiveWorkoutStore,
+    private val apply: (WorkoutEdit) -> Unit,
     programs: ProgramRepository,
     private val active: () -> Workout?,
     private val reference: () -> WorkoutReference,
 ) {
-    private val typed = TypedValues(savedState, scope, { active()?.set(it) }, store::apply)
+    private val typed = TypedValues(savedState, scope, { active()?.set(it) }, apply)
 
     internal val drafts: StateFlow<Map<DraftKey, SetDraft>> = typed.drafts
 
@@ -82,7 +84,7 @@ class ValueEditor internal constructor(
         val entry = active()?.exercise(exerciseEntryId) ?: return
         val edit = reference().suggestion(entry)?.let { IncreaseSuggestion.apply(entry, it) } ?: return
         typed.forget { it.setId in edit.values.keys && it.field == SetField.WEIGHT }
-        store.apply(edit)
+        apply(edit)
     }
 
     private fun nextValue(

@@ -202,6 +202,7 @@ class WorkoutChangeViewModelTest {
                     workouts.device,
                     workouts.rest,
                     workouts.notificationPermission,
+                    workouts.interactions,
                     data.ids,
                     Dispatchers.Main,
                 ),

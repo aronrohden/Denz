@@ -16,6 +16,7 @@ import dk.rohden.denz.data.timer.RestInfoSource
 import dk.rohden.denz.data.timer.RestTimerController
 import dk.rohden.denz.data.timer.RestTimerStore
 import dk.rohden.denz.data.workout.ActiveWorkoutStore
+import dk.rohden.denz.data.workout.HistoryReader
 import dk.rohden.denz.data.workout.InstallId
 import dk.rohden.denz.data.workout.WorkoutLoggingBridgeImpl
 import dk.rohden.denz.data.workout.WorkoutRepository
@@ -25,9 +26,16 @@ import dk.rohden.denz.domain.recovery.RecoveryExecutionCheck
 import dk.rohden.denz.domain.schedule.OccurrenceKey
 import dk.rohden.denz.domain.schedule.SlotKey
 import dk.rohden.denz.notifications.DenzPendingIntents
+import dk.rohden.denz.notifications.NotificationChannels
 import dk.rohden.denz.notifications.NotificationGate
 import dk.rohden.denz.notifications.NotificationPermission
+import dk.rohden.denz.notifications.NotificationPoster
 import dk.rohden.denz.notifications.NotificationPrefs
+import dk.rohden.denz.notifications.pinned.PinnedCardRenderer
+import dk.rohden.denz.notifications.pinned.PinnedDismissal
+import dk.rohden.denz.notifications.pinned.PinnedSessionPublisher
+import dk.rohden.denz.notifications.pinned.SessionInteractions
+import dk.rohden.denz.sync.data.FirstFrame
 import dk.rohden.denz.workout.ui.WorkoutRecoveryCheck
 import dk.rohden.denz.workout.ui.WorkoutRecoveryReader
 import kotlinx.coroutines.CoroutineDispatcher
@@ -88,11 +96,45 @@ internal class WorkoutFixture(
         )
     val notificationPermission =
         NotificationPermission(deviceState, notificationPrefs, notificationGate, Dispatchers.Unconfined)
+    val dismissal = PinnedDismissal(deviceState)
+    val interactions = SessionInteractions(dismissal, storeScope)
     var rest = newRest()
         private set
     var starter = newStarter()
         private set
     val bridge = WorkoutLoggingBridgeImpl(data.database, store, starter)
+
+    fun poster(dispatcher: CoroutineDispatcher = Dispatchers.Default) =
+        NotificationPoster(
+            ApplicationProvider.getApplicationContext(),
+            notificationPrefs,
+            notificationGate,
+            NotificationChannels(ApplicationProvider.getApplicationContext()),
+            dispatcher,
+        )
+
+    /** The pinned card of the process there is now. It is not started. */
+    fun pinnedSession(
+        firstFrame: FirstFrame = FirstFrame(),
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
+        posterDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    ): PinnedSessionPublisher {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        return PinnedSessionPublisher(
+            store,
+            rest,
+            notificationGate,
+            dismissal,
+            data.exerciseRepository,
+            HistoryReader(data.database, Dispatchers.Default),
+            PinnedCardRenderer(context, poster(posterDispatcher), DenzPendingIntents(context)),
+            firstFrame,
+            data.clock,
+            processScope,
+            dispatcher,
+        )
+    }
+
     val repository = WorkoutRepository(data.database, writer, data.clock)
 
     /** Forgets everything held in memory, as when the process ends. The writes are stored first. */

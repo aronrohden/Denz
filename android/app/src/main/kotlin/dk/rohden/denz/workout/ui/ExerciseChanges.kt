@@ -6,7 +6,6 @@ import dk.rohden.denz.R
 import dk.rohden.denz.data.masterdata.Exercise
 import dk.rohden.denz.data.masterdata.ExerciseOption
 import dk.rohden.denz.data.masterdata.ExerciseRepository
-import dk.rohden.denz.data.workout.ActiveWorkoutStore
 import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.workout.AddExercise
@@ -77,7 +76,7 @@ internal class OfferedChange {
 /** Changes what a running workout consists of, never the plan. */
 class ExerciseChanges internal constructor(
     private val scope: CoroutineScope,
-    private val store: ActiveWorkoutStore,
+    private val apply: (WorkoutEdit) -> Unit,
     private val exercises: ExerciseRepository,
     private val ids: IdGenerator,
     private val dispatcher: CoroutineDispatcher,
@@ -160,7 +159,7 @@ class ExerciseChanges internal constructor(
                     exercise.cooldownSeconds.toDouble(),
                     ids::newId,
                 )
-            store.apply(AddExercise(added))
+            apply(AddExercise(added))
         }
     }
 
@@ -169,17 +168,17 @@ class ExerciseChanges internal constructor(
         values.flush()
         val entry = active()?.exercise(exerciseEntryId) ?: return
         val pointer = CurrentPointer(entry.id).takeUnless { entry.hasPending }
-        store.apply(AddSet(entry.id, AddSet.following(entry, ids.newId()), pointer))
+        apply(AddSet(entry.id, AddSet.following(entry, ids.newId()), pointer))
     }
 
     fun skipSet(setId: String) {
         values.flush()
-        if (active() != null) store.apply(SkipSet(setOf(setId)))
+        if (active() != null) apply(SkipSet(setOf(setId)))
     }
 
     fun reopenSet(setId: String) {
         values.flush()
-        if (active() != null) store.apply(ReopenSet(setOf(setId)))
+        if (active() != null) apply(ReopenSet(setOf(setId)))
     }
 
     fun removeSet(setId: String) {
@@ -193,7 +192,7 @@ class ExerciseChanges internal constructor(
         val change = offered.take(promptId) ?: return
         val entry = active()?.exercise(change.exerciseEntryId) ?: return
         values.forget(entry)
-        store.apply(change.inverse)
+        apply(change.inverse)
     }
 
     private fun offer(
@@ -211,7 +210,7 @@ class ExerciseChanges internal constructor(
             reference().let { known ->
                 known.option(entry)?.name ?: known.exercise(entry)?.name
             }
-        store.apply(edit)
+        apply(edit)
         offered.offer(message, name?.full.orEmpty(), inverse, exerciseEntryId, endsWithCompletion)
     }
 }

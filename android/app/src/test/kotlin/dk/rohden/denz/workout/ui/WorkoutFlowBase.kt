@@ -388,6 +388,7 @@ internal abstract class WorkoutFlowBase {
                     workouts.device,
                     workouts.rest,
                     workouts.notificationPermission,
+                    workouts.interactions,
                     data.ids,
                     Dispatchers.Default,
                 ),

@@ -4,7 +4,9 @@ import android.Manifest
 import android.app.Activity
 import android.app.Application
 import android.app.NotificationManager
+import android.content.ComponentName
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
@@ -48,9 +50,22 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowNotificationManager
 
 private const val TIMEOUT_MILLIS = 5_000L
 private const val PERMISSION = Manifest.permission.POST_NOTIFICATIONS
+private val APP_SETTINGS = ComponentName("com.android.settings", "com.android.settings.AppNotifications")
+
+/** A device where the user allows Denz's Live Updates; Robolectric's never does. */
+@Implements(NotificationManager::class)
+class PromotingNotificationManager : ShadowNotificationManager() {
+    // The shadow stands in for the platform method, whose answer here never changes.
+    @Suppress("FunctionOnlyReturningConstant")
+    @Implementation
+    fun canPostPromotedNotifications(): Boolean = true
+}
 
 /** The Notifications section of Settings over real storage. */
 @RunWith(RobolectricTestRunner::class)
@@ -371,6 +386,33 @@ class NotificationsSettingsTest {
 
         assertAppNotificationSettings(nextStarted())
         assertThat(requestedPermissions()).isNull()
+    }
+
+    @Test
+    @Config(shadows = [PromotingNotificationManager::class])
+    fun withLiveUpdatesAllowedThereIsNoRowAboutThem() {
+        show()
+        scrollTo(row(NotificationCategory.PINNED_SESSION))
+
+        assertThat(exists(SETTINGS_LIVE_UPDATES_ROW_TAG)).isFalse()
+        rule.onNodeWithText(string(R.string.settings_live_updates_off)).assertDoesNotExist()
+    }
+
+    @Test
+    fun withoutTheLiveUpdateSettingsScreenTheNotificationSettingsOpen() {
+        show()
+        scrollTo(SETTINGS_LIVE_UPDATES_ROW_TAG)
+        rule.onNodeWithText(string(R.string.settings_live_updates_off)).assertIsDisplayed()
+        shadowOf(context).checkActivities(true)
+        shadowOf(context.packageManager).addActivityIfNotPresent(APP_SETTINGS)
+        shadowOf(context.packageManager).addIntentFilterForActivity(
+            APP_SETTINGS,
+            IntentFilter(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply { addCategory(Intent.CATEGORY_DEFAULT) },
+        )
+
+        rule.onNodeWithText(string(R.string.settings_open_system_settings)).performClick()
+
+        assertAppNotificationSettings(nextStarted())
     }
 
     @Test

@@ -22,7 +22,9 @@ import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import dk.rohden.denz.R
 import dk.rohden.denz.data.workout.toWorkout
+import dk.rohden.denz.domain.workout.EditNote
 import dk.rohden.denz.domain.workout.EditValues
+import dk.rohden.denz.domain.workout.NoteTarget
 import dk.rohden.denz.domain.workout.SetStatus
 import dk.rohden.denz.domain.workout.SetValues
 import dk.rohden.denz.navigation.PlanRoute
@@ -187,6 +189,24 @@ internal class WorkoutRestoreTest : WorkoutFlowBase() {
 
         awaitTag(WORKOUT_CONTENT_TAG)
         awaitStored { workouts.rest.state.value != null && scrolled() > 0f }
+        assertThat(scrolled()).isEqualTo(before)
+    }
+
+    // What is read after a restored screen is first laid out appears above the scroll position, as this note does.
+    @Test
+    @Config(qualifiers = "w320dp-h470dp")
+    fun aRowThatAppearsAboveTheScrollPositionDoesNotMoveIt() {
+        startTwoMinuteRest()
+        rule.onNodeWithTag(WORKOUT_CONTENT_TAG).performScrollToIndex(8)
+        rule.waitForIdle()
+        val before = scrolled()
+
+        rule.runOnIdle {
+            val entry = checkNotNull(workouts.store.workout.value).exercises.first()
+            workouts.store.apply(EditNote(NoteTarget.Exercise(entry.id), "Slow down"))
+        }
+        rule.waitForIdle()
+
         assertThat(scrolled()).isEqualTo(before)
     }
 

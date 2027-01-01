@@ -74,6 +74,11 @@
             android:name=".data.timer.RestEndReceiver"
             android:exported="false" />
 
+        <!-- Told when the user swipes the workout's card away. -->
+        <receiver
+            android:name=".notifications.pinned.PinnedDismissReceiver"
+            android:exported="false" />
+
         <!-- Hands shared Denz files to the app the user picks, with a read grant for that one file. -->
         <provider
             android:name="androidx.core.content.FileProvider"
