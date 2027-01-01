@@ -9,7 +9,10 @@ import dk.rohden.denz.notifications.NotificationRoutes
 import dk.rohden.denz.notifications.reminders.ReminderLedgerStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
+
+private const val HANDLE_MILLIS = 8_000L
 
 /** Receives the delete intents of the pinned card and of the pin before start. */
 @AndroidEntryPoint
@@ -35,8 +38,10 @@ class PinnedDismissReceiver : BroadcastReceiver() {
         val pending: PendingResult? = goAsync()
         scope.launch {
             try {
-                workoutId?.let { dismissal.dismiss(it) }
-                pinKey?.let { key -> ledgers.update { it.pinDismissed(pinDay, key) } }
+                withTimeoutOrNull(HANDLE_MILLIS) {
+                    workoutId?.let { dismissal.dismiss(it) }
+                    pinKey?.let { key -> ledgers.update { it.pinDismissed(pinDay, key) } }
+                }
             } finally {
                 pending?.finish()
             }

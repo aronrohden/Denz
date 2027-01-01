@@ -230,6 +230,13 @@ class ReminderRulesTest(
     }
 
     @Test
+    fun aCheckThatTheDeviceDelayedStillNamesAMissedSessionThatDay() {
+        val facts = facts(on = setOf(NotificationCategory.MISSED_SESSIONS), missed = listOf(missed("Push")))
+
+        assertThat(evaluate(facts, "18:30").missed.map { it.name }).containsExactly("Push")
+    }
+
+    @Test
     fun aSessionMissedForWeeksIsStillNeverNamedAgain() {
         val on = setOf(NotificationCategory.MISSED_SESSIONS)
         var ledger = ReminderLedger().after(facts(on = on, missed = listOf(missed("Push"))), "17:00")

@@ -6,6 +6,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.CancellationException
 
 @HiltWorker
 class SyncWorker
@@ -15,9 +16,13 @@ class SyncWorker
         @Assisted parameters: WorkerParameters,
         private val engine: SyncEngine,
         private val scheduler: SyncScheduler,
+        private val afterSync: AfterSync,
     ) : CoroutineWorker(context, parameters) {
-        override suspend fun doWork(): Result =
-            when (engine.run()) {
+        override suspend fun doWork(): Result {
+            val outcome = engine.run()
+            // Also after a run that did not finish, which can have applied some changes.
+            lookAgain()
+            return when (outcome) {
                 SyncOutcome.SUCCESS -> {
                     Result.success()
                 }
@@ -35,4 +40,16 @@ class SyncWorker
                     Result.success()
                 }
             }
+        }
+
+        private suspend fun lookAgain() {
+            try {
+                afterSync.run()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                // The sync itself is done. Not logged: sync must not log.
+                return
+            }
+        }
     }

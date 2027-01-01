@@ -9,6 +9,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dk.rohden.denz.di.ApplicationScope
 import dk.rohden.denz.di.DefaultDispatcher
 import dk.rohden.denz.notifications.NotificationCategory
+import dk.rohden.denz.sync.data.AfterSync
 import dk.rohden.denz.sync.data.FirstFrame
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -45,7 +46,7 @@ class ReminderScheduler
         private val clock: Clock,
         @ApplicationScope private val scope: CoroutineScope,
         @DefaultDispatcher private val dispatcher: CoroutineDispatcher,
-    ) {
+    ) : AfterSync {
         private val evaluating = Mutex()
 
         /** Call once. */
@@ -57,7 +58,7 @@ class ReminderScheduler
             }
         }
 
-        suspend fun run() = evaluate(inputs.observe().first())
+        override suspend fun run() = evaluate(inputs.observe().first())
 
         private suspend fun evaluate(facts: ReminderFacts) =
             evaluating.withLock {

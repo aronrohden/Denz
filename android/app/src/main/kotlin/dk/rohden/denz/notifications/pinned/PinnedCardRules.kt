@@ -120,12 +120,8 @@ object PinnedCardRules {
             val at = pairToMerge(merged)
             val first = merged[at]
             val second = merged.removeAt(at + 1)
-            val status =
-                when {
-                    first.status == second.status -> first.status
-                    ExerciseStatus.CURRENT in listOf(first.status, second.status) -> ExerciseStatus.CURRENT
-                    else -> ExerciseStatus.PARTIAL
-                }
+            // The current one is never merged.
+            val status = if (first.status == second.status) first.status else ExerciseStatus.PARTIAL
             merged[at] = CardSegment(first.length + second.length, status)
         }
         return merged to merged.indexOfFirst { it.status == ExerciseStatus.CURRENT }.takeIf { it >= 0 }

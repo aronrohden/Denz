@@ -2,6 +2,7 @@ package dk.rohden.denz.workout.ui
 
 import android.os.Looper
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -15,6 +16,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import assertk.assertThat
 import assertk.assertions.isEqualTo
@@ -310,6 +314,25 @@ internal class RestPanelFlowTest : WorkoutFlowBase() {
         rest()
 
         assertWhollyVisible()
+    }
+
+    @Test
+    @Config(fontScale = 2f)
+    fun atTwiceTheFontSizeTheWrappedNextLineIsCentredUnderTheRing() {
+        startResting()
+
+        rest()
+
+        val layouts = mutableListOf<TextLayoutResult>()
+        rule
+            .onNodeWithText("Next: ", substring = true, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertThat(layouts.single().lineCount).isGreaterThanOrEqualTo(2)
+        assertThat(
+            layouts
+                .single()
+                .layoutInput.style.textAlign,
+        ).isEqualTo(TextAlign.Center)
     }
 
     private fun assertWhollyVisible() {

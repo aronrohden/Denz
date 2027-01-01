@@ -6,6 +6,7 @@ import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.room.Room
@@ -21,12 +22,24 @@ import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.device.DevicePreferences
 import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.device.ThemePreference
+import dk.rohden.denz.data.timer.RestTimerStore
 import dk.rohden.denz.di.IdGenerator
+import dk.rohden.denz.di.PortableModule
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
+import dk.rohden.denz.notifications.DeviceWorkoutState
+import dk.rohden.denz.notifications.NotificationCategory
+import dk.rohden.denz.notifications.NotificationChannels
+import dk.rohden.denz.notifications.NotificationGate
+import dk.rohden.denz.notifications.NotificationPoster
+import dk.rohden.denz.notifications.NotificationPrefs
+import dk.rohden.denz.notifications.pinned.PinnedDismissal
+import dk.rohden.denz.notifications.reminders.ReminderLedgerStore
 import dk.rohden.denz.portable.data.PortableCaches
 import dk.rohden.denz.portable.data.ShareFileStore
 import dk.rohden.denz.testing.DEFAULT_COUNTS
+import dk.rohden.denz.testing.MemoryDataStore
+import dk.rohden.denz.testing.TestProcess
 import dk.rohden.denz.testing.defaultContentImporter
 import dk.rohden.denz.testing.importCache
 import kotlinx.coroutines.CompletableDeferred
@@ -150,6 +163,42 @@ class LocalDataWiperTest {
             wiper.wipe { }
 
             assertThat(files.map { it.exists() }).containsExactly(false, false)
+        }
+
+    @Test
+    fun removalTakesTheWorkoutStateOfTheDeviceAndKeepsThatThePermissionWasAsked() =
+        test {
+            storeUserData()
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val asked = booleanPreferencesKey("notif_permission_requested")
+            val deviceState = MemoryDataStore()
+            deviceState.edit {
+                it[RestTimerStore.KEY] = "rest"
+                it[ReminderLedgerStore.KEY] = "ledger"
+                it[PinnedDismissal.KEY] = "workout"
+                it[asked] = true
+            }
+            val prefs = NotificationPrefs(MemoryDataStore())
+            val gate = NotificationGate(context, prefs, TestProcess().lifecycle, Dispatchers.Unconfined)
+            val poster =
+                NotificationPoster(context, prefs, gate, NotificationChannels(context), Dispatchers.IO)
+            assertThat(poster.post(NotificationCategory.PINNED_SESSION) { title = "Push" }).isTrue()
+            val clock = Clock.systemUTC()
+            val caches =
+                PortableCaches(ShareFileStore(context, clock, Dispatchers.IO, scope), importCache(clock = clock))
+            val files = PortableModule.provideLocalFiles(caches, DeviceWorkoutState(deviceState, poster))
+            val defaultContent = defaultContentImporter(context, database, dataStore, queue, clock)
+
+            LocalDataWiper(queue, database, dataStore, localUser, defaultContent, Dispatchers.IO, files).wipe { }
+
+            assertThat(
+                deviceState.data
+                    .first()
+                    .asMap()
+                    .keys
+                    .map { it.name },
+            ).containsExactly(asked.name)
+            assertThat(poster.isShown(NotificationCategory.PINNED_SESSION)).isFalse()
         }
 
     @Test

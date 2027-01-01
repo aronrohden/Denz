@@ -48,6 +48,7 @@ import dk.rohden.denz.notifications.NotificationPrefs
 import dk.rohden.denz.notifications.NotificationRoutes
 import dk.rohden.denz.notifications.pinned.PinnedDismissReceiver
 import dk.rohden.denz.testing.DAY_ID
+import dk.rohden.denz.testing.HookedDataStore
 import dk.rohden.denz.testing.MOBILITY_ID
 import dk.rohden.denz.testing.MemoryDataStore
 import dk.rohden.denz.testing.PHASE_ID
@@ -61,9 +62,11 @@ import dk.rohden.denz.testing.restEntry
 import dk.rohden.denz.testing.restWorkout
 import dk.rohden.denz.testing.sessionRow
 import dk.rohden.denz.testing.string
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -119,7 +122,7 @@ class ReminderTapTest {
     @BindValue
     @DeviceState
     @JvmField
-    val deviceState: DataStore<Preferences> = MemoryDataStore()
+    val deviceState: DataStore<Preferences> = HookedDataStore(MemoryDataStore())
 
     @BindValue
     @JvmField
@@ -333,6 +336,25 @@ class ReminderTapTest {
         await { runBlocking { ledgers.ledger.first() }.pinDismissed.isNotEmpty() }
         done { scheduler.run() }
         assertThat(shadowOf(manager).getNotification(NotificationCategory.PIN_BEFORE_START.notificationId)).isNull()
+    }
+
+    @Test
+    fun aDismissalThatCannotBeStoredIsGivenUpBeforeAndroidGivesUpOnTheBroadcast() {
+        val gaveUp = CompletableDeferred<Unit>()
+        (deviceState as HookedDataStore).beforeWrite = {
+            try {
+                awaitCancellation()
+            } finally {
+                gaveUp.complete(Unit)
+            }
+        }
+
+        context.sendBroadcast(
+            Intent(context, PinnedDismissReceiver::class.java)
+                .putExtra(PinnedDismissReceiver.EXTRA_WORKOUT_ID, PUSH_ID),
+        )
+
+        await { gaveUp.isCompleted }
     }
 
     @Test

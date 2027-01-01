@@ -30,18 +30,18 @@ class PinnedCardRenderer
         private val poster: NotificationPoster,
         private val pendingIntents: DenzPendingIntents,
     ) {
-        /** Removes the card for a null [model]. */
-        suspend fun render(model: PinnedCardModel?) {
+        /** Removes the card for a null [model]. True when a card was posted. */
+        suspend fun render(model: PinnedCardModel?): Boolean =
             if (model == null) {
                 poster.cancel(NotificationCategory.PINNED_SESSION)
+                false
             } else {
                 post(model)
             }
-        }
 
         suspend fun isShown(): Boolean = poster.isShown(NotificationCategory.PINNED_SESSION)
 
-        private suspend fun post(model: PinnedCardModel) {
+        private suspend fun post(model: PinnedCardModel): Boolean =
             poster.post(NotificationCategory.PINNED_SESSION) {
                 title = notificationName(model.title)
                 text = line(model)
@@ -68,7 +68,6 @@ class PinnedCardRenderer
                     }
                 }
             }
-        }
 
         private fun requests(model: PinnedCardModel): List<PinnedActionRequest> {
             val setId = model.set?.setId

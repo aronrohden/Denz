@@ -6,6 +6,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Looper
+import android.os.StrictMode
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
@@ -17,6 +18,7 @@ import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.TestDriver
+import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import assertk.assertThat
 import assertk.assertions.isEmpty
@@ -39,8 +41,12 @@ import dk.rohden.denz.notifications.NotificationPoster
 import dk.rohden.denz.notifications.NotificationPrefs
 import dk.rohden.denz.notifications.NotificationRoutes
 import dk.rohden.denz.notifications.ReminderStyle
+import dk.rohden.denz.sync.data.FirstFrame
+import dk.rohden.denz.sync.data.SyncScheduler
+import dk.rohden.denz.sync.data.SyncWorker
 import dk.rohden.denz.testing.DAY_ID
 import dk.rohden.denz.testing.FakeSchedule
+import dk.rohden.denz.testing.FakeSyncServer
 import dk.rohden.denz.testing.FakeWorkoutLoggingBridge
 import dk.rohden.denz.testing.MOBILITY_ID
 import dk.rohden.denz.testing.MasterDataFixture
@@ -50,6 +56,7 @@ import dk.rohden.denz.testing.PHASE_ID
 import dk.rohden.denz.testing.PROGRAM_ID
 import dk.rohden.denz.testing.PUSH_ID
 import dk.rohden.denz.testing.RUN_SESSION_ID
+import dk.rohden.denz.testing.SyncDevice
 import dk.rohden.denz.testing.TestProcess
 import dk.rohden.denz.testing.WorkoutFixture
 import dk.rohden.denz.testing.blockRow
@@ -65,11 +72,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
@@ -89,6 +100,9 @@ private const val WAIT_MILLIS = 10_000L
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
 class ReminderSchedulingTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val manager = context.getSystemService(NotificationManager::class.java)
     private val clock = MutableClock(instant("08:00"))
@@ -106,7 +120,13 @@ class ReminderSchedulingTest {
     @Before
     fun open() {
         Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, "24")
+        initializeWorkManager()
+    }
+
+    private fun initializeWorkManager() {
         val scheduler = scheduler()
+        // StrictMode can be left on by an earlier test of this JVM, and setting up WorkManager writes a file.
+        val policy = StrictMode.allowThreadDiskWrites()
         val factory =
             object : WorkerFactory() {
                 override fun createWorker(
@@ -126,6 +146,7 @@ class ReminderSchedulingTest {
         )
         workManager = WorkManager.getInstance(context)
         driver = checkNotNull(WorkManagerTestInitHelper.getTestDriver(context))
+        StrictMode.setThreadPolicy(policy)
     }
 
     @After
@@ -137,14 +158,17 @@ class ReminderSchedulingTest {
         data.close()
     }
 
-    private fun scheduler(bridge: WorkoutLoggingBridge = logging): ReminderScheduler {
+    private fun scheduler(
+        bridge: WorkoutLoggingBridge = logging,
+        firstFrame: FirstFrame = drawnFirstFrame(),
+    ): ReminderScheduler {
         val poster = NotificationPoster(context, prefs, gate, NotificationChannels(context), Dispatchers.Default)
         return ReminderScheduler(
             context,
             ReminderInputs(schedule, bridge, prefs, gate, Dispatchers.Default),
             ledgers,
             RemindersRenderer(context, poster, DenzPendingIntents(context), data.programRepository),
-            drawnFirstFrame(),
+            firstFrame,
             clock,
             scope,
             Dispatchers.Default,
@@ -485,6 +509,57 @@ class ReminderSchedulingTest {
 
         assertThat(shown(MISSED_SESSIONS)).isNull()
         assertThat(shown(PIN_BEFORE_START)).isNull()
+    }
+
+    @Test
+    fun aSyncedChangeIsPlannedForInAProcessThatNeverDraws() {
+        val phone = SyncDevice(folder.newFolder(), FakeSyncServer(clock))
+        // The device has set up its own WorkManager.
+        initializeWorkManager()
+        style(ReminderStyle.ON_SCHEDULE)
+        val reminders = scheduler(firstFrame = FirstFrame())
+        reminders.start()
+        schedule.plan(PUSH_ID, "Push", "18:00")
+        val factory =
+            object : WorkerFactory() {
+                override fun createWorker(
+                    appContext: Context,
+                    workerClassName: String,
+                    workerParameters: WorkerParameters,
+                ): ListenableWorker =
+                    SyncWorker(appContext, workerParameters, phone.engine(), SyncScheduler(context), reminders)
+            }
+
+        val worker = TestListenableWorkerBuilder<SyncWorker>(context).setWorkerFactory(factory).build()
+        runBlocking { worker.doWork() }
+
+        assertThat(plannedIn()).isEqualTo(Duration.ofHours(10))
+        phone.close()
+    }
+
+    @Test
+    fun aFailedLookAtTheRemindersIsTriedAgain() {
+        val failing =
+            object : WorkoutLoggingBridge by logging {
+                override fun observePerformedInRange(
+                    fromEpochDay: Long,
+                    throughEpochDay: Long,
+                ): Flow<List<Performed>> = flow { error("unreadable") }
+            }
+        val reminders = scheduler(failing)
+        val factory =
+            object : WorkerFactory() {
+                override fun createWorker(
+                    appContext: Context,
+                    workerClassName: String,
+                    workerParameters: WorkerParameters,
+                ): ListenableWorker = ReminderWorker(appContext, workerParameters, reminders)
+            }
+
+        val worker = TestListenableWorkerBuilder<ReminderWorker>(context).setWorkerFactory(factory).build()
+        val result = runBlocking { worker.doWork() }
+
+        assertThat(result).isEqualTo(ListenableWorker.Result.retry())
     }
 
     private fun planPushWithSixExercises() {

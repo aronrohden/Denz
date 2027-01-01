@@ -7,6 +7,7 @@ import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import assertk.assertThat
 import assertk.assertions.containsExactly
+import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isNotNull
@@ -49,9 +50,31 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowNotificationManager
 import java.time.Duration
 
 private const val WORKOUT_ID = "0f8fad5b-d9cb-469f-a165-70867728950e"
+private const val RESTING_BEFORE_SET_TWO = "Rest \u00b7 Next: Barbell Chest Press \u00b7 Set 2 of 3"
+
+/** Keeps what each post showed. */
+@Implements(NotificationManager::class)
+class RecordingNotificationManager : ShadowNotificationManager() {
+    @Implementation
+    override fun notify(
+        tag: String?,
+        id: Int,
+        notification: Notification,
+    ) {
+        posted += notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+        super.notify(tag, id, notification)
+    }
+
+    companion object {
+        val posted = mutableListOf<String?>()
+    }
+}
 
 /** The pinned card over the real storage, logging, rest timer and notification posting. */
 @RunWith(RobolectricTestRunner::class)
@@ -523,6 +546,55 @@ class PinnedSessionCardTest {
 
         assertThat(shown()?.subText()).isEqualTo("2 of 6 exercises done, 1 skipped")
         assertThat(shown()?.text()?.endsWith("Set 1 of 3")).isEqualTo(true)
+    }
+
+    private fun startRecording(): PinnedSessionPublisher {
+        val publisher = startWorkout()
+        settle()
+        RecordingNotificationManager.posted.clear()
+        return publisher
+    }
+
+    @Test
+    @Config(shadows = [RecordingNotificationManager::class])
+    fun setDoneOnTheCardPostsEachStateOnce() {
+        val actions = workouts.pinnedActions(startRecording())
+        val setDone = PinnedActionRequest(PinnedAction.SET_DONE, WORKOUT_ID, setId = "press-1")
+
+        workouts.await { actions.handle(setDone) }
+        settle()
+        settle()
+
+        assertThat(RecordingNotificationManager.posted).containsExactly(RESTING_BEFORE_SET_TWO)
+    }
+
+    @Test
+    @Config(shadows = [RecordingNotificationManager::class])
+    fun anUpdateThatChangesNothingDoesNotPostTheCardAgain() {
+        val publisher = startRecording()
+
+        workouts.await { publisher.refresh() }
+        settle()
+
+        assertThat(RecordingNotificationManager.posted).isEmpty()
+    }
+
+    @Test
+    @Config(shadows = [RecordingNotificationManager::class])
+    fun aRefreshPostsAtOnceAndTheNextChangeWaitsOutTheSecondAfterIt() {
+        val publisher = startRecording()
+        complete("press-1")
+
+        workouts.await { publisher.refresh() }
+        assertThat(RecordingNotificationManager.posted).containsExactly(RESTING_BEFORE_SET_TWO)
+        rest.skip()
+        pass(900)
+        assertThat(RecordingNotificationManager.posted).containsExactly(RESTING_BEFORE_SET_TWO)
+        pass(200)
+
+        awaitCard { !it.countsDown() }
+        assertThat(RecordingNotificationManager.posted)
+            .containsExactly(RESTING_BEFORE_SET_TWO, "Barbell Chest Press \u00b7 Set 2 of 3")
     }
 
     @Test

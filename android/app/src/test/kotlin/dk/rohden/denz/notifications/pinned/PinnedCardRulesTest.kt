@@ -194,6 +194,18 @@ class PinnedCardRulesTest {
     }
 
     @Test
+    fun fourteenExercisesShowTheFirstNineAloneAndTheLastFivePendingAsOne() {
+        val entries = List(14) { entry(it, if (it < 2) done else pending) }
+
+        val model = checkNotNull(model(workout(*entries.toTypedArray())))
+
+        assertThat(model.segments.map { it.length }).containsExactly(1, 1, 1, 1, 1, 1, 1, 1, 1, 5)
+        assertThat(model.segments[2]).isEqualTo(CardSegment(1, ExerciseStatus.CURRENT))
+        assertThat(model.segments.last()).isEqualTo(CardSegment(5, ExerciseStatus.PENDING))
+        assertThat(model.counts).isEqualTo(ExerciseCounts(completed = 2, skipped = 0, total = 14))
+    }
+
+    @Test
     fun lateInALongWorkoutTheCurrentExerciseKeepsItsOwnSegment() {
         val entries =
             List(40) { index ->

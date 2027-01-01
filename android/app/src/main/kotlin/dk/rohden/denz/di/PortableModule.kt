@@ -2,12 +2,14 @@ package dk.rohden.denz.di
 
 import dagger.Binds
 import dagger.Module
+import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoMap
 import dagger.multibindings.StringKey
 import dk.rohden.denz.data.gym.GymUnitHandler
 import dk.rohden.denz.data.user.LocalFiles
+import dk.rohden.denz.notifications.DeviceWorkoutState
 import dk.rohden.denz.portable.data.DefaultContentControls
 import dk.rohden.denz.portable.data.DefaultContentRepository
 import dk.rohden.denz.portable.data.EquipmentUnitHandler
@@ -36,9 +38,6 @@ abstract class PortableModule {
     abstract fun bindGymHandler(handler: GymUnitHandler): UnitHandler
 
     @Binds
-    abstract fun bindLocalFiles(caches: PortableCaches): LocalFiles
-
-    @Binds
     abstract fun bindDefaultContentControls(repository: DefaultContentRepository): DefaultContentControls
 
     @Binds
@@ -60,4 +59,16 @@ abstract class PortableModule {
     @IntoMap
     @StringKey("exercise")
     abstract fun bindExerciseHandler(handler: ExerciseUnitHandler): UnitHandler
+
+    companion object {
+        @Provides
+        fun provideLocalFiles(
+            caches: PortableCaches,
+            workoutState: DeviceWorkoutState,
+        ): LocalFiles =
+            LocalFiles {
+                caches.clear()
+                workoutState.clear()
+            }
+    }
 }

@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -27,8 +28,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.Clock
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -57,6 +61,19 @@ class PinnedSessionPublisher
         @ApplicationScope private val scope: CoroutineScope,
         @DefaultDispatcher private val dispatcher: CoroutineDispatcher,
     ) {
+        private val posting = Mutex()
+
+        // What the card last showed, guarded by [posting].
+        private var posted: PinnedCardModel? = null
+
+        // The last settled model the publisher has seen.
+        @Volatile
+        private var latest: PinnedCardModel? = null
+
+        // Runs for a second after each post, during which the card is not updated on its own.
+        @Volatile
+        private var cooling: Job? = null
+
         /** Call once. */
         fun start() {
             scope.launch(dispatcher) {
@@ -65,18 +82,44 @@ class PinnedSessionPublisher
                 // Before that, no workout would read as none.
                 store.ensureLoaded()
                 // One action changes the log and then the rest, which are shown as one change.
-                models().debounce(SETTLE_MILLIS).conflate().collect {
-                    renderer.render(it)
-                    delay(MIN_UPDATE_MILLIS)
-                }
+                models()
+                    .debounce(SETTLE_MILLIS)
+                    .onEach { latest = it }
+                    .conflate()
+                    .collect {
+                        awaitCooled()
+                        show { latest }
+                    }
             }
         }
 
         /** Brings the card up to date now, for a broadcast whose process may end right after it. */
         suspend fun refresh() {
             store.ensureLoaded()
-            renderer.render(models().first())
+            show { models().first() }
         }
+
+        // Also waits for the second after a post that [refresh] made meanwhile.
+        private suspend fun awaitCooled() {
+            do {
+                val waited = cooling
+                waited?.join()
+            } while (waited !== cooling)
+        }
+
+        /** [current] is read inside the lock, so that a slow caller cannot put an older card over a newer one. */
+        private suspend fun show(current: suspend () -> PinnedCardModel?) =
+            posting.withLock {
+                val model = current()
+                // One that was swiped or removed meanwhile is posted again.
+                if (model == null || model != posted || !renderer.isShown()) {
+                    posted = null
+                    if (renderer.render(model)) {
+                        posted = model
+                        cooling = scope.launch(dispatcher) { delay(MIN_UPDATE_MILLIS) }
+                    }
+                }
+            }
 
         private fun models(): Flow<PinnedCardModel?> {
             val known =

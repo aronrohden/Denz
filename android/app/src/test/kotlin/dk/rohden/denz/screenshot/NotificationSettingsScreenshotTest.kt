@@ -7,6 +7,7 @@ import androidx.compose.ui.test.performScrollToNode
 import dk.rohden.denz.notifications.NotificationCategory
 import dk.rohden.denz.settings.ui.NotificationsUi
 import dk.rohden.denz.settings.ui.SETTINGS_CONTENT_TAG
+import dk.rohden.denz.settings.ui.SETTINGS_LIVE_UPDATES_ROW_TAG
 import dk.rohden.denz.settings.ui.SETTINGS_NOTIFICATIONS_OFF_ROW_TAG
 import dk.rohden.denz.settings.ui.SETTINGS_REMINDER_TIME_ROW_TAG
 import dk.rohden.denz.settings.ui.SettingsScreen
@@ -58,6 +59,25 @@ class NotificationSettingsScreenshotTest(
 
         rule.checkAccessibility(exemptingTheValueFieldsFromContrast(*reminderStyleAtTheSmallFontSize(case)))
         rule.captureMatrixScreenshot("SettingsNotificationsOff", case)
+    }
+
+    @Test
+    fun aChannelThatAndroidTurnedOffMatchesItsGoldenAndIsAccessible() {
+        show(
+            NotificationsUi(channelsOff = setOf(NotificationCategory.PINNED_SESSION)),
+            notificationRowTag(NotificationCategory.PINNED_SESSION),
+        )
+
+        rule.checkAccessibility(exemptingTheValueFieldsFromContrast(*reminderStyleAtTheSmallFontSize(case)))
+        rule.captureMatrixScreenshot("SettingsNotificationChannelOff", case)
+    }
+
+    @Test
+    fun liveUpdatesThatAreOffMatchTheirGoldenAndAreAccessible() {
+        show(NotificationsUi(liveUpdatesOff = true), SETTINGS_LIVE_UPDATES_ROW_TAG)
+
+        rule.checkAccessibility(exemptingTheValueFieldsFromContrast(*reminderStyleAtTheSmallFontSize(case)))
+        rule.captureMatrixScreenshot("SettingsLiveUpdatesOff", case)
     }
 
     private fun show(

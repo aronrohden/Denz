@@ -134,7 +134,8 @@ private fun RestPanel(
             }
         val ringSize = min(largest, maxWidth / 2)
         val ring = @Composable { RestRing(rest.timer, seconds, ringSize, callbacks.restMillisLeft) }
-        val next = @Composable { rest.next?.let { NextLine(it, units) } }
+        val nextAlign = if (lowWindow) TextAlign.Start else TextAlign.Center
+        val next = @Composable { rest.next?.let { NextLine(it, units, nextAlign) } }
         val buttons = @Composable { RestButtons(callbacks) }
         if (lowWindow) {
             Row(
@@ -245,6 +246,7 @@ internal fun secondsLeft(
 private fun NextLine(
     next: RestNext,
     units: UnitDefaults,
+    textAlign: TextAlign,
 ) {
     val name = next.name ?: stringResource(R.string.workout_exercise_missing)
     val position =
@@ -257,6 +259,7 @@ private fun NextLine(
     Text(
         text = stringResource(R.string.workout_rest_next, line),
         style = MaterialTheme.typography.bodyLarge,
+        textAlign = textAlign,
     )
 }
 
@@ -298,6 +301,8 @@ internal fun RestAnnouncer(
     modifier: Modifier = Modifier,
 ) {
     var announced by rememberSaveable { mutableStateOf<String?>(null) }
+    // Not saved: a rest that ended while Denz was closed is not announced on reopening.
+    var seenRunning by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
     // Waits for the workout to show what comes next, which can arrive after the rest.
     val next = rest?.next?.takeIf { rest.timer.id != announced }
@@ -311,7 +316,8 @@ internal fun RestAnnouncer(
         }
     val over = stringResource(R.string.workout_rest_over)
     LaunchedEffect(rest?.timer?.id, start) {
-        if (rest == null && announced != null) {
+        if (rest != null) seenRunning = true
+        if (rest == null && seenRunning && announced != null) {
             text = over
             announced = null
         } else if (start != null) {

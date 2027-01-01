@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -26,6 +27,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import assertk.assertThat
 import assertk.assertions.containsExactly
@@ -423,5 +426,22 @@ class NotificationsSettingsTest {
         rule.onNodeWithText(string(R.string.settings_open_system_settings)).performClick()
 
         assertThat(nextStarted()?.action).isEqualTo(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp", fontScale = 2f)
+    fun atTwiceTheFontSizeWhatAStyleMeansIsShownInFull() {
+        show()
+        scrollTo(row(NotificationCategory.WORKOUT_REMINDERS))
+
+        val layouts = mutableListOf<TextLayoutResult>()
+        rule
+            .onNodeWithText(string(R.string.settings_reminder_style_on_schedule_supporting), useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+
+        val layout = layouts.single()
+        assertThat(layout.isLineEllipsized(0)).isFalse()
+        assertThat(layout.getLineEnd(layout.lineCount - 1, visibleEnd = true))
+            .isEqualTo(layout.layoutInput.text.length)
     }
 }

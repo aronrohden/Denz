@@ -59,7 +59,7 @@ class PinnedDismissal
             val workoutId: String?,
         )
 
-        private companion object {
+        internal companion object {
             val KEY = stringPreferencesKey("pinned_dismissed_workout")
         }
     }

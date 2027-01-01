@@ -71,7 +71,7 @@ abstract class SyncSchedulingHarness {
         appContext: Context,
         workerClassName: String,
         parameters: WorkerParameters,
-    ): ListenableWorker = SyncWorker(appContext, parameters, phone.engine(), scheduler)
+    ): ListenableWorker = SyncWorker(appContext, parameters, phone.engine(), scheduler) {}
 
     private fun initializeWorkManager() {
         val factory =
