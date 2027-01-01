@@ -7,6 +7,7 @@ import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNotNull
 import assertk.assertions.isNull
+import dk.rohden.denz.domain.exercise.PbThreshold
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.units.WeightUnit
@@ -210,5 +211,169 @@ class RecordRulesTest {
 
         assertThat(records.main?.value).isEqualTo(heaviest(25.0, 5))
         assertThat(records[RecordType.E1RM]).isNotNull()
+    }
+
+    private fun shown(records: CurrentRecords) = records.all.map { it.type to it.value }
+
+    // "Reps, duration and distance records"
+
+    @Test
+    fun theMostRepsIsTheRepsRecord() {
+        val type = TrackingType.Known.REPS
+        val records =
+            trackedRecords(
+                type,
+                *listOf(20, 30, 25)
+                    .mapIndexed {
+                        day,
+                        r,
+                        ->
+                        trackedSet(day, type, reps = r)
+                    }.toTypedArray(),
+            )
+
+        assertThat(shown(records)).containsExactly(RecordType.MOST_REPS to RecordValue(reps = 30))
+        assertThat(records.main?.type).isEqualTo(RecordType.MOST_REPS)
+    }
+
+    @Test
+    fun theLongestDurationIsTheDurationRecord() {
+        val type = TrackingType.Known.DURATION
+        val holds = listOf(90.0, 130.0, 105.0).mapIndexed { day, s -> trackedSet(day, type, seconds = s) }
+
+        val records = trackedRecords(type, *holds.toTypedArray())
+
+        assertThat(shown(records))
+            .containsExactly(RecordType.LONGEST_DURATION to RecordValue(durationSeconds = 130.0))
+        assertThat(records.main?.type).isEqualTo(RecordType.LONGEST_DURATION)
+    }
+
+    @Test
+    fun theLongestDistanceIsTheDistanceRecord() {
+        val type = TrackingType.Known.DISTANCE
+
+        val records = trackedRecords(type, trackedSet(0, type, metres = 3_000.0), trackedSet(1, type, metres = 4_200.0))
+
+        assertThat(shown(records)).containsExactly(RecordType.LONGEST_DISTANCE to RecordValue(distanceM = 4_200.0))
+        assertThat(records.main?.type).isEqualTo(RecordType.LONGEST_DISTANCE)
+    }
+
+    // "Distance and duration records with minimum distance for pace"
+
+    private fun run(
+        day: Int,
+        metres: Double?,
+        seconds: Double?,
+    ) = trackedSet(day, TrackingType.Known.DISTANCE_DURATION, seconds = seconds, metres = metres)
+
+    private fun runs(
+        vararg sets: RecordSet,
+        minDistanceM: Double? = null,
+    ) = trackedRecords(TrackingType.Known.DISTANCE_DURATION, *sets, minDistanceM = minDistanceM)
+
+    @Test
+    fun aShortSprintDoesNotSetThePaceRecord() {
+        val records = runs(run(0, 1_000.0, 240.0), run(1, 5_000.0, 1_500.0), minDistanceM = 5_000.0)
+
+        val pace = checkNotNull(records[RecordType.FASTEST_PACE]?.value)
+        assertThat(pace).isEqualTo(RecordValue(durationSeconds = 1_500.0, distanceM = 5_000.0))
+        assertThat(Pace.secondsPerMetre(1_500.0, 5_000.0)).isCloseTo(0.3, 1e-9)
+        assertThat(records[RecordType.LONGEST_DISTANCE]?.value).isEqualTo(RecordValue(distanceM = 5_000.0))
+        assertThat(records.main?.type).isEqualTo(RecordType.LONGEST_DISTANCE)
+    }
+
+    @Test
+    fun withoutAQualifyingRunThereIsNoPaceRecord() {
+        val records = runs(run(0, 3_000.0, 900.0), run(1, 3_000.0, 800.0), minDistanceM = 5_000.0)
+
+        assertThat(shown(records)).containsExactly(RecordType.LONGEST_DISTANCE to RecordValue(distanceM = 3_000.0))
+    }
+
+    @Test
+    fun withoutAMinimumDistanceEveryRunCountsForPace() {
+        val records = runs(run(0, 5_000.0, 1_500.0), run(1, 1_000.0, 240.0))
+
+        assertThat(records[RecordType.FASTEST_PACE]?.value)
+            .isEqualTo(RecordValue(durationSeconds = 240.0, distanceM = 1_000.0))
+    }
+
+    @Test
+    fun theSamePaceOverAnotherDistanceIsNoNewRecord() {
+        val type = TrackingType.Known.DISTANCE_DURATION
+        val setup = RecordSetup(type, WeightConvention.Known.TOTAL_INCL_BAR, PbThreshold.MinDistance(null))
+
+        val timeline = timeline(run(0, 5_000.0, 1_500.0), run(1, 1_000.0, 300.0), setup = setup)
+
+        assertThat(timeline.eventsOf("workout-1")).isEmpty()
+    }
+
+    @Test
+    fun aRunWithoutADurationOrADistanceDoesNotCount() {
+        val records = runs(run(0, 5_000.0, null), run(1, null, 1_500.0))
+
+        assertThat(records.all).isEmpty()
+    }
+
+    // "Weight and distance record with minimum distance"
+
+    private fun carry(
+        day: Int,
+        kilograms: Double,
+        metres: Double,
+        convention: WeightConvention = WeightConvention.Known.PER_HAND,
+    ) = trackedSet(
+        day,
+        TrackingType.Known.WEIGHT_DISTANCE,
+        weightKg = kilograms,
+        metres = metres,
+        convention = convention,
+    )
+
+    private fun carries(
+        vararg sets: RecordSet,
+        minDistanceM: Double? = null,
+        convention: WeightConvention = WeightConvention.Known.PER_HAND,
+    ) = trackedRecords(TrackingType.Known.WEIGHT_DISTANCE, *sets, minDistanceM = minDistanceM, convention = convention)
+
+    @Test
+    fun aCarryBelowTheMinimumDistanceDoesNotCount() {
+        val records = carries(carry(0, 40.0, 10.0), carry(1, 32.0, 30.0), minDistanceM = 20.0)
+
+        assertThat(shown(records))
+            .containsExactly(RecordType.HEAVIEST_AT_DISTANCE to RecordValue(weightKg = 32.0, distanceM = 30.0))
+        assertThat(records.main?.type).isEqualTo(RecordType.HEAVIEST_AT_DISTANCE)
+    }
+
+    @Test
+    fun withoutAMinimumDistanceEveryCarryCounts() {
+        val records = carries(carry(0, 40.0, 10.0), carry(1, 32.0, 30.0))
+
+        assertThat(records.main?.value).isEqualTo(RecordValue(weightKg = 40.0, distanceM = 10.0))
+    }
+
+    @Test
+    fun anAssistedCarryIsBetterWithLessAssistance() {
+        val assisted = WeightConvention.Known.ASSISTED
+
+        val records =
+            carries(carry(0, 30.0, 20.0, assisted), carry(1, 20.0, 20.0, assisted), convention = assisted)
+
+        assertThat(records.main?.value?.weightKg).isEqualTo(20.0)
+    }
+
+    // "Unreadable data never breaks records"
+
+    @Test
+    fun anUnknownTrackingTypeOrConventionHasNoRecords() {
+        val unknownType = TrackingType.Unknown("later")
+        val unknownConvention = WeightConvention.Unknown("later")
+
+        assertThat(trackedRecords(unknownType, trackedSet(0, unknownType, reps = 5, weightKg = 80.0)).all).isEmpty()
+        assertThat(
+            carries(carry(0, 40.0, 10.0, unknownConvention), convention = unknownConvention).all,
+        ).isEmpty()
+        TrackingType.Known.entries.forEach {
+            assertThat(RecordRules.typesFor(it, unknownConvention)).isEmpty()
+        }
     }
 }

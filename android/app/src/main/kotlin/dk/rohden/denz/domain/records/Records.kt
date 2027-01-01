@@ -46,6 +46,10 @@ enum class RecordType {
     E1RM,
     REPS_AT_WEIGHT,
     MOST_REPS,
+    LONGEST_DURATION,
+    LONGEST_DISTANCE,
+    FASTEST_PACE,
+    HEAVIEST_AT_DISTANCE,
 }
 
 data class RecordValue(
@@ -53,6 +57,8 @@ data class RecordValue(
     val reps: Int? = null,
     /** The estimated one-rep max, in the entry scale of the weight. */
     val estimatedKg: Double? = null,
+    val durationSeconds: Double? = null,
+    val distanceM: Double? = null,
 )
 
 /** [source] set a record; [previous] is the best before its workout, null where that workout is the baseline. */

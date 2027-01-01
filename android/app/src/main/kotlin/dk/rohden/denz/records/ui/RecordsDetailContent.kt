@@ -11,7 +11,7 @@ import dk.rohden.denz.domain.records.CurrentRecords
 import dk.rohden.denz.domain.records.RecordEvent
 import dk.rohden.denz.domain.records.RecordType
 import dk.rohden.denz.domain.records.RecordValue
-import dk.rohden.denz.domain.units.WeightUnit
+import dk.rohden.denz.domain.units.UnitDefaults
 
 @Immutable
 data class ShownRecord(
@@ -41,12 +41,12 @@ private fun RecordEvent.shown() = ShownRecord(type, value, source.startedAt.toEp
 @Composable
 fun RecordsDetailContent(
     records: ShownRecords,
-    unit: WeightUnit,
+    units: UnitDefaults,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier) {
         records.all.forEach {
-            Text(recordLineText(it, records.convention, unit), style = MaterialTheme.typography.bodyMedium)
+            Text(recordLineText(it, records.convention, units), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

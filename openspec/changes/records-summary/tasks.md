@@ -11,9 +11,9 @@
 
 ## 2. Reps, Duration, Distance, Distance + Duration and Weight + Distance exercises show their records, including pace with a minimum distance
 
-- [ ] 2.1 Deliver "Reps, duration and distance records", "Distance and duration records with minimum distance for pace" and "Weight and distance record with minimum distance" in `RecordRules` per design D3, with pace in seconds per metre and the main record per tracking type. Driven by pure JUnit tests for every scenario, including the 5 km qualifier and the no-qualifying-run case
-- [ ] 2.2 Show these records on the workout screen PB line and set details with durations as m:ss or h:mm:ss, metres below 1 km, km or mi, and pace per km or per mi (8:03 /mi). Verified by ViewModel tests and Roborazzi screenshots for each tracking type in light/dark and at 200% font scale
-- [ ] 2.3 Deliver "Unreadable data never breaks records": options with unknown tracking types or conventions get no records and other records are unaffected. Verified by repository and ViewModel tests with a synced unknown code
+- [x] 2.1 Deliver "Reps, duration and distance records", "Distance and duration records with minimum distance for pace" and "Weight and distance record with minimum distance" in `RecordRules` per design D3, with pace in seconds per metre and the main record per tracking type. Driven by pure JUnit tests for every scenario, including the 5 km qualifier and the no-qualifying-run case
+- [x] 2.2 Show these records on the workout screen PB line and set details with durations as m:ss or h:mm:ss, metres below 1 km, km or mi, and pace per km or per mi (8:03 /mi). Verified by ViewModel tests and Roborazzi screenshots for each tracking type in light/dark and at 200% font scale
+- [x] 2.3 Deliver "Unreadable data never breaks records": options with unknown tracking types or conventions get no records and other records are unaffected. Verified by repository and ViewModel tests with a synced unknown code
 - [ ] 2.4 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 3. Completing a set that beats a record shows a New PB badge with a short celebration, haptic and announcement

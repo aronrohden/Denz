@@ -106,7 +106,7 @@ private fun MutableMap<RecordSlot, RecordEvent>.record(
     RecordRules.qualifying(set, setup.threshold).mapNotNull { (type, value) ->
         val slot = RecordSlot.of(type, value.weightKg)
         val best = this[slot]
-        if (best != null && !RecordRules.isBetter(type, value, best.value)) return@mapNotNull null
+        if (best != null && !RecordRules.isBetter(type, value, best.value, set.convention)) return@mapNotNull null
         // A record of the same workout keeps what there was to beat before that workout.
         val previous = if (best?.source?.workoutId == set.workoutId) best.previous else best?.value
         RecordEvent(type, value, previous, set).also { this[slot] = it }

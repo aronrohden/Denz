@@ -95,13 +95,14 @@ class RecordsRepositoryTest {
         state: WorkoutState = WorkoutState.Known.COMPLETED,
         discarded: Boolean = false,
         install: String = "install",
+        trackingType: TrackingType = TrackingType.Known.REPS_WEIGHT,
     ) {
         val entry =
             workoutExercise("$id-entry", 0, *Array(sets.size) { sets[it].copy(id = "$id-$it", position = it) })
                 .copy(
                     exerciseId = key.exerciseId,
                     optionId = key.optionId,
-                    trackingType = TrackingType.Known.REPS_WEIGHT,
+                    trackingType = trackingType,
                     convention = convention,
                 )
         val startedAt = WORKOUT_START.plus(Duration.ofDays(day))
@@ -263,6 +264,30 @@ class RecordsRepositoryTest {
 
         assertThat(records(RecordKey("press", "gone")).all).isEmpty()
         assertThat(records(RecordKey("gone", null)).all).isEmpty()
+    }
+
+    @Test
+    fun anUnknownTrackingTypeOrConventionHasNoRecordsAndOthersStillDo() {
+        data.exerciseRepository.saveMovement("later", "Later", NewExercise(muscleIds = listOf(defaultId("chest"))))
+        data.awaitWrites()
+        data.update(checkNotNull(data.exerciseRow("later")).copy(trackingType = "later"))
+        data.update(checkNotNull(data.optionRow("dumbbell")).copy(convention = "later"))
+        val unknownType = RecordKey("later", null)
+        store("one", 0, done(5, 100.0))
+        store("two", 1, done(5, 50.0), key = DUMBBELL, convention = WeightConvention.Unknown("later"))
+        store("three", 2, done(5, 60.0), key = unknownType, trackingType = TrackingType.Unknown("later"))
+
+        val shown = timelines(BARBELL, DUMBBELL, unknownType)
+
+        assertThat(shown.getValue(unknownType).current().all).isEmpty()
+        assertThat(shown.getValue(DUMBBELL).current().all).isEmpty()
+        assertThat(
+            shown
+                .getValue(BARBELL)
+                .current()
+                .main
+                ?.value,
+        ).isEqualTo(RecordValue(100.0, 5))
     }
 
     @Test

@@ -1,8 +1,5 @@
 package dk.rohden.denz.workout.ui
 
-import android.content.Context
-import androidx.lifecycle.SavedStateHandle
-import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
 import assertk.assertThat
 import assertk.assertions.containsExactly
@@ -10,12 +7,8 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
-import dk.rohden.denz.data.gym.GymWeights
 import dk.rohden.denz.data.masterdata.NewExercise
 import dk.rohden.denz.data.masterdata.NewOption
-import dk.rohden.denz.data.workout.ClosedWorkouts
-import dk.rohden.denz.data.workout.HistoryReader
-import dk.rohden.denz.data.workout.MachineNoteRepository
 import dk.rohden.denz.data.workout.toEntity
 import dk.rohden.denz.data.workout.toLogEntity
 import dk.rohden.denz.data.workout.toWorkout
@@ -36,7 +29,6 @@ import dk.rohden.denz.domain.workout.WorkoutExercise
 import dk.rohden.denz.domain.workout.WorkoutSet
 import dk.rohden.denz.domain.workout.WorkoutState
 import dk.rohden.denz.domain.workout.activeWorkout
-import dk.rohden.denz.sync.data.UndoWindow
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.MasterDataFixture.Companion.defaultId
 import dk.rohden.denz.testing.MasterDataFixture.Companion.equipmentId
@@ -45,7 +37,6 @@ import dk.rohden.denz.testing.WorkoutFixture
 import dk.rohden.denz.testing.gymEquipmentRow
 import dk.rohden.denz.testing.gymRow
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Test
@@ -167,30 +158,7 @@ class WorkoutHistoryViewModelTest {
     ) {
         workoutId = checkNotNull(workouts.await { workouts.starter.startQuick() })
         store.apply(AddExercise(entry(option, sets).copy(plannedOptionId = plannedOption)))
-        viewModel =
-            harness.register(
-                "workout",
-                WorkoutViewModel(
-                    SavedStateHandle(mapOf("workoutId" to workoutId)),
-                    store,
-                    ClosedWorkouts(store),
-                    UndoWindow(ApplicationProvider.getApplicationContext<Context>()),
-                    data.exerciseRepository,
-                    data.programRepository,
-                    WorkoutGymReader(data.gymRepository, GymWeights(data.database, data.preferences, Dispatchers.Main)),
-                    HistoryReader(data.database, Dispatchers.Main),
-                    workouts.records(),
-                    workouts.recovery(),
-                    MachineNoteRepository(data.database, data.queue, data.clock),
-                    workouts.device,
-                    workouts.rest,
-                    workouts.notificationPermission,
-                    workouts.interactions,
-                    data.ids,
-                    Dispatchers.Main,
-                ),
-            )
-        data.scope.launch { viewModel.uiState.collect {} }
+        viewModel = workouts.workoutViewModel(workoutId)
         // The history has arrived once the exercise is either new or has something to compare with.
         harness.awaitTrue {
             state.exercises.firstOrNull()?.let { shown ->

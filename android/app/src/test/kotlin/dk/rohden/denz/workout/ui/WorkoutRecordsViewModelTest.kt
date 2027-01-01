@@ -1,0 +1,243 @@
+package dk.rohden.denz.workout.ui
+
+import assertk.assertThat
+import assertk.assertions.containsExactly
+import assertk.assertions.isEqualTo
+import assertk.assertions.isNull
+import assertk.assertions.isTrue
+import dk.rohden.denz.data.masterdata.NewExercise
+import dk.rohden.denz.data.masterdata.NewOption
+import dk.rohden.denz.data.workout.toEntity
+import dk.rohden.denz.data.workout.toLogEntity
+import dk.rohden.denz.domain.exercise.TrackingType
+import dk.rohden.denz.domain.exercise.WeightConvention
+import dk.rohden.denz.domain.program.SetKind
+import dk.rohden.denz.domain.records.RecordType
+import dk.rohden.denz.domain.records.RecordValue
+import dk.rohden.denz.domain.workout.AddExercise
+import dk.rohden.denz.domain.workout.SetStatus
+import dk.rohden.denz.domain.workout.SetValues
+import dk.rohden.denz.domain.workout.WORKOUT_START
+import dk.rohden.denz.domain.workout.WorkoutExercise
+import dk.rohden.denz.domain.workout.WorkoutSet
+import dk.rohden.denz.domain.workout.WorkoutState
+import dk.rohden.denz.domain.workout.activeWorkout
+import dk.rohden.denz.testing.MasterDataFixture
+import dk.rohden.denz.testing.MasterDataFixture.Companion.defaultId
+import dk.rohden.denz.testing.MasterDataFixture.Companion.equipmentId
+import dk.rohden.denz.testing.ViewModelHarness
+import dk.rohden.denz.testing.WorkoutFixture
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.time.Duration
+
+private const val EXERCISE = "exercise"
+private const val OPTION = "option"
+
+/** The records shown for exercises of each tracking type, and for those this version cannot read. */
+@RunWith(RobolectricTestRunner::class)
+class WorkoutRecordsViewModelTest {
+    private val data = MasterDataFixture()
+    private val harness = ViewModelHarness(data)
+    private val workouts = WorkoutFixture(data, harness)
+    private lateinit var viewModel: WorkoutViewModel
+    private var earlier = 0
+
+    @Before
+    fun setUp() = data.seed()
+
+    @After
+    fun close() {
+        harness.close()
+        data.close()
+    }
+
+    private fun exercise(
+        trackingType: TrackingType.Known,
+        id: String = EXERCISE,
+        option: NewOption? = null,
+    ) {
+        data.exerciseRepository.saveMovement(
+            id,
+            id,
+            NewExercise(
+                muscleIds = listOf(defaultId("chest")),
+                trackingType = trackingType,
+                options = listOfNotNull(option),
+            ),
+        )
+        data.awaitWrites()
+    }
+
+    private fun entry(
+        trackingType: TrackingType,
+        sets: List<WorkoutSet>,
+        id: String = EXERCISE,
+        optionId: String? = null,
+        convention: WeightConvention = WeightConvention.fromCode(WorkoutExercise.NO_CODE),
+        position: Int = 0,
+    ) = WorkoutExercise(
+        id = "$id-entry",
+        position = position,
+        exerciseId = id,
+        optionId = optionId,
+        plannedOptionId = optionId,
+        blockId = null,
+        trackingType = trackingType,
+        convention = convention,
+        sets = sets,
+    )
+
+    /** An earlier finished workout with one set for each of [values]; each is later than the one before it. */
+    private fun performed(
+        trackingType: TrackingType,
+        vararg values: SetValues,
+        id: String = EXERCISE,
+        optionId: String? = null,
+        convention: WeightConvention = WeightConvention.fromCode(WorkoutExercise.NO_CODE),
+    ) {
+        val workoutId = "earlier-${++earlier}"
+        val sets =
+            values.mapIndexed { index, set ->
+                WorkoutSet("$workoutId-$index", index, SetKind.Known.WORKING, SetStatus.Known.COMPLETED, set)
+            }
+        val entry = entry(trackingType, sets, id, optionId, convention).copy(id = "$workoutId-entry")
+        val startedAt = WORKOUT_START.minus(Duration.ofDays(30L - earlier))
+        val workout =
+            activeWorkout(entry).copy(id = workoutId, state = WorkoutState.Known.COMPLETED, startedAt = startedAt)
+        runBlocking {
+            data.database.workoutDao().insert(workout.toLogEntity(startedAt))
+            data.database.workoutDao().insertExercises(listOf(entry.toEntity(workoutId, startedAt)))
+            data.database.workoutDao().insertSets(entry.sets.map { it.toEntity(workoutId, entry.id, startedAt) })
+        }
+    }
+
+    private fun start(vararg entries: WorkoutExercise) {
+        val workoutId = checkNotNull(workouts.await { workouts.starter.startQuick() })
+        entries.forEach { workouts.store.apply(AddExercise(it)) }
+        viewModel = workouts.workoutViewModel(workoutId)
+    }
+
+    private fun pending(id: String = EXERCISE) = listOf(WorkoutSet("$id-pending", 0, SetKind.Known.WORKING))
+
+    private fun shown() =
+        viewModel.uiState.value.exercises
+            .firstOrNull()
+            ?.sets
+            ?.firstOrNull()
+            ?.references
+            ?.pb
+
+    /** The PB of the first set of an exercise of [trackingType] without equipment, done before with [values]. */
+    private fun records(
+        trackingType: TrackingType.Known,
+        vararg values: SetValues,
+    ): Pair<Pair<RecordType, RecordValue>?, List<Pair<RecordType, RecordValue>>> {
+        exercise(trackingType)
+        performed(trackingType, *values)
+        start(entry(trackingType, pending()))
+        harness.awaitTrue { shown() != null }
+        val records = checkNotNull(shown())
+        return records.main?.let { it.type to it.value } to records.all.map { it.type to it.value }
+    }
+
+    @Test
+    fun aRepsExerciseShowsTheMostReps() {
+        val (main, all) = records(TrackingType.Known.REPS, SetValues(reps = 20), SetValues(reps = 30))
+
+        assertThat(main).isEqualTo(RecordType.MOST_REPS to RecordValue(reps = 30))
+        assertThat(all).containsExactly(RecordType.MOST_REPS to RecordValue(reps = 30))
+    }
+
+    @Test
+    fun aDurationExerciseShowsTheLongestDuration() {
+        val (main, _) =
+            records(TrackingType.Known.DURATION, SetValues(durationSeconds = 130.0), SetValues(durationSeconds = 105.0))
+
+        assertThat(main).isEqualTo(RecordType.LONGEST_DURATION to RecordValue(durationSeconds = 130.0))
+    }
+
+    @Test
+    fun aDistanceExerciseShowsTheLongestDistance() {
+        val (main, _) =
+            records(TrackingType.Known.DISTANCE, SetValues(distanceM = 3_000.0), SetValues(distanceM = 4_200.0))
+
+        assertThat(main).isEqualTo(RecordType.LONGEST_DISTANCE to RecordValue(distanceM = 4_200.0))
+    }
+
+    @Test
+    fun aRunShowsTheLongestDistanceAndListsTheFastestPaceToo() {
+        val (main, all) =
+            records(
+                TrackingType.Known.DISTANCE_DURATION,
+                SetValues(distanceM = 10_000.0, durationSeconds = 3_300.0),
+                SetValues(distanceM = 5_000.0, durationSeconds = 1_500.0),
+            )
+
+        val longest = RecordType.LONGEST_DISTANCE to RecordValue(distanceM = 10_000.0)
+        assertThat(main).isEqualTo(longest)
+        assertThat(all).containsExactly(
+            longest,
+            RecordType.FASTEST_PACE to RecordValue(durationSeconds = 1_500.0, distanceM = 5_000.0),
+        )
+    }
+
+    @Test
+    fun aCarryShowsTheHeaviestWeightWithItsDistance() {
+        val (main, _) =
+            records(
+                TrackingType.Known.WEIGHT_DISTANCE,
+                SetValues(weightKg = 40.0, distanceM = 10.0),
+                SetValues(weightKg = 32.0, distanceM = 30.0),
+            )
+
+        assertThat(main)
+            .isEqualTo(RecordType.HEAVIEST_AT_DISTANCE to RecordValue(weightKg = 40.0, distanceM = 10.0))
+    }
+
+    @Test
+    fun aSyncedUnknownTrackingTypeHasNoRecordAndOthersStillDo() {
+        exercise(TrackingType.Known.REPS, id = "later")
+        exercise(TrackingType.Known.REPS)
+        data.update(checkNotNull(data.exerciseRow("later")).copy(trackingType = "later"))
+        val unknown = TrackingType.Unknown("later")
+        performed(unknown, SetValues(reps = 40), id = "later")
+        performed(TrackingType.Known.REPS, SetValues(reps = 20))
+        start(entry(TrackingType.Known.REPS, pending()), entry(unknown, pending("later"), id = "later", position = 1))
+
+        harness.awaitTrue { shown() != null }
+        assertThat(shown()?.main?.value).isEqualTo(RecordValue(reps = 20))
+
+        val later =
+            viewModel.uiState.value.exercises
+                .single { it.id == "later-entry" }
+        assertThat(later.readOnly).isTrue()
+        assertThat(later.sets.map { it.references }).containsExactly(null)
+    }
+
+    @Test
+    fun aSyncedUnknownConventionHasNoRecord() {
+        val option = NewOption(OPTION, equipmentId("barbell"), WeightConvention.Known.TOTAL_INCL_BAR, 0)
+        exercise(TrackingType.Known.REPS_WEIGHT, option = option)
+        data.update(checkNotNull(data.optionRow(OPTION)).copy(convention = "later"))
+        val unknown = WeightConvention.Unknown("later")
+        performed(
+            TrackingType.Known.REPS_WEIGHT,
+            SetValues(reps = 5, weightKg = 80.0),
+            optionId = OPTION,
+            convention = unknown,
+        )
+        start(entry(TrackingType.Known.REPS_WEIGHT, pending(), optionId = OPTION, convention = unknown))
+
+        harness.awaitTrue {
+            viewModel.uiState.value.exercises
+                .firstOrNull()
+                ?.name != null
+        }
+        assertThat(shown()).isNull()
+    }
+}

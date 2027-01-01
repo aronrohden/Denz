@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
+import dk.rohden.denz.data.gym.GymWeights
 import dk.rohden.denz.data.program.start
 import dk.rohden.denz.data.records.RecordsRepository
 import dk.rohden.denz.data.recovery.ProjectedSession
@@ -17,8 +19,10 @@ import dk.rohden.denz.data.timer.RestInfoSource
 import dk.rohden.denz.data.timer.RestTimerController
 import dk.rohden.denz.data.timer.RestTimerStore
 import dk.rohden.denz.data.workout.ActiveWorkoutStore
+import dk.rohden.denz.data.workout.ClosedWorkouts
 import dk.rohden.denz.data.workout.HistoryReader
 import dk.rohden.denz.data.workout.InstallId
+import dk.rohden.denz.data.workout.MachineNoteRepository
 import dk.rohden.denz.data.workout.WorkoutLoggingBridgeImpl
 import dk.rohden.denz.data.workout.WorkoutRepository
 import dk.rohden.denz.data.workout.WorkoutStarter
@@ -38,8 +42,11 @@ import dk.rohden.denz.notifications.pinned.PinnedDismissal
 import dk.rohden.denz.notifications.pinned.PinnedSessionPublisher
 import dk.rohden.denz.notifications.pinned.SessionInteractions
 import dk.rohden.denz.sync.data.FirstFrame
+import dk.rohden.denz.sync.data.UndoWindow
+import dk.rohden.denz.workout.ui.WorkoutGymReader
 import dk.rohden.denz.workout.ui.WorkoutRecoveryCheck
 import dk.rohden.denz.workout.ui.WorkoutRecoveryReader
+import dk.rohden.denz.workout.ui.WorkoutViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +59,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.time.LocalDate
@@ -152,6 +160,35 @@ internal class WorkoutFixture(
 
     fun records(dispatcher: CoroutineDispatcher = Dispatchers.Main) =
         RecordsRepository(data.database, data.exerciseRepository, dispatcher)
+
+    /** The workout screen of [workoutId], registered with and collected until the [harness] closes. */
+    fun workoutViewModel(workoutId: String): WorkoutViewModel {
+        val viewModel =
+            checkNotNull(harness).register(
+                "workout",
+                WorkoutViewModel(
+                    SavedStateHandle(mapOf("workoutId" to workoutId)),
+                    store,
+                    ClosedWorkouts(store),
+                    UndoWindow(ApplicationProvider.getApplicationContext<Context>()),
+                    data.exerciseRepository,
+                    data.programRepository,
+                    WorkoutGymReader(data.gymRepository, GymWeights(data.database, data.preferences, Dispatchers.Main)),
+                    HistoryReader(data.database, Dispatchers.Main),
+                    records(),
+                    recovery(),
+                    MachineNoteRepository(data.database, data.queue, data.clock),
+                    device,
+                    rest,
+                    notificationPermission,
+                    interactions,
+                    data.ids,
+                    Dispatchers.Main,
+                ),
+            )
+        data.scope.launch { viewModel.uiState.collect {} }
+        return viewModel
+    }
 
     /** Forgets everything held in memory, as when the process ends. The writes are stored first. */
     fun endProcess(whileGone: () -> Unit = {}) {

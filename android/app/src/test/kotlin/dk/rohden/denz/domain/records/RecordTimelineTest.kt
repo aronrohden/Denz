@@ -166,7 +166,9 @@ class RecordTimelineTest {
                 .values
                 .forEach { ofOneRecord ->
                     ofOneRecord.zipWithNext { earlier, later ->
-                        assertThat(RecordRules.isBetter(later.type, later.value, earlier.value)).isEqualTo(true)
+                        assertThat(
+                            RecordRules.isBetter(later.type, later.value, earlier.value, setup.convention),
+                        ).isEqualTo(true)
                     }
                     val baseline = ofOneRecord.first().source.workoutId
                     assertThat(ofOneRecord.filter { it.source.workoutId == baseline && it.previous != null }).isEmpty()

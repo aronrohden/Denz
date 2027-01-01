@@ -208,9 +208,9 @@ private fun ReferenceLine(
     val records = references.pb
     val pb =
         records?.main?.let {
-            stringResource(R.string.workout_reference_pb, recordText(it, records.convention, units.weightUnit))
+            stringResource(R.string.workout_reference_pb, recordText(it, records.convention, units))
         }
-    val recordDetails: (@Composable () -> Unit)? = records?.let { { RecordsDetailContent(it, units.weightUnit) } }
+    val recordDetails: (@Composable () -> Unit)? = records?.let { { RecordsDetailContent(it, units) } }
     val show by rememberUpdatedState(onShowDetails)
     DetailPopup(
         detail = PillDetail(title, entries.joinToString("\n") { it.second }),

@@ -11,7 +11,6 @@ import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.domain.workout.SetValues
 import java.math.BigDecimal
-import java.util.Locale
 
 private const val WEIGHT_DIGITS = 2
 private const val DISTANCE_DIGITS = 3
@@ -31,7 +30,7 @@ fun setValuesText(
             val measure = weightText(it, units.weightUnit)
             if (assisted) stringResource(R.string.workout_assistance_value, measure) else measure
         }
-    val distance = values.distanceM?.let { distanceText(it, units.distanceUnit, locale) }
+    val distance = values.distanceM?.let { distanceText(it, units.distanceUnit) }
     return listOfNotNull(reps, weight, distance, values.durationSeconds?.let(::formatSetTime))
         .joinToString(stringResource(R.string.workout_value_separator))
 }
@@ -50,12 +49,13 @@ fun weightText(
 
 /** Short distances are read in metres where the unit is kilometres. */
 @Composable
-private fun distanceText(
+fun distanceText(
     metres: Double,
     unit: DistanceUnit,
-    locale: Locale,
-): String =
-    if (unit == DistanceUnit.KM && metres < METRES_PER_KILOMETRE) {
+    maxFractionDigits: Int = DISTANCE_DIGITS,
+): String {
+    val locale = LocalRegionalSettings.current.locale
+    return if (unit == DistanceUnit.KM && metres < METRES_PER_KILOMETRE) {
         stringResource(
             R.string.program_measure,
             formatNumber(BigDecimal.valueOf(metres), locale, WEIGHT_DIGITS),
@@ -64,7 +64,8 @@ private fun distanceText(
     } else {
         stringResource(
             R.string.program_measure,
-            unit.format(metres, locale, DISTANCE_DIGITS),
+            unit.format(metres, locale, maxFractionDigits),
             stringResource(unit.labelResourceId),
         )
     }
+}

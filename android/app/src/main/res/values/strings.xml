@@ -1064,6 +1064,10 @@
     <string name="record_estimated_one_rep_max">Estimated 1RM %1$s</string>
     <string name="record_reps_at_weight">Most reps at %1$s: %2$d</string>
     <string name="record_most_reps">Most reps %1$d</string>
+    <string name="record_longest">Longest %1$s</string>
+    <string name="record_fastest_pace">Fastest pace %1$s</string>
+    <string name="record_pace">%1$s /%2$s</string>
+    <string name="record_weight_over_distance">%1$s · %2$s</string>
     <string name="record_dated">%1$s (%2$s)</string>
     <plurals name="workout_reps">
         <item quantity="one">%1$d rep</item>
