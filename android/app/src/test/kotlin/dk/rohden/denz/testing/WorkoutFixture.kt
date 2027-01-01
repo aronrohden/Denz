@@ -167,6 +167,7 @@ internal class WorkoutFixture(
     fun workoutViewModel(
         workoutId: String,
         records: RecordsRepository = records(),
+        dispatcher: CoroutineDispatcher = Dispatchers.Main,
     ): WorkoutViewModel {
         val viewModel =
             checkNotNull(harness).register(
@@ -188,7 +189,7 @@ internal class WorkoutFixture(
                     notificationPermission,
                     interactions,
                     data.ids,
-                    Dispatchers.Main,
+                    dispatcher,
                 ),
             )
         data.scope.launch { viewModel.uiState.collect {} }

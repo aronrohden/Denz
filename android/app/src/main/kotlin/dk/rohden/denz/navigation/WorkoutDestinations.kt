@@ -38,6 +38,10 @@ internal fun miniWorkoutBar(
     return { MiniWorkoutBarRoute(viewModelProvider(), onOpen = { navController.openWorkout(it) }) }
 }
 
+/** The screen that back would return to, when it is a [T]. */
+private inline fun <reified T : Any> NavHostController.routeBelow(): T? =
+    previousBackStackEntry?.takeIf { it.destination.hasRoute<T>() }?.toRoute<T>()
+
 /** Where a finished workout is shown, with the offer to undo the finish. */
 internal fun afterFinishDestination(workoutId: String): Any = WorkoutSummaryRoute(workoutId, fromFinish = true)
 
@@ -48,40 +52,8 @@ internal fun NavGraphBuilder.workoutDestination(
     summaryViewModelProvider: @Composable (NavBackStackEntry) -> WorkoutSummaryViewModel,
     pickerViewModelProvider: @Composable () -> ExercisePickerViewModel,
 ) {
-    composable<LogDetailRoute> { entry ->
-        LogDetailScreenRoute(
-            viewModel = logDetailViewModelProvider(entry),
-            onNavigateUp = { navController.popBackStack<LogDetailRoute>(inclusive = true) },
-            onActive = { workoutId ->
-                // A summary below the log goes too, so that finishing again never leaves two.
-                val aboveSummary =
-                    navController.previousBackStackEntry?.destination?.hasRoute<WorkoutSummaryRoute>() == true
-                navController.openWorkout(workoutId) {
-                    if (aboveSummary) {
-                        popUpTo<WorkoutSummaryRoute> { inclusive = true }
-                    } else {
-                        popUpTo<LogDetailRoute> { inclusive = true }
-                    }
-                }
-            },
-            onOpenProgram = navController::openProgram,
-            exerciseTitle = { ExerciseTitle(it) },
-        )
-    }
-    composable<WorkoutSummaryRoute> { entry ->
-        WorkoutSummaryScreenRoute(
-            viewModel = summaryViewModelProvider(entry),
-            onEditLog = {
-                navController.navigate(LogDetailRoute(entry.toRoute<WorkoutSummaryRoute>().workoutId)) {
-                    launchSingleTop = true
-                }
-            },
-            onDone = { navController.popBackStack<WorkoutSummaryRoute>(inclusive = true) },
-            onActive = { workoutId ->
-                navController.openWorkout(workoutId) { popUpTo<WorkoutSummaryRoute> { inclusive = true } }
-            },
-        )
-    }
+    logDetailDestination(navController, logDetailViewModelProvider)
+    summaryDestination(navController, summaryViewModelProvider)
     composable<WorkoutRoute> { entry ->
         WorkoutScreenRoute(
             viewModel = viewModelProvider(entry),
@@ -100,6 +72,66 @@ internal fun NavGraphBuilder.workoutDestination(
                     onPick = { onPick(it.exerciseId, it.optionId) },
                     onDismiss = onDismiss,
                 )
+            },
+        )
+    }
+}
+
+private fun NavGraphBuilder.logDetailDestination(
+    navController: NavHostController,
+    viewModelProvider: @Composable (NavBackStackEntry) -> LogDetailViewModel,
+) {
+    composable<LogDetailRoute> { entry ->
+        LogDetailScreenRoute(
+            viewModel = viewModelProvider(entry),
+            onNavigateUp = { navController.popBackStack<LogDetailRoute>(inclusive = true) },
+            onActive = { workoutId ->
+                // A summary below the log goes too, so that finishing again never leaves two.
+                val aboveSummary =
+                    navController.previousBackStackEntry?.destination?.hasRoute<WorkoutSummaryRoute>() == true
+                navController.openWorkout(workoutId) {
+                    if (aboveSummary) {
+                        popUpTo<WorkoutSummaryRoute> { inclusive = true }
+                    } else {
+                        popUpTo<LogDetailRoute> { inclusive = true }
+                    }
+                }
+            },
+            onOpenProgram = navController::openProgram,
+            onOpenSummary = {
+                val workoutId = entry.toRoute<LogDetailRoute>().workoutId
+                // The log and the summary of one workout never stack on each other.
+                if (navController.routeBelow<WorkoutSummaryRoute>()?.workoutId == workoutId) {
+                    navController.popBackStack<LogDetailRoute>(inclusive = true)
+                } else {
+                    navController.navigate(WorkoutSummaryRoute(workoutId, fromFinish = false)) {
+                        launchSingleTop = true
+                    }
+                }
+            },
+            exerciseTitle = { ExerciseTitle(it) },
+        )
+    }
+}
+
+private fun NavGraphBuilder.summaryDestination(
+    navController: NavHostController,
+    viewModelProvider: @Composable (NavBackStackEntry) -> WorkoutSummaryViewModel,
+) {
+    composable<WorkoutSummaryRoute> { entry ->
+        WorkoutSummaryScreenRoute(
+            viewModel = viewModelProvider(entry),
+            onEditLog = {
+                val workoutId = entry.toRoute<WorkoutSummaryRoute>().workoutId
+                if (navController.routeBelow<LogDetailRoute>()?.workoutId == workoutId) {
+                    navController.popBackStack<WorkoutSummaryRoute>(inclusive = true)
+                } else {
+                    navController.navigate(LogDetailRoute(workoutId)) { launchSingleTop = true }
+                }
+            },
+            onDone = { navController.popBackStack<WorkoutSummaryRoute>(inclusive = true) },
+            onActive = { workoutId ->
+                navController.openWorkout(workoutId) { popUpTo<WorkoutSummaryRoute> { inclusive = true } }
             },
         )
     }

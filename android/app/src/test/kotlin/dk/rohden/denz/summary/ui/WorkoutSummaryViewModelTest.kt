@@ -39,11 +39,14 @@ import dk.rohden.denz.domain.records.RecordType
 import dk.rohden.denz.domain.records.RecordValue
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.domain.workout.Discard
+import dk.rohden.denz.domain.workout.EditValues
 import dk.rohden.denz.domain.workout.ExerciseStatus
+import dk.rohden.denz.domain.workout.RemoveSet
 import dk.rohden.denz.domain.workout.SetStatus
 import dk.rohden.denz.domain.workout.SetValues
 import dk.rohden.denz.domain.workout.Volume
 import dk.rohden.denz.domain.workout.Workout
+import dk.rohden.denz.domain.workout.WorkoutEdit
 import dk.rohden.denz.domain.workout.WorkoutExercise
 import dk.rohden.denz.domain.workout.WorkoutSet
 import dk.rohden.denz.domain.workout.WorkoutState
@@ -562,6 +565,62 @@ class WorkoutSummaryViewModelTest {
         gate.open()
         await { it.updatingRecords == null && it.victories.isEmpty() }
         collected.cancel()
+    }
+
+    private fun edit(
+        workoutId: String,
+        edit: WorkoutEdit,
+    ) {
+        workouts.writer.write(workoutId, edit, STARTED.plusSeconds(1), workouts.writer.nextSequence())
+        data.awaitWrites()
+    }
+
+    private fun correct(
+        workoutId: String,
+        reps: Int,
+        weightKg: Double,
+    ) = edit(workoutId, EditValues("$workoutId-0-0", SetValues(reps, weightKg)))
+
+    private fun storedWeight(workoutId: String) =
+        checkNotNull(workouts.stored(workoutId))
+            .toWorkout()
+            .exercises
+            .first()
+            .sets
+            .first()
+            .values
+            .weightKg
+
+    @Test
+    fun aCorrectedSetIsNoLongerListedAndTheVolumeFollows() {
+        storeNewRecord()
+        assertThat(summary().victories.size).isEqualTo(1)
+
+        correct("log", 5, 75.0)
+
+        assertThat(await { it.victories.isEmpty() && it.volume == Volume(kilograms = 375.0) }.discarded).isFalse()
+        assertThat(storedWeight("log")).isEqualTo(75.0)
+    }
+
+    @Test
+    fun aCorrectedEarlierLogRemovesTheLaterRecord() {
+        storeNewRecord()
+        assertThat(summary().victories.size).isEqualTo(1)
+
+        correct("earlier-1", 5, 90.0)
+
+        assertThat(await { it.victories.isEmpty() }.volume).isEqualTo(Volume(kilograms = 425.0))
+        assertThat(storedWeight("earlier-1")).isEqualTo(90.0)
+    }
+
+    @Test
+    fun aRemovedSetLeavesTheStats() {
+        store(entry(sets(8 to 60.0, 8 to 60.0)))
+        assertThat(summary().stats.setsDone).isEqualTo(2)
+
+        edit("log", RemoveSet("log-0-1"))
+
+        assertThat(await { it.stats.setsDone == 1 }.stats.sets).isEqualTo(1)
     }
 
     private val earned = SessionAchievement("achieved", "Barbell Chest Press 8RM ≥ 100 kg", "trophy")

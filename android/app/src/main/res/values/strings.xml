@@ -1122,6 +1122,7 @@
     <string name="notification_pinned_skip_rest">Skip rest</string>
 
     <string name="summary_edit_log">Edit log</string>
+    <string name="log_summary">Summary</string>
     <plurals name="summary_new_pbs">
         <item quantity="one">%1$d new PB</item>
         <item quantity="other">%1$d new PBs</item>

@@ -1,0 +1,105 @@
+appId: dk.rohden.denz
+name: Records and summary journey
+onFlowComplete:
+  - stopRecording
+  - setAirplaneMode: disabled
+---
+- setAirplaneMode: enabled
+- launchApp:
+    clearState: true
+    permissions:
+      notifications: allow
+- startRecording: records-and-summary
+- tapOn: "Set"
+- tapOn: "Weight unit, kg"
+- tapOn: "Close sheet"
+- assertNotVisible: "Your name and units"
+
+# The first workout of the exercise is its baseline: nothing in it is a new record.
+- tapOn: "Start empty workout"
+- tapOn: "Add exercise"
+- tapOn: "Search exercises"
+- inputText: "chest fly"
+- pressKey: Enter
+- assertNotVisible: "Ab Wheel Rollout"
+- tapOn: "Cable Chest Fly"
+- assertVisible: "Enter reps and weight"
+- tapOn: "Reps"
+- inputText: "10"
+- pressKey: Enter
+- tapOn: "Weight \\(kg\\)"
+- inputText: "20"
+- pressKey: Enter
+# The screen never settles while a rest counts down: a shorter wait after the taps in it.
+- tapOn:
+    text: "SET DONE"
+    waitToSettleTimeoutMs: 500
+- assertNotVisible: "New PB.*"
+- tapOn:
+    text: "Finish"
+    waitToSettleTimeoutMs: 500
+- assertVisible: "Volume 200 kg"
+- assertNotVisible: ".*new PB.*"
+- tapOn: "Done"
+
+# A heavier set in the second one gets the badge.
+- tapOn: "Start empty workout"
+- tapOn: "More options"
+- tapOn: "Rename"
+- tapOn:
+    text: "Quick workout"
+    below: "Rename workout"
+- eraseText
+- inputText: "Record day"
+- pressKey: Enter
+- assertNotVisible: "Rename workout"
+- tapOn: "Add exercise"
+- tapOn: "Search exercises"
+- inputText: "chest fly"
+- pressKey: Enter
+- assertNotVisible: "Ab Wheel Rollout"
+- tapOn: "Cable Chest Fly"
+# The reps of last time are filled in already.
+- assertVisible: "10 reps . 20 kg"
+- tapOn: "Weight \\(kg\\)"
+- eraseText
+- inputText: "25"
+- pressKey: Enter
+- tapOn:
+    text: "SET DONE"
+    waitToSettleTimeoutMs: 500
+- assertVisible: "(?s).*New PB.*"
+
+# The summary leads with the victory, and has the volume with its comparison.
+- tapOn:
+    text: "Finish"
+    waitToSettleTimeoutMs: 500
+- assertVisible: "1 new PB"
+- assertVisible: "(?s).*Heaviest 25 kg × 10, was 20 kg × 10.*"
+- assertVisible: "Volume 250 kg"
+- assertVisible: "≈ .*"
+
+# The set is corrected in the log, and the summary below follows.
+- tapOn: "Edit log"
+- tapOn: "10 reps . 25 kg"
+- tapOn: "Weight \\(kg\\)"
+- eraseText
+- inputText: "22"
+- pressKey: Enter
+- assertVisible: "10 reps . 22 kg"
+- tapOn: "Summary"
+- assertVisible: "Edit log"
+- assertVisible: "(?s).*Heaviest 22 kg × 10, was 20 kg × 10.*"
+- assertVisible: "Volume 220 kg"
+- tapOn: "Done"
+- assertVisible: "Start empty workout"
+
+# Reopened from the log that the calendar opens.
+- tapOn: "Plan"
+- tapOn: "List"
+- tapOn: "Other . Record day"
+- tapOn: "Summary"
+- assertVisible: "1 new PB"
+- assertVisible: "(?s).*Heaviest 22 kg × 10, was 20 kg × 10.*"
+- tapOn: "Done"
+- assertVisible: "10 reps . 22 kg"

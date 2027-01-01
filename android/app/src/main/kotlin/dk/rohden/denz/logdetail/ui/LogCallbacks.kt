@@ -16,6 +16,7 @@ data class LogCallbacks(
     val onDiscard: () -> Unit = {},
     val onSaveAsSession: () -> Unit = {},
     val onOpenProgram: (String) -> Unit = {},
+    val onOpenSummary: () -> Unit = {},
     val onContinueHere: () -> Unit = {},
     val onDismissReview: () -> Unit = {},
     val onUndo: (Long) -> Unit = {},

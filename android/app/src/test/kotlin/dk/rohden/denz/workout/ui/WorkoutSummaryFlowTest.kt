@@ -5,11 +5,13 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.navigation.toRoute
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isTrue
 import dk.rohden.denz.R
+import dk.rohden.denz.data.workout.toLogEntity
 import dk.rohden.denz.data.workout.toWorkout
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
@@ -20,12 +22,14 @@ import dk.rohden.denz.domain.workout.SetStatus
 import dk.rohden.denz.domain.workout.SetValues
 import dk.rohden.denz.domain.workout.WorkoutExercise
 import dk.rohden.denz.domain.workout.WorkoutSet
+import dk.rohden.denz.domain.workout.activeWorkout
 import dk.rohden.denz.navigation.LogDetailRoute
 import dk.rohden.denz.navigation.WorkoutRoute
 import dk.rohden.denz.navigation.WorkoutSummaryRoute
 import dk.rohden.denz.navigation.countInBackStack
 import dk.rohden.denz.testing.storeFinishedWorkout
 import dk.rohden.denz.testing.string
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.robolectric.Shadows.shadowOf
 import java.time.Duration
@@ -212,15 +216,7 @@ internal class WorkoutSummaryFlowTest : WorkoutFlowBase() {
 
     @Test
     fun aFinishCelebratesTheNewPbOnceAndNotAgainBackFromTheLog() {
-        workouts.startStrength()
-        data.storeFinishedWorkout(
-            "earlier",
-            data.clock.instant().minus(Duration.ofDays(7)),
-            pressDone(SetValues(reps = 8, weightKg = 20.0)),
-        )
-        startPushFromPlan()
-        awaitShown(string(R.string.workout_set_done)).performClick()
-        awaitStored { statuses().first() == SetStatus.Known.COMPLETED }
+        startPushAfterALighterPress()
         awaitShown("New PB", substring = true)
         markHaptic()
 
@@ -234,6 +230,87 @@ internal class WorkoutSummaryFlowTest : WorkoutFlowBase() {
         awaitText("1 new PB")
         rule.waitForIdle()
         assertThat(haptic()).isEqualTo(HapticFeedbackConstants.LONG_PRESS)
+    }
+
+    private fun startPushAfterALighterPress() {
+        workouts.startStrength()
+        data.storeFinishedWorkout(
+            "earlier",
+            data.clock.instant().minus(Duration.ofDays(7)),
+            pressDone(SetValues(reps = 8, weightKg = 20.0)),
+        )
+        startPushFromPlan()
+        awaitShown(string(R.string.workout_set_done)).performClick()
+        awaitStored { statuses().first() == SetStatus.Known.COMPLETED }
+    }
+
+    private fun openSummaryFromLog() {
+        rule.onNodeWithContentDescription(string(R.string.log_summary)).performClick()
+        awaitSummary()
+    }
+
+    private fun shownSummary() = rule.runOnIdle { checkNotNull(navController.currentBackStackEntry) }
+
+    private inline fun <reified T : Any> count() = rule.runOnIdle { navController.countInBackStack<T>() }
+
+    @Test
+    fun aPastSummaryOpensFromTheLogWithoutACelebrationAndItsLogIsNotStacked() {
+        startPushAfterALighterPress()
+        finish()
+        done()
+        rule.onNodeWithText(string(R.string.calendar_session_heading, "Strength", "Push")).performClick()
+        awaitDestination<LogDetailRoute>()
+        awaitText("Set 1")
+        markHaptic()
+
+        openSummaryFromLog()
+
+        awaitText("1 new PB")
+        rule.waitForIdle()
+        assertThat(haptic()).isEqualTo(HapticFeedbackConstants.LONG_PRESS)
+        assertThat(shownSummary().toRoute<WorkoutSummaryRoute>().fromFinish).isFalse()
+
+        rule.onNodeWithText(string(R.string.summary_edit_log)).performClick()
+
+        awaitDestination<LogDetailRoute>()
+        assertThat(count<LogDetailRoute>()).isEqualTo(1)
+        assertThat(count<WorkoutSummaryRoute>()).isEqualTo(0)
+    }
+
+    @Test
+    fun summaryInTheLogOpenedFromASummaryReturnsToItAndDoneShowsTheCalendar() {
+        startPushAfterALighterPress()
+        finish()
+        val summary = shownSummary().id
+        openLogFromSummary()
+        awaitText("Set 1")
+        markHaptic()
+
+        openSummaryFromLog()
+
+        assertThat(shownSummary().id).isEqualTo(summary)
+        assertThat(count<WorkoutSummaryRoute>()).isEqualTo(1)
+        assertThat(count<LogDetailRoute>()).isEqualTo(0)
+        awaitText("1 new PB")
+        rule.waitForIdle()
+        assertThat(haptic()).isEqualTo(HapticFeedbackConstants.LONG_PRESS)
+        done()
+    }
+
+    @Test
+    fun theLogOfAWorkoutInProgressOnAnotherDeviceHasNoSummaryAction() {
+        val workout = activeWorkout(pressDone(SetValues(reps = 8, weightKg = 20.0))).copy(ownerInstallId = "tablet")
+        runBlocking {
+            data.database.workoutDao().insert(workout.toLogEntity(workout.startedAt))
+        }
+
+        showPlan()
+
+        rule.runOnIdle { navController.navigate(LogDetailRoute(workout.id)) }
+
+        awaitDestination<LogDetailRoute>()
+        awaitShown(string(R.string.workout_continue_here))
+        rule.onNodeWithContentDescription(string(R.string.log_summary)).assertDoesNotExist()
     }
 
     private fun haptic() = shadowOf(view).lastHapticFeedbackPerformed()

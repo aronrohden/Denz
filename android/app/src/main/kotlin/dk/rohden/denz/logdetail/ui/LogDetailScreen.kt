@@ -30,6 +30,7 @@ import dk.rohden.denz.designsystem.DenzScaffold
 import dk.rohden.denz.designsystem.OverflowAction
 import dk.rohden.denz.designsystem.PinnedActionBar
 import dk.rohden.denz.designsystem.TextEditorSheet
+import dk.rohden.denz.designsystem.TopBarAction
 import dk.rohden.denz.designsystem.noteErrorText
 import dk.rohden.denz.domain.exercise.ExerciseName
 import dk.rohden.denz.domain.program.NOTES_MAX_CODE_POINTS
@@ -43,6 +44,7 @@ fun LogDetailRoute(
     onNavigateUp: () -> Unit,
     onActive: (String) -> Unit,
     onOpenProgram: (String) -> Unit,
+    onOpenSummary: () -> Unit,
     exerciseTitle: @Composable (ExerciseName) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -69,6 +71,7 @@ fun LogDetailRoute(
                 onDiscard = actions::discard,
                 onSaveAsSession = actions.session::save,
                 onOpenProgram = onOpenProgram,
+                onOpenSummary = onOpenSummary,
                 onContinueHere = viewModel::continueHere,
                 onDismissReview = viewModel::dismissReview,
                 onUndo = actions.offers::undo,
@@ -93,13 +96,7 @@ fun LogDetailScreen(
 ) {
     var openSet by rememberSaveable { mutableStateOf<String?>(null) }
     var note by rememberSaveable { mutableStateOf<String?>(null) }
-    val overflow =
-        listOfNotNull(
-            OverflowAction(stringResource(R.string.workout_note)) { note = WORKOUT_NOTE }
-                .takeIf { state.editable },
-            OverflowAction(stringResource(R.string.workout_discard), callbacks.onDiscard)
-                .takeIf { state.loaded && !state.gone },
-        )
+    val overflow = logOverflow(state, callbacks) { note = WORKOUT_NOTE }
     DenzScaffold(
         title = state.name,
         modifier = modifier,
@@ -110,6 +107,7 @@ fun LogDetailScreen(
                 onClick = onNavigateUp,
             )
         },
+        actions = logActions(state, callbacks),
         overflowActions = overflow,
         pinnedActions = { LogActionBar(state, callbacks) },
         undoPrompt = state.undo,
@@ -150,6 +148,27 @@ fun LogDetailScreen(
     }
     note?.let { LogNoteSheet(it, state, callbacks.onNote) { note = null } }
 }
+
+/** A workout has a summary once it has ended. */
+@Composable
+private fun logActions(
+    state: LogDetailUiState,
+    callbacks: LogCallbacks,
+) = listOfNotNull(
+    TopBarAction(DenzIcons.Trophy, stringResource(R.string.log_summary), callbacks.onOpenSummary)
+        .takeIf { state.outcome != null },
+)
+
+@Composable
+private fun logOverflow(
+    state: LogDetailUiState,
+    callbacks: LogCallbacks,
+    onNote: () -> Unit,
+) = listOfNotNull(
+    OverflowAction(stringResource(R.string.workout_note), onNote).takeIf { state.editable },
+    OverflowAction(stringResource(R.string.workout_discard), callbacks.onDiscard)
+        .takeIf { state.loaded && !state.gone },
+)
 
 @Composable
 private fun LogActionBar(

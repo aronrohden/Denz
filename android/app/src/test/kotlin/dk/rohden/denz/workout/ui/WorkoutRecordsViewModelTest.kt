@@ -1,6 +1,7 @@
 package dk.rohden.denz.workout.ui
 
 import assertk.assertThat
+import assertk.assertions.contains
 import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
@@ -33,6 +34,8 @@ import dk.rohden.denz.testing.MasterDataFixture.Companion.equipmentId
 import dk.rohden.denz.testing.ViewModelHarness
 import dk.rohden.denz.testing.WorkoutFixture
 import dk.rohden.denz.testing.storeFinishedWorkout
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -123,10 +126,11 @@ class WorkoutRecordsViewModelTest {
     private fun start(
         vararg entries: WorkoutExercise,
         records: RecordsRepository = workouts.records(),
+        dispatcher: CoroutineDispatcher = Dispatchers.Main,
     ) {
         val workoutId = checkNotNull(workouts.await { workouts.starter.startQuick() })
         entries.forEach { workouts.store.apply(AddExercise(it)) }
-        viewModel = workouts.workoutViewModel(workoutId, records)
+        viewModel = workouts.workoutViewModel(workoutId, records, dispatcher)
     }
 
     private fun pending(id: String = EXERCISE) = listOf(WorkoutSet("$id-pending", 0, SetKind.Known.WORKING))
@@ -426,6 +430,35 @@ class WorkoutRecordsViewModelTest {
         performed(TrackingType.Known.REPS_WEIGHT, SetValues(reps = 5, weightKg = 85.0))
 
         harness.awaitTrue { shownWeight() == 85.0 }
+    }
+
+    @Test
+    fun aNewRecordIsDetectedOffTheMainThread() {
+        exercise(TrackingType.Known.REPS_WEIGHT)
+        performed(TrackingType.Known.REPS_WEIGHT, SetValues(reps = 5, weightKg = 80.0))
+        val gate = GatedDispatcher()
+        start(entry(TrackingType.Known.REPS_WEIGHT, pending()), dispatcher = gate)
+        harness.awaitTrue {
+            gate.runAll()
+            shownWeight() == 80.0
+        }
+        gate.runUntilQuiet()
+
+        viewModel.values.type("$EXERCISE-pending", SetField.REPS, "5", Locale.US)
+        viewModel.values.type("$EXERCISE-pending", SetField.WEIGHT, "85", Locale.US)
+        assertThat(viewModel.setDone("$EXERCISE-pending")).isTrue()
+        harness.runCurrent()
+
+        // Applied on the main thread, while the record is still to be looked for.
+        val applied = checkNotNull(workouts.store.workout.value).set("$EXERCISE-pending")
+        assertThat(applied?.status).isEqualTo(SetStatus.Known.COMPLETED)
+        assertThat(beaten("$EXERCISE-pending")).isEmpty()
+        harness.awaitTrue {
+            gate.runAll()
+            beaten("$EXERCISE-pending").isNotEmpty()
+        }
+        assertThat(beaten("$EXERCISE-pending")).contains(RecordType.HEAVIEST)
+        gate.open()
     }
 
     @Test
