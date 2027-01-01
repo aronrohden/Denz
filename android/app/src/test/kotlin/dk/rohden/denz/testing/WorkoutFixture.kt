@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.test.core.app.ApplicationProvider
 import dk.rohden.denz.data.program.start
+import dk.rohden.denz.data.records.RecordsRepository
 import dk.rohden.denz.data.recovery.ProjectedSession
 import dk.rohden.denz.data.recovery.ProjectedSessionsSource
 import dk.rohden.denz.data.recovery.RecoveryInputsReader
@@ -148,6 +149,9 @@ internal class WorkoutFixture(
         )
 
     val repository = WorkoutRepository(data.database, writer, data.clock)
+
+    fun records(dispatcher: CoroutineDispatcher = Dispatchers.Main) =
+        RecordsRepository(data.database, data.exerciseRepository, dispatcher)
 
     /** Forgets everything held in memory, as when the process ends. The writes are stored first. */
     fun endProcess(whileGone: () -> Unit = {}) {

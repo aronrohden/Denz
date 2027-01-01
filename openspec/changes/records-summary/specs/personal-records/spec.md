@@ -48,6 +48,19 @@ A record SHALL use only completed working sets of finished workouts (completed o
 - **WHEN** the phone shows Barbell Chest Press records
 - **THEN** 105 kg is not used until that workout is finished
 
+### Requirement: Only sets of the current exercise setup count
+A set SHALL count only while the tracking type and weight-entry convention it was logged with equal the current ones of its exercise and equipment option. Changing either SHALL recalculate the affected records.
+
+#### Scenario: Changed exercise setup
+- **GIVEN** Dumbbell Chest Press was logged with 5 × 40 kg per hand, and its weight entry was then changed to a single weight and logged with 5 × 30 kg
+- **WHEN** its records are shown
+- **THEN** the heaviest is 30 kg × 5 and the sets logged per hand are not used
+
+#### Scenario: Exercise setup changed back
+- **GIVEN** the sets logged per hand do not count because the weight entry was changed to a single weight
+- **WHEN** the user changes the weight entry back to per hand
+- **THEN** the heaviest is 40 kg × 5 per hand again
+
 ### Requirement: Heaviest weight at the qualifying reps
 For Reps × Weight options with an entered weight, the heaviest record SHALL be the highest weight among sets with reps at or above the option's effective PB minimum reps, shown with that set's reps. With minimum reps 1 every set qualifies. Weight SHALL be compared in the option's entry scale (for example per hand).
 
@@ -86,7 +99,7 @@ For Reps × Weight options with the conventions total, per hand, single or stack
 - **THEN** no estimated 1RM is shown
 
 ### Requirement: Most reps at a weight
-For Reps × Weight options with an entered weight, the user SHALL have a most-reps record for each exact weight they have completed. A set SHALL be a new most-reps record only when an earlier counted set used the same weight with fewer reps. This record SHALL ignore the minimum reps threshold.
+For Reps × Weight options with an entered weight, the user SHALL have a most-reps record for each exact weight they have completed. A set SHALL be a new most-reps record only when an earlier workout has a counted set at the same weight and every earlier counted set at that weight has fewer reps; the first workout with a weight is the baseline for that weight. This record SHALL ignore the minimum reps threshold.
 
 #### Scenario: More reps at a known weight
 - **GIVEN** Barbell Chest Press was done before with 8 × 60 kg at most
@@ -98,6 +111,12 @@ For Reps × Weight options with an entered weight, the user SHALL have a most-re
 - **WHEN** the user completes 8 × 62.5 kg
 - **THEN** no most-reps record is reported for 62.5 kg
 - **BUT** a heaviest record is reported when 62.5 kg beats the heaviest record
+
+#### Scenario: New weight done twice in one workout
+- **GIVEN** Barbell Chest Press was done before, but never with 62.5 kg
+- **WHEN** the user completes 8 × 62.5 kg and then 10 × 62.5 kg in the same workout
+- **THEN** no most-reps record is reported for 62.5 kg
+- **AND** the most reps at 62.5 kg is 10
 
 ### Requirement: Weight-entry conventions decide record direction
 Records SHALL respect each option's weight-entry convention. Bodyweight options SHALL have only a most-reps-in-a-set record. Weighted options SHALL compare the added weight. Assisted options SHALL treat less assistance as better: the heaviest record becomes least assistance at the qualifying reps, and most reps at a weight compares sets with the same assistance.
@@ -121,6 +140,14 @@ Records SHALL respect each option's weight-entry convention. Bodyweight options 
 - **GIVEN** Weighted Pull-Up was done with +10 kg × 5 and +15 kg × 5, minimum reps 5
 - **WHEN** the records are shown
 - **THEN** the heaviest record is "+15 kg × 5"
+
+### Requirement: Exercises without equipment have records
+Exercises without equipment SHALL have records of their tracking type like an option with the convention total, with the global "PB minimum reps (default)" and no minimum distance.
+
+#### Scenario: Exercise without equipment
+- **GIVEN** a Reps × Weight exercise without equipment has the sets 3 × 30 kg and 5 × 25 kg, and "PB minimum reps (default)" is 5
+- **WHEN** the records are shown
+- **THEN** the heaviest record is 25 kg × 5 and an estimated 1RM is shown
 
 ### Requirement: Reps, duration and distance records
 Reps options SHALL have most reps in one set. Duration options SHALL have the longest duration. Distance options SHALL have the longest distance.
@@ -168,7 +195,7 @@ Weight + Distance options SHALL have the heaviest weight among sets whose distan
 - **THEN** the record is 32 kg per hand for 30 m
 
 ### Requirement: What counts as a new record
-A counted set SHALL be a new record of a type when it is strictly better than the best value of that type among all earlier counted sets of the same option. Equal values SHALL not be new records (assumed). A set SHALL never be new for a type with no earlier counted set of that type (first-time baseline, assumed). Order SHALL be by workout start, then completion time, then position (assumed).
+A counted set SHALL be a new record of a type when it is strictly better than the best value of that type among all earlier counted sets of the same option. Equal values SHALL not be new records (assumed). A set SHALL never be new for a type that has no value from an earlier workout: the whole first workout with a value of that type is its baseline, including a later set that beats an earlier one. Order SHALL be by workout start, then completion time, then position (assumed).
 
 #### Scenario: Tie is not a new record
 - **GIVEN** the heaviest Barbell Chest Press record is 80 kg × 5
@@ -180,6 +207,12 @@ A counted set SHALL be a new record of a type when it is strictly better than th
 - **WHEN** the user completes its first set of 12 × 16 kg
 - **THEN** 16 kg × 12 becomes the record
 - **BUT** it is not reported as a new record
+
+#### Scenario: The whole first workout is the baseline
+- **GIVEN** Kettlebell Goblet Squat was never logged before today
+- **WHEN** the user completes 12 × 16 kg and then 12 × 20 kg in today's workout
+- **THEN** 20 kg × 12 becomes the record
+- **BUT** neither set is reported as a new record
 
 #### Scenario: Two records in one workout
 - **GIVEN** the heaviest Barbell Chest Press record before today is 80 kg × 5
@@ -223,31 +256,26 @@ Changing an option's PB minimum reps or minimum distance, or the global "PB mini
 - **THEN** the fastest pace comes from runs of at least 5 km
 
 ### Requirement: Long recalculations show non-blocking progress
-When a recalculation of many records takes longer than 300 ms (assumed), the screens that show the affected records SHALL keep showing the previous values with an "Updating records" indication with progress. Settings > Planning SHALL show the same progress while a threshold change is applied. No interaction SHALL be blocked.
+When a recalculation of many records takes longer than 300 ms (assumed), the screens that show the affected records SHALL keep showing the previous values with an "Updating records" indication with progress. These are the workout screen and the workout summary. No interaction SHALL be blocked.
 
 #### Scenario: Default change on a long history
-- **GIVEN** records are shown for many exercises and recalculating them after a default change takes longer than 300 ms
-- **WHEN** the user changes "PB minimum reps (default)"
-- **THEN** the Settings row shows "Updating records" with progress until the recalculation finishes
-- **AND** the user can keep using Settings and leave it
+- **GIVEN** the workout screen shows records and recalculating them after a change of "PB minimum reps (default)" takes longer than 300 ms
+- **WHEN** the recalculation runs
+- **THEN** the workout screen shows "Updating records" with progress until it finishes
+- **AND** the user can keep logging
 
 #### Scenario: Previous values stay visible
-- **GIVEN** a recalculation is running
-- **WHEN** the user opens a screen that shows records
+- **GIVEN** the workout screen or a summary shows records
+- **WHEN** a recalculation of them takes longer than 300 ms
 - **THEN** the previous records are shown with the "Updating records" indication and never a blank or a spinner in their place
 
 ### Requirement: New record detected when a set is completed
-When the user completes a set in a workout and it is a new record, the set SHALL show a "New PB" badge with a trophy icon and the record type ("New PB · Heaviest"). The badge SHALL use the personal-record accent and never colour alone. Undoing or editing the set so it is no longer a record SHALL remove the badge.
+When the user completes a set in a workout and it is a new record, the set SHALL show one "New PB" badge with a trophy icon and one record type ("New PB · Heaviest"). The badge SHALL use the personal-record accent and never colour alone. Undoing or editing the set so it is no longer a record SHALL remove the badge.
 
 #### Scenario: Badge on a new heaviest set
-- **GIVEN** the heaviest Barbell Chest Press record before today is 80 kg × 5
+- **GIVEN** the Barbell Chest Press records before today are heaviest 80 kg × 5 and estimated 1RM 93.3 kg
 - **WHEN** the user taps SET DONE on 82.5 kg × 5
-- **THEN** the set shows "New PB · Heaviest" with the trophy icon
-
-#### Scenario: Several record types at once
-- **GIVEN** the records before today are heaviest 80 kg × 5 and estimated 1RM 93.3 kg
-- **WHEN** the user completes 85 kg × 5
-- **THEN** one badge shows "New PB" and its detail lists Heaviest and Estimated 1RM
+- **THEN** the set shows one badge "New PB · Heaviest" with the trophy icon, although the estimated 1RM is beaten too
 
 #### Scenario: Undo removes the badge
 - **GIVEN** the last completed set shows "New PB · Heaviest"
@@ -259,8 +287,23 @@ When the user completes a set in a workout and it is a new record, the set SHALL
 - **WHEN** the user completes a warm-up set of 85 kg × 5
 - **THEN** no badge is shown
 
+### Requirement: The badge names one record
+A set that beats several record types SHALL show one badge. It SHALL name the main record of the tracking type when the set beats it, otherwise the first beaten type in this order: heaviest (or least assistance), estimated 1RM, most reps at a weight; longest distance, fastest pace. Tapping the badge SHALL open the set's details, which list every record type the set beat.
+
+#### Scenario: Several record types at once
+- **GIVEN** the records before today are heaviest 80 kg × 5 and estimated 1RM 93.3 kg
+- **WHEN** the user completes 85 kg × 5
+- **THEN** one badge shows "New PB · Heaviest"
+- **AND** tapping it lists Heaviest 85 kg × 5 and Estimated 1RM 99.2 kg
+
+#### Scenario: Main record not beaten
+- **GIVEN** the Barbell Chest Press records before today are heaviest 80 kg × 5 and estimated 1RM 93.3 kg
+- **WHEN** the user completes 80 kg × 7
+- **THEN** one badge shows "New PB · Estimated 1RM"
+- **AND** tapping it lists Estimated 1RM 98.7 kg and most reps 80 kg × 7
+
 ### Requirement: In-workout celebration
-A new record at SET DONE SHALL play one short celebration on the badge, at most 500 ms (assumed), and one haptic tick when the "Haptic feedback on set done" setting in Settings > Workout is on (assumed: no separate setting). With the system "Remove animations" setting on, the badge SHALL appear without animation. TalkBack SHALL announce "New personal record" with the record.
+A new record at SET DONE SHALL play one short celebration on the badge, at most 500 ms (assumed), and one haptic tick when the "Haptic feedback on set done" setting in Settings > Workout is on (assumed: no separate setting). With the system "Remove animations" setting on, the badge SHALL appear without animation. TalkBack SHALL announce "New personal record" with the one record the badge names.
 
 #### Scenario: Celebration with animations on
 - **GIVEN** system animations are on and "Haptic feedback on set done" is on
@@ -282,14 +325,28 @@ A new record at SET DONE SHALL play one short celebration on the badge, at most 
 - **WHEN** a set becomes a new heaviest record of 82.5 kg × 5
 - **THEN** TalkBack announces "New personal record, heaviest, 82.5 kilograms times 5"
 
+#### Scenario: Several record types announced once
+- **GIVEN** TalkBack is on
+- **WHEN** a completed set of 85 kg × 5 beats both the heaviest and the estimated 1RM record
+- **THEN** TalkBack announces only "New personal record, heaviest, 85 kilograms times 5"
+
+### Requirement: Celebration only for sets completed on the workout screen
+The celebration, its haptic and its announcement SHALL happen only for a set completed on the visible workout screen. A record set completed from the pinned notification, or otherwise while the workout screen is not shown, SHALL get the badge only, also when the screen is opened later.
+
+#### Scenario: Record set completed from the notification
+- **GIVEN** the workout screen is not shown and the next set beats the heaviest record
+- **WHEN** the user completes that set from the pinned notification and then opens the workout screen
+- **THEN** the set shows "New PB · Heaviest"
+- **AND** no animation, haptic or announcement happens for it
+
 ### Requirement: PB shown during logging
-The PB shown for each working set during a workout SHALL come from these records and replace the minimal PB of `workout-logging`. It SHALL include sets completed earlier in the same workout (assumed). The shown PB is the main record of the tracking type; tapping it SHALL open a rich tooltip listing every record of the exercise and equipment option.
+The PB shown for each working set during a workout SHALL come from these records and replace the minimal PB of `workout-logging`. It SHALL include sets completed earlier in the same workout (assumed). The shown PB is the main record of the tracking type; tapping it SHALL open the set's details (a rich tooltip, or a sheet when they are long), which list every record of the exercise and equipment option next to the target and last result.
 
 #### Scenario: Main record shown per tracking type
 - **GIVEN** Running has the records longest 10 km and fastest pace 5:00 /km
 - **WHEN** a Running set is shown during a workout
 - **THEN** its PB shows longest 10 km
-- **AND** the tooltip lists longest 10 km and fastest pace 5:00 /km
+- **AND** the details list longest 10 km and fastest pace 5:00 /km
 
 #### Scenario: Earlier set in this workout counts
 - **GIVEN** the heaviest Barbell Chest Press record before today was 80 kg × 5 and the user completed 85 kg × 5 in set 1

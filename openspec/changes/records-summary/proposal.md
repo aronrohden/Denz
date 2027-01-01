@@ -19,18 +19,20 @@ After `workout-logging` and `timers-notifications` the user can train and log re
   - Weight-entry conventions are respected. **Assisted**: less assistance is better, and the rep-max becomes "least assistance". **Bodyweight**: only rep records apply. **Weighted**: the added weight counts. No estimated 1RM for bodyweight, weighted or assisted options (assumed).
   - The qualifying thresholds come from `exercise-master-data`: the per exercise-and-equipment minimum reps or minimum distance, or the global "PB minimum reps (default)". Changing any threshold recalculates the affected records.
   - Editing, adding, removing or discarding past logs recalculates records. Logs that arrive through sync do too.
-  - A tie never counts as a new record (assumed). The first time an exercise and equipment option is done only sets a baseline, with no "new PB" celebration (assumed).
+  - A tie never counts as a new record (assumed). The whole first workout with an exercise and equipment option only sets a baseline, with no "new PB" badge or victory, also when a later set beats an earlier one.
+  - Only sets logged with the option's current tracking type and weight-entry convention count. Exercises without equipment work like total weight, with the global default minimum reps and no minimum distance.
 - **New PB detection at SET DONE.**
-  - When a completed set beats a record, the workout screen marks the set with a gold "New PB" badge and icon, plays a short animation and gives a haptic tick.
+  - When a completed set beats a record, the workout screen marks the set with a gold "New PB" badge and icon, plays a short animation and gives a haptic tick. One badge names one record, also when several are beaten; its details list all. A record set completed from the pinned notification, or otherwise while the workout screen is not shown, gets the badge only.
   - The PB shown for each set during logging now comes from this engine and replaces `workout-logging`'s minimal PB lookup. Records set earlier in the same workout count (assumed). Tapping the PB opens all records for that exercise and equipment.
   - Undoing or editing the set removes the badge again.
 - **Workout summary screen.**
   - Opens after the user finishes a workout, in place of the log detail.
-  - Shows, in order: **victories first** (new PBs with the previous value, achievements earned, goal progress); then duration, exercises done/total, sets, a status strip of the exercises, and volume with a **fun comparison** ("Volume 8,450 kg ≈ 6.5 small cars"). A body-metrics card ("Log this week's weight? [Log] [Later]") appears only when it is due.
+  - Shows, in order: **victories first** (new PBs, counted per exercise and equipment, with the best value before the workout, achievements earned, goal progress); then duration, exercises done/total, sets, a status strip of the exercises, and volume with a **fun comparison** ("Volume 8,450 kg ≈ 6.5 small cars"). A body-metrics card ("Log this week's weight? [Log] [Later]") appears only when it is due.
   - Pinned **[Edit log]** and **[Done]** actions.
   - The screen is **never empty**. Without victories it leads with goal progress or volume. Without volume it leads with the session stats.
   - New PBs or achievements trigger a short, quiet celebration animation and one haptic. The animation is skipped when the system "Remove animations" setting is on, and the haptic follows the haptics setting.
   - An auto-finished workout's summary shows the review note ("Auto-finished: N exercises marked skipped – review").
+  - Total distance includes warm-up sets, as volume does.
   - The summary can be opened again from the log detail of any finished workout (assumed). It then shows the current derived values and does not replay the celebration (assumed).
 - **Fun comparisons catalogue.** A catalogue of everyday objects by weight (cars, elephants, whales …) and of known distances, plus the rule that picks a readable comparison for a value. The summary and later `progress-views` share it (assumed: this change owns it). The agent drafts the catalogue content during implementation, and the owner reviews it in the PR.
 - **Hooks for later changes**: "achievements earned by this session" and "goal progress from this session" (with optional before/after texts such as "2/4 → 3/4"), both empty until `goals-achievements` fills them (assumed), and the body card slot that `body-metrics` fills with its weigh-in card.
@@ -51,7 +53,7 @@ After `workout-logging` and `timers-notifications` the user can train and log re
 - `personal-records`: personal records derived from logs per exercise and equipment option. Covers:
   - record types per tracking type and weight-entry convention, estimated 1RM, pace, qualifying thresholds, ties and first-time baselines;
   - which sets count (working sets of finished and in-progress workouts, no warm-ups, no out-of-range values);
-  - recalculation after log edits, discards, synced logs and threshold changes, with visible progress for long recalculations;
+  - recalculation after log edits, discards, synced logs and threshold changes, with visible progress for long recalculations on the workout screen and summary;
   - new-PB detection per set at SET DONE, the in-workout celebration, and the PB shown during logging that replaces `workout-logging`'s minimal PB;
   - offline and signed-out use, and consistency across devices without syncing derived data;
   - performance targets for per-set detection and full-history recalculation.
@@ -64,13 +66,20 @@ After `workout-logging` and `timers-notifications` the user can train and log re
   - layout on phone and tablet, 200% font and TalkBack.
 
 ### Modified Capabilities
-- None. Behaviour that touches `workout-logging` (the PB shown per set, Finish opening the summary, a Summary action in the log detail), `workout-focus` (the PB badge on the workout screen) and `exercise-library` / `app-settings` (thresholds triggering recalculation) belongs to unarchived changes. It is specified in `personal-records` and `workout-summary` and refers to those capabilities by name.
+- `workout-logging`:
+  - "Minimal PB during logging" is removed, as `personal-records` provides the PB;
+  - "Finish a workout" opens the workout summary instead of the log detail;
+  - "Log detail shows a performed workout" no longer opens after finishing, but from the summary's Edit log;
+  - "Each set shows target, last result and PB" takes the PB from `personal-records`, and long details open as a sheet;
+  - "Auto-finished workouts ask for review" shows the note on the summary too.
+
+`workout-focus`, `exercise-library` and `app-settings` keep their requirements. The badge on the workout screen and the recalculation after a threshold change add to them and are specified in `personal-records`.
 
 ## Impact
 
 - **Code**: Android app only (`android/`):
   - pure record rules (record types, Epley estimate, pace, qualification, new-PB detection, session records) and the comparisons catalogue with its chooser;
-  - a records reader over the existing workout logs with an in-memory cache per exercise and equipment option;
+  - a records reader with its own live query over the existing workout logs and an in-memory cache per exercise and equipment option;
   - the workout summary screen, the PB badge and records detail on the workout screen, and a Summary entry in the log detail.
 
   No new tables, no database migration, no backend or infrastructure change.

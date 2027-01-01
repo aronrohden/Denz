@@ -49,14 +49,16 @@ fun DetailPopup(
     modifier: Modifier = Modifier,
     forceSheet: Boolean = false,
     maxTooltipActions: Int = MAX_TOOLTIP_ACTIONS,
+    /** Shown below the reason. Force the sheet when it is too long for a tooltip. */
+    details: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     if (visible) KeepListItem()
     if (forceSheet || detail.needsSheet(maxTooltipActions)) {
         Box(modifier) { content() }
-        if (visible) DetailSheet(detail, onDismiss)
+        if (visible) DetailSheet(detail, details, onDismiss)
     } else {
-        DetailTooltip(detail, visible, onDismiss, modifier, content)
+        DetailTooltip(detail, details, visible, onDismiss, modifier, content)
     }
 }
 
@@ -67,6 +69,7 @@ private fun PillDetail.needsSheet(maxTooltipActions: Int): Boolean =
 @Composable
 private fun DetailSheet(
     detail: PillDetail,
+    details: (@Composable () -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(
@@ -84,6 +87,7 @@ private fun DetailSheet(
             detail.reason.split("\n\n").forEach { reason ->
                 Text(reason, style = MaterialTheme.typography.bodyLarge)
             }
+            details?.invoke()
             detail.actions.forEach { action ->
                 TextButton(
                     onClick = {
@@ -101,6 +105,7 @@ private fun DetailSheet(
 @Composable
 private fun DetailTooltip(
     detail: PillDetail,
+    details: (@Composable () -> Unit)?,
     visible: Boolean,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -126,7 +131,12 @@ private fun DetailTooltip(
                         }
                     }
                 },
-            ) { Text(detail.reason) }
+            ) {
+                Column {
+                    Text(detail.reason)
+                    details?.invoke()
+                }
+            }
         },
         state = state,
         modifier = modifier,

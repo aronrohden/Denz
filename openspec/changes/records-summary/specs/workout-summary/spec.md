@@ -7,7 +7,7 @@ Ends every finished workout with a short, never-empty summary that leads with th
 ## ADDED Requirements
 
 ### Requirement: Summary opens after finishing a workout
-When the user finishes a workout, the workout summary SHALL open in place of the log detail that `workout-logging` opens until this capability exists. The finish undo prompt SHALL be shown on the summary. Undo SHALL reopen the workout screen with the workout active again.
+When the user finishes a workout, the workout summary SHALL open in place of the log detail that `workout-logging` opens until this capability exists. The finish undo prompt SHALL be shown on the summary. Undo SHALL reopen the workout screen with the workout active again. An auto-finished workout SHALL NOT open its summary by itself.
 
 #### Scenario: Finish opens the summary
 - **GIVEN** a workout "Push" is active
@@ -19,6 +19,11 @@ When the user finishes a workout, the workout summary SHALL open in place of the
 - **WHEN** the user taps Undo
 - **THEN** the workout screen opens with "Push" active and its sets unchanged
 
+#### Scenario: Finish again after undo
+- **GIVEN** the user undid the finish of "Push" from its summary
+- **WHEN** the user finishes "Push" again and then taps Done
+- **THEN** one summary opened, and Done returns to the screen the workout was started from
+
 ### Requirement: Victories come first
 The summary SHALL show its sections in this order: auto-finish review note when present, victories, session stats, volume with comparison, the body card when due. Victories SHALL list, in order, new personal records, achievements earned by this session, and goal progress from this session.
 
@@ -28,12 +33,17 @@ The summary SHALL show its sections in this order: auto-finish review note when 
 - **THEN** the new PBs are shown first, followed by the stats and then the volume
 
 ### Requirement: New personal records in the summary
-The summary SHALL list each exercise and equipment option, by its full name, with at least one new record in this workout, with the best new value per record type and the record it beat ("Heaviest 85 kg × 5, was 80 kg × 5"), using the record rules of `personal-records`. A count SHALL head the list ("3 new PBs"). Each entry SHALL carry the personal-record accent with a trophy icon and text.
+The summary SHALL list each exercise and equipment option with a new record in this workout by its full name, with the best new value per record type and the best value before this workout ("Heaviest 85 kg × 5, was 80 kg × 5"), using the record rules of `personal-records`. The number of these entries SHALL head the list ("3 new PBs"). Each entry SHALL carry the personal-record accent with a trophy icon and text.
 
 #### Scenario: Best new value per type
 - **GIVEN** the heaviest Barbell Chest Press record before the workout was 80 kg × 5 and the workout had 82.5 kg × 5 and 85 kg × 5
 - **WHEN** the summary is shown
 - **THEN** Barbell Chest Press lists "Heaviest 85 kg × 5, was 80 kg × 5" once
+
+#### Scenario: Count is per exercise and equipment
+- **GIVEN** the only new records are heaviest and estimated 1RM of Barbell Chest Press
+- **WHEN** the summary is shown
+- **THEN** the victories show "1 new PB"
 
 #### Scenario: Several exercises
 - **GIVEN** the workout set new records for Barbell Chest Press and Assisted Machine Pull-Up
@@ -41,9 +51,22 @@ The summary SHALL list each exercise and equipment option, by its full name, wit
 - **THEN** the victories show "2 new PBs" and one entry per exercise and equipment in workout order
 
 #### Scenario: First-time exercise
-- **GIVEN** Kettlebell Goblet Squat was done for the first time in this workout
+- **GIVEN** Kettlebell Goblet Squat was done for the first time in this workout, with 12 × 16 kg and then 12 × 20 kg
 - **WHEN** the summary is shown
 - **THEN** Kettlebell Goblet Squat is not listed as a new PB
+
+### Requirement: Rep records in the summary
+For most reps at a weight, the summary SHALL list only the new record at the heaviest weight (least assistance for assisted options), and SHALL leave it out when that same set is already listed as the heaviest record.
+
+#### Scenario: Rep records at several weights
+- **GIVEN** the workout set new most-reps records for Barbell Chest Press at 60 kg × 12 (was 10) and 70 kg × 9 (was 8), and no new heaviest record
+- **WHEN** the summary is shown
+- **THEN** Barbell Chest Press lists "70 kg × 9, was 70 kg × 8" and not the record at 60 kg
+
+#### Scenario: Rep record of the heaviest set
+- **GIVEN** PB minimum reps is 5, the heaviest record before the workout was 80 kg × 5, and 85 kg was done before with at most 3 reps
+- **WHEN** the workout had 85 kg × 5 and the summary is shown
+- **THEN** Barbell Chest Press lists "Heaviest 85 kg × 5, was 80 kg × 5" and no most-reps record for 85 kg
 
 ### Requirement: Achievements and goal progress from this session
 The summary SHALL show achievements earned by this session and progress made by this session towards active goals, as provided by `goals-achievements`. Until that capability exists, both SHALL be empty and take no space (assumed).
@@ -64,7 +87,7 @@ The summary SHALL show achievements earned by this session and progress made by 
 - **THEN** the goal is listed under victories after the achievements as "4 sessions/week 2/4 → 3/4"
 
 ### Requirement: Session stats
-The summary SHALL show the duration, exercises done of total, completed working sets of total working sets, and a read-only strip with each exercise's status (icon and colour). An exercise is done when it has at least one completed working set (assumed). For an auto-finished workout the duration SHALL end at its last completed set (assumed).
+The summary SHALL show the duration, exercises done of total, completed working sets of total working sets, and a read-only strip with each exercise's status (icon and colour). An exercise is done when it has at least one completed working set (assumed). An exercise added twice SHALL count as two. For an auto-finished workout the duration SHALL end at its last completed set (assumed).
 
 #### Scenario: Stats of a partial workout
 - **GIVEN** a workout of 6 exercises started 17:00 and finished 18:05, where 5 exercises had completed working sets and 18 of 20 working sets were completed
@@ -81,8 +104,13 @@ The summary SHALL show the duration, exercises done of total, completed working 
 - **WHEN** the summary is shown
 - **THEN** sets shows 12/12
 
+#### Scenario: Exercise added twice
+- **GIVEN** a workout with Barbell Chest Press added twice and Plank, all completed
+- **WHEN** the summary is shown
+- **THEN** exercises shows 3/3
+
 ### Requirement: Volume with a fun comparison
-The summary SHALL show the workout's volume as `workout-logging` defines it, in the user's weight unit, with bodyweight reps when bodyweight is unknown. When a fitting comparison exists it SHALL be shown next to it ("≈ 6 small cars"). Workouts with distance SHALL also show total distance with a distance comparison (assumed).
+The summary SHALL show the workout's volume as `workout-logging` defines it, in the user's weight unit, with bodyweight reps when bodyweight is unknown. When a fitting comparison exists it SHALL be shown next to it ("≈ 6 small cars"). Workouts with distance SHALL also show total distance with a distance comparison (assumed). Total distance SHALL include completed warm-up sets, as volume does.
 
 #### Scenario: Volume with comparison
 - **GIVEN** a finished workout with a volume of 8,450 kg
@@ -98,6 +126,11 @@ The summary SHALL show the workout's volume as `workout-logging` defines it, in 
 - **GIVEN** a workout with only a 5 km run
 - **WHEN** the summary is shown
 - **THEN** it shows "Distance 5 km" with a distance comparison and no volume line
+
+#### Scenario: Warm-up distance counts
+- **GIVEN** a workout with a completed 1 km warm-up run and a completed 5 km run
+- **WHEN** the summary is shown
+- **THEN** it shows "Distance 6 km"
 
 #### Scenario: Too small for a comparison
 - **GIVEN** a workout volume below the lightest catalogue object
@@ -177,7 +210,7 @@ When the summary opens after finishing and has new records or achievements, it S
 - **THEN** no celebration and no haptic happen
 
 ### Requirement: Pinned Edit log and Done
-The summary SHALL pin Edit log and Done in the bottom action area so they never scroll away. Edit log SHALL open the workout's log detail. Done and system back SHALL close the summary and return to the screen the workout was started from, or Home (assumed).
+The summary SHALL pin Edit log and Done in the bottom action area so they never scroll away. Edit log SHALL open the workout's log detail. Done and system back SHALL close the summary and return to the screen the workout was started from, or Home (assumed); a summary opened from the log detail SHALL return there.
 
 #### Scenario: Edit log
 - **GIVEN** the summary is shown
@@ -195,12 +228,17 @@ The summary SHALL pin Edit log and Done in the bottom action area so they never 
 - **THEN** Edit log and Done stay visible
 
 ### Requirement: Auto-finished workouts show the review note
-An auto-finished workout whose review is still pending SHALL show the note "Auto-finished: N exercises marked skipped – review" at the top of its summary, with a Review action that opens the log detail. Reviewing or dismissing SHALL follow `workout-logging`'s review rules.
+An auto-finished workout whose review is still pending SHALL show the note "Auto-finished: N exercises marked skipped – review" at the top of its summary, with a Review action that marks the workout as reviewed and opens its log detail, and a dismiss action. Edit log SHALL NOT mark it as reviewed.
 
 #### Scenario: Review note on summary
 - **GIVEN** a workout auto-finished with pending sets in 2 exercises and its review is pending
 - **WHEN** its summary is shown
 - **THEN** it shows "Auto-finished: 2 exercises marked skipped – review" at the top
+
+#### Scenario: Review from the summary
+- **GIVEN** the summary shows the review note
+- **WHEN** the user taps Review
+- **THEN** the log detail opens and the review is no longer pending
 
 #### Scenario: Reviewed workout
 - **GIVEN** the review of an auto-finished workout was already dismissed
@@ -208,12 +246,17 @@ An auto-finished workout whose review is still pending SHALL show the note "Auto
 - **THEN** no review note is shown
 
 ### Requirement: Summary reachable from the log detail
-The log detail of every finished workout SHALL offer a Summary action that opens its summary (assumed). A reopened summary SHALL show the current derived values and SHALL not play the celebration (assumed).
+The log detail of every finished workout SHALL offer a Summary action that opens its summary (assumed). A reopened summary SHALL show the current derived values and SHALL not play the celebration (assumed). When the log detail was opened with Edit log from a summary, its Summary action SHALL return to that summary instead of opening a second one.
 
 #### Scenario: Open a past summary
 - **GIVEN** the user opens the log detail of last week's workout from the Calendar
 - **WHEN** the user taps Summary
 - **THEN** the summary of that workout opens without a celebration
+
+#### Scenario: Back to the same summary
+- **GIVEN** the user finished a workout started from the Calendar and tapped Edit log on its summary
+- **WHEN** the user taps Summary in the log detail and then Done
+- **THEN** the same summary was shown without a celebration, and Done shows the Calendar
 
 #### Scenario: No summary for an active workout
 - **GIVEN** another device shows a workout still in progress

@@ -8,6 +8,7 @@ import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.masterdata.Exercise
 import dk.rohden.denz.data.masterdata.ExerciseRepository
 import dk.rohden.denz.data.program.ProgramRepository
+import dk.rohden.denz.data.records.RecordsRepository
 import dk.rohden.denz.data.timer.RestTimerController
 import dk.rohden.denz.data.workout.ActiveWorkoutStore
 import dk.rohden.denz.data.workout.ClosedWorkouts
@@ -15,6 +16,7 @@ import dk.rohden.denz.data.workout.HistoryReader
 import dk.rohden.denz.data.workout.MachineNoteRepository
 import dk.rohden.denz.di.DefaultDispatcher
 import dk.rohden.denz.di.IdGenerator
+import dk.rohden.denz.domain.records.recordKey
 import dk.rohden.denz.domain.workout.CompleteSet
 import dk.rohden.denz.domain.workout.CurrentRules
 import dk.rohden.denz.domain.workout.Rename
@@ -62,6 +64,7 @@ class WorkoutViewModel
         programs: ProgramRepository,
         gymReader: WorkoutGymReader,
         historyReader: HistoryReader,
+        recordsRepository: RecordsRepository,
         recoveryReader: WorkoutRecoveryReader,
         machineNoteRepository: MachineNoteRepository,
         devicePreferences: DevicePreferencesRepository,
@@ -114,6 +117,13 @@ class WorkoutViewModel
                 .flatMapLatest { historyReader.observe(it, workoutId) }
                 // Nor for the history.
                 .onStart { emit(emptyMap()) }
+        private val records =
+            workout
+                .map { current -> current?.exercises.orEmpty().mapTo(mutableSetOf()) { it.recordKey } }
+                .distinctUntilChanged()
+                .flatMapLatest { recordsRepository.observeTimelines(it) }
+                // Nor for the records.
+                .onStart { emit(emptyMap()) }
         private val machineNotes =
             combine(workout, gymReader.observeGyms()) { current, gyms ->
                 val gymId = current?.gymId ?: gyms.firstOrNull { it.isDefault }?.id
@@ -144,8 +154,10 @@ class WorkoutViewModel
                 recovery,
                 machineNotes,
                 devicePreferences.observe(),
-            ) { known, warnings, notes, device ->
+                records,
+            ) { known, warnings, notes, device, timelines ->
                 known.copy(
+                    timelines = timelines,
                     recovery = warnings,
                     machineNotes = notes,
                     device = device,

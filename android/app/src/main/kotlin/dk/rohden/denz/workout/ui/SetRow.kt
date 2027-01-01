@@ -36,7 +36,11 @@ import dk.rohden.denz.designsystem.setValuesText
 import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.workout.SetField
 import dk.rohden.denz.domain.workout.SetProgress
+import dk.rohden.denz.records.ui.RecordsDetailContent
+import dk.rohden.denz.records.ui.recordText
 import java.util.Locale
+
+private const val MAX_TOOLTIP_RECORDS = 3
 
 /** What the value fields of a set do. */
 @Immutable
@@ -197,19 +201,24 @@ private fun ReferenceLine(
             references.last?.let {
                 Triple(R.string.workout_reference_last, R.string.workout_reference_last_detail, it)
             },
-            references.pb?.let {
-                Triple(R.string.workout_reference_pb, R.string.workout_reference_pb_detail, it)
-            },
         ).map { (short, long, values) ->
             val text = setValuesText(values, units, assisted)
             stringResource(short, text) to stringResource(long, text)
         }
+    val records = references.pb
+    val pb =
+        records?.main?.let {
+            stringResource(R.string.workout_reference_pb, recordText(it, records.convention, units.weightUnit))
+        }
+    val recordDetails: (@Composable () -> Unit)? = records?.let { { RecordsDetailContent(it, units.weightUnit) } }
     val show by rememberUpdatedState(onShowDetails)
     DetailPopup(
         detail = PillDetail(title, entries.joinToString("\n") { it.second }),
         visible = detailsVisible,
         onDismiss = { onShowDetails(false) },
         modifier = modifier,
+        forceSheet = records != null && records.all.size > MAX_TOOLTIP_RECORDS,
+        details = recordDetails,
     ) {
         // A tap without its own semantics keeps the line part of the set for a screen reader.
         FlowRow(
@@ -221,7 +230,7 @@ private fun ReferenceLine(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.Center,
         ) {
-            entries.forEach { (short, _) ->
+            (entries.map { it.first } + listOfNotNull(pb)).forEach { short ->
                 Text(
                     text = short,
                     style = MaterialTheme.typography.bodyMedium,

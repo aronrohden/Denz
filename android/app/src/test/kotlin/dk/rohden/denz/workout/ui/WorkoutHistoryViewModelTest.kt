@@ -3,6 +3,7 @@ package dk.rohden.denz.workout.ui
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
+import app.cash.turbine.test
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
@@ -21,6 +22,8 @@ import dk.rohden.denz.data.workout.toWorkout
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.program.SetKind
+import dk.rohden.denz.domain.records.RecordType
+import dk.rohden.denz.domain.records.RecordValue
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.domain.workout.AddExercise
@@ -176,6 +179,7 @@ class WorkoutHistoryViewModelTest {
                     data.programRepository,
                     WorkoutGymReader(data.gymRepository, GymWeights(data.database, data.preferences, Dispatchers.Main)),
                     HistoryReader(data.database, Dispatchers.Main),
+                    workouts.records(),
                     workouts.recovery(),
                     MachineNoteRepository(data.database, data.queue, data.clock),
                     workouts.device,
@@ -197,6 +201,15 @@ class WorkoutHistoryViewModelTest {
 
     private fun currentSet() = exercise.sets.single { it.status == SetProgress.CURRENT }
 
+    private fun awaitPb() = harness.awaitTrue { currentSet().references?.pb != null }
+
+    private fun pbShown() =
+        currentSet()
+            .references
+            ?.pb
+            ?.main
+            ?.let { it.type to it.value }
+
     private fun storedSets() =
         checkNotNull(workouts.stored(workoutId))
             .toWorkout()
@@ -215,11 +228,20 @@ class WorkoutHistoryViewModelTest {
         performed(done(8, 60.0))
 
         start()
+        awaitPb()
 
-        assertThat(currentSet().references)
-            .isEqualTo(
-                SetReferences(target = SetValues(8, 60.0), last = SetValues(8, 60.0), pb = SetValues(5, 70.0)),
-            )
+        assertThat(currentSet().references?.target).isEqualTo(SetValues(8, 60.0))
+        assertThat(currentSet().references?.last).isEqualTo(SetValues(8, 60.0))
+        assertThat(pbShown()).isEqualTo(RecordType.HEAVIEST to RecordValue(weightKg = 70.0, reps = 5))
+        assertThat(
+            currentSet()
+                .references
+                ?.pb
+                ?.all
+                ?.map { it.type },
+        ).isEqualTo(
+            listOf(RecordType.HEAVIEST, RecordType.E1RM, RecordType.REPS_AT_WEIGHT, RecordType.REPS_AT_WEIGHT),
+        )
     }
 
     @Test
@@ -256,8 +278,9 @@ class WorkoutHistoryViewModelTest {
         performed(done(3, 90.0), done(5, 80.0))
 
         start()
+        awaitPb()
 
-        assertThat(currentSet().references?.pb).isEqualTo(SetValues(5, 80.0))
+        assertThat(pbShown()).isEqualTo(RecordType.HEAVIEST to RecordValue(weightKg = 80.0, reps = 5))
     }
 
     @Test
@@ -267,10 +290,70 @@ class WorkoutHistoryViewModelTest {
         performed(done(5_000, 200.0))
 
         start()
+        awaitPb()
 
-        assertThat(currentSet().references?.pb).isEqualTo(SetValues(8, 60.0))
+        assertThat(pbShown()).isEqualTo(RecordType.HEAVIEST to RecordValue(weightKg = 60.0, reps = 8))
         assertThat(currentSet().references?.last).isEqualTo(SetValues(8, 60.0))
     }
+
+    @Test
+    fun anEarlierSetOfThisWorkoutCountsTowardsThePb() {
+        setUp()
+        performed(done(5, 80.0))
+        start(sets = planned(reps = 5, kilograms = 85.0))
+        awaitPb()
+        assertThat(pbShown()).isEqualTo(RecordType.HEAVIEST to RecordValue(weightKg = 80.0, reps = 5))
+
+        viewModel.setDone(currentSet().id)
+
+        val shown = awaitState { it.currentRecord("set-1")?.weightKg == 85.0 }
+        assertThat(shown.currentRecord("set-1")).isEqualTo(RecordValue(weightKg = 85.0, reps = 5))
+    }
+
+    @Test
+    fun switchingEquipmentShowsThatEquipmentsRecord() {
+        setUp()
+        performed(done(8, 60.0))
+        performed(done(10, 26.0), option = DUMBBELL)
+        start()
+        awaitPb()
+
+        viewModel.changes.switchOption(exercise.id, DUMBBELL)
+
+        val shown = awaitState { it.currentRecord("set-0")?.weightKg == 26.0 }
+        assertThat(shown.currentRecord("set-0")).isEqualTo(RecordValue(weightKg = 26.0, reps = 10))
+        assertThat(
+            shown.exercises
+                .first()
+                .sets
+                .first()
+                .references
+                ?.pb
+                ?.convention,
+        ).isEqualTo(WeightConvention.Known.PER_HAND)
+    }
+
+    private fun WorkoutUiState.currentRecord(setId: String) =
+        exercises
+            .first()
+            .sets
+            .firstOrNull { it.id == setId }
+            ?.references
+            ?.pb
+            ?.main
+            ?.value
+
+    private fun awaitState(condition: (WorkoutUiState) -> Boolean): WorkoutUiState =
+        workouts.await {
+            var shown: WorkoutUiState? = null
+            viewModel.uiState.test {
+                var next = awaitItem()
+                while (!condition(next)) next = awaitItem()
+                shown = next
+                cancelAndIgnoreRemainingEvents()
+            }
+            checkNotNull(shown)
+        }
 
     @Test
     fun theSuggestionIsTheNextRealWeightAndThePrefillWaitsForTheTap() {

@@ -401,6 +401,7 @@ internal abstract class WorkoutFlowBase {
                         GymWeights(data.database, data.preferences, Dispatchers.Default),
                     ),
                     HistoryReader(data.database, Dispatchers.Default),
+                    workouts.records(Dispatchers.Default),
                     workouts.recovery(dispatcher = Dispatchers.Default),
                     MachineNoteRepository(data.database, data.queue, data.clock),
                     workouts.device,

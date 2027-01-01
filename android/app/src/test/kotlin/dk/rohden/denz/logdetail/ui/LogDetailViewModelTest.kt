@@ -23,12 +23,14 @@ import dk.rohden.denz.domain.program.Lifecycle
 import dk.rohden.denz.domain.program.PlanTreeBuilder
 import dk.rohden.denz.domain.program.Program
 import dk.rohden.denz.domain.program.SetKind
+import dk.rohden.denz.domain.records.RecordKey
+import dk.rohden.denz.domain.records.RecordType
+import dk.rohden.denz.domain.records.RecordValue
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.domain.workout.AutoFinish
 import dk.rohden.denz.domain.workout.AutoFinishReason
 import dk.rohden.denz.domain.workout.ExerciseStatus
 import dk.rohden.denz.domain.workout.HistoryKey
-import dk.rohden.denz.domain.workout.MinimalPb
 import dk.rohden.denz.domain.workout.NoteTarget
 import dk.rohden.denz.domain.workout.SetField
 import dk.rohden.denz.domain.workout.SetProgress
@@ -196,6 +198,19 @@ class LogDetailViewModelTest {
             .single()
     }
 
+    private fun records(exerciseId: String) =
+        workouts.await {
+            workouts
+                .records(Dispatchers.Default)
+                .observeTimelines(setOf(RecordKey(exerciseId, "$exerciseId-option")))
+                .first()
+                .values
+                .single()
+                .current()
+        }
+
+    private fun heaviest(exerciseId: String) = records(exerciseId)[RecordType.HEAVIEST]?.value
+
     private fun plan(programId: String): Program =
         runBlocking(Dispatchers.IO) {
             val row = checkNotNull(data.database.programDao().findByIdIncludingDeleted(programId))
@@ -291,7 +306,7 @@ class LogDetailViewModelTest {
     fun aCorrectedTypoIsStoredAndNoLongerCountsAsThePb() {
         library()
         show(workout(exercise("press", set("p1", values = SetValues(reps = 8, weightKg = 600.0)))))
-        assertThat(history("press").completed).isEqualTo(setOf(SetValues(reps = 8, weightKg = 600.0)))
+        assertThat(heaviest("press")).isEqualTo(RecordValue(weightKg = 600.0, reps = 8))
 
         type("p1", SetField.WEIGHT, "60")
 
@@ -299,14 +314,7 @@ class LogDetailViewModelTest {
         assertThat(storedSet("p1")?.status).isEqualTo(SetStatus.Known.COMPLETED)
         await { shownSet("p1").values.weightKg == 60.0 }
         assertThat(state.volume).isEqualTo(Volume(kilograms = 480.0))
-        val pb =
-            MinimalPb.of(
-                TrackingType.Known.REPS_WEIGHT,
-                WeightConvention.Known.TOTAL_INCL_BAR,
-                null,
-                history("press").completed,
-            )
-        assertThat(pb).isEqualTo(SetValues(reps = 8, weightKg = 60.0))
+        assertThat(heaviest("press")).isEqualTo(RecordValue(weightKg = 60.0, reps = 8))
     }
 
     @Test
@@ -570,7 +578,8 @@ class LogDetailViewModelTest {
 
         assertThat(shownSet("bad").values).isEqualTo(SetValues(reps = 5_000, weightKg = 90.0))
         assertThat(state.volume).isEqualTo(Volume(kilograms = 480.0))
-        assertThat(history("press").completed).isEqualTo(setOf(SetValues(reps = 8, weightKg = 60.0)))
+        assertThat(records("press").all.map { it.value.weightKg }.distinct()).containsExactly(60.0)
+        assertThat(heaviest("press")).isEqualTo(RecordValue(weightKg = 60.0, reps = 8))
         assertThat(history("press").lastResult).containsExactly(SetValues(reps = 8, weightKg = 60.0))
 
         // The other value of that set can still be corrected.
