@@ -45,8 +45,9 @@ function Read-BootstrapCheckState {
 function New-CheckDirectory {
     param([string]$Prefix, [ref]$Path)
     $Path.Value = [IO.Directory]::CreateTempSubdirectory($Prefix).FullName
-    Assert-BootstrapApplyPrivatePath $Path.Value
-    if ($Path.Value.StartsWith("$ownerToolingRoot\",[StringComparison]::OrdinalIgnoreCase)) { throw 'Directory is inside the clone.' }
+    Assert-BootstrapApplyPrivatePath $Path.Value -TopFolder
+    $comparison = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+    if ($Path.Value.StartsWith($ownerToolingRoot + [IO.Path]::DirectorySeparatorChar,$comparison)) { throw 'Directory is inside the clone.' }
 }
 
 function Remove-CheckDirectory {

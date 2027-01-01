@@ -15,10 +15,10 @@ Rules for every task:
 
 ## 2. Every read-only owner check gives the same verdict on Linux as on Windows, offline
 
-- [ ] 2.1 Accept Linux, refuse other systems and check Terraform's Linux configuration paths per design D2 (requirement "Read-only owner checks run on Windows and Linux", scenarios "A check on an unsupported operating system" and "Settings that change how Terraform runs"). Verify with the `guarded shell*` cases and a case per unsupported start of `verify.ps1`
-- [ ] 2.2 Verify private folders and files on Linux, and the link and inside-the-clone checks, per design D3 (scenario "Temporary copies cannot be kept private"). Verify with new `private path*` cases, the `local path*` cases and the temporary folder cases of `bootstrap drift check*`
-- [ ] 2.3 Make the drift, protected and grant check fixtures prove their Linux behaviour per the table in design D5 (scenarios "A check on Linux" and "A working copy changes during a check"). Verify that `bootstrap drift check*`, `protected verification*`, `grant*` and `dispatcher*` pass on Linux, and that the temporary-files assertions fail when a file is left behind on purpose
-- [ ] 2.4 Describe both systems in the drift check, identity plan, storage posture, grant and protected verification sections of `infra/owner/README.md`: shell, Terraform configuration paths, temporary folder, `curl`, and what a file hold does not guarantee on Linux. Verify each named path and command against the code
+- [x] 2.1 Accept Linux, refuse other systems and check Terraform's Linux configuration paths per design D2 (requirement "Read-only owner checks run on Windows and Linux", scenarios "A check on an unsupported operating system" and "Settings that change how Terraform runs"). Verify with the `guarded shell*` cases and a case per unsupported start of `verify.ps1`
+- [x] 2.2 Verify private folders and files on Linux, and the link and inside-the-clone checks, per design D3 (scenario "Temporary copies cannot be kept private"). Verify with new `private path*` cases, the `local path*` cases and the temporary folder cases of `bootstrap drift check*`
+- [x] 2.3 Make the drift, protected and grant check fixtures prove their Linux behaviour per the table in design D5 (scenarios "A check on Linux" and "A working copy changes during a check"). Verify that `bootstrap drift check*`, `protected verification*`, `grant*` and `dispatcher*` pass on Linux, and that the temporary-files assertions fail when a file is left behind on purpose
+- [x] 2.4 Describe both systems in the drift check, identity plan, storage posture, grant and protected verification sections of `infra/owner/README.md`: shell, Terraform configuration paths, temporary folder, `curl`, and what a file hold does not guarantee on Linux. Verify each named path and command against the code
 
 ## 3. The dev apply command plans and applies on Linux, and a plan shown there cannot be replaced by a second run
 

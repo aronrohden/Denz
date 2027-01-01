@@ -46,7 +46,7 @@ $protectedModes = $protectedClean + $protectedDrift + @($protectedStages.Values 
 foreach ($mode in $protectedModes) {
     Test-Case "protected verification $mode" {
         $dir = [IO.Directory]::CreateTempSubdirectory('denz-protected-')
-        $temporary = $env:TMP
+        $temporary = [Environment]::GetEnvironmentVariable($temporaryVariable)
         $held = @{}
         try {
             $testMode = $mode
@@ -86,7 +86,7 @@ foreach ($mode in $protectedModes) {
                 'untracked file' { [IO.File]::WriteAllText((Join-Path $clone 'infra/owner/local.ps1'),'fixture-private') }
             }
             $private = (New-Item -ItemType Directory (Join-Path $dir.FullName 'temporary')).FullName
-            $env:TMP = $private
+            Set-FixtureTemporaryFolder $private
             $ownerToolingRoot = $clone
 
             $revision = switch ($mode) {
@@ -276,7 +276,7 @@ foreach ($mode in $protectedModes) {
                 $command = $Arguments[0]
                 $events.Add("$target-$command")
                 if ($runs.Roots -cnotcontains $Root) { $runs.Roots.Add($Root) }
-                if (!$Root.StartsWith("$private\denz-protected-check-",[StringComparison]::Ordinal) -or
+                if (!$Root.StartsWith((Join-Path $private 'denz-protected-check-'),[StringComparison]::Ordinal) -or
                     [IO.File]::ReadAllText((Join-Path $Root 'backend.tf')) -cne $bootstrapLocalOverride) { throw 'Terraform opened a non-isolated root.' }
                 $local = @{ type = 'local'; config = @{ path = $null; workspace_dir = $null } }
                 switch ($command) {
@@ -332,7 +332,7 @@ foreach ($mode in $protectedModes) {
                             return @{ ExitCode = 0; Output = Get-FixtureSnapshotExport $exportMode }
                         }
                         if ($testMode -clike 'removal *') {
-                            $held.Stream = [IO.File]::Open((Join-Path $Root '.terraform/held'),[IO.FileMode]::Create,[IO.FileAccess]::Write,[IO.FileShare]::None)
+                            $held.Release = Stop-FixtureRemoval (Join-Path $Root '.terraform/held')
                         }
                         $variant = 'reference'
                         if ($runs.DevPlans -eq 2) {
@@ -440,7 +440,8 @@ foreach ($mode in $protectedModes) {
             if ($mode -clike 'removal *') {
                 $left = Split-Path $runs.Roots[0] -Parent
                 if (!(Test-Path -LiteralPath $left)) { throw 'The reported directory does not exist.' }
-                $held.Stream.Dispose()
+                & $held.Release
+                $held.Release = $null
                 Remove-Item -LiteralPath $left -Recurse -Force
             }
             if (@(Get-ChildItem -LiteralPath $private -Force).Count) { throw 'Temporary files remain.' }
@@ -480,8 +481,8 @@ foreach ($mode in $protectedModes) {
             }
         }
         finally {
-            if ($held.Stream) { $held.Stream.Dispose() }
-            $env:TMP = $temporary
+            if ($held.Release) { & $held.Release }
+            [Environment]::SetEnvironmentVariable($temporaryVariable,$temporary ?? [NullString]::Value)
             Remove-Item -LiteralPath $dir.FullName -Recurse -Force
         }
     }

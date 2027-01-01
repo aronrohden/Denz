@@ -305,16 +305,21 @@ exit $code
 }
 
 foreach ($name in '','TERRAFORM_CONFIG','TF_LOG','AZURE_CONFIG_DIR','GIT_SSL_NO_VERIFY','GIT_SSH','GIT_SSH_COMMAND','GIT_TRACE','GIT_TRACE2_EVENT',
-    'GIT_CURL_VERBOSE','extra.tfrc','extra.tfrc.json') {
+    'GIT_CURL_VERBOSE','main CLI file','extra.tfrc','extra.tfrc.json') {
     Test-Case "guarded shell $(if ($name) { "refuses $name" } else { 'accepts no overrides' })" {
         $dir = [IO.Directory]::CreateTempSubdirectory('denz-shell-')
-        $variable = if ($name -cmatch '\A[A-Z0-9_]+\z') { $name } else { 'APPDATA' }
+        $profileVariable = if ($IsWindows) { 'APPDATA' } else { 'HOME' }
+        $variable = if ($name -cmatch '\A[A-Z0-9_]+\z') { $name } else { $profileVariable }
         $previous = [Environment]::GetEnvironmentVariable($variable)
         try {
-            if ($variable -ceq 'APPDATA') {
-                $null = [IO.Directory]::CreateDirectory((Join-Path $dir.FullName 'terraform.d/plugins'))
-                if ($name) { [IO.File]::WriteAllText((Join-Path $dir.FullName "terraform.d/$name"),'fixture-private') }
-                $env:APPDATA = $dir.FullName
+            if ($variable -ceq $profileVariable) {
+                $main,$settings = if ($IsWindows) { 'terraform.rc','terraform.d' } else { '.terraformrc','.terraform.d' }
+                $null = [IO.Directory]::CreateDirectory((Join-Path $dir.FullName "$settings/plugins"))
+                if ($name) {
+                    $file = if ($name -ceq 'main CLI file') { $main } else { "$settings/$name" }
+                    [IO.File]::WriteAllText((Join-Path $dir.FullName $file),'fixture-private')
+                }
+                [Environment]::SetEnvironmentVariable($variable,$dir.FullName)
             }
             else { [Environment]::SetEnvironmentVariable($variable,'fixture-private') }
             Assert-BootstrapApplyShell
@@ -323,7 +328,7 @@ foreach ($name in '','TERRAFORM_CONFIG','TF_LOG','AZURE_CONFIG_DIR','GIT_SSL_NO_
             [Environment]::SetEnvironmentVariable($variable,$previous ?? [NullString]::Value)
             $dir.Delete($true)
         }
-    } $(if ($name -clike '*.tfrc*') { 'Unverified Terraform CLI configuration.' } elseif ($name -ceq 'TF_LOG') { 'Unsafe authentication or tooling overrides.' } elseif ($name) { 'Unverified shell overrides.' })
+    } $(if ($name -clike '*.tfrc*' -or $name -ceq 'main CLI file') { 'Unverified Terraform CLI configuration.' } elseif ($name -ceq 'TF_LOG') { 'Unsafe authentication or tooling overrides.' } elseif ($name) { 'Unverified shell overrides.' })
 }
 
 Test-Case 'local path refuses a hard link' {
@@ -336,6 +341,53 @@ Test-Case 'local path refuses a hard link' {
     }
     finally { $dir.Delete($true) }
 } 'Linked local path.'
+
+Test-Case 'local path refuses a linked folder' {
+    $dir = [IO.Directory]::CreateTempSubdirectory('denz-link-')
+    $link = Join-Path $dir.FullName 'link'
+    try {
+        $target = [IO.Directory]::CreateDirectory((Join-Path $dir.FullName 'target')).FullName
+        [IO.File]::WriteAllText((Join-Path $target 'file'),'synthetic')
+        New-FixtureLink $link $target
+        Get-BootstrapApplyItem (Join-Path $link 'file')
+    }
+    finally {
+        [IO.Directory]::Delete($link)
+        $dir.Delete($true)
+    }
+} 'Linked local path.'
+
+foreach ($scenario in 'accepts a private folder and what lies below it','refuses an open folder','refuses the folder of another user',
+    'refuses a file without a private folder above it') {
+    Test-Case "private path $scenario" {
+        $dir = [IO.Directory]::CreateTempSubdirectory('denz-private-')
+        try {
+            $folder = [IO.Directory]::CreateDirectory((Join-Path $dir.FullName 'folder')).FullName
+            $file = Join-Path $folder 'file'
+            [IO.File]::WriteAllText($file,'synthetic')
+            switch ($scenario) {
+                'accepts a private folder and what lies below it' {
+                    Assert-BootstrapApplyPrivatePath $dir.FullName -TopFolder
+                    Assert-BootstrapApplyPrivatePath $folder
+                    Assert-BootstrapApplyPrivatePath $file
+                }
+                'refuses an open folder' {
+                    Open-FixtureAccess $folder
+                    Assert-BootstrapApplyPrivatePath $folder -TopFolder
+                }
+                'refuses the folder of another user' {
+                    Assert-BootstrapApplyPrivatePath $(if ($IsWindows) { $env:SystemRoot } else { '/root' }) -TopFolder
+                }
+                'refuses a file without a private folder above it' {
+                    foreach ($path in $dir.FullName,$folder,$file) { Open-FixtureAccess $path }
+                    Assert-BootstrapApplyPrivatePath $file
+                }
+            }
+        }
+        finally { $dir.Delete($true) }
+    } $(if ($scenario -clike 'refuses *') { 'Unverified private access permissions.' })
+}
+
 foreach ($scenario in 'complete empty history','duplicate version field','missing continuation','oversized continuation','oversized history','redirected continuation') {
     Test-Case "state history $scenario" {
         function Send-OwnerRequest {

@@ -65,6 +65,63 @@ foreach ($name in 'az','gh') {
     Set-FixtureStandIn $refusalFolder.FullName $name -Record $refusedCallLog -Diagnostic "Refused: $name has no stand-in." -ExitCode 1
 }
 
+$temporaryVariable = if ($IsWindows) { 'TMP' } else { 'TMPDIR' }
+# Proves that new temporary folders land there, so a check cannot leave files where the case does not look.
+function Set-FixtureTemporaryFolder {
+    param([string]$Path)
+    [Environment]::SetEnvironmentVariable($temporaryVariable,$Path)
+    $probe = [IO.Directory]::CreateTempSubdirectory('denz-probe-')
+    $probe.Delete()
+    if ($probe.Parent.FullName -cne $Path) { throw 'Temporary folders do not land in the case folder.' }
+}
+
+function New-FixtureLink {
+    param([string]$Path, [string]$Target)
+    $null = New-Item -ItemType $(if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }) -Path $Path -Target $Target
+}
+
+# The system variables are read-only and shared by every scope, so the replaced values are put back.
+function Invoke-OnUnsupportedSystem {
+    param([scriptblock]$Action)
+    $systems = $IsWindows,$IsLinux
+    try {
+        Set-Variable IsWindows $false -Force
+        Set-Variable IsLinux $false -Force
+        & $Action
+    }
+    finally {
+        Set-Variable IsWindows $systems[0] -Force
+        Set-Variable IsLinux $systems[1] -Force
+    }
+}
+
+function Open-FixtureAccess {
+    param([string]$Path)
+    if ($IsWindows) {
+        $acl = Get-Acl -LiteralPath $Path
+        $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
+            [Security.Principal.SecurityIdentifier]::new('S-1-1-0'),'Read','Allow'))
+        Set-Acl -LiteralPath $Path -AclObject $acl
+        return
+    }
+    $mode = [IO.UnixFileMode]'UserRead, UserWrite, GroupRead, OtherRead'
+    if (Test-Path -LiteralPath $Path -PathType Container) { $mode = $mode -bor [IO.UnixFileMode]'UserExecute, GroupExecute, OtherExecute' }
+    [IO.File]::SetUnixFileMode($Path,$mode)
+}
+
+# Makes the removal of the folder above $Path fail until the returned script block runs.
+function Stop-FixtureRemoval {
+    param([string]$Path)
+    if ($IsWindows) {
+        $stream = [IO.File]::Open($Path,[IO.FileMode]::Create,[IO.FileAccess]::Write,[IO.FileShare]::None)
+        return { $stream.Dispose() }.GetNewClosure()
+    }
+    $folder = [IO.Directory]::CreateDirectory($Path).FullName
+    [IO.File]::WriteAllText((Join-Path $folder 'file'),'')
+    [IO.File]::SetUnixFileMode($folder,'UserRead, UserExecute')
+    return { [IO.File]::SetUnixFileMode($folder,'UserRead, UserWrite, UserExecute') }.GetNewClosure()
+}
+
 function Test-Case {
     param([string]$Case, [scriptblock]$Check, [string]$Failure, [switch]$AllowSkip)
     if ($Case -notlike $CaseFilter) { return }
@@ -593,6 +650,42 @@ foreach ($code in 'AuthorizationPermissionMismatch','AuthorizationFailure','Auth
 . "$PSScriptRoot/fixtures-bootstrap-check.ps1"
 . "$PSScriptRoot/fixtures-protected-check.ps1"
 . "$PSScriptRoot/fixtures-grant-check.ps1"
+
+Test-Case 'guarded shell refuses an unsupported system' {
+    Invoke-OnUnsupportedSystem { Assert-OwnerShell }
+} 'Unsupported operating system.'
+
+foreach ($ownerCheck in 'Bootstrap','Preflight','StateStorage','Recovery','NoStateRole','Grants','GitHub','Protected','Package') {
+    Test-Case "guarded shell refuses an unsupported system before sign-in: $ownerCheck" {
+        $dir = [IO.Directory]::CreateTempSubdirectory('denz-system-')
+        try {
+            $clone = New-FixtureGrantClone $dir.FullName 'valid'
+            $ownerToolingRoot = $clone.Clone
+            $calls = [Collections.Generic.List[string]]::new()
+            function Connect-Owner { $calls.Add('sign-in'); throw 'Synthetic sign-in stop.' }
+            function Assert-DeploymentRevision { @{} }
+            $options = @{ Revision = Invoke-FixtureGit $clone.Clone rev-parse HEAD; RunId = '1'; RolelessConfig = $dir.FullName }
+            $code = -1
+            $null = Invoke-OwnerCheck $ownerCheck $options ([ref]$code) *>&1
+            if (($calls -join ',') -cne 'sign-in') { throw 'A supported system did not reach sign-in.' }
+            $calls.Clear()
+
+            $output = @(Invoke-OnUnsupportedSystem { Invoke-OwnerCheck $ownerCheck $options ([ref]$code) *>&1 })
+
+            $expected = switch ($ownerCheck) {
+                'Bootstrap' { 'Bootstrap drift check: incomplete (checkout). No sign-off.' }
+                'Protected' { 'Protected verification: incomplete (checkout). No sign-off.' }
+                { $_ -cin 'Grants','Package' } { "Incomplete verification: $ownerCheck. No approval or sign-off."; $grantLimitation }
+                default { "Incomplete verification: $ownerCheck. No approval or sign-off." }
+            }
+            if ($code -ne 1 -or ($output -join "`n") -cne (@($expected) -join "`n") -or $calls.Count) {
+                throw "Not refused before sign-in: $code; $($output -join ' | ')"
+            }
+        }
+        finally { Remove-Item -LiteralPath $dir.FullName -Recurse -Force }
+    }
+}
+
 $realConnectOwner = ${function:Connect-Owner}
 . "$PSScriptRoot/fixtures-apply-dev.ps1"
 Remove-SuiteRefusal

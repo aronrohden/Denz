@@ -275,7 +275,7 @@ $checkStages = @{
     'state identity' = 'wrong inventory','wrong grant','wrong output','wrong lineage','another user','missing owner context','missing identity',
         'empty state','tainted tenant'
     'source export' = 'commit without sources','JSON sources','automatic variables'
-    'temporary files' = @('public temporary directory')
+    'temporary files' = @('linked temporary directory','temporary directory in the clone') + @(if ($IsWindows) { 'public temporary directory' })
     'initialization' = 'wrong terraform version','initialization failure','initialization exception','non-local backend','other workspace'
     'freshness' = 'pre version','pre ETag','pre unverified','pre lost lease','post version','post ETag','post unverified','post lost lease',
         'post drift version','post drift ETag','post version historical readable','post failed plan','final version','final ETag','final unverified',
@@ -287,14 +287,15 @@ $checkStages = @{
 $checkDrift = 'drift','retained drift','output drift','empty list with changed value','empty list with added entry',
     'empty list with missing field','empty list with deletion','resource and output missing from state','merged resource awaiting apply',
     'tenant awaiting first apply','applied from a branch','resource unknown to main','output unknown to main'
-$checkClean = 'clean','paginated history','serial zero','empty list refresh'
+# On Linux the check creates its own private folder, whatever the temporary folder allows.
+$checkClean = @('clean','paginated history','serial zero','empty list refresh') + @(if (!$IsWindows) { 'public temporary directory' })
 $checkModes = $checkClean + $checkDrift + @($checkStages.Values | ForEach-Object { $_ }) +
     'removal failure after clean','removal failure after drift','removal failure after planning'
 
 foreach ($mode in $checkModes) {
     Test-Case "bootstrap drift check $mode" {
         $dir = [IO.Directory]::CreateTempSubdirectory('denz-drift-check-')
-        $temporary = $env:TMP
+        $temporary = [Environment]::GetEnvironmentVariable($temporaryVariable)
         $trace = $env:TF_LOG
         $held = @{}
         try {
@@ -323,13 +324,24 @@ foreach ($mode in $checkModes) {
                 }
             }
             $private = (New-Item -ItemType Directory (Join-Path $dir.FullName 'temporary')).FullName
-            $env:TMP = $private
-            if ($mode -ceq 'public temporary directory') {
-                $acl = Get-Acl -LiteralPath $private
-                $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
-                    [Security.Principal.SecurityIdentifier]::new('S-1-5-32-545'),'Read','ContainerInherit,ObjectInherit','None','Allow'))
-                Set-Acl -LiteralPath $private -AclObject $acl
+            switch ($mode) {
+                'public temporary directory' {
+                    if ($IsWindows) {
+                        $acl = Get-Acl -LiteralPath $private
+                        $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
+                            [Security.Principal.SecurityIdentifier]::new('S-1-5-32-545'),'Read','ContainerInherit,ObjectInherit','None','Allow'))
+                        Set-Acl -LiteralPath $private -AclObject $acl
+                    }
+                    else { Open-FixtureAccess $private }
+                }
+                'linked temporary directory' {
+                    $link = Join-Path $dir.FullName 'linked'
+                    New-FixtureLink $link $private
+                    $private = $link
+                }
+                'temporary directory in the clone' { $private = (New-Item -ItemType Directory (Join-Path $clone 'temporary')).FullName }
             }
+            Set-FixtureTemporaryFolder $private
             $ownerToolingRoot = $clone
 
             $state = Get-BootstrapFixtureState
@@ -376,7 +388,7 @@ foreach ($mode in $checkModes) {
             $newVersion = '2026-12-21T12:00:01.0000000Z'
             $calls = [Collections.Generic.List[string]]::new()
             $watch = @{ Heads = 0; SignIns = 0; BadRequest = 0; Transport = $null; Roots = [Collections.Generic.List[string]]::new()
-                PlanExit = $null; PlanAtPostCheck = $false; StagedState = $null; DigestChecks = 0 }
+                PlanExit = $null; PlanAtPostCheck = $false; StagedState = $null; DigestChecks = 0; WriteLanded = $false; RootMode = $null }
             $testMode = $mode
 
             if ($mode -cin 'signed out','wrong tenant','wrong subscription','service principal') {
@@ -477,7 +489,8 @@ foreach ($mode in $checkModes) {
                 $calls.Add($command)
                 if ($watch.Roots -cnotcontains $Root) { $watch.Roots.Add($Root) }
                 $watch.StagedState = Join-Path $Root 'terraform.tfstate'
-                if (!$Root.StartsWith("$private\denz-bootstrap-check-",[StringComparison]::Ordinal) -or
+                if (!$IsWindows) { $watch.RootMode = [IO.File]::GetUnixFileMode($Root) }
+                if (!$Root.StartsWith((Join-Path $private 'denz-bootstrap-check-'),[StringComparison]::Ordinal) -or
                     [IO.File]::ReadAllText((Join-Path $Root 'backend.tf')) -cne $bootstrapLocalOverride -or
                     [IO.File]::ReadAllText((Join-Path $Root '.terraform.lock.hcl')) -cne "# synthetic`n" -or
                     (& $realDigest $watch.StagedState) -cne $stateDigest -or
@@ -487,7 +500,7 @@ foreach ($mode in $checkModes) {
                 $path = Join-Path $Root 'inspection.tfplan'
                 $hold = {
                     $null = [IO.Directory]::CreateDirectory((Join-Path $Root '.terraform'))
-                    $held.Stream = [IO.File]::Open((Join-Path $Root '.terraform/held'),[IO.FileMode]::Create,[IO.FileAccess]::Write,[IO.FileShare]::None)
+                    $held.Release = Stop-FixtureRemoval (Join-Path $Root '.terraform/held')
                 }
                 switch ($command) {
                     'version' {
@@ -516,7 +529,9 @@ foreach ($mode in $checkModes) {
                         if ($testMode -ceq 'changed snapshot') {
                             try { [IO.File]::AppendAllText($watch.StagedState,' ') }
                             catch { throw 'fixture-private local state write blocked' }
-                            $watch.BadRequest++
+                            # Only Windows holds bind. Elsewhere the write lands and the check has to notice it.
+                            if ($IsWindows) { $watch.BadRequest++ }
+                            $watch.WriteLanded = (& $realDigest $watch.StagedState) -cne $stateDigest
                         }
                         if ($testMode -ceq 'changed isolated metadata') { [IO.File]::AppendAllText($localMetadata,' ') }
                         if ($testMode -ceq 'changed isolated source') { [IO.File]::AppendAllText((Join-Path $Root 'backend.tf'),' ') }
@@ -548,10 +563,7 @@ foreach ($mode in $checkModes) {
             $drift = 'Bootstrap drift check: drift. Block ordinary approval; separate correction authority is required.'
             $expectedCode = if ($mode -cin $checkDrift) { 2 } elseif ($mode -cin $checkClean) { 0 } else { 1 }
             $expected = switch ($mode) {
-                'clean' { 'Bootstrap drift check: clean.' }
-                'paginated history' { 'Bootstrap drift check: clean.' }
-                'empty list refresh' { 'Bootstrap drift check: clean.' }
-                'serial zero' { 'Bootstrap drift check: clean.' }
+                { $_ -cin $checkClean } { 'Bootstrap drift check: clean.' }
                 'merged resource awaiting apply' { $drift; '- azapi_resource.health' }
                 'tenant awaiting first apply' { $drift; '- azapi_resource.external_tenant' }
                 'resource and output missing from state' { $drift; '- azapi_resource.health'; '- outputs' }
@@ -601,9 +613,13 @@ foreach ($mode in $checkModes) {
             }
             if ($mode -clike 'removal *') {
                 if (!(Test-Path -LiteralPath $watch.Roots[0])) { throw 'The reported directory does not exist.' }
-                $held.Stream.Dispose()
+                & $held.Release
+                $held.Release = $null
                 Remove-Item -LiteralPath $watch.Roots[0] -Recurse -Force
             }
+            if (!$IsWindows -and $mode -ceq 'changed snapshot' -and !$watch.WriteLanded) { throw 'The copied state was not changed.' }
+            if (!$IsWindows -and $mode -ceq 'public temporary directory' -and
+                $watch.RootMode -ne [IO.UnixFileMode]'UserRead, UserWrite, UserExecute') { throw 'The check folder was not private.' }
             if (@(Get-ChildItem -LiteralPath $private -Force).Count) { throw 'Temporary files remain.' }
             if ($mode -ceq 'fresh retry after stale') {
                 $stale = $watch.Roots[0]
@@ -645,8 +661,8 @@ foreach ($mode in $checkModes) {
             }
         }
         finally {
-            if ($held.Stream) { $held.Stream.Dispose() }
-            $env:TMP = $temporary
+            if ($held.Release) { & $held.Release }
+            [Environment]::SetEnvironmentVariable($temporaryVariable,$temporary ?? [NullString]::Value)
             $env:TF_LOG = $trace
             Remove-Item -LiteralPath $dir.FullName -Recurse -Force
         }
@@ -694,7 +710,7 @@ foreach ($mode in 'signed out','unclean clone','missing tooling','foreign origin
 foreach ($mode in 'no-op','drift','incomplete export','merged resource awaiting apply','applied from a branch') {
     Test-Case "bootstrap drift check pinned Terraform $mode" {
         $dir = [IO.Directory]::CreateTempSubdirectory('denz-drift-pinned-')
-        $temporary = $env:TMP
+        $temporary = [Environment]::GetEnvironmentVariable($temporaryVariable)
         try {
             $upstream = Join-Path $dir.FullName 'synthetic-live.tfstate'
             $main = @'
@@ -786,7 +802,8 @@ resource "terraform_data" "foundation" {
                 }
                 return $result
             }
-            $env:TMP = (New-Item -ItemType Directory (Join-Path $dir.FullName 'temporary')).FullName
+            $private = (New-Item -ItemType Directory (Join-Path $dir.FullName 'temporary')).FullName
+            Set-FixtureTemporaryFolder $private
             $code = -1
             $output = @(Invoke-OwnerCheck Bootstrap @{} ([ref]$code) *>&1)
             $expectedCode = switch ($mode) { 'incomplete export' { 1 } 'no-op' { 0 } default { 2 } }
@@ -798,7 +815,7 @@ resource "terraform_data" "foundation" {
                 default { 'Bootstrap drift check: incomplete (policy). No sign-off.' }
             }
             if ($code -ne $expectedCode -or ($output -join "`n") -cne (@($expected) -join "`n") -or
-                ($commands -join ',') -cne 'version,init,workspace,plan,show' -or @(Get-ChildItem -LiteralPath $env:TMP -Force).Count) {
+                ($commands -join ',') -cne 'version,init,workspace,plan,show' -or @(Get-ChildItem -LiteralPath $private -Force).Count) {
                 throw "Pinned Terraform did not use the check's isolated plan and policy: $code; $($commands -join ','); $($output -join ' | ')"
             }
             $change = $observed.Plan.resource_changes | Where-Object address -CEQ 'terraform_data.foundation'
@@ -820,7 +837,7 @@ resource "terraform_data" "foundation" {
             }
         }
         finally {
-            $env:TMP = $temporary
+            [Environment]::SetEnvironmentVariable($temporaryVariable,$temporary ?? [NullString]::Value)
             Remove-Item -LiteralPath $dir.FullName -Recurse -Force
         }
     }
