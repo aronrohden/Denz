@@ -25,10 +25,10 @@
 
 ## 4. Records stay correct after log edits, discards, synced logs and threshold changes, with visible progress for long recalculations
 
-- [ ] 4.1 Deliver "Records follow log changes": edits, added and removed sets, completed ↔ skipped, discard and undo of discard, and synced arrivals refold only the affected keys and update shown records without reopening a screen. Verified by Robolectric + Room repository tests and a workout-screen ViewModel test for "Records update while shown"
-- [ ] 4.2 Deliver "Records follow threshold changes": option minimum reps and minimum distance and the global default refold observed keys without a query, and options with their own threshold ignore the default. Verified by repository tests with fake thresholds for each scenario
-- [ ] 4.3 Deliver "Long recalculations show non-blocking progress": `RecomputeStatus` progress while refolds are pending and restart on new input per design D6, `UpdatingRecordsPill` after the 300 ms debounce on the workout PB line, with previous values kept on screen and nothing in Settings (the summary shows the same pill in 5.2). Verified by repository tests with a controlled dispatcher and workout Compose tests
-- [ ] 4.4 Deliver "Records are never synced": two devices with the same logs show the same records and no record data appears in uploads. Verified with sync's two-device harness and the registry check
+- [x] 4.1 Deliver "Records follow log changes": edits, added and removed sets, completed ↔ skipped, discard and undo of discard, and synced arrivals refold only the affected keys and update shown records without reopening a screen. Verified by Robolectric + Room repository tests and a workout-screen ViewModel test for "Records update while shown"
+- [x] 4.2 Deliver "Records follow threshold changes": option minimum reps and minimum distance and the global default refold observed keys without a query, and options with their own threshold ignore the default. Verified by repository tests with fake thresholds for each scenario
+- [x] 4.3 Deliver "Long recalculations show non-blocking progress": `RecomputeStatus` progress while refolds are pending and restart on new input per design D6, `UpdatingRecordsPill` after the 300 ms debounce on the workout PB line, with previous values kept on screen and nothing in Settings (the summary shows the same pill in 5.2). Verified by repository tests with a controlled dispatcher and workout Compose tests
+- [x] 4.4 Deliver "Records are never synced": two devices with the same logs show the same records and no record data appears in uploads. Verified with sync's two-device harness and the registry check
 - [ ] 4.5 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 5. Finishing a workout opens a summary that leads with new PBs, shows the session stats and volume, and offers Edit log and Done

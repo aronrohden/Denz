@@ -397,6 +397,7 @@ internal fun LazyListScope.sets(
                 ),
             fieldsModifier = if (set.status == SetProgress.CURRENT) currentFields else Modifier,
             celebrating = set.id == state.pbCelebration?.setId,
+            updatingRecords = state.updatingRecords.takeIf { set.status == SetProgress.CURRENT },
         )
     }
     val addNote = exercise.canNote && exercise.note == null

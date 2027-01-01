@@ -1071,6 +1071,7 @@
     <string name="record_dated">%1$s (%2$s)</string>
     <string name="record_new_in_this_set">New records in this set</string>
     <string name="record_all">All records</string>
+    <string name="record_updating">Updating records %1$d%%</string>
     <string name="record_new_personal_record">New personal record</string>
     <string name="record_new_pb">New PB · %1$s</string>
     <string name="record_name_heaviest">Heaviest</string>

@@ -4,7 +4,9 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -19,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import assertk.assertThat
+import assertk.assertions.contains
 import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
 import dk.rohden.denz.R
@@ -95,6 +98,7 @@ class WorkoutHistoryScreenTest {
         suggestion: SuggestionModel? = null,
         assisted: Boolean = false,
         weightUnit: WeightUnit = WeightUnit.KG,
+        updatingRecords: Int? = null,
     ) {
         val exercise =
             WorkoutExerciseModel(
@@ -114,13 +118,14 @@ class WorkoutHistoryScreenTest {
                 currentExerciseId = "press",
                 primary = PrimaryAction.SetDone("set-1"),
                 weightUnit = weightUnit,
+                updatingRecords = updatingRecords,
             )
         rule.setContent {
             DenzTheme {
                 ProvideRegionalSettings {
                     WorkoutScreen(
                         state,
-                        WorkoutCallbacks(onApplySuggestion = { applied += it }),
+                        WorkoutCallbacks(onApplySuggestion = { applied += it }, onSetDone = { applied += it }),
                         exerciseTitle = { ExerciseTitle(it) },
                     )
                 }
@@ -229,5 +234,16 @@ class WorkoutHistoryScreenTest {
             assertThat(it.getBoundsInRoot().bottom <= viewport.bottom).isEqualTo(true)
         }
         rule.onNodeWithText(string(R.string.workout_set_done)).assertIsDisplayed()
+    }
+
+    @Test
+    fun aRecalculationShowsItsProgressBesideThePreviousRecordOfTheCurrentSet() {
+        show(updatingRecords = 40)
+
+        rule.onNodeWithText("Updating records 40%", useUnmergedTree = true).assertIsDisplayed()
+        rule.onAllNodesWithText("Updating records 40%", useUnmergedTree = true).assertCountEquals(1)
+        assertThat(texts(set1())).contains(PB)
+        rule.onNodeWithText(string(R.string.workout_set_done)).assertIsEnabled().performClick()
+        assertThat(applied).containsExactly("set-1")
     }
 }

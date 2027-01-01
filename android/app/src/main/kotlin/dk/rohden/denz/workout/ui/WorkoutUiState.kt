@@ -217,6 +217,8 @@ data class WorkoutUiState(
     /** Null while nobody rests. */
     val rest: RestModel? = null,
     val pbCelebration: PbCelebration? = null,
+    /** The percentage of a records recalculation that runs long, else null. */
+    val updatingRecords: Int? = null,
 ) {
     val units: UnitDefaults get() = UnitDefaults(weightUnit, distanceUnit)
 }

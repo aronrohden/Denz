@@ -27,6 +27,7 @@ import dk.rohden.denz.domain.workout.WorkoutEdit
 import dk.rohden.denz.domain.workout.historyKey
 import dk.rohden.denz.notifications.NotificationPermission
 import dk.rohden.denz.notifications.pinned.SessionInteractions
+import dk.rohden.denz.records.ui.updatingPercent
 import dk.rohden.denz.sync.data.UndoPeriod
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -164,6 +165,7 @@ class WorkoutViewModel
                 )
             }
         private var lastShown = WorkoutUiState()
+        private val updatingRecords = recordsRepository.status.updatingPercent()
 
         /** The values of the sets as the user types and steps them. */
         val values = ValueEditor(savedState, viewModelScope, store, edit, programs, ::active) { reference }
@@ -204,6 +206,7 @@ class WorkoutViewModel
             }.combine(
                 rest.stateOnceRestored,
             ) { shown, timer -> shown.withRest(timer?.takeIf { it.workoutId == workoutId }) }
+                .combine(updatingRecords) { shown, percent -> shown.copy(updatingRecords = percent) }
                 .flowOn(dispatcher)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), WorkoutUiState())
 

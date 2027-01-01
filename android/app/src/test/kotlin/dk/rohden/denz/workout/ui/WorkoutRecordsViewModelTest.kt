@@ -8,6 +8,8 @@ import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import dk.rohden.denz.data.masterdata.NewExercise
 import dk.rohden.denz.data.masterdata.NewOption
+import dk.rohden.denz.data.records.RecomputeStatus
+import dk.rohden.denz.data.records.RecordsRepository
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.program.SetKind
@@ -24,6 +26,7 @@ import dk.rohden.denz.domain.workout.SetValues
 import dk.rohden.denz.domain.workout.WORKOUT_START
 import dk.rohden.denz.domain.workout.WorkoutExercise
 import dk.rohden.denz.domain.workout.WorkoutSet
+import dk.rohden.denz.testing.GatedDispatcher
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.MasterDataFixture.Companion.defaultId
 import dk.rohden.denz.testing.MasterDataFixture.Companion.equipmentId
@@ -41,6 +44,7 @@ import java.util.Locale
 
 private const val EXERCISE = "exercise"
 private const val OPTION = "option"
+private const val SHOW_AFTER_MILLIS = 300L
 
 /** The records shown for exercises of each tracking type, and for those this version cannot read. */
 @RunWith(RobolectricTestRunner::class)
@@ -116,10 +120,13 @@ class WorkoutRecordsViewModelTest {
         data.storeFinishedWorkout(workoutId, WORKOUT_START.minus(Duration.ofDays(30L - earlier)), entry)
     }
 
-    private fun start(vararg entries: WorkoutExercise) {
+    private fun start(
+        vararg entries: WorkoutExercise,
+        records: RecordsRepository = workouts.records(),
+    ) {
         val workoutId = checkNotNull(workouts.await { workouts.starter.startQuick() })
         entries.forEach { workouts.store.apply(AddExercise(it)) }
-        viewModel = workouts.workoutViewModel(workoutId)
+        viewModel = workouts.workoutViewModel(workoutId, records)
     }
 
     private fun pending(id: String = EXERCISE) = listOf(WorkoutSet("$id-pending", 0, SetKind.Known.WORKING))
@@ -397,5 +404,62 @@ class WorkoutRecordsViewModelTest {
                 ?.name != null
         }
         assertThat(shown()).isNull()
+    }
+
+    private fun shownWeight() = shown()?.main?.value?.weightKg
+
+    private fun currentWeight(id: String) =
+        set(id)
+            ?.references
+            ?.pb
+            ?.main
+            ?.value
+            ?.weightKg
+
+    @Test
+    fun theShownRecordChangesWhenABetterSyncedLogArrives() {
+        exercise(TrackingType.Known.REPS_WEIGHT)
+        performed(TrackingType.Known.REPS_WEIGHT, SetValues(reps = 5, weightKg = 80.0))
+        start(entry(TrackingType.Known.REPS_WEIGHT, pending()))
+        harness.awaitTrue { shownWeight() == 80.0 }
+
+        performed(TrackingType.Known.REPS_WEIGHT, SetValues(reps = 5, weightKg = 85.0))
+
+        harness.awaitTrue { shownWeight() == 85.0 }
+    }
+
+    @Test
+    fun aLongRecalculationKeepsThePreviousRecordShowsProgressAndDoesNotBlockLogging() {
+        exercise(TrackingType.Known.REPS_WEIGHT)
+        performed(
+            TrackingType.Known.REPS_WEIGHT,
+            SetValues(reps = 3, weightKg = 90.0),
+            SetValues(reps = 5, weightKg = 80.0),
+        )
+        val gate = GatedDispatcher()
+        val records = workouts.records(gate)
+        val sets = List(2) { WorkoutSet("working-$it", it, SetKind.Known.WORKING) }
+        start(entry(TrackingType.Known.REPS_WEIGHT, sets), records = records)
+        harness.awaitTrue {
+            gate.runAll()
+            currentWeight("working-0") == 90.0
+        }
+
+        data.usePbMinReps(5)
+        gate.runUntil({ records.status.value is RecomputeStatus.Running }, between = harness::runCurrent)
+        harness.runCurrent()
+        assertThat(viewModel.uiState.value.updatingRecords).isNull()
+        harness.advanceBy(SHOW_AFTER_MILLIS)
+
+        harness.awaitTrue { viewModel.uiState.value.updatingRecords == 0 }
+        assertThat(currentWeight("working-0")).isEqualTo(90.0)
+        setDone("working-0", weightKg = 70)
+        assertThat(viewModel.uiState.value.updatingRecords).isEqualTo(0)
+        assertThat(currentWeight("working-1")).isEqualTo(90.0)
+
+        gate.open()
+        harness.awaitTrue {
+            currentWeight("working-1") == 80.0 && viewModel.uiState.value.updatingRecords == null
+        }
     }
 }

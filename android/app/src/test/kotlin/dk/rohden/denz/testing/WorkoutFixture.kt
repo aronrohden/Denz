@@ -162,7 +162,10 @@ internal class WorkoutFixture(
         RecordsRepository(data.database, data.exerciseRepository, dispatcher)
 
     /** The workout screen of [workoutId], registered with and collected until the [harness] closes. */
-    fun workoutViewModel(workoutId: String): WorkoutViewModel {
+    fun workoutViewModel(
+        workoutId: String,
+        records: RecordsRepository = records(),
+    ): WorkoutViewModel {
         val viewModel =
             checkNotNull(harness).register(
                 "workout",
@@ -175,7 +178,7 @@ internal class WorkoutFixture(
                     data.programRepository,
                     WorkoutGymReader(data.gymRepository, GymWeights(data.database, data.preferences, Dispatchers.Main)),
                     HistoryReader(data.database, Dispatchers.Main),
-                    records(),
+                    records,
                     recovery(),
                     MachineNoteRepository(data.database, data.queue, data.clock),
                     device,

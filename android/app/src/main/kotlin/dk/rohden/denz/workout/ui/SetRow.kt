@@ -38,6 +38,7 @@ import dk.rohden.denz.domain.workout.SetField
 import dk.rohden.denz.domain.workout.SetProgress
 import dk.rohden.denz.records.ui.PbBadge
 import dk.rohden.denz.records.ui.RecordsDetailContent
+import dk.rohden.denz.records.ui.UpdatingRecordsPill
 import dk.rohden.denz.records.ui.recordText
 import java.util.Locale
 
@@ -77,6 +78,8 @@ internal fun SetRow(
     fieldsModifier: Modifier = Modifier,
     /** Whether the set's new record is being celebrated. */
     celebrating: Boolean = false,
+    /** The percentage of a records recalculation to show on the PB line. */
+    updatingRecords: Int? = null,
 ) {
     val editable = set.status == SetProgress.COMPLETED && set.fields.isNotEmpty()
     val current = set.status == SetProgress.CURRENT
@@ -87,7 +90,17 @@ internal fun SetRow(
     val readAsOne = Modifier.setSemantics(set, onDetails = { details = true }, menu)
     val references: @Composable (Modifier) -> Unit = { placed ->
         set.references?.let {
-            ReferenceLine(label, it, assisted, units, details, { open -> details = open }, placed, celebrating)
+            ReferenceLine(
+                label,
+                it,
+                assisted,
+                units,
+                details,
+                { open -> details = open },
+                placed,
+                celebrating,
+                updatingRecords,
+            )
         }
     }
     // The fields of the current set come before the comparison, so that large text never pushes them down.
@@ -196,6 +209,7 @@ private fun ReferenceLine(
     onShowDetails: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     celebrating: Boolean = false,
+    updatingRecords: Int? = null,
 ) {
     val entries =
         listOfNotNull(
@@ -246,6 +260,7 @@ private fun ReferenceLine(
                     modifier = Modifier.align(Alignment.CenterVertically),
                 )
             }
+            updatingRecords?.let { UpdatingRecordsPill(it, Modifier.align(Alignment.CenterVertically)) }
         }
     }
 }
