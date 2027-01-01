@@ -2,31 +2,34 @@ package dk.rohden.denz.workout.ui
 
 import assertk.assertThat
 import assertk.assertions.containsExactly
+import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import dk.rohden.denz.data.masterdata.NewExercise
 import dk.rohden.denz.data.masterdata.NewOption
-import dk.rohden.denz.data.workout.toEntity
-import dk.rohden.denz.data.workout.toLogEntity
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.program.SetKind
 import dk.rohden.denz.domain.records.RecordType
 import dk.rohden.denz.domain.records.RecordValue
+import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.domain.workout.AddExercise
+import dk.rohden.denz.domain.workout.CompleteSet
+import dk.rohden.denz.domain.workout.EditValues
+import dk.rohden.denz.domain.workout.SetField
+import dk.rohden.denz.domain.workout.SetProgress
 import dk.rohden.denz.domain.workout.SetStatus
 import dk.rohden.denz.domain.workout.SetValues
 import dk.rohden.denz.domain.workout.WORKOUT_START
 import dk.rohden.denz.domain.workout.WorkoutExercise
 import dk.rohden.denz.domain.workout.WorkoutSet
-import dk.rohden.denz.domain.workout.WorkoutState
-import dk.rohden.denz.domain.workout.activeWorkout
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.MasterDataFixture.Companion.defaultId
 import dk.rohden.denz.testing.MasterDataFixture.Companion.equipmentId
 import dk.rohden.denz.testing.ViewModelHarness
 import dk.rohden.denz.testing.WorkoutFixture
+import dk.rohden.denz.testing.storeFinishedWorkout
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -34,6 +37,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.Duration
+import java.util.Locale
 
 private const val EXERCISE = "exercise"
 private const val OPTION = "option"
@@ -48,7 +52,10 @@ class WorkoutRecordsViewModelTest {
     private var earlier = 0
 
     @Before
-    fun setUp() = data.seed()
+    fun setUp() {
+        data.seed()
+        data.useWeightUnit(WeightUnit.KG)
+    }
 
     @After
     fun close() {
@@ -106,14 +113,7 @@ class WorkoutRecordsViewModelTest {
                 WorkoutSet("$workoutId-$index", index, SetKind.Known.WORKING, SetStatus.Known.COMPLETED, set)
             }
         val entry = entry(trackingType, sets, id, optionId, convention).copy(id = "$workoutId-entry")
-        val startedAt = WORKOUT_START.minus(Duration.ofDays(30L - earlier))
-        val workout =
-            activeWorkout(entry).copy(id = workoutId, state = WorkoutState.Known.COMPLETED, startedAt = startedAt)
-        runBlocking {
-            data.database.workoutDao().insert(workout.toLogEntity(startedAt))
-            data.database.workoutDao().insertExercises(listOf(entry.toEntity(workoutId, startedAt)))
-            data.database.workoutDao().insertSets(entry.sets.map { it.toEntity(workoutId, entry.id, startedAt) })
-        }
+        data.storeFinishedWorkout(workoutId, WORKOUT_START.minus(Duration.ofDays(30L - earlier)), entry)
     }
 
     private fun start(vararg entries: WorkoutExercise) {
@@ -217,6 +217,164 @@ class WorkoutRecordsViewModelTest {
                 .single { it.id == "later-entry" }
         assertThat(later.readOnly).isTrue()
         assertThat(later.sets.map { it.references }).containsExactly(null)
+    }
+
+    /** A press done before with 80 kg × 5, now with a warm-up and two working sets of 85 kg × 5 to do. */
+    private fun startPressAfterEarlierRecord() {
+        exercise(TrackingType.Known.REPS_WEIGHT)
+        performed(TrackingType.Known.REPS_WEIGHT, SetValues(reps = 5, weightKg = 80.0))
+        val warmUp = WorkoutSet("warm-up", 0, SetKind.Known.WARMUP)
+        val working = List(2) { WorkoutSet("working-$it", it + 1, SetKind.Known.WORKING) }
+        start(entry(TrackingType.Known.REPS_WEIGHT, listOf(warmUp) + working))
+        harness.awaitTrue { set("working-0")?.references?.pb != null }
+    }
+
+    private fun set(id: String) =
+        viewModel.uiState.value.exercises
+            .flatMap { it.sets }
+            .firstOrNull { it.id == id }
+
+    private fun beaten(id: String) =
+        set(id)
+            ?.references
+            ?.beaten
+            .orEmpty()
+            .map { it.type }
+
+    private fun complete(
+        id: String,
+        weightKg: Double = 85.0,
+    ) {
+        workouts.store.apply(CompleteSet(id, SetValues(reps = 5, weightKg = weightKg)))
+        harness.awaitTrue { set(id)?.status == SetProgress.COMPLETED }
+    }
+
+    private fun setDone(
+        id: String,
+        weightKg: Int = 85,
+    ) {
+        harness.awaitTrue { set(id)?.status == SetProgress.CURRENT }
+        viewModel.values.type(id, SetField.REPS, "5", Locale.US)
+        viewModel.values.type(id, SetField.WEIGHT, "$weightKg", Locale.US)
+        assertThat(viewModel.setDone(id)).isTrue()
+        harness.awaitTrue { set(id)?.status == SetProgress.COMPLETED }
+    }
+
+    @Test
+    fun aWarmUpThatBeatsTheRecordHasNoBadge() {
+        startPressAfterEarlierRecord()
+
+        complete("warm-up")
+
+        assertThat(beaten("warm-up")).isEmpty()
+        assertThat(viewModel.uiState.value.pbCelebration).isNull()
+    }
+
+    @Test
+    fun aSetCompletedOutsideTheScreenHasTheBadgeAndNoCelebration() {
+        startPressAfterEarlierRecord()
+        complete("warm-up")
+
+        complete("working-0")
+
+        assertThat(beaten("working-0")).containsExactly(RecordType.HEAVIEST, RecordType.E1RM)
+        assertThat(viewModel.uiState.value.pbCelebration).isNull()
+    }
+
+    @Test
+    fun aRecordSetWithSetDoneIsCelebratedUntilShown() {
+        startPressAfterEarlierRecord()
+        complete("warm-up")
+
+        setDone("working-0")
+
+        val celebration = checkNotNull(viewModel.uiState.value.pbCelebration)
+        assertThat(celebration.setId).isEqualTo("working-0")
+        assertThat(celebration.record.type).isEqualTo(RecordType.HEAVIEST)
+
+        viewModel.celebration.shown(celebration.id)
+
+        harness.awaitTrue { viewModel.uiState.value.pbCelebration == null }
+        assertThat(beaten("working-0")).containsExactly(RecordType.HEAVIEST, RecordType.E1RM)
+    }
+
+    @Test
+    fun aCelebrationNotShownBeforeTheScreenIsHiddenNeverPlays() {
+        startPressAfterEarlierRecord()
+        complete("warm-up")
+        setDone("working-0")
+        harness.awaitTrue { viewModel.uiState.value.pbCelebration != null }
+
+        viewModel.hidden()
+
+        harness.awaitTrue { viewModel.uiState.value.pbCelebration == null }
+        assertThat(beaten("working-0")).containsExactly(RecordType.HEAVIEST, RecordType.E1RM)
+    }
+
+    @Test
+    fun aSetThatOnlyALaterEditMakesARecordIsNotCelebrated() {
+        startPressAfterEarlierRecord()
+        complete("warm-up")
+        setDone("working-0", weightKg = 70)
+
+        workouts.store.apply(EditValues("working-0", SetValues(reps = 5, weightKg = 90.0)))
+
+        harness.awaitTrue {
+            set("working-0")
+                ?.references
+                ?.beaten
+                ?.firstOrNull()
+                ?.value
+                ?.weightKg == 90.0
+        }
+        assertThat(viewModel.uiState.value.pbCelebration).isNull()
+    }
+
+    @Test
+    fun aSetThatBecomesARecordOnlyAfterSetDoneIsNotCelebrated() {
+        startPressAfterEarlierRecord()
+        performed(TrackingType.Known.REPS_WEIGHT, SetValues(reps = 5, weightKg = 100.0))
+        harness.awaitTrue {
+            set("working-0")
+                ?.references
+                ?.pb
+                ?.main
+                ?.value
+                ?.weightKg == 100.0
+        }
+        complete("warm-up")
+        setDone("working-0")
+
+        // As when a synced correction takes the better earlier set away.
+        runBlocking {
+            val log = checkNotNull(data.database.workoutDao().findIncludingDeleted("earlier-2")).log
+            data.database.workoutDao().update(log.copy(deletedAt = MasterDataFixture.NOW))
+        }
+
+        harness.awaitTrue { beaten("working-0").isNotEmpty() }
+        assertThat(viewModel.uiState.value.pbCelebration).isNull()
+    }
+
+    /** Nothing here signs in or reaches a network: the records come from what the device has stored. */
+    @Test
+    fun anOfflineSignedOutDeviceDetectsANewRecordAsTheSetIsDone() {
+        startPressAfterEarlierRecord()
+        complete("warm-up")
+
+        setDone("working-0")
+
+        assertThat(beaten("working-0")).containsExactly(RecordType.HEAVIEST, RecordType.E1RM)
+    }
+
+    @Test
+    fun editingARecordSetSoThatItIsNoRecordRemovesItsBadge() {
+        startPressAfterEarlierRecord()
+        complete("warm-up")
+        complete("working-0")
+
+        workouts.store.apply(EditValues("working-0", SetValues(reps = 5, weightKg = 70.0)))
+
+        harness.awaitTrue { beaten("working-0").isEmpty() }
     }
 
     @Test

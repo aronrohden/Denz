@@ -1,5 +1,6 @@
 package dk.rohden.denz.designsystem
 
+import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -13,6 +14,7 @@ import dk.rohden.denz.domain.workout.SetValues
 import java.math.BigDecimal
 
 private const val WEIGHT_DIGITS = 2
+private const val SECONDS_PER_SPOKEN_MINUTE = 60
 private const val DISTANCE_DIGITS = 3
 private const val METRES_PER_KILOMETRE = 1_000
 
@@ -68,4 +70,14 @@ fun distanceText(
             stringResource(unit.labelResourceId),
         )
     }
+}
+
+/** A duration as a screen reader should say it. */
+fun Resources.spokenDuration(seconds: Int): String {
+    val minutes = seconds / SECONDS_PER_SPOKEN_MINUTE
+    val rest = seconds % SECONDS_PER_SPOKEN_MINUTE
+    return listOfNotNull(
+        minutes.takeIf { it > 0 }?.let { getQuantityString(R.plurals.exercise_cooldown_minutes, it, it) },
+        rest.takeIf { it > 0 || minutes == 0 }?.let { getQuantityString(R.plurals.exercise_cooldown_seconds, it, it) },
+    ).joinToString(" ")
 }

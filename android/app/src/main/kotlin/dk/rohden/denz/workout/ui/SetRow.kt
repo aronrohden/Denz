@@ -36,6 +36,7 @@ import dk.rohden.denz.designsystem.setValuesText
 import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.workout.SetField
 import dk.rohden.denz.domain.workout.SetProgress
+import dk.rohden.denz.records.ui.PbBadge
 import dk.rohden.denz.records.ui.RecordsDetailContent
 import dk.rohden.denz.records.ui.recordText
 import java.util.Locale
@@ -74,6 +75,8 @@ internal fun SetRow(
     actions: SetActions,
     modifier: Modifier = Modifier,
     fieldsModifier: Modifier = Modifier,
+    /** Whether the set's new record is being celebrated. */
+    celebrating: Boolean = false,
 ) {
     val editable = set.status == SetProgress.COMPLETED && set.fields.isNotEmpty()
     val current = set.status == SetProgress.CURRENT
@@ -84,7 +87,7 @@ internal fun SetRow(
     val readAsOne = Modifier.setSemantics(set, onDetails = { details = true }, menu)
     val references: @Composable (Modifier) -> Unit = { placed ->
         set.references?.let {
-            ReferenceLine(label, it, assisted, units, details, { open -> details = open }, placed)
+            ReferenceLine(label, it, assisted, units, details, { open -> details = open }, placed, celebrating)
         }
     }
     // The fields of the current set come before the comparison, so that large text never pushes them down.
@@ -192,6 +195,7 @@ private fun ReferenceLine(
     detailsVisible: Boolean,
     onShowDetails: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    celebrating: Boolean = false,
 ) {
     val entries =
         listOfNotNull(
@@ -210,14 +214,16 @@ private fun ReferenceLine(
         records?.main?.let {
             stringResource(R.string.workout_reference_pb, recordText(it, records.convention, units))
         }
-    val recordDetails: (@Composable () -> Unit)? = records?.let { { RecordsDetailContent(it, units) } }
+    val beaten = references.beaten
+    val recordDetails: (@Composable () -> Unit)? =
+        records?.let { { RecordsDetailContent(it, units, beaten = beaten) } }
     val show by rememberUpdatedState(onShowDetails)
     DetailPopup(
         detail = PillDetail(title, entries.joinToString("\n") { it.second }),
         visible = detailsVisible,
         onDismiss = { onShowDetails(false) },
         modifier = modifier,
-        forceSheet = records != null && records.all.size > MAX_TOOLTIP_RECORDS,
+        forceSheet = records != null && records.all.size + beaten.size > MAX_TOOLTIP_RECORDS,
         details = recordDetails,
     ) {
         // A tap without its own semantics keeps the line part of the set for a screen reader.
@@ -230,11 +236,14 @@ private fun ReferenceLine(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.Center,
         ) {
+            val named = beaten.firstOrNull()
+            if (records != null && named != null) PbBadge(named.type, records.convention, celebrating)
             (entries.map { it.first } + listOfNotNull(pb)).forEach { short ->
                 Text(
                     text = short,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.CenterVertically),
                 )
             }
         }

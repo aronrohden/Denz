@@ -175,21 +175,25 @@ class WorkoutViewModel
 
         val notes = NoteEditor(edit, machineNoteRepository, ::active) { reference }
 
+        val celebration = NewRecordCelebration()
+
         val uiState: StateFlow<WorkoutUiState> =
             combine(
                 workout,
                 references,
                 values.drafts,
-                lastSet,
+                combine(lastSet, celebration.fresh, ::Pair),
                 changes.offered.change,
-            ) { current, known, drafts, undo, change ->
+            ) { current, known, drafts, (undo, completed), change ->
                 reference = known
                 // What was last shown stays while the screen is leaving.
                 lastShown =
                     if (current == null) {
                         lastShown.copy(loaded = true, gone = true, finished = finished)
                     } else {
-                        workoutUiState(current, known, drafts).copy(
+                        val shown = workoutUiState(current, known, drafts)
+                        shown.copy(
+                            pbCelebration = completed?.let { celebration.of(it, current, known, shown) },
                             canUndoSet = undo != null,
                             undo = change?.prompt,
                             keepScreenOn = known.device.keepScreenOnDuringWorkouts,
@@ -220,6 +224,7 @@ class WorkoutViewModel
 
         fun hidden() {
             onScreen.value = false
+            celebration.clear()
             values.flush()
         }
 
@@ -229,6 +234,8 @@ class WorkoutViewModel
             val current = active()
             val completed = current?.let { completion(it, setId) } ?: return false
             val inverse = completed.inverse(current)
+            // Before the edit, so that the completed set and its celebration are shown together.
+            celebration.setDone(setId)
             edit(completed)
             values.clearDrafts(setId)
             current.entryOfSet(setId)?.let { changes.offered.onSetCompleted(it.id) }
@@ -251,6 +258,7 @@ class WorkoutViewModel
             val inverse = lastSet.value ?: return
             undoOffer?.cancel()
             lastSet.value = null
+            celebration.clear()
             edit(inverse)
         }
 

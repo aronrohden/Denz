@@ -114,6 +114,7 @@ fun WorkoutRoute(
         replacing = null
     }
     LeaveWhenGone(state, onNavigateUp, onShowLog)
+    CelebrateOnThisDevice(state, viewModel.celebration::shown)
     AskOnFirstWorkoutStart(viewModel.notificationPermission)
     FollowVisibility(onShow = viewModel::opened, onHide = viewModel::hidden)
 
@@ -285,7 +286,7 @@ private fun WorkoutContent(
                 ) { sheetPadding -> currentPane(Modifier.fillMaxSize(), sheetPadding) }
             }
         }
-        RestAnnouncer(state.rest)
+        WorkoutAnnouncers(state)
     }
     val change = current?.change
     if (change != null && current.id == changing) {
@@ -395,6 +396,7 @@ internal fun LazyListScope.sets(
                     onRemove = callbacks.onRemoveSet,
                 ),
             fieldsModifier = if (set.status == SetProgress.CURRENT) currentFields else Modifier,
+            celebrating = set.id == state.pbCelebration?.setId,
         )
     }
     val addNote = exercise.canNote && exercise.note == null

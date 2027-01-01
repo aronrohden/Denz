@@ -53,6 +53,20 @@ class CurrentRecords internal constructor(
         sets.filter(current::matches).sortedWith(setOrder).forEach { best.record(it, current) }
         return CurrentRecords(current, best)
     }
+
+    /**
+     * By set id, the records that each of [sets] beats when they are done after these. Sets that beat none are left
+     * out.
+     */
+    fun beatenBy(sets: List<RecordSet>): Map<String, List<RecordEvent>> {
+        val current = setup ?: return emptyMap()
+        val best = bySlot.toMutableMap()
+        return sets
+            .filter(current::matches)
+            .sortedWith(setOrder)
+            .associate { set -> set.setId to best.record(set, current).filter { it.previous != null } }
+            .filterValues { it.isNotEmpty() }
+    }
 }
 
 /** Every record of a [RecordKey] as it was set, from one walk over its sets. */

@@ -28,6 +28,9 @@ class DenzMotionTest {
         assertThat(durationTokens["NAVIGATION_MILLIS"]).isEqualTo(250)
         assertThat(durationTokens["TOP_LEVEL_SWITCH_MILLIS"]).isEqualTo(200)
         assertThat(durationTokens["COMPONENT_MILLIS"]).isEqualTo(150)
+        assertThat(durationTokens["CELEBRATION_MILLIS"]).isEqualTo(300)
+        assertThat(durationTokens["CELEBRATION_SETTLE_MILLIS"]).isEqualTo(200)
+        assertThat(DenzMotion.CELEBRATION_SCALE).isEqualTo(0.92f)
     }
 
     @Test

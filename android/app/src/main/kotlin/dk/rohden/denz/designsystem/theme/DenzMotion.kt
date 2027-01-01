@@ -16,6 +16,9 @@ object DenzMotion {
     const val TOP_LEVEL_SWITCH_MILLIS = 200
     const val COMPONENT_MILLIS = 150
     const val PREDICTIVE_BACK_SCALE = 0.9f
+    const val CELEBRATION_MILLIS = 300
+    const val CELEBRATION_SETTLE_MILLIS = 200
+    const val CELEBRATION_SCALE = 0.92f
 
     private const val SLIDE_DIVISOR = 10
     private const val FADE_THROUGH_OUT_MILLIS = TOP_LEVEL_SWITCH_MILLIS * 2 / 5

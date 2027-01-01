@@ -15,7 +15,7 @@ import dk.rohden.denz.domain.gym.PlateResult
 import dk.rohden.denz.domain.gym.WEIGHT_TOLERANCE_KG
 import dk.rohden.denz.domain.gym.WeightProfile
 import dk.rohden.denz.domain.program.SetKind
-import dk.rohden.denz.domain.records.CurrentRecords
+import dk.rohden.denz.domain.records.LiveKeyRecords
 import dk.rohden.denz.domain.records.LiveRecords
 import dk.rohden.denz.domain.records.RecordKey
 import dk.rohden.denz.domain.records.RecordTimeline
@@ -46,6 +46,7 @@ import dk.rohden.denz.domain.workout.WorkoutSet
 import dk.rohden.denz.domain.workout.get
 import dk.rohden.denz.domain.workout.historyKey
 import dk.rohden.denz.domain.workout.with
+import dk.rohden.denz.records.ui.ShownRecord
 import dk.rohden.denz.records.ui.ShownRecords
 import dk.rohden.denz.records.ui.shownRecords
 import dk.rohden.denz.recovery.ui.RecoveryPillModel
@@ -57,6 +58,8 @@ data class SetReferences(
     val target: SetValues? = null,
     val last: SetValues? = null,
     val pb: ShownRecords? = null,
+    /** The records the set beat when it was done, the one to name first. */
+    val beaten: List<ShownRecord> = emptyList(),
 )
 
 /** The offered weight and how much it differs from the hardest of last time. */
@@ -213,6 +216,7 @@ data class WorkoutUiState(
     val setDoneHaptics: Boolean = false,
     /** Null while nobody rests. */
     val rest: RestModel? = null,
+    val pbCelebration: PbCelebration? = null,
 ) {
     val units: UnitDefaults get() = UnitDefaults(weightUnit, distanceUnit)
 }
@@ -302,7 +306,7 @@ internal fun workoutUiState(
                         records[entry.recordKey],
                     ).copy(change = entry.changeModel(reference))
             } else {
-                model
+                model.withNewRecords(records[entry.recordKey])
             }
         }
     return WorkoutUiState(
@@ -417,11 +421,11 @@ private fun WorkoutExercise.toModel(
 private fun WorkoutExerciseModel.withHistory(
     entry: WorkoutExercise,
     reference: WorkoutReference,
-    records: CurrentRecords?,
+    records: LiveKeyRecords?,
 ): WorkoutExerciseModel {
     val history = reference.history[entry.historyKey]
     val lastResult = history?.lastResult.orEmpty()
-    val pb = records?.let(::shownRecords)
+    val pb = records?.let { shownRecords(it.records) }
     val suggestion = reference.suggestion(entry)
     val stored = entry.sets.associateBy { it.id }
 
@@ -436,8 +440,13 @@ private fun WorkoutExerciseModel.withHistory(
                         target = recorded(stored.getValue(set.id).targets.takeIf { entry.showsTargets }),
                         last = recorded(LastResultRule.at(lastResult, number - 1)),
                         pb = pb,
+                        beaten = records.beatenBy(set.id),
                     )
-                val shown = references.target != null || references.last != null || references.pb?.main != null
+                val shown =
+                    references.target != null ||
+                        references.last != null ||
+                        references.pb?.main != null ||
+                        references.beaten.isNotEmpty()
                 set.copy(references = references.takeIf { shown })
             },
         firstTime = FirstTimeRule.applies(history),

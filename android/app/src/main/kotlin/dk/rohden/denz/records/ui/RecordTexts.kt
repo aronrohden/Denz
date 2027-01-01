@@ -1,5 +1,6 @@
 package dk.rohden.denz.records.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -84,53 +85,7 @@ fun recordLineText(
     convention: WeightConvention,
     units: UnitDefaults,
 ): String {
-    val unit = units.weightUnit
     val regional = LocalRegionalSettings.current
-    val value = record.value
-    val named =
-        when (record.type) {
-            RecordType.HEAVIEST -> {
-                stringResource(R.string.record_heaviest, recordText(record, convention, units))
-            }
-
-            RecordType.LEAST_ASSISTANCE -> {
-                stringResource(R.string.record_least_assistance, recordText(record, convention, units))
-            }
-
-            RecordType.E1RM -> {
-                stringResource(R.string.record_estimated_one_rep_max, recordText(record, convention, units))
-            }
-
-            RecordType.REPS_AT_WEIGHT -> {
-                stringResource(
-                    R.string.record_reps_at_weight,
-                    weightMeasure(checkNotNull(value.weightKg), convention, unit, enteredDigits(unit)),
-                    checkNotNull(value.reps),
-                )
-            }
-
-            RecordType.MOST_REPS -> {
-                stringResource(R.string.record_most_reps, checkNotNull(value.reps))
-            }
-
-            RecordType.LONGEST_DURATION, RecordType.LONGEST_DISTANCE -> {
-                stringResource(R.string.record_longest, recordText(record, convention, units))
-            }
-
-            RecordType.FASTEST_PACE -> {
-                stringResource(R.string.record_fastest_pace, recordText(record, convention, units))
-            }
-
-            RecordType.HEAVIEST_AT_DISTANCE -> {
-                val name =
-                    if (convention == WeightConvention.Known.ASSISTED) {
-                        R.string.record_least_assistance
-                    } else {
-                        R.string.record_heaviest
-                    }
-                stringResource(name, recordText(record, convention, units))
-            }
-        }
     val day =
         formatDate(
             Instant.ofEpochMilli(record.achievedAtMillis),
@@ -138,8 +93,102 @@ fun recordLineText(
             regional.datePattern,
             regional.locale,
         )
-    return stringResource(R.string.record_dated, named, day)
+    return stringResource(R.string.record_dated, recordNamedText(record, convention, units), day)
 }
+
+/** A record with its name, such as "Heaviest 85 kg × 5". */
+@Composable
+fun recordNamedText(
+    record: ShownRecord,
+    convention: WeightConvention,
+    units: UnitDefaults,
+): String {
+    val unit = units.weightUnit
+    val value = record.value
+    return when (record.type) {
+        RecordType.HEAVIEST -> {
+            stringResource(R.string.record_heaviest, recordText(record, convention, units))
+        }
+
+        RecordType.LEAST_ASSISTANCE -> {
+            stringResource(R.string.record_least_assistance, recordText(record, convention, units))
+        }
+
+        RecordType.E1RM -> {
+            stringResource(R.string.record_estimated_one_rep_max, recordText(record, convention, units))
+        }
+
+        RecordType.REPS_AT_WEIGHT -> {
+            stringResource(
+                R.string.record_reps_at_weight,
+                weightMeasure(checkNotNull(value.weightKg), convention, unit, enteredDigits(unit)),
+                checkNotNull(value.reps),
+            )
+        }
+
+        RecordType.MOST_REPS -> {
+            stringResource(R.string.record_most_reps, checkNotNull(value.reps))
+        }
+
+        RecordType.LONGEST_DURATION, RecordType.LONGEST_DISTANCE -> {
+            stringResource(R.string.record_longest, recordText(record, convention, units))
+        }
+
+        RecordType.FASTEST_PACE -> {
+            stringResource(R.string.record_fastest_pace, recordText(record, convention, units))
+        }
+
+        RecordType.HEAVIEST_AT_DISTANCE -> {
+            val name =
+                if (convention == WeightConvention.Known.ASSISTED) {
+                    R.string.record_least_assistance
+                } else {
+                    R.string.record_heaviest
+                }
+            stringResource(name, recordText(record, convention, units))
+        }
+    }
+}
+
+/** The name of a record type, as on the "New PB" badge. */
+@StringRes
+internal fun recordNameResourceId(
+    type: RecordType,
+    convention: WeightConvention,
+): Int =
+    when (type) {
+        RecordType.HEAVIEST -> {
+            R.string.record_name_heaviest
+        }
+
+        RecordType.LEAST_ASSISTANCE -> {
+            R.string.record_name_least_assistance
+        }
+
+        RecordType.E1RM -> {
+            R.string.record_name_estimated_one_rep_max
+        }
+
+        RecordType.REPS_AT_WEIGHT, RecordType.MOST_REPS -> {
+            R.string.record_name_most_reps
+        }
+
+        RecordType.LONGEST_DURATION, RecordType.LONGEST_DISTANCE -> {
+            R.string.record_name_longest
+        }
+
+        RecordType.FASTEST_PACE -> {
+            R.string.record_name_fastest_pace
+        }
+
+        RecordType.HEAVIEST_AT_DISTANCE -> {
+            if (convention == WeightConvention.Known.ASSISTED) {
+                R.string.record_name_least_assistance
+            } else {
+                R.string.record_name_heaviest
+            }
+        }
+    }
 
 // A converted weight is rounded more, as its further decimals were never entered.
 private fun enteredDigits(unit: WeightUnit) = if (unit == WeightUnit.KG) KILOGRAM_DIGITS else CONVERTED_DIGITS

@@ -1069,6 +1069,48 @@
     <string name="record_pace">%1$s /%2$s</string>
     <string name="record_weight_over_distance">%1$s · %2$s</string>
     <string name="record_dated">%1$s (%2$s)</string>
+    <string name="record_new_in_this_set">New records in this set</string>
+    <string name="record_all">All records</string>
+    <string name="record_new_personal_record">New personal record</string>
+    <string name="record_new_pb">New PB · %1$s</string>
+    <string name="record_name_heaviest">Heaviest</string>
+    <string name="record_name_least_assistance">Least assistance</string>
+    <string name="record_name_estimated_one_rep_max">Estimated 1RM</string>
+    <string name="record_name_most_reps">Most reps</string>
+    <string name="record_name_longest">Longest</string>
+    <string name="record_name_fastest_pace">Fastest pace</string>
+    <string name="record_announcement">New personal record, %1$s, %2$s</string>
+    <string name="record_spoken_name_heaviest">heaviest</string>
+    <string name="record_spoken_name_least_assistance">least assistance</string>
+    <string name="record_spoken_name_estimated_one_rep_max">estimated 1RM</string>
+    <string name="record_spoken_name_most_reps">most reps</string>
+    <string name="record_spoken_name_longest">longest</string>
+    <string name="record_spoken_name_fastest_pace">fastest pace</string>
+    <string name="record_spoken_times">%1$s times %2$d</string>
+    <string name="record_spoken_added_weight">plus %1$s</string>
+    <string name="record_spoken_over_distance">%1$s over %2$s</string>
+    <string name="record_spoken_pace_per_kilometre">%1$s per kilometre</string>
+    <string name="record_spoken_pace_per_mile">%1$s per mile</string>
+    <plurals name="record_spoken_kilograms">
+        <item quantity="one">%1$s kilogram</item>
+        <item quantity="other">%1$s kilograms</item>
+    </plurals>
+    <plurals name="record_spoken_pounds">
+        <item quantity="one">%1$s pound</item>
+        <item quantity="other">%1$s pounds</item>
+    </plurals>
+    <plurals name="record_spoken_metres">
+        <item quantity="one">%1$s metre</item>
+        <item quantity="other">%1$s metres</item>
+    </plurals>
+    <plurals name="record_spoken_kilometres">
+        <item quantity="one">%1$s kilometre</item>
+        <item quantity="other">%1$s kilometres</item>
+    </plurals>
+    <plurals name="record_spoken_miles">
+        <item quantity="one">%1$s mile</item>
+        <item quantity="other">%1$s miles</item>
+    </plurals>
     <plurals name="workout_reps">
         <item quantity="one">%1$d rep</item>
         <item quantity="other">%1$d reps</item>

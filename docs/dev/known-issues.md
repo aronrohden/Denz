@@ -106,6 +106,8 @@ the test in the report. If it fails again, treat it as real. Causes are unconfir
   PR edits, and a new run cancels the one in progress. Finish the title and body when creating the PR; a later edit
   starts the checks again, so wait for them. If they stay "Expected" and no `infra` run is active for the head commit,
   `gh run rerun <id>` the cancelled run for that commit.
+- **`git push` fails with `RPC failed; HTTP 401`** although `gh auth status` is fine: seen when the push held many
+  screenshot goldens (over git's 1 MB default buffer). `git -c http.postBuffer=157286400 push` went through.
 - **A temporary worktree cannot be deleted ("Filename too long")**: create worktrees under a short path. For an existing
   one try `git -c core.longpaths=true worktree remove <path>` (untested).
 

@@ -1,10 +1,15 @@
 package dk.rohden.denz.screenshot
 
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.SemanticsProperties.EditableText
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -103,6 +108,73 @@ class WorkoutRecordTypesScreenshotTest(
             RecordType.HEAVIEST_AT_DISTANCE to RecordValue(weightKg = 32.0, distanceM = 30.0),
             convention = WeightConvention.Known.PER_HAND,
         )
+
+    @Test
+    fun aNewRecordInGreyscaleMatchesItsGolden() {
+        val heaviest =
+            ShownRecord(
+                RecordType.HEAVIEST,
+                RecordValue(weightKg = 82.5, reps = 5),
+                Instant.parse("2027-01-05T09:00:00Z").toEpochMilli(),
+            )
+        val records = ShownRecords(WeightConvention.Known.TOTAL_INCL_BAR, heaviest, listOf(heaviest))
+
+        fun set(
+            number: Int,
+            status: SetProgress,
+            references: SetReferences,
+        ) = WorkoutSetModel(
+            id = "set-$number",
+            number = number,
+            status = status,
+            values = SetValues(5, 82.5),
+            fields = listOf(SetField.REPS, SetField.WEIGHT),
+            references = references,
+        )
+        val state =
+            WorkoutUiState(
+                loaded = true,
+                name = "Push",
+                exercises =
+                    listOf(
+                        WorkoutExerciseModel(
+                            id = "exercise",
+                            name = ExerciseName("Barbell", "Bench press", "Barbell Bench press"),
+                            sets =
+                                listOf(
+                                    set(
+                                        1,
+                                        SetProgress.COMPLETED,
+                                        SetReferences(pb = records, beaten = listOf(heaviest)),
+                                    ),
+                                    set(2, SetProgress.CURRENT, SetReferences(pb = records)),
+                                ),
+                        ),
+                    ),
+                currentExerciseId = "exercise",
+                primary = PrimaryAction.SetDone("set-2"),
+            )
+        rule.setContent {
+            MatrixHost {
+                ProvideRegionalSettings {
+                    WorkoutScreen(
+                        state,
+                        WorkoutCallbacks(),
+                        exerciseTitle = { ExerciseTitle(it) },
+                        modifier =
+                            Modifier.graphicsLayer {
+                                colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+                            },
+                    )
+                }
+            }
+        }
+
+        val fieldTexts = rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().flatMap { it.texts() }
+        rule.checkAccessibility(exemptingTheValueFieldsFromContrast(*fieldTexts.toTypedArray()))
+        rule.onNodeWithText("New PB · Heaviest", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        captureScreenRoboImage("src/test/screenshots/WorkoutNewRecordGreyscale_${case.name}.png")
+    }
 
     private fun assertRecords(
         subject: String,

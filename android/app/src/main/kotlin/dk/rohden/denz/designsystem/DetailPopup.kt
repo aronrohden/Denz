@@ -84,7 +84,7 @@ private fun DetailSheet(
                 .padding(horizontal = 24.dp, vertical = 8.dp),
         ) {
             Text(detail.title, style = MaterialTheme.typography.titleLarge)
-            detail.reason.split("\n\n").forEach { reason ->
+            detail.reason.split("\n\n").filter { it.isNotEmpty() }.forEach { reason ->
                 Text(reason, style = MaterialTheme.typography.bodyLarge)
             }
             details?.invoke()
@@ -133,7 +133,7 @@ private fun DetailTooltip(
                 },
             ) {
                 Column {
-                    Text(detail.reason)
+                    if (detail.reason.isNotEmpty()) Text(detail.reason)
                     details?.invoke()
                 }
             }
