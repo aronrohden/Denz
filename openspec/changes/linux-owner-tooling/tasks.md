@@ -41,7 +41,7 @@ Rules for every task:
 - [ ] 5.4 **Owner, Windows PC**: run the full `infra/owner/test-owner.ps1` once on the final commit of the pushed branch, from a disposable source-only copy. Verify that it ends without an error. A later fix to shared owner code needs it again
 - [x] 5.5 **Live, read-only, after the owner's yes**: run `infra/owner/verify.ps1 StateStorage` on Linux under the owner's sign-in. Verify `Verified: StateStorage.` and exit `0`, and record the sanitized result in `infra/verification.md`
 - [x] 5.6 **Live, plan only, after the owner's yes**: run `infra/apply-dev.ps1 -PlanOnly` on Linux from the committed branch. Verify `no changes` for both roots and exit `0`, and record the sanitized result. If it shows changes, apply nothing, report them and delete the kept plan
-- [ ] 5.7 Draft the PR text with the accepted Linux difference, the results of 5.2 to 5.6 and **Outstanding verification**: the tasks in slice 6, `Protected` and `Package` on Linux, and a first real apply from Linux
+- [x] 5.7 Draft the PR text with the accepted Linux difference, the results of 5.2 to 5.6 and **Outstanding verification**: the tasks in slice 6, `Protected` and `Package` on Linux, and a first real apply from Linux
 
 ## 6. After the merge: dev is checked from Linux against `main`
 
