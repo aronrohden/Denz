@@ -32,6 +32,7 @@ import dk.rohden.denz.designsystem.DenzIcons
 import dk.rohden.denz.designsystem.DenzScaffold
 import dk.rohden.denz.designsystem.PinnedActionBar
 import dk.rohden.denz.designsystem.cappedContentWidth
+import dk.rohden.denz.records.ui.Celebration
 
 const val SUMMARY_LIST_TAG = "workout_summary_list"
 
@@ -40,6 +41,7 @@ data class SummaryCallbacks(
     val onEditLog: () -> Unit = {},
     val onReview: () -> Unit = {},
     val onDismissReview: () -> Unit = {},
+    val onCelebrated: () -> Unit = {},
 )
 
 @Composable
@@ -58,14 +60,20 @@ fun WorkoutSummaryRoute(
         callbacks =
             SummaryCallbacks(
                 onDone = onDone,
-                onEditLog = onEditLog,
+                onEditLog = {
+                    viewModel.setCelebrated()
+                    onEditLog()
+                },
                 onReview = {
                     viewModel.markReviewed()
+                    viewModel.setCelebrated()
                     onEditLog()
                 },
                 onDismissReview = viewModel::markReviewed,
+                onCelebrated = viewModel::setCelebrated,
             ),
         modifier = modifier,
+        bodyCard = {},
     )
 }
 
@@ -74,7 +82,10 @@ fun WorkoutSummaryScreen(
     state: SummaryUiState,
     callbacks: SummaryCallbacks,
     modifier: Modifier = Modifier,
+    bodyCard: @Composable () -> Unit = {},
 ) {
+    // Above the list, so that an entry that is scrolled out and back does not celebrate again.
+    val celebration = rememberSummaryCelebration(state, callbacks.onCelebrated)
     DenzScaffold(
         title = state.name,
         modifier = modifier,
@@ -93,8 +104,15 @@ fun WorkoutSummaryScreen(
                 contentPadding = padding,
             ) {
                 when {
-                    state.discarded -> item(key = "discarded") { Headline(R.string.summary_discarded) }
-                    state.loaded -> SummarySections.order(state).forEach { section(it, state, callbacks) }
+                    state.discarded -> {
+                        item(key = "discarded") { Headline(R.string.summary_discarded) }
+                    }
+
+                    state.loaded -> {
+                        SummarySections.order(state).forEach {
+                            section(it, state, callbacks, celebration, bodyCard)
+                        }
+                    }
                 }
             }
         }
@@ -105,6 +123,8 @@ private fun LazyListScope.section(
     section: SummarySection,
     state: SummaryUiState,
     callbacks: SummaryCallbacks,
+    celebration: Celebration,
+    bodyCard: @Composable () -> Unit,
 ) {
     when (section) {
         SummarySection.REVIEW_NOTE -> {
@@ -119,8 +139,12 @@ private fun LazyListScope.section(
         }
 
         SummarySection.VICTORIES -> {
-            item(key = section) { VictoryHeader(state.victories.size, state.updatingRecords) }
-            items(state.victories, key = { it.id }) { VictoryEntry(it, state.units) }
+            if (state.victories.isNotEmpty()) {
+                item(key = section) { VictoryHeader(state.victories.size, state.updatingRecords, celebration) }
+                items(state.victories, key = { it.id }) { VictoryEntry(it, state.units, celebration) }
+            }
+            items(state.achievements, key = { "achievement/${it.id}" }) { AchievementEntry(it, celebration) }
+            items(state.goals, key = { "goal/${it.goalId}" }) { GoalProgressEntry(it) }
         }
 
         SummarySection.NOTHING_LOGGED -> {
@@ -137,6 +161,10 @@ private fun LazyListScope.section(
 
         SummarySection.VOLUME -> {
             item(key = section) { VolumeBlock(state) }
+        }
+
+        SummarySection.BODY_CARD -> {
+            item(key = section) { bodyCard() }
         }
     }
 }

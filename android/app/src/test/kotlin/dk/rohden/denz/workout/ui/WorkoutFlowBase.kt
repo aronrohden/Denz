@@ -50,6 +50,9 @@ import dk.rohden.denz.data.schedule.ScheduleRepository
 import dk.rohden.denz.data.schedule.ScheduleResumeEvents
 import dk.rohden.denz.data.schedule.ScheduleWriter
 import dk.rohden.denz.data.schedule.ScheduleZoneProvider
+import dk.rohden.denz.data.summary.NoBodyCard
+import dk.rohden.denz.data.summary.NoSessionAchievements
+import dk.rohden.denz.data.summary.NoSessionGoalProgress
 import dk.rohden.denz.data.workout.ClosedWorkouts
 import dk.rohden.denz.data.workout.HistoryReader
 import dk.rohden.denz.data.workout.MachineNoteRepository
@@ -448,13 +451,19 @@ internal abstract class WorkoutFlowBase {
         return viewModel(entry) {
             sharing.end(
                 WorkoutSummaryViewModel(
-                    SavedStateHandle(mapOf("workoutId" to destination.workoutId)),
+                    SavedStateHandle(
+                        mapOf("workoutId" to destination.workoutId, "fromFinish" to destination.fromFinish),
+                    ),
                     workouts.store,
                     workouts.repository,
                     data.exerciseRepository,
                     data.programRepository,
                     NoBodyweight(),
                     workouts.records(Dispatchers.Default),
+                    NoSessionAchievements(),
+                    NoSessionGoalProgress(),
+                    NoBodyCard(),
+                    workouts.device,
                     Dispatchers.Default,
                 ),
             )

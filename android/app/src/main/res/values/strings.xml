@@ -1136,6 +1136,12 @@
         <item quantity="one">%1$d of %2$d exercise done, %3$d skipped</item>
         <item quantity="other">%1$d of %2$d exercises done, %3$d skipped</item>
     </plurals>
+    <string name="summary_achievement">Achievement earned</string>
+    <string name="summary_goal_achieved">Goal achieved</string>
+    <string name="summary_goal_progress">Goal progress</string>
+    <string name="summary_goal_change">%1$s %2$s → %3$s</string>
+    <string name="summary_goal_change_spoken">%1$s, from %2$s to %3$s</string>
+    <string name="summary_percent">%1$d%%</string>
     <string name="summary_workout_done">Workout done</string>
     <string name="summary_no_sets">No sets logged</string>
     <string name="summary_discarded">This workout was discarded</string>

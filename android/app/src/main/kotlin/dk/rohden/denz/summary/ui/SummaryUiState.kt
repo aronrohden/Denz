@@ -1,6 +1,8 @@
 package dk.rohden.denz.summary.ui
 
 import androidx.compose.runtime.Immutable
+import dk.rohden.denz.data.summary.SessionAchievement
+import dk.rohden.denz.data.summary.SessionGoalProgress
 import dk.rohden.denz.domain.comparison.Comparison
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.records.RecordValue
@@ -37,6 +39,8 @@ data class SummaryUiState(
     /** Set while the note of an auto-finish is to be reviewed. */
     val skippedByAutoFinish: Int? = null,
     val victories: List<SummaryVictory> = emptyList(),
+    val achievements: List<SessionAchievement> = emptyList(),
+    val goals: List<SessionGoalProgress> = emptyList(),
     /** Set while the records are being worked out again for long enough to tell. */
     val updatingRecords: Int? = null,
     val stats: SessionStats = SessionStats(),
@@ -47,4 +51,8 @@ data class SummaryUiState(
     val distanceM: Double? = null,
     val distanceComparison: Comparison? = null,
     val units: UnitDefaults = UnitDefaults(WeightUnit.KG, DistanceUnit.KM),
+    val bodyCardDue: Boolean = false,
+    /** The victories are still to be celebrated. */
+    val celebrate: Boolean = false,
+    val setDoneHaptics: Boolean = false,
 )

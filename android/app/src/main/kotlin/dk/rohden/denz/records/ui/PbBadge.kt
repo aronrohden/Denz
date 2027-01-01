@@ -30,12 +30,21 @@ fun PbBadge(
     convention: WeightConvention,
     celebrating: Boolean,
     modifier: Modifier = Modifier,
+) = PbBadge(type, convention, rememberCelebration(celebrating), modifier)
+
+/** A badge that moves with [celebration], which several share. */
+@Composable
+fun PbBadge(
+    type: RecordType,
+    convention: WeightConvention,
+    celebration: Celebration,
+    modifier: Modifier = Modifier,
 ) {
     val gold = DenzTheme.semanticColors.personalRecord
     Row(
         modifier =
             modifier
-                .celebration(rememberCelebration(celebrating), gold, CornerSize)
+                .celebration(celebration, gold, CornerSize)
                 .border(1.dp, gold, RoundedCornerShape(CornerSize))
                 .padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),

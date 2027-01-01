@@ -4,11 +4,17 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.masterdata.Exercise
 import dk.rohden.denz.data.masterdata.ExerciseRepository
 import dk.rohden.denz.data.masterdata.nameWith
 import dk.rohden.denz.data.program.ProgramRepository
 import dk.rohden.denz.data.records.RecordsRepository
+import dk.rohden.denz.data.summary.SessionAchievement
+import dk.rohden.denz.data.summary.SessionAchievementsSource
+import dk.rohden.denz.data.summary.SessionGoalProgress
+import dk.rohden.denz.data.summary.SessionGoalProgressSource
+import dk.rohden.denz.data.summary.SummaryBodyCardSource
 import dk.rohden.denz.data.workout.ActiveWorkoutStore
 import dk.rohden.denz.data.workout.BodyweightLookup
 import dk.rohden.denz.data.workout.BodyweightSource
@@ -42,19 +48,24 @@ import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 
 private const val STOP_TIMEOUT_MILLIS = 5_000L
+private const val CELEBRATED = "celebrated"
 
 @HiltViewModel
 @OptIn(ExperimentalCoroutinesApi::class)
 class WorkoutSummaryViewModel
     @Inject
     constructor(
-        savedState: SavedStateHandle,
+        private val savedState: SavedStateHandle,
         store: ActiveWorkoutStore,
         private val workouts: WorkoutRepository,
         exercises: ExerciseRepository,
         programs: ProgramRepository,
         bodyweight: BodyweightSource,
         records: RecordsRepository,
+        achievements: SessionAchievementsSource,
+        goals: SessionGoalProgressSource,
+        bodyCard: SummaryBodyCardSource,
+        device: DevicePreferencesRepository,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
     ) : ViewModel() {
         private val workoutId: String = checkNotNull(savedState["workoutId"])
@@ -80,18 +91,42 @@ class WorkoutSummaryViewModel
                 records.status.updatingPercent(),
                 ::NewRecords,
             )
-        private val shownWith = combine(programs.observeUnits(), bodyweight.observeLookup(), ::ShownWith)
+        private val hooked =
+            combine(achievements.observe(workoutId), goals.observe(workoutId), bodyCard.observeDue(), ::Hooked)
+        private val shownWith =
+            combine(
+                programs.observeUnits(),
+                bodyweight.observeLookup(),
+                device.observe().map { it.setDoneHaptics }.distinctUntilChanged(),
+                ::ShownWith,
+            )
+
+        // Only the summary that a finish opens celebrates, and only once.
+        private val celebrationDue =
+            savedState
+                .getStateFlow(CELEBRATED, false)
+                .map { celebrated -> savedState.get<Boolean>("fromFinish") == true && !celebrated }
 
         val uiState: StateFlow<SummaryUiState> =
-            combine(workout, newRecords, shownWith, active, ::state)
-                .flowOn(dispatcher)
+            combine(
+                combine(workout, newRecords, hooked, shownWith, active, ::state),
+                celebrationDue,
+            ) { state, due ->
+                state.copy(celebrate = due && (state.victories.isNotEmpty() || state.achievements.isNotEmpty()))
+            }.flowOn(dispatcher)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), SummaryUiState())
 
         fun markReviewed() = workouts.markReviewed(workoutId)
 
+        /** The celebration has started, or the log is opened before there was one. */
+        fun setCelebrated() {
+            savedState[CELEBRATED] = true
+        }
+
         private fun state(
             workout: Workout?,
             records: NewRecords,
+            hooked: Hooked,
             with: ShownWith,
             active: Boolean,
         ): SummaryUiState =
@@ -110,13 +145,14 @@ class WorkoutSummaryViewModel
                 }
 
                 else -> {
-                    shown(workout, records, with)
+                    shown(workout, records, hooked, with)
                 }
             }
 
         private fun shown(
             workout: Workout,
             records: NewRecords,
+            hooked: Hooked,
             with: ShownWith,
         ): SummaryUiState {
             val zone = zoneOf(workout.zoneId)
@@ -128,6 +164,8 @@ class WorkoutSummaryViewModel
                 name = workout.name,
                 skippedByAutoFinish = workout.reviewCount.takeIf { workout.reviewPending && it > 0 },
                 victories = records.session.exercises.map { victory(it, byId[it.key.exerciseId]) },
+                achievements = hooked.achievements,
+                goals = hooked.goals,
                 updatingRecords = records.updatingPercent,
                 stats = sessionStats(workout),
                 volume = volume.takeIf { it != Volume() },
@@ -136,6 +174,8 @@ class WorkoutSummaryViewModel
                 distanceComparison =
                     distance?.let { ComparisonChooser.choose(it, ComparisonKind.DISTANCE, workout.id) },
                 units = with.units,
+                bodyCardDue = hooked.bodyCardDue,
+                setDoneHaptics = with.setDoneHaptics,
             )
         }
 
@@ -155,8 +195,15 @@ class WorkoutSummaryViewModel
             val updatingPercent: Int?,
         )
 
+        private class Hooked(
+            val achievements: List<SessionAchievement>,
+            val goals: List<SessionGoalProgress>,
+            val bodyCardDue: Boolean,
+        )
+
         private class ShownWith(
             val units: UnitDefaults,
             val bodyweight: BodyweightLookup,
+            val setDoneHaptics: Boolean,
         )
     }

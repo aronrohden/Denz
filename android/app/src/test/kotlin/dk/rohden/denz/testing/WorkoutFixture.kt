@@ -55,10 +55,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -204,6 +206,13 @@ internal class WorkoutFixture(
         rest = newRest()
         starter = newStarter()
     }
+
+    /** Returns once nothing that lives as long as the process runs any more. */
+    fun stopProcess() =
+        runBlocking {
+            processScope.coroutineContext.job
+                .cancelAndJoin()
+        }
 
     // Read as at its start, as a test may have moved the clock meanwhile.
     private suspend fun storesTheRest() =

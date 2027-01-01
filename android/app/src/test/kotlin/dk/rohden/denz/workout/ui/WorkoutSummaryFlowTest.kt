@@ -1,5 +1,6 @@
 package dk.rohden.denz.workout.ui
 
+import android.view.HapticFeedbackConstants
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -26,6 +27,7 @@ import dk.rohden.denz.navigation.countInBackStack
 import dk.rohden.denz.testing.storeFinishedWorkout
 import dk.rohden.denz.testing.string
 import org.junit.Test
+import org.robolectric.Shadows.shadowOf
 import java.time.Duration
 
 private const val TIMEOUT_MILLIS = 5_000L
@@ -206,6 +208,39 @@ internal class WorkoutSummaryFlowTest : WorkoutFlowBase() {
         rule.waitUntil(TIMEOUT_MILLIS) { !isShown(note) }
         assertThat(rule.runOnIdle { navController.countInBackStack<WorkoutSummaryRoute>() }).isEqualTo(1)
         assertThat(isShown(string(R.string.workout_auto_finished_dismiss))).isFalse()
+    }
+
+    @Test
+    fun aFinishCelebratesTheNewPbOnceAndNotAgainBackFromTheLog() {
+        workouts.startStrength()
+        data.storeFinishedWorkout(
+            "earlier",
+            data.clock.instant().minus(Duration.ofDays(7)),
+            pressDone(SetValues(reps = 8, weightKg = 20.0)),
+        )
+        startPushFromPlan()
+        awaitShown(string(R.string.workout_set_done)).performClick()
+        awaitStored { statuses().first() == SetStatus.Known.COMPLETED }
+        awaitShown("New PB", substring = true)
+        markHaptic()
+
+        finish()
+
+        rule.waitUntil(TIMEOUT_MILLIS) { haptic() == HapticFeedbackConstants.CONFIRM }
+        openLogFromSummary()
+        markHaptic()
+        rule.runOnIdle { backDispatcher.onBackPressed() }
+        awaitSummary()
+        awaitText("1 new PB")
+        rule.waitForIdle()
+        assertThat(haptic()).isEqualTo(HapticFeedbackConstants.LONG_PRESS)
+    }
+
+    private fun haptic() = shadowOf(view).lastHapticFeedbackPerformed()
+
+    /** Another haptic than the celebration's, to tell whether that one comes after it. */
+    private fun markHaptic() {
+        rule.runOnIdle { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) }
     }
 
     // Nothing of the fixture reaches a network or an account.

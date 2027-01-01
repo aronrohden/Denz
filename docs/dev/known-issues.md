@@ -24,6 +24,8 @@ The entries above are for Windows; on Linux the shell is bash.
   frequent build failure): run `.\gradlew.bat :app:clean`, or rerun with `"-Pksp.incremental=false"`.
 - **All `lintAnalyze*` tasks fail with "Could not initialize class ...PluginEnabler"** (unconfirmed): `.\gradlew.bat --stop`,
   then rerun. Not while another agent is building: it stops their daemon too.
+- **`lintAnalyze*` fails in `quickCheck`** with a missing generated (release KSP) file or "Unexpected failure during lint
+  analysis" (unconfirmed): `./gradlew --stop`, then rerun. Not while another agent is building.
 - **A test run hangs**: targeted runs stop after 4 minutes, full runs after 15. Read the thread dump in
   `android/app/build/reports/hung-tests/` before rerunning.
 - **A full run times out and its log holds `OutOfMemoryError: Java heap space`**: not a hang. Look for finished Robolectric

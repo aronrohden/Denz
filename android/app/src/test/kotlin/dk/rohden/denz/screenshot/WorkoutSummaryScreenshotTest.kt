@@ -1,5 +1,10 @@
 package dk.rohden.denz.screenshot
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Card
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -7,6 +12,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
+import dk.rohden.denz.data.summary.SessionAchievement
+import dk.rohden.denz.data.summary.SessionGoalProgress
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.records.RecordType
@@ -79,6 +87,17 @@ class WorkoutSummaryScreenshotTest(
                 ),
         )
 
+    private val hooked =
+        plain.copy(
+            bodyCardDue = true,
+            achievements = listOf(SessionAchievement("a", "Barbell Chest Press 8RM ≥ 100 kg", "trophy")),
+            goals =
+                listOf(
+                    SessionGoalProgress("weekly", "4 sessions/week", 0.5f, 0.75f, false, "2/4", "3/4"),
+                    SessionGoalProgress("volume", "10 t/week", 0.6f, 1f, true),
+                ),
+        )
+
     private fun record(
         type: RecordType,
         value: RecordValue,
@@ -90,6 +109,18 @@ class WorkoutSummaryScreenshotTest(
 
     @Test
     fun theSummaryWithoutVictoriesMatchesItsGolden() = capture("WorkoutSummaryPlain", plain, "Duration")
+
+    @Test
+    fun theSummaryWithGoalProgressAndNoPbsMatchesItsGolden() =
+        capture("WorkoutSummaryHooks", hooked, "4 sessions/week 2/4 → 3/4")
+
+    @Test
+    fun theSummaryWithPbsAndHooksMatchesItsGolden() =
+        capture(
+            "WorkoutSummaryVictoriesAndHooks",
+            hooked.copy(victories = victories.victories),
+            "2 new PBs",
+        )
 
     @Test
     fun theVictoriesInGreyscaleMatchTheirGolden() =
@@ -114,17 +145,28 @@ class WorkoutSummaryScreenshotTest(
         rule.setContent {
             MatrixHost {
                 ProvideRegionalSettings {
-                    WorkoutSummaryScreen(state, SummaryCallbacks(), modifier)
+                    WorkoutSummaryScreen(state, SummaryCallbacks(), modifier) { FakeBodyCard() }
                 }
             }
         }
 
         rule.checkAccessibility(
-            exemptingTheValueFieldsFromContrast(*durationCutByTheActionBar(case, state)),
+            exemptingTheValueFieldsFromContrast(
+                *durationCutByTheActionBar(case, state),
+                *hooksCutByTheActionBar(subject, case),
+            ),
         )
         rule.onNodeWithText("Done").assertIsDisplayed()
         rule.onNodeWithText(shown, useUnmergedTree = true).assertExists()
         rule.captureMatrixScreenshot(subject, case)
+    }
+
+    /** Stands in for the card that `body-metrics` brings. */
+    @Composable
+    private fun FakeBodyCard() {
+        Card(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
+            Text("Log this week's weight?", Modifier.padding(16.dp))
+        }
     }
 
     companion object {

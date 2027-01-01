@@ -2,8 +2,11 @@ package dk.rohden.denz.summary.ui
 
 import assertk.assertThat
 import assertk.assertions.containsExactly
+import dk.rohden.denz.data.summary.SessionAchievement
+import dk.rohden.denz.data.summary.SessionGoalProgress
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.workout.Volume
+import dk.rohden.denz.summary.ui.SummarySection.BODY_CARD
 import dk.rohden.denz.summary.ui.SummarySection.NOTHING_LOGGED
 import dk.rohden.denz.summary.ui.SummarySection.REVIEW_NOTE
 import dk.rohden.denz.summary.ui.SummarySection.STATS
@@ -48,5 +51,29 @@ class SummarySectionsTest {
     @Test
     fun withNothingCompletedItSaysThatNoSetsAreLogged() {
         order(SummaryUiState(loaded = true)).containsExactly(NOTHING_LOGGED, STATS)
+    }
+
+    private val goal = SessionGoalProgress("weekly", "4 sessions/week", 0.5f, 0.75f, false)
+
+    @Test
+    fun withoutPbsGoalProgressLeadsBeforeTheVolume() {
+        order(lifted.copy(goals = listOf(goal))).containsExactly(VICTORIES, STATS, VOLUME)
+    }
+
+    @Test
+    fun anAchievementLeadsAsAPbDoes() {
+        order(lifted.copy(achievements = listOf(SessionAchievement("a", "Bench 100 kg", "trophy"))))
+            .containsExactly(VICTORIES, STATS, VOLUME)
+    }
+
+    @Test
+    fun theDueBodyCardComesAfterTheVolume() {
+        order(lifted.copy(victories = listOf(victory), bodyCardDue = true))
+            .containsExactly(VICTORIES, STATS, VOLUME, BODY_CARD)
+    }
+
+    @Test
+    fun goalProgressOfAWorkoutWithNothingCompletedFollowsThatNoSetsAreLogged() {
+        order(SummaryUiState(loaded = true, goals = listOf(goal))).containsExactly(NOTHING_LOGGED, VICTORIES, STATS)
     }
 }

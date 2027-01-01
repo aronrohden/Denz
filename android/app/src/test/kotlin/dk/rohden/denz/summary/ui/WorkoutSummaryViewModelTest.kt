@@ -16,6 +16,14 @@ import dk.rohden.denz.data.masterdata.NewExercise
 import dk.rohden.denz.data.masterdata.NewOption
 import dk.rohden.denz.data.records.RecomputeStatus
 import dk.rohden.denz.data.records.RecordsRepository
+import dk.rohden.denz.data.summary.NoBodyCard
+import dk.rohden.denz.data.summary.NoSessionAchievements
+import dk.rohden.denz.data.summary.NoSessionGoalProgress
+import dk.rohden.denz.data.summary.SessionAchievement
+import dk.rohden.denz.data.summary.SessionAchievementsSource
+import dk.rohden.denz.data.summary.SessionGoalProgress
+import dk.rohden.denz.data.summary.SessionGoalProgressSource
+import dk.rohden.denz.data.summary.SummaryBodyCardSource
 import dk.rohden.denz.data.workout.BodyweightLookup
 import dk.rohden.denz.data.workout.BodyweightSource
 import dk.rohden.denz.data.workout.ClosedWorkouts
@@ -48,6 +56,7 @@ import dk.rohden.denz.testing.WorkoutFixture
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -74,6 +83,9 @@ class WorkoutSummaryViewModelTest {
     private val viewModels = ViewModelStore()
     private var bodyweightKg: Double? = null
     private var earlier = 0
+    private var achievements: SessionAchievementsSource = NoSessionAchievements()
+    private var goals: SessionGoalProgressSource = NoSessionGoalProgress()
+    private var bodyCard: SummaryBodyCardSource = NoBodyCard()
     private lateinit var viewModel: WorkoutSummaryViewModel
 
     @Before
@@ -99,6 +111,8 @@ class WorkoutSummaryViewModelTest {
         val job = if (::viewModel.isInitialized) viewModel.viewModelScope.coroutineContext.job else null
         viewModels.clear()
         runBlocking { job?.cancelAndJoin() }
+        // The rest timer reads storage, which the database must outlast.
+        workouts.stopProcess()
         data.close()
         Dispatchers.resetMain()
     }
@@ -106,10 +120,11 @@ class WorkoutSummaryViewModelTest {
     private fun open(
         workoutId: String = "log",
         records: RecordsRepository = workouts.records(Dispatchers.Default),
+        saved: SavedStateHandle = SavedStateHandle(mapOf("workoutId" to workoutId)),
     ) {
         viewModel =
             WorkoutSummaryViewModel(
-                SavedStateHandle(mapOf("workoutId" to workoutId)),
+                saved,
                 workouts.store,
                 workouts.repository,
                 data.exerciseRepository,
@@ -118,6 +133,10 @@ class WorkoutSummaryViewModelTest {
                     override fun observeLookup() = flowOf(BodyweightLookup { _, _ -> bodyweightKg })
                 },
                 records,
+                achievements,
+                goals,
+                bodyCard,
+                workouts.device,
                 Dispatchers.Default,
             )
         viewModels.put("summary", viewModel)
@@ -543,5 +562,130 @@ class WorkoutSummaryViewModelTest {
         gate.open()
         await { it.updatingRecords == null && it.victories.isEmpty() }
         collected.cancel()
+    }
+
+    private val earned = SessionAchievement("achieved", "Barbell Chest Press 8RM ≥ 100 kg", "trophy")
+    private val weekly = SessionGoalProgress("weekly", "4 sessions/week", 0.5f, 0.75f, false, "2/4", "3/4")
+
+    private fun achievements(shown: MutableStateFlow<List<SessionAchievement>>) =
+        object : SessionAchievementsSource {
+            override fun observe(workoutId: String) = shown.takeIf { workoutId == "log" } ?: flowOf(emptyList())
+        }
+
+    private fun goals(vararg progress: SessionGoalProgress) =
+        object : SessionGoalProgressSource {
+            override fun observe(workoutId: String) = flowOf(progress.toList().takeIf { workoutId == "log" }.orEmpty())
+        }
+
+    private fun bodyCard(due: Boolean) =
+        object : SummaryBodyCardSource {
+            override fun observeDue() = flowOf(due)
+        }
+
+    @Test
+    fun beforeGoalsExistThereAreNoAchievementsAndNoGoalProgress() {
+        store(entry(sets(8 to 60.0)))
+
+        val state = summary()
+
+        assertThat(state.achievements).isEmpty()
+        assertThat(state.goals).isEmpty()
+        assertThat(state.bodyCardDue).isFalse()
+    }
+
+    @Test
+    fun theAchievementsAndGoalProgressOfThisSessionAreShownAsProvided() {
+        val untexted = SessionGoalProgress("volume", "10 t/week", 0.6f, 0.75f, false)
+        achievements = achievements(MutableStateFlow(listOf(earned)))
+        goals = goals(weekly, untexted)
+        store(entry(sets(8 to 60.0)))
+
+        val state = summary()
+
+        assertThat(state.achievements).containsExactly(earned)
+        assertThat(state.goals).containsExactly(weekly, untexted)
+    }
+
+    @Test
+    fun theBodyCardIsDueWhenItsSourceSaysSo() {
+        bodyCard = bodyCard(due = true)
+        store(entry(sets(8 to 60.0)))
+
+        assertThat(summary().bodyCardDue).isTrue()
+    }
+
+    @Test
+    fun theBodyCardIsNotDueWhenItsSourceSaysNot() {
+        bodyCard = bodyCard(due = false)
+        store(entry(sets(8 to 60.0)))
+
+        assertThat(summary().bodyCardDue).isFalse()
+    }
+
+    private fun finished(workoutId: String = "log") =
+        SavedStateHandle(mapOf("workoutId" to workoutId, "fromFinish" to true))
+
+    private fun storeNewRecord() {
+        before(entry(sets(5 to 80.0)))
+        store(entry(sets(5 to 85.0)))
+    }
+
+    @Test
+    fun theSummaryOfAFinishWithANewPbIsCelebratedOnce() {
+        storeNewRecord()
+        val saved = finished()
+        open(saved = saved)
+        await { it.celebrate }
+
+        viewModel.setCelebrated()
+
+        assertThat(await { !it.celebrate }.victories.size).isEqualTo(1)
+        // A new process gets back what was saved.
+        viewModels.clear()
+        open(saved = SavedStateHandle(saved.keys().associateWith { saved.get<Any>(it) }))
+        assertThat(await().celebrate).isFalse()
+    }
+
+    @Test
+    fun aSummaryOpenedFromTheLogIsNotCelebrated() {
+        storeNewRecord()
+
+        val state = summary()
+
+        assertThat(state.victories.size).isEqualTo(1)
+        assertThat(state.celebrate).isFalse()
+    }
+
+    @Test
+    fun withoutVictoriesThereIsNothingToCelebrate() {
+        goals = goals(weekly)
+        store(entry(sets(8 to 60.0)))
+        open(saved = finished())
+
+        val state = await()
+
+        assertThat(state.goals).containsExactly(weekly)
+        assertThat(state.celebrate).isFalse()
+    }
+
+    @Test
+    fun anAchievementThatArrivesAfterTheSummaryOpenedIsCelebrated() {
+        val shown = MutableStateFlow(emptyList<SessionAchievement>())
+        achievements = achievements(shown)
+        store(entry(sets(8 to 60.0)))
+        open(saved = finished())
+        assertThat(await().celebrate).isFalse()
+
+        shown.value = listOf(earned)
+
+        assertThat(await { it.celebrate }.achievements).containsExactly(earned)
+    }
+
+    @Test
+    fun theHapticFollowsTheSetDoneSetting() {
+        runBlocking { workouts.device.setSetDoneHaptics(false) }
+        store(entry(sets(8 to 60.0)))
+
+        assertThat(summary().setDoneHaptics).isFalse()
     }
 }

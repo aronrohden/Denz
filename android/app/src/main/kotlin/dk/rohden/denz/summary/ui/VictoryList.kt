@@ -19,8 +19,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dk.rohden.denz.R
 import dk.rohden.denz.domain.units.UnitDefaults
+import dk.rohden.denz.records.ui.Celebration
 import dk.rohden.denz.records.ui.PbBadge
 import dk.rohden.denz.records.ui.UpdatingRecordsPill
+import dk.rohden.denz.records.ui.celebrationScale
 import dk.rohden.denz.records.ui.recordChangeText
 import dk.rohden.denz.records.ui.spokenRecordChange
 
@@ -29,6 +31,7 @@ import dk.rohden.denz.records.ui.spokenRecordChange
 internal fun VictoryHeader(
     count: Int,
     updatingRecords: Int?,
+    celebration: Celebration,
 ) {
     FlowRow(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
@@ -38,7 +41,7 @@ internal fun VictoryHeader(
         Text(
             text = pluralStringResource(R.plurals.summary_new_pbs, count, count),
             style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.semantics { heading() },
+            modifier = Modifier.celebrationScale(celebration).semantics { heading() },
         )
         updatingRecords?.let { UpdatingRecordsPill(it) }
     }
@@ -49,6 +52,7 @@ internal fun VictoryHeader(
 internal fun VictoryEntry(
     victory: SummaryVictory,
     units: UnitDefaults,
+    celebration: Celebration,
 ) {
     val name = victory.name ?: stringResource(R.string.workout_exercise_missing)
     val spokenName = stringResource(R.string.summary_new_record_of, name)
@@ -67,7 +71,7 @@ internal fun VictoryEntry(
                     .first()
                     .record.type,
             convention = victory.convention,
-            celebrating = false,
+            celebration = celebration,
             modifier = Modifier.clearAndSetSemantics {},
         )
         Text(

@@ -49,3 +49,30 @@ internal fun durationCutByTheActionBar(
     } else {
         emptyArray()
     }
+
+// With goals and achievements the pinned actions cut off other lines at the largest font, measured the same way.
+internal fun hooksCutByTheActionBar(
+    subject: String,
+    case: MatrixCase,
+): Array<String> =
+    when {
+        case.fontScale <= 1f -> {
+            emptyArray()
+        }
+
+        subject == "WorkoutSummaryHooks" && case.device == Device.Landscape -> {
+            arrayOf("Sets")
+        }
+
+        subject == "WorkoutSummaryVictoriesAndHooks" && case.device == Device.Landscape -> {
+            arrayOf("Estimated 1RM 99.2 kg, was 93.3 kg")
+        }
+
+        subject == "WorkoutSummaryVictoriesAndHooks" && case.device == Device.Phone -> {
+            arrayOf("4 sessions/week 2/4 → 3/4")
+        }
+
+        else -> {
+            emptyArray()
+        }
+    }

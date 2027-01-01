@@ -1,5 +1,6 @@
 package dk.rohden.denz.summary.ui
 
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -21,6 +22,8 @@ import assertk.assertions.containsExactly
 import assertk.assertions.isLessThan
 import assertk.assertions.isLessThanOrEqualTo
 import dk.rohden.denz.R
+import dk.rohden.denz.data.summary.SessionAchievement
+import dk.rohden.denz.data.summary.SessionGoalProgress
 import dk.rohden.denz.designsystem.LocalRegionalSettings
 import dk.rohden.denz.designsystem.PROGRESS_STRIP_TAG
 import dk.rohden.denz.designsystem.RegionalSettings
@@ -90,6 +93,7 @@ class WorkoutSummaryScreenTest {
     private fun show(
         state: SummaryUiState,
         fontScale: Float = 1f,
+        bodyCard: String = "",
     ) {
         val regional = RegionalSettings.resolve(Locale.US, true, ZoneId.of("Europe/Copenhagen"))
         rule.setContent {
@@ -98,7 +102,7 @@ class WorkoutSummaryScreenTest {
                     LocalRegionalSettings provides regional,
                     LocalDensity provides Density(LocalDensity.current.density, fontScale),
                 ) {
-                    WorkoutSummaryScreen(state, callbacks)
+                    WorkoutSummaryScreen(state, callbacks, bodyCard = { Text(bodyCard) })
                 }
             }
         }
@@ -328,5 +332,77 @@ class WorkoutSummaryScreenTest {
         assertThat((list.left + list.right) / 2).isLessThanOrEqualTo(641.dp)
         assertThat(640.dp).isLessThanOrEqualTo((list.left + list.right) / 2 + 1.dp)
         rule.onNodeWithText("Done").assertIsDisplayed()
+    }
+
+    private val earned = SessionAchievement("achieved", "Barbell Chest Press 8RM ≥ 100 kg", "trophy")
+    private val weekly = SessionGoalProgress("weekly", "4 sessions/week", 0.5f, 0.75f, false, "2/4", "3/4")
+
+    private val weeklyText = "4 sessions/week 2/4 → 3/4"
+
+    @Test
+    fun beforeGoalsExistThereIsNoAchievementOrGoalArea() {
+        show(plain.copy(victories = listOf(victory("a", "Press"))))
+
+        rule.onNodeWithContentDescription("Achievement earned", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithContentDescription("Goal progress", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithText("→", substring = true, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun anAchievementIsListedAfterTheNewPbs() {
+        show(plain.copy(victories = listOf(victory("a", "Press")), achievements = listOf(earned)))
+
+        assertThat(top("Press")).isLessThan(top(earned.title))
+        assertThat(top(earned.title)).isLessThan(top("Duration"))
+        rule.onNode(hasText(earned.title)).assertContentDescriptionEquals("Achievement earned")
+    }
+
+    @Test
+    fun goalProgressIsListedAfterTheAchievementsWithItsValues() {
+        show(
+            plain.copy(
+                victories = listOf(victory("a", "Press")),
+                achievements = listOf(earned),
+                goals = listOf(weekly),
+            ),
+        )
+
+        assertThat(top(earned.title)).isLessThan(top(weeklyText))
+        assertThat(top(weeklyText)).isLessThan(top("Duration"))
+        rule
+            .onNode(hasText(weeklyText))
+            .assertContentDescriptionEquals("Goal progress", "4 sessions/week, from 2/4 to 3/4")
+    }
+
+    @Test
+    fun goalProgressWithoutItsOwnTextsReadsInPercent() {
+        show(plain.copy(goals = listOf(SessionGoalProgress("volume", "10 t/week", 0.6f, 0.75f, true))))
+
+        rule.onNodeWithText("10 t/week 60% → 75%", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithContentDescription("Goal achieved", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun withoutPbsItLeadsWithTheGoalProgress() {
+        show(plain.copy(goals = listOf(weekly)))
+
+        assertThat(top(weeklyText)).isLessThan(top("Duration"))
+        assertThat(top(weeklyText)).isLessThan(top(volume))
+        rule.onNodeWithText("new PB", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun aDueBodyCardIsShownAfterTheVolume() {
+        show(plain.copy(bodyCardDue = true), bodyCard = "Log this week's weight?")
+
+        rule.onNodeWithText("Log this week's weight?").assertIsDisplayed()
+        assertThat(top(volume)).isLessThan(top("Log this week's weight?"))
+    }
+
+    @Test
+    fun aBodyCardThatIsNotDueIsNotShown() {
+        show(plain, bodyCard = "Log this week's weight?")
+
+        rule.onNodeWithText("Log this week's weight?").assertDoesNotExist()
     }
 }
