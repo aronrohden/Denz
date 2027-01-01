@@ -1,0 +1,12 @@
+appId: dk.rohden.denz
+name: Take the rest off the exercise open in the program editor
+---
+- scrollUntilVisible:
+    element: "Customise each set"
+- scroll
+- tapOn: "Cooldown"
+- tapOn: "Minutes:seconds \\(m:ss\\)"
+- eraseText
+- inputText: "0:00"
+- tapOn: "OK"
+- assertVisible: "Use exercise default"

@@ -1,0 +1,90 @@
+appId: dk.rohden.denz
+name: Rest, the mini bar and the pinned card through one workout
+---
+# The screen never settles while a rest counts down: a shorter wait after the taps in it.
+- launchApp:
+    clearState: true
+    permissions:
+      notifications: unset
+# Nothing asks for the permission before the first workout.
+- assertVisible: "Start empty workout"
+- assertNotVisible: "Allow Denz to send you notifications\\?"
+- tapOn: "Start empty workout"
+- assertVisible: "Allow Denz to send you notifications\\?"
+- tapOn: "Allow"
+- assertNotVisible: "Allow Denz to send you notifications\\?"
+- tapOn: "Add exercise"
+- tapOn: "Search exercises"
+- inputText: "chest fly"
+- pressKey: Enter
+- assertNotVisible: "Ab Wheel Rollout"
+- tapOn: "Cable Chest Fly"
+- assertVisible: "Enter reps and weight"
+- tapOn: "Reps"
+- inputText: "13"
+- pressKey: Enter
+- tapOn: "Weight \\(.*\\)"
+- inputText: "50"
+- pressKey: Enter
+
+# A rest of 90 seconds, which 30 more take past what it started with.
+- tapOn:
+    text: "SET DONE"
+    waitToSettleTimeoutMs: 500
+- assertVisible: "Rest, 1 minute [12]?[0-9] seconds? left\\. Next: .*Chest Fly, set 2 of 3"
+- tapOn:
+    text: "\\+30 s"
+    waitToSettleTimeoutMs: 500
+- assertVisible: "Rest, (1 minute [345][0-9] seconds|2 minutes) left\\. Next: .*Chest Fly, set 2 of 3"
+
+# It counts down in the mini bar of another screen.
+- tapOn:
+    text: "Minimise"
+    waitToSettleTimeoutMs: 500
+- assertNotVisible: "SET DONE"
+- assertVisible: "Home"
+- assertVisible: "Cable Chest Fly 2/3"
+- copyTextFrom: "Rest [0-9]:[0-9]{2}"
+- evalScript: ${output.restBefore = maestro.copiedText}
+- extendedWaitUntil:
+    notVisible: ${output.restBefore}
+    timeout: 5000
+- assertVisible: "Rest [0-9]:[0-9]{2}"
+
+# The card outside Denz logs the next set.
+- pressKey: Home
+- runFlow: open-shade.yaml
+- assertVisible: "Rest . Next: Cable Chest Fly . Set 2 of 3"
+- assertVisible:
+    id: "android:id/chronometer"
+    text: "0[01]:[0-9]{2}"
+- tapOn:
+    text: "Set done"
+    waitToSettleTimeoutMs: 500
+# Android closes the shade for an action that needs an unlocked device.
+- runFlow: open-shade.yaml
+- assertVisible: "Rest . Next: Cable Chest Fly . Set 3 of 3"
+- back
+- launchApp:
+    stopApp: false
+- tapOn:
+    text: "Cable Chest Fly 3/3"
+    waitToSettleTimeoutMs: 500
+- assertVisible: "Rest, .* left\\. Next: .*Chest Fly, set 3 of 3"
+
+# The card goes with the workout.
+- tapOn:
+    text: "Finish"
+    waitToSettleTimeoutMs: 500
+- assertVisible: "Quick workout finished"
+- pressKey: Home
+- runFlow: open-shade.yaml
+- assertNotVisible: ".*Chest Fly.*"
+- assertNotVisible: "Quick workout"
+- back
+
+# A later workout does not ask again.
+- launchApp
+- tapOn: "Start empty workout"
+- assertVisible: "No exercises yet"
+- assertNotVisible: "Allow Denz to send you notifications\\?"

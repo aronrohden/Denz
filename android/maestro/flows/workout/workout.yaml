@@ -10,6 +10,8 @@ onFlowComplete:
 - setAirplaneMode: enabled
 - launchApp:
     clearState: true
+    permissions:
+      notifications: allow
     arguments:
       fakeLanguage: da-DK
 - startRecording: workout
@@ -70,9 +72,22 @@ onFlowComplete:
     below: "Working sets"
 - inputText: "47,5"
 - pressKey: Enter
+# No rest: Maestro waits for the screen to settle, and a countdown can hold that up for longer than Undo is offered.
+- runFlow: ../../subflows/no-rest.yaml
 # Not by its name, which its tooltip also shows once the focus leaves the field.
 - back
 - assertVisible: "3 . 8 @ 47,5 kg"
+# Nor do the others rest.
+- tapOn: "Barbell Chest Press"
+- assertVisible: "Edit exercise"
+- runFlow: ../../subflows/no-rest.yaml
+- back
+- assertNotVisible: "Edit exercise"
+- tapOn: "Dumbbell Pullover"
+- assertVisible: "Edit exercise"
+- runFlow: ../../subflows/no-rest.yaml
+- back
+- assertNotVisible: "Edit exercise"
 - back
 - assertVisible: "Heavy Tuesday, Day 1, 3 exercises .*"
 - tapOn: "Start"

@@ -103,6 +103,7 @@ onFlowComplete:
 - scrollUntilVisible:
     element: "Restore defaults"
     centerElement: true
+    timeout: 60000
 - assertVisible:
     checked: true
     containsChild: "Show default exercises"
@@ -123,6 +124,7 @@ onFlowComplete:
 - scrollUntilVisible:
     element: "Restore defaults"
     centerElement: true
+    timeout: 60000
 - tapOn: "Restore defaults"
 - assertVisible: "Defaults restored"
 - assertVisible:

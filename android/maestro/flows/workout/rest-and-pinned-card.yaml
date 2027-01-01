@@ -1,0 +1,11 @@
+appId: dk.rohden.denz
+name: Rest and pinned card journey
+onFlowComplete:
+  - setAirplaneMode: disabled
+  # Ends the last workout, and its card with it.
+  - clearState
+---
+- setAirplaneMode: disabled
+- runFlow: ../../subflows/rest-and-pinned-card.yaml
+- setAirplaneMode: enabled
+- runFlow: ../../subflows/rest-and-pinned-card.yaml
