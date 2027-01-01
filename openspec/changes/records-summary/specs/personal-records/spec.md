@@ -187,12 +187,17 @@ Distance + Duration options SHALL have the longest distance over all counted set
 - **THEN** it is shown as 8:03 /mi
 
 ### Requirement: Weight and distance record with minimum distance
-Weight + Distance options SHALL have the heaviest weight among sets whose distance is at or above the option's minimum distance, shown with that set's distance. Without a minimum distance, every set with a distance above zero SHALL qualify.
+Weight + Distance options SHALL have the heaviest weight among sets whose distance is at or above the option's minimum distance, shown with that set's distance. Without a minimum distance, every set with a distance above zero SHALL qualify. For assisted options less assistance SHALL be better, so the record is the least assistance.
 
 #### Scenario: Carry below the minimum distance
 - **GIVEN** Dumbbell Farmer's Carry has a minimum distance of 20 m, with 40 kg per hand for 10 m and 32 kg per hand for 30 m
 - **WHEN** the records are shown
 - **THEN** the record is 32 kg per hand for 30 m
+
+#### Scenario: Assisted carry
+- **GIVEN** an assisted Weight + Distance option without a minimum distance was done with 30 kg assistance for 20 m and then with 20 kg assistance for 20 m
+- **WHEN** the records are shown
+- **THEN** the record is the least assistance, 20 kg for 20 m
 
 ### Requirement: What counts as a new record
 A counted set SHALL be a new record of a type when it is strictly better than the best value of that type among all earlier counted sets of the same option. Equal values SHALL not be new records (assumed). A set SHALL never be new for a type that has no value from an earlier workout: the whole first workout with a value of that type is its baseline, including a later set that beats an earlier one. Order SHALL be by workout start, then completion time, then position (assumed).
