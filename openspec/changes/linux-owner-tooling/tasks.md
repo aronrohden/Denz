@@ -30,8 +30,8 @@ Rules for every task:
 
 ## 4. Someone starting on either machine finds instructions that match it
 
-- [ ] 4.1 Remove the Windows-only statements from root `AGENTS.md`, `infra/AGENTS.md`, `infra/README.md`, `docs/dev/setup.md`, `docs/foundation/testing.md` and `docs/foundation/tech-stack.md`, and say that a change to the owner tooling needs its suite on both systems until CI runs it. Verify with a search for `Windows`, `this PC`, `%TEMP%` and `APPDATA` in those files that leaves only statements that are true
-- [ ] 4.2 Map every new and changed scenario to its case and assertion in `infra/verification.md`, with the manual and live ones marked. Verify that each named case exists
+- [x] 4.1 Remove the Windows-only statements from root `AGENTS.md`, `infra/AGENTS.md`, `infra/README.md`, `docs/dev/setup.md`, `docs/foundation/testing.md` and `docs/foundation/tech-stack.md`, and say that a change to the owner tooling needs its suite on both systems until CI runs it. Verify with a search for `Windows`, `this PC`, `%TEMP%` and `APPDATA` in those files that leaves only statements that are true
+- [x] 4.2 Map every new and changed scenario to its case and assertion in `infra/verification.md`, with the manual and live ones marked. Verify that each named case exists
 
 ## 5. The whole change is proven on both systems and reviewed
 

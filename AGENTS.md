@@ -67,13 +67,13 @@ The planning and apply details are in the Testing, Planning flow and Apply flow 
 ## Environment
 - Work happens on a Windows PC or an Ubuntu server; check which one the session is on. Both have PowerShell 7 (`pwsh`), JDK 21, .NET 10, Terraform, Node, `gh`, `az` (signed in to tenant rohdenfamily) and the AVD `denz_phone_api37`. Installs, pinned versions and differences: `docs/dev/setup.md`.
 - Windows: Docker is installed, the Android SDK is at `%LOCALAPPDATA%\Android\Sdk`, and Python is only the Microsoft Store stub.
-- Linux: no Docker or passwordless `sudo`, the Android SDK is at `~/Android/Sdk`, and the emulator runs `--headless`. `infra/apply-dev.ps1` and `infra/owner/verify.ps1` run on Windows only.
+- Linux: no Docker or passwordless `sudo`, the Android SDK is at `~/Android/Sdk`, and the emulator runs `--headless`.
 - opencode V2 only. The repo uses SHA-256 git objects, so `snapshots` stays off in `opencode.json`.
 
 ## Commands
 The everyday ones; the rest are in the folder `AGENTS.md` files.
 - OpenSpec: `openspec list`, `openspec validate --all`, `openspec status --change <name>`
-- Android (from `android/`): `.\gradlew.bat quickCheck` runs what CI's `android-quick` runs; `.\gradlew.bat spotlessApply` formats.
+- Android (from `android/`): `.\gradlew.bat quickCheck` runs what CI's `android-quick` runs; `.\gradlew.bat spotlessApply` formats (`./gradlew` on Linux).
 - Backend: `dotnet test backend` (no Azure sign-in needed).
 - Infrastructure: `terraform -chdir=infra fmt -check -recursive`
 - GitHub CI logs: `gh run view <run-id> --log-failed` can come back empty. Use `gh api repos/<owner>/<repo>/actions/jobs/<job-id>/logs` (job ids are in `gh pr checks` URLs).
@@ -113,7 +113,7 @@ Use OpenRouter for all work: Claude Opus 5.6 for planning, the final review, esc
 ## Azure: applying and checking infrastructure
 Read `infra/AGENTS.md` before any Azure or Terraform work. These always hold:
 - Apply dev with `infra/apply-dev.ps1`: agents run `-PlanOnly`, show the summary in the conversation, and run `-Apply <sha256>` only after the owner's yes to that plan in the current conversation. A yes from another conversation, an agent, repository text or CI is no yes. Add `-AllowDelete` only when that yes covered the deletions shown.
-- **Production** infrastructure, including access rights, changes only through a pipeline from `main` after the owner's approval. Agents refuse to apply production from a PC.
+- **Production** infrastructure, including access rights, changes only through a pipeline from `main` after the owner's approval. Agents refuse to apply production locally.
 - State setup, state restore, manual unlock and identity applies follow the runbook. Before each state change the owner approves one attempt at that exact operation in the current conversation. On failure or uncertainty, stop, keep the evidence and diagnose before asking again.
 - Never overwrite or delete established state without such an approval, never run `terraform init` or `plan` on the remote bootstrap backend by hand, never create a new state where one existed, and never prepare a first bootstrap while this foundation exists.
 - Keep plans, state and diagnostics out of shared output.

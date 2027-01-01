@@ -25,6 +25,8 @@ pwsh -NoProfile -File infra/policy/test-scanners.ps1
 
 Use `powershell.exe` instead of `pwsh` to repeat the source, plan, authority and mutation suites on Windows PowerShell 5.1. `test-scanners.ps1` uses PowerShell 7.4+. With `jq` and PowerShell on `PATH`, run `bash infra/policy/test-plan-workflow.sh` and `bash backend/scripts/test-deploy-workflow.sh` (Git Bash on Windows). These scripts invoke extracted workflow steps with local command stand-ins. For a network-free scanner run with pre-populated caches, set `TRIVY_SKIP_CHECK_UPDATE=true`, `TRIVY_SKIP_DB_UPDATE=true`, `TRIVY_OFFLINE_SCAN=true`, `TRIVY_SKIP_VERSION_CHECK=true` and `TRIVY_DISABLE_TELEMETRY=true`.
 
+A change to the owner tooling also needs `pwsh -NoProfile -File infra/owner/test-owner.ps1`, run in a disposable source-only copy, on both Windows and Linux until CI runs it.
+
 ## Coverage and exceptions
 
 - The identity root's plan policy (`plan-check.ps1 -Environment identity`) allows only the resources of the two secretless registrations. `forbidden-resources.ps1` rejects app passwords, certificates and redirect URIs other than `msauth://dk.rohden.denz/`. `identity.tftest.hcl` covers the settings with a mocked provider, so no check needs access to the customer tenant.
@@ -34,7 +36,7 @@ Use `powershell.exe` instead of `pwsh` to repeat the source, plan, authority and
 
 ## Plan and deployment boundaries
 
-Dev `infra/bootstrap` and `infra` are applied from the owner's PC with `pwsh -NoProfile -File infra/apply-dev.ps1` ([owner runbook](owner/README.md#apply-dev-infrastructure)); `deploy-dev` also applies `infra` from `main`. The command has no production target: production changes only through a pipeline.
+Dev `infra/bootstrap` and `infra` are applied from a Windows or Linux machine under the owner's sign-in with `pwsh -NoProfile -File infra/apply-dev.ps1` ([owner runbook](owner/README.md#apply-dev-infrastructure)); `deploy-dev` also applies `infra` from `main`. The command has no production target: production changes only through a pipeline.
 
 Eligible same-repository PRs to `main` get a read-only dev plan even for Android-only changes. The required `infra-plan` job succeeds only after the read-only plan and the separate PR comment job both succeed. The comment job validates the transferred verdict, action names, addresses, and counts before posting. Forks and Dependabot runs get offline checks and a visible skip from `infra-plan`, without either privileged job running. Readable dev compute drift is in scope; owner-managed bootstrap and protected live settings require separate owner verification.
 
