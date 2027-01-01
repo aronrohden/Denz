@@ -5,15 +5,20 @@ import android.content.Context
 import android.content.Intent
 import dagger.hilt.android.AndroidEntryPoint
 import dk.rohden.denz.di.ApplicationScope
+import dk.rohden.denz.notifications.NotificationRoutes
+import dk.rohden.denz.notifications.reminders.ReminderLedgerStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/** Receives the delete intent of the pinned card. */
+/** Receives the delete intents of the pinned card and of the pin before start. */
 @AndroidEntryPoint
 class PinnedDismissReceiver : BroadcastReceiver() {
     @Inject
     lateinit var dismissal: PinnedDismissal
+
+    @Inject
+    lateinit var ledgers: ReminderLedgerStore
 
     @Inject
     @ApplicationScope
@@ -23,11 +28,15 @@ class PinnedDismissReceiver : BroadcastReceiver() {
         context: Context,
         intent: Intent,
     ) {
-        val workoutId = intent.getStringExtra(EXTRA_WORKOUT_ID)?.takeIf(uuid::matches) ?: return
+        val workoutId = intent.getStringExtra(EXTRA_WORKOUT_ID)?.takeIf(uuid::matches)
+        val pinKey = intent.getStringExtra(EXTRA_PIN_KEY)?.takeIf { NotificationRoutes.occurrenceOf(it) != null }
+        val pinDay = intent.getLongExtra(EXTRA_PIN_DAY, Long.MIN_VALUE)
+        if (workoutId == null && pinKey == null) return
         val pending: PendingResult? = goAsync()
         scope.launch {
             try {
-                dismissal.dismiss(workoutId)
+                workoutId?.let { dismissal.dismiss(it) }
+                pinKey?.let { key -> ledgers.update { it.pinDismissed(pinDay, key) } }
             } finally {
                 pending?.finish()
             }
@@ -36,5 +45,7 @@ class PinnedDismissReceiver : BroadcastReceiver() {
 
     companion object {
         const val EXTRA_WORKOUT_ID = "dk.rohden.denz.extra.WORKOUT_ID"
+        const val EXTRA_PIN_KEY = "dk.rohden.denz.extra.PIN_KEY"
+        const val EXTRA_PIN_DAY = "dk.rohden.denz.extra.PIN_DAY"
     }
 }

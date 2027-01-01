@@ -35,6 +35,9 @@ Keeping it useful:
   store in `HookedDataStore` (`testing/AccountFixture.kt`), which retries these.
 - **"Multiple DataStores active for the same file"** is a different problem: create one store per file, and cancel and
   join the old store's scope before reopening it.
+- **A Hilt test passes alone but its stored state leaks or is undone in a larger run**: the app's DataStores outlive a
+  test of the JVM, and applications that earlier Robolectric tests started still follow them. Give the test its own
+  stores: `@UninstallModules(DataStoreModule::class)` with `@BindValue` `MemoryDataStore`s, as in `ReminderTapTest`.
 
 ## Intermittent tests
 

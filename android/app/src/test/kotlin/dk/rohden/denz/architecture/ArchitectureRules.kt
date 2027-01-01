@@ -66,6 +66,7 @@ private val timerSystemTime =
 private const val NOTIFICATIONS_PACKAGE = "$ROOT_PACKAGE.notifications"
 private const val TIMER_DATA_PACKAGE = "$DATA_PACKAGE.timer"
 private const val BODY_DATA_PACKAGE = "$DATA_PACKAGE.body"
+private const val REMINDERS_PACKAGE = "$NOTIFICATIONS_PACKAGE.reminders"
 private const val PENDING_INTENTS_FILE = "DenzPendingIntents"
 private val systemSchedulingName = Regex("""\b(?:NotificationManager|NotificationManagerCompat|AlarmManager)\b""")
 private val posterName = Regex("""\bNotificationPoster\b""")
@@ -522,10 +523,10 @@ fun deletionApiViolations(scope: KoScope): List<String> =
         .filter { deletionApiName.containsMatchIn(it.text) }
         .map { "${it.path}: only account.data may use AccountDeletionApi" }
 
-/** WorkManager is used by sync data and by the account deletion, and configured by the application class. */
+/** WorkManager is used by sync data, account deletion and reminders, and configured by the application class. */
 fun workManagerViolations(scope: KoScope): List<String> =
     scope.files
-        .filterNot { it.packageName in setOf(SYNC_DATA_PACKAGE, ACCOUNT_DATA_PACKAGE) }
+        .filterNot { it.packageName in setOf(SYNC_DATA_PACKAGE, ACCOUNT_DATA_PACKAGE, REMINDERS_PACKAGE) }
         .filter { file ->
             val allowed =
                 if (file.packageName == ROOT_PACKAGE && file.name == "DenzApplication") {
@@ -534,7 +535,7 @@ fun workManagerViolations(scope: KoScope): List<String> =
                     emptySet()
                 }
             workManagerName.findAll(file.text).any { it.value !in allowed }
-        }.map { "${it.path}: only sync.data and account.data may use WorkManager" }
+        }.map { "${it.path}: only sync.data, account.data and notifications.reminders may use WorkManager" }
 
 /** Tombstone-aware access to synced tables stays in one place; DAO queries have their own rule. */
 fun rawSqlViolations(scope: KoScope): List<String> =

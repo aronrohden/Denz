@@ -15,6 +15,7 @@ import dk.rohden.denz.data.workout.AutoFinishSupervisor
 import dk.rohden.denz.notifications.CooldownFinishedRenderer
 import dk.rohden.denz.notifications.NotificationStartup
 import dk.rohden.denz.notifications.pinned.PinnedSessionPublisher
+import dk.rohden.denz.notifications.reminders.ReminderScheduler
 import dk.rohden.denz.portable.data.DefaultContentImporter
 import dk.rohden.denz.portable.data.ImportCache
 import dk.rohden.denz.portable.data.ShareFileStore
@@ -72,6 +73,9 @@ class DenzApplication :
     lateinit var pinnedSession: PinnedSessionPublisher
 
     @Inject
+    lateinit var reminderScheduler: ReminderScheduler
+
+    @Inject
     lateinit var workerFactory: HiltWorkerFactory
 
     // WorkManager is initialised when sync first uses it, not at app start.
@@ -92,6 +96,7 @@ class DenzApplication :
         cooldownFinished.start()
         notificationStartup.start()
         pinnedSession.start()
+        reminderScheduler.start()
         shareFileStore.start()
         importCache.start()
     }

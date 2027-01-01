@@ -4,6 +4,8 @@ import android.content.Intent
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNull
+import dk.rohden.denz.domain.schedule.OccurrenceKey
+import dk.rohden.denz.domain.schedule.SlotKey
 import dk.rohden.denz.notifications.DenzPendingIntents
 import dk.rohden.denz.notifications.NotificationRoutes
 import org.junit.Test
@@ -19,6 +21,36 @@ class NotificationRouteParserTest {
     @Test
     fun aWorkoutRouteOpensThatWorkout() {
         assertThat(NotificationRouteParser.parse(tap(NotificationRoutes.workout(ID)))).isEqualTo(WorkoutRoute(ID))
+    }
+
+    @Test
+    fun aSessionRouteOpensThatSessionsPreview() {
+        val route = NotificationRoutes.session(OccurrenceKey(ID, SlotKey(ID, 2, ID), ID))
+
+        assertThat(NotificationRouteParser.parse(tap(route))).isEqualTo(SessionPreviewDestination(ID, ID, 2, ID, ID))
+    }
+
+    @Test
+    fun aCalendarRouteOpensTheCalendarOnToday() {
+        listOf(NotificationRoutes.CALENDAR_TODAY, NotificationRoutes.missed(ID)).forEach {
+            assertThat(NotificationRouteParser.parse(tap(it)), it).isEqualTo(CalendarTodayRequest)
+        }
+    }
+
+    @Test
+    fun aMalformedSessionOrCalendarRouteOpensOnlyTheCalendar() {
+        listOf(
+            "session/",
+            "session/$ID",
+            "session/$ID/$ID/-1/$ID/$ID",
+            "session/$ID/$ID/10000/$ID/$ID",
+            "session/$ID/$ID/x/$ID/$ID",
+            "session/$ID/$ID/0/$ID/push",
+            "session/$ID/$ID/0/$ID/$ID/extra",
+            "calendar/../log",
+        ).forEach {
+            assertThat(NotificationRouteParser.parse(tap(it)), it).isEqualTo(CalendarTodayRequest)
+        }
     }
 
     @Test

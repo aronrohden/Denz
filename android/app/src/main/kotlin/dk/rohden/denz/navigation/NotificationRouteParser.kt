@@ -16,9 +16,22 @@ object NotificationRouteParser {
     }
 
     fun parse(route: String?): Any? =
+        when {
+            route == null -> null
+            route.startsWith(NotificationRoutes.WORKOUT_PREFIX) -> workout(route)
+            route.startsWith(NotificationRoutes.SESSION_PREFIX) -> session(route) ?: CalendarTodayRequest
+            route.startsWith(NotificationRoutes.CALENDAR_PREFIX) -> CalendarTodayRequest
+            else -> null
+        }
+
+    private fun workout(route: String): WorkoutRoute? =
         route
-            ?.takeIf { it.startsWith(NotificationRoutes.WORKOUT_PREFIX) }
-            ?.removePrefix(NotificationRoutes.WORKOUT_PREFIX)
-            ?.takeIf(uuid::matches)
+            .removePrefix(NotificationRoutes.WORKOUT_PREFIX)
+            .takeIf(uuid::matches)
             ?.let(::WorkoutRoute)
+
+    private fun session(route: String): SessionPreviewDestination? =
+        NotificationRoutes.occurrenceOf(route)?.let {
+            SessionPreviewDestination(it.runId, it.slot.phaseId, it.slot.iteration, it.slot.dayId, it.sessionId)
+        }
 }

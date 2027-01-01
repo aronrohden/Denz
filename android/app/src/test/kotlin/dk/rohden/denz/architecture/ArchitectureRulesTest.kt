@@ -1569,6 +1569,32 @@ class ArchitectureSyncRulesTest : ArchitectureRulesTestSupport() {
     }
 
     @Test
+    fun theRemindersMayUseWorkManagerAndTheRestOfTheNotificationsMayNot() {
+        scopeOf(
+            "notifications/reminders/ReminderWorker.kt",
+            """
+            package dk.rohden.denz.notifications.reminders
+
+            import androidx.work.CoroutineWorker
+            """.trimIndent(),
+        )
+        val scope =
+            scopeOf(
+                "notifications/NotificationPoster.kt",
+                """
+                package dk.rohden.denz.notifications
+
+                import androidx.work.WorkManager
+                """.trimIndent(),
+            )
+
+        val violations = workManagerViolations(scope)
+
+        assertThat(violations).hasSize(1)
+        assertThat(violations.single()).contains("NotificationPoster.kt")
+    }
+
+    @Test
     fun theApplicationUsingWorkManagerItselfIsCaught() {
         val scope =
             scopeOf(

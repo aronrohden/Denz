@@ -491,6 +491,14 @@
     <string name="notification_public_next_workout">Next workout today</string>
     <string name="notification_public_rest_over">Rest over</string>
     <string name="notification_public_missed_session">Missed session</string>
+    <plurals name="reminder_planned_today">
+        <item quantity="one">%1$s is planned today</item>
+        <item quantity="other">%1$s are planned today</item>
+    </plurals>
+    <string name="reminder_missed">Missed: %1$s</string>
+    <string name="reminder_missed_session">%1$s (%2$s)</string>
+    <string name="reminder_missed_choices">Push, skip or pick up the slack in Denz</string>
+    <string name="reminder_yesterday">yesterday</string>
     <string name="notification_pinned_rest">Rest</string>
     <string name="notification_pinned_next">Next: %1$s</string>
     <plurals name="notification_pinned_done">
