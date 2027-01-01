@@ -15,6 +15,8 @@ import dk.rohden.denz.data.workout.BodyweightSource
 import dk.rohden.denz.data.workout.WorkoutRepository
 import dk.rohden.denz.data.workout.zoneOf
 import dk.rohden.denz.di.DefaultDispatcher
+import dk.rohden.denz.domain.comparison.ComparisonChooser
+import dk.rohden.denz.domain.comparison.ComparisonKind
 import dk.rohden.denz.domain.records.ExerciseNewRecords
 import dk.rohden.denz.domain.records.SessionRecords
 import dk.rohden.denz.domain.units.UnitDefaults
@@ -119,6 +121,7 @@ class WorkoutSummaryViewModel
         ): SummaryUiState {
             val zone = zoneOf(workout.zoneId)
             val volume = VolumeRules.volume(workout) { with.bodyweight.asOf(it, zone) }
+            val distance = totalDistanceM(workout).takeIf { it > 0 }
             val byId = records.library.associateBy { it.id }
             return SummaryUiState(
                 loaded = true,
@@ -128,6 +131,10 @@ class WorkoutSummaryViewModel
                 updatingRecords = records.updatingPercent,
                 stats = sessionStats(workout),
                 volume = volume.takeIf { it != Volume() },
+                volumeComparison = ComparisonChooser.choose(volume.kilograms, ComparisonKind.MASS, workout.id),
+                distanceM = distance,
+                distanceComparison =
+                    distance?.let { ComparisonChooser.choose(it, ComparisonKind.DISTANCE, workout.id) },
                 units = with.units,
             )
         }

@@ -108,6 +108,8 @@ the test in the report. If it fails again, treat it as real. Causes are unconfir
   `gh run rerun <id>` the cancelled run for that commit.
 - **`git push` fails with `RPC failed; HTTP 401`** although `gh auth status` is fine: seen when the push held many
   screenshot goldens (over git's 1 MB default buffer). `git -c http.postBuffer=157286400 push` went through.
+- **A workflow fails with "Received status code 429" from `repo.maven.apache.org`**: Maven Central rate-limited the
+  runner. Rerun with `gh run rerun <id> --failed`.
 - **A temporary worktree cannot be deleted ("Filename too long")**: create worktrees under a short path. For an existing
   one try `git -c core.longpaths=true worktree remove <path>` (untested).
 

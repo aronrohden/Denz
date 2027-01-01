@@ -1139,4 +1139,74 @@
     <string name="summary_workout_done">Workout done</string>
     <string name="summary_no_sets">No sets logged</string>
     <string name="summary_discarded">This workout was discarded</string>
+    <string name="summary_distance">Distance %1$s</string>
+    <string name="comparison_about">≈ %1$s</string>
+    <plurals name="comparison_swan">
+        <item quantity="one">%1$s swan</item>
+        <item quantity="other">%1$s swans</item>
+    </plurals>
+    <plurals name="comparison_golden_retriever">
+        <item quantity="one">%1$s golden retriever</item>
+        <item quantity="other">%1$s golden retrievers</item>
+    </plurals>
+    <plurals name="comparison_giant_panda">
+        <item quantity="one">%1$s giant panda</item>
+        <item quantity="other">%1$s giant pandas</item>
+    </plurals>
+    <plurals name="comparison_grand_piano">
+        <item quantity="one">%1$s grand piano</item>
+        <item quantity="other">%1$s grand pianos</item>
+    </plurals>
+    <plurals name="comparison_dairy_cow">
+        <item quantity="one">%1$s dairy cow</item>
+        <item quantity="other">%1$s dairy cows</item>
+    </plurals>
+    <plurals name="comparison_small_car">
+        <item quantity="one">%1$s small car</item>
+        <item quantity="other">%1$s small cars</item>
+    </plurals>
+    <plurals name="comparison_elephant">
+        <item quantity="one">%1$s elephant</item>
+        <item quantity="other">%1$s elephants</item>
+    </plurals>
+    <plurals name="comparison_double_decker_bus">
+        <item quantity="one">%1$s double-decker bus</item>
+        <item quantity="other">%1$s double-decker buses</item>
+    </plurals>
+    <plurals name="comparison_passenger_jet">
+        <item quantity="one">%1$s passenger jet</item>
+        <item quantity="other">%1$s passenger jets</item>
+    </plurals>
+    <plurals name="comparison_blue_whale">
+        <item quantity="one">%1$s blue whale</item>
+        <item quantity="other">%1$s blue whales</item>
+    </plurals>
+    <plurals name="comparison_football_pitch">
+        <item quantity="one">%1$s football pitch</item>
+        <item quantity="other">%1$s football pitches</item>
+    </plurals>
+    <plurals name="comparison_running_track_lap">
+        <item quantity="one">%1$s lap of a running track</item>
+        <item quantity="other">%1$s laps of a running track</item>
+    </plurals>
+    <plurals name="comparison_eiffel_tower">
+        <item quantity="one">%1$s Eiffel Tower</item>
+        <item quantity="other">%1$s Eiffel Towers</item>
+    </plurals>
+    <plurals name="comparison_golden_gate_bridge">
+        <item quantity="one">%1$s Golden Gate Bridge</item>
+        <item quantity="other">%1$s Golden Gate Bridges</item>
+    </plurals>
+    <plurals name="comparison_great_belt_east_bridge">
+        <item quantity="one">%1$s Great Belt East Bridge</item>
+        <item quantity="other">%1$s Great Belt East Bridges</item>
+    </plurals>
+    <plurals name="comparison_marathon">
+        <item quantity="one">%1$s marathon</item>
+        <item quantity="other">%1$s marathons</item>
+    </plurals>
+    <plurals name="comparison_around_the_earth">
+        <item quantity="one">%1$s trip around the Earth</item>
+        <item quantity="other">%1$s trips around the Earth</item>
+    </plurals>
 </resources>

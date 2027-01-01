@@ -25,9 +25,14 @@ import dk.rohden.denz.designsystem.LocalRegionalSettings
 import dk.rohden.denz.designsystem.PROGRESS_STRIP_TAG
 import dk.rohden.denz.designsystem.RegionalSettings
 import dk.rohden.denz.designsystem.theme.DenzTheme
+import dk.rohden.denz.domain.comparison.Comparison
+import dk.rohden.denz.domain.comparison.ComparisonCatalogue
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.records.RecordType
 import dk.rohden.denz.domain.records.RecordValue
+import dk.rohden.denz.domain.units.DistanceUnit
+import dk.rohden.denz.domain.units.UnitDefaults
+import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.domain.workout.ExerciseStatus
 import dk.rohden.denz.domain.workout.Volume
 import dk.rohden.denz.records.ui.ShownRecord
@@ -180,6 +185,67 @@ class WorkoutSummaryScreenTest {
         assertThat(top(volume)).isLessThan(top("Duration"))
         rule.onNodeWithText(string(R.string.summary_workout_done)).assertDoesNotExist()
         rule.onNodeWithText("new PB", substring = true).assertDoesNotExist()
+    }
+
+    private fun comparison(
+        id: String,
+        count: Double,
+    ) = Comparison(ComparisonCatalogue.items.single { it.id == id }, count)
+
+    private val cars = comparison("small_car", 8_450.0 / 1_300)
+
+    @Test
+    fun theVolumeIsShownWithItsComparison() {
+        show(plain.copy(volume = Volume(kilograms = 8_450.0), volumeComparison = cars))
+
+        rule.onNodeWithText("Volume 8,450 kg", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithText("≈ 6.5 small cars", useUnmergedTree = true).assertIsDisplayed()
+        assertThat(top("Volume 8,450 kg")).isLessThan(top("Duration"))
+    }
+
+    @Test
+    fun inPoundsTheVolumeReadsWholeWithTheSameCount() {
+        show(
+            plain.copy(
+                volume = Volume(kilograms = 8_450.0),
+                volumeComparison = cars,
+                units = UnitDefaults(WeightUnit.LB, DistanceUnit.MI),
+            ),
+        )
+
+        rule.onNodeWithText("Volume 18,629 lb", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithText("≈ 6.5 small cars", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun bodyweightRepsAreShownBesideTheVolume() {
+        show(plain.copy(volume = Volume(kilograms = 1_440.0, bodyweightReps = 45)))
+
+        rule.onNodeWithText("Volume 1,440 kg + 45 bodyweight reps", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun aDistanceIsShownWithItsComparisonAndNoVolumeLine() {
+        show(
+            plain.copy(
+                volume = null,
+                distanceM = 5_000.0,
+                distanceComparison = comparison("running_track_lap", 12.5),
+            ),
+        )
+
+        rule.onNodeWithText("Distance 5 km", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithText("≈ 12 laps of a running track", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithText("Volume", substring = true).assertDoesNotExist()
+        rule.onNodeWithText(string(R.string.summary_workout_done)).assertDoesNotExist()
+    }
+
+    @Test
+    fun aVolumeWithoutAComparisonIsShownAlone() {
+        show(plain.copy(volume = Volume(kilograms = 8.0)))
+
+        rule.onNodeWithText("Volume 8 kg", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithText("≈", substring = true, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test

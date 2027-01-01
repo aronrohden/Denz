@@ -32,7 +32,6 @@ import dk.rohden.denz.designsystem.DenzIcons
 import dk.rohden.denz.designsystem.DenzScaffold
 import dk.rohden.denz.designsystem.PinnedActionBar
 import dk.rohden.denz.designsystem.cappedContentWidth
-import dk.rohden.denz.designsystem.volumeText
 
 const val SUMMARY_LIST_TAG = "workout_summary_list"
 
@@ -137,13 +136,7 @@ private fun LazyListScope.section(
         }
 
         SummarySection.VOLUME -> {
-            item(key = section) {
-                Text(
-                    text = volumeText(checkNotNull(state.volume), state.units),
-                    style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
-                )
-            }
+            item(key = section) { VolumeBlock(state) }
         }
     }
 }

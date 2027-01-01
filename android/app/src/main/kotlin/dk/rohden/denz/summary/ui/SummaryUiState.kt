@@ -1,6 +1,7 @@
 package dk.rohden.denz.summary.ui
 
 import androidx.compose.runtime.Immutable
+import dk.rohden.denz.domain.comparison.Comparison
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.records.RecordValue
 import dk.rohden.denz.domain.units.DistanceUnit
@@ -41,5 +42,9 @@ data class SummaryUiState(
     val stats: SessionStats = SessionStats(),
     /** Null when nothing was lifted. */
     val volume: Volume? = null,
+    val volumeComparison: Comparison? = null,
+    /** Null when no distance was covered. */
+    val distanceM: Double? = null,
+    val distanceComparison: Comparison? = null,
     val units: UnitDefaults = UnitDefaults(WeightUnit.KG, DistanceUnit.KM),
 )

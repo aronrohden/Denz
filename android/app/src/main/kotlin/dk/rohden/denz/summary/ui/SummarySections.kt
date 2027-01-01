@@ -9,7 +9,7 @@ internal object SummarySections {
 
     // Without victories it leads with the volume, and without that with a headline over the stats.
     private fun body(state: SummaryUiState): List<SummarySection> {
-        val volume = SummarySection.VOLUME.takeIf { state.volume != null }
+        val volume = SummarySection.VOLUME.takeIf { state.volume != null || state.distanceM != null }
         return when {
             state.victories.isNotEmpty() -> {
                 listOfNotNull(SummarySection.VICTORIES, SummarySection.STATS, volume)

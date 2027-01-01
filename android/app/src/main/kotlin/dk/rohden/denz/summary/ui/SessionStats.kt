@@ -6,6 +6,7 @@ import dk.rohden.denz.domain.workout.ExerciseStatus
 import dk.rohden.denz.domain.workout.SetStatus
 import dk.rohden.denz.domain.workout.StatusRules
 import dk.rohden.denz.domain.workout.Workout
+import dk.rohden.denz.domain.workout.WorkoutRules
 import dk.rohden.denz.domain.workout.WorkoutState
 import java.time.Duration
 
@@ -33,6 +34,13 @@ internal fun sessionStats(workout: Workout): SessionStats {
         anyCompleted = workout.exercises.any { it.hasCompleted },
     )
 }
+
+/** The distance covered in metres. Every completed set counts, warm-ups too, as for the volume. */
+internal fun totalDistanceM(workout: Workout): Double =
+    workout.exercises
+        .flatMap { it.sets }
+        .filter { it.status == SetStatus.Known.COMPLETED && WorkoutRules.isValid(it.values) }
+        .sumOf { it.values.distanceM ?: 0.0 }
 
 // An auto-finish comes long after the training, which ended with its last set.
 private fun duration(workout: Workout): Duration? {

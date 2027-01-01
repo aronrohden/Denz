@@ -22,6 +22,8 @@ import dk.rohden.denz.data.workout.ClosedWorkouts
 import dk.rohden.denz.data.workout.toEntity
 import dk.rohden.denz.data.workout.toLogEntity
 import dk.rohden.denz.data.workout.toWorkout
+import dk.rohden.denz.domain.comparison.ComparisonChooser
+import dk.rohden.denz.domain.comparison.ComparisonKind
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.program.SetKind
@@ -367,6 +369,100 @@ class WorkoutSummaryViewModelTest {
         store(entry(sets(10 to 0.0), "push", WeightConvention.Known.BODYWEIGHT))
 
         assertThat(summary().volume).isEqualTo(Volume(kilograms = 800.0))
+    }
+
+    private fun runs(
+        vararg metres: Double,
+        kind: SetKind = SetKind.Known.WORKING,
+    ) = metres.map {
+        WorkoutSet("", 0, kind, SetStatus.Known.COMPLETED, SetValues(durationSeconds = 600.0, distanceM = it))
+    }
+
+    private fun run(sets: List<WorkoutSet>) = entry(sets, trackingType = TrackingType.Known.DISTANCE_DURATION)
+
+    private fun duration(seconds: Double) =
+        entry(
+            listOf(
+                WorkoutSet("", 0, SetKind.Known.WORKING, SetStatus.Known.COMPLETED, SetValues(null, null, seconds)),
+            ),
+            trackingType = TrackingType.Known.DURATION,
+        )
+
+    @Test
+    fun theVolumeIsComparedWithSomethingFromTheCatalogue() {
+        store(entry(sets(*Array(13) { 10 to 65.0 })))
+
+        val state = summary()
+
+        assertThat(state.volume).isEqualTo(Volume(kilograms = 8_450.0))
+        assertThat(state.volumeComparison).isEqualTo(
+            ComparisonChooser.choose(8_450.0, ComparisonKind.MASS, "log"),
+        )
+        assertThat(state.volumeComparison).isNotNull()
+    }
+
+    @Test
+    fun aRunAloneHasADistanceWithItsComparisonAndNoVolume() {
+        store(run(runs(5_000.0)))
+
+        val state = summary()
+
+        assertThat(state.volume).isNull()
+        assertThat(state.volumeComparison).isNull()
+        assertThat(state.distanceM).isEqualTo(5_000.0)
+        assertThat(state.distanceComparison?.item?.kind).isEqualTo(ComparisonKind.DISTANCE)
+    }
+
+    @Test
+    fun theDistanceOfAWarmUpCounts() {
+        store(run(runs(1_000.0, kind = SetKind.Known.WARMUP) + runs(5_000.0)))
+
+        assertThat(summary().distanceM).isEqualTo(6_000.0)
+    }
+
+    @Test
+    fun aVolumeBelowTheLightestObjectHasNoComparison() {
+        store(entry(sets(4 to 2.0)))
+
+        val state = summary()
+
+        assertThat(state.volume).isEqualTo(Volume(kilograms = 8.0))
+        assertThat(state.volumeComparison).isNull()
+    }
+
+    @Test
+    fun theSameSummaryOpenedAgainShowsTheSameComparison() {
+        store(entry(sets(*Array(13) { 10 to 65.0 })))
+        val first = summary().volumeComparison
+        viewModels.clear()
+
+        assertThat(summary().volumeComparison).isEqualTo(first)
+        assertThat(first).isNotNull()
+    }
+
+    @Test
+    fun theCountIsTheSameInPounds() {
+        store(entry(sets(*Array(13) { 10 to 65.0 })))
+        val inKilograms = summary().volumeComparison
+        viewModels.clear()
+        data.useWeightUnit(WeightUnit.LB)
+        open()
+
+        val inPounds = await { it.loaded && it.units.weightUnit == WeightUnit.LB }
+
+        assertThat(inPounds.volume).isEqualTo(Volume(kilograms = 8_450.0))
+        assertThat(inPounds.volumeComparison).isEqualTo(inKilograms)
+    }
+
+    @Test
+    fun aWorkoutOfDurationsHasNeitherVolumeNorDistance() {
+        store(duration(60.0))
+
+        val state = summary()
+
+        assertThat(state.volume).isNull()
+        assertThat(state.distanceM).isNull()
+        assertThat(SummarySections.order(state)).containsExactly(SummarySection.WORKOUT_DONE, SummarySection.STATS)
     }
 
     @Test

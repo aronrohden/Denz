@@ -36,6 +36,11 @@ class SummarySectionsTest {
     }
 
     @Test
+    fun aDistanceAloneLeadsAsTheVolumeDoes() {
+        order(lifted.copy(volume = null, distanceM = 5_000.0)).containsExactly(VOLUME, STATS)
+    }
+
+    @Test
     fun withoutVictoriesAndVolumeTheStatsAreHeadedWorkoutDone() {
         order(lifted.copy(volume = null)).containsExactly(WORKOUT_DONE, STATS)
     }

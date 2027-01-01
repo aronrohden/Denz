@@ -43,10 +43,11 @@ fun setValuesText(
 fun weightText(
     kilograms: Double,
     unit: WeightUnit,
+    maxFractionDigits: Int = WEIGHT_DIGITS,
 ): String =
     stringResource(
         R.string.program_measure,
-        unit.format(kilograms, LocalRegionalSettings.current.locale, WEIGHT_DIGITS),
+        unit.format(kilograms, LocalRegionalSettings.current.locale, maxFractionDigits),
         stringResource(unit.labelResourceId),
     )
 
@@ -55,14 +56,15 @@ fun weightText(
 fun volumeText(
     volume: Volume,
     units: UnitDefaults,
+    maxFractionDigits: Int = WEIGHT_DIGITS,
 ): String {
     val parts =
         listOfNotNull(
-            volume.kilograms.takeIf { it > 0 }?.let { weightText(it, units.weightUnit) },
+            volume.kilograms.takeIf { it > 0 }?.let { weightText(it, units.weightUnit, maxFractionDigits) },
             volume.bodyweightReps.takeIf { it > 0 }?.let {
                 pluralStringResource(R.plurals.workout_bodyweight_reps, it, it)
             },
-        ).ifEmpty { listOf(weightText(volume.kilograms, units.weightUnit)) }
+        ).ifEmpty { listOf(weightText(volume.kilograms, units.weightUnit, maxFractionDigits)) }
     return stringResource(
         R.string.workout_volume,
         parts.joinToString(stringResource(R.string.workout_volume_separator)),
