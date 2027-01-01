@@ -35,6 +35,7 @@ import assertk.assertions.isGreaterThan
 import assertk.assertions.isGreaterThanOrEqualTo
 import assertk.assertions.isLessThanOrEqualTo
 import dk.rohden.denz.R
+import dk.rohden.denz.designsystem.PROGRESS_STRIP_TAG
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.domain.exercise.ExerciseName

@@ -216,9 +216,11 @@ onFlowComplete:
 - back
 - assertNotVisible: "Reorder .*"
 
-# Finished with sets left.
+# Finished with sets left: the summary, and from it the log.
 - tapOn: "Finish"
 - assertVisible: "Heavy Tuesday finished"
+- assertVisible: "Volume 3.637,5 kg"
+- tapOn: "Edit log"
 - assertVisible: "Winter block .*"
 
 # A past set is corrected, and the volume follows.
@@ -232,6 +234,12 @@ onFlowComplete:
 - scrollUntilVisible:
     element: "Volume 3.669 kg"
     direction: UP
+# Back on the summary, which has the corrected volume, and done with it.
+- back
+- assertVisible: "Edit log"
+- assertVisible: "Volume 3.669 kg"
+- tapOn: "Done"
+- assertNotVisible: "Edit log"
 
 # Stored: a restarted app shows the same log and has no workout to resume. Its program is done, so it is under "Other".
 - launchApp
@@ -274,6 +282,7 @@ onFlowComplete:
 - tapOn: "SET DONE"
 - tapOn: "Finish"
 - assertVisible: "Garage extras finished"
+- tapOn: "Edit log"
 - tapOn: "Save as session"
 - assertVisible: "Garage extras saved as a program"
 - tapOn: "Open program"

@@ -21,6 +21,7 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DETAIL_SHEET_TAG
+import dk.rohden.denz.designsystem.PROGRESS_STRIP_TAG
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.domain.exercise.ExerciseName
 import dk.rohden.denz.domain.exercise.WeightConvention
@@ -56,7 +57,6 @@ import dk.rohden.denz.workout.ui.MiniBarExercise
 import dk.rohden.denz.workout.ui.MiniBarUiState
 import dk.rohden.denz.workout.ui.MiniWorkoutBar
 import dk.rohden.denz.workout.ui.MissingEquipmentModel
-import dk.rohden.denz.workout.ui.PROGRESS_STRIP_TAG
 import dk.rohden.denz.workout.ui.PlateModel
 import dk.rohden.denz.workout.ui.PrimaryAction
 import dk.rohden.denz.workout.ui.RestModel

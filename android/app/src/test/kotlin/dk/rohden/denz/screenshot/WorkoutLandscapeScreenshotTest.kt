@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import dk.rohden.denz.R
+import dk.rohden.denz.designsystem.PROGRESS_STRIP_TAG
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.domain.exercise.ExerciseName
 import dk.rohden.denz.domain.timer.RestTimer
@@ -28,7 +29,6 @@ import dk.rohden.denz.testing.string
 import dk.rohden.denz.workout.ui.MiniBarExercise
 import dk.rohden.denz.workout.ui.MiniBarUiState
 import dk.rohden.denz.workout.ui.MiniWorkoutBar
-import dk.rohden.denz.workout.ui.PROGRESS_STRIP_TAG
 import dk.rohden.denz.workout.ui.PrimaryAction
 import dk.rohden.denz.workout.ui.RestModel
 import dk.rohden.denz.workout.ui.RestNext

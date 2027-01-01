@@ -15,7 +15,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -28,12 +27,11 @@ import dk.rohden.denz.designsystem.SetStatusIcon
 import dk.rohden.denz.designsystem.SetValueField
 import dk.rohden.denz.designsystem.missingValuesText
 import dk.rohden.denz.designsystem.setValuesText
-import dk.rohden.denz.designsystem.weightText
+import dk.rohden.denz.designsystem.volumeText
 import dk.rohden.denz.domain.exercise.ExerciseName
 import dk.rohden.denz.domain.program.formatSetTime
 import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.workout.SetProgress
-import dk.rohden.denz.domain.workout.Volume
 import dk.rohden.denz.domain.workout.WorkoutState
 import java.time.Instant
 import java.time.ZoneId
@@ -81,24 +79,6 @@ private fun startText(
     val date = DateTimeFormatter.ofPattern(regional.datePattern, regional.locale).format(started)
     val time = DateTimeFormatter.ofPattern(regional.timePattern, regional.locale).format(started)
     return date + stringResource(R.string.workout_value_separator) + time
-}
-
-@Composable
-private fun volumeText(
-    volume: Volume,
-    units: UnitDefaults,
-): String {
-    val parts =
-        listOfNotNull(
-            volume.kilograms.takeIf { it > 0 }?.let { weightText(it, units.weightUnit) },
-            volume.bodyweightReps.takeIf { it > 0 }?.let {
-                pluralStringResource(R.plurals.workout_bodyweight_reps, it, it)
-            },
-        ).ifEmpty { listOf(weightText(volume.kilograms, units.weightUnit)) }
-    return stringResource(
-        R.string.workout_volume,
-        parts.joinToString(stringResource(R.string.workout_volume_separator)),
-    )
 }
 
 @Composable

@@ -101,7 +101,7 @@ data class WorkoutCallbacks(
 fun WorkoutRoute(
     viewModel: WorkoutViewModel,
     onNavigateUp: () -> Unit,
-    onShowLog: () -> Unit,
+    onShowSummary: () -> Unit,
     exerciseTitle: @Composable (ExerciseName) -> Unit,
     exercisePicker: ExercisePickerSlot,
     modifier: Modifier = Modifier,
@@ -113,7 +113,7 @@ fun WorkoutRoute(
         adding = false
         replacing = null
     }
-    LeaveWhenGone(state, onNavigateUp, onShowLog)
+    LeaveWhenGone(state, onNavigateUp, onShowSummary)
     CelebrateOnThisDevice(state, viewModel.celebration::shown)
     AskOnFirstWorkoutStart(viewModel.notificationPermission)
     FollowVisibility(onShow = viewModel::opened, onHide = viewModel::hidden)
@@ -172,13 +172,13 @@ fun WorkoutRoute(
 private fun LeaveWhenGone(
     state: WorkoutUiState,
     onNavigateUp: () -> Unit,
-    onShowLog: () -> Unit,
+    onShowSummary: () -> Unit,
 ) {
     val leave by rememberUpdatedState(onNavigateUp)
-    val showLog by rememberUpdatedState(onShowLog)
+    val showSummary by rememberUpdatedState(onShowSummary)
     LaunchedEffect(state.gone) {
         if (state.gone) {
-            if (state.finished) showLog() else leave()
+            if (state.finished) showSummary() else leave()
         }
     }
 }

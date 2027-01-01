@@ -82,6 +82,13 @@ data class WorkoutRoute(
     val workoutId: String,
 )
 
+/** How a finished workout went. [fromFinish] is true when finishing it opened the summary. */
+@Serializable
+data class WorkoutSummaryRoute(
+    val workoutId: String,
+    val fromFinish: Boolean,
+)
+
 /** A performed workout. */
 @Serializable
 data class LogDetailRoute(

@@ -29,8 +29,8 @@ import assertk.assertions.isNotNull
 import assertk.assertions.isTrue
 import dk.rohden.denz.R
 import dk.rohden.denz.domain.workout.SetStatus
-import dk.rohden.denz.navigation.LogDetailRoute
 import dk.rohden.denz.navigation.SessionPreviewDestination
+import dk.rohden.denz.navigation.WorkoutSummaryRoute
 import dk.rohden.denz.navigation.navigationItem
 import dk.rohden.denz.testing.dayRow
 import dk.rohden.denz.testing.sessionRow
@@ -299,7 +299,7 @@ internal class WorkoutFlowTest : WorkoutFlowBase() {
     }
 
     @Test
-    fun whenNothingIsPendingFinishWorkoutCompletesItAndOpensTheLogWhichCanUndoIt() {
+    fun whenNothingIsPendingFinishWorkoutCompletesItAndTheLogBehindItsSummaryCanUndoIt() {
         workouts.startStrength()
         startPushFromPlan()
         repeat(3) { done ->
@@ -311,7 +311,7 @@ internal class WorkoutFlowTest : WorkoutFlowBase() {
         awaitText(string(R.string.workout_finish_workout))
         rule.onNodeWithText(string(R.string.workout_finish_workout)).performClick()
 
-        awaitDestination<LogDetailRoute>()
+        openLogFromSummary()
         rule.waitUntil(TIMEOUT_MILLIS) { workouts.stored(id)?.log?.state == "completed" }
         awaitExercise("Barbell Bench press")
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription("Dumbbell Chest fly"))
@@ -326,14 +326,14 @@ internal class WorkoutFlowTest : WorkoutFlowBase() {
     }
 
     @Test
-    fun finishingEarlySkipsThePendingSetsAndBackFromTheLogReturnsToTheCalendar() {
+    fun finishingEarlySkipsThePendingSetsAndBackFromTheLogAndTheSummaryReturnsToTheCalendar() {
         workouts.startStrength()
         startPushFromPlan()
         val id = checkNotNull(workouts.store.workout.value).id
 
         rule.onNodeWithContentDescription(string(R.string.workout_finish)).performClick()
 
-        awaitDestination<LogDetailRoute>()
+        openLogFromSummary()
         rule.waitUntil(TIMEOUT_MILLIS) { workouts.stored(id)?.log?.state == "completed" }
         assertThat(
             workouts
@@ -344,6 +344,8 @@ internal class WorkoutFlowTest : WorkoutFlowBase() {
         ).isEqualTo(listOf("skipped"))
         awaitExercise(string(R.string.workout_status_skipped))
         rule.onNodeWithContentDescription(string(R.string.action_navigate_up)).performClick()
+        awaitDestination<WorkoutSummaryRoute>()
+        rule.onNodeWithText(string(R.string.action_done)).performClick()
         awaitText(string(R.string.calendar_status_done))
     }
 

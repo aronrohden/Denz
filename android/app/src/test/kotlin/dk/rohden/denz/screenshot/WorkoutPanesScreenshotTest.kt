@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
+import dk.rohden.denz.designsystem.PROGRESS_STRIP_TAG
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.domain.exercise.ExerciseName
 import dk.rohden.denz.domain.workout.ExerciseStatus
@@ -13,7 +14,6 @@ import dk.rohden.denz.domain.workout.SetProgress
 import dk.rohden.denz.domain.workout.SetValues
 import dk.rohden.denz.exercises.ui.ExerciseTitle
 import dk.rohden.denz.workout.ui.EXERCISE_LIST_TAG
-import dk.rohden.denz.workout.ui.PROGRESS_STRIP_TAG
 import dk.rohden.denz.workout.ui.PrimaryAction
 import dk.rohden.denz.workout.ui.WorkoutCallbacks
 import dk.rohden.denz.workout.ui.WorkoutExerciseModel

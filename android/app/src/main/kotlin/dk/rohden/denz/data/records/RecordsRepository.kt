@@ -12,6 +12,7 @@ import dk.rohden.denz.domain.records.RecordKey
 import dk.rohden.denz.domain.records.RecordSet
 import dk.rohden.denz.domain.records.RecordSetup
 import dk.rohden.denz.domain.records.RecordTimeline
+import dk.rohden.denz.domain.records.SessionRecords
 import dk.rohden.denz.domain.workout.SetValues
 import dk.rohden.denz.domain.workout.WorkoutExercise
 import dk.rohden.denz.domain.workout.WorkoutRules
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -83,6 +85,19 @@ class RecordsRepository
                 }
             }.distinctUntilChanged().flowOn(dispatcher)
         }
+
+        /** The new records of the finished workout [workoutId], in the order of its exercises. */
+        @OptIn(ExperimentalCoroutinesApi::class)
+        fun observeSessionRecords(workoutId: String): Flow<SessionRecords> =
+            database
+                .recordDao()
+                .observeKeys(workoutId)
+                .map { it.toSet() }
+                .distinctUntilChanged()
+                .flatMapLatest(::observeTimelines)
+                .map { SessionRecords.of(workoutId, it.values) }
+                .distinctUntilChanged()
+                .flowOn(dispatcher)
 
         private fun defaultMinReps(): Flow<Int> =
             database.userPreferencesDao().observeLive().map { it?.pbMinRepsDefault ?: DEFAULT_PB_MIN_REPS }

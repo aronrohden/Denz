@@ -14,6 +14,7 @@ import dk.rohden.denz.R
 import dk.rohden.denz.data.workout.toWorkout
 import dk.rohden.denz.navigation.LogDetailRoute
 import dk.rohden.denz.navigation.PlanGraph
+import dk.rohden.denz.navigation.WorkoutSummaryRoute
 import dk.rohden.denz.testing.string
 import org.junit.Test
 
@@ -35,8 +36,8 @@ internal class WorkoutLogFlowTest : WorkoutFlowBase() {
         val id = checkNotNull(workouts.store.workout.value).id
         rule.onNodeWithText(string(R.string.workout_set_done)).performClick()
         rule.onNodeWithContentDescription(string(R.string.workout_finish)).performClick()
-        awaitDestination<LogDetailRoute>()
-        rule.onNodeWithContentDescription(string(R.string.action_navigate_up)).performClick()
+        awaitDestination<WorkoutSummaryRoute>()
+        rule.onNodeWithText(string(R.string.action_done)).performClick()
         awaitText(string(R.string.calendar_status_done))
 
         rule.onNodeWithText(session).performClick()
@@ -75,7 +76,7 @@ internal class WorkoutLogFlowTest : WorkoutFlowBase() {
         startPushFromPlan()
         val id = checkNotNull(workouts.store.workout.value).id
         rule.onNodeWithContentDescription(string(R.string.workout_finish)).performClick()
-        awaitDestination<LogDetailRoute>()
+        openLogFromSummary()
 
         awaitText("Set 1")
         rule.onNodeWithContentDescription(string(R.string.action_more_options)).performClick()

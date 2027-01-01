@@ -13,6 +13,7 @@ import dk.rohden.denz.domain.format.formatDate
 import dk.rohden.denz.domain.program.formatSetTime
 import dk.rohden.denz.domain.records.Pace
 import dk.rohden.denz.domain.records.RecordType
+import dk.rohden.denz.domain.records.RecordValue
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.WeightUnit
@@ -148,6 +149,24 @@ fun recordNamedText(
             stringResource(name, recordText(record, convention, units))
         }
     }
+}
+
+/** A new record with what it beat, such as "Heaviest 85 kg × 5, was 80 kg × 5". */
+@Composable
+fun recordChangeText(
+    record: ShownRecord,
+    previous: RecordValue,
+    convention: WeightConvention,
+    units: UnitDefaults,
+): String {
+    // Most reps at a weight reads as the set it was, which the name would only repeat.
+    val current =
+        if (record.type == RecordType.REPS_AT_WEIGHT) {
+            recordText(record, convention, units)
+        } else {
+            recordNamedText(record, convention, units)
+        }
+    return stringResource(R.string.record_change, current, recordText(record.copy(value = previous), convention, units))
 }
 
 /** The name of a record type, as on the "New PB" badge. */

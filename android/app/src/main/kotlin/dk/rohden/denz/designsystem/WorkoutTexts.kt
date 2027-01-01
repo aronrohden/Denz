@@ -11,6 +11,7 @@ import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.domain.workout.SetValues
+import dk.rohden.denz.domain.workout.Volume
 import java.math.BigDecimal
 
 private const val WEIGHT_DIGITS = 2
@@ -48,6 +49,25 @@ fun weightText(
         unit.format(kilograms, LocalRegionalSettings.current.locale, WEIGHT_DIGITS),
         stringResource(unit.labelResourceId),
     )
+
+/** "Volume 1.440 kg", with the reps whose load is not known beside the weight. */
+@Composable
+fun volumeText(
+    volume: Volume,
+    units: UnitDefaults,
+): String {
+    val parts =
+        listOfNotNull(
+            volume.kilograms.takeIf { it > 0 }?.let { weightText(it, units.weightUnit) },
+            volume.bodyweightReps.takeIf { it > 0 }?.let {
+                pluralStringResource(R.plurals.workout_bodyweight_reps, it, it)
+            },
+        ).ifEmpty { listOf(weightText(volume.kilograms, units.weightUnit)) }
+    return stringResource(
+        R.string.workout_volume,
+        parts.joinToString(stringResource(R.string.workout_volume_separator)),
+    )
+}
 
 /** Short distances are read in metres where the unit is kilometres. */
 @Composable

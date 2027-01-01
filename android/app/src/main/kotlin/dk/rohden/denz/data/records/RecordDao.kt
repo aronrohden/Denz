@@ -2,6 +2,7 @@ package dk.rohden.denz.data.records
 
 import androidx.room.Dao
 import androidx.room.Query
+import dk.rohden.denz.domain.records.RecordKey
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
 
@@ -25,6 +26,16 @@ data class RecordRow(
 
 @Dao
 interface RecordDao {
+    /** What the exercises of the workout [workoutId] keep records by, in the order they are shown. */
+    @Query(
+        """
+        SELECT exercise_id AS exerciseId, option_id AS optionId FROM workout_exercise
+        WHERE workout_id = :workoutId AND deleted_at IS NULL
+        ORDER BY position, id
+        """,
+    )
+    fun observeKeys(workoutId: String): Flow<List<RecordKey>>
+
     /** The sets that can hold a record of any of [exerciseIds]. A workout in progress is not among them. */
     @Query(
         """

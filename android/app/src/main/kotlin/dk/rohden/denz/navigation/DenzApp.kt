@@ -47,6 +47,7 @@ import dk.rohden.denz.programs.ui.ProgramsViewModel
 import dk.rohden.denz.settings.ui.LicenceViewModel
 import dk.rohden.denz.settings.ui.LicencesViewModel
 import dk.rohden.denz.settings.ui.SettingsViewModel
+import dk.rohden.denz.summary.ui.WorkoutSummaryViewModel
 import dk.rohden.denz.workout.ui.MiniBarViewModel
 import dk.rohden.denz.workout.ui.WorkoutViewModel
 import dk.rohden.denz.account.ui.AccountDeletionRoute as AccountDeletionScreenRoute
@@ -89,6 +90,7 @@ fun DenzApp(
     workoutViewModelProvider: @Composable (NavBackStackEntry) -> WorkoutViewModel = { hiltViewModel(it) },
     logDetailViewModelProvider: @Composable (NavBackStackEntry) -> LogDetailViewModel = { hiltViewModel(it) },
     miniBarViewModelProvider: (@Composable () -> MiniBarViewModel)? = null,
+    summaryViewModelProvider: @Composable (NavBackStackEntry) -> WorkoutSummaryViewModel = { hiltViewModel(it) },
     routeRequest: RouteRequest? = null,
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -132,6 +134,7 @@ fun DenzApp(
                 navController,
                 workoutViewModelProvider,
                 logDetailViewModelProvider,
+                summaryViewModelProvider,
                 exercisePickerViewModelProvider,
             )
             profile(
@@ -271,7 +274,7 @@ private fun syncBadges(needsAttention: Boolean): Map<TopLevelDestination, String
 
 /** A screen without the navigation around it. */
 private val NavDestination.isFocused: Boolean
-    get() = hasRoute<WorkoutRoute>() || hasRoute<LogDetailRoute>()
+    get() = hasRoute<WorkoutRoute>() || hasRoute<LogDetailRoute>() || hasRoute<WorkoutSummaryRoute>()
 
 internal fun NavDestination.topLevelDestination(): TopLevelDestination? =
     TopLevelDestination.entries.firstOrNull { destination ->

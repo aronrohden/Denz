@@ -55,6 +55,7 @@ import dk.rohden.denz.data.workout.HistoryReader
 import dk.rohden.denz.data.workout.MachineNoteRepository
 import dk.rohden.denz.data.workout.NoBodyweight
 import dk.rohden.denz.designsystem.LocalRegionalSettings
+import dk.rohden.denz.designsystem.PROGRESS_STRIP_TAG
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.domain.exercise.TrackingType
@@ -74,9 +75,11 @@ import dk.rohden.denz.navigation.PlanGraph
 import dk.rohden.denz.navigation.ProvideWorkoutUndo
 import dk.rohden.denz.navigation.SessionPreviewDestination
 import dk.rohden.denz.navigation.WorkoutRoute
+import dk.rohden.denz.navigation.WorkoutSummaryRoute
 import dk.rohden.denz.navigation.navigationItem
 import dk.rohden.denz.schedule.ui.ScheduleActions
 import dk.rohden.denz.schedule.ui.StartActions
+import dk.rohden.denz.summary.ui.WorkoutSummaryViewModel
 import dk.rohden.denz.sync.data.UndoWindow
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.MutableClock
@@ -330,6 +333,7 @@ internal abstract class WorkoutFlowBase {
                                     workoutEntryViewModelProvider = { entryViewModel() },
                                     workoutViewModelProvider = { workoutViewModel(it) },
                                     logDetailViewModelProvider = { logDetailViewModel(it) },
+                                    summaryViewModelProvider = { summaryViewModel(it) },
                                     settingsViewModelProvider = { rememberSettingsViewModel(null, null) },
                                     miniBarViewModelProvider = { miniBarViewModel() },
                                     exercisePickerViewModelProvider = { pickerViewModel() },
@@ -436,6 +440,32 @@ internal abstract class WorkoutFlowBase {
                 ),
             )
         }
+    }
+
+    @Composable
+    protected fun summaryViewModel(entry: NavBackStackEntry): WorkoutSummaryViewModel {
+        val destination = entry.toRoute<WorkoutSummaryRoute>()
+        return viewModel(entry) {
+            sharing.end(
+                WorkoutSummaryViewModel(
+                    SavedStateHandle(mapOf("workoutId" to destination.workoutId)),
+                    workouts.store,
+                    workouts.repository,
+                    data.exerciseRepository,
+                    data.programRepository,
+                    NoBodyweight(),
+                    workouts.records(Dispatchers.Default),
+                    Dispatchers.Default,
+                ),
+            )
+        }
+    }
+
+    /** Finishing opens the summary, which leads on to the log. */
+    protected fun openLogFromSummary() {
+        awaitDestination<WorkoutSummaryRoute>()
+        rule.onNodeWithText(string(R.string.summary_edit_log)).performClick()
+        awaitDestination<LogDetailRoute>()
     }
 
     @Composable

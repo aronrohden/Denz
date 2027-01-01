@@ -18,7 +18,6 @@ import androidx.compose.ui.test.performTouchInput
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import dk.rohden.denz.R
-import dk.rohden.denz.navigation.LogDetailRoute
 import dk.rohden.denz.testing.string
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -63,7 +62,7 @@ internal class WorkoutNotesFlowTest : WorkoutFlowBase() {
         ).isEqualTo("knee felt off")
         rule.onNodeWithText(string(R.string.workout_finish_workout)).assertDoesNotExist()
         rule.onNodeWithContentDescription(string(R.string.workout_finish)).performClick()
-        awaitDestination<LogDetailRoute>()
+        openLogFromSummary()
         awaitText("knee felt off")
     }
 

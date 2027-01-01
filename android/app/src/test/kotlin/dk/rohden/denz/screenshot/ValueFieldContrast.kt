@@ -8,6 +8,7 @@ import com.google.android.apps.common.testing.accessibility.framework.Accessibil
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResultUtils.matchesElements
 import com.google.android.apps.common.testing.accessibility.framework.checks.TextContrastCheck
 import com.google.android.apps.common.testing.accessibility.framework.matcher.ElementMatchers.withText
+import dk.rohden.denz.summary.ui.SummaryUiState
 import org.hamcrest.Matchers.allOf
 import org.hamcrest.Matchers.anyOf
 import org.hamcrest.Matchers.equalTo
@@ -36,3 +37,15 @@ internal fun addSetAtTheSmallFontSize(case: MatrixCase): Array<String> =
 // The reminder style's supporting line in Settings is measured low in the same way, at the small font size only.
 internal fun reminderStyleAtTheSmallFontSize(case: MatrixCase): Array<String> =
     if (case.fontScale < 1f) arrayOf("Once a day at most") else emptyArray()
+
+// With victories on a tablet at the largest font, the pinned actions of the summary cut off the duration below its
+// label, and the sliver that is left is measured as text of the background's colour.
+internal fun durationCutByTheActionBar(
+    case: MatrixCase,
+    state: SummaryUiState,
+): Array<String> =
+    if (case.device == Device.Tablet && case.fontScale > 1f && state.victories.isNotEmpty()) {
+        arrayOf("1:05")
+    } else {
+        emptyArray()
+    }

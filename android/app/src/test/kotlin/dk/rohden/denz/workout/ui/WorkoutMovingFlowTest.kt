@@ -37,6 +37,7 @@ import dk.rohden.denz.navigation.ImportRoute
 import dk.rohden.denz.navigation.LogDetailRoute
 import dk.rohden.denz.navigation.SettingsRoute
 import dk.rohden.denz.navigation.WorkoutRoute
+import dk.rohden.denz.navigation.WorkoutSummaryRoute
 import dk.rohden.denz.navigation.navigationItem
 import dk.rohden.denz.testing.blockRow
 import dk.rohden.denz.testing.setRow
@@ -243,9 +244,9 @@ internal class WorkoutMovingFlowTest : WorkoutFlowBase() {
         startPushFromPlan()
         val finished = checkNotNull(workouts.store.workout.value).id
         rule.onNodeWithContentDescription(string(R.string.workout_finish)).performClick()
-        awaitDestination<LogDetailRoute>()
+        awaitDestination<WorkoutSummaryRoute>()
         rule.onNodeWithTag(MINI_WORKOUT_BAR_TAG).assertDoesNotExist()
-        rule.onNodeWithContentDescription(string(R.string.action_navigate_up)).performClick()
+        rule.onNodeWithText(string(R.string.action_done)).performClick()
 
         rule.navigationItem(R.string.home_title).performClick()
         awaitText(string(R.string.workout_start_empty))

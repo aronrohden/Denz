@@ -1,0 +1,155 @@
+package dk.rohden.denz.summary.ui
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dk.rohden.denz.data.masterdata.Exercise
+import dk.rohden.denz.data.masterdata.ExerciseRepository
+import dk.rohden.denz.data.masterdata.nameWith
+import dk.rohden.denz.data.program.ProgramRepository
+import dk.rohden.denz.data.records.RecordsRepository
+import dk.rohden.denz.data.workout.ActiveWorkoutStore
+import dk.rohden.denz.data.workout.BodyweightLookup
+import dk.rohden.denz.data.workout.BodyweightSource
+import dk.rohden.denz.data.workout.WorkoutRepository
+import dk.rohden.denz.data.workout.zoneOf
+import dk.rohden.denz.di.DefaultDispatcher
+import dk.rohden.denz.domain.records.ExerciseNewRecords
+import dk.rohden.denz.domain.records.SessionRecords
+import dk.rohden.denz.domain.units.UnitDefaults
+import dk.rohden.denz.domain.workout.Volume
+import dk.rohden.denz.domain.workout.VolumeRules
+import dk.rohden.denz.domain.workout.Workout
+import dk.rohden.denz.domain.workout.WorkoutState
+import dk.rohden.denz.records.ui.shown
+import dk.rohden.denz.records.ui.updatingPercent
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.stateIn
+import javax.inject.Inject
+
+private const val STOP_TIMEOUT_MILLIS = 5_000L
+
+@HiltViewModel
+@OptIn(ExperimentalCoroutinesApi::class)
+class WorkoutSummaryViewModel
+    @Inject
+    constructor(
+        savedState: SavedStateHandle,
+        store: ActiveWorkoutStore,
+        private val workouts: WorkoutRepository,
+        exercises: ExerciseRepository,
+        programs: ProgramRepository,
+        bodyweight: BodyweightSource,
+        records: RecordsRepository,
+        @DefaultDispatcher dispatcher: CoroutineDispatcher,
+    ) : ViewModel() {
+        private val workoutId: String = checkNotNull(savedState["workoutId"])
+        private val workout =
+            workouts
+                .open(workoutId)
+                .workout
+                .shareIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), replay = 1)
+        private val active =
+            flow {
+                store.ensureLoaded()
+                emitAll(store.workout.map { it?.id == workoutId }.distinctUntilChanged())
+            }
+        private val library =
+            workout
+                .map { current -> current?.exercises.orEmpty().mapTo(mutableSetOf()) { it.exerciseId } }
+                .distinctUntilChanged()
+                .flatMapLatest { exercises.observeByIds(it) }
+        private val newRecords =
+            combine(
+                records.observeSessionRecords(workoutId),
+                library,
+                records.status.updatingPercent(),
+                ::NewRecords,
+            )
+        private val shownWith = combine(programs.observeUnits(), bodyweight.observeLookup(), ::ShownWith)
+
+        val uiState: StateFlow<SummaryUiState> =
+            combine(workout, newRecords, shownWith, active, ::state)
+                .flowOn(dispatcher)
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), SummaryUiState())
+
+        fun markReviewed() = workouts.markReviewed(workoutId)
+
+        private fun state(
+            workout: Workout?,
+            records: NewRecords,
+            with: ShownWith,
+            active: Boolean,
+        ): SummaryUiState =
+            when {
+                active -> {
+                    SummaryUiState(loaded = true, activeId = workoutId)
+                }
+
+                workout == null -> {
+                    SummaryUiState(loaded = true, discarded = true)
+                }
+
+                // The finish is still being stored.
+                workout.state == WorkoutState.Known.ACTIVE -> {
+                    SummaryUiState()
+                }
+
+                else -> {
+                    shown(workout, records, with)
+                }
+            }
+
+        private fun shown(
+            workout: Workout,
+            records: NewRecords,
+            with: ShownWith,
+        ): SummaryUiState {
+            val zone = zoneOf(workout.zoneId)
+            val volume = VolumeRules.volume(workout) { with.bodyweight.asOf(it, zone) }
+            val byId = records.library.associateBy { it.id }
+            return SummaryUiState(
+                loaded = true,
+                name = workout.name,
+                skippedByAutoFinish = workout.reviewCount.takeIf { workout.reviewPending && it > 0 },
+                victories = records.session.exercises.map { victory(it, byId[it.key.exerciseId]) },
+                updatingRecords = records.updatingPercent,
+                stats = sessionStats(workout),
+                volume = volume.takeIf { it != Volume() },
+                units = with.units,
+            )
+        }
+
+        private fun victory(
+            new: ExerciseNewRecords,
+            exercise: Exercise?,
+        ) = SummaryVictory(
+            id = "${new.key.exerciseId}/${new.key.optionId}",
+            name = exercise?.nameWith(new.key.optionId)?.full,
+            convention = new.convention,
+            records = new.records.map { SummaryRecord(it.shown(), checkNotNull(it.previous)) },
+        )
+
+        private class NewRecords(
+            val session: SessionRecords,
+            val library: List<Exercise>,
+            val updatingPercent: Int?,
+        )
+
+        private class ShownWith(
+            val units: UnitDefaults,
+            val bodyweight: BodyweightLookup,
+        )
+    }

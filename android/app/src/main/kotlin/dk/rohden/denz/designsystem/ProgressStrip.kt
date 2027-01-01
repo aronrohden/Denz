@@ -1,4 +1,4 @@
-package dk.rohden.denz.workout.ui
+package dk.rohden.denz.designsystem
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -8,8 +8,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -18,55 +18,62 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import dk.rohden.denz.R
-import dk.rohden.denz.designsystem.ExerciseStatusIcon
-import dk.rohden.denz.designsystem.exerciseStatusColor
 import dk.rohden.denz.domain.workout.ExerciseStatus
 
 const val PROGRESS_STRIP_TAG = "workout_progress_strip"
 
-internal val ProgressStripHeight = 48.dp
+val ProgressStripHeight = 48.dp
 
 private val IconHeight = 16.dp
 private val BarHeight = 6.dp
 private val CurrentBarHeight = 12.dp
 
+/** What a tap on the strip does, and what it is called. */
+@Immutable
+data class StripToggle(
+    val label: String,
+    val onToggle: () -> Unit,
+)
+
 /**
  * One segment per exercise, each told apart by its icon and the shape of its bar, the current one by the taller bar.
- * A screen reader reads it as one summary.
+ * A screen reader reads it as [description].
  */
 @Composable
-internal fun ProgressStrip(
-    exercises: List<WorkoutExerciseModel>,
-    toggleLabel: String,
-    onToggle: () -> Unit,
+fun ProgressStrip(
+    statuses: List<ExerciseStatus>,
+    description: String,
     modifier: Modifier = Modifier,
+    toggle: StripToggle? = null,
 ) {
-    val summary = progressSummary(exercises)
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
                 .testTag(PROGRESS_STRIP_TAG)
-                .clickable(onClickLabel = toggleLabel, onClick = onToggle)
-                .semantics { contentDescription = summary }
+                .then(
+                    if (toggle == null) {
+                        Modifier
+                    } else {
+                        Modifier.clickable(onClickLabel = toggle.label, onClick = toggle.onToggle)
+                    },
+                ).semantics(mergeDescendants = true) { contentDescription = description }
                 .height(ProgressStripHeight)
                 .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        exercises.forEachIndexed { index, exercise ->
+        statuses.forEachIndexed { index, status ->
             Column(
-                modifier = Modifier.weight(1f).testTag("progress_segment_${index}_${exercise.status.name}"),
+                modifier = Modifier.weight(1f).testTag("progress_segment_${index}_${status.name}"),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                ExerciseStatusIcon(exercise.status, Modifier.fillMaxWidth().height(IconHeight), decorative = true)
-                SegmentBar(exercise.status)
+                ExerciseStatusIcon(status, Modifier.fillMaxWidth().height(IconHeight), decorative = true)
+                SegmentBar(status)
             }
         }
     }
@@ -102,20 +109,4 @@ private fun SegmentBar(status: ExerciseStatus) {
             }
         }
     }
-}
-
-@Composable
-private fun progressSummary(exercises: List<WorkoutExerciseModel>): String {
-    val counts = exercises.groupingBy { it.status }.eachCount()
-    val summary =
-        stringResource(
-            R.string.workout_progress_summary,
-            counts[ExerciseStatus.COMPLETED] ?: 0,
-            counts[ExerciseStatus.PARTIAL] ?: 0,
-            counts[ExerciseStatus.SKIPPED] ?: 0,
-            counts[ExerciseStatus.PENDING] ?: 0,
-        )
-    val current = exercises.firstOrNull { it.status == ExerciseStatus.CURRENT } ?: return summary
-    val name = current.name?.full ?: stringResource(R.string.workout_exercise_missing)
-    return stringResource(R.string.workout_progress_current, summary, name)
 }

@@ -13,6 +13,7 @@ import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.format.formatNumber
 import dk.rohden.denz.domain.records.Pace
 import dk.rohden.denz.domain.records.RecordType
+import dk.rohden.denz.domain.records.RecordValue
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.WeightUnit
@@ -37,6 +38,21 @@ fun recordAnnouncement(
         R.string.record_announcement,
         stringResource(spokenNameResourceId(record.type, convention)),
         spokenValue(record, convention, units),
+    )
+
+/** "heaviest 85 kilograms times 5, was 80 kilograms times 5" */
+@Composable
+fun spokenRecordChange(
+    record: ShownRecord,
+    previous: RecordValue,
+    convention: WeightConvention,
+    units: UnitDefaults,
+): String =
+    stringResource(
+        R.string.record_spoken_change,
+        stringResource(spokenNameResourceId(record.type, convention)),
+        spokenValue(record, convention, units),
+        spokenValue(record.copy(value = previous), convention, units),
     )
 
 @Composable
