@@ -193,7 +193,7 @@ The cases are in [`owner/test-owner.ps1`](owner/test-owner.ps1) and its `fixture
 | **A second run on the same machine** | Linux: `apply dev second run is refused while the first is planning`, `asking` and `applying` require the second run to stop with the kept plans unchanged; `apply dev second run could not be stopped with locking switched off, so nothing runs`; `apply dev second run is not reported when the run lock cannot be opened` requires the other fault to be named, with no `init` and no plan. Windows has no run lock and no two-process case: `apply dev refuses a plan file that was replaced after it was shown`, `removed` and `apply dev refuses a second use of the same plan` cover what a second run could do to a plan. |
 | **A run ended without cleaning up** | Linux: `apply dev second run starts after the first was killed with its child still running`. The state still in use: `apply dev stops while the state is in use when planning` and `applying`, with a simulated lease. |
 | **The plan is changed after it was checked** | `apply dev refuses a plan file that was * after it was shown`. Linux, with the change made outside .NET: `apply dev refuses a plan that another program * during the export, asked` and `kept`. Windows: `apply dev keeps the plan file from being written while Terraform reads it, *`. A change after the last comparison on Linux is accepted and has no case. |
-| **The same command on Linux** | All `apply dev *` cases, including `apply dev script runs on its own` in its own process. Live `-PlanOnly` is not run yet. |
+| **The same command on Linux** | All `apply dev *` cases, including `apply dev script runs on its own` in its own process. Live `-PlanOnly` passed on Linux (below). |
 | **Unsupported operating system** | `apply dev refuses an unsupported system before sign-in` requires exit 1, that reason, no call, request or prompt and no private folder. |
 | **Apply from a PC that was never used before** | `apply dev applies from a clone that never applied, then has nothing to change`, `apply dev names the changes that remain after the apply`. |
 | **The owner declines** | `apply dev declined with answer *`. |
@@ -211,7 +211,7 @@ The cases are in [`owner/test-owner.ps1`](owner/test-owner.ps1) and its `fixture
 | An agent shows the plan and asks before `-Apply` | Manual: the agent rule; no code to test. |
 | Full owner suite on the Windows PC | **Not run** yet. |
 | `StateStorage` on Linux, before the merge | **Passed** on 2027-01-01 under the owner's sign-in: `Verified: StateStorage.`, exit 0. |
-| `-PlanOnly` for both roots on Linux, before the merge | **Not run** yet. |
+| `-PlanOnly` for both roots on Linux, before the merge | **Passed** on 2027-01-01 under the owner's sign-in (commit `5dc7a8b`): `foundation: no changes.`, `compute: no changes.`, exit 0. Nothing was applied. |
 | `Bootstrap` and `Grants` on Linux, after the merge | **Not run** yet. |
 | `Protected` and `Package` on Linux | **Not run**: needs the next deployment. |
 | A real apply from Linux | **Not run.** |
