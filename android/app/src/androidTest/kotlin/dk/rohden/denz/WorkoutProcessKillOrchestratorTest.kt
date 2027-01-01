@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.os.Build
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -18,7 +19,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.AnnotatedString
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -75,16 +78,18 @@ class WorkoutProcessKillOrchestratorTest {
         composeRule.onAllNodes(row)[0].performClick()
         val weight = hasSetTextAction() and hasText("Weight", substring = true)
         await(weight)
-        composeRule.onNode(weight).performTextReplacement(FIRST_WEIGHT)
+        enter(weight, FIRST_WEIGHT)
         val reps = hasSetTextAction() and hasText(context.getString(R.string.workout_field_reps))
-        composeRule.onNode(reps).performTextReplacement("8")
+        enter(reps, "8")
         composeRule.onNodeWithText(context.getString(R.string.workout_set_done)).performClick()
         val extend = context.getString(R.string.workout_rest_extend)
         awaitText(extend)
         // Long enough that the rest still runs when the next process has started.
         repeat(EXTENSIONS) { composeRule.onNodeWithText(extend).performClick() }
+        // The panel names the next set once the fields are that set's.
+        await(hasText(context.getString(R.string.workout_rest_next, "").trim(), substring = true))
         await(weight)
-        composeRule.onNode(weight).performTextReplacement(TYPED)
+        enter(weight, TYPED)
 
         // Leaving the app stores what is still being typed.
         activity.moveToState(Lifecycle.State.CREATED)
@@ -114,6 +119,16 @@ class WorkoutProcessKillOrchestratorTest {
                 .setClass(context, MainActivity::class.java),
         )
 
+    // Without the focus that performTextReplacement takes: a keyboard that is still starting can write the field's old
+    // text back over what was set.
+    private fun enter(
+        field: SemanticsMatcher,
+        text: String,
+    ) {
+        composeRule.onNode(field).performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString(text)) }
+        composeRule.waitForIdle()
+    }
+
     private fun await(matcher: SemanticsMatcher) =
         composeRule.waitUntil(TIMEOUT_MILLIS) { composeRule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
 
@@ -124,7 +139,7 @@ class WorkoutProcessKillOrchestratorTest {
 
     private fun storedWeights(): Int =
         database().use { database ->
-            database.rawQuery("SELECT COUNT(*) FROM workout_set WHERE weight_kg IS NOT NULL", null).use {
+            database.rawQuery("SELECT COUNT(DISTINCT weight_kg) FROM workout_set", null).use {
                 it.moveToFirst()
                 it.getInt(0)
             }

@@ -72,6 +72,8 @@ internal class RestPanelFlowTest : WorkoutFlowBase() {
     private fun rest() {
         setDone()
         awaitTag(REST_PANEL_TAG)
+        // The button is for the set after the logged one only once the panel names it.
+        awaitShown("Next: ", substring = true)
     }
 
     private fun pass(seconds: Long) {
@@ -100,7 +102,7 @@ internal class RestPanelFlowTest : WorkoutFlowBase() {
             .fetchSemanticsNode()
             .config[RestRingFraction]
 
-    private fun text(text: String) = rule.onNodeWithText(text, useUnmergedTree = true)
+    private fun text(text: String) = awaitShown(text)
 
     private fun announcement(): String {
         val polite = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
@@ -223,7 +225,7 @@ internal class RestPanelFlowTest : WorkoutFlowBase() {
         text("0:50").assertIsDisplayed()
 
         rule.runOnIdle { closed.finish() }
-        rule.waitForIdle()
+        awaitNoPanel()
 
         assertThat(timer()).isNull()
         assertThat(rule.onAllNodesWithTag(REST_PANEL_TAG).fetchSemanticsNodes().size).isEqualTo(0)

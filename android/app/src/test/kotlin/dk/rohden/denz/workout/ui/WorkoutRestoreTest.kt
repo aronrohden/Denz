@@ -87,10 +87,8 @@ internal class WorkoutRestoreTest : WorkoutFlowBase() {
         rule.onNodeWithText(string(R.string.workout_set_done)).performClick()
         awaitTag(REST_PANEL_TAG)
         rule.onNodeWithText(string(R.string.workout_rest_extend)).performClick()
-        rule.waitForIdle()
+        awaitShown("2:00")
     }
-
-    private fun shown(text: String) = rule.onNodeWithText(text, useUnmergedTree = true)
 
     private fun pass(seconds: Long) {
         clock.advance(Duration.ofSeconds(seconds))
@@ -112,7 +110,7 @@ internal class WorkoutRestoreTest : WorkoutFlowBase() {
         awaitText("Rest 1:15")
         rule.onNodeWithTag(MINI_WORKOUT_BAR_TAG).performClick()
         awaitTag(REST_PANEL_TAG)
-        shown("1:15").assertIsDisplayed()
+        awaitShown("1:15").assertIsDisplayed()
     }
 
     @Test
@@ -144,7 +142,7 @@ internal class WorkoutRestoreTest : WorkoutFlowBase() {
 
         pass(-3_600)
 
-        shown("2:00").assertIsDisplayed()
+        awaitShown("2:00").assertIsDisplayed()
     }
 
     @Test
@@ -156,7 +154,7 @@ internal class WorkoutRestoreTest : WorkoutFlowBase() {
         rule.runOnIdle { workouts.process.comeToFront() }
         pass(0)
 
-        shown("0:30").assertIsDisplayed()
+        awaitShown("0:30").assertIsDisplayed()
     }
 
     @Test
@@ -171,7 +169,7 @@ internal class WorkoutRestoreTest : WorkoutFlowBase() {
         awaitStored { workouts.rest.state.value != null }
         awaitExercise("Barbell Bench press")
         awaitTag(REST_PANEL_TAG)
-        shown("2:00").assertIsDisplayed()
+        awaitShown("2:00").assertIsDisplayed()
     }
 
     // A screen small enough that the sets reach far below the panel.

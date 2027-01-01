@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -255,6 +256,23 @@ internal abstract class WorkoutFlowBase {
 
     protected fun awaitText(text: String) =
         rule.waitUntil(TIMEOUT_MILLIS) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+
+    /**
+     * The node with [text] once it is there. The screen's state is put together on a background dispatcher, which
+     * waiting for idle does not wait for.
+     */
+    protected fun awaitShown(
+        text: String,
+        substring: Boolean = false,
+    ): SemanticsNodeInteraction {
+        rule.waitUntil(TIMEOUT_MILLIS) {
+            rule
+                .onAllNodesWithText(text, substring = substring, useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        return rule.onNodeWithText(text, substring = substring, useUnmergedTree = true)
+    }
 
     /** For what is stored after a read, which reading the store alone does not wait for. */
     protected fun awaitStored(condition: () -> Boolean) =

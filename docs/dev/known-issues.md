@@ -38,6 +38,12 @@ Keeping it useful:
 - **A Hilt test passes alone but its stored state leaks or is undone in a larger run**: the app's DataStores outlive a
   test of the JVM, and applications that earlier Robolectric tests started still follow them. Give the test its own
   stores: `@UninstallModules(DataStoreModule::class)` with `@BindValue` `MemoryDataStore`s, as in `ReminderTapTest`.
+- **A screen test passes alone but now and then misses a text, or a tap does nothing**: the screen state is put together on
+  `Dispatchers.Default`, which `waitForIdle` does not wait for. Wait for the node (`awaitShown` in `WorkoutFlowBase`).
+  To reproduce, add a temporary `onEach { delay(100) }` to the state flow.
+- **An instrumented test sets a field and the old text is stored**: `performTextReplacement` takes the focus, and a
+  keyboard that is still starting can write its stale text back. Set the text without focus, as `enter` in
+  `WorkoutProcessKillOrchestratorTest` does.
 
 ## Intermittent tests
 
@@ -46,6 +52,8 @@ the test in the report. If it fails again, treat it as real. Causes are unconfir
 
 - `FailedWriteTest`: "Dispatchers.Main is used concurrently"
 - `AccountDeletionWorkerTest`: a 20 s wait times out (e.g. `aFailureInFollowingTheWorkDoesNotStopLaterStatusUpdates`)
+- `AccountRepositorySignOutTest`: `UncaughtExceptionsBeforeTest` from another test's coroutine. To find it, register a
+  temporary `CoroutineExceptionHandler` under `src/test/resources/META-INF/services` that writes each stack trace to a file.
 - Maestro `recovery` section: fails with no error message, or "Element not found: Later"
 
 ## Screenshots
