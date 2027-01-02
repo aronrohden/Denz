@@ -1,5 +1,8 @@
 package dk.rohden.denz.home.ui
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.provider.Settings
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -14,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.test.core.app.ApplicationProvider
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import dk.rohden.denz.R
@@ -44,6 +48,7 @@ import dk.rohden.denz.testing.string
 import dk.rohden.denz.workout.ui.WorkoutFlowBase
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
+import org.robolectric.Shadows.shadowOf
 import java.time.Duration
 import java.time.LocalDate
 
@@ -250,6 +255,44 @@ internal class HomeCardsJourneyTest : WorkoutFlowBase() {
         assertThat(chips("Quadriceps").fetchSemanticsNodes().size).isEqualTo(2)
     }
 
+    @Test
+    fun inAirplaneModeAndSignedOutEveryActionWorksAndNothingAsksToSignIn() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        Settings.Global.putInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 1)
+        shadowOf(context.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(null)
+        seedProgram("Pull", "Legs")
+        trainChestYesterday(reviewPending = true)
+        openHome()
+        awaitStored { shows("Pull", "Chest 24h/48h") }
+
+        rule.onNodeWithText(string(R.string.workout_auto_finished_review_action)).performClick()
+        awaitStored { navController.currentDestination?.hasRoute<LogDetailRoute>() == true }
+        assertNothingAsksToSignIn()
+        rule.onNodeWithContentDescription(string(R.string.action_navigate_up)).performClick()
+        awaitCard("Pull")
+        rule.onNodeWithText(string(R.string.program_start)).performClick()
+        awaitWorkoutScreen()
+        rule.onNodeWithContentDescription(string(R.string.workout_minimise)).performClick()
+        awaitTag(ACTIVE_WORKOUT_CARD_TAG)
+        assertNothingAsksToSignIn()
+        rule.onNodeWithText(string(R.string.home_active_resume)).performClick()
+        awaitWorkoutScreen()
+        // Finishing returns to Home by itself.
+        logAndFinish()
+        awaitStored { shows("Pull", string(R.string.calendar_status_done)) }
+        rule.onNodeWithText(string(R.string.home_view_progress)).performClick()
+        val placeholder = hasText(string(R.string.home_progress_placeholder))
+        awaitStored { rule.onAllNodes(placeholder).fetchSemanticsNodes().isNotEmpty() }
+        assertNothingAsksToSignIn()
+        rule.onNodeWithText(string(R.string.workout_start_empty)).performClick()
+
+        awaitText(string(R.string.workout_no_exercises))
+        assertNothingAsksToSignIn()
+    }
+
+    private fun assertNothingAsksToSignIn() =
+        rule.onNodeWithText("sign in", substring = true, ignoreCase = true).assertDoesNotExist()
+
     private fun chips(name: String) = rule.onAllNodes(hasText(name) and hasClickAction())
 
     private fun targets(description: String) =
@@ -279,7 +322,7 @@ internal class HomeCardsJourneyTest : WorkoutFlowBase() {
         runBlocking { data.planWriter.start("strength", LocalDate.now(data.clock)).await() }
     }
 
-    private fun trainChestYesterday() {
+    private fun trainChestYesterday(reviewPending: Boolean = false) {
         val startedAt = data.clock.instant() - Duration.ofHours(24)
         val entry = restEntry("press", 90.0)
         val workout =
@@ -293,8 +336,10 @@ internal class HomeCardsJourneyTest : WorkoutFlowBase() {
                 dayLabel = null,
                 startedAt = startedAt,
                 zoneId = "UTC",
-                state = WorkoutState.Known.COMPLETED,
+                state = if (reviewPending) WorkoutState.Known.AUTO_FINISHED else WorkoutState.Known.COMPLETED,
                 finishedAt = startedAt,
+                reviewPending = reviewPending,
+                reviewCount = if (reviewPending) 1 else 0,
                 lastActivityAt = startedAt,
                 ownerInstallId = "phone",
                 exercises = listOf(entry.copy(sets = entry.sets.map { it.copy(status = SetStatus.Known.COMPLETED) })),
@@ -309,6 +354,12 @@ internal class HomeCardsJourneyTest : WorkoutFlowBase() {
     }
 
     private fun finish() {
+        logAndFinish()
+        awaitStored { navController.currentDestination?.hasRoute<WorkoutRoute>() == false }
+        rule.runOnIdle { navController.popBackStack(navController.graph.startDestinationId, inclusive = false) }
+    }
+
+    private fun logAndFinish() {
         rule.runOnIdle {
             val set =
                 checkNotNull(workouts.store.workout.value)
@@ -320,8 +371,6 @@ internal class HomeCardsJourneyTest : WorkoutFlowBase() {
             workouts.store.apply(Finish(data.clock.instant()))
         }
         data.awaitWrites()
-        awaitStored { navController.currentDestination?.hasRoute<WorkoutRoute>() == false }
-        rule.runOnIdle { navController.popBackStack(navController.graph.startDestinationId, inclusive = false) }
     }
 
     private fun card(name: String): SemanticsMatcher = hasTestTag(WORKOUT_CARD_TAG) and hasText(name)

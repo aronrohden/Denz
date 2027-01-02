@@ -11,13 +11,17 @@ import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import dk.rohden.denz.data.workout.PendingReview
 import dk.rohden.denz.domain.timer.RestTimer
+import dk.rohden.denz.testing.FakeHomeSchedule
 import dk.rohden.denz.testing.FakeHomeStores
 import dk.rohden.denz.testing.FakeHomeWorkouts
+import dk.rohden.denz.testing.GatedDispatcher
 import dk.rohden.denz.testing.homeExercise
+import dk.rohden.denz.testing.homeSchedule
 import dk.rohden.denz.testing.liveWorkout
 import dk.rohden.denz.testing.loaded
 import dk.rohden.denz.testing.newHomeViewModel
 import dk.rohden.denz.testing.newTestScope
+import dk.rohden.denz.testing.projectedSession
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -30,6 +34,31 @@ class HomeViewModelTest {
     @After
     fun cancelScope() {
         scope.cancel()
+    }
+
+    @Test
+    fun theCardsAreMappedOnlyWhereTheComputationRuns() {
+        val computation = GatedDispatcher()
+        val workouts = FakeHomeWorkouts(live = true)
+        val schedule = FakeHomeSchedule(homeSchedule(projectedSession("Pull")))
+        val viewModel =
+            newHomeViewModel(scope = scope, workouts = workouts, schedule = schedule, computation = computation)
+        // Every input has its value, and the screen's thread has done none of the mapping.
+        assertThat(viewModel.uiState.value.current).isEqualTo(CurrentState.NotLoaded)
+
+        computation.runAll()
+
+        val loaded = viewModel.uiState.value.current as CurrentState.Loaded
+        assertThat(loaded.activeWorkout?.name).isEqualTo("Push")
+        assertThat(loaded.todayCards.map { it.sessionName }).containsExactly("Pull")
+
+        schedule.snapshot.value = homeSchedule(projectedSession("Legs"))
+
+        assertThat(viewModel.uiState.value.current).isEqualTo(loaded)
+        computation.runAll()
+        val next = viewModel.uiState.value.current as CurrentState.Loaded
+        assertThat(next.todayCards.map { it.sessionName }).containsExactly("Legs")
+        computation.open()
     }
 
     @Test

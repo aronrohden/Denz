@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzBottomSheet
@@ -52,6 +53,8 @@ fun MissedPrompt(
                     model.programName,
                 ),
                 style = MaterialTheme.typography.titleSmall,
+                // Read on its own, so that a card which holds the prompt is read from its session's name.
+                modifier = Modifier.semantics(mergeDescendants = true) {},
             )
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),

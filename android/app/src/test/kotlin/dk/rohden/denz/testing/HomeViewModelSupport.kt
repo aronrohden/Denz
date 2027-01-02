@@ -12,6 +12,8 @@ import dk.rohden.denz.home.ui.WelcomeActions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 internal fun newHomeViewModel(
     stores: HomeStores = FakeHomeStores(welcomeHandled = true),
@@ -19,7 +21,17 @@ internal fun newHomeViewModel(
     workouts: HomeWorkouts = FakeHomeWorkouts(),
     savedState: SavedStateHandle = SavedStateHandle(),
     schedule: HomeSchedule = FakeHomeSchedule(),
-): HomeViewModel = HomeViewModel(stores, scope, workouts, schedule, savedState, observationScope = scope)
+    computation: CoroutineContext = EmptyCoroutineContext,
+): HomeViewModel =
+    HomeViewModel(
+        stores,
+        scope,
+        workouts,
+        schedule,
+        savedState,
+        observationScope = scope,
+        computation = computation,
+    )
 
 internal val NoWelcomeActions =
     WelcomeActions(

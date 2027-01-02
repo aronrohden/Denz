@@ -1,6 +1,7 @@
 package dk.rohden.denz.home.ui
 
 import android.content.Context
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
@@ -14,6 +15,8 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import assertk.assertThat
 import assertk.assertions.containsExactly
+import assertk.assertions.doesNotContain
+import assertk.assertions.isEqualTo
 import assertk.assertions.isLessThan
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.theme.DenzTheme
@@ -109,6 +112,22 @@ class HomeMissedScreenTest {
 
         assertThat(previews).containsExactly(legs.occurrence)
         rule.onNodeWithTag("missed_prompt_Strength", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun aCardWithAPromptIsStillReadFromItsSessionsName() {
+        show(missed("Pull", 1), legs)
+
+        val read =
+            rule
+                .onNode(hasTestTag(WORKOUT_CARD_TAG) and hasText("Legs"))
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.Text]
+                .map { it.text }
+
+        assertThat(read.first()).isEqualTo("Legs")
+        assertThat(read).doesNotContain(missedText(1, "Strength"))
+        rule.onNodeWithText(missedText(1, "Strength")).assertIsDisplayed()
     }
 
     private fun missed(

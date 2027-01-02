@@ -2,6 +2,7 @@ package dk.rohden.denz.home.ui
 
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
@@ -43,6 +45,8 @@ import dk.rohden.denz.testing.HOME_TODAY
 import dk.rohden.denz.testing.TestHomeRoute
 import dk.rohden.denz.testing.emptyPlan
 import dk.rohden.denz.testing.homeSchedule
+import dk.rohden.denz.testing.inReadingOrder
+import dk.rohden.denz.testing.isControlOrHeading
 import dk.rohden.denz.testing.muscle
 import dk.rohden.denz.testing.newHomeViewModel
 import dk.rohden.denz.testing.newTestScope
@@ -104,8 +108,29 @@ class HomeCardsScreenTest {
             .forEach { rule.onNode(inCard("Push", hasText(it)), useUnmergedTree = true).assertExists() }
         rule.onNode(inCard("Push", hasText("6:00", substring = true)), useUnmergedTree = true).assertExists()
         val spoken = card("Push").fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
-        assertThat(spoken.first()).isEqualTo("Push")
-        assertThat(spoken.last()).isEqualTo("Phase 2 of 3 · Day 3 of 7")
+        assertThat(spoken)
+            .containsExactly(
+                "Push",
+                "Tomorrow",
+                "6:00 PM",
+                "~45 min",
+                "Strength",
+                "Hypertrophy",
+                "Phase 2 of 3 · Day 3 of 7",
+            )
+        val stops =
+            rule
+                .onRoot()
+                .fetchSemanticsNode()
+                .inReadingOrder()
+                .filter { it.isControlOrHeading() }
+                .map { node ->
+                    node.config
+                        .getOrNull(SemanticsProperties.Text)
+                        ?.firstOrNull()
+                        ?.text
+                }
+        assertThat(stops[stops.indexOf("Push") + 1]).isEqualTo(string(R.string.schedule_start_early))
         button(R.string.schedule_start_early).assertIsDisplayed()
     }
 

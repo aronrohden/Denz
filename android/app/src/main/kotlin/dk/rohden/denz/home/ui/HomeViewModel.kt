@@ -110,6 +110,7 @@ class HomeViewModel internal constructor(
         initialUnits: UnitDefaults = UnitDefaults(WeightUnit.KG, DistanceUnit.KM),
         observationScope: CoroutineScope? = null,
         queue: LocalUserWriteQueue = LocalUserWriteQueue(applicationScope),
+        computation: CoroutineContext = EmptyCoroutineContext,
     ) : this(
         stores,
         workouts,
@@ -120,6 +121,7 @@ class HomeViewModel internal constructor(
         UnitEdits(queue, stores.observePreferences(), stores::setWeightUnit, stores::setDistanceUnit),
         initialUnits,
         observationScope,
+        computation,
     )
 
     @Inject

@@ -10,7 +10,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import assertk.assertFailure
 import assertk.assertions.messageContains
@@ -32,6 +36,7 @@ import dk.rohden.denz.screenshot.checkAccessibility
 import dk.rohden.denz.screenshot.exemptingRepeatedChips
 import dk.rohden.denz.testing.NoScheduleActions
 import dk.rohden.denz.testing.NoWelcomeActions
+import dk.rohden.denz.testing.string
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,7 +59,7 @@ class HomeScreenScreenshotTest(
 
     @Test
     fun homeMatchesItsGoldenAndIsAccessible() {
-        rule.setContent { MatrixHost { Home(HomeUiState(workoutLive = false)) } }
+        rule.setContent { MatrixHost { ScreenshotHome(HomeUiState(workoutLive = false)) } }
 
         rule.checkAccessibility()
         rule.captureMatrixScreenshot("Home", case)
@@ -65,7 +70,7 @@ class HomeScreenScreenshotTest(
         rule.setContent {
             MatrixHost {
                 Box {
-                    Home(HomeUiState(workoutLive = false))
+                    ScreenshotHome(HomeUiState(workoutLive = false))
                     IconButton(onClick = {}, Modifier.align(Alignment.Center)) {
                         Icon(painterResource(R.drawable.ic_settings), contentDescription = null)
                     }
@@ -79,7 +84,7 @@ class HomeScreenScreenshotTest(
     @Test
     fun homeOnTheProgressViewMatchesItsGoldenAndIsAccessible() {
         rule.setContent {
-            MatrixHost { Home(HomeUiState(selectedView = HomeView.PROGRESS, workoutLive = false)) }
+            MatrixHost { ScreenshotHome(HomeUiState(selectedView = HomeView.PROGRESS, workoutLive = false)) }
         }
 
         rule.checkAccessibility()
@@ -126,7 +131,7 @@ class HomeScreenScreenshotTest(
             )
         rule.setContent {
             MatrixHost {
-                Home(
+                ScreenshotHome(
                     HomeUiState(
                         workoutLive = true,
                         current =
@@ -162,7 +167,7 @@ class HomeScreenScreenshotTest(
         rule.setContent {
             MatrixHost {
                 val loaded = CurrentState.Loaded(todayCards = cards, nextUp = nextUp)
-                Home(HomeUiState(workoutLive = false, current = loaded))
+                ScreenshotHome(HomeUiState(workoutLive = false, current = loaded))
             }
         }
 
@@ -189,7 +194,7 @@ class HomeScreenScreenshotTest(
         name: String,
         loaded: CurrentState.Loaded,
     ) {
-        rule.setContent { MatrixHost { Home(HomeUiState(workoutLive = false, current = loaded)) } }
+        rule.setContent { MatrixHost { ScreenshotHome(HomeUiState(workoutLive = false, current = loaded)) } }
 
         rule.checkAccessibility(exemptingRepeatedChips(TARGETS.map { it.name }))
         rule.captureMatrixScreenshot(name, case)
@@ -200,7 +205,11 @@ class HomeScreenScreenshotTest(
     @Test
     fun homeWithoutAnActiveProgramMatchesItsGoldenAndIsAccessible() {
         rule.setContent {
-            MatrixHost { Home(HomeUiState(workoutLive = false, current = CurrentState.Loaded(noActiveProgram = true))) }
+            MatrixHost {
+                ScreenshotHome(
+                    HomeUiState(workoutLive = false, current = CurrentState.Loaded(noActiveProgram = true)),
+                )
+            }
         }
 
         rule.checkAccessibility()
@@ -224,63 +233,20 @@ class HomeScreenScreenshotTest(
                 nextUp = card("Legs").copy(date = CardDate.On("Thu, Jan 7, 2027")),
                 otherCards = listOf(OtherCard.Welcome),
             )
-        rule.setContent { MatrixHost { Home(HomeUiState(workoutLive = true, current = loaded)) } }
+        rule.setContent { MatrixHost { ScreenshotHome(HomeUiState(workoutLive = true, current = loaded)) } }
 
         rule.checkAccessibility()
         rule.captureMatrixScreenshot("HomeFullOrder", case)
     }
 
-    private fun card(
-        name: String,
-        action: CardAction? = null,
-        status: CardStatus? = null,
-        length: CardLength = CardLength.Minutes(45),
-        warning: RecoveryPillModel? = null,
-        targets: List<TargetMuscle> = TARGETS.take(3),
-    ) = WorkoutCardModel(
-        key = name,
-        occurrence = OccurrenceKey("run", SlotKey("phase", 0, "day"), name),
-        sessionName = name,
-        sessionNumber = 1,
-        date = CardDate.Today,
-        time = "18:00",
-        length = length,
-        targets = CardTargets(if (length == CardLength.NoExercises) emptyList() else targets),
-        position = CardPosition("Strength", "Hypertrophy", 2, 3, 3, 7),
-        action = action,
-        status = status,
-        logId = null,
-        recoveryWarning = warning,
-    )
-
     @Composable
     private fun WelcomeHomeScreen() =
-        Home(HomeUiState(workoutLive = false, current = CurrentState.Loaded(otherCards = listOf(OtherCard.Welcome))))
+        ScreenshotHome(
+            HomeUiState(workoutLive = false, current = CurrentState.Loaded(otherCards = listOf(OtherCard.Welcome))),
+        )
 
     @Composable
-    private fun Home(uiState: HomeUiState) =
-        HomeScreen(
-            uiState = uiState,
-            expanded = case.device == Device.Tablet,
-            onSelectView = {},
-            onStartEmpty = {},
-            welcomeActions = NoWelcomeActions,
-            workoutActions =
-                HomeWorkoutActions(
-                    onOpenWorkout = {},
-                    onReview = {},
-                    onDismissReview = {},
-                    onOpenCard = {},
-                    onStart = {},
-                    onStartAhead = {},
-                    onStartAheadDismiss = {},
-                    onGoToPrograms = {},
-                    onOpenMuscleGroup = {},
-                    elapsedMillis = { 1_920_000 },
-                    restMillisLeft = { 58_000 },
-                    schedule = NoScheduleActions,
-                ),
-        )
+    private fun ScreenshotHome(uiState: HomeUiState) = ScreenshotHome(uiState, case.device == Device.Tablet)
 
     companion object {
         private val MISSED =
@@ -295,24 +261,120 @@ class HomeScreenScreenshotTest(
                 ),
             )
 
-        // Nine, so that the chips end in "+3", with one that has no region.
-        private val TARGETS =
-            listOf(
-                "chest" to Emphasis.STRONG,
-                "front_delts" to Emphasis.STRONG,
-                "triceps" to Emphasis.LIGHT,
-                "side_delts" to Emphasis.LIGHT,
-                "abs" to Emphasis.LIGHT,
-                "quads" to Emphasis.LIGHT,
-                "lats" to Emphasis.LIGHT,
-                "traps" to Emphasis.LIGHT,
-                "serratus" to Emphasis.LIGHT,
-            ).map { (name, emphasis) ->
-                TargetMuscle(name, name.replace('_', ' ').replaceFirstChar { it.uppercase() }, "muscle.$name", emphasis)
-            }
-
         @JvmStatic
         @Parameters(name = "{0}")
         fun cases(): List<MatrixCase> = MatrixCase.all
     }
 }
+
+/** Home on a phone on its side at twice the font size, where both views are side by side. */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+class HomeLandscapeScreenshotTest(
+    private val case: MatrixCase,
+) {
+    init {
+        case.applyToEnvironment()
+    }
+
+    @get:Rule
+    val rule = createComposeRule()
+
+    @Test
+    fun homeWithWorkoutCardsInLandscapeMatchesItsGoldenAndIsAccessible() {
+        val loaded =
+            CurrentState.Loaded(
+                todayCards =
+                    listOf(
+                        card(
+                            "Push",
+                            action = CardAction.START,
+                            warning = RecoveryPillModel("Chest", 24, 48, 1, emptyList()),
+                        ),
+                    ),
+                nextUp = card("Legs", action = CardAction.START_EARLY).copy(date = CardDate.Tomorrow),
+            )
+        rule.setContent {
+            MatrixHost { ScreenshotHome(HomeUiState(workoutLive = false, current = loaded), expanded = true) }
+        }
+
+        // At this height the card's Start is below the first screen.
+        rule
+            .onAllNodes(hasScrollToNodeAction())[0]
+            .performScrollToNode(hasText(string(R.string.program_start)) and hasClickAction())
+
+        rule.checkAccessibility(exemptingRepeatedChips(TARGETS.map { it.name }))
+        rule.captureMatrixScreenshot("HomeWorkoutCardsLandscape", case)
+    }
+
+    companion object {
+        @JvmStatic
+        @Parameters(name = "{0}")
+        fun cases(): List<MatrixCase> = MatrixCase.of(Device.Landscape).filter { it.fontScale == 2.0f }
+    }
+}
+
+// Nine, so that the chips end in "+3", with one that has no region.
+private val TARGETS =
+    listOf(
+        "chest" to Emphasis.STRONG,
+        "front_delts" to Emphasis.STRONG,
+        "triceps" to Emphasis.LIGHT,
+        "side_delts" to Emphasis.LIGHT,
+        "abs" to Emphasis.LIGHT,
+        "quads" to Emphasis.LIGHT,
+        "lats" to Emphasis.LIGHT,
+        "traps" to Emphasis.LIGHT,
+        "serratus" to Emphasis.LIGHT,
+    ).map { (name, emphasis) ->
+        TargetMuscle(name, name.replace('_', ' ').replaceFirstChar { it.uppercase() }, "muscle.$name", emphasis)
+    }
+
+private fun card(
+    name: String,
+    action: CardAction? = null,
+    status: CardStatus? = null,
+    length: CardLength = CardLength.Minutes(45),
+    warning: RecoveryPillModel? = null,
+    targets: List<TargetMuscle> = TARGETS.take(3),
+) = WorkoutCardModel(
+    key = name,
+    occurrence = OccurrenceKey("run", SlotKey("phase", 0, "day"), name),
+    sessionName = name,
+    sessionNumber = 1,
+    date = CardDate.Today,
+    time = "18:00",
+    length = length,
+    targets = CardTargets(if (length == CardLength.NoExercises) emptyList() else targets),
+    position = CardPosition("Strength", "Hypertrophy", 2, 3, 3, 7),
+    action = action,
+    status = status,
+    logId = null,
+    recoveryWarning = warning,
+)
+
+@Composable
+private fun ScreenshotHome(
+    uiState: HomeUiState,
+    expanded: Boolean,
+) = HomeScreen(
+    uiState = uiState,
+    expanded = expanded,
+    onSelectView = {},
+    onStartEmpty = {},
+    welcomeActions = NoWelcomeActions,
+    workoutActions =
+        HomeWorkoutActions(
+            onOpenWorkout = {},
+            onReview = {},
+            onDismissReview = {},
+            onOpenCard = {},
+            onStart = {},
+            onStartAhead = {},
+            onStartAheadDismiss = {},
+            onGoToPrograms = {},
+            onOpenMuscleGroup = {},
+            elapsedMillis = { 1_920_000 },
+            restMillisLeft = { 58_000 },
+            schedule = NoScheduleActions,
+        ),
+)
