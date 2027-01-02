@@ -100,7 +100,8 @@ function prepare(serial) {
   // As CI: the flows expect 3-button navigation. A read-only emulator forgets it when it stops.
   const overlay = 'com.android.internal.systemui.navbar.threebutton';
   device(serial, 'shell', 'cmd', 'overlay', 'enable-exclusive', '--category', overlay);
-  device(serial, 'shell', "rm -f '/sdcard/Download/*.denz*.json'");
+  // No quotes around the pattern: the device's shell has to expand it. Old exports would hide a new one in the picker.
+  device(serial, 'shell', 'rm -f /sdcard/Download/*.denz*.json');
   const local = fixtures.map((file) => join(android, 'maestro/fixtures', file));
   device(serial, 'push', ...local, '/sdcard/Download/');
   // A push keeps the host's file time, and an old fixture sorts too far down in the picker to be found.
