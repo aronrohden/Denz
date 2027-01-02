@@ -716,6 +716,15 @@ private val storedOrWritten =
             """\.\s*(?:insert|update|delete|upsert)\w*\(|\b(?:INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+\w+\s+SET)\b""",
     )
 
+private const val CHART_PACKAGE = "$DESIGNSYSTEM_PACKAGE.chart"
+private val chartLibraryName = Regex("""\bcom\.patrykandpatrick\.vico\b""")
+
+/** One seam to the chart library, so that every chart is styled and read the same way. */
+fun chartLibraryViolations(scope: KoScope): List<String> =
+    scope.files
+        .filter { it.packageName != CHART_PACKAGE && chartLibraryName.containsMatchIn(it.text) }
+        .map { "${it.path}: only designsystem.chart uses Vico" }
+
 /** The progress rules are pure Kotlin that is told the time. */
 fun progressDomainViolations(scope: KoScope): List<String> =
     scope.files

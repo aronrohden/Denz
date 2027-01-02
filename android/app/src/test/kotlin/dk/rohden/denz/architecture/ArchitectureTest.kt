@@ -79,6 +79,7 @@ class ArchitectureTest {
                 ::bodyMapViolations,
                 ::progressDomainViolations,
                 ::progressDataViolations,
+                ::chartLibraryViolations,
                 ::programWriteViolations,
                 ::scheduleWriteViolations,
                 ::scheduleTimeSourceViolations,

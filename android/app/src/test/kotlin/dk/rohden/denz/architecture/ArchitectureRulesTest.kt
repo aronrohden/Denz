@@ -2444,4 +2444,17 @@ class ArchitectureProgressRulesTest : ArchitectureRulesTestSupport() {
         ).forEach { assertThat(data(it).single()).contains("Reads.kt") }
         assertThat(data("@Query(\"SELECT id FROM workout_log\") fun ids(): List<String>")).isEmpty()
     }
+
+    @Test
+    fun vicoOutsideTheChartPackageIsCaught() {
+        val import = "import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost"
+
+        assertThat(
+            chartLibraryViolations(scopeOf("progress/ui/Trend.kt", "package dk.rohden.denz.progress.ui\n\n$import"))
+                .single(),
+        ).contains("Trend.kt")
+        folder.root.resolve("progress/ui/Trend.kt").delete()
+        val chart = "package dk.rohden.denz.designsystem.chart\n\n$import"
+        assertThat(chartLibraryViolations(scopeOf("designsystem/chart/Line.kt", chart))).isEmpty()
+    }
 }

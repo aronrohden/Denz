@@ -1252,4 +1252,16 @@
         <item quantity="one">%1$s trip around the Earth</item>
         <item quantity="other">%1$s trips around the Earth</item>
     </plurals>
+    <string name="chart_personal_record">Personal record</string>
+    <string name="chart_lower_is_faster">Lower is faster</string>
+    <plurals name="chart_summary_workouts">
+        <item quantity="one">%1$d workout</item>
+        <item quantity="other">%1$d workouts</item>
+    </plurals>
+    <string name="chart_summary">%1$s, %2$s, %3$s: from %4$s to %5$s, highest %6$s, lowest %7$s</string>
+    <plurals name="chart_summary_records">
+        <item quantity="one">%1$d personal record</item>
+        <item quantity="other">%1$d personal records</item>
+    </plurals>
+    <string name="chart_summary_with_records">%1$s, %2$s</string>
 </resources>

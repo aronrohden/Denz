@@ -12,6 +12,8 @@
   { "name": "Jakarta Dependency Injection", "identifier": "jakarta.inject:jakarta.inject-api", "licence": "apache-2.0" },
   { "name": "javax.inject", "identifier": "javax.inject:javax.inject", "licence": "apache-2.0" },
   { "name": "JCIP Annotations", "identifier": "com.github.stephenc.jcip:jcip-annotations", "licence": "apache-2.0" },
+  { "name": "JetBrains AndroidX Multiplatform", "identifier": "org.jetbrains.androidx.*", "licence": "apache-2.0" },
+  { "name": "JetBrains Compose Multiplatform", "identifier": "org.jetbrains.compose.*", "licence": "apache-2.0" },
   { "name": "JetBrains Java Annotations", "identifier": "org.jetbrains:annotations", "licence": "apache-2.0" },
   { "name": "JSpecify", "identifier": "org.jspecify:jspecify", "licence": "apache-2.0" },
   { "name": "JSR 305 Annotations", "identifier": "com.google.code.findbugs:jsr305", "licence": "apache-2.0" },
@@ -29,5 +31,6 @@
   { "name": "OpenTelemetry", "identifier": "io.opentelemetry:*", "licence": "apache-2.0" },
   { "name": "Retrofit", "identifier": "com.squareup.retrofit2:*", "licence": "apache-2.0" },
   { "name": "SLF4J", "identifier": "org.slf4j:slf4j-api", "licence": "mit-slf4j" },
+  { "name": "Vico", "identifier": "com.patrykandpatrick.vico:*", "licence": "apache-2.0" },
   { "name": "YubiKit", "identifier": "com.yubico.yubikit:*", "licence": "apache-2.0" }
 ]

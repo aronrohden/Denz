@@ -73,7 +73,8 @@ class CurrentRecords internal constructor(
 class RecordTimeline private constructor(
     val key: RecordKey,
     val setup: RecordSetup?,
-    private val events: List<RecordEvent>,
+    /** Every record in the order it was set. */
+    val events: List<RecordEvent>,
 ) {
     fun current(): CurrentRecords = records(events)
 
