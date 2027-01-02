@@ -1,0 +1,176 @@
+appId: dk.rohden.denz
+name: Home journey
+onFlowComplete:
+  - stopRecording
+  - setAirplaneMode: disabled
+---
+- setAirplaneMode: enabled
+- runScript: ../../scripts/home-clock.js
+- launchApp:
+    clearState: true
+    permissions:
+      notifications: allow
+    arguments:
+      fakeClockOffset: ${output.firstDay}
+- startRecording: home
+- assertVisible: "Nothing is planned yet"
+- assertVisible: "Start empty workout"
+- tapOn: "Later"
+- tapOn: "Go to Programs"
+
+# A program with a session on each of four days. The third has an exercise.
+- tapOn: "Start blank"
+- assertVisible: "Program name"
+- inputText: "Strength"
+- pressKey: Enter
+- tapOn: "Actions for Session 1, Day 1"
+- tapOn: "Rename"
+- tapOn: "Session name"
+- inputText: "Pull"
+- pressKey: Enter
+- tapOn: "Close sheet"
+- assertNotVisible: "Session name"
+- tapOn: "Add day"
+- tapOn: "Actions for Session 1, Day 2"
+- tapOn: "Rename"
+- tapOn: "Session name"
+- inputText: "Upper"
+- pressKey: Enter
+- tapOn: "Close sheet"
+- assertNotVisible: "Session name"
+- tapOn: "Add day"
+- tapOn: "Actions for Session 1, Day 3"
+- tapOn: "Rename"
+- tapOn: "Session name"
+- inputText: "Lower"
+- pressKey: Enter
+- tapOn: "Close sheet"
+- assertNotVisible: "Session name"
+- tapOn: "Add day"
+- tapOn: "Actions for Session 1, Day 4"
+- tapOn: "Rename"
+- tapOn: "Session name"
+- inputText: "Core"
+- pressKey: Enter
+- tapOn: "Close sheet"
+- assertNotVisible: "Session name"
+- assertVisible: "Core, Day 4, No exercises"
+- tapOn: "Lower, Day 3, No exercises"
+- tapOn: "\\+ Exercise"
+- tapOn: "Search exercises"
+- inputText: "back squat"
+- pressKey: Enter
+- assertNotVisible: "Ab Wheel Rollout"
+- tapOn: "Barbell Back Squat"
+- assertVisible: "Actions for Barbell Back Squat"
+# No rest: Maestro waits for the screen to settle, which a countdown holds up.
+- tapOn: "Barbell Back Squat"
+- assertVisible: "Edit exercise"
+- runFlow: ../../subflows/no-rest.yaml
+- back
+- assertNotVisible: "Edit exercise"
+- back
+- assertVisible: "Lower, Day 3, 1 exercise .*"
+- tapOn: "Start"
+- assertVisible: "Choose a start date"
+- tapOn: "Start on this date"
+- assertNotVisible: "Choose a start date"
+
+# The first session is done on its day: until then the others wait for it, and none is missed.
+- launchApp:
+    arguments:
+      fakeClockOffset: ${output.firstDay}
+- assertVisible: "Pull"
+- assertVisible: "Today"
+- assertVisible: "Upper"
+- assertVisible: "Tomorrow"
+- assertNotVisible: ".*missed.*"
+- tapOn: "Start"
+- assertVisible: "No exercises yet"
+- tapOn: "Finish"
+- assertVisible: "Pull finished"
+- tapOn: "Done"
+- assertVisible: "Start empty workout"
+
+# Two days later Upper is missed, and today's Lower holds the prompt about it.
+- launchApp:
+    arguments:
+      fakeClockOffset: ${output.thirdDay}
+- assertVisible: "1 Strength session was missed"
+- assertVisible: "Lower"
+- assertVisible: "Today"
+- assertVisible: "Day 3 of 4"
+- assertVisible: "Targets: Quads.*"
+- assertNotVisible: "Upper"
+- tapOn: "Start"
+- assertVisible: "Completed: 0, partial: 0, skipped: 0, pending: 0. Current: Barbell Back Squat"
+- tapOn: "Reps"
+- inputText: "8"
+- pressKey: Enter
+- tapOn: "Weight \\(.*\\)"
+- inputText: "60"
+- pressKey: Enter
+- tapOn: "SET DONE"
+- assertVisible: "Undo"
+
+# Home shows the live workout on its card, and offers no other start.
+- tapOn: "Minimise"
+- assertNotVisible: "SET DONE"
+- assertVisible: "Barbell Back Squat · set 2 of 3"
+- assertNotVisible: "Start empty workout"
+- assertNotVisible: "Start"
+- assertNotVisible: "Start early"
+- tapOn: "Resume"
+- assertVisible: "SET DONE"
+- tapOn: "Finish"
+- assertVisible: "Lower finished"
+- tapOn: "Done"
+- assertNotVisible: "Edit log"
+
+# Today's session is done, so the prompt is on the next one.
+- assertNotVisible: "Resume"
+- assertVisible: "Lower"
+- assertVisible:
+    text: "Done"
+    below: "Lower"
+- scrollUntilVisible:
+    element: "Start early"
+- assertVisible:
+    text: "1 Strength session was missed"
+    above: "Core"
+- assertVisible: "Tomorrow"
+- tapOn: "Skip missed sessions"
+- assertVisible: "Applied: Skipped missed sessions"
+- assertNotVisible: "1 Strength session was missed"
+- assertVisible: "Core"
+- tapOn: "Undo"
+- assertVisible: "1 Strength session was missed"
+- assertNotVisible: "Applied: Skipped missed sessions"
+
+# A swipe shows Progress, which offers the empty workout too.
+- assertVisible:
+    checked: true
+    containsChild: "Current"
+- swipe:
+    direction: LEFT
+- assertVisible:
+    checked: true
+    containsChild: "Progress"
+- assertNotVisible: "Core"
+- tapOn: "Start empty workout"
+- assertVisible: "Finish"
+- assertVisible: "No exercises yet"
+
+# A fresh start opens on Current, with the workout that is still live. The undone skip was stored as undone.
+- launchApp:
+    arguments:
+      fakeClockOffset: ${output.thirdDay}
+- assertVisible:
+    checked: true
+    containsChild: "Current"
+- assertVisible: "Quick workout"
+- assertVisible: "Resume"
+- assertNotVisible: "Start empty workout"
+- scrollUntilVisible:
+    element: "Core"
+- assertVisible: "1 Strength session was missed"

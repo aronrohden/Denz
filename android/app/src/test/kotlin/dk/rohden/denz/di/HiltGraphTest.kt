@@ -135,7 +135,7 @@ class HiltGraphTest {
 }
 
 @Module
-@TestInstallIn(components = [SingletonComponent::class], replaces = [TimeModule::class])
+@TestInstallIn(components = [SingletonComponent::class], replaces = [TimeModule::class, ClockModule::class])
 object FakeTimeModule {
     @Provides
     @Singleton

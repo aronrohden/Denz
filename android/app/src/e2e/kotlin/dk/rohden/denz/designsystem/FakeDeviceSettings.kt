@@ -10,15 +10,20 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.LocaleList
+import dk.rohden.denz.di.FakeClock
 
 /** Launch argument of a journey: the language tag the app runs in, such as "da-DK". */
 private const val LANGUAGE_ARGUMENT = "fakeLanguage"
 
+/** Launch argument of a journey: how many milliseconds the app's clock runs ahead of the device's. */
+private const val CLOCK_OFFSET_ARGUMENT = "fakeClockOffset"
+
 /**
- * Sets the app's own language in the e2e build, as Android's settings do. Maestro cannot change a device's language,
- * and this leaves the device as it is: clearing the app's state resets it. A provider runs before any activity.
+ * Sets the app's own language and clock in the e2e build, as Android's settings do. Maestro cannot change those of a
+ * device, and this leaves the device as it is: clearing the app's state resets the language, and the clock is moved for
+ * as long as the process lives. A provider runs before any activity.
  */
-class FakeAppLanguage : ContentProvider() {
+class FakeDeviceSettings : ContentProvider() {
     override fun onCreate(): Boolean {
         val application = context?.applicationContext as? Application ?: return false
         application.registerActivityLifecycleCallbacks(
@@ -26,7 +31,10 @@ class FakeAppLanguage : ContentProvider() {
                 override fun onActivityCreated(
                     activity: Activity,
                     savedInstanceState: Bundle?,
-                ) = applyLanguage(activity)
+                ) {
+                    applyLanguage(activity)
+                    applyClockOffset(activity)
+                }
 
                 override fun onActivityStarted(activity: Activity) = Unit
 
@@ -53,6 +61,11 @@ class FakeAppLanguage : ContentProvider() {
         val manager = activity.getSystemService(LocaleManager::class.java)
         val locales = LocaleList.forLanguageTags(language)
         if (manager.applicationLocales != locales) manager.applicationLocales = locales
+    }
+
+    private fun applyClockOffset(activity: Activity) {
+        val offset = activity.intent.getStringExtra(CLOCK_OFFSET_ARGUMENT) ?: return
+        FakeClock.offsetMillis = offset.toLong()
     }
 
     override fun query(
