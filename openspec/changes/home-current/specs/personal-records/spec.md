@@ -31,6 +31,27 @@ Where the record name "Least assistance" stands in front of a value, shown or sp
 - **WHEN** the PB of a set is shown during a workout
 - **THEN** it still reads "20 kg assistance × 8"
 
+### Requirement: Updating records takes no room on the workout screen
+On the workout screen, the "Updating records" indication SHALL NOT move other content or cover any text. It SHALL be a text pill beside the gym when that fits, otherwise a thin progress line on the edge of the gym chip. TalkBack SHALL read both as "Updating records" with the percentage.
+
+#### Scenario: Pill fits beside the gym
+- **GIVEN** the font scale is 100% and the gym is "Home"
+- **WHEN** a recalculation takes longer than 300 ms during a workout
+- **THEN** the pill "Updating records" with its progress is shown beside the gym chip
+- **AND** the workout content below keeps its position
+
+#### Scenario: No room at a large font size
+- **GIVEN** the font scale is 200% on a phone and the pill does not fit beside the gym chip
+- **WHEN** a recalculation takes longer than 300 ms during a workout
+- **THEN** a thin progress line on the gym chip's edge shows the progress, and no pill is shown
+- **AND** the gym name stays fully readable and the content below keeps its position
+
+#### Scenario: No room beside a long gym name
+- **GIVEN** the gym's name leaves too little room for the pill
+- **WHEN** a recalculation is 40% done on the workout screen
+- **THEN** the progress line on the gym chip's edge is 40% filled and covers no part of the name
+- **AND** TalkBack reads it as "Updating records 40%"
+
 ## MODIFIED Requirements
 
 ### Requirement: Distance and duration records with minimum distance for pace

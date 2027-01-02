@@ -44,7 +44,7 @@ The user SHALL create a goal by choosing a type (Performance, Consistency, Body,
 - **THEN** Create goal is disabled and the missing field is named
 
 ### Requirement: Performance goal targets
-A performance goal SHALL name an exercise, one of its equipment options (shown together as the full name), a target kind allowed for that option's tracking type and weight-entry convention, and a target value. Targets SHALL use completed working sets only (never warm-ups) and follow `personal-records`' rules for values and direction.
+A performance goal SHALL name an exercise, one of its equipment options (shown together as the full name), a target kind allowed for that option's tracking type and weight-entry convention, and a target value. Targets SHALL use completed working sets only (never warm-ups) and follow `personal-records`' rules for values and direction. A time-for-a-distance target SHALL use a distance of at least 10 m.
 
 #### Scenario: Target kinds by tracking type
 - **GIVEN** the user is creating a performance goal

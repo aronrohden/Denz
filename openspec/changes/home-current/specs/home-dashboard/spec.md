@@ -7,13 +7,19 @@ Makes Home the daily starting point of Denz: a Current view that shows at a glan
 ## ADDED Requirements
 
 ### Requirement: Home has a Current view and a Progress view
-On compact and medium widths, Home SHALL show one of two views, Current and Progress, with a segmented toggle [Current][Progress] at the top of Home. The toggle SHALL stay visible while the view's content scrolls. Selecting a segment SHALL show that view. The toggle SHALL show which view is selected.
+On every device and at every window width, Home SHALL show one of two views at a time, Current or Progress, with a segmented toggle [Current][Progress] at the top of Home. The toggle SHALL stay visible while the view's content scrolls. Selecting a segment SHALL show that view. The toggle SHALL show which view is selected.
 
 #### Scenario: Switch with the toggle
 - **GIVEN** Home shows the Current view on a phone
 - **WHEN** the user taps Progress in the toggle
 - **THEN** the Progress view is shown
 - **AND** the toggle shows Progress as selected
+
+#### Scenario: Tablet in landscape
+- **GIVEN** the Tab S9 is in landscape
+- **WHEN** Home is opened after a fresh launch
+- **THEN** the toggle is shown with Current selected
+- **AND** only the Current view is shown
 
 #### Scenario: Toggle stays reachable
 - **GIVEN** the Current view holds more cards than fit on the screen
@@ -26,7 +32,7 @@ On compact and medium widths, Home SHALL show one of two views, Current and Prog
 - **THEN** TalkBack announces "Current", selected, and "Progress", not selected, as a choice of two
 
 ### Requirement: Swiping sideways switches between Current and Progress
-On compact and medium widths, a horizontal swipe on Home SHALL switch between the Current and Progress views, and the toggle SHALL follow. Content inside a view that handles horizontal gestures itself (for example a chart) SHALL keep those gestures, so a horizontal drag on it SHALL NOT switch views.
+At every window width, a horizontal swipe on Home SHALL switch between the Current and Progress views, and the toggle SHALL follow. Content inside a view that handles horizontal gestures itself (for example a chart) SHALL keep those gestures, so a horizontal drag on it SHALL NOT switch views.
 
 #### Scenario: Swipe to Progress
 - **GIVEN** Home shows the Current view on a phone
@@ -37,6 +43,11 @@ On compact and medium widths, a horizontal swipe on Home SHALL switch between th
 - **GIVEN** Home shows the Progress view on a phone
 - **WHEN** the user swipes from left to right
 - **THEN** the Current view is shown
+
+#### Scenario: Swipe on a tablet
+- **GIVEN** Home shows the Current view on the Tab S9 in landscape
+- **WHEN** the user swipes from right to left on the Current view
+- **THEN** the Progress view is shown and the toggle shows Progress as selected
 
 #### Scenario: Chart keeps its own gesture
 - **GIVEN** the Progress view shows content that scrolls sideways when dragged
@@ -50,7 +61,7 @@ On compact and medium widths, a horizontal swipe on Home SHALL switch between th
 - **THEN** Home stays on the Current view
 
 ### Requirement: Home opens on Current and keeps the last choice while the app runs
-Home SHALL open on the Current view when the app is launched fresh. While the app keeps running, including rotation, switching to Plan or Profile and back, and the system recreating the app after it was stopped in the background, Home SHALL keep showing the view the user last chose (assumed: within the app session). The choice SHALL stay on the device and SHALL NOT sync.
+Home SHALL open on the Current view when the app is launched fresh. While the app keeps running, including rotation, resizing the window, switching to Plan or Profile and back, and the system recreating the app after it was stopped in the background, Home SHALL keep showing the view the user last chose (assumed: within the app session). The choice SHALL stay on the device and SHALL NOT sync.
 
 #### Scenario: Fresh launch opens Current
 - **GIVEN** the user left Home on the Progress view and closed the app from recent apps
@@ -62,34 +73,26 @@ Home SHALL open on the Current view when the app is launched fresh. While the ap
 - **WHEN** the user goes to Plan and then back to Home
 - **THEN** Home shows the Progress view
 
-#### Scenario: Choice kept across rotation and process recreation
+#### Scenario: Phone rotated to landscape
+- **GIVEN** Home shows the Progress view on a phone in portrait
+- **WHEN** the user rotates the phone to landscape
+- **THEN** the toggle is shown with Progress selected
+- **AND** only the Progress view is shown
+
+#### Scenario: Window resized
+- **GIVEN** Home shows the Progress view on the Tab S9 in a full-screen window
+- **WHEN** the window is made as narrow as a phone and then wide again
+- **THEN** Home shows the toggle with Progress selected at each width
+
+#### Scenario: Choice kept across process recreation
 - **GIVEN** Home shows the Progress view
-- **WHEN** the device is rotated, or the system stops Denz in the background and the user returns to it
+- **WHEN** the system stops Denz in the background and the user returns to it
 - **THEN** Home shows the Progress view
 
 #### Scenario: Choice is not shared with other devices
 - **GIVEN** the user is signed in on two phones, both showing the Current view
 - **WHEN** the user selects Progress on the first phone and sync runs
 - **THEN** the second phone still shows the Current view
-
-### Requirement: Expanded-width windows show both views side by side
-At window widths of 840 dp and wider (assumed breakpoint), Home SHALL show the Current view and the Progress view side by side, Current first (on the start side), each scrolling on its own. The toggle SHALL NOT be shown and swiping SHALL NOT switch views. Narrowing the window below the breakpoint SHALL return to the toggle layout showing the Current view (assumed).
-
-#### Scenario: Tablet in landscape
-- **GIVEN** the Tab S9 is in landscape with a window wider than 840 dp
-- **WHEN** Home is shown
-- **THEN** the Current view and the Progress view are shown side by side with Current on the start side
-- **AND** no Current/Progress toggle is shown
-
-#### Scenario: Panes scroll independently
-- **GIVEN** Home shows both views side by side
-- **WHEN** the user scrolls the Current view
-- **THEN** the Progress view does not scroll
-
-#### Scenario: Window narrows
-- **GIVEN** Home shows both views side by side
-- **WHEN** the window becomes narrower than 840 dp
-- **THEN** Home shows the toggle with the Current view selected
 
 ### Requirement: The Progress view is a host for progress content
 This change SHALL provide the Progress view as a container that later progress content fills. Until then it SHALL show a short message, from string resources, that says progress views are coming, clearly marked as a placeholder. It SHALL never be blank.
@@ -146,15 +149,24 @@ While a workout is live on this device, the Current view SHALL show an active wo
 - **WHEN** the Current view is shown on the phone
 - **THEN** no active workout card is shown on the phone
 
+#### Scenario: Workout finished
+- **GIVEN** the active workout card is shown
+- **WHEN** the user finishes the workout
+- **THEN** the active workout card is gone when the user returns to Home
+
+### Requirement: The active workout card tells done from empty
+When no set of the live workout is pending, the active workout card SHALL say that all exercises are done instead of naming one. When the workout has no exercises, the card SHALL say "No exercises yet" instead and show no progress strip. Both SHALL still offer Resume.
+
 #### Scenario: All exercises done
 - **GIVEN** the live workout has no pending sets left
 - **WHEN** the Current view is shown
 - **THEN** the active workout card says all exercises are done and still offers Resume
 
-#### Scenario: Workout finished
-- **GIVEN** the active workout card is shown
-- **WHEN** the user finishes the workout
-- **THEN** the active workout card is gone when the user returns to Home
+#### Scenario: Workout without exercises
+- **GIVEN** the user started an empty workout and added no exercise
+- **WHEN** the Current view is shown
+- **THEN** the active workout card says "No exercises yet" and offers Resume
+- **BUT** it does not say that all exercises are done
 
 ### Requirement: Home shows a review note for auto-finished workouts
 For each workout that was auto-finished with exercises marked skipped and whose review is still pending, the Current view SHALL show a note "Auto-finished: N exercises marked skipped – review" naming the workout, with Review and a dismiss action. Review SHALL open the workout's log. Review and dismiss SHALL both end the pending review, so the note does not come back. Several notes SHALL be shown newest first (assumed).
@@ -378,8 +390,16 @@ When programs have pending missed sessions, the shared missed-sessions prompt SH
 - **WHEN** the Current view is shown
 - **THEN** the next workout card shows one prompt for "Strength" and one for "Endurance", each naming its program
 
+### Requirement: Home offers the undo of the last schedule change
+While the undo offer of the last schedule change still stands, Home SHALL show it, also when the change was made on the calendar or in a session preview.
+
+#### Scenario: Undo of a change made on the calendar
+- **GIVEN** the user skipped "Legs" on the calendar and its undo offer still stands
+- **WHEN** the user goes to Home and taps Undo in the snackbar
+- **THEN** "Legs" is planned again and Home's cards show it
+
 ### Requirement: Start empty workout is pinned at the bottom of Home
-Home SHALL offer "Start empty workout" as its primary action, pinned in the bottom thumb zone (assumed) so that it never scrolls away, on both views and in the side-by-side layout. It SHALL start a quick workout and open the workout screen. It SHALL be hidden while a workout is live on this device, and until it is known whether one is; its place SHALL stay empty meanwhile.
+Home SHALL offer "Start empty workout" as its primary action, pinned in the bottom thumb zone (assumed) so that it never scrolls away, on both views and at every window width. It SHALL start a quick workout and open the workout screen. It SHALL be hidden while a workout is live on this device, and until it is known whether one is; its place SHALL stay empty meanwhile.
 
 #### Scenario: Start a quick workout
 - **GIVEN** no workout is live

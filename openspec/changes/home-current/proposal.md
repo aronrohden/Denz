@@ -8,7 +8,7 @@ Home is the screen Denz opens on, but until now it is a placeholder: the shared-
 
 - **Home has two views, Current and Progress.** A segmented toggle [Current][Progress] is pinned at the top of Home and never scrolls away. The user can also swipe horizontally between the two views. Content inside a view that handles its own horizontal gestures (for example a chart) keeps them, so swiping on it does not switch views.
 - **Opens on Current; remembers the last choice (assumed: within the app session).** Home opens on Current by default. While the app runs, including after rotation, switching destinations and the system recreating the app, Home keeps the view the user last chose. A fresh app launch opens on Current again (assumed interpretation of "remembers last choice, opens on Current by default"). The choice stays on the device and is never synced.
-- **Tablets and other expanded-width windows show both views side by side**, Current and Progress, with no toggle and no swipe.
+- **Every device and window width works the same way** (owner decision): one view at a time with the toggle and swipe, also on the Tab S9. Rotating the device or resizing the window keeps the chosen view.
 - **Progress view is a host only.** This change provides the Progress view container with a clearly labelled placeholder. `progress-views` fills it.
 - **Current view, in this order:**
   1. **Active workout card**, only while a workout is live on this device: big and highest contrast, with elapsed time, the remaining rest time while a rest timer runs (assumed reading of the brief's "timer"), a progress strip of the exercises with their statuses, the current exercise and Resume.
@@ -23,9 +23,10 @@ Home is the screen Denz opens on, but until now it is a placeholder: the shared-
 - **Empty states**: with no active program, Current says nothing is planned and offers a button to Plan > Programs, where a default program can be started (assumed target).
 - **Body map component**: a front and back vector body with regions for the default muscle groups. The same component is reused by `progress-views` to show volume per muscle. Default muscle groups map to body regions; muscle groups that have no region (user-created ones) show as chips only (assumed).
 - Home's interim content is replaced: the `app-shell` pattern demo and the `workout-logging` interim workout entry card are removed. The welcome card keeps working in its new place.
-- **Two record fixes carried over from `records-summary`** (approved by the owner):
+- **Three record fixes carried over from `records-summary`** (approved by the owner):
   - Sets under 10 m no longer count for the pace record, so a near-zero distance cannot show an absurd pace. The set itself and the longest-distance record are unaffected.
   - Least-assistance records say "assistance" once: "Least assistance 20 kg × 8", also when spoken.
+  - The "Updating records" indication on the workout screen never moves or hides other content: where its text does not fit beside the gym, a thin progress line on the gym chip's edge takes its place.
 
 ### Non-goals
 
@@ -41,7 +42,7 @@ Home is the screen Denz opens on, but until now it is a placeholder: the shared-
 ## Capabilities
 
 ### New Capabilities
-- `home-dashboard`: the Home screen's structure and the Current view: the Current/Progress toggle, swipe and remembered choice, the side-by-side tablet layout, the Progress view host, the active workout card, the auto-finish review note, today's workout cards and the next-up card with their content and Start, the start-time recovery warnings beside Start, the missed-sessions prompt on the next workout card, the pinned "Start empty workout" action, empty states, the region for cards from other features, the reusable body map with its muscle-to-region mapping, accessibility, offline and signed-out use, and Home's first-frame performance.
+- `home-dashboard`: the Home screen's structure and the Current view: the Current/Progress toggle, swipe and remembered choice on every window width, the Progress view host, the active workout card, the auto-finish review note, today's workout cards and the next-up card with their content and Start, the start-time recovery warnings beside Start, the missed-sessions prompt on the next workout card, the pinned "Start empty workout" action, empty states, the region for cards from other features, the reusable body map with its muscle-to-region mapping, accessibility, offline and signed-out use, and Home's first-frame performance.
 
 ### Modified Capabilities
 - `workout-logging`: the interim Home entry is removed, and the auto-finish review note shows on Home as `home-dashboard` defines.
@@ -50,7 +51,7 @@ Home is the screen Denz opens on, but until now it is a placeholder: the shared-
 - `local-user`: the welcome card takes its position from `home-dashboard` instead of being Home's first item.
 - `calendar`: Home now shows the shared missed-sessions prompt; its placement is owned by `home-dashboard`.
 - `notifications`: the Missed sessions notification keeps opening Plan > Calendar now that Home shows the prompt too.
-- `personal-records`: a shortest distance of 10 m for the pace record, and "assistance" said once in least-assistance records.
+- `personal-records`: a shortest distance of 10 m for the pace record, "assistance" said once in least-assistance records, and an "Updating records" indication that takes no room from the workout screen.
 
 ## Impact
 
@@ -61,4 +62,4 @@ Home is the screen Denz opens on, but until now it is a placeholder: the shared-
 - **Performance**: affected. Home is the first screen after launch, so it must render its first frame without waiting for data and without spinners, and fill its cards from local data quickly without layout jumps. Several body maps are drawn on one screen and must not cost frames. The live elapsed time must not make the whole screen redraw. Targets are measured at the release performance gate (`play-readiness` D15).
 - **Security**: no impact. No new data, permissions, network access or secrets. Home only shows data already on the device.
 - **Cost**: no cost impact.
-- **Owner hands-on checkpoint**: after this change is applied, the owner uses Home daily for a week on the S25 Ultra (and the Tab S9 for the side-by-side layout): starting today's sessions, resuming a live workout, resolving missed sessions from Home and starting empty workouts, and gives feedback before `progress-views` starts.
+- **Owner hands-on checkpoint**: after this change is applied, the owner uses Home daily for a week on the S25 Ultra (and the Tab S9): starting today's sessions, resuming a live workout, resolving missed sessions from Home and starting empty workouts, and gives feedback before `progress-views` starts.

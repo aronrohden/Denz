@@ -26,7 +26,7 @@ Constraints that shape the approach:
 
 **Goals:**
 - One `HomeViewModel` that combines all sources off the main thread into one immutable `HomeUiState`, with a distinct "not loaded yet" state.
-- A Home screen that is a two-page pager on compact and medium widths and two panes on expanded width, with the same Current and Progress composables in both.
+- A Home screen that is a two-page pager with a toggle at every window width.
 - A body map component in `designsystem` driven by a pure, tested muscle-to-region mapping in `domain.bodymap`, cheap enough to draw on every card.
 - Reuse of scheduling's and workout logging's actions and UI pieces, with no second start or decision path.
 
@@ -46,7 +46,6 @@ No new dependency needs owner approval.
 |---|---|---|
 | Swipe between Current and Progress | Compose foundation `HorizontalPager` | Platform |
 | Toggle | Material 3 `SingleChoiceSegmentedButtonRow` | Platform |
-| Expanded-width layout | Material 3 adaptive window size info (already used by app-shell D7) | Platform |
 | Chips that wrap | Compose foundation `FlowRow` | Platform |
 | Body map drawing | Compose `Canvas`/`drawWithCache`, `PathParser` from `androidx.compose.ui.graphics.vector` | Platform |
 | Body artwork | Own stylised front/back paths authored in this change (assumed: agent-drawn, owner reviews in screenshots) | No asset licence |
@@ -76,16 +75,15 @@ dk.rohden.denz.schedule.ui      + the missed-prompt model builder and the day or
 
 ### D3. Home screen structure and the Current/Progress toggle
 
-- `HomeRoute` collects `HomeViewModel.uiState` with lifecycle awareness and computes the layout from the window width: **expanded** at ≥ 840 dp (assumed, the M3 expanded class and workout-logging's tablet breakpoint), otherwise **paged**. The Tab S9 in landscape is expanded; in portrait (about 800 dp) it is paged.
-- **Paged**: `DenzScaffold` with the Home top bar (title only, hide-on-scroll per app-shell D9), then a fixed header row with the segmented toggle that is outside the collapsing bar and outside the pager, so it never scrolls away. Below it, a `HorizontalPager` with two pages: `CurrentView` and `ProgressHost`. Each page is its own `LazyColumn` with its own saveable list state.
-- **Expanded**: the same scaffold without the toggle row and a `Row` with `CurrentView` and `ProgressHost` at equal weight (assumed), each scrolling on its own.
-- **Selected view**: `HomeViewModel` keeps `selectedView` in its `SavedStateHandle` (key `home_view`, default `CURRENT`). The ViewModel lives in the Home graph's root entry, so the value survives destination switches (app-shell D6 saved back stacks), rotation and process recreation, but not a fresh launch (spec, assumed interpretation). The toggle writes it; the pager's settled page writes it; on change the pager animates to the page with `DenzMotion`'s component token. When the layout changes from expanded to paged, `selectedView` is set to `CURRENT` (spec). Nothing is written to DataStore or Room, so nothing syncs.
+- `HomeRoute` collects `HomeViewModel.uiState` with lifecycle awareness. The layout is the same at every window width, so nothing reads the window size (owner decision).
+- **Layout**: `DenzScaffold` with the Home top bar (title only, hide-on-scroll per app-shell D9), then a fixed header row with the segmented toggle that is outside the collapsing bar and outside the pager, so it never scrolls away. Below it, a `HorizontalPager` with two pages: `CurrentView` and `ProgressHost`. Each page is its own `LazyColumn` with its own saveable list state.
+- **Selected view**: `HomeViewModel` keeps `selectedView` in its `SavedStateHandle` (key `home_view`, default `CURRENT`). The ViewModel lives in the Home graph's root entry, so the value survives destination switches (app-shell D6 saved back stacks), rotation, resizing and process recreation, but not a fresh launch (spec, assumed interpretation). The toggle writes it; the pager's settled page writes it; on change the pager animates to the page with `DenzMotion`'s component token. Nothing is written to DataStore or Room, so nothing syncs.
 - **Gestures**: `HorizontalPager` uses nested scrolling, so a child that consumes horizontal drags (a Vico chart with scroll or zoom, a horizontally scrollable row) receives them first and the pager does not move. Vertical list scrolling never moves the pager. Hide-on-scroll is driven by the vertical lists through `DenzScaffold`'s observer.
 - **TalkBack**: the toggle is a single-choice group with two options. The pager has `userScrollEnabled` for touch; accessibility users switch with the toggle. Each page's content is a normal traversal order.
-- **Pinned action**: `PinnedActionBar` holds "Start empty workout" for both pages and both layouts (assumed thumb-zone placement). It is hidden while `HomeUiState.workoutLive` is true, and while it is null: unknown until `ActiveWorkoutStore.ensureLoaded()` has returned. The bar keeps its height while unknown, so nothing moves when the button appears (owner decision). The mini workout bar (workout-logging D10) shows in `DenzNavigationScaffold`'s bottom accessory slot while a workout is live, so Home's bottom stack is never doubled with two primary actions.
+- **Pinned action**: `PinnedActionBar` holds "Start empty workout" for both pages (assumed thumb-zone placement). It is hidden while `HomeUiState.workoutLive` is true, and while it is null: unknown until `ActiveWorkoutStore.ensureLoaded()` has returned. The bar keeps its height while unknown, so nothing moves when the button appears (owner decision). The mini workout bar (workout-logging D10) shows in `DenzNavigationScaffold`'s bottom accessory slot while a workout is live, so Home's bottom stack is never doubled with two primary actions.
 - **Progress host**: `ProgressHost(content)` is a slot. This change passes `ProgressPlaceholder` (a labelled placeholder message from string resources). `progress-views` replaces the argument with its view and ViewModel.
 
-Alternatives considered: two separate navigation destinations for Current and Progress were rejected because swipe, a shared pinned action and the tablet side-by-side layout would each need extra coordination; one screen with a pager is simpler. Persisting the choice in DataStore was rejected because the spec opens on Current after a fresh launch.
+Alternatives considered: two separate navigation destinations for Current and Progress were rejected because swipe and a shared pinned action would each need extra coordination; one screen with a pager is simpler. Showing both views side by side on tablets was built first and then rejected by the owner: Home behaves the same on every device. Persisting the choice in DataStore was rejected because the spec opens on Current after a fresh launch.
 
 ### D4. Data flow and `HomeUiState`
 
@@ -97,10 +95,10 @@ Alternatives considered: two separate navigation destinations for Current and Pr
 | Rest timer | `RestTimerController.state` | rest countdown on the active card |
 | Pending reviews | `WorkoutRepository.observePendingReviews()` (workout-logging D9, newest first); `PendingReview` gains the workout name | review notes |
 | Projections | `ScheduleRepository.observeProjections(defaultHorizon)` (the same shared flow the calendar and the completion watcher use) | today, next up, statuses, missed, `SessionPosition` |
-| Today | `DayTicker.today` | "today" and "tomorrow", midnight |
+| Today | `ScheduleSnapshot.today` of the projections above, which are calculated again when the day changes, so cards and date never disagree and Home needs no `DayTicker` of its own | "today" and "tomorrow", midnight |
 | Card sessions | `ProgramRepository.observeSession(id)` for the distinct session ids on the cards (`flatMapLatest` on the id set, combined) | blocks, duration, exercise ids |
-| Exercises | `ExerciseRepository.observeByIds(ids)` for the card sessions' exercise ids plus the active snapshot's exercise ids (one by-ids read, archived included) | exercise names on the active card, three tag ids per exercise for targets |
-| Muscle groups | `MuscleGroupRepository.observe()`, live and archived groups (exercise-master-data D3/D8); `MuscleGroup` gains `defaultKey` | names, `default_key` |
+| Exercises | `ExerciseRepository.observeByIds(ids)` for the card sessions' exercise ids plus the active snapshot's exercise ids (one by-ids read, archived included) | exercise names on the active card, `Exercise.muscles` for targets |
+| Muscle groups | `Exercise.muscles` of the exercises above: the resolved groups in role order, archived included (exercise-master-data D8). There is no separate muscle group observation; `MuscleGroup` gains `defaultKey` | names, `default_key` |
 | Start warnings | `ScheduleRecoveryAdapter.warningsForStarting` (scheduling D12) for the cards that offer Start or Start early | recovery pills beside Start |
 | Welcome card | the existing welcome-card inputs (local-user-settings D10) | other-cards region |
 | Regional settings | `RegionalSettings` passed from the Route on change | date, time and number text |
@@ -111,14 +109,14 @@ Alternatives considered: two separate navigation destinations for Current and Pr
 - **Next workout card** for missed prompts: the first today card with status `TODAY`, else the next-up card, else `standaloneMissed`. Each program in `Projection.pendingMissed` contributes one `MissedPrompt` model (scheduling's per-program model with the actions `ScheduleIntents` allows), in the calendar's order of prompts (by program name).
 - **Position text**: from the occurrence's `SessionPosition` (scheduling D6), the same values the calendar agenda and the session preview show: program name; for programs with more than one non-skipped phase, the phase name (scheduling already applies the "Phase N" fallback) and "Phase N of M"; and "Day N of M" within the phase's days. Home computes no positions itself.
 - **Duration**: `DurationEstimate` of the session's current blocks ("~45 min" from string resources); omitted when the session has no blocks ("No exercises yet").
-- **Card models** are `@Immutable` with precomputed strings and content descriptions, keyed by occurrence key (today/next) or workout id (active, reviews), with content types per card kind.
+- **Card models** are `@Immutable` with precomputed date and time text. Texts and spoken descriptions from string resources are built in the composables, so `HomeMapper` needs no Android resources. Cards are keyed by occurrence key (today/next) or workout id (active, reviews), with content types per card kind.
 
 Alternative considered: a Home-specific projection call with a short horizon was rejected. The shared flow is already computed for the completion watcher and the calendar; a second horizon would duplicate work and could disagree.
 
 ### D5. Target muscles and the body map mapping
 
-- `TargetMuscles.of(blocks, tagsByExercise, groupsById) → List<TargetMuscle(groupId, name, defaultKey?, emphasis)>` (pure):
-  - for every block (warm-up-only blocks included, assumed), take the exercise's compacted tags (exercise-master-data D8 display mapping: dangling and deleted groups skipped, duplicates removed);
+- `TargetMuscles.of(blocks, exercisesById) → List<TargetMuscle(groupId, name, defaultKey?, emphasis)>` (pure):
+  - for every block (warm-up-only blocks included, assumed), take the exercise's compacted tags from `Exercise.muscles` (exercise-master-data D8 display mapping: dangling and deleted groups skipped, duplicates removed);
   - Primary → `STRONG`, Secondary or Tertiary → `LIGHT`; per group the strongest emphasis wins;
   - order: `STRONG` first, then `LIGHT`; within each, first appearance in the session's block order.
   - Archived groups are included. Deleted or missing groups are left out.
@@ -155,13 +153,13 @@ Alternative considered: a Home-specific projection call with a short horizon was
 - `BodyMap(levels, contentDescription, modifier)` draws the front and back views side by side in one `Canvas`. Mini size on cards: about 88 dp tall (assumed), fixed size so cards never reflow.
 - **Paths**: `BodyMapPaths` holds SVG path strings per `BodyRegion` and side plus a silhouette per view, in one viewport per view. They are parsed once into Compose `Path`s by a process-wide lazy holder. The holder is warmed on `Dispatchers.Default` after the first frame (with `RunCompletionWatcher`'s start), so the first card does not parse on the main thread. Parsing a few dozen short paths takes well under 5 ms.
 - **Drawing**: `Modifier.drawWithCache` scales the cached paths to the size once per size change; `onDrawBehind` fills each region by its emphasis and strokes target outlines. `BodyMapLevels` is immutable, so a card's map redraws only when its levels change. Cost per map is about 50 path draws, well below 1 ms.
-- **Colours** (branding.md, both schemes): neutral = silhouette fill `surfaceContainerHighest` with an `outlineVariant` edge; `LIGHT` = `primaryContainer` fill with a 1 dp `primary` outline (the outline is the shape difference that holds in greyscale, assumed); `STRONG` = `primary` fill. `primary` on `surfaceContainerHighest` exceeds 3:1 in both schemes (non-text rule); a contrast unit test covers each pair used.
-- **Semantics**: the canvas is one node with the description built by `HomeMapper` ("Targets: Chest, Front delts. Also: Triceps", plural-aware string resources) and no child nodes. Regions are not individually focusable or tappable.
+- **Colours** (branding.md, both schemes): neutral = silhouette fill `surfaceContainerHighest` with a 1.5 dp `outline` edge (not `outlineVariant`, which is for dividers and too faint for a shape that must be seen) and thin `outlineVariant` lines between the regions; `LIGHT` = `primaryContainer` fill with a 1 dp `primary` outline (the outline is the shape difference that holds in greyscale, assumed); `STRONG` = `primary` fill. `primary` on `surfaceContainerHighest` exceeds 3:1 in both schemes (non-text rule); a contrast unit test covers each pair used.
+- **Semantics**: the canvas is one node with the description it is given, which the workout card's composable builds ("Targets: Chest, Front delts. Also: Triceps", plural-aware string resources) and no child nodes. Regions are not individually focusable or tappable.
 - **Chips** (`TargetChips`): a `FlowRow` of at most 6 chips then "+N" (assumed). `STRONG` chips are filled with a filled-circle icon; `LIGHT` chips are outlined with an open-circle icon, so the role is shown by icon and shape, not colour. Chip tap opens `muscleGroupEditorDestination(groupId)` in the Home graph. "+N" opens a `DetailPopup` sheet listing all targets with the same chips.
 
 ### D7. Cards and actions
 
-- **Active workout card**: `primaryContainer` surface with a larger type scale and a higher elevation than the other cards (assumed "highest contrast"). Content: name, `ElapsedText`, the rest countdown while a rest timer of this workout runs (`RestTimerController.state` with `RestClock`, "Rest 0:58", assumed reading of the brief's "timer" as elapsed time plus the running rest), `ProgressStrip` (the snapshot's exercise statuses), current exercise "Cable Row · set 2 of 3" (full name with the entry's option from `ExerciseRepository.observeByIds`, set position from the snapshot's sets; or "All exercises done"), and Resume as the card's button. Card tap and Resume navigate to `WorkoutRoute(workoutId)`.
+- **Active workout card**: `primaryContainer` surface with a larger type scale and a higher elevation than the other cards (assumed "highest contrast"). Content: name, `ElapsedText`, the rest countdown while a rest timer of this workout runs (`RestTimerController.state` with `RestClock`, "Rest 0:58", assumed reading of the brief's "timer" as elapsed time plus the running rest), `ProgressStrip` (the snapshot's exercise statuses), current exercise "Cable Row · set 2 of 3" (full name with the entry's option from `ExerciseRepository.observeByIds`, set position from the snapshot's sets; or "All exercises done" when nothing is pending, or "No exercises yet" when the workout has no exercises), and Resume as the card's button. Card tap and Resume navigate to `WorkoutRoute(workoutId)`.
 - **`ElapsedText`** and the rest countdown read their instants and the injected `Clock`. A `produceState` coroutine delays to the next whole second and updates only that text, so the rest of the card and the list do not recompose. Their semantics use a minute-granularity (elapsed) or coarse (rest) description and no live region, so TalkBack does not announce every second.
 - **Review note**: a compact card with the review icon and the workout name above the shared `designsystem/AutoFinishNote` with `reviewButton = true`, as on the workout summary. It brings the text "Auto-finished: N exercises marked skipped – review" (plurals, N = the review count), Review and Dismiss. Both call `WorkoutRepository.markReviewed(id)`; Review then navigates to the log detail. Both hide the note at once through a pending overlay in the ViewModel until the write commits.
 - **Workout card**: name, date text ("Today", "Tomorrow" or `RegionalSettings` weekday + date), time, duration, position, `BodyMap` + `TargetChips`, and the action:
@@ -172,7 +170,7 @@ Alternative considered: a Home-specific projection call with a short horizon was
   - done / in progress / skipped: an icon with text, no action button. Done and skipped use `ScheduleStatus` of `schedule.ui`; in progress is not in that mapping and uses the existing "In progress" text with an icon of its own.
 - **Card tap**: done → `bridge.logDestination(logId)`; in progress elsewhere → log detail (where Continue here is offered); others → `SessionPreview` through `sessionPreviewRoute()` added to the Home graph, so Home stays selected and back returns to Home.
 - **Missed sessions notification**: keeps opening Plan > Calendar (owner decision), so its route does not change.
-- **Missed prompts**: `MissedPrompt` from `schedule.ui` placed at the top inside the next workout card (one per program), or in a standalone card at the start of the workout region. Its actions call scheduling's `ScheduleActions` (pending overlay → `ScheduleWriter` → undo prompt, including its recovery warnings in the undo message) and post the undo prompt into `HomeUiState`; `DenzScaffold`'s snackbar host shows it above the pinned action bar. `PushScopeSheet` appears when the day has two or more sessions of that program.
+- **Missed prompts**: `MissedPrompt` from `schedule.ui` placed at the top inside the next workout card (one per program), or in a standalone card at the start of the workout region. Its actions call scheduling's `ScheduleActions` (pending overlay → `ScheduleWriter` → undo prompt, including its recovery warnings in the undo message) and post the undo prompt into `HomeUiState`; `DenzScaffold`'s snackbar host shows it above the pinned action bar. Home shows the prompt of the shared `ScheduleActions`, so an undo still pending from the calendar or a session preview shows on Home too: one offer that always takes back the last schedule change, wherever it was made. `PushScopeSheet` appears when the day has two or more sessions of that program.
 - **Start empty workout**: `WorkoutStarter.startQuick()` → navigate to `WorkoutRoute`. Navigation happens at once from the in-memory store (workout-logging D4/D5).
 - **Empty state**: shown only in `Loaded` with no active program. "Go to Programs" calls `PlanTabRequests.request(PROGRAMS)` and navigates to the Plan top-level destination with the normal top-level navigation (state restored). `PlanRoute` collects the request once and hands it to `PlanScreen`, which owns the selected tab, then clears it. Starting from a default program happens on the Programs tab (program-editor's empty state and catalogue).
 - **Other-cards region**: `otherCards: List<OtherCard>`; `OtherCard` is a sealed type with `Welcome` now. Order is the declaration order (assumed fixed order): `Welcome`, then the types later changes add (body-metrics adds `WeighIn` after it). This change sets the card order that local-user-settings left to it: the welcome card moves from Home's first item into this region, below the workout content. The welcome card composable, its sheet and its visibility rule (hidden until both stores have emitted, local-user-settings D10) move here unchanged. The health notice of play-readiness is placed by that change above the active workout card as the first item of the Current view (its D8); this change reserves nothing for it.
@@ -189,7 +187,7 @@ Alternative considered: a Home-specific projection call with a short horizon was
 
 ### D9. Error handling and untrusted data
 
-- All inputs are local Room flows or in-memory state; no network. A flow error in one optional input (session details, tags) is caught per input and the card shows without that part (logged without user content per the existing logging rule). A failure of the projection or active workout input keeps the last loaded state.
+- All inputs are local Room flows or in-memory state; no network. A flow error in one optional input (session details, tags) is caught per input and the card shows without that part (without logging, because `home.ui` may not log). A failure of the projection or active workout input keeps the last loaded state.
 - Dangling references from sync (a session whose program or day is gone, a tag on a deleted group, an exercise that is missing) are handled by the owning repositories' display rules: the occurrence is not in the projection, and tags and exercises that do not resolve are skipped. Over-long names are cut with an ellipsis. Unknown `default_key` values have no region.
 - Starting while another start is in flight: the Start buttons are disabled once tapped until the bridge reports the live workout (debounced double taps). The bridge's own guard refuses a second start.
 - Missed-session writes and review dismissal use the owners' optimistic overlays and undo inverses; a write failure shows their error snackbar.
@@ -208,27 +206,30 @@ Alternative considered: a Home-specific projection call with a short horizon was
 
 | Area (spec requirement) | Test type | Runs in |
 |---|---|---|
-| `TargetMuscles` (roles, strongest wins, order, archived, deleted, untagged, warm-up-only), `MuscleRegions` coverage of every starter key and region, `BodyMapLevels`, `HomeMapper` (today ordering, live exclusion, statuses, next up, next workout card choice, standalone prompts, position text single/multi-phase, duration, empty and not-loaded states, descriptions under da-DK/en-US) | Pure JUnit with fixed dates and zones | quickCheck |
-| `HomeViewModel`: combination and `NotLoaded` → `Loaded`, selected view in `SavedStateHandle` (restore, expanded → paged reset), live updates (set completed, rest timer start/end, decision overlay, sync emission, midnight via fake `DayTicker`), review `MarkReviewed` overlay, start debounce, start-time recovery pills with a fake `ScheduleRecoveryAdapter` (warning, none with Off, Start not gated), undo prompts | JUnit + coroutines-test + Turbine with fakes for the store, rest controller, bridge, `StartActions`, `ScheduleActions`, repositories and ticker | quickCheck |
-| Screens: toggle and pager (tap, swipe, child consuming horizontal drag, vertical scroll), expanded two-pane at 840 dp and resizing, every card kind, missed prompts on today / next up / standalone / two programs, empty state, other-cards region with welcome card, pinned action shown/hidden, 200% font portrait and landscape, TalkBack labels and the quiet elapsed time, greyscale body map and chips | Compose UI on Robolectric + Roborazzi (light/dark, phone/tablet, 200%) with ATF | quickCheck |
-| Record rules and texts (D12): the 10 m limit for pace, "assistance" said once | JUnit for `RecordRules`; Compose tests for the shown and spoken texts | quickCheck |
+| `TargetMuscles` (roles, strongest wins, order, archived, deleted, untagged, warm-up-only), `MuscleRegions` coverage of every starter key and region, `BodyMapLevels`, `HomeMapper` (today ordering, live exclusion, statuses, next up, next workout card choice, standalone prompts, position text single/multi-phase, duration, empty and not-loaded states, dates and times under da-DK/en-US) | Pure JUnit with fixed dates and zones | quickCheck |
+| `HomeViewModel`: combination and `NotLoaded` → `Loaded`, selected view in `SavedStateHandle` (restore), live updates (set completed, rest timer start/end, decision overlay, sync emission, midnight via a schedule snapshot for the new day), review `MarkReviewed` overlay, start debounce, start-time recovery pills with a fake `ScheduleRecoveryAdapter` (warning, none with Off, Start not gated), undo prompts | JUnit + coroutines-test + Turbine with fakes for the store, rest controller, bridge, `StartActions`, `ScheduleActions`, and repositories | quickCheck |
+| Screens: toggle and pager (tap, swipe, child consuming horizontal drag, vertical scroll), the same toggle and pager at tablet width, and the chosen view kept when a phone rotates to landscape and when the window is resized, every card kind, missed prompts on today / next up / standalone / two programs, empty state, other-cards region with welcome card, pinned action shown/hidden, 200% font portrait and landscape, TalkBack labels and the quiet elapsed time, greyscale body map and chips | Compose UI on Robolectric + Roborazzi (light/dark, phone/tablet, 200%) with ATF | quickCheck |
+| Records (D12): the 10 m limit for pace, "assistance" said once, "Updating records" as pill or line | JUnit for `RecordRules`; Compose tests for the shown and spoken texts and for the gym row at 100%, at 200% and with a long gym name | quickCheck |
 | Body map drawing: paths parse, every region draws, contrast pairs, size change re-caches once | JVM unit tests + Roborazzi of the component at several levels | quickCheck |
 | Navigation: card → preview → back to Home, chip → muscle group editor → back, Resume, review → log detail, Go to Programs selects the Programs tab | Robolectric Compose navigation tests | quickCheck |
 | Journey: airplane mode → Home with today's card → Start → set done → back to Home (active card, Resume) → finish → workout summary, Done → back on Home → missed prompt Skip + Undo on next up → swipe to Progress → Start empty workout → relaunch opens Current | Maestro flow in its own section `home` (D12), StrictMode clean | Local emulator (`maestro test`) |
 | Cold start to cards, Current scroll, page swipe, live elapsed time | Macrobenchmark (startup with trace section `HomeCardsShown`, frame timing) and profile coverage, written in `play-readiness` | at the release performance gate (`play-readiness` D15) |
 
+**Movable clock for the journey.** The missed-session step needs the next day, which a journey cannot wait for. The `Clock` binding is therefore chosen per build type: `ClockModule` in `src/msal` gives debug and release the system clock, and `FakeClockModule` in `src/e2e` gives the e2e, benchmark and profile builds a `FakeClock`, which runs ahead of the device by the launch argument `fakeClockOffset` for as long as the process lives. The fake is not compiled into debug or release builds.
+
 ### D12. Carried over from `records-summary`
 
-Tasks section 6 holds the issues left over from `records-summary` (PR #110). They are here because this is the next change; none of them changes `home-dashboard`. Two change `personal-records`.
+Tasks section 6 holds the issues left over from `records-summary` (PR #110). They are here because this is the next change; none of them changes `home-dashboard`. Three change `personal-records`.
 
 - **`goals-achievements` is updated before it is applied.** Records come from `RecordDao` rows folded into `RecordTimeline`, read through `RecordsRepository`. A celebration starts from the fresh mark that `WorkoutViewModel.setDone` sets before it applies the edit. Store events are not used for it: they arrive after the state and cannot tell a tap on the screen from one in the notification.
 - **Slow rest-countdown taps have no known cause.** They were seen only on CI, and a local comparison did not reproduce them, so the S25 Ultra decides whether there is a problem to fix.
 - **The Home journey is its own Maestro section**, because the `workout` section is close to its job limit and sections run in parallel.
 
-Two changes to `personal-records`, approved by the owner:
+Three changes to `personal-records`, approved by the owner:
 
 - **Pace needs at least 10 m.** `RecordRules` gives `FASTEST_PACE` a lower limit of 10 m, on top of the option's minimum distance. Nothing else uses the limit: `isStoredDistance` still accepts any distance above zero, and longest distance and weight over distance keep their rules. Records are derived, so existing ones follow without a migration. Rejecting short distances on input was not chosen, because a short distance is a valid log.
 - **"Assistance" is said once.** `RecordTexts` and `RecordAnnouncement` leave the word out of the value where the name "Least assistance" is in front, including the "was" value of the same line. The PB line and most reps at a weight have no such name, so they keep "20 kg assistance".
+- **"Updating records" never takes room on the workout screen.** `GymAndProgress` measures the gym chip and the text pill on one line. If both fit, it shows the pill beside the chip. Otherwise it draws a thin progress line on the chip's bottom edge, inside the chip's bounds and clear of its text, with the spoken text "Updating records N%". The row is always as high as the chip. Laying the pill over the chip was rejected because it hides the gym name, and a second line because it pushes the content down. The summary keeps its pill.
 
 ## Performance
 
@@ -247,7 +248,7 @@ Two changes to `personal-records`, approved by the owner:
 - **Secretless**: confirmed. No keys, tokens, permissions, endpoints or CI secrets. No exception is requested.
 - **Assets**: none new. Home shows workout, schedule and master data that is already stored in the app-private database (owners' at-rest protections; auto-backup stays off).
 - **Trust boundaries**: rows from disk or sync are read through the owning repositories' validated display rules (D9). No user input is accepted on Home beyond button taps; the welcome sheet keeps its own validation.
-- **Logging**: no session, exercise or muscle names are logged (existing Konsist logging rule).
+- **Logging**: `home.ui` logs nothing (existing Konsist logging rule), so no session, exercise or muscle names are logged.
 - **Authn/authz**: unchanged.
 
 ## Cost
@@ -276,4 +277,4 @@ No cost impact. No Azure resource or paid service is added, and Home stores and 
 ## Open Questions
 
 - Final body artwork proportions (reviewed in screenshots at apply time; no spec change).
-- Tunable assumed values: 840 dp breakpoint, equal pane widths, 88 dp mini map, 6 visible chips, 300 ms card target.
+- Tunable assumed values: 88 dp mini map, 6 visible chips, 300 ms card target.
