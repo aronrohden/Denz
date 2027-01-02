@@ -16,7 +16,6 @@ import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
@@ -27,12 +26,15 @@ import assertk.assertions.isLessThanOrEqualTo
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.navigation.WithWindowWidth
+import dk.rohden.denz.testing.FakeHomeWorkouts
 import dk.rohden.denz.testing.NoWelcomeActions
+import dk.rohden.denz.testing.NoWorkoutActions
 import dk.rohden.denz.testing.TALL_CONTENT_ROWS
-import dk.rohden.denz.testing.TallWorkoutContent
 import dk.rohden.denz.testing.newHomeViewModel
 import dk.rohden.denz.testing.newTestScope
+import dk.rohden.denz.testing.scrollCurrentViewToEnd
 import dk.rohden.denz.testing.string
+import dk.rohden.denz.testing.tallWorkoutContent
 import dk.rohden.denz.testing.workoutRow
 import kotlinx.coroutines.cancel
 import org.junit.After
@@ -46,7 +48,8 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = "w840dp-h800dp")
 class HomeExpandedTest {
     private val scope = newTestScope()
-    private val viewModel = newHomeViewModel(scope = scope)
+    private val viewModel =
+        newHomeViewModel(scope = scope, workouts = FakeHomeWorkouts(reviews = tallWorkoutContent()))
     private var widthDp by mutableIntStateOf(EXPANDED)
 
     @get:Rule
@@ -101,12 +104,12 @@ class HomeExpandedTest {
         rule.setContent {
             DenzTheme {
                 HomeScreen(
-                    uiState = HomeUiState(workoutLive = false),
+                    uiState = HomeUiState(workoutLive = false, reviewNotes = tallWorkoutContent()),
                     expanded = true,
                     onSelectView = {},
                     onStartEmpty = {},
                     welcomeActions = NoWelcomeActions,
-                    workoutEntry = { TallWorkoutContent() },
+                    workoutActions = NoWorkoutActions,
                     progressContent = {
                         Column(Modifier.verticalScroll(progressScroll)) {
                             repeat(TALL_CONTENT_ROWS) { Text("Progress row $it") }
@@ -115,7 +118,8 @@ class HomeExpandedTest {
                 )
             }
         }
-        rule.onNodeWithText(workoutRow(TALL_CONTENT_ROWS - 1)).performScrollTo().assertIsDisplayed()
+        rule.scrollCurrentViewToEnd()
+        rule.onNodeWithText(workoutRow(TALL_CONTENT_ROWS - 1)).assertIsDisplayed()
 
         assertThat(progressScroll.value).isEqualTo(0)
     }
@@ -137,7 +141,7 @@ class HomeExpandedTest {
         rule.setContent {
             DenzTheme {
                 WithWindowWidth(widthDp) {
-                    HomeRoute(viewModel, onOpenWorkout = {}, workoutEntry = { TallWorkoutContent() })
+                    HomeRoute(viewModel, onOpenWorkout = {}, onOpenLog = {})
                 }
             }
         }

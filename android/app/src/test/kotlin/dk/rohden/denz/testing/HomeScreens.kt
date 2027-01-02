@@ -1,23 +1,16 @@
 package dk.rohden.denz.testing
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.performSemanticsAction
+import dk.rohden.denz.data.workout.PendingReview
 
-/** Stands for the workout content of the Current view, taller than a phone's screen. */
-@Composable
-internal fun TallWorkoutContent() {
-    Column {
-        repeat(TALL_CONTENT_ROWS) { Text(workoutRow(it)) }
-    }
-}
+/** Review notes as the workout content of the Current view, taller than a phone's screen. */
+internal fun tallWorkoutContent() = List(TALL_CONTENT_ROWS) { PendingReview("review-$it", workoutRow(it), 1) }
 
-internal const val TALL_CONTENT_ROWS = 60
+internal const val TALL_CONTENT_ROWS = 20
 
 internal fun workoutRow(number: Int) = "Workout row $number"
 

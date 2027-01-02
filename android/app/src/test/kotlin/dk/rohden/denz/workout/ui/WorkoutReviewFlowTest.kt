@@ -74,7 +74,7 @@ internal class WorkoutReviewFlowTest : WorkoutFlowBase() {
         val id = autoFinishedPush()
         awaitText(note(2))
 
-        rule.onNodeWithText(note(2)).performScrollTo().performClick()
+        rule.onNodeWithText(string(R.string.workout_auto_finished_review_action)).performScrollTo().performClick()
 
         awaitDestination<LogDetailRoute>()
         awaitStored { !stored(id).reviewPending }

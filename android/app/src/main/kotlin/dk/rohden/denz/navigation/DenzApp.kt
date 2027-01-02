@@ -35,7 +35,6 @@ import dk.rohden.denz.exercises.ui.VariationsViewModel
 import dk.rohden.denz.gyms.ui.GymEditorViewModel
 import dk.rohden.denz.gyms.ui.GymsViewModel
 import dk.rohden.denz.home.ui.HomeViewModel
-import dk.rohden.denz.home.ui.WorkoutEntryViewModel
 import dk.rohden.denz.logdetail.ui.LogDetailViewModel
 import dk.rohden.denz.plan.ui.PlanPrompts
 import dk.rohden.denz.portable.ui.ImportRequest
@@ -86,7 +85,6 @@ fun DenzApp(
     onOpenWorkoutLog: ((WorkoutLogDestination) -> Unit)? = null,
     exercisePickerViewModelProvider: @Composable () -> ExercisePickerViewModel = { hiltViewModel() },
     importRequest: ImportRequest? = null,
-    workoutEntryViewModelProvider: (@Composable () -> WorkoutEntryViewModel)? = null,
     workoutViewModelProvider: @Composable (NavBackStackEntry) -> WorkoutViewModel = { hiltViewModel(it) },
     logDetailViewModelProvider: @Composable (NavBackStackEntry) -> LogDetailViewModel = { hiltViewModel(it) },
     miniBarViewModelProvider: (@Composable () -> MiniBarViewModel)? = null,
@@ -108,7 +106,7 @@ fun DenzApp(
             // A screen opened for another app's file holds only its import.
             startDestination = importRequest?.let { ImportRoute(it.source) } ?: HomeGraph,
         ) {
-            home(navController, homeViewModelProvider, workoutEntryViewModelProvider)
+            home(navController, homeViewModelProvider)
             plan(
                 navController,
                 exercisesViewModelProvider,

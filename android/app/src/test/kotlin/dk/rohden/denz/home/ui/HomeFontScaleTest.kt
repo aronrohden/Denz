@@ -12,15 +12,16 @@ import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.navigation.TopLevelDestination
 import dk.rohden.denz.navigation.navigationItem
+import dk.rohden.denz.testing.FakeHomeWorkouts
 import dk.rohden.denz.testing.FontScaleCase
 import dk.rohden.denz.testing.TALL_CONTENT_ROWS
-import dk.rohden.denz.testing.TallWorkoutContent
 import dk.rohden.denz.testing.newHomeViewModel
 import dk.rohden.denz.testing.newTestScope
 import dk.rohden.denz.testing.screenTitle
 import dk.rohden.denz.testing.scrollCurrentViewToEnd
 import dk.rohden.denz.testing.showApp
 import dk.rohden.denz.testing.string
+import dk.rohden.denz.testing.tallWorkoutContent
 import dk.rohden.denz.testing.workoutRow
 import kotlinx.coroutines.cancel
 import org.junit.Rule
@@ -61,10 +62,9 @@ class HomeFontScaleTest(
     @Test
     fun theContentStaysScrollableToItsLastRowAboveThePinnedAction() {
         val scope = newTestScope()
-        val viewModel = newHomeViewModel(scope = scope)
-        rule.setContent {
-            DenzTheme { HomeRoute(viewModel, onOpenWorkout = {}, workoutEntry = { TallWorkoutContent() }) }
-        }
+        val viewModel =
+            newHomeViewModel(scope = scope, workouts = FakeHomeWorkouts(reviews = tallWorkoutContent()))
+        rule.setContent { DenzTheme { HomeRoute(viewModel, onOpenWorkout = {}, onOpenLog = {}) } }
 
         rule.scrollCurrentViewToEnd()
 

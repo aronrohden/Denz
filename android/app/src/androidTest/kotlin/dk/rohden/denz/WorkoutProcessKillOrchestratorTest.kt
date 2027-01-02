@@ -99,9 +99,9 @@ class WorkoutProcessKillOrchestratorTest {
     fun test02_theWorkoutIsBackWithWhatWasTypedAndTheRunningRest() {
         try {
             launch()
-            val resume = context.getString(R.string.workout_resume, "").trim()
-            await(hasText(resume, substring = true) and hasClickAction())
-            composeRule.onNode(hasText(resume, substring = true) and hasClickAction()).performClick()
+            val resume = context.getString(R.string.home_active_resume)
+            await(hasText(resume) and hasClickAction())
+            composeRule.onNode(hasText(resume) and hasClickAction()).performClick()
 
             await(hasTestTag(REST_PANEL_TAG))
             await(hasSetTextAction() and hasText(TYPED))

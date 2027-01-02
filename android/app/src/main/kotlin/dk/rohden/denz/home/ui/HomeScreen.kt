@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.dp
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzScaffold
+import dk.rohden.denz.designsystem.MessagePrompt
 import dk.rohden.denz.designsystem.PinnedActionBar
 import dk.rohden.denz.designsystem.theme.DenzMotion
 import kotlinx.coroutines.flow.drop
@@ -48,8 +49,9 @@ fun HomeScreen(
     onSelectView: (HomeView) -> Unit,
     onStartEmpty: () -> Unit,
     welcomeActions: WelcomeActions,
+    workoutActions: HomeWorkoutActions,
     modifier: Modifier = Modifier,
-    workoutEntry: (@Composable () -> Unit)? = null,
+    onWriteFailureDismiss: () -> Unit = {},
     progressContent: @Composable (PaddingValues) -> Unit = { ProgressPlaceholder(it) },
 ) {
     var welcomeSheetOpen by rememberSaveable { mutableStateOf(false) }
@@ -57,6 +59,8 @@ fun HomeScreen(
         title = stringResource(R.string.home_title),
         modifier = modifier,
         pinnedActions = { StartEmptyBar(uiState.workoutLive, onStartEmpty) },
+        messagePrompt = MessagePrompt(0, R.string.workout_write_failed).takeIf { uiState.writeFailed },
+        onMessageDismiss = { onWriteFailureDismiss() },
     ) { padding ->
         val layoutDirection = LocalLayoutDirection.current
         val listPadding = PaddingValues(bottom = padding.calculateBottomPadding())
@@ -64,12 +68,12 @@ fun HomeScreen(
             when (view) {
                 HomeView.CURRENT -> {
                     CurrentView(
-                        otherCards = uiState.otherCards,
+                        uiState = uiState,
+                        workoutActions = workoutActions,
                         onSetWelcome = { welcomeSheetOpen = true },
                         onWelcomeLater = welcomeActions.onHandled,
                         contentPadding = listPadding,
                         modifier = viewModifier,
-                        workoutEntry = workoutEntry,
                     )
                 }
 

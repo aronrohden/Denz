@@ -47,14 +47,14 @@ internal class HomeStartEmptyWorkoutTest : WorkoutFlowBase() {
             HomeViewModel(
                 FakeHomeStores(welcomeHandled = true),
                 data.scope,
-                StoreHomeWorkouts(workouts.store, workouts.starter),
+                homeWorkouts(),
                 SavedStateHandle(),
                 observationScope = data.scope,
             )
         val seen = CopyOnWriteArrayList<Boolean?>()
         data.scope.launch { viewModel.uiState.collect { seen += it.workoutLive } }
 
-        rule.setContent { DenzTheme { HomeRoute(viewModel, onOpenWorkout = {}) } }
+        rule.setContent { DenzTheme { HomeRoute(viewModel, onOpenWorkout = {}, onOpenLog = {}) } }
         awaitStored { viewModel.uiState.value.workoutLive == true }
 
         assertThat(seen.distinct()).containsExactly(null, true)

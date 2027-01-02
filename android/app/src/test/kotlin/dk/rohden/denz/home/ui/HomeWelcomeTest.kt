@@ -286,7 +286,7 @@ class HomeWelcomeTest {
     fun theOpenSheetSurvivesARotationAndStillHandlesTheCardWhenClosed() {
         val restoration = StateRestorationTester(rule)
         viewModel = storage.viewModel(UnitDefaults(WeightUnit.LB, DistanceUnit.MI))
-        restoration.setContent { DenzTheme { HomeRoute(viewModel!!, onOpenWorkout = {}) } }
+        restoration.setContent { DenzTheme { HomeRoute(viewModel!!, onOpenWorkout = {}, onOpenLog = {}) } }
         rule.waitUntil(TIMEOUT_MILLIS) {
             viewModel!!
                 .uiState.value.welcome.cardVisible
@@ -327,7 +327,15 @@ class HomeWelcomeTest {
 
     private fun showHome() {
         viewModel = storage.viewModel(UnitDefaults(WeightUnit.LB, DistanceUnit.MI))
-        rule.setContent { DenzTheme { viewModel?.let { key(it) { HomeRoute(it, onOpenWorkout = {}) } } } }
+        rule.setContent {
+            DenzTheme {
+                viewModel?.let {
+                    key(
+                        it,
+                    ) { HomeRoute(it, onOpenWorkout = {}, onOpenLog = {}) }
+                }
+            }
+        }
         rule.waitUntil(TIMEOUT_MILLIS) {
             rule.isShown(START_EMPTY)
         }

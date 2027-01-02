@@ -38,9 +38,6 @@ import dk.rohden.denz.domain.workout.Steps
 import dk.rohden.denz.domain.workout.Volume
 import dk.rohden.denz.domain.workout.WorkoutState
 import dk.rohden.denz.exercises.ui.ExerciseTitle
-import dk.rohden.denz.home.ui.ResumableWorkout
-import dk.rohden.denz.home.ui.WorkoutEntryCard
-import dk.rohden.denz.home.ui.WorkoutEntryUiState
 import dk.rohden.denz.logdetail.ui.LogDetailScreen
 import dk.rohden.denz.logdetail.ui.LogDetailUiState
 import dk.rohden.denz.logdetail.ui.LogExerciseModel
@@ -517,18 +514,6 @@ class WorkoutScreenshotTest(
         rule.onNodeWithText("12:34", useUnmergedTree = true).assertIsDisplayed()
         rule.checkAccessibility()
         rule.captureMatrixScreenshot("MiniWorkoutBar", case)
-    }
-
-    @Test
-    fun theOfferToResumeMatchesItsGoldenAndIsAccessible() {
-        val state = WorkoutEntryUiState(loaded = true, resume = ResumableWorkout("log", "Push", "Cable Row"))
-        rule.setContent {
-            MatrixHost { WorkoutEntryCard(state, onResume = {}) }
-        }
-
-        rule.onNodeWithText(string(R.string.workout_resume, "Push · Cable Row")).assertIsDisplayed()
-        rule.checkAccessibility()
-        rule.captureMatrixScreenshot("WorkoutResume", case)
     }
 
     private fun restTimer() = RestTimer("one", "log", "one", Instant.EPOCH, Instant.EPOCH.plusSeconds(90), 90)

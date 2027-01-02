@@ -11,6 +11,10 @@
     <string name="home_welcome_set_description">Set name and units</string>
     <string name="home_welcome_later_description">Later, hide the welcome card</string>
     <string name="home_welcome_sheet_title">Your name and units</string>
+    <string name="home_active_resume">Resume</string>
+    <string name="home_active_set">%1$s · set %2$d of %3$d</string>
+    <string name="home_active_all_done">All exercises done</string>
+    <string name="home_active_elapsed">%1$s elapsed</string>
     <string name="home_detail_skip">Skip</string>
     <string name="plan_title">Plan</string>
     <string name="plan_tab_calendar">Calendar</string>
@@ -901,7 +905,6 @@
     <string name="program_pane_no_block">Select an exercise</string>
     <string name="workout_quick_name">Quick workout</string>
     <string name="workout_start_empty">Start empty workout</string>
-    <string name="workout_resume">Resume %1$s</string>
     <plurals name="workout_auto_finished_review">
         <item quantity="one">Auto-finished: %1$d exercise marked skipped – review</item>
         <item quantity="other">Auto-finished: %1$d exercises marked skipped – review</item>

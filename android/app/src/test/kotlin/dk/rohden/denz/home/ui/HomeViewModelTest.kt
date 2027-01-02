@@ -6,15 +6,22 @@ import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
+import assertk.assertions.isFalse
 import assertk.assertions.isNull
+import assertk.assertions.isTrue
+import dk.rohden.denz.data.workout.PendingReview
+import dk.rohden.denz.domain.timer.RestTimer
 import dk.rohden.denz.testing.FakeHomeStores
 import dk.rohden.denz.testing.FakeHomeWorkouts
+import dk.rohden.denz.testing.homeExercise
+import dk.rohden.denz.testing.liveWorkout
 import dk.rohden.denz.testing.newHomeViewModel
 import dk.rohden.denz.testing.newTestScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Test
+import java.time.Instant
 
 class HomeViewModelTest {
     private val scope = newTestScope()
@@ -73,10 +80,10 @@ class HomeViewModelTest {
                 assertThat(awaitItem().workoutLive).isNull()
 
                 workouts.live.value = true
-                assertThat(awaitItem().workoutLive).isEqualTo(true)
+                assertThat(expectMostRecentItem().workoutLive).isEqualTo(true)
 
                 workouts.live.value = false
-                assertThat(awaitItem().workoutLive).isEqualTo(false)
+                assertThat(expectMostRecentItem().workoutLive).isEqualTo(false)
             }
         }
 
@@ -112,4 +119,93 @@ class HomeViewModelTest {
 
         assertThat(viewModel.uiState.value.otherCards).isEmpty()
     }
+
+    @Test
+    fun theActiveWorkoutIsPublishedWithItsExerciseNameAndGoesWhenItIsFinished() =
+        runTest {
+            val workouts = FakeHomeWorkouts(live = true)
+            workouts.snapshot.value = liveWorkout()
+            workouts.exercises.value = listOf(homeExercise("row", "Cable Row"))
+            val viewModel = newHomeViewModel(scope = scope, workouts = workouts)
+
+            viewModel.uiState.test {
+                val card = checkNotNull(awaitItem().activeWorkout)
+                assertThat(card.exercise).isEqualTo(ActiveExercise("Cable Row", setNumber = 2, workingSets = 3))
+
+                workouts.snapshot.value = liveWorkout(currentSetId = "row-2")
+                assertThat(awaitItem().activeWorkout?.exercise?.setNumber).isEqualTo(3)
+
+                workouts.live.value = false
+                assertThat(expectMostRecentItem().activeWorkout).isNull()
+            }
+        }
+
+    @Test
+    fun theRestOfTheLiveWorkoutIsOnItsCardUntilItEnds() {
+        val workouts = FakeHomeWorkouts(live = true)
+        workouts.snapshot.value = liveWorkout()
+        val viewModel = newHomeViewModel(scope = scope, workouts = workouts)
+        val rest = RestTimer("rest", "live", "row-0", Instant.EPOCH, Instant.EPOCH.plusSeconds(90), 90)
+
+        workouts.rest.value = rest
+        assertThat(
+            viewModel.uiState.value.activeWorkout
+                ?.rest,
+        ).isEqualTo(rest)
+
+        workouts.rest.value = null
+        assertThat(
+            viewModel.uiState.value.activeWorkout
+                ?.rest,
+        ).isNull()
+
+        workouts.rest.value = rest.copy(workoutId = "another")
+        assertThat(
+            viewModel.uiState.value.activeWorkout
+                ?.rest,
+        ).isNull()
+    }
+
+    @Test
+    fun theElapsedTimeAndTheRestLeftAreReadFromTheWorkoutsClock() {
+        val workouts = FakeHomeWorkouts()
+        val viewModel = newHomeViewModel(scope = scope, workouts = workouts)
+        workouts.now = Instant.EPOCH.plusSeconds(30)
+        val rest = RestTimer("rest", "live", "row-0", Instant.EPOCH, Instant.EPOCH.plusSeconds(90), 90)
+
+        assertThat(viewModel.elapsedMillis(Instant.EPOCH)).isEqualTo(30_000L)
+        assertThat(viewModel.restMillisLeft(rest)).isEqualTo(60_000L)
+    }
+
+    @Test
+    fun reviewNotesKeepTheirOrderAndAReviewedOneIsHiddenBeforeItIsStored() {
+        val workouts = FakeHomeWorkouts(reviews = listOf(newer, older))
+        val viewModel = newHomeViewModel(scope = scope, workouts = workouts)
+        assertThat(viewModel.uiState.value.reviewNotes).containsExactly(newer, older)
+
+        viewModel.reviews.markReviewed(newer.workoutId)
+
+        assertThat(workouts.reviewed).containsExactly(newer.workoutId)
+        assertThat(viewModel.uiState.value.reviewNotes).containsExactly(older)
+        workouts.reviewWrite.complete(true)
+        assertThat(viewModel.uiState.value.reviewNotes).containsExactly(older)
+        assertThat(viewModel.uiState.value.writeFailed).isFalse()
+    }
+
+    @Test
+    fun aReviewThatCannotBeStoredBringsTheNoteBackWithAMessage() {
+        val workouts = FakeHomeWorkouts(reviews = listOf(newer))
+        val viewModel = newHomeViewModel(scope = scope, workouts = workouts)
+        viewModel.reviews.markReviewed(newer.workoutId)
+
+        workouts.reviewWrite.complete(false)
+
+        assertThat(viewModel.uiState.value.reviewNotes).containsExactly(newer)
+        assertThat(viewModel.uiState.value.writeFailed).isTrue()
+        viewModel.reviews.writeFailureShown()
+        assertThat(viewModel.uiState.value.writeFailed).isFalse()
+    }
+
+    private val newer = PendingReview("newer", "Pull", 2)
+    private val older = PendingReview("older", "Push", 1)
 }

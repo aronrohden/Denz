@@ -14,8 +14,8 @@ import androidx.window.core.layout.WindowSizeClass
 fun HomeRoute(
     viewModel: HomeViewModel,
     onOpenWorkout: (String) -> Unit,
+    onOpenLog: (String) -> Unit,
     modifier: Modifier = Modifier,
-    workoutEntry: (@Composable () -> Unit)? = null,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val welcomeActions =
@@ -34,6 +34,20 @@ fun HomeRoute(
     // Both views are shown, so that narrowing the window again starts on Current.
     LaunchedEffect(expanded) { if (expanded) viewModel.selectView(HomeView.CURRENT) }
     val openWorkout by rememberUpdatedState(onOpenWorkout)
+    val openLog by rememberUpdatedState(onOpenLog)
+    val workoutActions =
+        remember(viewModel) {
+            HomeWorkoutActions(
+                onOpenWorkout = { openWorkout(it) },
+                onReview = {
+                    viewModel.reviews.markReviewed(it)
+                    openLog(it)
+                },
+                onDismissReview = viewModel.reviews::markReviewed,
+                elapsedMillis = viewModel.elapsedMillis,
+                restMillisLeft = viewModel.restMillisLeft,
+            )
+        }
     LaunchedEffect(uiState.startedWorkoutId) {
         uiState.startedWorkoutId?.let {
             viewModel.startedWorkoutOpened()
@@ -46,7 +60,8 @@ fun HomeRoute(
         onSelectView = viewModel::selectView,
         onStartEmpty = viewModel::startEmpty,
         welcomeActions = welcomeActions,
+        workoutActions = workoutActions,
         modifier = modifier,
-        workoutEntry = workoutEntry,
+        onWriteFailureDismiss = viewModel.reviews::writeFailureShown,
     )
 }

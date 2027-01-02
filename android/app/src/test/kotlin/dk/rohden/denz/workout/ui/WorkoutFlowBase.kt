@@ -71,7 +71,6 @@ import dk.rohden.denz.domain.workout.WorkoutSet
 import dk.rohden.denz.exercises.ui.ExercisePickerViewModel
 import dk.rohden.denz.home.ui.HomeViewModel
 import dk.rohden.denz.home.ui.StoreHomeWorkouts
-import dk.rohden.denz.home.ui.WorkoutEntryViewModel
 import dk.rohden.denz.logdetail.ui.LogDetailViewModel
 import dk.rohden.denz.navigation.DenzApp
 import dk.rohden.denz.navigation.LogDetailRoute
@@ -335,7 +334,6 @@ internal abstract class WorkoutFlowBase {
                                     programsViewModelProvider = { emptyProgramsViewModel() },
                                     calendarViewModelProvider = { remember(it) { calendar } },
                                     sessionPreviewViewModelProvider = { previewViewModel(it) },
-                                    workoutEntryViewModelProvider = { entryViewModel() },
                                     workoutViewModelProvider = { workoutViewModel(it) },
                                     logDetailViewModelProvider = { logDetailViewModel(it) },
                                     summaryViewModelProvider = { summaryViewModel(it) },
@@ -392,15 +390,21 @@ internal abstract class WorkoutFlowBase {
                 HomeViewModel(
                     FakeHomeStores(welcomeHandled = true),
                     data.scope,
-                    StoreHomeWorkouts(workouts.store, workouts.starter),
+                    homeWorkouts(),
                     createSavedStateHandle(),
                 ),
             )
         }
 
-    @Composable
-    protected fun entryViewModel(): WorkoutEntryViewModel =
-        viewModel { sharing.end(WorkoutEntryViewModel(workouts.store, data.exerciseRepository, workouts.repository)) }
+    protected fun homeWorkouts() =
+        StoreHomeWorkouts(
+            workouts.store,
+            workouts.starter,
+            workouts.rest,
+            data.exerciseRepository,
+            workouts.repository,
+            data.clock,
+        )
 
     @Composable
     protected fun workoutViewModel(entry: NavBackStackEntry): WorkoutViewModel {

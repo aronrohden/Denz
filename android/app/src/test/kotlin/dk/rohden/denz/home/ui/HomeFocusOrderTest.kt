@@ -45,7 +45,7 @@ class HomeFocusOrderTest(
 
     @Test
     fun controlsOnTheSameLineReceiveFocusFromLeftToRight() {
-        rule.setContent { DenzTheme { HomeRoute(viewModel, onOpenWorkout = {}) } }
+        rule.setContent { DenzTheme { HomeRoute(viewModel, onOpenWorkout = {}, onOpenLog = {}) } }
 
         val controls =
             rule
@@ -65,7 +65,7 @@ class HomeFocusOrderTest(
 
     @Test
     fun theWholeScreenIsReadFromTheTopThroughTheCardsToThePinnedAction() {
-        rule.setContent { DenzTheme { HomeRoute(viewModel, onOpenWorkout = {}) } }
+        rule.setContent { DenzTheme { HomeRoute(viewModel, onOpenWorkout = {}, onOpenLog = {}) } }
 
         val stops =
             rule

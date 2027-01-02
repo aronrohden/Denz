@@ -16,11 +16,11 @@ import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.testing.FakeHomeWorkouts
 import dk.rohden.denz.testing.TALL_CONTENT_ROWS
-import dk.rohden.denz.testing.TallWorkoutContent
 import dk.rohden.denz.testing.newHomeViewModel
 import dk.rohden.denz.testing.newTestScope
 import dk.rohden.denz.testing.scrollCurrentViewToEnd
 import dk.rohden.denz.testing.string
+import dk.rohden.denz.testing.tallWorkoutContent
 import dk.rohden.denz.testing.workoutRow
 import kotlinx.coroutines.cancel
 import org.junit.After
@@ -34,7 +34,7 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = "w411dp-h891dp")
 class HomePinnedActionTest {
     private val scope = newTestScope()
-    private val workouts = FakeHomeWorkouts()
+    private val workouts = FakeHomeWorkouts(reviews = tallWorkoutContent())
     private val opened = mutableListOf<String>()
 
     @get:Rule
@@ -122,10 +122,6 @@ class HomePinnedActionTest {
 
     private fun showHome() {
         val viewModel = newHomeViewModel(scope = scope, workouts = workouts)
-        rule.setContent {
-            DenzTheme {
-                HomeRoute(viewModel, onOpenWorkout = { opened += it }, workoutEntry = { TallWorkoutContent() })
-            }
-        }
+        rule.setContent { DenzTheme { HomeRoute(viewModel, onOpenWorkout = { opened += it }, onOpenLog = {}) } }
     }
 }

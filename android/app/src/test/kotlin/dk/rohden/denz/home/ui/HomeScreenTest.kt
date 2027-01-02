@@ -9,7 +9,6 @@ import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -33,7 +32,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
@@ -57,17 +55,21 @@ import dk.rohden.denz.data.user.LocalUserInitializer
 import dk.rohden.denz.data.user.LocalUserRepository
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.data.user.UserPreferencesRepository
+import dk.rohden.denz.data.workout.PendingReview
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.navigation.DenzApp
+import dk.rohden.denz.testing.FakeHomeWorkouts
 import dk.rohden.denz.testing.NoWelcomeActions
+import dk.rohden.denz.testing.NoWorkoutActions
 import dk.rohden.denz.testing.TALL_CONTENT_ROWS
-import dk.rohden.denz.testing.TallWorkoutContent
 import dk.rohden.denz.testing.defaultContentImporter
 import dk.rohden.denz.testing.inReadingOrder
 import dk.rohden.denz.testing.newHomeViewModel
 import dk.rohden.denz.testing.newTestScope
 import dk.rohden.denz.testing.screenTitle
+import dk.rohden.denz.testing.scrollCurrentViewToEnd
+import dk.rohden.denz.testing.tallWorkoutContent
 import dk.rohden.denz.testing.workoutRow
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -101,7 +103,8 @@ import java.util.concurrent.atomic.AtomicInteger
 @Config(qualifiers = "w411dp-h891dp")
 class HomeScreenTest {
     private val scope = newTestScope()
-    private val viewModel = newHomeViewModel(scope = scope)
+    private val workouts = FakeHomeWorkouts()
+    private val viewModel = newHomeViewModel(scope = scope, workouts = workouts)
 
     @get:Rule
     val rule = createComposeRule()
@@ -129,9 +132,12 @@ class HomeScreenTest {
 
     @Test
     fun theToggleStaysAtTheTopWhileTheCurrentViewScrolls() {
-        showHome { TallWorkoutContent() }
+        workouts.reviews.value = tallWorkoutContent()
+        showHome()
 
-        rule.onNodeWithText(workoutRow(TALL_CONTENT_ROWS - 1)).performScrollTo().assertIsDisplayed()
+        rule.scrollCurrentViewToEnd()
+
+        rule.onNodeWithText(workoutRow(TALL_CONTENT_ROWS - 1)).assertIsDisplayed()
 
         rule.toggle(CURRENT).assertIsDisplayed()
         rule.toggle(PROGRESS).assertIsDisplayed()
@@ -171,7 +177,8 @@ class HomeScreenTest {
 
     @Test
     fun swipingFromLeftToRightOnProgressShowsCurrent() {
-        showHome { Text(WORKOUT) }
+        workouts.reviews.value = listOf(PendingReview("review", WORKOUT, 1))
+        showHome()
         rule.toggle(PROGRESS).performClick()
         rule.onNodeWithText(WORKOUT).assertDoesNotExist()
 
@@ -194,6 +201,7 @@ class HomeScreenTest {
                     onSelectView = { selected = it },
                     onStartEmpty = {},
                     welcomeActions = NoWelcomeActions,
+                    workoutActions = NoWorkoutActions,
                     progressContent = {
                         val chart =
                             rememberScrollableState { delta ->
@@ -217,7 +225,8 @@ class HomeScreenTest {
 
     @Test
     fun scrollingTheCardsUpAndDownStaysOnCurrent() {
-        showHome { TallWorkoutContent() }
+        workouts.reviews.value = tallWorkoutContent()
+        showHome()
 
         rule.onRoot().performTouchInput { swipeUp() }
         rule.onRoot().performTouchInput { swipeDown() }
@@ -292,8 +301,8 @@ class HomeScreenTest {
         }
     }
 
-    private fun showHome(workoutEntry: (@Composable () -> Unit)? = null) {
-        rule.setContent { DenzTheme { HomeRoute(viewModel, onOpenWorkout = {}, workoutEntry = workoutEntry) } }
+    private fun showHome() {
+        rule.setContent { DenzTheme { HomeRoute(viewModel, onOpenWorkout = {}, onOpenLog = {}) } }
     }
 
     private fun showHomeRoute(firstLaunchViewModel: HomeViewModel) {

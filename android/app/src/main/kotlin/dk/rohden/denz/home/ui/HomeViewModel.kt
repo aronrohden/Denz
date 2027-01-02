@@ -18,8 +18,7 @@ import dk.rohden.denz.data.user.UnitEdits
 import dk.rohden.denz.data.user.UserPreferences
 import dk.rohden.denz.data.user.UserPreferencesRepository
 import dk.rohden.denz.data.user.validateDisplayName
-import dk.rohden.denz.data.workout.ActiveWorkoutStore
-import dk.rohden.denz.data.workout.WorkoutStarter
+import dk.rohden.denz.domain.timer.RestTimer
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.WeightUnit
@@ -31,12 +30,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Instant
 import javax.inject.Inject
 
 internal interface HomeStores {
@@ -75,27 +71,6 @@ internal class RepositoryHomeStores(
     override suspend fun setWelcomeCardHandled(handled: Boolean) = device.setWelcomeCardHandled(handled)
 }
 
-internal interface HomeWorkouts {
-    /** Emits only once it is known whether this install has a live workout. */
-    fun observeLive(): Flow<Boolean>
-
-    /** The new workout's id, or null when it was refused. */
-    suspend fun startQuick(): String?
-}
-
-internal class StoreHomeWorkouts(
-    private val store: ActiveWorkoutStore,
-    private val starter: WorkoutStarter,
-) : HomeWorkouts {
-    override fun observeLive(): Flow<Boolean> =
-        flow {
-            store.ensureLoaded()
-            emitAll(store.active.map { it != null }.distinctUntilChanged())
-        }
-
-    override suspend fun startQuick(): String? = starter.startQuick()
-}
-
 private const val SELECTED_VIEW_KEY = "home_view"
 
 @HiltViewModel
@@ -129,17 +104,16 @@ class HomeViewModel internal constructor(
     )
 
     @Inject
-    constructor(
+    internal constructor(
         localUser: LocalUserRepository,
         preferences: UserPreferencesRepository,
         device: DevicePreferencesRepository,
         edits: LocalUserEdits,
-        activeWorkout: ActiveWorkoutStore,
-        starter: WorkoutStarter,
+        workouts: StoreHomeWorkouts,
         savedState: SavedStateHandle,
     ) : this(
         stores = RepositoryHomeStores(localUser, preferences, device),
-        workouts = StoreHomeWorkouts(activeWorkout, starter),
+        workouts = workouts,
         savedState = savedState,
         writes = edits.queue,
         name = edits.name,
@@ -164,9 +138,25 @@ class HomeViewModel internal constructor(
 
     private val scope get() = observationScope ?: viewModelScope
 
+    internal val reviews = HomeReviews(workouts, scope)
+
+    val elapsedMillis: (Instant) -> Long = workouts::elapsedMillis
+    val restMillisLeft: (RestTimer) -> Long = workouts::restMillisLeft
+
     init {
         scope.launch {
-            workouts.observeLive().collect { live -> mutableUiState.update { it.copy(workoutLive = live) } }
+            workouts.observeActive().collect { active ->
+                mutableUiState.update { it.copy(workoutLive = active != null) }
+            }
+        }
+        scope.launch {
+            workouts.activeCard().collect { card -> mutableUiState.update { it.copy(activeWorkout = card) } }
+        }
+        scope.launch {
+            reviews.notes.collect { notes -> mutableUiState.update { it.copy(reviewNotes = notes) } }
+        }
+        scope.launch {
+            reviews.writeFailed.collect { failed -> mutableUiState.update { it.copy(writeFailed = failed) } }
         }
         scope.launch {
             combine(name.state, units.state) { _, _ -> Unit }.collect {

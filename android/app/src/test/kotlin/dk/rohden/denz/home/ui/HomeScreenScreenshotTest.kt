@@ -15,6 +15,9 @@ import androidx.test.core.app.ApplicationProvider
 import assertk.assertFailure
 import assertk.assertions.messageContains
 import dk.rohden.denz.R
+import dk.rohden.denz.data.workout.PendingReview
+import dk.rohden.denz.domain.timer.RestTimer
+import dk.rohden.denz.domain.workout.ExerciseStatus
 import dk.rohden.denz.screenshot.Device
 import dk.rohden.denz.screenshot.MatrixCase
 import dk.rohden.denz.screenshot.MatrixHost
@@ -27,6 +30,7 @@ import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.ParameterizedRobolectricTestRunner.Parameters
 import org.robolectric.Shadows.shadowOf
+import java.time.Instant
 
 @RunWith(ParameterizedRobolectricTestRunner::class)
 class HomeScreenScreenshotTest(
@@ -92,6 +96,41 @@ class HomeScreenScreenshotTest(
         rule.captureMatrixScreenshot("HomeWelcomeOffline", case)
     }
 
+    @Test
+    fun homeWithALiveWorkoutAndAReviewNoteMatchesItsGoldenAndIsAccessible() {
+        val rest = RestTimer("rest", "live", "set", Instant.EPOCH, Instant.EPOCH.plusSeconds(90), 90)
+        val workout =
+            ActiveWorkoutModel(
+                workoutId = "live",
+                name = "Push",
+                startedAt = Instant.EPOCH,
+                statuses =
+                    listOf(
+                        ExerciseStatus.COMPLETED,
+                        ExerciseStatus.PARTIAL,
+                        ExerciseStatus.SKIPPED,
+                        ExerciseStatus.CURRENT,
+                        ExerciseStatus.PENDING,
+                    ),
+                exercise = ActiveExercise("Cable Row", setNumber = 2, workingSets = 3),
+                rest = rest,
+            )
+        rule.setContent {
+            MatrixHost {
+                Home(
+                    HomeUiState(
+                        workoutLive = true,
+                        activeWorkout = workout,
+                        reviewNotes = listOf(PendingReview("review", "Pull", 2)),
+                    ),
+                )
+            }
+        }
+
+        rule.checkAccessibility()
+        rule.captureMatrixScreenshot("HomeActiveWorkout", case)
+    }
+
     @Composable
     private fun WelcomeHomeScreen() =
         Home(HomeUiState(workoutLive = false, welcome = WelcomeUiState(cardVisible = true)))
@@ -104,6 +143,14 @@ class HomeScreenScreenshotTest(
             onSelectView = {},
             onStartEmpty = {},
             welcomeActions = NoWelcomeActions,
+            workoutActions =
+                HomeWorkoutActions(
+                    onOpenWorkout = {},
+                    onReview = {},
+                    onDismissReview = {},
+                    elapsedMillis = { 1_920_000 },
+                    restMillisLeft = { 58_000 },
+                ),
         )
 
     companion object {

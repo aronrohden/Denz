@@ -96,7 +96,6 @@ class MainActivity : ComponentActivity() {
                                 DenzApp(
                                     syncNeedsAttention = syncNeedsAttention,
                                     homeViewModelProvider = { hiltViewModel() },
-                                    workoutEntryViewModelProvider = { hiltViewModel() },
                                     miniBarViewModelProvider = { hiltViewModel() },
                                     importRequest = importRequest,
                                     routeRequest = requestedRoute?.let { RouteRequest(it) { requestedRoute = null } },
