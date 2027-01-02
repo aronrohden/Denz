@@ -1,7 +1,6 @@
 package dk.rohden.denz.records.ui
 
 import androidx.annotation.PluralsRes
-import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -20,11 +19,7 @@ import dk.rohden.denz.domain.units.WeightUnit
 import java.math.BigDecimal
 import kotlin.math.roundToInt
 
-private const val WEIGHT_DIGITS = 2
-private const val CONVERTED_DIGITS = 1
 private const val METRE_DIGITS = 2
-private const val KILOMETRE_DIGITS = 3
-private const val MILE_DIGITS = 2
 private const val METRES_PER_KILOMETRE = 1000.0
 
 /** "New personal record, heaviest, 82.5 kilograms times 5", with every unit in full. */
@@ -36,8 +31,8 @@ fun recordAnnouncement(
 ): String =
     stringResource(
         R.string.record_announcement,
-        stringResource(spokenNameResourceId(record.type, convention)),
-        spokenValue(record, convention, units),
+        stringResource(recordName(record.type, convention).spoken),
+        spokenValue(record, conventionBehindName(record.type, convention), units),
     )
 
 /** "heaviest 85 kilograms times 5, was 80 kilograms times 5" */
@@ -47,13 +42,15 @@ fun spokenRecordChange(
     previous: RecordValue,
     convention: WeightConvention,
     units: UnitDefaults,
-): String =
-    stringResource(
+): String {
+    val behindName = conventionBehindName(record.type, convention)
+    return stringResource(
         R.string.record_spoken_change,
-        stringResource(spokenNameResourceId(record.type, convention)),
-        spokenValue(record, convention, units),
-        spokenValue(record.copy(value = previous), convention, units),
+        stringResource(recordName(record.type, convention).spoken),
+        spokenValue(record, behindName, units),
+        spokenValue(record.copy(value = previous), behindName, units),
     )
+}
 
 @Composable
 private fun spokenValue(
@@ -69,7 +66,7 @@ private fun spokenValue(
         }
 
         RecordType.E1RM -> {
-            spokenWeight(checkNotNull(value.estimatedKg), convention, units.weightUnit, CONVERTED_DIGITS)
+            spokenWeight(checkNotNull(value.estimatedKg), convention, units.weightUnit, ESTIMATE_DIGITS)
         }
 
         RecordType.HEAVIEST, RecordType.LEAST_ASSISTANCE, RecordType.REPS_AT_WEIGHT -> {
@@ -115,7 +112,7 @@ private fun spokenWeight(
     kilograms: Double,
     convention: WeightConvention,
     unit: WeightUnit,
-    maxFractionDigits: Int = if (unit == WeightUnit.KG) WEIGHT_DIGITS else CONVERTED_DIGITS,
+    maxFractionDigits: Int = enteredDigits(unit),
 ): String {
     val number = unit.format(kilograms, LocalRegionalSettings.current.locale, maxFractionDigits)
     val words = if (unit == WeightUnit.KG) R.plurals.record_spoken_kilograms else R.plurals.record_spoken_pounds
@@ -140,7 +137,7 @@ private fun spokenDistance(
         val km = unit == DistanceUnit.KM
         spokenMeasure(
             if (km) R.plurals.record_spoken_kilometres else R.plurals.record_spoken_miles,
-            unit.format(metres, locale, if (km) KILOMETRE_DIGITS else MILE_DIGITS),
+            unit.format(metres, locale, distanceDigits(unit)),
         )
     }
 }
@@ -150,17 +147,3 @@ private fun spokenMeasure(
     @PluralsRes words: Int,
     number: String,
 ): String = pluralStringResource(words, if (number == "1") 1 else 2, number)
-
-@StringRes
-private fun spokenNameResourceId(
-    type: RecordType,
-    convention: WeightConvention,
-): Int =
-    when (recordNameResourceId(type, convention)) {
-        R.string.record_name_heaviest -> R.string.record_spoken_name_heaviest
-        R.string.record_name_least_assistance -> R.string.record_spoken_name_least_assistance
-        R.string.record_name_estimated_one_rep_max -> R.string.record_spoken_name_estimated_one_rep_max
-        R.string.record_name_most_reps -> R.string.record_spoken_name_most_reps
-        R.string.record_name_longest -> R.string.record_spoken_name_longest
-        else -> R.string.record_spoken_name_fastest_pace
-    }

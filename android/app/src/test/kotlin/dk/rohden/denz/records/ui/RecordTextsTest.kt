@@ -136,6 +136,61 @@ class RecordTextsTest {
         }
     }
 
+    // "Least-assistance records say assistance once"
+
+    private val assisted = WeightConvention.Known.ASSISTED
+    private val leastAssistance = ShownRecord(RecordType.LEAST_ASSISTANCE, RecordValue(20.0, 8), SET_AT)
+
+    private fun showLeastAssistance(unit: WeightUnit) =
+        content(US_SETTINGS) {
+            RecordsDetailContent(ShownRecords(assisted, leastAssistance, listOf(leastAssistance)), units(unit))
+            Text(recordChangeText(leastAssistance, RecordValue(30.0, 8), assisted, units(unit)))
+            Text(recordText(leastAssistance, assisted, units(unit)))
+        }
+
+    @Test
+    fun leastAssistanceSaysAssistanceOnceInKilograms() {
+        showLeastAssistance(WeightUnit.KG)
+
+        // The set details and the summary.
+        shows("Least assistance 20 kg × 8 (5 Jan 2027)")
+        shows("Least assistance 20 kg × 8, was 30 kg × 8")
+        // A value without the name, as on the PB of a set.
+        shows("20 kg assistance × 8")
+    }
+
+    @Test
+    fun leastAssistanceSaysAssistanceOnceInPounds() {
+        showLeastAssistance(WeightUnit.LB)
+
+        shows("Least assistance 44.1 lb × 8 (5 Jan 2027)")
+        shows("Least assistance 44.1 lb × 8, was 66.1 lb × 8")
+        shows("44.1 lb assistance × 8")
+    }
+
+    @Test
+    fun anAssistedCarrySaysAssistanceOnce() {
+        val carry =
+            ShownRecord(RecordType.HEAVIEST_AT_DISTANCE, RecordValue(weightKg = 20.0, distanceM = 20.0), SET_AT)
+        content(US_SETTINGS) {
+            Text(recordLineText(carry, assisted, units(WeightUnit.KG)))
+            Text(recordLineText(carry, assisted, units(WeightUnit.LB)))
+        }
+
+        shows("Least assistance 20 kg · 20 m (5 Jan 2027)")
+        shows("Least assistance 44.1 lb · 20 m (5 Jan 2027)")
+    }
+
+    @Test
+    fun mostRepsAtAnAssistanceKeepsTheWord() {
+        val reps = ShownRecord(RecordType.REPS_AT_WEIGHT, RecordValue(20.0, 10), SET_AT)
+        content(US_SETTINGS) {
+            Text(recordChangeText(reps, RecordValue(20.0, 8), assisted, units()))
+        }
+
+        shows("20 kg assistance × 10, was 20 kg assistance × 8")
+    }
+
     @Test
     fun durationsReadInMinutesAndFromAnHourInHours() {
         showEach(

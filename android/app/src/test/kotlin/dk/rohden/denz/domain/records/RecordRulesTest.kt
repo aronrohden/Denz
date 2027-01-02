@@ -298,6 +298,28 @@ class RecordRulesTest {
     }
 
     @Test
+    fun aNearZeroDistanceHasNoPaceButIsTheLongestDistance() {
+        val records = runs(run(0, 0.05, 600.0))
+
+        assertThat(shown(records)).containsExactly(RecordType.LONGEST_DISTANCE to RecordValue(distanceM = 0.05))
+    }
+
+    @Test
+    fun tenMetresIsTheShortestDistanceWithAPace() {
+        val records = runs(run(0, 9.9, 1.0), run(1, 10.0, 2.0))
+
+        assertThat(records[RecordType.FASTEST_PACE]?.value)
+            .isEqualTo(RecordValue(durationSeconds = 2.0, distanceM = 10.0))
+    }
+
+    @Test
+    fun aMinimumDistanceBelowTenMetresDoesNotLowerTheLimit() {
+        val records = runs(run(0, 8.0, 2.0), minDistanceM = 5.0)
+
+        assertThat(shown(records)).containsExactly(RecordType.LONGEST_DISTANCE to RecordValue(distanceM = 8.0))
+    }
+
+    @Test
     fun theSamePaceOverAnotherDistanceIsNoNewRecord() {
         val type = TrackingType.Known.DISTANCE_DURATION
         val setup = RecordSetup(type, WeightConvention.Known.TOTAL_INCL_BAR, PbThreshold.MinDistance(null))

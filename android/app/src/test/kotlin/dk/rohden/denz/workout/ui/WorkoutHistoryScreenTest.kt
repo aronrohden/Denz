@@ -1,5 +1,9 @@
 package dk.rohden.denz.workout.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -18,8 +22,10 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.DpRect
 import assertk.assertThat
 import assertk.assertions.contains
 import assertk.assertions.containsExactly
@@ -278,6 +284,68 @@ class WorkoutHistoryScreenTest {
     @Test
     fun aRecalculationIsToldOnceWhenEverySetIsDone() =
         assertProgressOnce(listOf(set(1, null).copy(status = SetProgress.COMPLETED)), PrimaryAction.Finish)
+
+    /** Starts a recalculation on the shown screen, and returns the bounds of the pill. */
+    private fun assertThePillMovesNothing(gymName: String?): DpRect {
+        var state by
+            mutableStateOf(
+                WorkoutUiState(
+                    loaded = true,
+                    name = "Push",
+                    exercises =
+                        listOf(
+                            WorkoutExerciseModel(
+                                id = "press",
+                                name = ExerciseName("Barbell", "Chest Press", "Barbell Chest Press"),
+                                sets = listOf(set(1, references)),
+                            ),
+                        ),
+                    currentExerciseId = "press",
+                    primary = PrimaryAction.SetDone("set-1"),
+                    gym = WorkoutGymModel(name = gymName),
+                ),
+            )
+        rule.setContent {
+            DenzTheme {
+                ProvideRegionalSettings {
+                    WorkoutScreen(state, WorkoutCallbacks(), exerciseTitle = { ExerciseTitle(it) })
+                }
+            }
+        }
+        val before = rule.onNodeWithTag(WORKOUT_CONTENT_TAG).getBoundsInRoot()
+
+        state = state.copy(updatingRecords = 40)
+
+        val pill = rule.onNodeWithText("Updating records 40%")
+        pill.assertIsDisplayed()
+        assertThat(rule.onNodeWithTag(WORKOUT_CONTENT_TAG).getBoundsInRoot()).isEqualTo(before)
+        return pill.getBoundsInRoot()
+    }
+
+    /** A tap where the pill lies over the gym chip is still a tap on the chip. */
+    private fun assertTheChipTakesATapThrough(pill: DpRect) {
+        rule.onRoot().performTouchInput {
+            click(Offset(((pill.left + pill.right) / 2).toPx(), ((pill.top + pill.bottom) / 2).toPx()))
+        }
+
+        rule.onNodeWithText(string(R.string.workout_gym_title)).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun theUpdatingPillMovesNothingBelowAtLargeText() {
+        RuntimeEnvironment.setFontScale(2f)
+
+        assertTheChipTakesATapThrough(assertThePillMovesNothing(gymName = null))
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun theUpdatingPillMovesNothingBelowBesideALongGymName() {
+        assertTheChipTakesATapThrough(
+            assertThePillMovesNothing(gymName = "Copenhagen Central Strength and Conditioning Club"),
+        )
+    }
 
     @Test
     fun aRecalculationShowsItsProgressWithThePreviousRecordOfTheCurrentSet() {

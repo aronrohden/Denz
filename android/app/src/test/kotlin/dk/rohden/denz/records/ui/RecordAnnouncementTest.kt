@@ -73,4 +73,49 @@ class RecordAnnouncementTest {
 
         cases.forEach { (_, _, spoken) -> rule.onNodeWithText(START + spoken).assertExists() }
     }
+
+    // "Least-assistance records say assistance once"
+
+    @Test
+    fun leastAssistanceIsSpokenWithoutAssistanceInKilogramsAndPounds() {
+        val record = ShownRecord(RecordType.LEAST_ASSISTANCE, RecordValue(weightKg = 20.0, reps = 8), 0)
+        val previous = RecordValue(weightKg = 30.0, reps = 8)
+        val assisted = WeightConvention.Known.ASSISTED
+        rule.setContent {
+            ProvideRegionalSettings {
+                Column {
+                    WeightUnit.entries.forEach {
+                        val units = UnitDefaults(it, DistanceUnit.KM)
+                        Text(recordAnnouncement(record, assisted, units))
+                        Text(spokenRecordChange(record, previous, assisted, units))
+                    }
+                }
+            }
+        }
+
+        listOf(
+            START + "least assistance, 20 kilograms times 8",
+            "least assistance 20 kilograms times 8, was 30 kilograms times 8",
+            START + "least assistance, 44.1 pounds times 8",
+            "least assistance 44.1 pounds times 8, was 66.1 pounds times 8",
+        ).forEach { rule.onNodeWithText(it).assertExists() }
+    }
+
+    @Test
+    fun anAssistedCarryIsSpokenWithoutAssistance() {
+        val carry = ShownRecord(RecordType.HEAVIEST_AT_DISTANCE, RecordValue(weightKg = 20.0, distanceM = 20.0), 0)
+        rule.setContent {
+            ProvideRegionalSettings {
+                Text(
+                    recordAnnouncement(
+                        carry,
+                        WeightConvention.Known.ASSISTED,
+                        UnitDefaults(WeightUnit.KG, DistanceUnit.KM),
+                    ),
+                )
+            }
+        }
+
+        rule.onNodeWithText(START + "least assistance, 20 kilograms over 20 metres").assertExists()
+    }
 }

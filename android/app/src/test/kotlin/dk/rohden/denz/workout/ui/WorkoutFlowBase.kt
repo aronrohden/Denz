@@ -128,6 +128,7 @@ internal abstract class WorkoutFlowBase {
     protected lateinit var navController: NavHostController
     protected lateinit var backDispatcher: OnBackPressedDispatcher
     protected lateinit var view: View
+    internal var workoutModel: WorkoutViewModel? = null
 
     /** Set before the app is shown, to restore it later as after the process has ended. */
     protected var restoration: StateRestorationTester? = null
@@ -429,7 +430,7 @@ internal abstract class WorkoutFlowBase {
                     Dispatchers.Default,
                 ),
             )
-        }
+        }.also { workoutModel = it }
     }
 
     @Composable

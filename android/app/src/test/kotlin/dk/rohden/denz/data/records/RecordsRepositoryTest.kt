@@ -10,6 +10,7 @@ import assertk.assertions.isNotNull
 import assertk.assertions.isNotSameInstanceAs
 import assertk.assertions.isNull
 import assertk.assertions.isSameInstanceAs
+import assertk.assertions.isTrue
 import dk.rohden.denz.data.masterdata.NewExercise
 import dk.rohden.denz.data.masterdata.NewOption
 import dk.rohden.denz.data.workout.toEntity
@@ -267,6 +268,35 @@ class RecordsRepositoryTest {
         }
 
         assertThat(heaviest(SQUAT)).isNotNull()
+    }
+
+    @Test
+    fun aDistanceTooShortForAPaceIsStillStoredAsItWas() {
+        data.exerciseRepository.saveMovement(
+            "run",
+            "Running",
+            NewExercise(muscleIds = listOf(defaultId("quads")), trackingType = TrackingType.Known.DISTANCE_DURATION),
+        )
+        data.awaitWrites()
+        val key = RecordKey("run", null)
+        val sprint =
+            workoutSet(
+                "",
+                status = SetStatus.Known.COMPLETED,
+                values = SetValues(distanceM = 0.05, durationSeconds = 600.0),
+            )
+        store("one", 0, sprint, key = key, trackingType = TrackingType.Known.DISTANCE_DURATION)
+
+        val records = records(key)
+
+        assertThat(records[RecordType.FASTEST_PACE]).isNull()
+        assertThat(records[RecordType.LONGEST_DISTANCE]?.value).isEqualTo(RecordValue(distanceM = 0.05))
+        val stored = data.database.openHelper.readableDatabase
+        stored.query("SELECT distance_m, duration_seconds FROM workout_set WHERE id = 'one-0'").use {
+            assertThat(it.moveToFirst()).isTrue()
+            assertThat(it.getDouble(0)).isEqualTo(0.05)
+            assertThat(it.getDouble(1)).isEqualTo(600.0)
+        }
     }
 
     @Test

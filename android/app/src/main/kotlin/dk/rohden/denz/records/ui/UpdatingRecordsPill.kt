@@ -1,8 +1,8 @@
 package dk.rohden.denz.records.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -49,11 +49,14 @@ fun UpdatingRecordsPill(
     percent: Int,
     modifier: Modifier = Modifier,
 ) {
-    Surface(modifier = modifier, shape = PillShape, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
-        Text(
-            text = stringResource(R.string.record_updating, percent),
-            style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-        )
-    }
+    // Not a Surface, which would keep touches from what the pill lies over.
+    Text(
+        text = stringResource(R.string.record_updating, percent),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier =
+            modifier
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest, PillShape)
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+    )
 }

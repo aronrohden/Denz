@@ -151,7 +151,7 @@ internal class WorkoutNewRecordFlowTest : WorkoutFlowBase() {
         awaitBadges(1)
         awaitShown("PB 82.5 kg × 5")
 
-        rule.onNodeWithText(string(R.string.action_undo)).performClick()
+        awaitShown(string(R.string.action_undo)).performClick()
 
         awaitBadges(0)
         awaitShown("PB 80 kg × 5")
@@ -313,6 +313,18 @@ internal class WorkoutNewRecordFlowTest : WorkoutFlowBase() {
             briefBadge().fetchSemanticsNodes().isNotEmpty()
         }
 
+    /**
+     * Waits for the screen's state, which is put together on a background dispatcher, and shows it. The virtual clock
+     * moves by these two frames only, however long the state takes.
+     */
+    private fun showStateWhere(condition: (WorkoutUiState) -> Boolean) {
+        rule.waitUntil(TIMEOUT_MILLIS) {
+            rule.waitForIdle()
+            condition(checkNotNull(workoutModel).uiState.value)
+        }
+        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+    }
+
     @Test
     fun aRecordOnTheLastSetOfAnExerciseIsCelebratedOnTheBriefBadgeForAboutTwoSeconds() {
         startAfterEarlierRecord(sets = 1)
@@ -329,11 +341,10 @@ internal class WorkoutNewRecordFlowTest : WorkoutFlowBase() {
         rule.mainClock.advanceTimeBy(1_800)
         briefBadge().assertCountEquals(1)
         val late = rule.mainClock.currentTime
-        // The screen's state is put together on a background dispatcher, which follows some frames later.
-        rule.waitUntil(TIMEOUT_MILLIS) {
-            rule.mainClock.advanceTimeByFrame()
-            briefBadge().fetchSemanticsNodes().isEmpty() && announcements().fetchSemanticsNodes().isEmpty()
-        }
+        rule.mainClock.advanceTimeBy(900)
+        showStateWhere { it.pbCelebration == null }
+        briefBadge().assertCountEquals(0)
+        announcements().assertCountEquals(0)
         assertThat(rule.mainClock.currentTime - late).isLessThan(1_000L)
     }
 
@@ -359,14 +370,13 @@ internal class WorkoutNewRecordFlowTest : WorkoutFlowBase() {
         addFly()
         setRecordAndAwaitAnnouncement("82.5")
         awaitBriefBadge()
+        showStateWhere { it.canUndoSet }
         val shownAt = rule.mainClock.currentTime
 
         rule.onNodeWithText(string(R.string.action_undo)).performClick()
-        rule.waitUntil(TIMEOUT_MILLIS) {
-            rule.mainClock.advanceTimeByFrame()
-            briefBadge().fetchSemanticsNodes().isEmpty()
-        }
+        showStateWhere { it.pbCelebration == null }
 
+        briefBadge().assertCountEquals(0)
         assertThat(rule.mainClock.currentTime - shownAt).isLessThan(1_000L)
     }
 

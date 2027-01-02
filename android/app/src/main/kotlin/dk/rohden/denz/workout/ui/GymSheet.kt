@@ -2,7 +2,6 @@ package dk.rohden.denz.workout.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -22,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -57,19 +57,33 @@ internal fun GymChip(
     }
 }
 
-/** Where the user trains and, beside it, where it moves nothing below, how far a recalculation of records has come. */
+/**
+ * Where the user trains and, beside it, how far a recalculation of records has come. That takes no height of its own,
+ * so that nothing below moves: without room beside the chip, it lies over the end of it.
+ */
 @Composable
 internal fun GymAndProgress(
     state: WorkoutUiState,
     callbacks: WorkoutCallbacks,
 ) {
-    FlowRow(
+    Layout(
+        contents =
+            listOf<@Composable () -> Unit>(
+                { GymChip(state.gym, callbacks.onSetGym) },
+                { state.updatingRecords?.let { UpdatingRecordsPill(it) } },
+            ),
         modifier = Modifier.padding(horizontal = 24.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        GymChip(state.gym, callbacks.onSetGym)
-        state.updatingRecords?.let { UpdatingRecordsPill(it) }
+    ) { (chips, pills), constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val chip = chips.single().measure(loose)
+        val pill = pills.singleOrNull()?.measure(loose)
+        layout(constraints.maxWidth, chip.height) {
+            chip.placeRelative(0, 0)
+            pill?.placeRelative(
+                x = minOf(chip.width + 12.dp.roundToPx(), constraints.maxWidth - pill.width),
+                y = (chip.height - pill.height) / 2,
+            )
+        }
     }
 }
 

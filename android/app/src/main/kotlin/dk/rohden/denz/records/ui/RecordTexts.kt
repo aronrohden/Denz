@@ -21,7 +21,7 @@ import java.time.Instant
 
 private const val KILOGRAM_DIGITS = 2
 private const val CONVERTED_DIGITS = 1
-private const val ESTIMATE_DIGITS = 1
+internal const val ESTIMATE_DIGITS = 1
 private const val KILOMETRE_DIGITS = 3
 private const val MILE_DIGITS = 2
 
@@ -106,13 +106,14 @@ fun recordNamedText(
 ): String {
     val unit = units.weightUnit
     val value = record.value
+    val behindName = conventionBehindName(record.type, convention)
     return when (record.type) {
         RecordType.HEAVIEST -> {
             stringResource(R.string.record_heaviest, recordText(record, convention, units))
         }
 
         RecordType.LEAST_ASSISTANCE -> {
-            stringResource(R.string.record_least_assistance, recordText(record, convention, units))
+            stringResource(R.string.record_least_assistance, recordText(record, behindName, units))
         }
 
         RecordType.E1RM -> {
@@ -141,12 +142,12 @@ fun recordNamedText(
 
         RecordType.HEAVIEST_AT_DISTANCE -> {
             val name =
-                if (convention == WeightConvention.Known.ASSISTED) {
+                if (recordName(record.type, convention) == RecordName.LEAST_ASSISTANCE) {
                     R.string.record_least_assistance
                 } else {
                     R.string.record_heaviest
                 }
-            stringResource(name, recordText(record, convention, units))
+            stringResource(name, recordText(record, behindName, units))
         }
     }
 }
@@ -166,57 +167,81 @@ fun recordChangeText(
         } else {
             recordNamedText(record, convention, units)
         }
-    return stringResource(R.string.record_change, current, recordText(record.copy(value = previous), convention, units))
+    val beaten = recordText(record.copy(value = previous), conventionBehindName(record.type, convention), units)
+    return stringResource(R.string.record_change, current, beaten)
 }
 
-/** The name of a record type, as on the "New PB" badge. */
-@StringRes
-internal fun recordNameResourceId(
+/** What a record is called, as shown and as spoken. */
+internal enum class RecordName(
+    @param:StringRes val shown: Int,
+    @param:StringRes val spoken: Int,
+) {
+    HEAVIEST(R.string.record_name_heaviest, R.string.record_spoken_name_heaviest),
+    LEAST_ASSISTANCE(R.string.record_name_least_assistance, R.string.record_spoken_name_least_assistance),
+    ESTIMATED_ONE_REP_MAX(
+        R.string.record_name_estimated_one_rep_max,
+        R.string.record_spoken_name_estimated_one_rep_max,
+    ),
+    MOST_REPS(R.string.record_name_most_reps, R.string.record_spoken_name_most_reps),
+    LONGEST(R.string.record_name_longest, R.string.record_spoken_name_longest),
+    FASTEST_PACE(R.string.record_name_fastest_pace, R.string.record_spoken_name_fastest_pace),
+}
+
+internal fun recordName(
     type: RecordType,
     convention: WeightConvention,
-): Int =
+): RecordName =
     when (type) {
         RecordType.HEAVIEST -> {
-            R.string.record_name_heaviest
+            RecordName.HEAVIEST
         }
 
         RecordType.LEAST_ASSISTANCE -> {
-            R.string.record_name_least_assistance
+            RecordName.LEAST_ASSISTANCE
         }
 
         RecordType.E1RM -> {
-            R.string.record_name_estimated_one_rep_max
+            RecordName.ESTIMATED_ONE_REP_MAX
         }
 
         RecordType.REPS_AT_WEIGHT, RecordType.MOST_REPS -> {
-            R.string.record_name_most_reps
+            RecordName.MOST_REPS
         }
 
         RecordType.LONGEST_DURATION, RecordType.LONGEST_DISTANCE -> {
-            R.string.record_name_longest
+            RecordName.LONGEST
         }
 
         RecordType.FASTEST_PACE -> {
-            R.string.record_name_fastest_pace
+            RecordName.FASTEST_PACE
         }
 
         RecordType.HEAVIEST_AT_DISTANCE -> {
-            if (convention == WeightConvention.Known.ASSISTED) {
-                R.string.record_name_least_assistance
-            } else {
-                R.string.record_name_heaviest
-            }
+            if (convention == WeightConvention.Known.ASSISTED) RecordName.LEAST_ASSISTANCE else RecordName.HEAVIEST
         }
     }
 
+/** What a value behind its record's name is read by: "Least assistance" leaves no "assistance" to say again. */
+internal fun conventionBehindName(
+    type: RecordType,
+    convention: WeightConvention,
+): WeightConvention =
+    if (recordName(type, convention) == RecordName.LEAST_ASSISTANCE) {
+        WeightConvention.Known.TOTAL_INCL_BAR
+    } else {
+        convention
+    }
+
 // A converted weight is rounded more, as its further decimals were never entered.
-private fun enteredDigits(unit: WeightUnit) = if (unit == WeightUnit.KG) KILOGRAM_DIGITS else CONVERTED_DIGITS
+internal fun enteredDigits(unit: WeightUnit) = if (unit == WeightUnit.KG) KILOGRAM_DIGITS else CONVERTED_DIGITS
+
+internal fun distanceDigits(unit: DistanceUnit) = if (unit == DistanceUnit.KM) KILOMETRE_DIGITS else MILE_DIGITS
 
 @Composable
 private fun recordDistance(
     metres: Double,
     unit: DistanceUnit,
-) = distanceText(metres, unit, if (unit == DistanceUnit.KM) KILOMETRE_DIGITS else MILE_DIGITS)
+) = distanceText(metres, unit, distanceDigits(unit))
 
 @Composable
 private fun weightMeasure(
