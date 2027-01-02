@@ -125,10 +125,11 @@ class DayTicker
 
         private fun unregister(receiver: BroadcastReceiver) {
             // The system may have dropped it with its context before a shared collection gets to stop; failing here
-            // would crash whatever runs then, with nothing left to release.
+            // would crash whatever runs then, with nothing left to release. A context that is already torn down (a
+            // Robolectric environment between tests) fails with another runtime exception.
             try {
                 appContext.unregisterReceiver(receiver)
-            } catch (ignored: IllegalArgumentException) {
+            } catch (ignored: RuntimeException) {
                 return
             }
         }

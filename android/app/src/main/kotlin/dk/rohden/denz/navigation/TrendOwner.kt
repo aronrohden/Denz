@@ -1,6 +1,6 @@
 package dk.rohden.denz.navigation
 
-import androidx.core.os.bundleOf
+import android.os.Bundle
 import androidx.lifecycle.DEFAULT_ARGS_KEY
 import androidx.lifecycle.HasDefaultViewModelProviderFactory
 import androidx.lifecycle.ViewModelStoreOwner
@@ -15,7 +15,13 @@ internal fun NavBackStackEntry.forTrend(key: RecordKey): ViewModelStoreOwner {
     return object : ViewModelStoreOwner by entry, HasDefaultViewModelProviderFactory by entry {
         override val defaultViewModelCreationExtras: CreationExtras =
             MutableCreationExtras(entry.defaultViewModelCreationExtras).apply {
-                set(DEFAULT_ARGS_KEY, bundleOf("exerciseId" to key.exerciseId, "optionId" to key.optionId))
+                set(
+                    DEFAULT_ARGS_KEY,
+                    Bundle().apply {
+                        putString("exerciseId", key.exerciseId)
+                        putString("optionId", key.optionId)
+                    },
+                )
             }
     }
 }

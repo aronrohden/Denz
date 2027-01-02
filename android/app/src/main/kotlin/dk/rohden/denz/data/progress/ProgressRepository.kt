@@ -167,7 +167,9 @@ class ProgressRepository
             val trained = mutableMapOf<RecordKey, Trained>()
             for (workout in snapshot.workouts) {
                 if (!snapshot.covers(workout.localDate) || trained.size >= enough) break
-                workout.keys.forEach { trained.getOrPut(it) { Trained(it, workout.startedAt, workout.localDate) } }
+                workout.keys.forEach {
+                    if (it !in trained) trained[it] = Trained(it, workout.startedAt, workout.localDate)
+                }
             }
             return trained.values.toList()
         }

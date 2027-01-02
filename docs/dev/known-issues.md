@@ -58,6 +58,7 @@ The entries above are for Windows; on Linux the shell is bash.
 Read the error first. Only if it matches the symptom here and your change does not touch that code, rerun once and name
 the test in the report. If it fails again, treat it as real. Causes are unconfirmed.
 
+- `WorkoutRestoreTest.aRestThatEndedWhileTheProcessWasGone...`: a 5 s wait for stored state times out (seen once)
 - `FailedWriteTest`: "Dispatchers.Main is used concurrently"
 - `CalendarViewModelTest.extendingTheAgenda...` or `MasterDataSyncTest.differentFieldsOfAGroup...`:
   `ConcurrentModificationException`
