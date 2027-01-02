@@ -159,19 +159,6 @@ A reversible action SHALL take effect at once without an "are you sure?" dialog.
 - **WHEN** an undo snackbar is shown
 - **THEN** it appears above the pinned action area and does not cover it
 
-### Requirement: Placeholder screens demonstrate the shared patterns
-Until their features replace them, the Home placeholder SHALL demonstrate the shared patterns for the owner checkpoint (assumed): scrollable sample rows with a status pill (tap and long-press detail), a pinned primary action, top-bar secondary actions with overflow, and an undoable remove of a sample row. Sample content SHALL be clearly labelled as a placeholder and SHALL NOT be stored.
-
-#### Scenario: Sample row removal with undo
-- **GIVEN** the Home placeholder shows sample rows
-- **WHEN** the user removes a sample row
-- **THEN** the row disappears and an undo snackbar is shown
-
-#### Scenario: Sample content is not kept
-- **GIVEN** the user removed a sample row
-- **WHEN** the app process is restarted
-- **THEN** the Home placeholder shows its original sample rows again
-
 ### Requirement: Icons are swappable resources
 Every icon the app shows SHALL come from the app's own drawable resources. It SHALL use the Material Symbols set at first, and SHALL NOT be fetched from the network or a bundled icon-font library. Each meaning SHALL map to one named icon resource, so replacing that resource file changes the icon everywhere it appears.
 

@@ -701,13 +701,13 @@ While signed in and online, a device SHALL fetch the account's changes before it
 - **THEN** the workout is auto-finished without waiting
 
 ### Requirement: Auto-finished workouts ask for review
-An auto-finished workout SHALL show "Auto-finished: N exercises marked skipped – review", where N counts exercises that had a set skipped by the auto-finish. The note SHALL show on its log detail, on its summary and on the interim Home entry until the user reviews or dismisses it. That state SHALL sync. Correcting the log SHALL follow the past-workout edit rules.
+An auto-finished workout SHALL show "Auto-finished: N exercises marked skipped – review", where N counts exercises that had a set skipped by the auto-finish. The note SHALL show on its log detail, on its summary and on Home (see `home-dashboard`) until the user reviews or dismisses it. That state SHALL sync. Correcting the log SHALL follow the past-workout edit rules.
 
 #### Scenario: Review note
 - **GIVEN** a workout auto-finished with pending sets in 2 exercises
 - **WHEN** the user opens Home
 - **THEN** Home shows "Auto-finished: 2 exercises marked skipped – review"
-- **AND** tapping it opens that workout's log detail
+- **AND** its Review action opens that workout's log detail
 
 #### Scenario: Dismissed on one device
 - **GIVEN** the user dismissed the review note on the phone
@@ -844,19 +844,6 @@ Each workout SHALL provide `scheduling` with its planned session occurrence (non
 - **GIVEN** the user finished a quick workout today
 - **WHEN** the calendar is shown
 - **THEN** it appears on today in the row for workouts outside programs
-
-### Requirement: Interim Home entry
-Until `home-current` replaces it (assumed), Home SHALL show a workout entry: Resume with the workout name and current exercise while a workout is active, otherwise Start empty workout. Any auto-finish review note SHALL appear with it.
-
-#### Scenario: Start from Home
-- **GIVEN** no workout is active
-- **WHEN** the user taps Start empty workout on Home
-- **THEN** a quick workout starts
-
-#### Scenario: Resume from Home
-- **GIVEN** "Push" is active with Rows current
-- **WHEN** Home is shown
-- **THEN** it shows Resume "Push · Cable Row"
 
 ### Requirement: Workout progress is available to other features
 Other features SHALL be able to observe the active workout (name, exercises with statuses, current exercise and set, elapsed time, next set's cooldown from the snapshot), be told each time a set is completed or undone, read the time of the latest finished workout, and get the active workout restored from the device when no workout screen is open (for example after process death). Observing SHALL never slow down logging.

@@ -95,7 +95,7 @@ The local user SHALL have an optional display name. A name SHALL be stored with 
 - **THEN** the display name "Søren 💪" is stored and shown unchanged
 
 ### Requirement: Home welcome card invites setting name and units
-While the welcome card has not been handled on this device and the local user has no display name, Home SHALL show a welcome card, "Set your name and units", with Set and Later, in Home's card region. It SHALL be Home's first item until `home-current` defines Home's card order, which then owns its exact position. The card SHALL NOT block or cover other Home content and SHALL have TalkBack labels.
+While the welcome card has not been handled on this device and the local user has no display name, Home SHALL show a welcome card, "Set your name and units", with Set and Later, in Home's region for cards from other features, at the position `home-dashboard` defines. The card SHALL NOT block or cover other Home content and SHALL have TalkBack labels.
 
 #### Scenario: Card shown to a new user
 - **GIVEN** the app was just installed

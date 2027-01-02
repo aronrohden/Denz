@@ -432,7 +432,7 @@ Tapping a notification SHALL open Denz at:
 - the workout screen for the pinned card and Cooldown finished;
 - the session preview for a reminder or pin before start about one session;
 - Plan > Calendar on today for a reminder about several sessions (assumed);
-- Plan > Calendar with the missed-sessions prompt for Missed sessions (assumed, until Home hosts it).
+- Plan > Calendar with the missed-sessions prompt for Missed sessions, also now that Home shows the prompt.
 
 #### Scenario: Pinned card tap
 - **GIVEN** the pinned card is shown
@@ -448,6 +448,7 @@ Tapping a notification SHALL open Denz at:
 - **GIVEN** a Missed sessions notification is shown
 - **WHEN** the user taps it
 - **THEN** Plan > Calendar opens with the missed-sessions prompt for that program
+- **AND** Home is not opened, although it shows the same prompt
 
 #### Scenario: Target gone
 - **GIVEN** a reminder for "Push" is shown and "Push" was deleted from the program on another device
