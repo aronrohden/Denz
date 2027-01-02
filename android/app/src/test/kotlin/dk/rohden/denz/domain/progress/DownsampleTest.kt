@@ -110,6 +110,22 @@ class DownsampleTest {
     }
 
     @Test
+    fun tenYearsTwiceAWeekAndAnyLongerHistoryStayWithinThreeHundredPoints() {
+        // 1,040 points would be 520 weeks; 12,000 points three days apart are a century of months.
+        listOf(history(1_040, 5, TrendMetric.TOP_SET, gap = 4), history(12_000, 5, TrendMetric.TOP_SET, gap = 3))
+            .forEach { points ->
+                val marked = points.map { it.copy(isRecord = true) }
+                listOf(points, marked).forEach {
+                    val reduced = Downsample.apply(it, TrendMetric.TOP_SET)
+
+                    assertThat(reduced.size).isLessThanOrEqualTo(300)
+                    assertThat(reduced.maxOf { point -> point.value }).isEqualTo(it.maxOf { point -> point.value })
+                    assertThat(reduced.any { point -> point.isRecord }).isEqualTo(true)
+                }
+            }
+    }
+
+    @Test
     fun totalsAreSummed() {
         val points = history(700, 3, TrendMetric.VOLUME)
 
