@@ -4,6 +4,7 @@ import assertk.assertThat
 import assertk.assertions.contains
 import assertk.assertions.isEmpty
 import com.lemonappdev.konsist.api.Konsist
+import dk.rohden.denz.data.sync.SyncRegistry
 import org.junit.Test
 
 class ArchitectureTest {
@@ -78,8 +79,11 @@ class ArchitectureTest {
                 ::programWriteViolations,
                 ::scheduleWriteViolations,
                 ::scheduleTimeSourceViolations,
+                ::recordDomainViolations,
+                ::recordEntityViolations,
             )
 
         assertThat(rules.flatMap { it(production) }).isEmpty()
+        assertThat(recordSyncViolations(SyncRegistry().types)).isEmpty()
     }
 }

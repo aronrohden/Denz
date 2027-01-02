@@ -36,7 +36,12 @@ import dk.rohden.denz.designsystem.setValuesText
 import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.workout.SetField
 import dk.rohden.denz.domain.workout.SetProgress
+import dk.rohden.denz.records.ui.PbBadge
+import dk.rohden.denz.records.ui.RecordsDetailContent
+import dk.rohden.denz.records.ui.recordText
 import java.util.Locale
+
+private const val MAX_TOOLTIP_RECORDS = 3
 
 /** What the value fields of a set do. */
 @Immutable
@@ -70,6 +75,9 @@ internal fun SetRow(
     actions: SetActions,
     modifier: Modifier = Modifier,
     fieldsModifier: Modifier = Modifier,
+    badgeModifier: Modifier = Modifier,
+    /** Whether the set's new record is being celebrated. */
+    celebrating: Boolean = false,
 ) {
     val editable = set.status == SetProgress.COMPLETED && set.fields.isNotEmpty()
     val current = set.status == SetProgress.CURRENT
@@ -80,7 +88,17 @@ internal fun SetRow(
     val readAsOne = Modifier.setSemantics(set, onDetails = { details = true }, menu)
     val references: @Composable (Modifier) -> Unit = { placed ->
         set.references?.let {
-            ReferenceLine(label, it, assisted, units, details, { open -> details = open }, placed)
+            ReferenceLine(
+                label,
+                it,
+                assisted,
+                units,
+                details,
+                { open -> details = open },
+                placed,
+                badgeModifier,
+                celebrating,
+            )
         }
     }
     // The fields of the current set come before the comparison, so that large text never pushes them down.
@@ -188,6 +206,8 @@ private fun ReferenceLine(
     detailsVisible: Boolean,
     onShowDetails: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    badgeModifier: Modifier = Modifier,
+    celebrating: Boolean = false,
 ) {
     val entries =
         listOfNotNull(
@@ -197,19 +217,26 @@ private fun ReferenceLine(
             references.last?.let {
                 Triple(R.string.workout_reference_last, R.string.workout_reference_last_detail, it)
             },
-            references.pb?.let {
-                Triple(R.string.workout_reference_pb, R.string.workout_reference_pb_detail, it)
-            },
         ).map { (short, long, values) ->
             val text = setValuesText(values, units, assisted)
             stringResource(short, text) to stringResource(long, text)
         }
+    val records = references.pb
+    val pb =
+        records?.main?.let {
+            stringResource(R.string.workout_reference_pb, recordText(it, records.convention, units))
+        }
+    val beaten = references.beaten
+    val recordDetails: (@Composable () -> Unit)? =
+        records?.let { { RecordsDetailContent(it, units, beaten = beaten) } }
     val show by rememberUpdatedState(onShowDetails)
     DetailPopup(
         detail = PillDetail(title, entries.joinToString("\n") { it.second }),
         visible = detailsVisible,
         onDismiss = { onShowDetails(false) },
         modifier = modifier,
+        forceSheet = records != null && records.all.size + beaten.size > MAX_TOOLTIP_RECORDS,
+        details = recordDetails,
     ) {
         // A tap without its own semantics keeps the line part of the set for a screen reader.
         FlowRow(
@@ -221,11 +248,16 @@ private fun ReferenceLine(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.Center,
         ) {
-            entries.forEach { (short, _) ->
+            val named = beaten.firstOrNull()
+            if (records != null && named != null) {
+                PbBadge(named.type, records.convention, celebrating, badgeModifier)
+            }
+            (entries.map { it.first } + listOfNotNull(pb)).forEach { short ->
                 Text(
                     text = short,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.CenterVertically),
                 )
             }
         }

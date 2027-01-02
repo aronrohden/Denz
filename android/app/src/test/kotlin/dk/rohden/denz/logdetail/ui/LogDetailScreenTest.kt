@@ -101,6 +101,7 @@ class LogDetailScreenTest {
                                 onDiscard = { called += "discard" },
                                 onSaveAsSession = { called += "save" },
                                 onOpenProgram = { called += "open $it" },
+                                onOpenSummary = { called += "summary" },
                             ),
                     )
                 }
@@ -157,6 +158,24 @@ class LogDetailScreenTest {
         rule.onNodeWithText(string(R.string.workout_save_as_session)).performClick()
 
         assertThat(called).containsExactly("save")
+    }
+
+    private fun summaryAction() = rule.onNodeWithContentDescription(string(R.string.log_summary))
+
+    @Test
+    fun aCompletedWorkoutOffersItsSummary() {
+        show()
+
+        summaryAction().performClick()
+
+        assertThat(called).containsExactly("summary")
+    }
+
+    @Test
+    fun anAutoFinishedWorkoutOffersItsSummary() {
+        show(performed.copy(outcome = WorkoutState.Known.AUTO_FINISHED))
+
+        summaryAction().assertIsDisplayed()
     }
 
     @Test

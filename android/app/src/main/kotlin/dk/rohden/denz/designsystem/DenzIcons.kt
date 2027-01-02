@@ -62,4 +62,5 @@ enum class DenzIcons(
     StatusPartial(R.drawable.ic_status_partial),
     Finish(R.drawable.ic_finish),
     Help(R.drawable.ic_help),
+    Trophy(R.drawable.ic_trophy),
 }

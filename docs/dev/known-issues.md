@@ -24,6 +24,8 @@ The entries above are for Windows; on Linux the shell is bash.
   frequent build failure): run `.\gradlew.bat :app:clean`, or rerun with `"-Pksp.incremental=false"`.
 - **All `lintAnalyze*` tasks fail with "Could not initialize class ...PluginEnabler"** (unconfirmed): `.\gradlew.bat --stop`,
   then rerun. Not while another agent is building: it stops their daemon too.
+- **`lintAnalyze*` fails in `quickCheck`** with a missing generated (release KSP) file or "Unexpected failure during lint
+  analysis" (unconfirmed): `./gradlew --stop`, then rerun. Not while another agent is building.
 - **A test run hangs**: targeted runs stop after 4 minutes, full runs after 15. Read the thread dump in
   `android/app/build/reports/hung-tests/` before rerunning.
 - **A full run times out and its log holds `OutOfMemoryError: Java heap space`**: not a hang. Look for finished Robolectric
@@ -54,7 +56,9 @@ The entries above are for Windows; on Linux the shell is bash.
 Read the error first. Only if it matches the symptom here and your change does not touch that code, rerun once and name
 the test in the report. If it fails again, treat it as real. Causes are unconfirmed.
 
-- `FailedWriteTest`: "Dispatchers.Main is used concurrently"
+- `FailedWriteTest`: "Dispatchers.Main is used concurrently". `aRejectedDeleteOfAnItemSaysNothingAndKeepsIt` can also get
+  an unexpected `refused=[MessagePrompt]`: it deletes a muscle group that default exercises use, so the "in use" refusal
+  can arrive before the assertion (confirmed with a delay; test not fixed yet)
 - `AccountDeletionWorkerTest`: a 20 s wait times out (e.g. `aFailureInFollowingTheWorkDoesNotStopLaterStatusUpdates`)
 - `AccountRepositorySignOutTest`: `UncaughtExceptionsBeforeTest` from another test's coroutine. To find it, register a
   temporary `CoroutineExceptionHandler` under `src/test/resources/META-INF/services` that writes each stack trace to a file.
@@ -106,6 +110,10 @@ the test in the report. If it fails again, treat it as real. Causes are unconfir
   PR edits, and a new run cancels the one in progress. Finish the title and body when creating the PR; a later edit
   starts the checks again, so wait for them. If they stay "Expected" and no `infra` run is active for the head commit,
   `gh run rerun <id>` the cancelled run for that commit.
+- **`git push` fails with `RPC failed; HTTP 401`** although `gh auth status` is fine: seen when the push held many
+  screenshot goldens (over git's 1 MB default buffer). `git -c http.postBuffer=157286400 push` went through.
+- **A workflow fails with "Received status code 429" from `repo.maven.apache.org`**: Maven Central rate-limited the
+  runner. Rerun with `gh run rerun <id> --failed`.
 - **A temporary worktree cannot be deleted ("Filename too long")**: create worktrees under a short path. For an existing
   one try `git -c core.longpaths=true worktree remove <path>` (untested).
 

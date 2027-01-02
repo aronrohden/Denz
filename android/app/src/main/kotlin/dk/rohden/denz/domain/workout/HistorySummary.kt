@@ -24,8 +24,6 @@ data class PerformedSet(
 data class HistorySummary(
     /** Every working set, in order, of the workout the last result comes from. */
     val lastWorkout: List<PerformedSet> = emptyList(),
-    /** The values of every completed set that counts, each once. */
-    val completed: Set<SetValues> = emptySet(),
     val everDone: Boolean = false,
 ) {
     /** The completed sets of the last result, in order. */
@@ -36,7 +34,6 @@ data class HistorySummary(
         fun of(history: List<PerformedSet>): HistorySummary =
             HistorySummary(
                 lastWorkout = LastResultRule.lastWorkout(history),
-                completed = history.filter { it.counts }.mapTo(mutableSetOf()) { it.values },
                 everDone = history.any { it.status == SetStatus.Known.COMPLETED },
             )
     }

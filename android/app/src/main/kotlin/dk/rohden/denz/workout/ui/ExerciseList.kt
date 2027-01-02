@@ -167,9 +167,9 @@ private fun LazyItemScope.MovableRow(
     }
 }
 
-/** Tells a screen reader what a move did. */
+/** Tells a screen reader [text] when it changes, without showing it. */
 @Composable
-private fun Announcement(text: String) {
+internal fun Announcement(text: String) {
     Box(
         Modifier.size(1.dp).then(
             if (text.isEmpty()) {

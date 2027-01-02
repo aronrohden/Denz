@@ -8,6 +8,7 @@ import assertk.assertions.isEmpty
 import assertk.assertions.isTrue
 import com.lemonappdev.konsist.api.Konsist
 import com.lemonappdev.konsist.api.container.KoScope
+import dk.rohden.denz.data.sync.SyncEntityType
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -2290,5 +2291,90 @@ class ArchitectureNotificationRulesTest : ArchitectureRulesTestSupport() {
 
         assertThat(packageLayoutViolations(made)).isEmpty()
         assertThat(layerDirectionViolations(made)).isEmpty()
+    }
+}
+
+class ArchitectureRecordRulesTest : ArchitectureRulesTestSupport() {
+    private var samples = 0
+
+    /** A scope that holds this sample only. */
+    private fun scope(
+        packageName: String,
+        body: String,
+    ): KoScope {
+        folder.root.deleteRecursively()
+        val path = "${packageName.replace('.', '/')}/Sample${samples++}.kt"
+        return scopeOf(path, listOf("package dk.rohden.denz.$packageName", body).joinToString(System.lineSeparator()))
+    }
+
+    @Test
+    fun aLibraryOrTheClockInThePureRecordRulesIsCaught() {
+        listOf("domain.records", "domain.comparison").forEach { packageName ->
+            listOf(
+                "import androidx.compose.runtime.Immutable",
+                "import dk.rohden.denz.data.db.DenzDatabase",
+                "import java.io.File",
+                "val now = Instant.now()",
+                "val today = LocalDate.now()",
+                "val zone = ZoneId.systemDefault()",
+            ).forEach { body ->
+                assertThat(recordDomainViolations(scope(packageName, body))).hasSize(1)
+            }
+            val allowed =
+                """
+                import java.time.Instant
+                import dk.rohden.denz.domain.workout.Workout
+                """.trimIndent()
+            assertThat(recordDomainViolations(scope(packageName, allowed))).isEmpty()
+        }
+    }
+
+    @Test
+    fun roomInTheRecordAndSummaryScreensIsCaught() {
+        listOf("records.ui", "summary.ui").forEach { packageName ->
+            val sample = scope(packageName, "import dk.rohden.denz.data.records.RecordDao")
+
+            assertThat(uiStorageViolations(sample)).hasSize(1)
+        }
+    }
+
+    @Test
+    fun aStoredRecordIsCaught() {
+        listOf("data.records", "domain.records").forEach { packageName ->
+            val sample = scope(packageName, "@Entity\nclass StoredRecord(val id: String)")
+
+            assertThat(recordEntityViolations(sample)).hasSize(1)
+        }
+    }
+
+    @Test
+    fun aSyncedRecordTypeIsCaught() {
+        val types = listOf("personal_record", "pb", "recovery_log").map { SyncEntityType(it, false, emptyList()) }
+
+        assertThat(recordSyncViolations(types)).hasSize(2)
+    }
+
+    @Test
+    fun onlyTheWorkoutAndSummaryScreensUseTheRecordScreensParts() {
+        val body = "import dk.rohden.denz.records.ui.RecordsDetailContent"
+
+        assertThat(layerDirectionViolations(scope("workout.ui", body))).isEmpty()
+        assertThat(layerDirectionViolations(scope("summary.ui", body))).isEmpty()
+        assertThat(layerDirectionViolations(scope("logdetail.ui", body))).hasSize(1)
+    }
+
+    @Test
+    fun loggingInTheRecordAndSummaryPackagesIsCaught() {
+        listOf("domain.records", "data.records", "data.summary", "records.ui", "summary.ui").forEach { packageName ->
+            val sample = scope(packageName, "fun show(record: String) = println(record)")
+
+            assertThat(loggingViolations(sample)).hasSize(1)
+        }
+    }
+
+    @Test
+    fun theRecordAndSummaryPackagesAreAllowed() {
+        listOf("domain.records", "domain.comparison", "data.records", "data.summary", "records.ui", "summary.ui")
+            .forEach { assertThat(packageLayoutViolations(scope(it, "class Sample"))).isEmpty() }
     }
 }

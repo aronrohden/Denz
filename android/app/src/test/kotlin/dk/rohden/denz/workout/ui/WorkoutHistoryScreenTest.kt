@@ -4,7 +4,9 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -19,19 +21,27 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import assertk.assertThat
+import assertk.assertions.contains
 import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.domain.exercise.ExerciseName
+import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.gym.PlateLoad
 import dk.rohden.denz.domain.gym.PlateResult
+import dk.rohden.denz.domain.records.RecordType
+import dk.rohden.denz.domain.records.RecordValue
+import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.domain.workout.SetField
 import dk.rohden.denz.domain.workout.SetProgress
 import dk.rohden.denz.domain.workout.SetValues
 import dk.rohden.denz.domain.workout.Steps
+import dk.rohden.denz.domain.workout.WORKOUT_START
 import dk.rohden.denz.exercises.ui.ExerciseTitle
+import dk.rohden.denz.records.ui.ShownRecord
+import dk.rohden.denz.records.ui.ShownRecords
 import dk.rohden.denz.testing.string
 import org.junit.Rule
 import org.junit.Test
@@ -42,7 +52,7 @@ import org.robolectric.annotation.Config
 
 private const val TARGET = "Target 8 reps · 60 kg"
 private const val LAST = "Last 8 reps · 60 kg"
-private const val PB = "PB 5 reps · 70 kg"
+private const val PB = "PB 70 kg × 5"
 
 /** The comparison of each set and the pills of the history. */
 @RunWith(RobolectricTestRunner::class)
@@ -54,7 +64,16 @@ class WorkoutHistoryScreenTest {
     private val applied = mutableListOf<String>()
 
     private val references =
-        SetReferences(target = SetValues(8, 60.0), last = SetValues(8, 60.0), pb = SetValues(5, 70.0))
+        SetReferences(
+            target = SetValues(8, 60.0),
+            last = SetValues(8, 60.0),
+            pb = records(heaviest = RecordValue(weightKg = 70.0, reps = 5)),
+        )
+
+    private fun records(heaviest: RecordValue): ShownRecords {
+        val record = ShownRecord(RecordType.HEAVIEST, heaviest, WORKOUT_START.toEpochMilli())
+        return ShownRecords(WeightConvention.Known.TOTAL_INCL_BAR, record, listOf(record))
+    }
 
     private fun set(
         number: Int,
@@ -78,6 +97,8 @@ class WorkoutHistoryScreenTest {
         firstTime: Boolean = false,
         suggestion: SuggestionModel? = null,
         assisted: Boolean = false,
+        weightUnit: WeightUnit = WeightUnit.KG,
+        updatingRecords: Int? = null,
     ) {
         val exercise =
             WorkoutExerciseModel(
@@ -96,13 +117,15 @@ class WorkoutHistoryScreenTest {
                 exercises = listOf(exercise),
                 currentExerciseId = "press",
                 primary = PrimaryAction.SetDone("set-1"),
+                weightUnit = weightUnit,
+                updatingRecords = updatingRecords,
             )
         rule.setContent {
             DenzTheme {
                 ProvideRegionalSettings {
                     WorkoutScreen(
                         state,
-                        WorkoutCallbacks(onApplySuggestion = { applied += it }),
+                        WorkoutCallbacks(onApplySuggestion = { applied += it }, onSetDone = { applied += it }),
                         exerciseTitle = { ExerciseTitle(it) },
                     )
                 }
@@ -129,6 +152,16 @@ class WorkoutHistoryScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "da-rDK-w411dp-h891dp")
+    fun thePbAndItsDetailsFollowTheRegionAndTheUnit() {
+        show(weightUnit = WeightUnit.LB)
+
+        rule.onAllNodesWithText("PB 154,3 lb × 5", useUnmergedTree = true)[0].performTouchInput { click() }
+
+        rule.onNodeWithText("Heaviest 154,3 lb × 5", substring = true).assertIsDisplayed()
+    }
+
+    @Test
     fun missingValuesAreLeftOut() {
         show(references = SetReferences(target = SetValues(8, 60.0)), firstTime = true)
 
@@ -149,7 +182,7 @@ class WorkoutHistoryScreenTest {
 
         rule.runOnIdle { actions.single().action() }
 
-        rule.onNode(hasText("Personal best: 5 reps · 70 kg", substring = true)).assertIsDisplayed()
+        rule.onNode(hasText("Heaviest 70 kg × 5", substring = true)).assertIsDisplayed()
     }
 
     @Test
@@ -159,9 +192,9 @@ class WorkoutHistoryScreenTest {
         rule.onAllNodesWithText(TARGET, useUnmergedTree = true)[0].performTouchInput { click() }
 
         rule
-            .onNodeWithText(
-                "Target in the plan: 8 reps · 60 kg\nLast time: 8 reps · 60 kg\nPersonal best: 5 reps · 70 kg",
-            ).assertIsDisplayed()
+            .onNodeWithText("Target in the plan: 8 reps · 60 kg\nLast time: 8 reps · 60 kg")
+            .assertIsDisplayed()
+        rule.onNodeWithText("Heaviest 70 kg × 5", substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -201,5 +234,59 @@ class WorkoutHistoryScreenTest {
             assertThat(it.getBoundsInRoot().bottom <= viewport.bottom).isEqualTo(true)
         }
         rule.onNodeWithText(string(R.string.workout_set_done)).assertIsDisplayed()
+    }
+
+    private fun assertProgressOnce(
+        sets: List<WorkoutSetModel>,
+        primary: PrimaryAction,
+    ) {
+        val exercise =
+            WorkoutExerciseModel(
+                id = "press",
+                name = ExerciseName("Barbell", "Chest Press", "Barbell Chest Press"),
+                sets = sets,
+            )
+        val state =
+            WorkoutUiState(
+                loaded = true,
+                name = "Push",
+                exercises = listOf(exercise),
+                currentExerciseId = "press".takeIf { primary is PrimaryAction.SetDone },
+                primary = primary,
+                updatingRecords = 40,
+            )
+        rule.setContent {
+            DenzTheme {
+                ProvideRegionalSettings {
+                    WorkoutScreen(state, WorkoutCallbacks(), exerciseTitle = { ExerciseTitle(it) })
+                }
+            }
+        }
+
+        rule.onNodeWithText("Updating records 40%").assertIsDisplayed()
+        rule.onAllNodesWithText("Updating records 40%", useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    @Test
+    fun aRecalculationIsToldOnceWhileTheCurrentSetHasNoPb() =
+        assertProgressOnce(listOf(set(1, null), set(2, null)), PrimaryAction.SetDone("set-1"))
+
+    @Test
+    fun aRecalculationIsToldOnceWhileTheCurrentSetIsAWarmUp() =
+        assertProgressOnce(listOf(set(1, null).copy(number = null)), PrimaryAction.SetDone("set-1"))
+
+    @Test
+    fun aRecalculationIsToldOnceWhenEverySetIsDone() =
+        assertProgressOnce(listOf(set(1, null).copy(status = SetProgress.COMPLETED)), PrimaryAction.Finish)
+
+    @Test
+    fun aRecalculationShowsItsProgressWithThePreviousRecordOfTheCurrentSet() {
+        show(updatingRecords = 40)
+
+        rule.onNodeWithText("Updating records 40%", useUnmergedTree = true).assertIsDisplayed()
+        rule.onAllNodesWithText("Updating records 40%", useUnmergedTree = true).assertCountEquals(1)
+        assertThat(texts(set1())).contains(PB)
+        rule.onNodeWithText(string(R.string.workout_set_done)).assertIsEnabled().performClick()
+        assertThat(applied).containsExactly("set-1")
     }
 }

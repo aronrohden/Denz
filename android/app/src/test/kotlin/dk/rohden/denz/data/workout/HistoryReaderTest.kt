@@ -4,7 +4,6 @@ import assertk.assertThat
 import assertk.assertions.any
 import assertk.assertions.contains
 import assertk.assertions.containsExactly
-import assertk.assertions.containsOnly
 import assertk.assertions.hasSize
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
@@ -127,7 +126,6 @@ class HistoryReaderTest {
 
         val history = read(BARBELL).getValue(BARBELL)
 
-        assertThat(history.completed).containsOnly(SetValues(5, 60.0))
         assertThat(history.lastResult).containsExactly(SetValues(5, 60.0))
     }
 
@@ -143,7 +141,6 @@ class HistoryReaderTest {
 
         val history = read(BARBELL).getValue(BARBELL)
 
-        assertThat(history.completed).containsOnly(SetValues(5, 100.0))
         assertThat(history.lastWorkout.map { it.status }).containsExactly(SetStatus.Known.COMPLETED)
     }
 

@@ -10,6 +10,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.PeekSheetScaffold
+import dk.rohden.denz.designsystem.ProgressStrip
+import dk.rohden.denz.designsystem.ProgressStripHeight
+import dk.rohden.denz.designsystem.StripToggle
 import dk.rohden.denz.domain.exercise.ExerciseName
 
 /**
@@ -33,16 +36,20 @@ internal fun ExerciseSheet(
             if (shown) {
                 Column(Modifier.fillMaxSize()) {
                     ProgressStrip(
-                        exercises = state.exercises,
-                        toggleLabel =
-                            stringResource(
-                                if (sheet.expanded) {
-                                    R.string.workout_hide_exercises
-                                } else {
-                                    R.string.workout_show_exercises
-                                },
+                        statuses = state.exercises.map { it.status },
+                        modifier = callbacks.celebratedBadge.coverModifier,
+                        description = progressSummary(state.exercises),
+                        toggle =
+                            StripToggle(
+                                stringResource(
+                                    if (sheet.expanded) {
+                                        R.string.workout_hide_exercises
+                                    } else {
+                                        R.string.workout_show_exercises
+                                    },
+                                ),
+                                if (sheet.expanded) sheet.collapse else sheet.expand,
                             ),
-                        onToggle = if (sheet.expanded) sheet.collapse else sheet.expand,
                     )
                     // Below the screen while collapsed, where a screen reader must not find it.
                     ExerciseList(

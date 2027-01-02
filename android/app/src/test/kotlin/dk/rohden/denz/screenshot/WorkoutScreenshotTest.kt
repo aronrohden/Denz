@@ -6,21 +6,29 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dk.rohden.denz.R
+import dk.rohden.denz.designsystem.DETAIL_SHEET_TAG
+import dk.rohden.denz.designsystem.PROGRESS_STRIP_TAG
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.domain.exercise.ExerciseName
+import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.gym.PlateLoad
 import dk.rohden.denz.domain.gym.PlateResult
+import dk.rohden.denz.domain.records.RecordType
+import dk.rohden.denz.domain.records.RecordValue
 import dk.rohden.denz.domain.timer.RestTimer
 import dk.rohden.denz.domain.workout.ExerciseStatus
 import dk.rohden.denz.domain.workout.SetField
@@ -37,6 +45,8 @@ import dk.rohden.denz.logdetail.ui.LogDetailScreen
 import dk.rohden.denz.logdetail.ui.LogDetailUiState
 import dk.rohden.denz.logdetail.ui.LogExerciseModel
 import dk.rohden.denz.logdetail.ui.LogSetModel
+import dk.rohden.denz.records.ui.ShownRecord
+import dk.rohden.denz.records.ui.ShownRecords
 import dk.rohden.denz.recovery.ui.RecoveryPillModel
 import dk.rohden.denz.testing.string
 import dk.rohden.denz.workout.ui.ChangeModel
@@ -47,7 +57,6 @@ import dk.rohden.denz.workout.ui.MiniBarExercise
 import dk.rohden.denz.workout.ui.MiniBarUiState
 import dk.rohden.denz.workout.ui.MiniWorkoutBar
 import dk.rohden.denz.workout.ui.MissingEquipmentModel
-import dk.rohden.denz.workout.ui.PROGRESS_STRIP_TAG
 import dk.rohden.denz.workout.ui.PlateModel
 import dk.rohden.denz.workout.ui.PrimaryAction
 import dk.rohden.denz.workout.ui.RestModel
@@ -106,7 +115,7 @@ class WorkoutScreenshotTest(
             SetReferences(
                 target = SetValues(reps = 8, weightKg = 60.0),
                 last = SetValues(reps = 8, weightKg = 60.0),
-                pb = SetValues(reps = 5, weightKg = 70.0),
+                pb = records(),
             ),
             suggestion = SuggestionModel(weightKg = 62.5, changeKg = 2.5),
         )
@@ -114,6 +123,20 @@ class WorkoutScreenshotTest(
         rule.onNodeWithText("+2.5 kg  62.5 kg").assertExists()
         rule.checkAccessibility(exemptingTheValueFieldsFromContrast("8", "60", "Reps", "Weight (kg)"))
         rule.captureMatrixScreenshot("WorkoutHistory", case)
+    }
+
+    /** The records of a set, in the sheet its comparison opens. */
+    @Test
+    fun theRecordsOfASetMatchTheirGolden() {
+        showComparedWith(SetReferences(target = SetValues(reps = 8, weightKg = 60.0), pb = records()))
+
+        rule.onAllNodesWithText("PB 70 kg × 5", useUnmergedTree = true)[0].performScrollTo().performTouchInput {
+            click()
+        }
+
+        rule.onNodeWithTag(DETAIL_SHEET_TAG).assertIsDisplayed()
+        rule.onNodeWithText("Estimated 1RM 81.7 kg", substring = true).assertExists()
+        captureScreenRoboImage("src/test/screenshots/WorkoutRecords_${case.name}.png")
     }
 
     @Test
@@ -260,6 +283,18 @@ class WorkoutScreenshotTest(
                 }
             }
         }
+    }
+
+    private fun records(): ShownRecords {
+        val setAt = Instant.parse("2027-01-05T09:00:00Z").toEpochMilli()
+        val all =
+            listOf(
+                ShownRecord(RecordType.HEAVIEST, RecordValue(weightKg = 70.0, reps = 5), setAt),
+                ShownRecord(RecordType.E1RM, RecordValue(70.0, 5, estimatedKg = 81.7), setAt),
+                ShownRecord(RecordType.REPS_AT_WEIGHT, RecordValue(weightKg = 70.0, reps = 5), setAt),
+                ShownRecord(RecordType.REPS_AT_WEIGHT, RecordValue(weightKg = 60.0, reps = 10), setAt),
+            )
+        return ShownRecords(WeightConvention.Known.TOTAL_INCL_BAR, all.first(), all)
     }
 
     private fun showComparedWith(

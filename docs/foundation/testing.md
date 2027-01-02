@@ -81,6 +81,7 @@ A section is a folder of flows under `android/maestro/flows/`. Each one is its o
 |---|---|
 | `account` | Sign-in and sign-out, sync, account deletion, offline sign-in |
 | `programs` | Program editor, share and import |
+| `records` | Personal records and the workout summary, offline |
 | `recovery` | Recovery check |
 | `gyms` | Gyms and equipment |
 | `workout` | Planned and quick workouts, offline, in Danish; the job also checks the system log for workout content |

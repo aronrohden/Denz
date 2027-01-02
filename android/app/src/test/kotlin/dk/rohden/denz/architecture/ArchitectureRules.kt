@@ -4,6 +4,7 @@ import com.lemonappdev.konsist.api.container.KoScope
 import com.lemonappdev.konsist.api.declaration.KoClassDeclaration
 import com.lemonappdev.konsist.api.declaration.KoFileDeclaration
 import com.lemonappdev.konsist.api.declaration.KoPropertyDeclaration
+import dk.rohden.denz.data.sync.SyncEntityType
 import dk.rohden.denz.data.sync.SyncRegistry
 import dk.rohden.denz.data.sync.nonSyncedTables
 
@@ -35,6 +36,23 @@ private const val SYNC_DATA_PACKAGE = "$ROOT_PACKAGE.sync.data"
 private const val ACCOUNT_UI_PACKAGE = "$ROOT_PACKAGE.account.ui"
 private const val ACCOUNT_DATA_PACKAGE = "$ROOT_PACKAGE.account.data"
 private const val GENERATED_API_PACKAGE = "$DATA_PACKAGE.api"
+
+private val usersOfRecordUi = setOf("$ROOT_PACKAGE.workout.ui", "$ROOT_PACKAGE.summary.ui")
+
+private const val RECORDS_DOMAIN_PACKAGE = "$DOMAIN_PACKAGE.records"
+private const val RECORDS_DATA_PACKAGE = "$DATA_PACKAGE.records"
+private val pureRecordPackages = setOf(RECORDS_DOMAIN_PACKAGE, "$DOMAIN_PACKAGE.comparison")
+private val importsOfRecordRules = listOf("java.time.", "kotlin.", "$DOMAIN_PACKAGE.")
+private val packagesThatShowRecords =
+    setOf(
+        RECORDS_DOMAIN_PACKAGE,
+        RECORDS_DATA_PACKAGE,
+        "$DATA_PACKAGE.summary",
+        "$ROOT_PACKAGE.records.ui",
+        "$ROOT_PACKAGE.summary.ui",
+    )
+
+private val recordTable = Regex("""(^|_)(records?|pbs?)(_|$)""")
 
 private val syncApiName = Regex("""\bSyncApi\b""")
 private val deletionApiName = Regex("""\bAccountDeletionApi(?:Factory)?\b""")
@@ -243,7 +261,9 @@ fun layerDirectionViolations(scope: KoScope): List<String> =
                 add("a feature data package must not import a ui package")
             }
             val hosted = if (file.packageName == PROFILE_UI_PACKAGE) featuresHostedByProfile else emptyList()
-            val allowedUi = setOfNotNull(ownFeature) + hosted + setOf("recovery", "schedule", "notifications")
+            val sharedRecords = if (file.packageName in usersOfRecordUi) listOf("records") else emptyList()
+            val allowedUi =
+                setOfNotNull(ownFeature) + hosted + sharedRecords + setOf("recovery", "schedule", "notifications")
             if (ownFeature != null && importedUiFeatures.any { it !in allowedUi }) {
                 add("a feature must not import another feature's ui")
             }
@@ -310,6 +330,7 @@ fun loggingViolations(scope: KoScope): List<String> =
                 file.handlesDenzFiles() ||
                 file.handlesWorkouts() ||
                 file.isNotificationCode() ||
+                file.packageName in packagesThatShowRecords ||
                 file.packageName in
                 setOf(
                     "$ROOT_PACKAGE.home.ui",
@@ -745,3 +766,26 @@ fun gymChildDeletionViolations(scope: KoScope): List<String> =
     scope.files
         .filter { it.packageName == GYM_DATA_PACKAGE && childRowDeletion.containsMatchIn(it.text) }
         .map { "${it.path}: a gym's equipment and plate rows are only deleted together with the gym" }
+
+/** The record and comparison rules are pure Kotlin that gets the time as an input. */
+fun recordDomainViolations(scope: KoScope): List<String> =
+    scope.files
+        .filter { it.packageName in pureRecordPackages }
+        .filter { file ->
+            file.imports.any { import -> importsOfRecordRules.none { import.name.startsWith(it) } } ||
+                timerSystemTime.containsMatchIn(file.text)
+        }.map { "${it.path}: records and comparisons import only domain, Kotlin and java.time, and read no clock" }
+
+/** Records are worked out from the logs and never stored. */
+fun recordEntityViolations(scope: KoScope): List<String> =
+    scope
+        .classes(includeNested = true)
+        .filter { it.packageName == RECORDS_DOMAIN_PACKAGE || it.packageName == RECORDS_DATA_PACKAGE }
+        .filter { it.hasAnnotationWithName("Entity") }
+        .map { "${it.location}: ${it.name} must not be stored, records are worked out from the logs" }
+
+/** Nor synced: each device works out its own. */
+fun recordSyncViolations(types: List<SyncEntityType>): List<String> =
+    types
+        .filter { recordTable.containsMatchIn(it.table) }
+        .map { "${it.table}: records are never synced" }

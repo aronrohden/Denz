@@ -40,8 +40,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsPropertyKey
@@ -60,6 +60,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.window.core.layout.WindowSizeClass
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.setValuesText
+import dk.rohden.denz.designsystem.spokenDuration
 import dk.rohden.denz.designsystem.theme.DenzMotion
 import dk.rohden.denz.designsystem.theme.withTabularFigures
 import dk.rohden.denz.designsystem.weightText
@@ -77,7 +78,6 @@ const val REST_RING_TAG = "rest_ring"
 val RestRingFraction = SemanticsPropertyKey<Float>("RestRingFraction")
 
 private const val MILLIS_PER_SECOND = 1_000L
-private const val SECONDS_PER_MINUTE = 60
 private const val LARGE_FONT_SCALE = 1.3f
 private val RingSize = 240.dp
 private val LargeFontRingSize = 168.dp
@@ -334,18 +334,7 @@ internal fun RestAnnouncer(
 }
 
 @Composable
-private fun spokenDuration(seconds: Int): String {
-    val minutes = seconds / SECONDS_PER_MINUTE
-    val rest = seconds % SECONDS_PER_MINUTE
-    val parts =
-        listOfNotNull(
-            minutes.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.exercise_cooldown_minutes, it, it) },
-            rest.takeIf { it > 0 || minutes == 0 }?.let {
-                pluralStringResource(R.plurals.exercise_cooldown_seconds, it, it)
-            },
-        )
-    return parts.joinToString(" ")
-}
+private fun spokenDuration(seconds: Int): String = LocalResources.current.spokenDuration(seconds)
 
 @Composable
 private fun spokenNext(next: RestNext): String {

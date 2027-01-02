@@ -24,6 +24,7 @@ import dk.rohden.denz.data.workout.toWorkout
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.program.SetKind
+import dk.rohden.denz.domain.records.RecordValue
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.domain.workout.AddExercise
@@ -197,6 +198,7 @@ class WorkoutChangeViewModelTest {
                     data.programRepository,
                     WorkoutGymReader(data.gymRepository, GymWeights(data.database, data.preferences, Dispatchers.Main)),
                     HistoryReader(data.database, Dispatchers.Main),
+                    workouts.records(),
                     workouts.recovery(),
                     MachineNoteRepository(data.database, data.queue, data.clock),
                     workouts.device,
@@ -225,7 +227,11 @@ class WorkoutChangeViewModelTest {
                 SetStatus.Known.COMPLETED,
                 SetValues(reps, kilograms),
             )
-        val entry = entry("lift", 0).copy(id = "earlier-entry", optionId = optionId, sets = listOf(set))
+        val convention =
+            if (optionId == DUMBBELL) WeightConvention.Known.PER_HAND else WeightConvention.Known.TOTAL_INCL_BAR
+        val entry =
+            entry("lift", 0)
+                .copy(id = "earlier-entry", optionId = optionId, convention = convention, sets = listOf(set))
         val startedAt = data.clock.instant().minus(Duration.ofHours(1))
         val workout =
             activeWorkout(entry).copy(id = "earlier", state = WorkoutState.Known.COMPLETED, startedAt = startedAt)
@@ -350,9 +356,19 @@ class WorkoutChangeViewModelTest {
 
         changes.switchOption(press, DUMBBELL)
 
-        harness.awaitTrue { current().name?.full == "Dumbbell Chest Press" && currentSet().references?.last != null }
-        assertThat(currentSet().references)
-            .isEqualTo(SetReferences(last = SetValues(8, 26.0), pb = SetValues(8, 26.0)))
+        harness.awaitTrue {
+            current().name?.full == "Dumbbell Chest Press" &&
+                currentSet().references?.let { it.last != null && it.pb != null } == true
+        }
+        assertThat(currentSet().references?.target).isNull()
+        assertThat(currentSet().references?.last).isEqualTo(SetValues(8, 26.0))
+        assertThat(
+            currentSet()
+                .references
+                ?.pb
+                ?.main
+                ?.value,
+        ).isEqualTo(RecordValue(weightKg = 26.0, reps = 8))
         assertThat(currentSet().values).isEqualTo(SetValues(8, 26.0))
         harness.awaitTrue { currentSet().steps[SetField.WEIGHT]?.up != null }
         assertThat(currentSet().steps[SetField.WEIGHT]?.up).isEqualTo(28.0)

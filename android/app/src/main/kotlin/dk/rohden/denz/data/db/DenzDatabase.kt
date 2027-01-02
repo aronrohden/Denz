@@ -28,6 +28,7 @@ import dk.rohden.denz.data.program.ProgramEntity
 import dk.rohden.denz.data.program.ProgramPhaseEntity
 import dk.rohden.denz.data.program.ProgramSessionEntity
 import dk.rohden.denz.data.program.ProgramSetEntity
+import dk.rohden.denz.data.records.RecordDao
 import dk.rohden.denz.data.schedule.ProgramRunDao
 import dk.rohden.denz.data.schedule.ProgramRunEntity
 import dk.rohden.denz.data.schedule.ScheduleDecisionDao
@@ -133,6 +134,8 @@ abstract class DenzDatabase : RoomDatabase() {
     abstract fun abandonedWorkoutDao(): AbandonedWorkoutDao
 
     abstract fun historyDao(): HistoryDao
+
+    abstract fun recordDao(): RecordDao
 
     abstract fun workoutReferenceDao(): WorkoutReferenceDao
 

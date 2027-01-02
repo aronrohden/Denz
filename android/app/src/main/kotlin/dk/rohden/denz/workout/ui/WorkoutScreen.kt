@@ -28,6 +28,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -95,13 +96,16 @@ data class WorkoutCallbacks(
     val onSkipRest: () -> Unit = {},
     val onExtendRest: () -> Unit = {},
     val restMillisLeft: (RestTimer) -> Long = { 0 },
+    val onCelebrationShown: (Long) -> Unit = {},
+    /** Set by the screen, which decides where a new record is celebrated. */
+    val celebratedBadge: CelebratedBadge = CelebratedBadge(),
 )
 
 @Composable
 fun WorkoutRoute(
     viewModel: WorkoutViewModel,
     onNavigateUp: () -> Unit,
-    onShowLog: () -> Unit,
+    onShowSummary: () -> Unit,
     exerciseTitle: @Composable (ExerciseName) -> Unit,
     exercisePicker: ExercisePickerSlot,
     modifier: Modifier = Modifier,
@@ -113,7 +117,7 @@ fun WorkoutRoute(
         adding = false
         replacing = null
     }
-    LeaveWhenGone(state, onNavigateUp, onShowLog)
+    LeaveWhenGone(state, onNavigateUp, onShowSummary)
     AskOnFirstWorkoutStart(viewModel.notificationPermission)
     FollowVisibility(onShow = viewModel::opened, onHide = viewModel::hidden)
 
@@ -150,6 +154,7 @@ fun WorkoutRoute(
                 onSkipRest = viewModel.rest::skip,
                 onExtendRest = viewModel.rest::extendBy30,
                 restMillisLeft = viewModel.rest::millisLeft,
+                onCelebrationShown = viewModel.celebration::shown,
             ),
         exerciseTitle = exerciseTitle,
         modifier = modifier,
@@ -171,13 +176,13 @@ fun WorkoutRoute(
 private fun LeaveWhenGone(
     state: WorkoutUiState,
     onNavigateUp: () -> Unit,
-    onShowLog: () -> Unit,
+    onShowSummary: () -> Unit,
 ) {
     val leave by rememberUpdatedState(onNavigateUp)
-    val showLog by rememberUpdatedState(onShowLog)
+    val showSummary by rememberUpdatedState(onShowSummary)
     LaunchedEffect(state.gone) {
         if (state.gone) {
-            if (state.finished) showLog() else leave()
+            if (state.finished) showSummary() else leave()
         }
     }
 }
@@ -198,6 +203,7 @@ fun WorkoutScreen(
     val note = OverflowAction(stringResource(R.string.workout_note)) { noting = EditedNote(NoteKind.WORKOUT) }
     val rename = OverflowAction(stringResource(R.string.workout_rename)) { renaming = true }
     val discard = OverflowAction(stringResource(R.string.workout_discard), callbacks.onDiscard)
+    val celebratedBadge = remember { CelebratedBadge() }
     DenzScaffold(
         title = state.name,
         modifier = modifier,
@@ -216,7 +222,8 @@ fun WorkoutScreen(
         onUndo = callbacks.onUndoChange,
         onUndoPromptDismiss = callbacks.onUndoChangeDismiss,
     ) { padding ->
-        WorkoutContent(state, padding, callbacks.copy(onOpenNote = { noting = it }), exerciseTitle)
+        val shownCallbacks = callbacks.copy(onOpenNote = { noting = it }, celebratedBadge = celebratedBadge)
+        WorkoutContent(state, padding, shownCallbacks, exerciseTitle)
         noting?.let { NoteSheet(it, state, callbacks.onNote) { noting = null } }
         if (renaming) {
             RenameSheet(name = state.name, onRename = callbacks.onRename, onDismiss = { renaming = false })
@@ -256,10 +263,10 @@ private fun WorkoutContent(
     }
     // Nothing that keeps its place may be composed empty first: the sheet would forget that it was expanded.
     if (!state.loaded) return
-    // The announcer lies over the content, so that it takes no room.
+    // The announcer and the brief badge lie over the content, so that they take no room.
     Box(Modifier.fillMaxSize().padding(padding)) {
         Column(Modifier.fillMaxSize()) {
-            GymChip(state.gym, callbacks.onSetGym, Modifier.padding(horizontal = 24.dp))
+            GymAndProgress(state, callbacks)
             if (twoPanes) {
                 Row(Modifier.fillMaxWidth().weight(1f)) {
                     ExerciseList(
@@ -285,7 +292,7 @@ private fun WorkoutContent(
                 ) { sheetPadding -> currentPane(Modifier.fillMaxSize(), sheetPadding) }
             }
         }
-        RestAnnouncer(state.rest)
+        RecordOverlays(state, callbacks.celebratedBadge, callbacks.onCelebrationShown)
     }
     val change = current?.change
     if (change != null && current.id == changing) {
@@ -380,6 +387,7 @@ internal fun LazyListScope.sets(
     val onOpenNote = callbacks.onOpenNote
     val openNote = { kind: NoteKind, id: String -> onOpenNote(EditedNote(kind, id)) }
     items(exercise.sets, key = { it.id }) { set ->
+        val celebrating = callbacks.celebratedBadge.isOnSet(state.pbCelebration, set.id)
         SetRow(
             set = set,
             assisted = exercise.assisted,
@@ -395,6 +403,9 @@ internal fun LazyListScope.sets(
                     onRemove = callbacks.onRemoveSet,
                 ),
             fieldsModifier = if (set.status == SetProgress.CURRENT) currentFields else Modifier,
+            celebrating = celebrating,
+            // Only where it is needed, so that no other row is redrawn for it.
+            badgeModifier = if (celebrating) Modifier.sighted(callbacks.celebratedBadge, set.id) else Modifier,
         )
     }
     val addNote = exercise.canNote && exercise.note == null

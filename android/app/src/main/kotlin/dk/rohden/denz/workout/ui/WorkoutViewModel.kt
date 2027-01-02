@@ -8,6 +8,7 @@ import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.masterdata.Exercise
 import dk.rohden.denz.data.masterdata.ExerciseRepository
 import dk.rohden.denz.data.program.ProgramRepository
+import dk.rohden.denz.data.records.RecordsRepository
 import dk.rohden.denz.data.timer.RestTimerController
 import dk.rohden.denz.data.workout.ActiveWorkoutStore
 import dk.rohden.denz.data.workout.ClosedWorkouts
@@ -15,6 +16,7 @@ import dk.rohden.denz.data.workout.HistoryReader
 import dk.rohden.denz.data.workout.MachineNoteRepository
 import dk.rohden.denz.di.DefaultDispatcher
 import dk.rohden.denz.di.IdGenerator
+import dk.rohden.denz.domain.records.recordKey
 import dk.rohden.denz.domain.workout.CompleteSet
 import dk.rohden.denz.domain.workout.CurrentRules
 import dk.rohden.denz.domain.workout.Rename
@@ -25,6 +27,7 @@ import dk.rohden.denz.domain.workout.WorkoutEdit
 import dk.rohden.denz.domain.workout.historyKey
 import dk.rohden.denz.notifications.NotificationPermission
 import dk.rohden.denz.notifications.pinned.SessionInteractions
+import dk.rohden.denz.records.ui.updatingPercent
 import dk.rohden.denz.sync.data.UndoPeriod
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -62,6 +65,7 @@ class WorkoutViewModel
         programs: ProgramRepository,
         gymReader: WorkoutGymReader,
         historyReader: HistoryReader,
+        recordsRepository: RecordsRepository,
         recoveryReader: WorkoutRecoveryReader,
         machineNoteRepository: MachineNoteRepository,
         devicePreferences: DevicePreferencesRepository,
@@ -114,6 +118,13 @@ class WorkoutViewModel
                 .flatMapLatest { historyReader.observe(it, workoutId) }
                 // Nor for the history.
                 .onStart { emit(emptyMap()) }
+        private val records =
+            workout
+                .map { current -> current?.exercises.orEmpty().mapTo(mutableSetOf()) { it.recordKey } }
+                .distinctUntilChanged()
+                .flatMapLatest { recordsRepository.observeTimelines(it) }
+                // Nor for the records.
+                .onStart { emit(emptyMap()) }
         private val machineNotes =
             combine(workout, gymReader.observeGyms()) { current, gyms ->
                 val gymId = current?.gymId ?: gyms.firstOrNull { it.isDefault }?.id
@@ -144,14 +155,17 @@ class WorkoutViewModel
                 recovery,
                 machineNotes,
                 devicePreferences.observe(),
-            ) { known, warnings, notes, device ->
+                records,
+            ) { known, warnings, notes, device, timelines ->
                 known.copy(
+                    timelines = timelines,
                     recovery = warnings,
                     machineNotes = notes,
                     device = device,
                 )
             }
         private var lastShown = WorkoutUiState()
+        private val updatingRecords = recordsRepository.status.updatingPercent()
 
         /** The values of the sets as the user types and steps them. */
         val values = ValueEditor(savedState, viewModelScope, store, edit, programs, ::active) { reference }
@@ -163,21 +177,25 @@ class WorkoutViewModel
 
         val notes = NoteEditor(edit, machineNoteRepository, ::active) { reference }
 
+        val celebration = NewRecordCelebration()
+
         val uiState: StateFlow<WorkoutUiState> =
             combine(
                 workout,
                 references,
                 values.drafts,
-                lastSet,
+                combine(lastSet, celebration.fresh, ::Pair),
                 changes.offered.change,
-            ) { current, known, drafts, undo, change ->
+            ) { current, known, drafts, (undo, completed), change ->
                 reference = known
                 // What was last shown stays while the screen is leaving.
                 lastShown =
                     if (current == null) {
                         lastShown.copy(loaded = true, gone = true, finished = finished)
                     } else {
-                        workoutUiState(current, known, drafts).copy(
+                        val shown = workoutUiState(current, known, drafts)
+                        shown.copy(
+                            pbCelebration = completed?.let { celebration.of(it, current, known, shown) },
                             canUndoSet = undo != null,
                             undo = change?.prompt,
                             keepScreenOn = known.device.keepScreenOnDuringWorkouts,
@@ -188,6 +206,7 @@ class WorkoutViewModel
             }.combine(
                 rest.stateOnceRestored,
             ) { shown, timer -> shown.withRest(timer?.takeIf { it.workoutId == workoutId }) }
+                .combine(updatingRecords) { shown, percent -> shown.copy(updatingRecords = percent) }
                 .flowOn(dispatcher)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), WorkoutUiState())
 
@@ -208,6 +227,7 @@ class WorkoutViewModel
 
         fun hidden() {
             onScreen.value = false
+            celebration.clear()
             values.flush()
         }
 
@@ -217,6 +237,8 @@ class WorkoutViewModel
             val current = active()
             val completed = current?.let { completion(it, setId) } ?: return false
             val inverse = completed.inverse(current)
+            // Before the edit, so that the completed set and its celebration are shown together.
+            celebration.setDone(setId)
             edit(completed)
             values.clearDrafts(setId)
             current.entryOfSet(setId)?.let { changes.offered.onSetCompleted(it.id) }
@@ -239,6 +261,7 @@ class WorkoutViewModel
             val inverse = lastSet.value ?: return
             undoOffer?.cancel()
             lastSet.value = null
+            celebration.clear()
             edit(inverse)
         }
 

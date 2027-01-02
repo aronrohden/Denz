@@ -2,6 +2,7 @@ package dk.rohden.denz.workout.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -28,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzBottomSheet
+import dk.rohden.denz.records.ui.UpdatingRecordsPill
 
 /** "Training at: <gym>", which opens the choice of gym. */
 @Composable
@@ -52,6 +54,22 @@ internal fun GymChip(
             },
             onDismiss = { choosing = false },
         )
+    }
+}
+
+/** Where the user trains and, beside it, where it moves nothing below, how far a recalculation of records has come. */
+@Composable
+internal fun GymAndProgress(
+    state: WorkoutUiState,
+    callbacks: WorkoutCallbacks,
+) {
+    FlowRow(
+        modifier = Modifier.padding(horizontal = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        GymChip(state.gym, callbacks.onSetGym)
+        state.updatingRecords?.let { UpdatingRecordsPill(it) }
     }
 }
 

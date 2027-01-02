@@ -2,7 +2,6 @@ package dk.rohden.denz.domain.workout
 
 import assertk.assertThat
 import assertk.assertions.containsExactly
-import assertk.assertions.containsOnly
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
@@ -63,10 +62,8 @@ class HistorySummaryTest {
         val hostile = HistorySummary.of(listOf(performed("synced", 5_000, 200.0)))
         val withOlder = HistorySummary.of(listOf(performed("synced", 5_000, 200.0), performed("older", 8)))
 
-        assertThat(hostile.completed).isEmpty()
         assertThat(hostile.lastResult).isEmpty()
         assertThat(hostile.everDone).isTrue()
-        assertThat(withOlder.completed).containsOnly(SetValues(8, 60.0))
         assertThat(withOlder.lastResult).containsExactly(SetValues(8, 60.0))
     }
 
@@ -74,7 +71,7 @@ class HistorySummaryTest {
     fun aSetWithAnUnknownStatusIsNoCompletedSet() {
         val summary = HistorySummary.of(listOf(performed("a", 8, status = SetStatus.Unknown("later"))))
 
-        assertThat(summary.completed).isEmpty()
+        assertThat(summary.lastResult).isEmpty()
         assertThat(summary.everDone).isFalse()
     }
 

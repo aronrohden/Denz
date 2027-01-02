@@ -74,6 +74,7 @@ class WorkoutNotesViewModelTest {
                     data.programRepository,
                     WorkoutGymReader(data.gymRepository, GymWeights(data.database, data.preferences, Dispatchers.Main)),
                     HistoryReader(data.database, Dispatchers.Main),
+                    workouts.records(),
                     workouts.recovery(),
                     machineNotes,
                     workouts.device,
