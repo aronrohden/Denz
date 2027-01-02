@@ -137,7 +137,7 @@ class HomeMissedScreenTest {
 
         show(missed("Pull", 1, program), legs)
 
-        rule.onNodeWithText(missedText(1, program), useUnmergedTree = true).assertIsCutAfterLines(3)
+        rule.onNodeWithText(missedText(1, program), useUnmergedTree = true).assertIsCutAfterLines(5)
     }
 
     private fun missed(
