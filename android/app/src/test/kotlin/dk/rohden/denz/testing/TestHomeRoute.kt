@@ -1,5 +1,6 @@
 package dk.rohden.denz.testing
 
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.domain.schedule.OccurrenceKey
@@ -16,5 +17,13 @@ internal fun TestHomeRoute(
     onGoToPrograms: () -> Unit = {},
     onOpenMuscleGroup: (String) -> Unit = {},
 ) = ProvideRegionalSettings {
-    HomeRoute(viewModel, onOpenWorkout, onOpenLog, onOpenPreview, onGoToPrograms, onOpenMuscleGroup)
+    HomeRoute(
+        viewModel,
+        onOpenWorkout,
+        onOpenLog,
+        onOpenPreview,
+        onGoToPrograms,
+        onOpenMuscleGroup,
+        progressContent = { Text(PROGRESS_STAND_IN) },
+    )
 }

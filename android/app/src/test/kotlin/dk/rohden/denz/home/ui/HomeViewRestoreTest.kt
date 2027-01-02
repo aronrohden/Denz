@@ -24,6 +24,7 @@ import dk.rohden.denz.testing.emptyCalendarViewModel
 import dk.rohden.denz.testing.emptyExercisesViewModel
 import dk.rohden.denz.testing.emptyGymsViewModel
 import dk.rohden.denz.testing.emptyProgramsViewModel
+import dk.rohden.denz.testing.firstUseProgressViewModel
 import dk.rohden.denz.testing.newHomeViewModel
 import dk.rohden.denz.testing.newTestScope
 import dk.rohden.denz.testing.rememberProfileViewModel
@@ -97,6 +98,7 @@ class HomeViewRestoreTest {
                             )
                         }
                     },
+                    progressViewModelProvider = { remember { firstUseProgressViewModel() } },
                     profileViewModelProvider = { rememberProfileViewModel() },
                     exercisesViewModelProvider = { emptyExercisesViewModel() },
                     gymsViewModelProvider = { emptyGymsViewModel() },

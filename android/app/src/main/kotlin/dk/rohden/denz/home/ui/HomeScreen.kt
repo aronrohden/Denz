@@ -53,7 +53,7 @@ fun HomeScreen(
     workoutActions: HomeWorkoutActions,
     modifier: Modifier = Modifier,
     onWriteFailureDismiss: () -> Unit = {},
-    progressContent: @Composable (PaddingValues) -> Unit = { ProgressPlaceholder(it) },
+    progressContent: @Composable (PaddingValues) -> Unit = {},
 ) {
     var welcomeSheetOpen by rememberSaveable { mutableStateOf(false) }
     DenzScaffold(

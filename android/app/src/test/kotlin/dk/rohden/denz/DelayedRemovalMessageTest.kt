@@ -1,6 +1,7 @@
 package dk.rohden.denz
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -89,7 +90,14 @@ class DelayedRemovalMessageTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             awaitMessage()
             rule.onNodeWithText("Progress").performClick()
-            rule.onNodeWithText("Placeholder: progress views are coming").assertIsDisplayed()
+            rule.waitUntil(WAIT_MILLIS) {
+                rule
+                    .onAllNodes(
+                        hasText("Your progress appears here", substring = true),
+                    ).fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+            rule.onNodeWithText("Your progress appears here", substring = true).assertIsDisplayed()
 
             dismissMessage()
             rule.onNodeWithText("Profile").performClick()

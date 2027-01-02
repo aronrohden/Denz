@@ -2408,3 +2408,40 @@ class ArchitectureRecordRulesTest : ArchitectureRulesTestSupport() {
             .forEach { assertThat(packageLayoutViolations(scope(it, "class Sample"))).isEmpty() }
     }
 }
+
+class ArchitectureProgressRulesTest : ArchitectureRulesTestSupport() {
+    private fun domain(body: String) =
+        progressDomainViolations(
+            scopeOf("domain/progress/Rules.kt", "package dk.rohden.denz.domain.progress\n\n$body"),
+        )
+
+    private fun data(body: String) =
+        progressDataViolations(
+            scopeOf("data/progress/Reads.kt", "package dk.rohden.denz.data.progress\n\n$body"),
+        )
+
+    @Test
+    fun aProgressRuleThatReadsTheClockOrUsesAndroidIsCaught() {
+        assertThat(domain("val now = java.time.LocalDate.now()").single()).contains("Rules.kt")
+        assertThat(domain("import android.content.Context").single()).contains("Rules.kt")
+        assertThat(domain("import java.time.LocalDate\n\nval day: LocalDate? = null")).isEmpty()
+    }
+
+    @Test
+    fun loggingOnTheProgressViewIsCaught() {
+        val file = "package dk.rohden.denz.progress.ui\n\nfun show(name: String) = println(name)"
+
+        assertThat(loggingViolations(scopeOf("progress/ui/Shows.kt", file)).single()).contains("Shows.kt")
+    }
+
+    @Test
+    fun progressDataThatWritesStoresOrSyncsIsCaught() {
+        listOf(
+            "suspend fun save(dao: WorkoutDao, log: WorkoutLogEntity) = dao.update(log)",
+            "@Entity(tableName = \"progress_total\") class Total",
+            "@Query(\"DELETE FROM workout_set\") fun clear()",
+            "val synced = SyncEntityType(\"progress\", false, emptyList())",
+        ).forEach { assertThat(data(it).single()).contains("Reads.kt") }
+        assertThat(data("@Query(\"SELECT id FROM workout_log\") fun ids(): List<String>")).isEmpty()
+    }
+}

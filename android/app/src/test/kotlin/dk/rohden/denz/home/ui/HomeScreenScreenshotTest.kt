@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.provider.Settings
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -31,6 +32,7 @@ import dk.rohden.denz.domain.schedule.ScheduleScope
 import dk.rohden.denz.domain.schedule.SlotKey
 import dk.rohden.denz.domain.timer.RestTimer
 import dk.rohden.denz.domain.workout.ExerciseStatus
+import dk.rohden.denz.progress.ui.ProgressView
 import dk.rohden.denz.recovery.ui.RecoveryPillModel
 import dk.rohden.denz.schedule.ui.MissedPromptModel
 import dk.rohden.denz.screenshot.Device
@@ -42,6 +44,7 @@ import dk.rohden.denz.screenshot.exemptingRepeatedChips
 import dk.rohden.denz.screenshot.theToggleAboveAScrolledCard
 import dk.rohden.denz.testing.NoScheduleActions
 import dk.rohden.denz.testing.NoWelcomeActions
+import dk.rohden.denz.testing.busyWeek
 import dk.rohden.denz.testing.string
 import org.junit.Rule
 import org.junit.Test
@@ -89,9 +92,7 @@ class HomeScreenScreenshotTest(
 
     @Test
     fun homeOnTheProgressViewMatchesItsGoldenAndIsAccessible() {
-        rule.setContent {
-            MatrixHost { ScreenshotHome(HomeUiState(selectedView = HomeView.PROGRESS, workoutLive = false)) }
-        }
+        rule.setContent { MatrixHost { ProgressHome() } }
 
         rule.checkAccessibility()
         rule.captureMatrixScreenshot("HomeProgress", case)
@@ -327,6 +328,14 @@ class HomeLandscapeScreenshotTest(
         rule.captureMatrixScreenshot("HomeWorkoutCardsLandscape", case)
     }
 
+    @Test
+    fun homeOnTheProgressViewMatchesItsGoldenAndIsAccessible() {
+        rule.setContent { MatrixHost { ProgressHome() } }
+
+        rule.checkAccessibility()
+        rule.captureMatrixScreenshot("HomeProgress", case)
+    }
+
     companion object {
         private const val SCROLL_STEPS = 3
 
@@ -376,25 +385,34 @@ private fun card(
 )
 
 @Composable
-private fun ScreenshotHome(uiState: HomeUiState) =
-    HomeScreen(
-        uiState = uiState,
-        onSelectView = {},
-        onStartEmpty = {},
-        welcomeActions = NoWelcomeActions,
-        workoutActions =
-            HomeWorkoutActions(
-                onOpenWorkout = {},
-                onReview = {},
-                onDismissReview = {},
-                onOpenCard = {},
-                onStart = {},
-                onStartAhead = {},
-                onStartAheadDismiss = {},
-                onGoToPrograms = {},
-                onOpenMuscleGroup = {},
-                elapsedMillis = { 1_920_000 },
-                restMillisLeft = { 58_000 },
-                schedule = NoScheduleActions,
-            ),
-    )
+private fun ProgressHome() =
+    ScreenshotHome(HomeUiState(selectedView = HomeView.PROGRESS, workoutLive = false)) {
+        ProgressView(busyWeek(), it, onOpenMuscleGroup = {})
+    }
+
+@Composable
+private fun ScreenshotHome(
+    uiState: HomeUiState,
+    progressContent: @Composable (PaddingValues) -> Unit = {},
+) = HomeScreen(
+    progressContent = progressContent,
+    uiState = uiState,
+    onSelectView = {},
+    onStartEmpty = {},
+    welcomeActions = NoWelcomeActions,
+    workoutActions =
+        HomeWorkoutActions(
+            onOpenWorkout = {},
+            onReview = {},
+            onDismissReview = {},
+            onOpenCard = {},
+            onStart = {},
+            onStartAhead = {},
+            onStartAheadDismiss = {},
+            onGoToPrograms = {},
+            onOpenMuscleGroup = {},
+            elapsedMillis = { 1_920_000 },
+            restMillisLeft = { 58_000 },
+            schedule = NoScheduleActions,
+        ),
+)

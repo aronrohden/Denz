@@ -44,6 +44,8 @@ import dk.rohden.denz.calendar.ui.CalendarViewMode
 import dk.rohden.denz.calendar.ui.CalendarViewModel
 import dk.rohden.denz.calendar.ui.SessionPreviewViewModel
 import dk.rohden.denz.data.gym.GymWeights
+import dk.rohden.denz.data.progress.ProgressRepository
+import dk.rohden.denz.data.progress.WorkoutAggregateStore
 import dk.rohden.denz.data.schedule.DayTicker
 import dk.rohden.denz.data.schedule.ScheduleRecoveryAdapter
 import dk.rohden.denz.data.schedule.ScheduleRepository
@@ -82,6 +84,7 @@ import dk.rohden.denz.navigation.SessionPreviewDestination
 import dk.rohden.denz.navigation.WorkoutRoute
 import dk.rohden.denz.navigation.WorkoutSummaryRoute
 import dk.rohden.denz.navigation.navigationItem
+import dk.rohden.denz.progress.ui.ProgressViewModel
 import dk.rohden.denz.schedule.ui.ScheduleActions
 import dk.rohden.denz.schedule.ui.StartActions
 import dk.rohden.denz.summary.ui.WorkoutSummaryViewModel
@@ -146,13 +149,7 @@ internal abstract class WorkoutFlowBase {
             database = data.database,
             programs = data.programRepository,
             ticker =
-                DayTicker(
-                    ApplicationProvider.getApplicationContext(),
-                    data.clock,
-                    Dispatchers.Default,
-                    ScheduleZoneProvider { ZoneOffset.UTC },
-                    ScheduleResumeEvents { {} },
-                ),
+                dayTicker(),
             workoutLogging = workouts.bridge,
             dispatcher = Dispatchers.Default,
             calculateProjection =
@@ -162,6 +159,16 @@ internal abstract class WorkoutFlowBase {
             sharingScope = sharing.create(),
         )
     }
+
+    private fun dayTicker() =
+        DayTicker(
+            ApplicationProvider.getApplicationContext(),
+            data.clock,
+            Dispatchers.Default,
+            ScheduleZoneProvider { ZoneOffset.UTC },
+            ScheduleResumeEvents { {} },
+        )
+
     protected val actions by lazy {
         ScheduleActions(
             schedules,
@@ -335,6 +342,7 @@ internal abstract class WorkoutFlowBase {
                                 DenzApp(
                                     navController = navController,
                                     homeViewModelProvider = { homeViewModel() },
+                                    progressViewModelProvider = { progressViewModel() },
                                     profileViewModelProvider = { rememberProfileViewModel() },
                                     exercisesViewModelProvider = { emptyExercisesViewModel() },
                                     gymsViewModelProvider = { emptyGymsViewModel() },
@@ -373,6 +381,22 @@ internal abstract class WorkoutFlowBase {
             }
         CompositionLocalProvider(LocalViewModelStoreOwner provides owner, content = content)
     }
+
+    @Composable
+    private fun progressViewModel(): ProgressViewModel =
+        viewModel {
+            ProgressViewModel(
+                ProgressRepository(
+                    WorkoutAggregateStore(data.database.progressSetReader(), sharing.create(), Dispatchers.Default),
+                    data.exerciseRepository,
+                    NoBodyweight(),
+                    dayTicker(),
+                    Dispatchers.Default,
+                ),
+                data.preferences,
+                Dispatchers.Default,
+            )
+        }
 
     @Composable
     protected fun pickerViewModel(): ExercisePickerViewModel =

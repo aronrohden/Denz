@@ -28,6 +28,7 @@ import dk.rohden.denz.data.program.ProgramEntity
 import dk.rohden.denz.data.program.ProgramPhaseEntity
 import dk.rohden.denz.data.program.ProgramSessionEntity
 import dk.rohden.denz.data.program.ProgramSetEntity
+import dk.rohden.denz.data.progress.ProgressSetReader
 import dk.rohden.denz.data.records.RecordDao
 import dk.rohden.denz.data.schedule.ProgramRunDao
 import dk.rohden.denz.data.schedule.ProgramRunEntity
@@ -136,6 +137,8 @@ abstract class DenzDatabase : RoomDatabase() {
     abstract fun historyDao(): HistoryDao
 
     abstract fun recordDao(): RecordDao
+
+    abstract fun progressSetReader(): ProgressSetReader
 
     abstract fun workoutReferenceDao(): WorkoutReferenceDao
 

@@ -7,9 +7,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -20,6 +22,17 @@ import dk.rohden.denz.domain.bodymap.BodyView
 import dk.rohden.denz.domain.bodymap.Emphasis
 
 private const val MAP_WIDTH = VIEW_WIDTH * 2 + VIEW_GAP
+private val HATCH_SPACING = 6.dp
+
+// Diagonal lines that cover an area of [size], each as its two ends.
+private fun hatchLines(
+    size: Size,
+    spacing: Float,
+): List<Pair<Offset, Offset>> =
+    generateSequence(-size.height) { it + spacing }
+        .takeWhile { it < size.width }
+        .map { Offset(it, size.height) to Offset(it + size.height, 0f) }
+        .toList()
 
 /**
  * The front and the back of a body with each region at its level. It keeps the proportions of the body, so give it
@@ -68,6 +81,8 @@ fun BodyMap(
                 val thin = Stroke(0.5.dp.toPx())
                 val outline = Stroke(1.dp.toPx())
                 val bodyEdge = Stroke(1.5.dp.toPx())
+                val hatch = hatchLines(size, HATCH_SPACING.toPx())
+                val hatchWidth = 1.dp.toPx()
                 onDrawBehind {
                     silhouettes.forEach {
                         drawPath(it, body)
@@ -82,6 +97,15 @@ fun BodyMap(
                             // The outline sets it apart from a strong region also without colour.
                             Emphasis.LIGHT -> {
                                 drawPath(path, light)
+                                drawPath(path, strong, style = outline)
+                            }
+
+                            // The hatch sets it apart from a light and a strong region also without colour.
+                            Emphasis.MEDIUM -> {
+                                drawPath(path, light)
+                                clipPath(path) {
+                                    hatch.forEach { (from, to) -> drawLine(strong, from, to, hatchWidth) }
+                                }
                                 drawPath(path, strong, style = outline)
                             }
 

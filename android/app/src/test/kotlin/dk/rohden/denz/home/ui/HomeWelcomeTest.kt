@@ -46,6 +46,7 @@ import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.testing.HomeStorage
+import dk.rohden.denz.testing.PROGRESS_STAND_IN
 import dk.rohden.denz.testing.StoredWelcomeState
 import dk.rohden.denz.testing.TestHomeRoute
 import dk.rohden.denz.testing.scrollCurrentViewToEnd
@@ -497,7 +498,7 @@ class HomeWelcomeTest {
         const val CARD_TITLE = "Set your name and units"
         const val SHEET_TITLE = "Your name and units"
         const val START_EMPTY = "Start empty workout"
-        const val PROGRESS_PLACEHOLDER = "Placeholder: progress views are coming"
+        const val PROGRESS_PLACEHOLDER = PROGRESS_STAND_IN
         val UNCHANGED_AND_HANDLED = StoredWelcomeState(null, WeightUnit.KG, DistanceUnit.KM, true)
         val EDITED_NOT_YET_HANDLED = StoredWelcomeState("Aron", WeightUnit.LB, DistanceUnit.MI, false)
         val EDITED_AND_HANDLED = StoredWelcomeState("Aron", WeightUnit.LB, DistanceUnit.MI, true)

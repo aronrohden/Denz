@@ -9,6 +9,7 @@ enum class BodyView {
 enum class Emphasis {
     NONE,
     LIGHT,
+    MEDIUM,
     STRONG,
 }
 

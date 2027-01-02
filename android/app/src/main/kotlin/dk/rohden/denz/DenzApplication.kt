@@ -7,6 +7,7 @@ import dagger.hilt.android.HiltAndroidApp
 import dk.rohden.denz.auth.data.AccountRepository
 import dk.rohden.denz.data.device.DevicePreferencesRepository
 import dk.rohden.denz.data.device.ThemeApplier
+import dk.rohden.denz.data.progress.WorkoutAggregateStore
 import dk.rohden.denz.data.schedule.RunBackfill
 import dk.rohden.denz.data.schedule.RunCompletionWatcher
 import dk.rohden.denz.data.timer.RestTimerController
@@ -86,6 +87,9 @@ class DenzApplication :
     lateinit var firstFrame: FirstFrame
 
     @Inject
+    lateinit var workoutAggregates: WorkoutAggregateStore
+
+    @Inject
     lateinit var workerFactory: HiltWorkerFactory
 
     @Inject
@@ -116,6 +120,7 @@ class DenzApplication :
         applicationScope.launch(Dispatchers.Default) {
             firstFrame.await()
             warmBodyMap()
+            workoutAggregates.warmUp()
         }
     }
 

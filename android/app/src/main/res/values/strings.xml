@@ -4,7 +4,26 @@
     <string name="home_title">Home</string>
     <string name="home_view_current">Current</string>
     <string name="home_view_progress">Progress</string>
-    <string name="home_progress_placeholder">Placeholder: progress views are coming</string>
+    <string name="progress_first_use">Your progress appears here after your first finished workout.</string>
+    <string name="progress_this_week">This week</string>
+    <string name="progress_no_workouts_this_week">No workouts yet this week</string>
+    <string name="progress_bodyweight_note">Bodyweight sets are not counted in volume until a bodyweight is logged.</string>
+    <string name="progress_map_title">This week\'s volume.</string>
+    <string name="progress_map_nothing">Nothing trained.</string>
+    <string name="progress_level_high">High: %1$s.</string>
+    <string name="progress_level_medium">Medium: %1$s.</string>
+    <string name="progress_level_low">Low: %1$s.</string>
+    <string name="progress_volume_and_sets">%1$s · %2$s</string>
+    <plurals name="progress_sets">
+        <item quantity="one">%1$d set</item>
+        <item quantity="other">%1$d sets</item>
+    </plurals>
+    <string name="progress_open_muscle">Open muscle group</string>
+    <string name="progress_muscles_title">Muscle groups this week</string>
+    <plurals name="progress_more_muscles_description">
+        <item quantity="one">%1$d more muscle group</item>
+        <item quantity="other">%1$d more muscle groups</item>
+    </plurals>
     <string name="home_welcome_title">Set your name and units</string>
     <string name="home_welcome_set">Set</string>
     <string name="home_welcome_later">Later</string>

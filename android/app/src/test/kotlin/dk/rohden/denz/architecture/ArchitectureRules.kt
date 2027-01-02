@@ -340,6 +340,7 @@ fun loggingViolations(scope: KoScope): List<String> =
                     "$ROOT_PACKAGE.exercises.ui",
                     "$ROOT_PACKAGE.gyms.ui",
                     "$ROOT_PACKAGE.programs.ui",
+                    "$ROOT_PACKAGE.progress.ui",
                 )
         }.filter { file ->
             loggingCall.containsMatchIn(file.text) ||
@@ -705,6 +706,31 @@ fun bodyMapViolations(scope: KoScope): List<String> =
                     timerSystemTime.containsMatchIn(file.text)
             impure || readsTheClock
         }.map { "${it.path}: the body map and Home's mapping are pure and are told the time" }
+
+private const val PROGRESS_DOMAIN_PACKAGE = "$DOMAIN_PACKAGE.progress"
+private const val PROGRESS_DATA_PACKAGE = "$DATA_PACKAGE.progress"
+private val importsOfProgressRules = listOf("java.time.", "kotlin.", "$DOMAIN_PACKAGE.")
+private val storedOrWritten =
+    Regex(
+        """@(?:Entity|Insert|Update|Delete|Upsert)\b|\bSync(?:Registry|EntityType)\b|\bexecSQL\b|""" +
+            """\.\s*(?:insert|update|delete|upsert)\w*\(|\b(?:INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+\w+\s+SET)\b""",
+    )
+
+/** The progress rules are pure Kotlin that is told the time. */
+fun progressDomainViolations(scope: KoScope): List<String> =
+    scope.files
+        .filter { it.packageName == PROGRESS_DOMAIN_PACKAGE }
+        .filter { file ->
+            file.imports.any { import -> importsOfProgressRules.none { import.name.startsWith(it) } } ||
+                timerSystemTime.containsMatchIn(file.text)
+        }.map { "${it.path}: domain.progress imports only domain, java.time and kotlin, and is told the time" }
+
+/** Progress is worked out from the logs: nothing of it is written, stored or synced. */
+fun progressDataViolations(scope: KoScope): List<String> =
+    scope.files
+        .filter { it.packageName == PROGRESS_DATA_PACKAGE }
+        .filter { storedOrWritten.containsMatchIn(it.text) }
+        .map { "${it.path}: data.progress only reads, with no entity and nothing synced" }
 
 private fun KoFileDeclaration.isNotificationCode(): Boolean =
     packageName == NOTIFICATIONS_PACKAGE || packageName.startsWith("$NOTIFICATIONS_PACKAGE.")

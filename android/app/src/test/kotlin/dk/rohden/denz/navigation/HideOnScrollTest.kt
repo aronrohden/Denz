@@ -44,6 +44,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+private const val SHORT_TEXT = "Short content"
+
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp")
 class HideOnScrollTest {
@@ -115,7 +117,7 @@ class HideOnScrollTest {
             BarsFixture { padding ->
                 Column(
                     Modifier.testTag(CONTENT_TAG).padding(padding).fillMaxSize(),
-                ) { Text(string(R.string.home_progress_placeholder)) }
+                ) { Text(SHORT_TEXT) }
             }
         }
         val shownTitleTop = rule.titleTop()
@@ -131,7 +133,7 @@ class HideOnScrollTest {
     fun navigationRailAndPinnedActionsStayFullyVisibleWhileContentScrollsDown() {
         rule.setContent {
             BarsFixture(
-                pinnedActions = { Text(string(R.string.home_progress_placeholder), Modifier.testTag(PINNED_TAG)) },
+                pinnedActions = { Text(SHORT_TEXT, Modifier.testTag(PINNED_TAG)) },
             ) { padding ->
                 LazyColumn(Modifier.testTag(CONTENT_TAG), contentPadding = padding) {
                     items(SCROLLING_ROWS) { Text(string(R.string.placeholder_row, it)) }
@@ -261,7 +263,7 @@ class HideOnScrollTest {
                     items(SCROLLING_ROWS) { Text(string(R.string.placeholder_row, it)) }
                     item {
                         Text(
-                            string(R.string.home_progress_placeholder),
+                            SHORT_TEXT,
                             Modifier.testTag(CLICKABLE_TAG).clickable { clicks++ },
                         )
                     }
@@ -312,7 +314,7 @@ class HideOnScrollTest {
     fun tappingThePinnedActionAreaWhileBarsAreHiddenDoesNotShowThem() {
         rule.setContent {
             BarsFixture(
-                pinnedActions = { Text(string(R.string.home_progress_placeholder), Modifier.testTag(PINNED_TAG)) },
+                pinnedActions = { Text(SHORT_TEXT, Modifier.testTag(PINNED_TAG)) },
             ) { padding ->
                 LazyColumn(Modifier.testTag(CONTENT_TAG), contentPadding = padding) {
                     items(SCROLLING_ROWS) { Text(string(R.string.placeholder_row, it)) }

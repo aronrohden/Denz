@@ -157,6 +157,7 @@ onFlowComplete:
     checked: true
     containsChild: "Progress"
 - assertNotVisible: "Core"
+- assertVisible: "This week"
 - tapOn: "Start empty workout"
 - assertVisible: "Finish"
 - assertVisible: "No exercises yet"

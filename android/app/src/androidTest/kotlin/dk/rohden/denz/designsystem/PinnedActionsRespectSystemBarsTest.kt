@@ -20,6 +20,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
+private const val PINNED_TEXT = "Pinned text"
+
 @RunWith(AndroidJUnit4::class)
 class PinnedActionsRespectSystemBarsTest {
     @get:Rule
@@ -53,10 +55,10 @@ class PinnedActionsRespectSystemBarsTest {
                 ) {
                     DenzScaffold(
                         title = string(R.string.plan_title),
-                        pinnedActions = { Button(onClick = {}) { Text(string(R.string.home_progress_placeholder)) } },
+                        pinnedActions = { Button(onClick = {}) { Text(PINNED_TEXT) } },
                     ) { padding ->
                         PlaceholderList(
-                            notice = string(R.string.home_progress_placeholder),
+                            notice = PINNED_TEXT,
                             contentPadding = padding,
                         )
                     }

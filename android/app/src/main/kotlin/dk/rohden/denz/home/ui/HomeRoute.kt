@@ -1,6 +1,7 @@
 package dk.rohden.denz.home.ui
 
 import android.text.format.DateFormat
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,6 +24,7 @@ fun HomeRoute(
     onGoToPrograms: () -> Unit,
     onOpenMuscleGroup: (String) -> Unit,
     modifier: Modifier = Modifier,
+    progressContent: @Composable (PaddingValues) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val welcomeActions =
@@ -52,6 +54,7 @@ fun HomeRoute(
         workoutActions = workoutActions,
         modifier = modifier,
         onWriteFailureDismiss = viewModel::writeFailureShown,
+        progressContent = progressContent,
     )
 }
 

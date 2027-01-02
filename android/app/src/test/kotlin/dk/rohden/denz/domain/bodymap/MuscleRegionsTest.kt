@@ -1,6 +1,7 @@
 package dk.rohden.denz.domain.bodymap
 
 import assertk.assertThat
+import assertk.assertions.containsExactly
 import assertk.assertions.containsExactlyInAnyOrder
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
@@ -84,6 +85,18 @@ class MuscleRegionsTest {
                     BodyRegion.TRICEPS to Emphasis.LIGHT,
                 ),
             )
+    }
+
+    @Test
+    fun aMediumRegionIsKeptAndTheStrongestWinsWhereKeysShareOne() {
+        val levels =
+            BodyMapLevels.from(
+                mapOf("muscle.chest" to Emphasis.MEDIUM, "muscle.abs" to Emphasis.LIGHT),
+            )
+
+        assertThat(levels[BodyRegion.CHEST]).isEqualTo(Emphasis.MEDIUM)
+        assertThat(levels[BodyRegion.ABS]).isEqualTo(Emphasis.LIGHT)
+        assertThat(Emphasis.entries).containsExactly(Emphasis.NONE, Emphasis.LIGHT, Emphasis.MEDIUM, Emphasis.STRONG)
     }
 
     @Test

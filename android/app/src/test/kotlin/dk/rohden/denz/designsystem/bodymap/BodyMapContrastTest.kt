@@ -25,4 +25,13 @@ class BodyMapContrastTest {
             }
         }
     }
+
+    @Test
+    fun theHatchOfAMediumRegionMeetsTheNonTextContrastAgainstItsFillAndTheBody() {
+        listOf(DenzLightColorScheme, DenzDarkColorScheme).forEach { colors ->
+            listOf(colors.primaryContainer, colors.surfaceContainerHighest).forEach {
+                assertThat(contrastRatio(colors.primary, it)).isGreaterThanOrEqualTo(NON_TEXT_MINIMUM)
+            }
+        }
+    }
 }

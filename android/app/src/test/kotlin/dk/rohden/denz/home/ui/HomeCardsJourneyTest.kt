@@ -281,8 +281,8 @@ internal class HomeCardsJourneyTest : WorkoutFlowBase() {
         logAndFinish()
         awaitStored { shows("Pull", string(R.string.calendar_status_done)) }
         rule.onNodeWithText(string(R.string.home_view_progress)).performClick()
-        val placeholder = hasText(string(R.string.home_progress_placeholder))
-        awaitStored { rule.onAllNodes(placeholder).fetchSemanticsNodes().isNotEmpty() }
+        val thisWeek = hasText(string(R.string.progress_this_week))
+        awaitStored { rule.onAllNodes(thisWeek).fetchSemanticsNodes().isNotEmpty() }
         assertNothingAsksToSignIn()
         rule.onNodeWithText(string(R.string.workout_start_empty)).performClick()
 

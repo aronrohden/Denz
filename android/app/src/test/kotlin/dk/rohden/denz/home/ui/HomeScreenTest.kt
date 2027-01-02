@@ -63,14 +63,17 @@ import dk.rohden.denz.navigation.DenzApp
 import dk.rohden.denz.testing.FakeHomeWorkouts
 import dk.rohden.denz.testing.NoWelcomeActions
 import dk.rohden.denz.testing.NoWorkoutActions
+import dk.rohden.denz.testing.PROGRESS_STAND_IN
 import dk.rohden.denz.testing.TALL_CONTENT_ROWS
 import dk.rohden.denz.testing.TestHomeRoute
 import dk.rohden.denz.testing.defaultContentImporter
+import dk.rohden.denz.testing.firstUseProgressViewModel
 import dk.rohden.denz.testing.inReadingOrder
 import dk.rohden.denz.testing.newHomeViewModel
 import dk.rohden.denz.testing.newTestScope
 import dk.rohden.denz.testing.screenTitle
 import dk.rohden.denz.testing.scrollCurrentViewToEnd
+import dk.rohden.denz.testing.string
 import dk.rohden.denz.testing.tallWorkoutContent
 import dk.rohden.denz.testing.workoutRow
 import kotlinx.coroutines.CompletableDeferred
@@ -341,9 +344,15 @@ class HomeScreenTest {
     }
 
     private fun showHomeRoute(firstLaunchViewModel: HomeViewModel) {
+        val progress = firstUseProgressViewModel()
         rule.setContent {
             DenzTheme {
-                ProvideRegionalSettings { DenzApp(homeViewModelProvider = { firstLaunchViewModel }) }
+                ProvideRegionalSettings {
+                    DenzApp(
+                        homeViewModelProvider = { firstLaunchViewModel },
+                        progressViewModelProvider = { progress },
+                    )
+                }
             }
         }
         rule.screenTitle(R.string.home_title).assertIsDisplayed()
@@ -351,11 +360,11 @@ class HomeScreenTest {
 
     private fun assertHomeIsUsable() {
         rule.toggle(PROGRESS).performClick()
-        rule.onNodeWithText(PLACEHOLDER).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.progress_first_use)).assertIsDisplayed()
     }
 
     private companion object {
-        const val PLACEHOLDER = "Placeholder: progress views are coming"
+        const val PLACEHOLDER = PROGRESS_STAND_IN
         const val CURRENT = "Current"
         const val PROGRESS = "Progress"
         const val WORKOUT = "Workout content"

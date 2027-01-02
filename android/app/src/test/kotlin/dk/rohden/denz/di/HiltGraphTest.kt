@@ -22,6 +22,7 @@ import dagger.hilt.testing.TestInstallIn
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.masterdata.ExerciseReferenceCheck
 import dk.rohden.denz.data.program.ProgramExerciseReferenceCheck
+import dk.rohden.denz.data.progress.ProgressSetReader
 import dk.rohden.denz.data.user.LocalUserEdits
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.data.user.UserPreferencesDao
@@ -160,4 +161,7 @@ object FakeDatabaseModule {
 
     @Provides
     fun provideUserPreferencesDao(database: DenzDatabase): UserPreferencesDao = database.userPreferencesDao()
+
+    @Provides
+    fun provideProgressSetReader(database: DenzDatabase): ProgressSetReader = database.progressSetReader()
 }

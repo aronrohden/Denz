@@ -44,6 +44,7 @@ import dk.rohden.denz.portable.ui.rememberImportPicker
 import dk.rohden.denz.profile.ui.ProfileViewModel
 import dk.rohden.denz.programs.ui.ProgramEditorViewModel
 import dk.rohden.denz.programs.ui.ProgramsViewModel
+import dk.rohden.denz.progress.ui.ProgressViewModel
 import dk.rohden.denz.settings.ui.LicenceViewModel
 import dk.rohden.denz.settings.ui.LicencesViewModel
 import dk.rohden.denz.settings.ui.SettingsViewModel
@@ -61,6 +62,7 @@ fun DenzApp(
     navController: NavHostController = rememberNavController(),
     syncNeedsAttention: Boolean = false,
     homeViewModelProvider: @Composable () -> HomeViewModel = { hiltViewModel() },
+    progressViewModelProvider: @Composable () -> ProgressViewModel = { hiltViewModel() },
     profileViewModelProvider: @Composable () -> ProfileViewModel = { hiltViewModel() },
     settingsViewModelProvider: @Composable () -> SettingsViewModel = { hiltViewModel() },
     accountDeletionViewModelProvider: @Composable () -> AccountDeletionViewModel = { hiltViewModel() },
@@ -110,7 +112,8 @@ fun DenzApp(
         ) {
             val muscleGroups =
                 muscleGroupGraph(navController, muscleGroupsViewModelProvider, muscleGroupEditorViewModelProvider)
-            home(navController, homeViewModelProvider, sessionPreviewViewModelProvider, muscleGroups) {
+            val homeProviders = homeProviders(homeViewModelProvider, progressViewModelProvider)
+            home(navController, homeProviders, sessionPreviewViewModelProvider, muscleGroups) {
                 navController.openPrograms(planTabRequests)
             }
             plan(

@@ -24,6 +24,7 @@ import dk.rohden.denz.data.workout.PendingReview
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.navigation.WithWindowSize
 import dk.rohden.denz.testing.FakeHomeWorkouts
+import dk.rohden.denz.testing.PROGRESS_STAND_IN
 import dk.rohden.denz.testing.TestHomeRoute
 import dk.rohden.denz.testing.newHomeViewModel
 import dk.rohden.denz.testing.newTestScope
@@ -68,7 +69,7 @@ class HomeWindowWidthTest {
         toggle(R.string.home_view_current).assertIsSelected()
         toggle(R.string.home_view_progress).assertIsDisplayed()
         rule.onNodeWithText(WORKOUT).assertIsDisplayed()
-        rule.onNodeWithText(placeholder()).assertDoesNotExist()
+        rule.onNodeWithText(PROGRESS_STAND_IN).assertDoesNotExist()
     }
 
     @Test
@@ -77,7 +78,7 @@ class HomeWindowWidthTest {
 
         rule.onRoot().performTouchInput { swipeLeft() }
 
-        rule.onNodeWithText(placeholder()).assertIsDisplayed()
+        rule.onNodeWithText(PROGRESS_STAND_IN).assertIsDisplayed()
         rule.onNodeWithText(WORKOUT).assertDoesNotExist()
         toggle(R.string.home_view_progress).assertIsSelected()
     }
@@ -110,7 +111,7 @@ class HomeWindowWidthTest {
 
     private fun assertOnlyProgressIsShown() {
         toggle(R.string.home_view_progress).assertIsSelected()
-        rule.onNodeWithText(placeholder()).assertIsDisplayed()
+        rule.onNodeWithText(PROGRESS_STAND_IN).assertIsDisplayed()
         rule.onNodeWithText(WORKOUT).assertDoesNotExist()
         assertThat(viewModel.uiState.value.selectedView).isEqualTo(HomeView.PROGRESS)
     }
@@ -125,6 +126,4 @@ class HomeWindowWidthTest {
     }
 
     private fun toggle(label: Int) = rule.onNode(isSelectable() and hasText(string(label)))
-
-    private fun placeholder() = string(R.string.home_progress_placeholder)
 }
