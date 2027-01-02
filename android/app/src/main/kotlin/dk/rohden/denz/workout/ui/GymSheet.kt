@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -55,7 +56,8 @@ internal fun GymChip(
     AssistChip(
         onClick = { choosing = true },
         label = {
-            Text(stringResource(R.string.workout_training_at, name), Modifier.padding(vertical = roomUnderText))
+            // Moved, not padded: a wrapped chip must not grow, or it sticks out of its row and is painted over.
+            Text(stringResource(R.string.workout_training_at, name), Modifier.offset(y = -roomUnderText))
         },
         modifier = modifier,
     )
@@ -92,8 +94,7 @@ internal fun GymAndProgress(
                     GymChip(state.gym, callbacks.onSetGym, roomUnderText = room)
                 }
             }.single().measure(loose)
-        // Without the room for the line, so that a chip which grows for it moves nothing below.
-        val height = maxOf(chip.height - 2 * room.roundToPx(), 48.dp.roundToPx())
+        val height = maxOf(chip.height, 48.dp.roundToPx())
         val chipTop = (height - chip.height) / 2
         val gap = 12.dp.roundToPx()
         val fits =

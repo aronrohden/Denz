@@ -1,8 +1,12 @@
 package dk.rohden.denz.workout.ui
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -10,6 +14,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -21,6 +26,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import assertk.assertThat
@@ -28,6 +34,7 @@ import assertk.assertions.contains
 import assertk.assertions.containsExactly
 import assertk.assertions.isCloseTo
 import assertk.assertions.isEqualTo
+import assertk.assertions.isNotEqualTo
 import assertk.assertions.isTrue
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
@@ -67,6 +74,7 @@ class WorkoutHistoryScreenTest {
     val rule = createComposeRule()
 
     private val applied = mutableListOf<String>()
+    private var lineColor = Color.Unspecified
 
     private val references =
         SetReferences(
@@ -286,8 +294,11 @@ class WorkoutHistoryScreenTest {
     fun aRecalculationIsToldOnceWhenEverySetIsDone() =
         assertProgressOnce(listOf(set(1, null).copy(status = SetProgress.COMPLETED)), PrimaryAction.Finish)
 
-    /** Starts a recalculation on the shown screen, which may not move the content below the gym. */
-    private fun startRecalculation(gymName: String) {
+    /**
+     * Starts a recalculation on the shown screen, which may not move the content below the gym, and returns the pixels
+     * from before it.
+     */
+    private fun startRecalculation(gymName: String): PixelMap {
         var state by
             mutableStateOf(
                 WorkoutUiState(
@@ -308,24 +319,58 @@ class WorkoutHistoryScreenTest {
             )
         rule.setContent {
             DenzTheme {
+                lineColor = MaterialTheme.colorScheme.primary
                 ProvideRegionalSettings {
                     WorkoutScreen(state, WorkoutCallbacks(), exerciseTitle = { ExerciseTitle(it) })
                 }
             }
         }
         val before = rule.onNodeWithTag(WORKOUT_CONTENT_TAG).getBoundsInRoot()
+        val chip = gymChip(gymName).getUnclippedBoundsInRoot()
+        val pixels = rule.onRoot().captureToImage().toPixelMap()
 
         state = state.copy(updatingRecords = 40)
         rule.waitForIdle()
 
         assertThat(rule.onNodeWithTag(WORKOUT_CONTENT_TAG).getBoundsInRoot()).isEqualTo(before)
+        assertThat(gymChip(gymName).getUnclippedBoundsInRoot()).isEqualTo(chip)
+        return pixels
+    }
+
+    /**
+     * Bounds say nothing about what is painted over them, so the pixels do: the line is there in its colour, and the
+     * chip's top edge and bottom corners look as they did without it.
+     */
+    private fun assertTheLineAndTheChipAreDrawn(
+        gymName: String,
+        without: PixelMap,
+    ) {
+        val drawn = rule.onRoot().captureToImage().toPixelMap()
+        val chip = with(rule.density) { gymChip(gymName).getUnclippedBoundsInRoot().toRect() }
+        val line =
+            with(rule.density) {
+                rule.onNodeWithContentDescription("Updating records 40%").getUnclippedBoundsInRoot().toRect()
+            }
+        assertThat(drawn[(line.left + line.width / 5).toInt(), line.center.y.toInt()]).isEqualTo(lineColor)
+        val middle = chip.center.x.toInt()
+        val left = chip.left.toInt()
+        val right = chip.right.toInt() - 1
+        val top = chip.top.toInt()
+        val bottom = chip.bottom.toInt() - 1
+        assertThat(without[middle, top]).isNotEqualTo(without[0, top])
+        assertThat(drawn[middle, top]).isEqualTo(without[middle, top])
+        // Beside the line, where the corners turn into the bottom edge.
+        for (x in listOf(left + 2, right - 2)) {
+            for (y in bottom - 4..bottom) assertThat(drawn[x, y]).isEqualTo(without[x, y])
+        }
+        assertThat((bottom - 4..bottom).any { without[left + 2, it] != without[0, it] }).isTrue()
     }
 
     private fun gymChip(gymName: String) = rule.onNodeWithText("Training at: $gymName")
 
     /** The line is spoken with its percentage, 40% filled, on the chip's bottom edge and below the gym's name. */
     private fun assertALineOnTheChip(gymName: String) {
-        startRecalculation(gymName)
+        val without = startRecalculation(gymName)
 
         rule.onNodeWithText("Updating records 40%", useUnmergedTree = true).assertDoesNotExist()
         val line = rule.onNodeWithContentDescription("Updating records 40%")
@@ -339,6 +384,7 @@ class WorkoutHistoryScreenTest {
                 .onNode(hasText("Training at:", substring = true), useUnmergedTree = true)
                 .getUnclippedBoundsInRoot()
         assertThat(bounds.top >= name.bottom).isTrue()
+        assertTheLineAndTheChipAreDrawn(gymName, without)
     }
 
     @Test
