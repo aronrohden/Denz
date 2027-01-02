@@ -59,6 +59,8 @@ Read the error first. Only if it matches the symptom here and your change does n
 the test in the report. If it fails again, treat it as real. Causes are unconfirmed.
 
 - `FailedWriteTest`: "Dispatchers.Main is used concurrently"
+- `CalendarViewModelTest.extendingTheAgenda...` or `MasterDataSyncTest.differentFieldsOfAGroup...`:
+  `ConcurrentModificationException`
 - `AccountDeletionWorkerTest`: a 20 s wait times out (e.g. `aFailureInFollowingTheWorkDoesNotStopLaterStatusUpdates`)
 - `AccountRepositorySignOutTest`: `UncaughtExceptionsBeforeTest` from another test's coroutine. To find it, register a
   temporary `CoroutineExceptionHandler` under `src/test/resources/META-INF/services` that writes each stack trace to a file.
