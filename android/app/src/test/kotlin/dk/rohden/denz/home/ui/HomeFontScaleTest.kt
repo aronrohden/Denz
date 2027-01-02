@@ -15,6 +15,7 @@ import dk.rohden.denz.navigation.navigationItem
 import dk.rohden.denz.testing.FakeHomeWorkouts
 import dk.rohden.denz.testing.FontScaleCase
 import dk.rohden.denz.testing.TALL_CONTENT_ROWS
+import dk.rohden.denz.testing.TestHomeRoute
 import dk.rohden.denz.testing.newHomeViewModel
 import dk.rohden.denz.testing.newTestScope
 import dk.rohden.denz.testing.screenTitle
@@ -64,7 +65,7 @@ class HomeFontScaleTest(
         val scope = newTestScope()
         val viewModel =
             newHomeViewModel(scope = scope, workouts = FakeHomeWorkouts(reviews = tallWorkoutContent()))
-        rule.setContent { DenzTheme { HomeRoute(viewModel, onOpenWorkout = {}, onOpenLog = {}) } }
+        rule.setContent { DenzTheme { TestHomeRoute(viewModel) } }
 
         rule.scrollCurrentViewToEnd()
 

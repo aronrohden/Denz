@@ -30,6 +30,7 @@ import dk.rohden.denz.testing.FakeHomeWorkouts
 import dk.rohden.denz.testing.NoWelcomeActions
 import dk.rohden.denz.testing.NoWorkoutActions
 import dk.rohden.denz.testing.TALL_CONTENT_ROWS
+import dk.rohden.denz.testing.TestHomeRoute
 import dk.rohden.denz.testing.newHomeViewModel
 import dk.rohden.denz.testing.newTestScope
 import dk.rohden.denz.testing.scrollCurrentViewToEnd
@@ -104,7 +105,11 @@ class HomeExpandedTest {
         rule.setContent {
             DenzTheme {
                 HomeScreen(
-                    uiState = HomeUiState(workoutLive = false, reviewNotes = tallWorkoutContent()),
+                    uiState =
+                        HomeUiState(
+                            workoutLive = false,
+                            current = CurrentState.Loaded(reviewNotes = tallWorkoutContent()),
+                        ),
                     expanded = true,
                     onSelectView = {},
                     onStartEmpty = {},
@@ -141,7 +146,7 @@ class HomeExpandedTest {
         rule.setContent {
             DenzTheme {
                 WithWindowWidth(widthDp) {
-                    HomeRoute(viewModel, onOpenWorkout = {}, onOpenLog = {})
+                    TestHomeRoute(viewModel)
                 }
             }
         }

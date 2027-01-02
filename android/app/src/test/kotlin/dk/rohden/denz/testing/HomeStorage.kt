@@ -90,6 +90,7 @@ internal class HomeStorage(
         HomeViewModel(
             stores = RepositoryHomeStores(localUser, preferences, device),
             workouts = FakeHomeWorkouts(),
+            schedule = FakeHomeSchedule(),
             savedState = SavedStateHandle(),
             writes = edits.queue,
             name = edits.name,

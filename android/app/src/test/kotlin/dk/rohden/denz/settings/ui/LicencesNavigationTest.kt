@@ -27,6 +27,7 @@ import assertk.assertions.isTrue
 import dk.rohden.denz.R
 import dk.rohden.denz.data.device.ThemePreference
 import dk.rohden.denz.data.user.UserPreferences
+import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
@@ -163,14 +164,18 @@ class LicencesNavigationTest {
             backDispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             val settingsViewModel = remember { settingsViewModel() }
             DenzTheme {
-                DenzApp(
-                    navController = navController,
-                    homeViewModelProvider = { rememberHomeViewModel() },
-                    profileViewModelProvider = { rememberProfileViewModel() },
-                    settingsViewModelProvider = { settingsViewModel },
-                    licencesViewModelProvider = { viewModel { LicencesViewModel(repository) } },
-                    licenceViewModelProvider = { identifier -> viewModel { LicenceViewModel(repository, identifier) } },
-                )
+                ProvideRegionalSettings {
+                    DenzApp(
+                        navController = navController,
+                        homeViewModelProvider = { rememberHomeViewModel() },
+                        profileViewModelProvider = { rememberProfileViewModel() },
+                        settingsViewModelProvider = { settingsViewModel },
+                        licencesViewModelProvider = { viewModel { LicencesViewModel(repository) } },
+                        licenceViewModelProvider = { identifier ->
+                            viewModel { LicenceViewModel(repository, identifier) }
+                        },
+                    )
+                }
             }
         }
         rule.runOnIdle { navController.navigate(ProfileGraph) }

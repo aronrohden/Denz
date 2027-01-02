@@ -47,6 +47,7 @@ import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.testing.HomeStorage
 import dk.rohden.denz.testing.StoredWelcomeState
+import dk.rohden.denz.testing.TestHomeRoute
 import dk.rohden.denz.testing.scrollCurrentViewToEnd
 import org.junit.After
 import org.junit.Before
@@ -286,7 +287,7 @@ class HomeWelcomeTest {
     fun theOpenSheetSurvivesARotationAndStillHandlesTheCardWhenClosed() {
         val restoration = StateRestorationTester(rule)
         viewModel = storage.viewModel(UnitDefaults(WeightUnit.LB, DistanceUnit.MI))
-        restoration.setContent { DenzTheme { HomeRoute(viewModel!!, onOpenWorkout = {}, onOpenLog = {}) } }
+        restoration.setContent { DenzTheme { TestHomeRoute(viewModel!!) } }
         rule.waitUntil(TIMEOUT_MILLIS) {
             viewModel!!
                 .uiState.value.welcome.cardVisible
@@ -332,7 +333,7 @@ class HomeWelcomeTest {
                 viewModel?.let {
                     key(
                         it,
-                    ) { HomeRoute(it, onOpenWorkout = {}, onOpenLog = {}) }
+                    ) { TestHomeRoute(it) }
                 }
             }
         }

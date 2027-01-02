@@ -20,6 +20,7 @@ import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.domain.workout.ExerciseStatus
 import dk.rohden.denz.testing.FakeHomeWorkouts
 import dk.rohden.denz.testing.NoWorkoutActions
+import dk.rohden.denz.testing.TestHomeRoute
 import dk.rohden.denz.testing.liveWorkout
 import dk.rohden.denz.testing.newHomeViewModel
 import dk.rohden.denz.testing.newTestScope
@@ -144,7 +145,7 @@ class HomeReviewNoteTest {
     private fun showHome() {
         val viewModel = newHomeViewModel(scope = scope, workouts = workouts)
         rule.setContent {
-            DenzTheme { HomeRoute(viewModel, onOpenWorkout = {}, onOpenLog = { openedLogs += it }) }
+            DenzTheme { TestHomeRoute(viewModel, onOpenWorkout = {}, onOpenLog = { openedLogs += it }) }
         }
     }
 }

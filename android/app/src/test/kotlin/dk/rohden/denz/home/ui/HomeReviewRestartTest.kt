@@ -8,6 +8,7 @@ import assertk.assertions.isTrue
 import dk.rohden.denz.data.workout.toWorkout
 import dk.rohden.denz.domain.workout.Workout
 import dk.rohden.denz.domain.workout.WorkoutState
+import dk.rohden.denz.testing.FakeHomeSchedule
 import dk.rohden.denz.testing.FakeHomeStores
 import dk.rohden.denz.workout.ui.WorkoutFlowBase
 import org.junit.Test
@@ -33,7 +34,10 @@ internal class HomeReviewRestartTest : WorkoutFlowBase() {
         assertThat(stored("older").reviewPending).isTrue()
     }
 
-    private fun HomeViewModel.notes() = uiState.value.reviewNotes.map { it.name }
+    private fun HomeViewModel.notes() =
+        (uiState.value.current as? CurrentState.Loaded)?.reviewNotes.orEmpty().map {
+            it.name
+        }
 
     private fun stored(id: String) = checkNotNull(workouts.stored(id)).toWorkout()
 
@@ -42,6 +46,7 @@ internal class HomeReviewRestartTest : WorkoutFlowBase() {
             FakeHomeStores(welcomeHandled = true),
             data.scope,
             homeWorkouts(),
+            FakeHomeSchedule(),
             SavedStateHandle(),
             observationScope = data.scope,
         )

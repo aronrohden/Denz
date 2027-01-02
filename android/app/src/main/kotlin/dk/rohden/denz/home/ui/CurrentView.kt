@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
@@ -14,6 +15,8 @@ import dk.rohden.denz.designsystem.theme.DenzMotion
 
 private const val ACTIVE_WORKOUT_KEY = "active_workout"
 private const val REVIEW_KEY = "review_"
+private const val EMPTY_KEY = "empty_current"
+private const val WORKOUT_KEY = "workout_"
 private const val WELCOME_CARD_KEY = "welcome_card"
 
 @Composable
@@ -34,22 +37,46 @@ internal fun CurrentView(
         }
     }
     LazyColumn(modifier = modifier.fillMaxSize(), state = listState, contentPadding = contentPadding) {
-        uiState.activeWorkout?.let { workout ->
-            item(key = ACTIVE_WORKOUT_KEY) { ActiveWorkoutCard(workout, workoutActions, Modifier.cardMotion(this)) }
+        val current = uiState.current as? CurrentState.Loaded ?: return@LazyColumn
+        current.activeWorkout?.let { workout ->
+            item(key = ACTIVE_WORKOUT_KEY, contentType = ACTIVE_WORKOUT_KEY) {
+                ActiveWorkoutCard(workout, workoutActions, Modifier.cardMotion(this))
+            }
         }
-        items(uiState.reviewNotes, key = { REVIEW_KEY + it.workoutId }) { review ->
+        items(current.reviewNotes, key = { REVIEW_KEY + it.workoutId }, contentType = { REVIEW_KEY }) { review ->
             ReviewNote(review, workoutActions, Modifier.cardMotion(this))
         }
-        uiState.otherCards.forEach { card ->
-            when (card) {
-                OtherCard.Welcome -> {
-                    item(key = WELCOME_CARD_KEY) {
-                        WelcomeCard(
-                            onSet = onSetWelcome,
-                            onLater = onWelcomeLater,
-                            modifier = Modifier.cardMotion(this),
-                        )
-                    }
+        if (current.noActiveProgram) {
+            item(key = EMPTY_KEY, contentType = EMPTY_KEY) {
+                EmptyCurrent(workoutActions.onGoToPrograms, Modifier.cardMotion(this))
+            }
+        }
+        // One list, so that a card which moves from next up to today keeps its item.
+        items(
+            current.todayCards + listOfNotNull(current.nextUp),
+            key = { WORKOUT_KEY + it.key },
+            contentType = { WORKOUT_KEY },
+        ) { card ->
+            WorkoutCard(card, uiState.starting, workoutActions, Modifier.cardMotion(this))
+        }
+        otherCards(current.otherCards, onSetWelcome, onWelcomeLater)
+    }
+}
+
+private fun LazyListScope.otherCards(
+    cards: List<OtherCard>,
+    onSetWelcome: () -> Unit,
+    onWelcomeLater: () -> Unit,
+) {
+    cards.forEach { card ->
+        when (card) {
+            OtherCard.Welcome -> {
+                item(key = WELCOME_CARD_KEY, contentType = WELCOME_CARD_KEY) {
+                    WelcomeCard(
+                        onSet = onSetWelcome,
+                        onLater = onWelcomeLater,
+                        modifier = Modifier.cardMotion(this),
+                    )
                 }
             }
         }

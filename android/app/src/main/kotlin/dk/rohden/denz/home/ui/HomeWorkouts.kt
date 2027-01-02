@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
@@ -95,7 +96,9 @@ internal fun HomeWorkouts.activeCard(): Flow<ActiveWorkoutModel?> =
                 flowOf(null)
             } else {
                 val entry = HomeMapper.currentEntry(active)
-                val known = entry?.let { observeExercises(setOf(it.exerciseId)) } ?: flowOf(emptyList())
+                val known =
+                    entry?.let { observeExercises(setOf(it.exerciseId)).catch { emit(emptyList()) } }
+                        ?: flowOf(emptyList())
                 known.map { HomeMapper.activeWorkout(active, it) }
             }
         }.combine(observeRest()) { card, rest ->

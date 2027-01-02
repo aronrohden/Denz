@@ -16,6 +16,7 @@ import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.home.ui.OtherCard
 import dk.rohden.denz.testing.FakeHomeStores
 import dk.rohden.denz.testing.defaultContentImporter
+import dk.rohden.denz.testing.loaded
 import dk.rohden.denz.testing.newHomeViewModel
 import dk.rohden.denz.testing.newTestScope
 import kotlinx.coroutines.CoroutineScope
@@ -319,7 +320,7 @@ class LocalUserStorageTest {
                 homeScope.cancel()
 
                 assertThat(homeState.workoutLive == false).isTrue()
-                assertThat(homeState.otherCards == listOf(OtherCard.Welcome)).isTrue()
+                assertThat(homeState.loaded.otherCards == listOf(OtherCard.Welcome)).isTrue()
             } finally {
                 database.close()
             }

@@ -15,6 +15,7 @@ import dk.rohden.denz.testing.FakeHomeStores
 import dk.rohden.denz.testing.FakeHomeWorkouts
 import dk.rohden.denz.testing.homeExercise
 import dk.rohden.denz.testing.liveWorkout
+import dk.rohden.denz.testing.loaded
 import dk.rohden.denz.testing.newHomeViewModel
 import dk.rohden.denz.testing.newTestScope
 import kotlinx.coroutines.cancel
@@ -113,11 +114,11 @@ class HomeViewModelTest {
     @Test
     fun theWelcomeCardIsTheOnlyOtherCardAndGoesOnceHandled() {
         val viewModel = newHomeViewModel(FakeHomeStores(), scope)
-        assertThat(viewModel.uiState.value.otherCards).containsExactly(OtherCard.Welcome)
+        assertThat(viewModel.uiState.value.loaded.otherCards).containsExactly(OtherCard.Welcome)
 
         viewModel.markWelcomeHandled()
 
-        assertThat(viewModel.uiState.value.otherCards).isEmpty()
+        assertThat(viewModel.uiState.value.loaded.otherCards).isEmpty()
     }
 
     @Test
@@ -129,14 +130,19 @@ class HomeViewModelTest {
             val viewModel = newHomeViewModel(scope = scope, workouts = workouts)
 
             viewModel.uiState.test {
-                val card = checkNotNull(awaitItem().activeWorkout)
+                val card = checkNotNull(awaitItem().loaded.activeWorkout)
                 assertThat(card.exercise).isEqualTo(ActiveExercise("Cable Row", setNumber = 2, workingSets = 3))
 
                 workouts.snapshot.value = liveWorkout(currentSetId = "row-2")
-                assertThat(awaitItem().activeWorkout?.exercise?.setNumber).isEqualTo(3)
+                assertThat(
+                    awaitItem()
+                        .loaded.activeWorkout
+                        ?.exercise
+                        ?.setNumber,
+                ).isEqualTo(3)
 
                 workouts.live.value = false
-                assertThat(expectMostRecentItem().activeWorkout).isNull()
+                assertThat(expectMostRecentItem().loaded.activeWorkout).isNull()
             }
         }
 
@@ -149,19 +155,19 @@ class HomeViewModelTest {
 
         workouts.rest.value = rest
         assertThat(
-            viewModel.uiState.value.activeWorkout
+            viewModel.uiState.value.loaded.activeWorkout
                 ?.rest,
         ).isEqualTo(rest)
 
         workouts.rest.value = null
         assertThat(
-            viewModel.uiState.value.activeWorkout
+            viewModel.uiState.value.loaded.activeWorkout
                 ?.rest,
         ).isNull()
 
         workouts.rest.value = rest.copy(workoutId = "another")
         assertThat(
-            viewModel.uiState.value.activeWorkout
+            viewModel.uiState.value.loaded.activeWorkout
                 ?.rest,
         ).isNull()
     }
@@ -181,14 +187,14 @@ class HomeViewModelTest {
     fun reviewNotesKeepTheirOrderAndAReviewedOneIsHiddenBeforeItIsStored() {
         val workouts = FakeHomeWorkouts(reviews = listOf(newer, older))
         val viewModel = newHomeViewModel(scope = scope, workouts = workouts)
-        assertThat(viewModel.uiState.value.reviewNotes).containsExactly(newer, older)
+        assertThat(viewModel.uiState.value.loaded.reviewNotes).containsExactly(newer, older)
 
         viewModel.reviews.markReviewed(newer.workoutId)
 
         assertThat(workouts.reviewed).containsExactly(newer.workoutId)
-        assertThat(viewModel.uiState.value.reviewNotes).containsExactly(older)
+        assertThat(viewModel.uiState.value.loaded.reviewNotes).containsExactly(older)
         workouts.reviewWrite.complete(true)
-        assertThat(viewModel.uiState.value.reviewNotes).containsExactly(older)
+        assertThat(viewModel.uiState.value.loaded.reviewNotes).containsExactly(older)
         assertThat(viewModel.uiState.value.writeFailed).isFalse()
     }
 
@@ -200,7 +206,7 @@ class HomeViewModelTest {
 
         workouts.reviewWrite.complete(false)
 
-        assertThat(viewModel.uiState.value.reviewNotes).containsExactly(newer)
+        assertThat(viewModel.uiState.value.loaded.reviewNotes).containsExactly(newer)
         assertThat(viewModel.uiState.value.writeFailed).isTrue()
         viewModel.reviews.writeFailureShown()
         assertThat(viewModel.uiState.value.writeFailed).isFalse()

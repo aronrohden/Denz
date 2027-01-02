@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import dk.rohden.denz.sync.TwoDeviceSyncFixture
+import dk.rohden.denz.testing.FakeHomeSchedule
 import dk.rohden.denz.testing.FakeHomeWorkouts
 import dk.rohden.denz.testing.SyncDevice
 import dk.rohden.denz.testing.newTestScope
@@ -44,6 +45,7 @@ internal class HomeViewSyncTest : TwoDeviceSyncFixture() {
             RepositoryHomeStores(device.fixture.localUser, device.fixture.preferences, device.fixture.device),
             scope,
             FakeHomeWorkouts(),
+            FakeHomeSchedule(),
             SavedStateHandle(),
             observationScope = scope,
         )

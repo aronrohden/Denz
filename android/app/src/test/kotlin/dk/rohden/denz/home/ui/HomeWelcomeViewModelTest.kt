@@ -47,6 +47,7 @@ class HomeWelcomeViewModelTest {
                 stores.emitUser()
 
                 assertThat(awaitItem().welcome.cardVisible).isTrue()
+                cancelAndIgnoreRemainingEvents()
             }
         }
 
@@ -65,6 +66,7 @@ class HomeWelcomeViewModelTest {
                 stores.emitPreferences()
 
                 assertThat(awaitItem().welcome.cardVisible).isTrue()
+                cancelAndIgnoreRemainingEvents()
             }
         }
 
@@ -83,6 +85,7 @@ class HomeWelcomeViewModelTest {
                 stores.emitDevice()
 
                 assertThat(awaitItem().welcome.cardVisible).isTrue()
+                cancelAndIgnoreRemainingEvents()
             }
         }
 
@@ -136,6 +139,7 @@ class HomeWelcomeViewModelTest {
                 val state = awaitItem().welcome
                 assertThat(state.cardVisible).isFalse()
                 assertThat(state.displayName).isEqualTo("Aron")
+                cancelAndIgnoreRemainingEvents()
             }
         }
 
@@ -157,6 +161,7 @@ class HomeWelcomeViewModelTest {
                 assertThat(stores.nameWrites).isEmpty()
                 assertThat(stores.weightWrites).isEmpty()
                 assertThat(stores.distanceWrites).isEmpty()
+                cancelAndIgnoreRemainingEvents()
             }
         }
 

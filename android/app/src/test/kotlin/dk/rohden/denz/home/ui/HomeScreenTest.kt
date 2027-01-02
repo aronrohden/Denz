@@ -56,6 +56,7 @@ import dk.rohden.denz.data.user.LocalUserRepository
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.data.user.UserPreferencesRepository
 import dk.rohden.denz.data.workout.PendingReview
+import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.navigation.DenzApp
@@ -63,6 +64,7 @@ import dk.rohden.denz.testing.FakeHomeWorkouts
 import dk.rohden.denz.testing.NoWelcomeActions
 import dk.rohden.denz.testing.NoWorkoutActions
 import dk.rohden.denz.testing.TALL_CONTENT_ROWS
+import dk.rohden.denz.testing.TestHomeRoute
 import dk.rohden.denz.testing.defaultContentImporter
 import dk.rohden.denz.testing.inReadingOrder
 import dk.rohden.denz.testing.newHomeViewModel
@@ -302,13 +304,13 @@ class HomeScreenTest {
     }
 
     private fun showHome() {
-        rule.setContent { DenzTheme { HomeRoute(viewModel, onOpenWorkout = {}, onOpenLog = {}) } }
+        rule.setContent { DenzTheme { TestHomeRoute(viewModel) } }
     }
 
     private fun showHomeRoute(firstLaunchViewModel: HomeViewModel) {
         rule.setContent {
             DenzTheme {
-                DenzApp(homeViewModelProvider = { firstLaunchViewModel })
+                ProvideRegionalSettings { DenzApp(homeViewModelProvider = { firstLaunchViewModel }) }
             }
         }
         rule.screenTitle(R.string.home_title).assertIsDisplayed()

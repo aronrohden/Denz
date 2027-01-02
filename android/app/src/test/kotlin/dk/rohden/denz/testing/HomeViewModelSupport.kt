@@ -2,6 +2,7 @@ package dk.rohden.denz.testing
 
 import androidx.lifecycle.SavedStateHandle
 import dk.rohden.denz.data.user.DisplayNameResult
+import dk.rohden.denz.home.ui.HomeSchedule
 import dk.rohden.denz.home.ui.HomeStores
 import dk.rohden.denz.home.ui.HomeViewModel
 import dk.rohden.denz.home.ui.HomeWorkoutActions
@@ -16,7 +17,8 @@ internal fun newHomeViewModel(
     scope: CoroutineScope,
     workouts: HomeWorkouts = FakeHomeWorkouts(),
     savedState: SavedStateHandle = SavedStateHandle(),
-): HomeViewModel = HomeViewModel(stores, scope, workouts, savedState, observationScope = scope)
+    schedule: HomeSchedule = FakeHomeSchedule(),
+): HomeViewModel = HomeViewModel(stores, scope, workouts, schedule, savedState, observationScope = scope)
 
 internal val NoWelcomeActions =
     WelcomeActions(
@@ -31,6 +33,11 @@ internal val NoWorkoutActions =
         onOpenWorkout = {},
         onReview = {},
         onDismissReview = {},
+        onOpenCard = {},
+        onStart = {},
+        onStartAhead = {},
+        onStartAheadDismiss = {},
+        onGoToPrograms = {},
         elapsedMillis = { 0 },
         restMillisLeft = { 0 },
     )

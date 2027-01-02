@@ -1,5 +1,6 @@
 package dk.rohden.denz.home.ui
 
+import android.text.format.DateFormat
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -9,12 +10,19 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowSizeClass
+import dk.rohden.denz.designsystem.LocalRegionalSettings
+import dk.rohden.denz.designsystem.RegionalSettings
+import dk.rohden.denz.domain.schedule.OccurrenceKey
+
+private const val WEEKDAY_DATE_SKELETON = "yMMMEd"
 
 @Composable
 fun HomeRoute(
     viewModel: HomeViewModel,
     onOpenWorkout: (String) -> Unit,
     onOpenLog: (String) -> Unit,
+    onOpenPreview: (OccurrenceKey) -> Unit,
+    onGoToPrograms: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -35,6 +43,8 @@ fun HomeRoute(
     LaunchedEffect(expanded) { if (expanded) viewModel.selectView(HomeView.CURRENT) }
     val openWorkout by rememberUpdatedState(onOpenWorkout)
     val openLog by rememberUpdatedState(onOpenLog)
+    val openPreview by rememberUpdatedState(onOpenPreview)
+    val goToPrograms by rememberUpdatedState(onGoToPrograms)
     val workoutActions =
         remember(viewModel) {
             HomeWorkoutActions(
@@ -44,10 +54,20 @@ fun HomeRoute(
                     openLog(it)
                 },
                 onDismissReview = viewModel.reviews::markReviewed,
+                onOpenCard = { card ->
+                    val log = card.logId?.let { viewModel.logDestination(it) }
+                    if (log == null) openPreview(card.occurrence) else openLog(log)
+                },
+                onStart = viewModel.starts::start,
+                onStartAhead = viewModel.starts::confirm,
+                onStartAheadDismiss = viewModel.starts::dismiss,
+                onGoToPrograms = { goToPrograms() },
                 elapsedMillis = viewModel.elapsedMillis,
                 restMillisLeft = viewModel.restMillisLeft,
             )
         }
+    val regional = LocalRegionalSettings.current
+    LaunchedEffect(viewModel, regional) { viewModel.formatIn(homeFormats(regional)) }
     LaunchedEffect(uiState.startedWorkoutId) {
         uiState.startedWorkoutId?.let {
             viewModel.startedWorkoutOpened()
@@ -65,3 +85,10 @@ fun HomeRoute(
         onWriteFailureDismiss = viewModel.reviews::writeFailureShown,
     )
 }
+
+private fun homeFormats(regional: RegionalSettings) =
+    HomeFormats(
+        locale = regional.locale,
+        datePattern = DateFormat.getBestDateTimePattern(regional.locale, WEEKDAY_DATE_SKELETON),
+        timePattern = regional.timePattern,
+    )

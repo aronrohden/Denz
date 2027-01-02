@@ -16,8 +16,11 @@ import assertk.assertFailure
 import assertk.assertions.messageContains
 import dk.rohden.denz.R
 import dk.rohden.denz.data.workout.PendingReview
+import dk.rohden.denz.domain.schedule.OccurrenceKey
+import dk.rohden.denz.domain.schedule.SlotKey
 import dk.rohden.denz.domain.timer.RestTimer
 import dk.rohden.denz.domain.workout.ExerciseStatus
+import dk.rohden.denz.recovery.ui.RecoveryPillModel
 import dk.rohden.denz.screenshot.Device
 import dk.rohden.denz.screenshot.MatrixCase
 import dk.rohden.denz.screenshot.MatrixHost
@@ -120,8 +123,11 @@ class HomeScreenScreenshotTest(
                 Home(
                     HomeUiState(
                         workoutLive = true,
-                        activeWorkout = workout,
-                        reviewNotes = listOf(PendingReview("review", "Pull", 2)),
+                        current =
+                            CurrentState.Loaded(
+                                activeWorkout = workout,
+                                reviewNotes = listOf(PendingReview("review", "Pull", 2)),
+                            ),
                     ),
                 )
             }
@@ -131,9 +137,85 @@ class HomeScreenScreenshotTest(
         rule.captureMatrixScreenshot("HomeActiveWorkout", case)
     }
 
+    @Test
+    fun homeWithEveryKindOfWorkoutCardMatchesItsGoldenAndIsAccessible() {
+        val cards =
+            listOf(
+                card("Push", action = CardAction.START, warning = RecoveryPillModel("Chest", 24, 48, 1, emptyList())),
+                card("Pull", status = CardStatus.DONE),
+                card("Mobility", status = CardStatus.SKIPPED, length = CardLength.NoExercises),
+                card("Run", status = CardStatus.IN_PROGRESS),
+            )
+        val nextUp =
+            card("Legs", action = CardAction.START_EARLY).copy(date = CardDate.Tomorrow)
+        rule.setContent {
+            MatrixHost {
+                val loaded = CurrentState.Loaded(todayCards = cards, nextUp = nextUp)
+                Home(HomeUiState(workoutLive = false, current = loaded))
+            }
+        }
+
+        rule.checkAccessibility()
+        rule.captureMatrixScreenshot("HomeWorkoutCards", case)
+    }
+
+    @Test
+    fun homeWithoutAnActiveProgramMatchesItsGoldenAndIsAccessible() {
+        rule.setContent {
+            MatrixHost { Home(HomeUiState(workoutLive = false, current = CurrentState.Loaded(noActiveProgram = true))) }
+        }
+
+        rule.checkAccessibility()
+        rule.captureMatrixScreenshot("HomeEmpty", case)
+    }
+
+    @Test
+    fun homeWithAllOfItsContentInOrderMatchesItsGoldenAndIsAccessible() {
+        val loaded =
+            CurrentState.Loaded(
+                activeWorkout =
+                    ActiveWorkoutModel(
+                        workoutId = "live",
+                        name = "Arms",
+                        startedAt = Instant.EPOCH,
+                        statuses = listOf(ExerciseStatus.CURRENT),
+                        exercise = ActiveExercise("Curl", setNumber = 1, workingSets = 3),
+                    ),
+                reviewNotes = listOf(PendingReview("review", "Push", 2)),
+                todayCards = listOf(card("Pull")),
+                nextUp = card("Legs").copy(date = CardDate.On("Thu, Jan 7, 2027")),
+                otherCards = listOf(OtherCard.Welcome),
+            )
+        rule.setContent { MatrixHost { Home(HomeUiState(workoutLive = true, current = loaded)) } }
+
+        rule.checkAccessibility()
+        rule.captureMatrixScreenshot("HomeFullOrder", case)
+    }
+
+    private fun card(
+        name: String,
+        action: CardAction? = null,
+        status: CardStatus? = null,
+        length: CardLength = CardLength.Minutes(45),
+        warning: RecoveryPillModel? = null,
+    ) = WorkoutCardModel(
+        key = name,
+        occurrence = OccurrenceKey("run", SlotKey("phase", 0, "day"), name),
+        sessionName = name,
+        sessionNumber = 1,
+        date = CardDate.Today,
+        time = "18:00",
+        length = length,
+        position = CardPosition("Strength", "Hypertrophy", 2, 3, 3, 7),
+        action = action,
+        status = status,
+        logId = null,
+        recoveryWarning = warning,
+    )
+
     @Composable
     private fun WelcomeHomeScreen() =
-        Home(HomeUiState(workoutLive = false, welcome = WelcomeUiState(cardVisible = true)))
+        Home(HomeUiState(workoutLive = false, current = CurrentState.Loaded(otherCards = listOf(OtherCard.Welcome))))
 
     @Composable
     private fun Home(uiState: HomeUiState) =
@@ -148,6 +230,11 @@ class HomeScreenScreenshotTest(
                     onOpenWorkout = {},
                     onReview = {},
                     onDismissReview = {},
+                    onOpenCard = {},
+                    onStart = {},
+                    onStartAhead = {},
+                    onStartAheadDismiss = {},
+                    onGoToPrograms = {},
                     elapsedMillis = { 1_920_000 },
                     restMillisLeft = { 58_000 },
                 ),

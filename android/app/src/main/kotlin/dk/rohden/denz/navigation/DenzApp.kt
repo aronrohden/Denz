@@ -37,6 +37,7 @@ import dk.rohden.denz.gyms.ui.GymsViewModel
 import dk.rohden.denz.home.ui.HomeViewModel
 import dk.rohden.denz.logdetail.ui.LogDetailViewModel
 import dk.rohden.denz.plan.ui.PlanPrompts
+import dk.rohden.denz.plan.ui.PlanTab
 import dk.rohden.denz.portable.ui.ImportRequest
 import dk.rohden.denz.portable.ui.ImportViewModel
 import dk.rohden.denz.portable.ui.rememberImportPicker
@@ -94,6 +95,7 @@ fun DenzApp(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val selected = backStackEntry?.destination?.topLevelDestination()
     val showsImport = backStackEntry?.destination?.hasRoute<ImportRoute>() ?: (importRequest != null)
+    val planTabRequests = remember { PlanTabRequests() }
     DenzNavigationScaffold(
         selected = selected,
         onSelect = { navController.open(it, selected) },
@@ -106,7 +108,9 @@ fun DenzApp(
             // A screen opened for another app's file holds only its import.
             startDestination = importRequest?.let { ImportRoute(it.source) } ?: HomeGraph,
         ) {
-            home(navController, homeViewModelProvider)
+            home(navController, homeViewModelProvider, sessionPreviewViewModelProvider) {
+                navController.openPrograms(planTabRequests)
+            }
             plan(
                 navController,
                 exercisesViewModelProvider,
@@ -115,6 +119,7 @@ fun DenzApp(
                 calendarViewModelProvider,
                 sessionPreviewViewModelProvider,
                 onOpenWorkoutLog ?: { navController.navigate(LogDetailRoute(it.logId)) { launchSingleTop = true } },
+                planTabRequests,
             ) {
                 programEditorDestination(navController, programEditorViewModelProvider, exercisePickerViewModelProvider)
                 exerciseEditorDestination(navController, exerciseEditorViewModelProvider)
@@ -182,6 +187,13 @@ internal fun exercisePrompts(exercises: ExercisesViewModel): PlanPrompts {
     )
 }
 
+private fun NavHostController.openPrograms(planTabRequests: PlanTabRequests) {
+    planTabRequests.request(PlanTab.PROGRAMS)
+    open(TopLevelDestination.Plan, TopLevelDestination.Home)
+    // The saved Plan screens may end deeper than its tabs.
+    popBackStack<PlanRoute>(inclusive = false)
+}
+
 private fun NavGraphBuilder.plan(
     navController: NavHostController,
     exercisesViewModelProvider: @Composable () -> ExercisesViewModel,
@@ -190,6 +202,7 @@ private fun NavGraphBuilder.plan(
     calendarViewModelProvider: @Composable (NavBackStackEntry) -> CalendarViewModel,
     sessionPreviewViewModelProvider: @Composable (NavBackStackEntry) -> SessionPreviewViewModel,
     onOpenWorkoutLog: ((WorkoutLogDestination) -> Unit)?,
+    planTabRequests: PlanTabRequests,
     managementDestinations: NavGraphBuilder.() -> Unit,
 ) {
     navigation<PlanGraph>(startDestination = PlanRoute) {
@@ -200,6 +213,7 @@ private fun NavGraphBuilder.plan(
             programsViewModelProvider,
             calendarViewModelProvider,
             onOpenWorkoutLog,
+            planTabRequests,
         )
         sessionPreviewRoute(navController, sessionPreviewViewModelProvider)
         managementDestinations()

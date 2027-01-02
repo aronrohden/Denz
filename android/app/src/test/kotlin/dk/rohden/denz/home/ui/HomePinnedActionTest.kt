@@ -1,11 +1,13 @@
 package dk.rohden.denz.home.ui
 
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import assertk.assertThat
@@ -16,6 +18,7 @@ import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.testing.FakeHomeWorkouts
 import dk.rohden.denz.testing.TALL_CONTENT_ROWS
+import dk.rohden.denz.testing.TestHomeRoute
 import dk.rohden.denz.testing.newHomeViewModel
 import dk.rohden.denz.testing.newTestScope
 import dk.rohden.denz.testing.scrollCurrentViewToEnd
@@ -101,27 +104,29 @@ class HomePinnedActionTest {
         workouts.live.value = null
         showHome()
         startEmpty().assertDoesNotExist()
-        val firstRow = rule.onNodeWithText(workoutRow(0)).fetchSemanticsNode().boundsInRoot
+        // No card is shown before it is known either, so nothing is there to be moved by the button.
+        rule.onNodeWithText(workoutRow(0)).assertDoesNotExist()
+        val toggleBounds = rule.onNodeWithTag(HOME_VIEW_TOGGLE_TAG).fetchSemanticsNode().boundsInRoot
         val viewBounds = currentViewBounds()
 
         workouts.live.value = false
 
         startEmpty().assertIsDisplayed()
-        assertThat(rule.onNodeWithText(workoutRow(0)).fetchSemanticsNode().boundsInRoot).isEqualTo(firstRow)
+        rule.onNodeWithText(workoutRow(0)).assertIsDisplayed()
+        assertThat(rule.onNodeWithTag(HOME_VIEW_TOGGLE_TAG).fetchSemanticsNode().boundsInRoot).isEqualTo(toggleBounds)
         assertThat(currentViewBounds()).isEqualTo(viewBounds)
     }
 
     private fun currentViewBounds() =
-        rule.onNodeWithText(workoutRow(0)).fetchSemanticsNode().let { row ->
-            generateSequence(row) { it.parent }
-                .first { SemanticsProperties.VerticalScrollAxisRange in it.config }
-                .boundsInRoot
-        }
+        rule
+            .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))[0]
+            .fetchSemanticsNode()
+            .boundsInRoot
 
     private fun startEmpty() = rule.onNodeWithText(string(R.string.workout_start_empty))
 
     private fun showHome() {
         val viewModel = newHomeViewModel(scope = scope, workouts = workouts)
-        rule.setContent { DenzTheme { HomeRoute(viewModel, onOpenWorkout = { opened += it }, onOpenLog = {}) } }
+        rule.setContent { DenzTheme { TestHomeRoute(viewModel, onOpenWorkout = { opened += it }, onOpenLog = {}) } }
     }
 }

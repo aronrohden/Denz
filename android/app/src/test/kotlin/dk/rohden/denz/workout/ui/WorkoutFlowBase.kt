@@ -45,6 +45,7 @@ import dk.rohden.denz.calendar.ui.CalendarViewModel
 import dk.rohden.denz.calendar.ui.SessionPreviewViewModel
 import dk.rohden.denz.data.gym.GymWeights
 import dk.rohden.denz.data.schedule.DayTicker
+import dk.rohden.denz.data.schedule.ScheduleRecoveryAdapter
 import dk.rohden.denz.data.schedule.ScheduleRepository
 import dk.rohden.denz.data.schedule.ScheduleResumeEvents
 import dk.rohden.denz.data.schedule.ScheduleWriter
@@ -70,6 +71,7 @@ import dk.rohden.denz.domain.workout.WorkoutExercise
 import dk.rohden.denz.domain.workout.WorkoutSet
 import dk.rohden.denz.exercises.ui.ExercisePickerViewModel
 import dk.rohden.denz.home.ui.HomeViewModel
+import dk.rohden.denz.home.ui.StoreHomeSchedule
 import dk.rohden.denz.home.ui.StoreHomeWorkouts
 import dk.rohden.denz.logdetail.ui.LogDetailViewModel
 import dk.rohden.denz.navigation.DenzApp
@@ -131,6 +133,9 @@ internal abstract class WorkoutFlowBase {
 
     /** Set before the app is shown, to restore it later as after the process has ended. */
     protected var restoration: StateRestorationTester? = null
+
+    /** Set to have the session preview warn about recovery, as Home does. */
+    protected open val previewRecovery: ScheduleRecoveryAdapter? = null
     protected val closed by lazy { ClosedWorkouts(workouts.store) }
 
     protected val workouts by lazy { WorkoutFixture(data, zone = ZoneOffset.UTC) }
@@ -391,6 +396,7 @@ internal abstract class WorkoutFlowBase {
                     FakeHomeStores(welcomeHandled = true),
                     data.scope,
                     homeWorkouts(),
+                    homeSchedule(),
                     createSavedStateHandle(),
                 ),
             )
@@ -403,6 +409,24 @@ internal abstract class WorkoutFlowBase {
             workouts.rest,
             data.exerciseRepository,
             workouts.repository,
+            data.clock,
+        )
+
+    protected fun recoveryAdapter() =
+        ScheduleRecoveryAdapter(
+            data.programRepository,
+            data.recoveryInputsReader,
+            workouts.bridge,
+            Dispatchers.Default,
+        )
+
+    protected fun homeSchedule() =
+        StoreHomeSchedule(
+            schedules,
+            data.programRepository,
+            workouts.bridge,
+            StartActions(workouts.bridge, actions),
+            recoveryAdapter(),
             data.clock,
         )
 
@@ -513,7 +537,7 @@ internal abstract class WorkoutFlowBase {
                     workoutLogging = workouts.bridge,
                     scheduleActions = actions,
                     startActions = StartActions(workouts.bridge, actions),
-                    recoveryAdapter = null,
+                    recoveryAdapter = previewRecovery,
                     clock = data.clock,
                     dispatcher = Dispatchers.Default,
                 ),

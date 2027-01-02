@@ -11,7 +11,9 @@ import assertk.assertions.isEqualTo
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.navigation.navigationItem
+import dk.rohden.denz.testing.FakeHomeSchedule
 import dk.rohden.denz.testing.FakeHomeStores
+import dk.rohden.denz.testing.TestHomeRoute
 import dk.rohden.denz.testing.screenTitle
 import dk.rohden.denz.testing.string
 import dk.rohden.denz.workout.ui.WorkoutFlowBase
@@ -48,13 +50,18 @@ internal class HomeStartEmptyWorkoutTest : WorkoutFlowBase() {
                 FakeHomeStores(welcomeHandled = true),
                 data.scope,
                 homeWorkouts(),
+                FakeHomeSchedule(),
                 SavedStateHandle(),
                 observationScope = data.scope,
             )
         val seen = CopyOnWriteArrayList<Boolean?>()
         data.scope.launch { viewModel.uiState.collect { seen += it.workoutLive } }
 
-        rule.setContent { DenzTheme { HomeRoute(viewModel, onOpenWorkout = {}, onOpenLog = {}) } }
+        rule.setContent {
+            DenzTheme {
+                TestHomeRoute(viewModel)
+            }
+        }
         awaitStored { viewModel.uiState.value.workoutLive == true }
 
         assertThat(seen.distinct()).containsExactly(null, true)

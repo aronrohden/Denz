@@ -17,6 +17,7 @@ import androidx.test.espresso.Espresso
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import dk.rohden.denz.R
+import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.UnitDefaults
@@ -55,10 +56,12 @@ class ProfileNameElsewhereTest {
         val profileViewModel = storage.profileViewModel()
         rule.setContent {
             DenzTheme {
-                DenzApp(
-                    homeViewModelProvider = { homeViewModel },
-                    profileViewModelProvider = { profileViewModel },
-                )
+                ProvideRegionalSettings {
+                    DenzApp(
+                        homeViewModelProvider = { homeViewModel },
+                        profileViewModelProvider = { profileViewModel },
+                    )
+                }
             }
         }
         rule.navigationItem(R.string.profile_title).performClick()

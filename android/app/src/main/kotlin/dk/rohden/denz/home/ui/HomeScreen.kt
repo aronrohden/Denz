@@ -38,6 +38,7 @@ import dk.rohden.denz.designsystem.DenzScaffold
 import dk.rohden.denz.designsystem.MessagePrompt
 import dk.rohden.denz.designsystem.PinnedActionBar
 import dk.rohden.denz.designsystem.theme.DenzMotion
+import dk.rohden.denz.schedule.ui.StartAheadSheet
 import kotlinx.coroutines.flow.drop
 
 const val HOME_VIEW_TOGGLE_TAG = "home_view_toggle"
@@ -96,6 +97,9 @@ fun HomeScreen(
             } else {
                 PagedViews(uiState.selectedView, onSelectView) { view(it, Modifier) }
             }
+        }
+        uiState.startAheadSheet?.let {
+            StartAheadSheet(it, workoutActions.onStartAhead, workoutActions.onStartAheadDismiss)
         }
         if (welcomeSheetOpen) {
             WelcomeSheet(

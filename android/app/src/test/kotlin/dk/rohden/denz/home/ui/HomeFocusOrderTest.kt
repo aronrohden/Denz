@@ -11,6 +11,7 @@ import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.testing.FakeHomeStores
 import dk.rohden.denz.testing.FontScaleCase
+import dk.rohden.denz.testing.TestHomeRoute
 import dk.rohden.denz.testing.inReadingOrder
 import dk.rohden.denz.testing.isControlOrHeading
 import dk.rohden.denz.testing.newHomeViewModel
@@ -45,7 +46,7 @@ class HomeFocusOrderTest(
 
     @Test
     fun controlsOnTheSameLineReceiveFocusFromLeftToRight() {
-        rule.setContent { DenzTheme { HomeRoute(viewModel, onOpenWorkout = {}, onOpenLog = {}) } }
+        rule.setContent { DenzTheme { TestHomeRoute(viewModel) } }
 
         val controls =
             rule
@@ -65,7 +66,7 @@ class HomeFocusOrderTest(
 
     @Test
     fun theWholeScreenIsReadFromTheTopThroughTheCardsToThePinnedAction() {
-        rule.setContent { DenzTheme { HomeRoute(viewModel, onOpenWorkout = {}, onOpenLog = {}) } }
+        rule.setContent { DenzTheme { TestHomeRoute(viewModel) } }
 
         val stops =
             rule
