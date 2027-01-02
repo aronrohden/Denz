@@ -15,5 +15,7 @@ internal fun firstUseProgressViewModel() =
     ProgressViewModel(
         data = { flowOf(ProgressData(hasWorkouts = false, weekWorkouts = 0, weekMuscles = MuscleTotals())) },
         weightUnit = flowOf(WeightUnit.KG),
+        schedule = flowOf(homeSchedule()),
+        performedIn = { flowOf(emptyList()) },
         computation = EmptyCoroutineContext,
     )

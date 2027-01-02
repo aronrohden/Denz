@@ -55,6 +55,17 @@ internal fun ThisWeekSection(
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.semantics { heading() },
         )
+        week.consistency?.let { ConsistencyStrip(it) }
+        if (week.showsVolume) WeekVolume(week, onOpenMuscleGroup)
+    }
+}
+
+@Composable
+private fun WeekVolume(
+    week: ThisWeekModel,
+    onOpenMuscleGroup: (String) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BodyMap(
             week.levels,
             mapDescription(week.muscles),

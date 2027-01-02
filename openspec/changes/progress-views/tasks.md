@@ -11,8 +11,8 @@
 
 ## 2. THIS WEEK shows the consistency strip of sessions done versus planned with extras, in icons and colours that never stand alone
 
-- [ ] 2.1 Deliver the pure `Consistency` rule per design D4 (planned excludes skipped, done, segment order, extra workouts by occurrence key, no active program, empty). Driven by JUnit tests for every "The consistency strip shows sessions done versus planned this week" scenario with fixed dates under da-DK and en-US
-- [ ] 2.2 Deliver the consistency strip in THIS WEEK from the shared projection and the performed-in-range flow, using scheduling's status icon mapping, with the "3/4" text, "+N extra", "N workouts this week", and a merged TalkBack announcement of the ratio and each session's day and status. Verified by ViewModel tests with fake projections and Compose/Roborazzi tests including greyscale and 200%
+- [x] 2.1 Deliver the pure `Consistency` rule per design D4 (planned excludes skipped, done, segment order, extra workouts by occurrence key, no active program, empty). Driven by JUnit tests for every "The consistency strip shows sessions done versus planned this week" scenario with fixed dates under da-DK and en-US
+- [x] 2.2 Deliver the consistency strip in THIS WEEK from the shared projection and the performed-in-range flow, using scheduling's status icon mapping, with the "3/4" text, "+N extra", "N workouts this week", and a merged TalkBack announcement of the ratio and each session's day and status. Verified by ViewModel tests with fake projections and Compose/Roborazzi tests including greyscale and 200%
 - [ ] 2.3 Run `.\gradlew.bat quickCheck` and confirm it passes
 
 ## 3. TRENDS lists recently trained exercises and each opens a Vico trend chart with metrics, range, record markers and point inspection that follows the region, units, brand and TalkBack

@@ -6,6 +6,24 @@
     <string name="home_view_progress">Progress</string>
     <string name="progress_first_use">Your progress appears here after your first finished workout.</string>
     <string name="progress_this_week">This week</string>
+    <string name="progress_consistency_ratio">%1$d/%2$d</string>
+    <plurals name="progress_consistency_extra">
+        <item quantity="one">+%1$d extra</item>
+        <item quantity="other">+%1$d extra</item>
+    </plurals>
+    <plurals name="progress_workouts_this_week">
+        <item quantity="one">%1$d workout this week</item>
+        <item quantity="other">%1$d workouts this week</item>
+    </plurals>
+    <plurals name="progress_consistency_description">
+        <item quantity="one">%1$d of %2$d planned session done this week.</item>
+        <item quantity="other">%1$d of %2$d planned sessions done this week.</item>
+    </plurals>
+    <string name="progress_session_description">%1$s, %2$s.</string>
+    <plurals name="progress_extra_description">
+        <item quantity="one">%1$d extra workout.</item>
+        <item quantity="other">%1$d extra workouts.</item>
+    </plurals>
     <string name="progress_no_workouts_this_week">No workouts yet this week</string>
     <string name="progress_bodyweight_note">Bodyweight sets are not counted in volume until a bodyweight is logged.</string>
     <string name="progress_map_title">This week\'s volume.</string>

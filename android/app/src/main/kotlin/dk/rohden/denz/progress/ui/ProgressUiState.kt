@@ -3,6 +3,7 @@ package dk.rohden.denz.progress.ui
 import androidx.compose.runtime.Immutable
 import dk.rohden.denz.domain.bodymap.BodyMapLevels
 import dk.rohden.denz.domain.bodymap.Emphasis
+import dk.rohden.denz.domain.progress.Consistency
 import dk.rohden.denz.domain.units.WeightUnit
 
 /** The sections of the Progress view, in the order they are shown. */
@@ -58,6 +59,10 @@ data class ThisWeekModel(
     val workouts: Int,
     val needsBodyweight: Boolean,
     val weightUnit: WeightUnit,
+    /** Null when the schedule could not be read. */
+    val consistency: Consistency? = null,
+    /** False before the first finished workout, when only the planned sessions are shown. */
+    val showsVolume: Boolean = true,
 ) : SectionModel {
     override val section: ProgressSection get() = ProgressSection.THIS_WEEK
 

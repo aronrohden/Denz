@@ -4,12 +4,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -22,11 +25,15 @@ import assertk.assertions.containsExactly
 import assertk.assertions.isLessThan
 import dk.rohden.denz.R
 import dk.rohden.denz.domain.bodymap.Emphasis
+import dk.rohden.denz.domain.progress.Consistency
+import dk.rohden.denz.domain.schedule.SessionStatus
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.screenshot.MatrixHost
 import dk.rohden.denz.testing.busyWeek
+import dk.rohden.denz.testing.mixedStrip
 import dk.rohden.denz.testing.muscle
 import dk.rohden.denz.testing.string
+import dk.rohden.denz.testing.strip
 import dk.rohden.denz.testing.thisWeek
 import org.junit.Rule
 import org.junit.Test
@@ -163,6 +170,88 @@ class ProgressViewTest {
         rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)).assertDoesNotExist()
         rule.onNodeWithText(string(R.string.progress_first_use)).assertDoesNotExist()
         rule.onNode(hasScrollToNodeAction()).assertExists()
+    }
+
+    private fun segments(status: SessionStatus) =
+        rule.onAllNodes(hasTestTag("segment_${status.name}"), useUnmergedTree = true)
+
+    private fun showStrip(consistency: Consistency) = show(thisWeek(consistency = consistency))
+
+    @Test
+    fun threeOfFourShowsThreeDoneSegmentsAndOnePlanned() {
+        showStrip(strip(SessionStatus.DONE, SessionStatus.DONE, SessionStatus.DONE, SessionStatus.PLANNED))
+
+        rule.onNodeWithText("3/4").assertIsDisplayed()
+        segments(SessionStatus.DONE).assertCountEquals(3)
+        segments(SessionStatus.PLANNED).assertCountEquals(1)
+        rule.onNode(hasText("extra", substring = true)).assertDoesNotExist()
+    }
+
+    @Test
+    fun missedAndSkippedSessionsHaveSegmentsOfTheirOwn() {
+        showStrip(strip(SessionStatus.DONE, SessionStatus.DONE, SessionStatus.MISSED, SessionStatus.SKIPPED))
+
+        rule.onNodeWithText("2/3").assertIsDisplayed()
+        segments(SessionStatus.DONE).assertCountEquals(2)
+        segments(SessionStatus.MISSED).assertCountEquals(1)
+        segments(SessionStatus.SKIPPED).assertCountEquals(1)
+    }
+
+    @Test
+    fun aQuickWorkoutShowsAsAnExtra() {
+        showStrip(strip(SessionStatus.DONE, SessionStatus.DONE, SessionStatus.DONE, extra = 1))
+
+        rule.onNodeWithText("3/3").assertIsDisplayed()
+        rule.onNodeWithText("+1 extra").assertIsDisplayed()
+    }
+
+    @Test
+    fun withoutAProgramTheWorkoutsAreCountedWithoutARatio() {
+        showStrip(Consistency.WorkoutsOnly(2))
+
+        rule.onNodeWithText("2 workouts this week").assertIsDisplayed()
+        rule.onNode(hasText("/", substring = true)).assertDoesNotExist()
+    }
+
+    @Test
+    fun theStripIsAnnouncedWithTheRatioAndEachSessionsDayAndStatus() {
+        showStrip(strip(SessionStatus.DONE, SessionStatus.DONE, SessionStatus.DONE, SessionStatus.PLANNED))
+
+        rule.onNodeWithText("3/4").assert(
+            hasContentDescription(
+                "3 of 4 planned sessions done this week. Monday, done. Tuesday, done. Wednesday, done. " +
+                    "Thursday, planned.",
+            ),
+        )
+    }
+
+    @Test
+    fun beforeTheFirstWorkoutTheStripStandsUnderTheMessageWithoutAMap() {
+        val week =
+            ThisWeekModel(
+                emptyList(),
+                0,
+                false,
+                WeightUnit.KG,
+                strip(SessionStatus.PLANNED),
+                showsVolume = false,
+            )
+        show(ProgressUiState(ProgressUiState.sections(SectionState.Ready(week)), firstUse = true))
+
+        rule.onNodeWithText(string(R.string.progress_first_use)).assertIsDisplayed()
+        rule.onNodeWithText("0/1").assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.progress_no_workouts_this_week)).assertDoesNotExist()
+        rule.onNode(hasContentDescription("This week's volume", substring = true)).assertDoesNotExist()
+    }
+
+    @Test
+    fun theStripIsReachableAtTwiceTheFontSize() {
+        RuntimeEnvironment.setFontScale(2f)
+        showStrip(mixedStrip())
+
+        rule.onNodeWithText("1/4").assertIsDisplayed()
+        rule.onNodeWithText("+1 extra").assertIsDisplayed()
+        SessionStatus.entries.forEach { segments(it).assertCountEquals(1) }
     }
 
     @Test

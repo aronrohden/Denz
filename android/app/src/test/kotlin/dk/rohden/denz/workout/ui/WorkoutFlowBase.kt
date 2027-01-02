@@ -394,6 +394,8 @@ internal abstract class WorkoutFlowBase {
                     Dispatchers.Default,
                 ),
                 data.preferences,
+                schedules,
+                workouts.bridge,
                 Dispatchers.Default,
             )
         }
