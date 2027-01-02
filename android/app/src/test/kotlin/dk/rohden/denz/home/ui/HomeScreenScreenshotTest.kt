@@ -10,11 +10,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import assertk.assertFailure
 import assertk.assertions.messageContains
@@ -34,6 +39,7 @@ import dk.rohden.denz.screenshot.MatrixHost
 import dk.rohden.denz.screenshot.captureMatrixScreenshot
 import dk.rohden.denz.screenshot.checkAccessibility
 import dk.rohden.denz.screenshot.exemptingRepeatedChips
+import dk.rohden.denz.screenshot.theToggleAboveAScrolledCard
 import dk.rohden.denz.testing.NoScheduleActions
 import dk.rohden.denz.testing.NoWelcomeActions
 import dk.rohden.denz.testing.string
@@ -171,7 +177,10 @@ class HomeScreenScreenshotTest(
             }
         }
 
-        rule.checkAccessibility(exemptingRepeatedChips(TARGETS.map { it.name }))
+        // On a tablet at the largest font, the pinned action cuts off the second card's duration, and the sliver that
+        // is left is measured as text of the background's colour.
+        val cut = if (case.device == Device.Tablet && case.fontScale > 1f) listOf("~45 min") else emptyList()
+        rule.checkAccessibility(exemptingRepeatedChips(TARGETS.map { it.name }, cut))
         rule.captureMatrixScreenshot("HomeWorkoutCards", case)
     }
 
@@ -245,9 +254,6 @@ class HomeScreenScreenshotTest(
             HomeUiState(workoutLive = false, current = CurrentState.Loaded(otherCards = listOf(OtherCard.Welcome))),
         )
 
-    @Composable
-    private fun ScreenshotHome(uiState: HomeUiState) = ScreenshotHome(uiState, case.device == Device.Tablet)
-
     companion object {
         private val MISSED =
             listOf(
@@ -267,7 +273,7 @@ class HomeScreenScreenshotTest(
     }
 }
 
-/** Home on a phone on its side at twice the font size, where both views are side by side. */
+/** Home on a phone on its side at twice the font size. */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 class HomeLandscapeScreenshotTest(
     private val case: MatrixCase,
@@ -294,19 +300,36 @@ class HomeLandscapeScreenshotTest(
                 nextUp = card("Legs", action = CardAction.START_EARLY).copy(date = CardDate.Tomorrow),
             )
         rule.setContent {
-            MatrixHost { ScreenshotHome(HomeUiState(workoutLive = false, current = loaded), expanded = true) }
+            MatrixHost { ScreenshotHome(HomeUiState(workoutLive = false, current = loaded)) }
         }
 
         // At this height the card's Start is below the first screen.
         rule
-            .onAllNodes(hasScrollToNodeAction())[0]
-            .performScrollToNode(hasText(string(R.string.program_start)) and hasClickAction())
+            .onNode(
+                hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange),
+            ).performScrollToNode(hasText(string(R.string.program_start)) and hasClickAction())
+        // That can leave Start behind the pinned action, above which a further scroll takes it.
+        val start = rule.onNode(hasText(string(R.string.program_start)) and hasClickAction())
+        val pinned = rule.onNodeWithText(string(R.string.workout_start_empty))
+        repeat(SCROLL_STEPS) {
+            val covered = start.fetchSemanticsNode().boundsInRoot.bottom - pinned.fetchSemanticsNode().boundsInRoot.top
+            if (covered > 0) {
+                rule
+                    .onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+                    .performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, covered) }
+            }
+        }
 
-        rule.checkAccessibility(exemptingRepeatedChips(TARGETS.map { it.name }))
+        val toggle = listOf(string(R.string.home_view_current), string(R.string.home_view_progress))
+        rule.checkAccessibility(
+            exemptingRepeatedChips(TARGETS.map { it.name }, extra = listOf(theToggleAboveAScrolledCard(toggle))),
+        )
         rule.captureMatrixScreenshot("HomeWorkoutCardsLandscape", case)
     }
 
     companion object {
+        private const val SCROLL_STEPS = 3
+
         @JvmStatic
         @Parameters(name = "{0}")
         fun cases(): List<MatrixCase> = MatrixCase.of(Device.Landscape).filter { it.fontScale == 2.0f }
@@ -353,28 +376,25 @@ private fun card(
 )
 
 @Composable
-private fun ScreenshotHome(
-    uiState: HomeUiState,
-    expanded: Boolean,
-) = HomeScreen(
-    uiState = uiState,
-    expanded = expanded,
-    onSelectView = {},
-    onStartEmpty = {},
-    welcomeActions = NoWelcomeActions,
-    workoutActions =
-        HomeWorkoutActions(
-            onOpenWorkout = {},
-            onReview = {},
-            onDismissReview = {},
-            onOpenCard = {},
-            onStart = {},
-            onStartAhead = {},
-            onStartAheadDismiss = {},
-            onGoToPrograms = {},
-            onOpenMuscleGroup = {},
-            elapsedMillis = { 1_920_000 },
-            restMillisLeft = { 58_000 },
-            schedule = NoScheduleActions,
-        ),
-)
+private fun ScreenshotHome(uiState: HomeUiState) =
+    HomeScreen(
+        uiState = uiState,
+        onSelectView = {},
+        onStartEmpty = {},
+        welcomeActions = NoWelcomeActions,
+        workoutActions =
+            HomeWorkoutActions(
+                onOpenWorkout = {},
+                onReview = {},
+                onDismissReview = {},
+                onOpenCard = {},
+                onStart = {},
+                onStartAhead = {},
+                onStartAheadDismiss = {},
+                onGoToPrograms = {},
+                onOpenMuscleGroup = {},
+                elapsedMillis = { 1_920_000 },
+                restMillisLeft = { 58_000 },
+                schedule = NoScheduleActions,
+            ),
+    )

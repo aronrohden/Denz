@@ -3,7 +3,6 @@ package dk.rohden.denz.workout.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -22,14 +21,14 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.unit.DpRect
 import assertk.assertThat
 import assertk.assertions.contains
 import assertk.assertions.containsExactly
+import assertk.assertions.isCloseTo
 import assertk.assertions.isEqualTo
+import assertk.assertions.isTrue
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DenzTheme
@@ -125,6 +124,7 @@ class WorkoutHistoryScreenTest {
                 primary = PrimaryAction.SetDone("set-1"),
                 weightUnit = weightUnit,
                 updatingRecords = updatingRecords,
+                gym = WorkoutGymModel(name = "Home"),
             )
         rule.setContent {
             DenzTheme {
@@ -260,6 +260,7 @@ class WorkoutHistoryScreenTest {
                 currentExerciseId = "press".takeIf { primary is PrimaryAction.SetDone },
                 primary = primary,
                 updatingRecords = 40,
+                gym = WorkoutGymModel(name = "Home"),
             )
         rule.setContent {
             DenzTheme {
@@ -285,8 +286,8 @@ class WorkoutHistoryScreenTest {
     fun aRecalculationIsToldOnceWhenEverySetIsDone() =
         assertProgressOnce(listOf(set(1, null).copy(status = SetProgress.COMPLETED)), PrimaryAction.Finish)
 
-    /** Starts a recalculation on the shown screen, and returns the bounds of the pill. */
-    private fun assertThePillMovesNothing(gymName: String?): DpRect {
+    /** Starts a recalculation on the shown screen, which may not move the content below the gym. */
+    private fun startRecalculation(gymName: String) {
         var state by
             mutableStateOf(
                 WorkoutUiState(
@@ -315,37 +316,51 @@ class WorkoutHistoryScreenTest {
         val before = rule.onNodeWithTag(WORKOUT_CONTENT_TAG).getBoundsInRoot()
 
         state = state.copy(updatingRecords = 40)
+        rule.waitForIdle()
+
+        assertThat(rule.onNodeWithTag(WORKOUT_CONTENT_TAG).getBoundsInRoot()).isEqualTo(before)
+    }
+
+    private fun gymChip(gymName: String) = rule.onNodeWithText("Training at: $gymName")
+
+    /** The line is spoken with its percentage, 40% filled, on the chip's bottom edge and below the gym's name. */
+    private fun assertALineOnTheChip(gymName: String) {
+        startRecalculation(gymName)
+
+        rule.onNodeWithText("Updating records 40%", useUnmergedTree = true).assertDoesNotExist()
+        val line = rule.onNodeWithContentDescription("Updating records 40%")
+        line.assertIsDisplayed()
+        val bounds = line.getUnclippedBoundsInRoot()
+        val chip = gymChip(gymName).getUnclippedBoundsInRoot()
+        assertThat(bounds.bottom.value).isCloseTo(chip.bottom.value, 1f)
+        assertThat(bounds.left >= chip.left && bounds.right <= chip.right && bounds.top >= chip.top).isTrue()
+        val name =
+            rule
+                .onNode(hasText("Training at:", substring = true), useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+        assertThat(bounds.top >= name.bottom).isTrue()
+    }
+
+    @Test
+    fun thePillShowsBesideTheGymWhereItFitsAndMovesNothing() {
+        startRecalculation(gymName = "Home")
 
         val pill = rule.onNodeWithText("Updating records 40%")
         pill.assertIsDisplayed()
-        assertThat(rule.onNodeWithTag(WORKOUT_CONTENT_TAG).getBoundsInRoot()).isEqualTo(before)
-        return pill.getBoundsInRoot()
-    }
-
-    /** A tap where the pill lies over the gym chip is still a tap on the chip. */
-    private fun assertTheChipTakesATapThrough(pill: DpRect) {
-        rule.onRoot().performTouchInput {
-            click(Offset(((pill.left + pill.right) / 2).toPx(), ((pill.top + pill.bottom) / 2).toPx()))
-        }
-
-        rule.onNodeWithText(string(R.string.workout_gym_title)).assertIsDisplayed()
+        assertThat(pill.getUnclippedBoundsInRoot().left >= gymChip("Home").getUnclippedBoundsInRoot().right).isTrue()
+        rule.onNodeWithContentDescription("Updating records 40%").assertDoesNotExist()
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h891dp")
-    fun theUpdatingPillMovesNothingBelowAtLargeText() {
+    fun atLargeTextWhereThePillDoesNotFitALineOnTheGymChipTellsTheProgress() {
         RuntimeEnvironment.setFontScale(2f)
 
-        assertTheChipTakesATapThrough(assertThePillMovesNothing(gymName = null))
+        assertALineOnTheChip(gymName = "Home")
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h891dp")
-    fun theUpdatingPillMovesNothingBelowBesideALongGymName() {
-        assertTheChipTakesATapThrough(
-            assertThePillMovesNothing(gymName = "Copenhagen Central Strength and Conditioning Club"),
-        )
-    }
+    fun besideALongGymNameALineOnTheGymChipTellsTheProgress() =
+        assertALineOnTheChip(gymName = "Copenhagen Central Strength and Conditioning Club")
 
     @Test
     fun aRecalculationShowsItsProgressWithThePreviousRecordOfTheCurrentSet() {

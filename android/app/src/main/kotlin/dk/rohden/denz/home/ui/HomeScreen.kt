@@ -3,7 +3,6 @@ package dk.rohden.denz.home.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,13 +40,13 @@ import dk.rohden.denz.designsystem.theme.DenzMotion
 import dk.rohden.denz.schedule.ui.PushScopeSheet
 import dk.rohden.denz.schedule.ui.StartAheadSheet
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNot
 
 const val HOME_VIEW_TOGGLE_TAG = "home_view_toggle"
 
 @Composable
 fun HomeScreen(
     uiState: HomeUiState,
-    expanded: Boolean,
     onSelectView: (HomeView) -> Unit,
     onStartEmpty: () -> Unit,
     welcomeActions: WelcomeActions,
@@ -69,7 +68,7 @@ fun HomeScreen(
     ) { padding ->
         val layoutDirection = LocalLayoutDirection.current
         val listPadding = PaddingValues(bottom = padding.calculateBottomPadding())
-        val view: @Composable (HomeView, Modifier) -> Unit = { view, viewModifier ->
+        val view: @Composable (HomeView) -> Unit = { view ->
             when (view) {
                 HomeView.CURRENT -> {
                     CurrentView(
@@ -78,12 +77,11 @@ fun HomeScreen(
                         onSetWelcome = { welcomeSheetOpen = true },
                         onWelcomeLater = welcomeActions.onHandled,
                         contentPadding = listPadding,
-                        modifier = viewModifier,
                     )
                 }
 
                 HomeView.PROGRESS -> {
-                    ProgressHost(viewModifier) { progressContent(listPadding) }
+                    ProgressHost { progressContent(listPadding) }
                 }
             }
         }
@@ -94,13 +92,7 @@ fun HomeScreen(
                 end = padding.calculateEndPadding(layoutDirection),
             ),
         ) {
-            if (expanded) {
-                Row {
-                    HomeView.entries.forEach { view(it, Modifier.weight(1f)) }
-                }
-            } else {
-                PagedViews(uiState.selectedView, onSelectView) { view(it, Modifier) }
-            }
+            PagedViews(uiState.selectedView, onSelectView) { view(it) }
         }
         ScheduleSheets(uiState, workoutActions)
         if (welcomeSheetOpen) {
@@ -151,8 +143,11 @@ private fun ColumnScope.PagedViews(
     LaunchedEffect(selectedView) {
         pagerState.animateScrollToPage(selectedView.ordinal, animationSpec = DenzMotion.ComponentFloat)
     }
+    // Each time scrolling stops, as a drag can take an animation back to the page it left, which settles nothing new.
     LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.settledPage }.drop(1).collect { selectView(HomeView.entries[it]) }
+        snapshotFlow { pagerState.isScrollInProgress }.drop(1).filterNot { it }.collect {
+            selectView(HomeView.entries[pagerState.settledPage])
+        }
     }
     ViewToggle(selectedView, onSelectView)
     HorizontalPager(state = pagerState, modifier = Modifier.weight(1f).fillMaxWidth()) { page(HomeView.entries[it]) }

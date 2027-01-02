@@ -14,10 +14,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dk.rohden.denz.data.workout.PendingReview
 import dk.rohden.denz.designsystem.AutoFinishNote
 import dk.rohden.denz.designsystem.DenzIcons
+
+private const val NAME_LINES = 3
 
 @Composable
 internal fun ReviewNote(
@@ -32,7 +35,12 @@ internal fun ReviewNote(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(painterResource(DenzIcons.Warning.drawable), contentDescription = null, Modifier.size(24.dp))
-                Text(review.name, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = review.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = NAME_LINES,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             AutoFinishNote(
                 skippedExercises = review.skippedExercises,

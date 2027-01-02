@@ -2,7 +2,9 @@ package dk.rohden.denz.home.ui
 
 import assertk.assertThat
 import assertk.assertions.containsExactly
+import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
+import assertk.assertions.isNotEmpty
 import assertk.assertions.isNull
 import dk.rohden.denz.domain.program.SetKind
 import dk.rohden.denz.domain.workout.ExerciseStatus
@@ -48,5 +50,18 @@ class HomeMapperTest {
         val workout = liveWorkout().copy(currentExerciseId = null, currentSetId = null)
 
         assertThat(HomeMapper.activeWorkout(workout, emptyList()).exercise).isNull()
+    }
+
+    @Test
+    fun aWorkoutWithoutExercisesIsToldApartFromOneWithNothingPending() {
+        val done = liveWorkout().copy(currentExerciseId = null, currentSetId = null)
+
+        val empty = HomeMapper.activeWorkout(done.copy(exercises = emptyList()), emptyList())
+
+        assertThat(empty.statuses).isEmpty()
+        assertThat(empty.exercise).isNull()
+        val nothingPending = HomeMapper.activeWorkout(done, emptyList())
+        assertThat(nothingPending.statuses).isNotEmpty()
+        assertThat(nothingPending.exercise).isNull()
     }
 }

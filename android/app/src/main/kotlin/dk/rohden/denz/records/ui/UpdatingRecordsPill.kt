@@ -49,7 +49,6 @@ fun UpdatingRecordsPill(
     percent: Int,
     modifier: Modifier = Modifier,
 ) {
-    // Not a Surface, which would keep touches from what the pill lies over.
     Text(
         text = stringResource(R.string.record_updating, percent),
         style = MaterialTheme.typography.labelLarge,

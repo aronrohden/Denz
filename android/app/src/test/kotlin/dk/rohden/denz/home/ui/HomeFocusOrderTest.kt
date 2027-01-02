@@ -3,6 +3,8 @@ package dk.rohden.denz.home.ui
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import assertk.assertThat
@@ -55,10 +57,13 @@ class HomeFocusOrderTest(
                 .inReadingOrder()
                 .filter { SemanticsActions.OnClick in it.config && it.layoutInfo.isPlaced }
                 .map { it.boundsInRoot }
+        // Content scrolls on behind the pinned action, which is not on a line with it.
+        val pinned = rule.onNode(hasText(string(R.string.workout_start_empty)) and hasClickAction())
+        val pinnedBounds = pinned.fetchSemanticsNode().boundsInRoot
         val outOfOrder =
             controls.zipWithNext().filter { (previous, next) ->
                 val sameLine = next.top < previous.bottom && next.bottom > previous.top
-                sameLine && next.left < previous.left
+                sameLine && next != pinnedBounds && next.left < previous.left
             }
 
         assertThat(outOfOrder).isEmpty()

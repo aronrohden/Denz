@@ -63,7 +63,7 @@ internal fun ActiveWorkoutCard(
                     ProgressStrip(workout.statuses, progressSummary(workout.statuses, workout.exercise?.name))
                 }
             }
-            Text(exerciseText(workout.exercise), style = MaterialTheme.typography.titleLarge)
+            Text(exerciseText(workout), style = MaterialTheme.typography.titleLarge)
             Button(onClick = open, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.home_active_resume))
             }
@@ -72,8 +72,12 @@ internal fun ActiveWorkoutCard(
 }
 
 @Composable
-private fun exerciseText(exercise: ActiveExercise?): String {
-    if (exercise == null) return stringResource(R.string.home_active_all_done)
+private fun exerciseText(workout: ActiveWorkoutModel): String {
+    val exercise =
+        workout.exercise
+            ?: return stringResource(
+                if (workout.statuses.isEmpty()) R.string.home_card_no_exercises else R.string.home_active_all_done,
+            )
     val name = exercise.name ?: stringResource(R.string.workout_exercise_missing)
     return exercise.setNumber
         ?.let { stringResource(R.string.home_active_set, name, it, exercise.workingSets) }

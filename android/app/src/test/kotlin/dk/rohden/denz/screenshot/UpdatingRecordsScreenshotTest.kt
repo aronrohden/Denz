@@ -2,7 +2,7 @@ package dk.rohden.denz.screenshot
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.domain.exercise.ExerciseName
 import dk.rohden.denz.domain.workout.SetField
@@ -21,7 +21,7 @@ import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.ParameterizedRobolectricTestRunner.Parameters
 
-/** The "Updating records" pill at the largest font, where there is no room for it beside the gym chip. */
+/** "Updating records" at the largest font, where there is no room for its pill beside the gym chip. */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 class UpdatingRecordsScreenshotTest(
     private val case: MatrixCase,
@@ -34,7 +34,7 @@ class UpdatingRecordsScreenshotTest(
     val rule = createComposeRule()
 
     @Test
-    fun theUpdatingPillMatchesItsGoldenAndIsAccessible() {
+    fun theUpdatingLineMatchesItsGoldenAndIsAccessible() {
         val set =
             WorkoutSetModel(
                 id = "one",
@@ -67,7 +67,7 @@ class UpdatingRecordsScreenshotTest(
             }
         }
 
-        rule.onNodeWithText("Updating records 40%").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Updating records 40%").assertIsDisplayed()
         rule.checkAccessibility(exemptingTheValueFieldsFromContrast("8", "60", "Reps", "Weight (kg)"))
         rule.captureMatrixScreenshot("WorkoutUpdatingRecords", case)
     }

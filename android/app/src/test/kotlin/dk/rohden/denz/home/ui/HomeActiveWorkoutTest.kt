@@ -55,7 +55,7 @@ internal class HomeActiveWorkoutTest : WorkoutFlowBase() {
         rule.onNodeWithText(string(R.string.workout_start_empty)).performClick()
         awaitText(string(R.string.workout_no_exercises))
         rule.runOnIdle { exercises.forEach { workouts.store.apply(AddExercise(it)) } }
-        awaitExercise(PRESS)
+        if (exercises.isNotEmpty()) awaitExercise(PRESS)
         awaitStored { workouts.restInfo.info.value.size == exercises.size }
     }
 
@@ -184,6 +184,16 @@ internal class HomeActiveWorkoutTest : WorkoutFlowBase() {
         minimise()
 
         card(string(R.string.home_active_all_done)).assertIsDisplayed()
+        resume().assertIsDisplayed()
+    }
+
+    @Test
+    fun aWorkoutWithoutExercisesSaysSoAndStillOffersResume() {
+        startWorkout()
+        minimise()
+
+        card(string(R.string.home_card_no_exercises)).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.home_active_all_done)).assertDoesNotExist()
         resume().assertIsDisplayed()
     }
 

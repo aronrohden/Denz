@@ -41,6 +41,7 @@ data class ActiveWorkoutModel(
     val workoutId: String,
     val name: String,
     val startedAt: Instant,
+    /** Empty when the workout has no exercises. */
     val statuses: List<ExerciseStatus>,
     /** Null when nothing is pending. */
     val exercise: ActiveExercise?,

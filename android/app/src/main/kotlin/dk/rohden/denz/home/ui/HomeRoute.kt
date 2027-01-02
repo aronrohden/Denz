@@ -1,7 +1,6 @@
 package dk.rohden.denz.home.ui
 
 import android.text.format.DateFormat
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -9,7 +8,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.window.core.layout.WindowSizeClass
 import dk.rohden.denz.designsystem.LocalRegionalSettings
 import dk.rohden.denz.designsystem.RegionalSettings
 import dk.rohden.denz.domain.schedule.OccurrenceKey
@@ -36,12 +34,6 @@ fun HomeRoute(
                 onHandled = viewModel::markWelcomeHandled,
             )
         }
-    val expanded =
-        currentWindowAdaptiveInfoV2()
-            .windowSizeClass
-            .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
-    // Both views are shown, so that narrowing the window again starts on Current.
-    LaunchedEffect(expanded) { if (expanded) viewModel.selectView(HomeView.CURRENT) }
     val workoutActions =
         rememberWorkoutActions(viewModel, onOpenWorkout, onOpenLog, onOpenPreview, onGoToPrograms, onOpenMuscleGroup)
     val regional = LocalRegionalSettings.current
@@ -54,7 +46,6 @@ fun HomeRoute(
     }
     HomeScreen(
         uiState = uiState,
-        expanded = expanded,
         onSelectView = viewModel::selectView,
         onStartEmpty = viewModel::startEmpty,
         welcomeActions = welcomeActions,

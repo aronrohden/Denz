@@ -61,20 +61,20 @@ private fun ComponentActivity.rootInsets(): WindowInsetsCompat = ViewCompat.getR
  * Asserts that the shown screen keeps its text, icons and touch targets out of the system bar and cutout
  * insets: every shown node outside the scrolling content together with the first content row at rest, and
  * again with the last content row once the content is scrolled to its end (which hides the bottom bar).
- * The content is scrolled back to its top afterwards. The content can be empty, as Home's is when no card applies.
+ * The content is scrolled back to its top afterwards.
  */
 fun AndroidComposeTestRule<*, out ComponentActivity>.assertScreenClearOfSystemBarsAndCutout() {
     val safeArea = runOnIdle { activity.safeArea() }
     val list = onNode(verticalList)
-    val firstRow = list.rows().minByOrNull { it.boundsInWindow.top }
-    val outside = (fixedKeyNodes() + listOfNotNull(firstRow)).outsideOf(safeArea).toMutableList()
+    // Home's cards are read from storage after the screen shows.
+    waitUntil { list.rows().isNotEmpty() }
+    val outside = (fixedKeyNodes() + list.rows().minBy { it.boundsInWindow.top }).outsideOf(safeArea).toMutableList()
     repeat(MAX_SWIPES_TO_END) {
         if (!list.fetchSemanticsNode().isScrolledToEnd()) list.performTouchInput { swipeUp() }
     }
     waitForIdle()
-    val lastRow = list.rows().maxByOrNull { it.boundsInWindow.bottom }
-    outside += (fixedKeyNodes() + listOfNotNull(lastRow)).outsideOf(safeArea)
-    if (firstRow != null) list.performScrollToIndex(0)
+    outside += (fixedKeyNodes() + list.rows().maxBy { it.boundsInWindow.bottom }).outsideOf(safeArea)
+    list.performScrollToIndex(0)
     waitForIdle()
 
     assertThat(outside, name = "nodes outside the safe area $safeArea").isEmpty()

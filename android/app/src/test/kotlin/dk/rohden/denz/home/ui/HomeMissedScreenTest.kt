@@ -25,6 +25,7 @@ import dk.rohden.denz.domain.schedule.SessionStatus
 import dk.rohden.denz.testing.FakeHomeSchedule
 import dk.rohden.denz.testing.HOME_TODAY
 import dk.rohden.denz.testing.TestHomeRoute
+import dk.rohden.denz.testing.assertIsCutAfterLines
 import dk.rohden.denz.testing.homeSchedule
 import dk.rohden.denz.testing.newHomeViewModel
 import dk.rohden.denz.testing.newTestScope
@@ -128,6 +129,15 @@ class HomeMissedScreenTest {
         assertThat(read.first()).isEqualTo("Legs")
         assertThat(read).doesNotContain(missedText(1, "Strength"))
         rule.onNodeWithText(missedText(1, "Strength")).assertIsDisplayed()
+    }
+
+    @Test
+    fun anOverLongProgramNameIsCut() {
+        val program = "Strength and conditioning block ".repeat(10)
+
+        show(missed("Pull", 1, program), legs)
+
+        rule.onNodeWithText(missedText(1, program), useUnmergedTree = true).assertIsCutAfterLines(3)
     }
 
     private fun missed(

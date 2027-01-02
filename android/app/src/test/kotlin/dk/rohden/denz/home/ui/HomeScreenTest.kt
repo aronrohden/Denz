@@ -192,6 +192,40 @@ class HomeScreenTest {
     }
 
     @Test
+    fun aDragBackBeforeTheAnimationEndsLeavesTheToggleOnCurrent() {
+        showHome()
+        rule.mainClock.autoAdvance = false
+        rule.toggle(PROGRESS).performClick()
+        rule.mainClock.advanceTimeBy(SOME_FRAMES_MILLIS)
+
+        rule.onRoot().performTouchInput { swipeRight() }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+
+        rule.toggle(CURRENT).assertIsSelected()
+        rule.onNodeWithText(PLACEHOLDER).assertDoesNotExist()
+        assertThat(viewModel.uiState.value.selectedView).isEqualTo(HomeView.CURRENT)
+        rule.toggle(PROGRESS).performClick()
+        rule.onNodeWithText(PLACEHOLDER).assertIsDisplayed()
+    }
+
+    @Test
+    fun tappingCurrentBeforeTheAnimationToProgressEndsShowsCurrent() {
+        showHome()
+        rule.mainClock.autoAdvance = false
+        rule.toggle(PROGRESS).performClick()
+        rule.mainClock.advanceTimeBy(MOST_OF_THE_ANIMATION_MILLIS)
+
+        rule.toggle(CURRENT).performClick()
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+
+        rule.toggle(CURRENT).assertIsSelected()
+        rule.onNodeWithText(PLACEHOLDER).assertDoesNotExist()
+        assertThat(viewModel.uiState.value.selectedView).isEqualTo(HomeView.CURRENT)
+    }
+
+    @Test
     fun aDragOnContentThatScrollsSidewaysMovesTheContentAndStaysOnProgress() {
         var moved = 0f
         var selected by mutableStateOf(HomeView.PROGRESS)
@@ -199,7 +233,6 @@ class HomeScreenTest {
             DenzTheme {
                 HomeScreen(
                     uiState = HomeUiState(selectedView = selected, workoutLive = false),
-                    expanded = false,
                     onSelectView = { selected = it },
                     onStartEmpty = {},
                     welcomeActions = NoWelcomeActions,
@@ -327,6 +360,8 @@ class HomeScreenTest {
         const val PROGRESS = "Progress"
         const val WORKOUT = "Workout content"
         const val CHART = "chart"
+        const val SOME_FRAMES_MILLIS = 48L
+        const val MOST_OF_THE_ANIMATION_MILLIS = 160L
         const val INITIALIZATION_TIMEOUT_MILLIS = 5_000L
         val CREATED_AT: Instant = Instant.parse("2026-12-15T08:00:00Z")
     }

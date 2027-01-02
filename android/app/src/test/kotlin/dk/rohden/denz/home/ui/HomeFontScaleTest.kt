@@ -68,11 +68,8 @@ class HomeFontScaleTest(
 
         rule.screenTitle(R.string.home_title).assertIsDisplayed()
         TopLevelDestination.entries.forEach { rule.navigationItem(it.label).assertIsDisplayed() }
-        // Both views are side by side in an expanded window, without a toggle.
-        if (case.widthDp < EXPANDED_WIDTH_DP) {
-            listOf(R.string.home_view_current, R.string.home_view_progress).forEach {
-                rule.onNodeWithText(string(it)).assertIsDisplayed()
-            }
+        listOf(R.string.home_view_current, R.string.home_view_progress).forEach {
+            rule.onNodeWithText(string(it)).assertIsDisplayed()
         }
         val pinnedAction = rule.onNodeWithText(string(R.string.workout_start_empty)).assertIsDisplayed()
         assertThat(pinnedAction.bounds().left).isGreaterThanOrEqualTo(0f)
@@ -89,10 +86,13 @@ class HomeFontScaleTest(
 
         rule.scrollCurrentViewToEnd()
 
+        // The empty message's button is the last of the content, which ends above the pinned action.
+        val last = rule.onNodeWithText(string(R.string.home_empty_programs)).assertIsDisplayed()
+        assertThat(last.bounds().bottom).isLessThanOrEqualTo(startEmptyTop())
+        // On a phone on its side the message can fill what the toggle leaves, so the row is scrolled back to.
+        currentList().performScrollToNode(hasText(workoutRow(TALL_CONTENT_ROWS - 1)))
         val lastRow = rule.onNodeWithText(workoutRow(TALL_CONTENT_ROWS - 1)).assertIsDisplayed()
-
-        val pinnedAction = rule.onNodeWithText(string(R.string.workout_start_empty)).assertIsDisplayed()
-        assertThat(lastRow.bounds().bottom).isLessThanOrEqualTo(pinnedAction.bounds().top)
+        assertThat(lastRow.bounds().bottom).isLessThanOrEqualTo(startEmptyTop())
         scope.cancel()
     }
 
@@ -141,11 +141,7 @@ class HomeFontScaleTest(
         button: SemanticsMatcher,
         pinned: Boolean = true,
     ) {
-        // The Current view, which is first in the tree, is the list that scrolls.
-        val list =
-            rule.onAllNodes(
-                hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange),
-            )[0]
+        val list = currentList()
         list.performScrollToNode(button)
         // That can leave the button behind the pinned action, above which a further scroll takes it.
         // The bounds are cut off at the screen's edge, so one step may not be enough.
@@ -163,6 +159,12 @@ class HomeFontScaleTest(
         }
         assertNothingClipped()
     }
+
+    // The Current view is the list that scrolls up and down.
+    private fun currentList() =
+        rule.onNode(
+            hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange),
+        )
 
     private fun startEmptyTop() =
         rule
@@ -192,7 +194,6 @@ class HomeFontScaleTest(
     private fun SemanticsNodeInteraction.bounds() = fetchSemanticsNode().boundsInRoot
 
     companion object {
-        private const val EXPANDED_WIDTH_DP = 840
         private const val SCROLL_STEPS = 3
 
         @JvmStatic

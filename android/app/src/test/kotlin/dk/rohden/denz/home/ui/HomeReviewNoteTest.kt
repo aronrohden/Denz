@@ -21,6 +21,7 @@ import dk.rohden.denz.domain.workout.ExerciseStatus
 import dk.rohden.denz.testing.FakeHomeWorkouts
 import dk.rohden.denz.testing.NoWorkoutActions
 import dk.rohden.denz.testing.TestHomeRoute
+import dk.rohden.denz.testing.assertIsCutAfterLines
 import dk.rohden.denz.testing.liveWorkout
 import dk.rohden.denz.testing.newHomeViewModel
 import dk.rohden.denz.testing.newTestScope
@@ -65,6 +66,16 @@ class HomeReviewNoteTest {
         rule.onNodeWithText("Auto-finished: 1 exercise marked skipped – review").assertIsDisplayed()
         assertThat(actions(R.string.workout_auto_finished_review_action)).isEqualTo(2)
         assertThat(actions(R.string.workout_auto_finished_dismiss)).isEqualTo(2)
+    }
+
+    @Test
+    fun anOverLongWorkoutNameIsCut() {
+        val name = "Upper body strength and conditioning ".repeat(10)
+        workouts.reviews.value = listOf(PendingReview("long", name, 1))
+
+        showHome()
+
+        rule.onNodeWithText(name, useUnmergedTree = true).assertIsCutAfterLines(3)
     }
 
     @Test
