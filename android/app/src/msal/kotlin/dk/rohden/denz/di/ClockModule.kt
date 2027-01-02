@@ -13,5 +13,5 @@ import javax.inject.Singleton
 object ClockModule {
     @Provides
     @Singleton
-    fun provideClock(): Clock = Clock.systemDefaultZone()
+    fun provideClock(): Clock = DeviceClock()
 }

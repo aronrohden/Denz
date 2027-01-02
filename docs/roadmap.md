@@ -37,7 +37,7 @@ Each change is applied as its own change and PR, and depends only on changes abo
 | 14 | `workout-logging` (done, archived 2027-01-01) | 10, 12, 13 | Owner checkpoint (real gym session, local release build) |
 | 15 | `timers-notifications` (done, archived 2027-01-01) | 14 | Owner check passed on the S25 Ultra |
 | 16 | `records-summary` (done, archived 2027-01-01) | 14 | Owner review of the comparison catalogue and assumed record rules (listed in PR #110); real-device check of haptics, celebrations and TalkBack is still to do |
-| 17 | `home-current` | 13, 14, 15, 16 | Owner checkpoint (daily use for a week). Also carries the issues left over from `records-summary` |
+| 17 | `home-current` (done, archived 2027-01-02) | 13, 14, 15, 16 | Owner checkpoint (daily use for a week, S25 Ultra and Tab S9) and real-device checks 6.9 (smooth rest countdown) and 6.10 (record haptics, celebrations, TalkBack) are still to do; feedback goes in PR #113 |
 | 18 | `progress-views` | 16, 17 | - |
 | 19 | `goals-achievements` | 16, 18 | Update its plan first: it predates the records engine |
 | 20 | `body-metrics` | 15, 16, 17, 18, 19 | - |

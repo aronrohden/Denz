@@ -15,14 +15,14 @@ import javax.inject.Singleton
 object FakeClockModule {
     @Provides
     @Singleton
-    fun provideClock(): Clock = FakeClock(ZoneId.systemDefault())
+    fun provideClock(): Clock = FakeClock()
 }
 
 /** The device's clock, moved by [offsetMillis]: a journey cannot wait for the next day. */
 internal class FakeClock(
-    private val zone: ZoneId,
+    private val fixedZone: ZoneId? = null,
 ) : Clock() {
-    override fun getZone(): ZoneId = zone
+    override fun getZone(): ZoneId = fixedZone ?: ZoneId.systemDefault()
 
     override fun withZone(zone: ZoneId): Clock = FakeClock(zone)
 
