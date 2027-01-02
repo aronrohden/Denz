@@ -65,3 +65,12 @@ test('reads the log of the newest run of the flow', (t) => {
   }
   assert.equal(findLog(root), newest);
 });
+
+test('reads the log of a run that was split across devices', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'workout-log-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const log = join(root, '2026-12-31_140742', 'Workout journey-shard-2', 'logs', 'device-logcat.txt');
+  mkdirSync(dirname(log), { recursive: true });
+  writeFileSync(log, '');
+  assert.equal(findLog(root), log);
+});
