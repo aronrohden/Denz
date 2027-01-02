@@ -8,8 +8,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
 import dk.rohden.denz.calendar.ui.SessionPreviewViewModel
 import dk.rohden.denz.home.ui.HomeViewModel
+import dk.rohden.denz.progress.ui.AllExercisesScreen
+import dk.rohden.denz.progress.ui.ProgressLink
 import dk.rohden.denz.progress.ui.ProgressRoute
 import dk.rohden.denz.progress.ui.ProgressViewModel
+import dk.rohden.denz.progress.ui.TrendRoute
 import dk.rohden.denz.home.ui.HomeRoute as HomeScreenRoute
 
 internal fun NavGraphBuilder.home(
@@ -31,10 +34,36 @@ internal fun NavGraphBuilder.home(
                 onOpenPreview = navController::openSessionPreview,
                 onGoToPrograms = onGoToPrograms,
                 onOpenMuscleGroup = openMuscleGroup,
-                progressContent = { ProgressRoute(providers.progress(), it, openMuscleGroup) },
+                progressContent = {
+                    ProgressRoute(
+                        viewModel = providers.progress(),
+                        contentPadding = it,
+                        onOpenMuscleGroup = openMuscleGroup,
+                        onOpenTrend = navController::openProgressLink,
+                        onOpenAllExercises = { navController.navigate(AllExercisesRoute) { launchSingleTop = true } },
+                    )
+                },
             )
         }
+        composable<TrendDestination> { entry ->
+            TrendRoute(
+                viewModel = providers.trend(entry),
+                onNavigateUp = { navController.popBackStack() },
+                onOpenLog = { navController.navigate(LogDetailRoute(it)) { launchSingleTop = true } },
+            )
+        }
+        composable<AllExercisesRoute> { AllExercisesScreen(onNavigateUp = { navController.popBackStack() }) }
         sessionPreviewRoute(navController, sessionPreviewViewModelProvider)
         muscleGroups()
+    }
+}
+
+private fun NavHostController.openProgressLink(link: ProgressLink) {
+    when (link) {
+        is ProgressLink.Trend -> {
+            val destination =
+                TrendDestination(link.key.exerciseId, link.key.optionId, link.metric?.name, link.focusWorkoutId)
+            navigate(destination) { launchSingleTop = true }
+        }
     }
 }

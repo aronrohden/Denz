@@ -37,7 +37,8 @@ private const val ACCOUNT_UI_PACKAGE = "$ROOT_PACKAGE.account.ui"
 private const val ACCOUNT_DATA_PACKAGE = "$ROOT_PACKAGE.account.data"
 private const val GENERATED_API_PACKAGE = "$DATA_PACKAGE.api"
 
-private val usersOfRecordUi = setOf("$ROOT_PACKAGE.workout.ui", "$ROOT_PACKAGE.summary.ui")
+private val usersOfRecordUi =
+    setOf("$ROOT_PACKAGE.workout.ui", "$ROOT_PACKAGE.summary.ui", "$ROOT_PACKAGE.progress.ui")
 
 private const val RECORDS_DOMAIN_PACKAGE = "$DOMAIN_PACKAGE.records"
 private const val RECORDS_DATA_PACKAGE = "$DATA_PACKAGE.records"

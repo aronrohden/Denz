@@ -10,16 +10,25 @@ import assertk.assertions.isFalse
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import dk.rohden.denz.data.progress.ProgressData
+import dk.rohden.denz.data.progress.RecentExercise
 import dk.rohden.denz.domain.bodymap.BodyRegion
 import dk.rohden.denz.domain.bodymap.Emphasis
+import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.progress.Consistency
 import dk.rohden.denz.domain.progress.MuscleRef
 import dk.rohden.denz.domain.progress.MuscleTotals
 import dk.rohden.denz.domain.progress.MuscleVolume
 import dk.rohden.denz.domain.progress.WeekWindow
+import dk.rohden.denz.domain.records.RecordKey
+import dk.rohden.denz.domain.records.RecordTimeline
+import dk.rohden.denz.domain.records.RecordType
+import dk.rohden.denz.domain.records.recordSet
+import dk.rohden.denz.domain.records.setup
 import dk.rohden.denz.domain.schedule.Performed
 import dk.rohden.denz.domain.schedule.PerformedState
 import dk.rohden.denz.domain.schedule.SessionStatus
+import dk.rohden.denz.domain.units.DistanceUnit
+import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.testing.HOME_TODAY
 import dk.rohden.denz.testing.homeSchedule
@@ -28,6 +37,7 @@ import dk.rohden.denz.testing.projectedSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -45,7 +55,9 @@ import kotlin.coroutines.EmptyCoroutineContext
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProgressViewModelTest {
     private val data = MutableStateFlow<ProgressData?>(null)
-    private val unit = MutableStateFlow(WeightUnit.KG)
+    private val units = MutableStateFlow(UnitDefaults(WeightUnit.KG, DistanceUnit.KM))
+    private val timelines = MutableStateFlow<Map<RecordKey, RecordTimeline>?>(emptyMap())
+    private val askedKeys = mutableListOf<Set<RecordKey>>()
     private val askedFor = mutableListOf<DayOfWeek>()
     private val schedule = MutableStateFlow(homeSchedule())
     private val performed = MutableStateFlow(emptyList<Performed>())
@@ -59,7 +71,11 @@ class ProgressViewModelTest {
                     flow { data.collect { if (it != null) emit(it) } }
                 }
             },
-            weightUnit = unit,
+            units = units,
+            timelines = { keys ->
+                askedKeys += keys
+                timelines.filterNotNull()
+            },
             schedule = schedule,
             performedIn = { week ->
                 weeks += week
@@ -87,7 +103,7 @@ class ProgressViewModelTest {
         hasWorkouts: Boolean = true,
     ) = ProgressData(hasWorkouts, workouts, MuscleTotals(muscles.toList()))
 
-    private fun ProgressUiState.thisWeek() = shown.single() as ThisWeekModel
+    private fun ProgressUiState.thisWeek() = shown.filterIsInstance<ThisWeekModel>().single()
 
     private fun observed(block: suspend ReceiveTurbine<ProgressUiState>.() -> Unit) =
         runTest {
@@ -131,31 +147,22 @@ class ProgressViewModelTest {
     @Test
     fun changedLogsAndUnitsUpdateWhatIsShownAndADiscardedWeekIsEmpty() =
         observed {
+            suspend fun awaitWeek(wanted: (ThisWeekModel) -> Boolean): ThisWeekModel {
+                var shown = awaitItem().thisWeek()
+                while (!wanted(shown)) shown = awaitItem().thisWeek()
+                return shown
+            }
             data.value = week(volume("Chest", 1000.0))
-            assertThat(
-                awaitItem()
-                    .thisWeek()
-                    .muscles
-                    .single()
-                    .volumeKg,
-            ).isEqualTo(1000.0)
+            awaitWeek { it.muscles.single().volumeKg == 1000.0 }
 
             data.value = week(volume("Chest", 800.0))
-            assertThat(
-                awaitItem()
-                    .thisWeek()
-                    .muscles
-                    .single()
-                    .volumeKg,
-            ).isEqualTo(800.0)
+            awaitWeek { it.muscles.single().volumeKg == 800.0 }
 
-            unit.value = WeightUnit.LB
-            assertThat(awaitItem().thisWeek().weightUnit).isEqualTo(WeightUnit.LB)
+            units.value = UnitDefaults(WeightUnit.LB, DistanceUnit.KM)
+            awaitWeek { it.weightUnit == WeightUnit.LB }
 
             data.value = week(workouts = 0)
-            val empty = awaitItem().thisWeek()
-            assertThat(empty.muscles).isEmpty()
-            assertThat(empty.workouts).isEqualTo(0)
+            assertThat(awaitWeek { it.muscles.isEmpty() }.workouts).isEqualTo(0)
         }
 
     @Test
@@ -257,7 +264,8 @@ class ProgressViewModelTest {
             val broken =
                 ProgressViewModel(
                     data = { flowOf(week(volume("Chest", 100.0))) },
-                    weightUnit = unit,
+                    units = units,
+                    timelines = { flowOf(emptyMap()) },
                     schedule = flow { error("unreadable") },
                     performedIn = { performed },
                     computation = EmptyCoroutineContext,
@@ -290,5 +298,83 @@ class ProgressViewModelTest {
         assertThat(shownSections(waiting)).containsExactly("HIGHLIGHTS", "GOALS", "THIS_WEEK")
         assertThat(ProgressUiState().sections.size).isEqualTo(ProgressSection.entries.size)
         assertThat(ProgressUiState().shown).isEmpty()
+    }
+
+    private val squat = RecordKey("squat", "barbell")
+    private val dumbbell = RecordKey("press", "dumbbell")
+
+    private fun recent(vararg exercises: RecentExercise) =
+        week(volume("Chest", 100.0)).copy(recent = exercises.toList())
+
+    private fun ProgressUiState.trends() = shown.filterIsInstance<TrendsModel>().singleOrNull()
+
+    private suspend fun ReceiveTurbine<ProgressUiState>.awaitTrends(wanted: (TrendsModel) -> Boolean): TrendsModel {
+        while (true) {
+            val trends = awaitItem().trends()
+            if (trends != null && wanted(trends)) return trends
+        }
+    }
+
+    @Test
+    fun trendsListsTheRecentOnesWithTheirMainRecordAndDateInOrder() {
+        timelines.value =
+            mapOf(
+                squat to RecordTimeline.fold(squat, listOf(recordSet(1, 5, 100.0), recordSet(2, 5, 105.0)), setup()),
+                dumbbell to
+                    RecordTimeline.fold(dumbbell, emptyList(), setup(convention = WeightConvention.Known.PER_HAND)),
+            )
+        observed {
+            data.value =
+                recent(
+                    RecentExercise(squat, "Barbell Squat", HOME_TODAY.minusDays(1)),
+                    RecentExercise(dumbbell, "Dumbbell Chest Press", HOME_TODAY.minusDays(7)),
+                )
+
+            val trends = awaitTrends { it.rows.size == 2 }
+
+            assertThat(trends.rows.map { it.name }).containsExactly("Barbell Squat", "Dumbbell Chest Press")
+            assertThat(trends.rows.map { it.lastTrained })
+                .containsExactly(HOME_TODAY.minusDays(1), HOME_TODAY.minusDays(7))
+            assertThat(
+                trends.rows[0]
+                    .record
+                    ?.value
+                    ?.weightKg,
+            ).isEqualTo(105.0)
+            assertThat(trends.rows[0].record?.type).isEqualTo(RecordType.HEAVIEST)
+            assertThat(trends.rows[1].record).isNull()
+            assertThat(trends.rows[1].convention).isEqualTo(WeightConvention.Known.PER_HAND)
+            assertThat(askedKeys.last()).isEqualTo(setOf(squat, dumbbell))
+            assertThat(trends.units.weightUnit).isEqualTo(WeightUnit.KG)
+        }
+    }
+
+    @Test
+    fun trendsWaitsForItsRecordsWithoutHoldingBackThisWeek() {
+        timelines.value = null
+        observed {
+            data.value = recent(RecentExercise(squat, "Barbell Squat", HOME_TODAY))
+
+            val waiting = awaitItem()
+            assertThat(waiting.thisWeek().muscles.size).isEqualTo(1)
+            assertThat(waiting.trends()).isNull()
+
+            timelines.value = emptyMap()
+            assertThat(awaitTrends { true }.rows.single().record).isNull()
+        }
+    }
+
+    @Test
+    fun trendsIsPendingUntilEnoughIsReadAndHiddenBeforeTheFirstWorkout() {
+        observed {
+            data.value = week(volume("Chest", 100.0)).copy(recent = null)
+            assertThat(awaitItem().trends()).isNull()
+
+            data.value = week(workouts = 0, hasWorkouts = false)
+            assertThat(awaitItem().trends()).isNull()
+
+            data.value = recent()
+            assertThat(awaitTrends { true }.rows).isEmpty()
+        }
     }
 }

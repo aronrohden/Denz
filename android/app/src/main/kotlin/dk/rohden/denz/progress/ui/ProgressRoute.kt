@@ -13,10 +13,12 @@ fun ProgressRoute(
     viewModel: ProgressViewModel,
     contentPadding: PaddingValues,
     onOpenMuscleGroup: (String) -> Unit,
+    onOpenTrend: (ProgressLink) -> Unit,
+    onOpenAllExercises: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val firstDayOfWeek = LocalRegionalSettings.current.firstDayOfWeek
     LaunchedEffect(viewModel, firstDayOfWeek) { viewModel.useFirstDayOfWeek(firstDayOfWeek) }
-    ProgressView(uiState, contentPadding, onOpenMuscleGroup, modifier)
+    ProgressView(uiState, contentPadding, onOpenMuscleGroup, modifier, onOpenTrend, onOpenAllExercises)
 }

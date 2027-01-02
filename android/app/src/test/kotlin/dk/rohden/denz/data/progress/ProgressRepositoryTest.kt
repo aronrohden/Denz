@@ -281,4 +281,36 @@ class ProgressRepositoryTest {
             cancelAndIgnoreRemainingEvents()
         }
     }
+
+    @Test
+    fun theFiveMostRecentlyTrainedKeysAreListedNewestFirstWithEquipmentApart() {
+        val ids = listOf("a", "b", "c", "d", "e")
+        ids.forEach { add(it, "Exercise $it", "chest") }
+        data.awaitWrites()
+        runBlocking {
+            ids.forEachIndexed { index, id ->
+                store(
+                    id,
+                    MONDAY.plusSeconds(index * 3600L),
+                    LoggedExercise(id, listOf(SetValues(5, 50.0)), optionId = "$id-option"),
+                )
+            }
+            store("latest", SATURDAY, LoggedExercise("a", listOf(SetValues(5, 50.0)), optionId = "other-option"))
+        }
+        observed {
+            val recent = checkNotNull(awaitUntil { it.recent?.size == 5 }.recent)
+
+            assertThat(recent.map { it.key.exerciseId to it.key.optionId })
+                .containsExactly(
+                    "a" to "other-option",
+                    "e" to "e-option",
+                    "d" to "d-option",
+                    "c" to "c-option",
+                    "b" to "b-option",
+                )
+            assertThat(recent[1].name).isEqualTo("Barbell Exercise e")
+            assertThat(recent.first().lastTrained).isEqualTo(java.time.LocalDate.of(2027, 1, 9))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
 }

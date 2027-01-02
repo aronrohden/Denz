@@ -1,13 +1,22 @@
 package dk.rohden.denz.testing
 
 import dk.rohden.denz.domain.bodymap.Emphasis
+import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.progress.Consistency
+import dk.rohden.denz.domain.records.RecordKey
+import dk.rohden.denz.domain.records.RecordType
+import dk.rohden.denz.domain.records.RecordValue
 import dk.rohden.denz.domain.schedule.SessionStatus
+import dk.rohden.denz.domain.units.DistanceUnit
+import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.progress.ui.MuscleRow
 import dk.rohden.denz.progress.ui.ProgressUiState
 import dk.rohden.denz.progress.ui.SectionState
 import dk.rohden.denz.progress.ui.ThisWeekModel
+import dk.rohden.denz.progress.ui.TrendsModel
+import dk.rohden.denz.progress.ui.TrendsRow
+import dk.rohden.denz.records.ui.ShownRecord
 import java.time.LocalDate
 
 internal fun muscle(
@@ -65,4 +74,30 @@ internal fun busyWeek() =
         muscle("Abs", 0.0, 4, Emphasis.LIGHT),
         needsBodyweight = true,
         consistency = mixedStrip(),
+    )
+
+internal fun squatRow() =
+    TrendsRow(
+        key = SQUAT,
+        name = "Barbell Squat",
+        record = ShownRecord(RecordType.HEAVIEST, RecordValue(weightKg = 105.0, reps = 5), 0),
+        convention = WeightConvention.Known.TOTAL_INCL_BAR,
+        lastTrained = LocalDate.of(2027, 1, 1),
+    )
+
+internal fun dumbbellRow() =
+    TrendsRow(
+        key = RecordKey("press", "dumbbell"),
+        name = "Dumbbell Chest Press",
+        record = null,
+        convention = WeightConvention.Known.PER_HAND,
+        lastTrained = LocalDate.of(2026, 12, 26),
+    )
+
+internal fun trendsState(vararg rows: TrendsRow) =
+    ProgressUiState(
+        ProgressUiState.sections(
+            SectionState.Hidden,
+            SectionState.Ready(TrendsModel(rows.toList(), UnitDefaults(WeightUnit.KG, DistanceUnit.KM))),
+        ),
     )

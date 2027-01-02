@@ -27,6 +27,8 @@ fun ProgressView(
     contentPadding: PaddingValues,
     onOpenMuscleGroup: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenTrend: (ProgressLink) -> Unit = {},
+    onOpenAllExercises: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     ShowBarsAtContentTop(listState)
@@ -49,6 +51,7 @@ fun ProgressView(
             Box(Modifier.cappedContentWidth().fillMaxWidth()) {
                 when (model) {
                     is ThisWeekModel -> ThisWeekSection(model, onOpenMuscleGroup)
+                    is TrendsModel -> TrendsSection(model, onOpenTrend, onOpenAllExercises)
                 }
             }
         }

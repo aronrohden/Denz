@@ -45,7 +45,9 @@ import dk.rohden.denz.calendar.ui.CalendarViewModel
 import dk.rohden.denz.calendar.ui.SessionPreviewViewModel
 import dk.rohden.denz.data.gym.GymWeights
 import dk.rohden.denz.data.progress.ProgressRepository
+import dk.rohden.denz.data.progress.TrendRepository
 import dk.rohden.denz.data.progress.WorkoutAggregateStore
+import dk.rohden.denz.data.records.RecordsRepository
 import dk.rohden.denz.data.schedule.DayTicker
 import dk.rohden.denz.data.schedule.ScheduleRecoveryAdapter
 import dk.rohden.denz.data.schedule.ScheduleRepository
@@ -85,6 +87,7 @@ import dk.rohden.denz.navigation.WorkoutRoute
 import dk.rohden.denz.navigation.WorkoutSummaryRoute
 import dk.rohden.denz.navigation.navigationItem
 import dk.rohden.denz.progress.ui.ProgressViewModel
+import dk.rohden.denz.progress.ui.TrendViewModel
 import dk.rohden.denz.schedule.ui.ScheduleActions
 import dk.rohden.denz.schedule.ui.StartActions
 import dk.rohden.denz.summary.ui.WorkoutSummaryViewModel
@@ -343,6 +346,7 @@ internal abstract class WorkoutFlowBase {
                                     navController = navController,
                                     homeViewModelProvider = { homeViewModel() },
                                     progressViewModelProvider = { progressViewModel() },
+                                    trendViewModelProvider = { trendViewModel(it) },
                                     profileViewModelProvider = { rememberProfileViewModel() },
                                     exercisesViewModelProvider = { emptyExercisesViewModel() },
                                     gymsViewModelProvider = { emptyGymsViewModel() },
@@ -393,9 +397,28 @@ internal abstract class WorkoutFlowBase {
                     dayTicker(),
                     Dispatchers.Default,
                 ),
+                RecordsRepository(data.database, data.exerciseRepository, Dispatchers.Default),
                 data.preferences,
                 schedules,
                 workouts.bridge,
+                Dispatchers.Default,
+            )
+        }
+
+    @Composable
+    private fun trendViewModel(entry: NavBackStackEntry): TrendViewModel =
+        viewModel(entry) {
+            TrendViewModel(
+                entry.savedStateHandle,
+                TrendRepository(
+                    data.database.progressSetReader(),
+                    data.exerciseRepository,
+                    RecordsRepository(data.database, data.exerciseRepository, Dispatchers.Default),
+                    NoBodyweight(),
+                    Dispatchers.Default,
+                ),
+                data.preferences,
+                dayTicker(),
                 Dispatchers.Default,
             )
         }

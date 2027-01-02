@@ -45,6 +45,7 @@ import dk.rohden.denz.profile.ui.ProfileViewModel
 import dk.rohden.denz.programs.ui.ProgramEditorViewModel
 import dk.rohden.denz.programs.ui.ProgramsViewModel
 import dk.rohden.denz.progress.ui.ProgressViewModel
+import dk.rohden.denz.progress.ui.TrendViewModel
 import dk.rohden.denz.settings.ui.LicenceViewModel
 import dk.rohden.denz.settings.ui.LicencesViewModel
 import dk.rohden.denz.settings.ui.SettingsViewModel
@@ -93,6 +94,7 @@ fun DenzApp(
     miniBarViewModelProvider: (@Composable () -> MiniBarViewModel)? = null,
     summaryViewModelProvider: @Composable (NavBackStackEntry) -> WorkoutSummaryViewModel = { hiltViewModel(it) },
     routeRequest: RouteRequest? = null,
+    trendViewModelProvider: @Composable (NavBackStackEntry) -> TrendViewModel = { hiltViewModel(it) },
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val selected = backStackEntry?.destination?.topLevelDestination()
@@ -112,7 +114,7 @@ fun DenzApp(
         ) {
             val muscleGroups =
                 muscleGroupGraph(navController, muscleGroupsViewModelProvider, muscleGroupEditorViewModelProvider)
-            val homeProviders = homeProviders(homeViewModelProvider, progressViewModelProvider)
+            val homeProviders = homeProviders(homeViewModelProvider, progressViewModelProvider, trendViewModelProvider)
             home(navController, homeProviders, sessionPreviewViewModelProvider, muscleGroups) {
                 navController.openPrograms(planTabRequests)
             }

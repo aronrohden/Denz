@@ -76,6 +76,18 @@ data class SessionPreviewDestination(
     val sessionId: String,
 )
 
+/** The trend of an exercise and option. [metric] and [focusWorkoutId] choose what it opens with. */
+@Serializable
+data class TrendDestination(
+    val exerciseId: String,
+    val optionId: String? = null,
+    val metric: String? = null,
+    val focusWorkoutId: String? = null,
+)
+
+@Serializable
+data object AllExercisesRoute
+
 /** The focus screen of a workout, outside the navigation bar. */
 @Serializable
 data class WorkoutRoute(

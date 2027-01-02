@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import assertk.assertThat
 import assertk.assertions.containsExactly
+import assertk.assertions.isEqualTo
 import assertk.assertions.isLessThan
 import dk.rohden.denz.R
 import dk.rohden.denz.domain.bodymap.Emphasis
@@ -29,12 +30,16 @@ import dk.rohden.denz.domain.progress.Consistency
 import dk.rohden.denz.domain.schedule.SessionStatus
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.screenshot.MatrixHost
+import dk.rohden.denz.testing.SQUAT
 import dk.rohden.denz.testing.busyWeek
+import dk.rohden.denz.testing.dumbbellRow
 import dk.rohden.denz.testing.mixedStrip
 import dk.rohden.denz.testing.muscle
+import dk.rohden.denz.testing.squatRow
 import dk.rohden.denz.testing.string
 import dk.rohden.denz.testing.strip
 import dk.rohden.denz.testing.thisWeek
+import dk.rohden.denz.testing.trendsState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,9 +55,20 @@ class ProgressViewTest {
 
     private val opened = mutableListOf<String>()
 
+    private val links = mutableListOf<ProgressLink>()
+    private var openedAll = 0
+
     private fun show(state: ProgressUiState) =
         rule.setContent {
-            MatrixHost { ProgressView(state, PaddingValues(), onOpenMuscleGroup = { opened += it }) }
+            MatrixHost {
+                ProgressView(
+                    state,
+                    PaddingValues(),
+                    onOpenMuscleGroup = { opened += it },
+                    onOpenTrend = { links += it },
+                    onOpenAllExercises = { openedAll++ },
+                )
+            }
         }
 
     private fun row(name: String) = rule.onNode(hasText(name))
@@ -267,5 +283,43 @@ class ProgressViewTest {
         }
         list.performScrollToNode(hasContentDescription("1 more muscle group"))
         rule.onNodeWithContentDescription("1 more muscle group").assertIsDisplayed()
+    }
+
+    @Test
+    fun trendsListsRowsWithRecordAndDateNewestFirstAndOpensTheirTrend() {
+        show(trendsState(squatRow(), dumbbellRow()))
+        val list = rule.onNode(hasScrollToNodeAction())
+        list.performScrollToNode(hasText(string(R.string.progress_all_exercises)))
+
+        val squat = rule.onNode(hasText("Barbell Squat"))
+        squat.assertTextContains("Heaviest 105 kg × 5")
+        squat.assertTextContains("Last trained Jan 1, 2027")
+        val press = rule.onNode(hasText("Dumbbell Chest Press"))
+        press.assertTextContains("Last trained Dec 26, 2026")
+        assertThat(squat.getBoundsInRoot().top.value).isLessThan(press.getBoundsInRoot().top.value)
+        squat.performClick()
+        rule.onNodeWithText(string(R.string.progress_all_exercises)).performClick()
+
+        assertThat(links).containsExactly(ProgressLink.Trend(SQUAT))
+        assertThat(openedAll).isEqualTo(1)
+    }
+
+    @Test
+    fun trendsWithoutAnyExerciseShowsAPrompt() {
+        show(trendsState())
+
+        rule.onNodeWithText(string(R.string.progress_trends_empty)).assertIsDisplayed()
+    }
+
+    @Test
+    fun trendsRowsAreReachableAtTwiceTheFontSize() {
+        RuntimeEnvironment.setFontScale(2f)
+        show(trendsState(squatRow(), dumbbellRow()))
+        val list = rule.onNode(hasScrollToNodeAction())
+
+        listOf("Barbell Squat", "Dumbbell Chest Press", string(R.string.progress_all_exercises)).forEach {
+            list.performScrollToNode(hasText(it))
+            rule.onNodeWithText(it).assertIsDisplayed()
+        }
     }
 }

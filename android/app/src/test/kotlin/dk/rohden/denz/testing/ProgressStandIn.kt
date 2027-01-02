@@ -2,6 +2,8 @@ package dk.rohden.denz.testing
 
 import dk.rohden.denz.data.progress.ProgressData
 import dk.rohden.denz.domain.progress.MuscleTotals
+import dk.rohden.denz.domain.units.DistanceUnit
+import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.progress.ui.ProgressViewModel
 import kotlinx.coroutines.flow.flowOf
@@ -14,7 +16,8 @@ internal const val PROGRESS_STAND_IN = "Progress stand-in"
 internal fun firstUseProgressViewModel() =
     ProgressViewModel(
         data = { flowOf(ProgressData(hasWorkouts = false, weekWorkouts = 0, weekMuscles = MuscleTotals())) },
-        weightUnit = flowOf(WeightUnit.KG),
+        units = flowOf(UnitDefaults(WeightUnit.KG, DistanceUnit.KM)),
+        timelines = { flowOf(emptyMap()) },
         schedule = flowOf(homeSchedule()),
         performedIn = { flowOf(emptyList()) },
         computation = EmptyCoroutineContext,

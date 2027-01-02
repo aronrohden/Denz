@@ -1,17 +1,25 @@
 package dk.rohden.denz.progress.ui
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.navigation.NavDestination.Companion.hasRoute
 import dk.rohden.denz.R
 import dk.rohden.denz.domain.workout.CompleteSet
 import dk.rohden.denz.domain.workout.SetStatus
 import dk.rohden.denz.domain.workout.SetValues
+import dk.rohden.denz.navigation.AllExercisesRoute
 import dk.rohden.denz.navigation.HomeRoute
+import dk.rohden.denz.navigation.LogDetailRoute
 import dk.rohden.denz.navigation.MuscleGroupEditorRoute
+import dk.rohden.denz.navigation.TrendDestination
 import dk.rohden.denz.navigation.WorkoutSummaryRoute
 import dk.rohden.denz.testing.string
 import dk.rohden.denz.workout.ui.WorkoutFlowBase
@@ -41,5 +49,33 @@ internal class ProgressJourneyTest : WorkoutFlowBase() {
         awaitStored { navController.currentDestination?.hasRoute<HomeRoute>() == true }
         awaitStored { rule.onAllNodes(hasText("Chest")).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Chest").assertTextContains("1 set", substring = true)
+
+        openTrendAndItsWorkoutAndBack()
     }
+
+    private fun openTrendAndItsWorkoutAndBack() {
+        progressList().performScrollToNode(hasText("Barbell Bench press"))
+        rule.onNodeWithText("Barbell Bench press").performClick()
+        awaitStored { navController.currentDestination?.hasRoute<TrendDestination>() == true }
+        // A US region reads the stored kilograms in pounds.
+        awaitText("Latest: 293.9 lb")
+
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("293.9 lb") and hasClickAction())
+        rule.onNode(hasText("293.9 lb") and hasClickAction()).performClick()
+        awaitStored { navController.currentDestination?.hasRoute<LogDetailRoute>() == true }
+        rule.onNodeWithContentDescription(string(R.string.action_navigate_up)).performClick()
+        awaitStored { navController.currentDestination?.hasRoute<TrendDestination>() == true }
+
+        rule.onNodeWithContentDescription(string(R.string.action_navigate_up)).performClick()
+        awaitStored { navController.currentDestination?.hasRoute<HomeRoute>() == true }
+        progressList().performScrollToNode(hasText(string(R.string.progress_all_exercises)))
+        rule.onNodeWithText(string(R.string.progress_all_exercises)).performClick()
+        awaitStored { navController.currentDestination?.hasRoute<AllExercisesRoute>() == true }
+    }
+
+    // Home's pager scrolls to items too.
+    private fun progressList() =
+        rule.onNode(
+            hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange),
+        )
 }

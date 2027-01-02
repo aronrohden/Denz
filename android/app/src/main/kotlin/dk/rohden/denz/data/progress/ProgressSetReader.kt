@@ -31,6 +31,24 @@ data class ProgressSetRow(
     val distanceM: Double?,
 )
 
+/** A completed set of one exercise and option, warm-ups included, with what places it. */
+data class TrendRow(
+    val setId: String,
+    val workoutId: String,
+    val startedAt: Instant,
+    val zoneId: String,
+    val completedAt: Instant?,
+    val entryPosition: Int,
+    val setPosition: Int,
+    val trackingType: String,
+    val convention: String,
+    val kind: String,
+    val reps: Int?,
+    val weightKg: Double?,
+    val durationSeconds: Double?,
+    val distanceM: Double?,
+)
+
 @Dao
 interface ProgressSetReader {
     /** The finished workouts, newest first. Their tombstoned rows are counted too. */
@@ -62,4 +80,23 @@ interface ProgressSetReader {
         """,
     )
     suspend fun readSets(workoutIds: List<String>): List<ProgressSetRow>
+
+    @Query(
+        """
+        SELECT s.id AS setId, l.id AS workoutId, l.started_at AS startedAt, l.zone_id AS zoneId,
+            s.completed_at AS completedAt, e.position AS entryPosition, s.position AS setPosition,
+            e.tracking_type AS trackingType, e.convention AS convention, s.kind AS kind, s.reps AS reps,
+            s.weight_kg AS weightKg, s.duration_seconds AS durationSeconds, s.distance_m AS distanceM
+        FROM workout_exercise e
+        JOIN workout_set s ON s.exercise_entry_id = e.id AND s.deleted_at IS NULL AND s.status = 'completed'
+        JOIN workout_log l ON l.id = e.workout_id AND l.deleted_at IS NULL
+            AND l.state IN ('completed', 'auto_finished')
+        WHERE e.exercise_id = :exerciseId AND e.option_id IS :optionId AND e.deleted_at IS NULL
+        ORDER BY l.started_at, l.id, e.position, e.id, s.position, s.id
+        """,
+    )
+    fun observeKeyRows(
+        exerciseId: String,
+        optionId: String?,
+    ): Flow<List<TrendRow>>
 }

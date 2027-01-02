@@ -3,8 +3,13 @@ package dk.rohden.denz.progress.ui
 import androidx.compose.runtime.Immutable
 import dk.rohden.denz.domain.bodymap.BodyMapLevels
 import dk.rohden.denz.domain.bodymap.Emphasis
+import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.progress.Consistency
+import dk.rohden.denz.domain.records.RecordKey
+import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.WeightUnit
+import dk.rohden.denz.records.ui.ShownRecord
+import java.time.LocalDate
 
 /** The sections of the Progress view, in the order they are shown. */
 enum class ProgressSection {
@@ -76,6 +81,25 @@ data class ThisWeekModel(
 }
 
 @Immutable
+data class TrendsRow(
+    val key: RecordKey,
+    /** Null when the exercise is not known on this device. */
+    val name: String?,
+    /** Null while no set counts as a record. */
+    val record: ShownRecord?,
+    val convention: WeightConvention,
+    val lastTrained: LocalDate,
+)
+
+@Immutable
+data class TrendsModel(
+    val rows: List<TrendsRow>,
+    val units: UnitDefaults,
+) : SectionModel {
+    override val section: ProgressSection get() = ProgressSection.TRENDS
+}
+
+@Immutable
 data class ProgressUiState(
     /** One state for each [ProgressSection], in their order. */
     val sections: List<SectionState<SectionModel>> = sections(thisWeek = SectionState.Pending),
@@ -86,9 +110,16 @@ data class ProgressUiState(
 
     companion object {
         /** The sections that nothing provides are hidden. */
-        fun sections(thisWeek: SectionState<SectionModel>): List<SectionState<SectionModel>> =
+        fun sections(
+            thisWeek: SectionState<SectionModel>,
+            trends: SectionState<SectionModel> = SectionState.Hidden,
+        ): List<SectionState<SectionModel>> =
             ProgressSection.entries.map {
-                if (it == ProgressSection.THIS_WEEK) thisWeek else SectionState.Hidden
+                when (it) {
+                    ProgressSection.THIS_WEEK -> thisWeek
+                    ProgressSection.TRENDS -> trends
+                    else -> SectionState.Hidden
+                }
             }
     }
 }
