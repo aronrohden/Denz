@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzBottomSheet
+import dk.rohden.denz.designsystem.NoMatches
+import dk.rohden.denz.designsystem.SearchField
 import dk.rohden.denz.domain.exercise.capSearchText
 
 /**

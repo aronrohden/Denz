@@ -315,11 +315,11 @@ private fun Prompted(
 
 /** The detail, and over it the extra [extra], which back and the back gesture close. */
 @Composable
-private fun ExtraOverDetail(
-    extra: String?,
-    onClose: (String) -> Unit,
+fun <T : Any> ExtraOverDetail(
+    extra: T?,
+    onClose: (T) -> Unit,
     modifier: Modifier = Modifier,
-    content: @Composable (String?) -> Unit,
+    content: @Composable (T?) -> Unit,
 ) {
     val transitionState = remember { SeekableTransitionState(extra) }
     var backing by remember { mutableStateOf(false) }
@@ -344,13 +344,13 @@ private fun ExtraOverDetail(
     rememberTransition(transitionState).AnimatedContent(
         modifier = modifier.fillMaxSize(),
         transitionSpec = { extraTransition(backing) },
-        contentKey = { it.orEmpty() },
+        contentKey = { it?.toString().orEmpty() },
     ) { shown ->
-        states.SaveableStateProvider(shown.orEmpty()) { content(shown) }
+        states.SaveableStateProvider(shown?.toString().orEmpty()) { content(shown) }
     }
 }
 
-private fun AnimatedContentTransitionScope<String?>.extraTransition(backing: Boolean): ContentTransform {
+private fun <T : Any> AnimatedContentTransitionScope<T?>.extraTransition(backing: Boolean): ContentTransform {
     if (targetState != null) return DenzMotion.ForwardEnter togetherWith DenzMotion.ForwardExit
     val back =
         if (backing) {

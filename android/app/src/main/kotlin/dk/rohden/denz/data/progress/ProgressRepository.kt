@@ -16,9 +16,11 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -39,6 +41,31 @@ data class RecentExercise(
     /** Null when the exercise is not known on this device. */
     val name: String?,
     val lastTrained: LocalDate,
+)
+
+/** Every exercise and option with a history. */
+data class TrainedHistory(
+    /** The most recently trained first. */
+    val exercises: List<TrainedExercise>,
+    /** False while older workouts are still being read, which only adds rows at the end. */
+    val complete: Boolean,
+)
+
+/** An exercise and option with what it is searched and filtered by. */
+data class TrainedExercise(
+    val key: RecordKey,
+    /** Null when the exercise is not known on this device. */
+    val name: String?,
+    val lastTrained: LocalDate,
+    val nameParts: List<String> = emptyList(),
+    val alternateNames: List<String> = emptyList(),
+    val muscles: List<MuscleRef> = emptyList(),
+    val equipment: EquipmentRef? = null,
+)
+
+data class EquipmentRef(
+    val id: String,
+    val name: String,
 )
 
 private const val RECENT_LIMIT = 5
@@ -80,14 +107,35 @@ class ProgressRepository
                 .flatMapLatest(::withTags)
                 .flowOn(dispatcher)
 
-        // Every key of the workouts that hold the most recent ones, so that names can break ties among them.
-        private fun trainedLately(snapshot: AggregateSnapshot): List<Trained>? {
+        /** Emits as soon as the newest workouts are read, and again as older ones and changes are. */
+        @OptIn(ExperimentalCoroutinesApi::class)
+        fun observeHistory(): Flow<TrainedHistory> =
+            store.snapshots
+                .map { trained(it) to it.complete }
+                .filter { (trained, complete) -> complete || trained.isNotEmpty() }
+                .distinctUntilChanged()
+                .flatMapLatest { (trained, complete) ->
+                    exercises
+                        .observeByIds(trained.mapTo(mutableSetOf()) { it.key.exerciseId })
+                        .map { TrainedHistory(history(trained, it), complete) }
+                }.distinctUntilChanged()
+                .flowOn(dispatcher)
+
+        private fun trainedLately(snapshot: AggregateSnapshot): List<Trained>? =
+            trained(snapshot, RECENT_LIMIT).takeIf { snapshot.complete || it.size >= RECENT_LIMIT }
+
+        // Each key with its last workout, as far as the workouts are read without a gap. Every key of the workout that
+        // reaches [enough] is included, so that names can break ties among them.
+        private fun trained(
+            snapshot: AggregateSnapshot,
+            enough: Int = Int.MAX_VALUE,
+        ): List<Trained> {
             val trained = mutableMapOf<RecordKey, Trained>()
             for (workout in snapshot.workouts) {
-                if (!snapshot.covers(workout.localDate) || trained.size >= RECENT_LIMIT) break
+                if (!snapshot.covers(workout.localDate) || trained.size >= enough) break
                 workout.keys.forEach { trained.getOrPut(it) { Trained(it, workout.startedAt, workout.localDate) } }
             }
-            return trained.values.toList().takeIf { snapshot.complete || it.size >= RECENT_LIMIT }
+            return trained.values.toList()
         }
 
         private fun withTags(week: Week): Flow<ProgressData> {
@@ -111,13 +159,41 @@ class ProgressRepository
             library: List<Exercise>,
         ): List<RecentExercise> {
             val byId = library.associateBy { it.id }
-            return trained
-                .map { it to byId[it.key.exerciseId]?.nameWith(it.key.optionId)?.full }
-                .sortedWith(
-                    compareByDescending<Pair<Trained, String?>> { it.first.startedAt }.thenBy { it.second.orEmpty() },
-                ).take(RECENT_LIMIT)
+            return newestFirst(trained) { byId[it.exerciseId]?.nameWith(it.optionId)?.full }
+                .take(RECENT_LIMIT)
                 .map { (trained, name) -> RecentExercise(trained.key, name, trained.date) }
         }
+
+        private fun history(
+            trained: List<Trained>,
+            library: List<Exercise>,
+        ): List<TrainedExercise> {
+            val byId = library.associateBy { it.id }
+            return newestFirst(trained) { byId[it.exerciseId]?.nameWith(it.optionId)?.full }
+                .map { (trained, name) ->
+                    val exercise = byId[trained.key.exerciseId]
+                    val option = exercise?.options?.firstOrNull { it.id == trained.key.optionId }
+                    TrainedExercise(
+                        key = trained.key,
+                        name = name,
+                        lastTrained = trained.date,
+                        nameParts = listOfNotNull(name, option?.equipmentName),
+                        alternateNames = exercise?.alternateNames.orEmpty(),
+                        muscles = exercise?.muscleRefs().orEmpty(),
+                        equipment = option?.let { EquipmentRef(it.equipmentId, it.equipmentName) },
+                    )
+                }
+        }
+
+        private fun newestFirst(
+            trained: List<Trained>,
+            name: (RecordKey) -> String?,
+        ): List<Pair<Trained, String?>> =
+            trained
+                .map { it to name(it.key) }
+                .sortedWith(
+                    compareByDescending<Pair<Trained, String?>> { it.first.startedAt }.thenBy { it.second.orEmpty() },
+                )
 
         private fun Exercise.muscleRefs() = muscles.map { MuscleRef(it.id, it.name, it.defaultKey) }
     }

@@ -8,12 +8,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
 import dk.rohden.denz.calendar.ui.SessionPreviewViewModel
 import dk.rohden.denz.home.ui.HomeViewModel
-import dk.rohden.denz.progress.ui.AllExercisesScreen
 import dk.rohden.denz.progress.ui.ProgressLink
 import dk.rohden.denz.progress.ui.ProgressRoute
 import dk.rohden.denz.progress.ui.ProgressViewModel
 import dk.rohden.denz.progress.ui.TrendRoute
 import dk.rohden.denz.home.ui.HomeRoute as HomeScreenRoute
+import dk.rohden.denz.progress.ui.AllExercisesRoute as AllExercisesScreenRoute
 
 internal fun NavGraphBuilder.home(
     navController: NavHostController,
@@ -47,12 +47,19 @@ internal fun NavGraphBuilder.home(
         }
         composable<TrendDestination> { entry ->
             TrendRoute(
-                viewModel = providers.trend(entry),
+                viewModel = providers.trends.trend(entry),
                 onNavigateUp = { navController.popBackStack() },
                 onOpenLog = { navController.navigate(LogDetailRoute(it)) { launchSingleTop = true } },
             )
         }
-        composable<AllExercisesRoute> { AllExercisesScreen(onNavigateUp = { navController.popBackStack() }) }
+        composable<AllExercisesRoute> { entry ->
+            AllExercisesScreenRoute(
+                viewModel = providers.trends.allExercises(entry),
+                trend = { providers.trends.selected(entry, it) },
+                onNavigateUp = { navController.popBackStack() },
+                onOpenLog = { navController.navigate(LogDetailRoute(it)) { launchSingleTop = true } },
+            )
+        }
         sessionPreviewRoute(navController, sessionPreviewViewModelProvider)
         muscleGroups()
     }

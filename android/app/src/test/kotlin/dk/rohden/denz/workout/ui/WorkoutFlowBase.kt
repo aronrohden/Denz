@@ -68,6 +68,7 @@ import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.program.SetKind
+import dk.rohden.denz.domain.records.RecordKey
 import dk.rohden.denz.domain.schedule.ScheduleProjector
 import dk.rohden.denz.domain.workout.AddExercise
 import dk.rohden.denz.domain.workout.CurrentRules
@@ -83,9 +84,12 @@ import dk.rohden.denz.navigation.LogDetailRoute
 import dk.rohden.denz.navigation.PlanGraph
 import dk.rohden.denz.navigation.ProvideWorkoutUndo
 import dk.rohden.denz.navigation.SessionPreviewDestination
+import dk.rohden.denz.navigation.TrendViewModelProviders
 import dk.rohden.denz.navigation.WorkoutRoute
 import dk.rohden.denz.navigation.WorkoutSummaryRoute
+import dk.rohden.denz.navigation.forTrend
 import dk.rohden.denz.navigation.navigationItem
+import dk.rohden.denz.progress.ui.AllExercisesViewModel
 import dk.rohden.denz.progress.ui.ProgressViewModel
 import dk.rohden.denz.progress.ui.TrendViewModel
 import dk.rohden.denz.schedule.ui.ScheduleActions
@@ -346,7 +350,12 @@ internal abstract class WorkoutFlowBase {
                                     navController = navController,
                                     homeViewModelProvider = { homeViewModel() },
                                     progressViewModelProvider = { progressViewModel() },
-                                    trendViewModelProvider = { trendViewModel(it) },
+                                    trendViewModelProviders =
+                                        TrendViewModelProviders(
+                                            trend = { trendViewModel(it) },
+                                            allExercises = { allExercisesViewModel() },
+                                            selected = { entry, key -> selectedTrend(entry, key) },
+                                        ),
                                     profileViewModelProvider = { rememberProfileViewModel() },
                                     exercisesViewModelProvider = { emptyExercisesViewModel() },
                                     gymsViewModelProvider = { emptyGymsViewModel() },
@@ -390,13 +399,7 @@ internal abstract class WorkoutFlowBase {
     private fun progressViewModel(): ProgressViewModel =
         viewModel {
             ProgressViewModel(
-                ProgressRepository(
-                    WorkoutAggregateStore(data.database.progressSetReader(), sharing.create(), Dispatchers.Default),
-                    data.exerciseRepository,
-                    NoBodyweight(),
-                    dayTicker(),
-                    Dispatchers.Default,
-                ),
+                progressRepository(),
                 RecordsRepository(data.database, data.exerciseRepository, Dispatchers.Default),
                 data.preferences,
                 schedules,
@@ -407,21 +410,43 @@ internal abstract class WorkoutFlowBase {
 
     @Composable
     private fun trendViewModel(entry: NavBackStackEntry): TrendViewModel =
-        viewModel(entry) {
-            TrendViewModel(
-                entry.savedStateHandle,
-                TrendRepository(
-                    data.database.progressSetReader(),
-                    data.exerciseRepository,
-                    RecordsRepository(data.database, data.exerciseRepository, Dispatchers.Default),
-                    NoBodyweight(),
-                    Dispatchers.Default,
-                ),
-                data.preferences,
-                dayTicker(),
+        viewModel(entry) { trendViewModel(entry.savedStateHandle) }
+
+    @Composable
+    private fun selectedTrend(
+        entry: NavBackStackEntry,
+        key: RecordKey,
+    ): TrendViewModel = viewModel(entry.forTrend(key), key = "trend/$key") { trendViewModel(createSavedStateHandle()) }
+
+    private fun trendViewModel(saved: SavedStateHandle) =
+        TrendViewModel(
+            saved,
+            TrendRepository(
+                data.database.progressSetReader(),
+                data.exerciseRepository,
+                RecordsRepository(data.database, data.exerciseRepository, Dispatchers.Default),
+                NoBodyweight(),
                 Dispatchers.Default,
-            )
+            ),
+            data.preferences,
+            dayTicker(),
+            Dispatchers.Default,
+        )
+
+    @Composable
+    private fun allExercisesViewModel(): AllExercisesViewModel =
+        viewModel {
+            AllExercisesViewModel(createSavedStateHandle(), progressRepository(), Dispatchers.Default)
         }
+
+    private fun progressRepository() =
+        ProgressRepository(
+            WorkoutAggregateStore(data.database.progressSetReader(), sharing.create(), Dispatchers.Default),
+            data.exerciseRepository,
+            NoBodyweight(),
+            dayTicker(),
+            Dispatchers.Default,
+        )
 
     @Composable
     protected fun pickerViewModel(): ExercisePickerViewModel =

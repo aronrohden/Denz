@@ -44,6 +44,7 @@ data class WorkoutAggregate(
     val id: String,
     val startedAt: Instant,
     val zone: ZoneId,
+    /** The exercises and options with at least one working set. */
     val keys: Set<RecordKey>,
     val perExercise: Map<String, ExerciseWork>,
     val bodyweightSets: List<BodyweightSet>,
@@ -86,7 +87,8 @@ data class WorkoutAggregate(
             val work = mutableMapOf<String, ExerciseWork>()
             val bodyweightSets = mutableListOf<BodyweightSet>()
             sets.filter { WorkoutRules.isValid(it.values) }.forEach { set ->
-                keys += RecordKey(set.exerciseId, set.optionId)
+                val working = set.kind != SetKind.Known.WARMUP
+                if (working) keys += RecordKey(set.exerciseId, set.optionId)
                 var volume = 0.0
                 volumeSet(set)?.let { loaded ->
                     val load = LoadRules.load(loaded.convention, loaded.enteredKg, null)
@@ -101,7 +103,7 @@ data class WorkoutAggregate(
                 work[set.exerciseId] =
                     ExerciseWork(
                         sets = so.sets + 1,
-                        workingSets = so.workingSets + if (set.kind == SetKind.Known.WARMUP) 0 else 1,
+                        workingSets = so.workingSets + if (working) 1 else 0,
                         fixedVolumeKg = so.fixedVolumeKg + volume,
                         distanceM = so.distanceM + (set.values.distanceM?.takeIf { measuresDistance } ?: 0.0),
                     )

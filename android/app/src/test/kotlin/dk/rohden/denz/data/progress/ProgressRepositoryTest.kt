@@ -18,6 +18,7 @@ import dk.rohden.denz.data.workout.BodyweightLookup
 import dk.rohden.denz.data.workout.BodyweightSource
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
+import dk.rohden.denz.domain.program.SetKind
 import dk.rohden.denz.domain.workout.CompleteSet
 import dk.rohden.denz.domain.workout.Discard
 import dk.rohden.denz.domain.workout.EditValues
@@ -310,6 +311,60 @@ class ProgressRepositoryTest {
                 )
             assertThat(recent[1].name).isEqualTo("Barbell Exercise e")
             assertThat(recent.first().lastTrained).isEqualTo(java.time.LocalDate.of(2027, 1, 9))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private suspend fun ReceiveTurbine<TrainedHistory>.awaitHistory(
+        matches: (TrainedHistory) -> Boolean,
+    ): TrainedHistory {
+        var shown = awaitItem()
+        while (!matches(shown)) shown = awaitItem()
+        return shown
+    }
+
+    @Test
+    fun theHistoryListsEveryKeyWithAWorkingSetNewestFirstWithWhatItIsSearchedBy() {
+        val warmUp = press.copy(exerciseId = "plank", values = listOf(SetValues(5, 20.0)), optionId = "plank-option")
+        runBlocking {
+            store("old", MONDAY, LoggedExercise("pull", listOf(SetValues(8)), optionId = "pull-option"))
+            log.store(
+                loggedWorkout("new", SATURDAY, press.copy(optionId = "press-option"), warmUp, zoneId = "UTC")
+                    .let { workout ->
+                        val entries = workout.exercises
+                        workout.copy(
+                            exercises =
+                                listOf(
+                                    entries[0],
+                                    entries[1].copy(
+                                        sets = entries[1].sets.map { it.copy(kind = SetKind.Known.WARMUP) },
+                                    ),
+                                ),
+                        )
+                    },
+            )
+        }
+        data.archive("Triceps")
+        data.exerciseRepository.setArchived("pull", true)
+        data.awaitWrites()
+        runBlocking {
+            repository.observeHistory().test {
+                val history = awaitHistory { it.complete && it.exercises.size == 2 }
+
+                assertThat(history.exercises.map { it.key.exerciseId }).containsExactly("press", "pull")
+                val first = history.exercises.first()
+                assertThat(first.name).isEqualTo("Barbell Chest Press")
+                assertThat(first.nameParts).containsExactly("Barbell Chest Press", "Barbell")
+                assertThat(first.muscles.map { it.name }).containsExactly("Chest", "Triceps", "Front delts")
+                assertThat(first.equipment?.name).isEqualTo("Barbell")
+                assertThat(first.lastTrained).isEqualTo(java.time.LocalDate.of(2027, 1, 9))
+                assertThat(history.exercises[1].name).isEqualTo("Barbell Pull-up")
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+        observed {
+            val recent = checkNotNull(awaitUntil { it.recent?.size == 2 }.recent)
+            assertThat(recent.map { it.key.exerciseId }).containsExactly("press", "pull")
             cancelAndIgnoreRemainingEvents()
         }
     }

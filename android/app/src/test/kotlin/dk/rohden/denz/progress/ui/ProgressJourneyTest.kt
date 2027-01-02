@@ -5,11 +5,13 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.navigation.NavDestination.Companion.hasRoute
 import dk.rohden.denz.R
 import dk.rohden.denz.domain.workout.CompleteSet
@@ -71,6 +73,23 @@ internal class ProgressJourneyTest : WorkoutFlowBase() {
         progressList().performScrollToNode(hasText(string(R.string.progress_all_exercises)))
         rule.onNodeWithText(string(R.string.progress_all_exercises)).performClick()
         awaitStored { navController.currentDestination?.hasRoute<AllExercisesRoute>() == true }
+
+        pickInAllExercisesAndBack()
+    }
+
+    private fun pickInAllExercisesAndBack() {
+        awaitText("Barbell Bench press")
+        rule.onNode(hasSetTextAction()).performTextInput("press bench")
+        awaitText("Barbell Bench press")
+        rule.onNodeWithText("Barbell Bench press").performClick()
+        awaitText("Latest: 293.9 lb")
+
+        rule.onNodeWithContentDescription(string(R.string.action_navigate_up)).performClick()
+        awaitStored { rule.onAllNodes(hasText("Latest: 293.9 lb")).fetchSemanticsNodes().isEmpty() }
+        rule.onNode(hasSetTextAction()).assertTextContains("press bench")
+
+        rule.onNodeWithContentDescription(string(R.string.action_navigate_up)).performClick()
+        awaitStored { navController.currentDestination?.hasRoute<HomeRoute>() == true }
     }
 
     // Home's pager scrolls to items too.

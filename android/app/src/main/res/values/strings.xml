@@ -8,6 +8,7 @@
     <string name="progress_trends">Trends</string>
     <string name="progress_trends_empty">Exercises you train appear here.</string>
     <string name="progress_all_exercises">All exercises</string>
+    <string name="progress_select_exercise">Select an exercise to see its trend.</string>
     <string name="progress_unknown_exercise">Unknown exercise</string>
     <string name="progress_last_trained">Last trained %1$s</string>
     <string name="progress_open_trend">Open trend</string>

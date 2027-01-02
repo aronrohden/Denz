@@ -60,7 +60,8 @@ dk.rohden.denz.domain.progress   pure: WeekWindow, PeriodWindow (week, month, al
                                  Consistency (occurrences + performed -> ratio, segments, extra), TrendMetric
                                  (per tracking type + convention table, record-type mapping), TrendSeries (rows ->
                                  per-workout points + markers), RangeFilter, Downsample, Highlights (events ->
-                                 entries), Milestones (ladders, last/next, crossing), FunTotals, TrendSummary
+                                 entries), Milestones (ladders, last/next, crossing), FunTotals, TrendSummary,
+                                 ProgressLink (pure link targets)
 dk.rohden.denz.domain.bodymap    (exists) Emphasis gains MEDIUM between LIGHT and STRONG
 dk.rohden.denz.data.progress     ProgressSetReader (read-only DAO queries), WorkoutAggregateStore (memo, newest-first
                                  load, fingerprints), ProgressRepository (snapshot, week, periods, keys),
@@ -70,7 +71,7 @@ dk.rohden.denz.designsystem      + chart/DenzChartPalette, chart/DenzChartModel 
                                  chart/DenzLineChart (interactive), chart/DenzMiniChart (static),
                                  chart/ChartAxisFormatters, chart/ChartSemantics
 dk.rohden.denz.progress.ui       ProgressRoute/ProgressView/ProgressViewModel/ProgressUiState, ProgressSlots,
-                                 ProgressLink, sections (Highlights, ThisWeek, ConsistencyStrip, Trends, Fun,
+                                 sections (Highlights, ThisWeek, ConsistencyStrip, Trends, Fun,
                                  MilestoneCard), HighlightsSheet, MuscleListSheet, TrendsRoute/Screen/ViewModel
                                  (list + list-detail), TrendDetailPane/ViewModel, TrendTexts
 dk.rohden.denz.navigation        (exists) Home graph: trend destinations, ProgressSlots wiring (composition root)
@@ -178,7 +179,7 @@ Alternatives considered: SQL `GROUP BY` aggregates per section were rejected bec
 
 - `ProgressSlots` is built in the composition root (`navigation`'s Home graph), the only place allowed to reference several features' UI, and passed to `ProgressRoute`. A filling change adds its composable there and its own destinations to the Home graph; it never edits Progress' ordering.
 - The filling content owns its section header and its own ViewModel. `isShown` lets `ProgressViewModel` resolve `Hidden`/`Ready` for the ordering rule; a slot whose flow has not emitted is `Pending`.
-- `ProgressLink` is a sealed type: `Trend(key, metric?, focusWorkoutId?)`, `LogDetail(workoutId)`, `Destination(route: Any)` (a type-safe route the filling change registers). The Route maps it to navigation.
+- `ProgressLink` is a pure sealed type in `domain.progress`, because `RecentAchievement` in `data.progress` holds one and `data` may not import `progress.ui`: `Trend(key, metric?, focusWorkoutId?)`, `LogDetail(workoutId)`, `Destination(route: Any)` (a type-safe route the filling change registers). The Route maps it to navigation.
 - The empty bindings follow the `BodyweightSource`/`NoBodyweight` and records-summary D11 precedent: each slot has a present, recorded consumer, and tests use fake slots to prove ordering and layout.
 
 ### D10. Milestones (`Milestones`, `MilestoneStore`)
