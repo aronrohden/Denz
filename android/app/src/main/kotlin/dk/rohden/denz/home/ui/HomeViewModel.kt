@@ -216,7 +216,7 @@ class HomeViewModel internal constructor(
     private fun currentState(): Flow<CurrentState> {
         val active = workouts.activeCard().catch {}
         val liveWorkoutId = workouts.observeActive().map { it?.workoutId }.catch {}
-        val cards = schedule.cards(snapshot.filterNotNull(), liveWorkoutId, formats)
+        val cards = schedule.cards(snapshot.filterNotNull(), liveWorkoutId, formats, workouts::observeExercises)
         val notes = reviews.notes.catch { emit(emptyList()) }
         return combine(active, notes, welcomeShown.filterNotNull(), cards) { workout, reviewNotes, welcome, planned ->
             CurrentState.Loaded(

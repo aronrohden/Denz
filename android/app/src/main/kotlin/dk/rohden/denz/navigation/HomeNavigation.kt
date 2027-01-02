@@ -14,6 +14,7 @@ internal fun NavGraphBuilder.home(
     navController: NavHostController,
     homeViewModelProvider: @Composable () -> HomeViewModel,
     sessionPreviewViewModelProvider: @Composable (NavBackStackEntry) -> SessionPreviewViewModel,
+    muscleGroups: NavGraphBuilder.() -> Unit,
     onGoToPrograms: () -> Unit,
 ) {
     navigation<HomeGraph>(startDestination = HomeRoute) {
@@ -24,8 +25,10 @@ internal fun NavGraphBuilder.home(
                 onOpenLog = { navController.navigate(LogDetailRoute(it)) { launchSingleTop = true } },
                 onOpenPreview = navController::openSessionPreview,
                 onGoToPrograms = onGoToPrograms,
+                onOpenMuscleGroup = { navController.navigate(MuscleGroupEditorRoute(it)) { launchSingleTop = true } },
             )
         }
         sessionPreviewRoute(navController, sessionPreviewViewModelProvider)
+        muscleGroups()
     }
 }

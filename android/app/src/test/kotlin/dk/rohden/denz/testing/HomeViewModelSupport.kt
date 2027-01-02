@@ -38,6 +38,7 @@ internal val NoWorkoutActions =
         onStartAhead = {},
         onStartAheadDismiss = {},
         onGoToPrograms = {},
+        onOpenMuscleGroup = {},
         elapsedMillis = { 0 },
         restMillisLeft = { 0 },
     )

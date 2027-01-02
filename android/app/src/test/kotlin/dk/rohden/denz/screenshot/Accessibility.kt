@@ -13,6 +13,7 @@ import com.google.android.apps.common.testing.accessibility.framework.Accessibil
 import com.google.android.apps.common.testing.accessibility.framework.checks.DuplicateSpeakableTextCheck
 import org.hamcrest.Description
 import org.hamcrest.Matcher
+import org.hamcrest.Matchers.anyOf
 import org.hamcrest.Matchers.equalTo
 import org.hamcrest.TypeSafeMatcher
 import java.util.Locale
@@ -45,6 +46,21 @@ fun exemptingTheNameOfADetail(name: String): RoborazziATFAccessibilityCheckOptio
             RoborazziATFAccessibilityChecker(
                 preset = AccessibilityCheckPreset.LATEST,
                 suppressions = theNameOfADetail(name),
+            ),
+        failureLevel = RoborazziATFAccessibilityChecker.CheckLevel.Warning,
+    )
+
+/**
+ * Cards of sessions that work the same muscle each have a chip with its name. The chips do the same thing, so the
+ * name says what each of them opens.
+ */
+@OptIn(ExperimentalRoborazziApi::class)
+fun exemptingRepeatedChips(names: List<String>): RoborazziATFAccessibilityCheckOptions =
+    RoborazziATFAccessibilityCheckOptions(
+        checker =
+            RoborazziATFAccessibilityChecker(
+                preset = AccessibilityCheckPreset.LATEST,
+                suppressions = anyOf(names.map(::theNameOfADetail)),
             ),
         failureLevel = RoborazziATFAccessibilityChecker.CheckLevel.Warning,
     )

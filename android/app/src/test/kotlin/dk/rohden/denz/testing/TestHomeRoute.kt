@@ -14,6 +14,7 @@ internal fun TestHomeRoute(
     onOpenLog: (String) -> Unit = {},
     onOpenPreview: (OccurrenceKey) -> Unit = {},
     onGoToPrograms: () -> Unit = {},
+    onOpenMuscleGroup: (String) -> Unit = {},
 ) = ProvideRegionalSettings {
-    HomeRoute(viewModel, onOpenWorkout, onOpenLog, onOpenPreview, onGoToPrograms)
+    HomeRoute(viewModel, onOpenWorkout, onOpenLog, onOpenPreview, onGoToPrograms, onOpenMuscleGroup)
 }

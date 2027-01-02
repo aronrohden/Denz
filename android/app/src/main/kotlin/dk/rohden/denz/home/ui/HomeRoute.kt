@@ -23,6 +23,7 @@ fun HomeRoute(
     onOpenLog: (String) -> Unit,
     onOpenPreview: (OccurrenceKey) -> Unit,
     onGoToPrograms: () -> Unit,
+    onOpenMuscleGroup: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -41,37 +42,14 @@ fun HomeRoute(
             .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
     // Both views are shown, so that narrowing the window again starts on Current.
     LaunchedEffect(expanded) { if (expanded) viewModel.selectView(HomeView.CURRENT) }
-    val openWorkout by rememberUpdatedState(onOpenWorkout)
-    val openLog by rememberUpdatedState(onOpenLog)
-    val openPreview by rememberUpdatedState(onOpenPreview)
-    val goToPrograms by rememberUpdatedState(onGoToPrograms)
     val workoutActions =
-        remember(viewModel) {
-            HomeWorkoutActions(
-                onOpenWorkout = { openWorkout(it) },
-                onReview = {
-                    viewModel.reviews.markReviewed(it)
-                    openLog(it)
-                },
-                onDismissReview = viewModel.reviews::markReviewed,
-                onOpenCard = { card ->
-                    val log = card.logId?.let { viewModel.logDestination(it) }
-                    if (log == null) openPreview(card.occurrence) else openLog(log)
-                },
-                onStart = viewModel.starts::start,
-                onStartAhead = viewModel.starts::confirm,
-                onStartAheadDismiss = viewModel.starts::dismiss,
-                onGoToPrograms = { goToPrograms() },
-                elapsedMillis = viewModel.elapsedMillis,
-                restMillisLeft = viewModel.restMillisLeft,
-            )
-        }
+        rememberWorkoutActions(viewModel, onOpenWorkout, onOpenLog, onOpenPreview, onGoToPrograms, onOpenMuscleGroup)
     val regional = LocalRegionalSettings.current
     LaunchedEffect(viewModel, regional) { viewModel.formatIn(homeFormats(regional)) }
     LaunchedEffect(uiState.startedWorkoutId) {
         uiState.startedWorkoutId?.let {
             viewModel.startedWorkoutOpened()
-            openWorkout(it)
+            workoutActions.onOpenWorkout(it)
         }
     }
     HomeScreen(
@@ -84,6 +62,43 @@ fun HomeRoute(
         modifier = modifier,
         onWriteFailureDismiss = viewModel.reviews::writeFailureShown,
     )
+}
+
+@Composable
+private fun rememberWorkoutActions(
+    viewModel: HomeViewModel,
+    onOpenWorkout: (String) -> Unit,
+    onOpenLog: (String) -> Unit,
+    onOpenPreview: (OccurrenceKey) -> Unit,
+    onGoToPrograms: () -> Unit,
+    onOpenMuscleGroup: (String) -> Unit,
+): HomeWorkoutActions {
+    val openWorkout by rememberUpdatedState(onOpenWorkout)
+    val openLog by rememberUpdatedState(onOpenLog)
+    val openPreview by rememberUpdatedState(onOpenPreview)
+    val goToPrograms by rememberUpdatedState(onGoToPrograms)
+    val openMuscleGroup by rememberUpdatedState(onOpenMuscleGroup)
+    return remember(viewModel) {
+        HomeWorkoutActions(
+            onOpenWorkout = { openWorkout(it) },
+            onReview = {
+                viewModel.reviews.markReviewed(it)
+                openLog(it)
+            },
+            onDismissReview = viewModel.reviews::markReviewed,
+            onOpenCard = { card ->
+                val log = card.logId?.let { viewModel.logDestination(it) }
+                if (log == null) openPreview(card.occurrence) else openLog(log)
+            },
+            onStart = viewModel.starts::start,
+            onStartAhead = viewModel.starts::confirm,
+            onStartAheadDismiss = viewModel.starts::dismiss,
+            onGoToPrograms = { goToPrograms() },
+            onOpenMuscleGroup = { openMuscleGroup(it) },
+            elapsedMillis = viewModel.elapsedMillis,
+            restMillisLeft = viewModel.restMillisLeft,
+        )
+    }
 }
 
 private fun homeFormats(regional: RegionalSettings) =

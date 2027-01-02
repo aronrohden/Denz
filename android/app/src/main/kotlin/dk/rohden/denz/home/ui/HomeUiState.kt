@@ -48,6 +48,7 @@ class HomeWorkoutActions(
     val onStartAhead: (StartAheadChoice) -> Unit,
     val onStartAheadDismiss: () -> Unit,
     val onGoToPrograms: () -> Unit,
+    val onOpenMuscleGroup: (String) -> Unit,
     val elapsedMillis: (Instant) -> Long,
     val restMillisLeft: (RestTimer) -> Long,
 )

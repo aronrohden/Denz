@@ -16,6 +16,7 @@ import assertk.assertFailure
 import assertk.assertions.messageContains
 import dk.rohden.denz.R
 import dk.rohden.denz.data.workout.PendingReview
+import dk.rohden.denz.domain.bodymap.Emphasis
 import dk.rohden.denz.domain.schedule.OccurrenceKey
 import dk.rohden.denz.domain.schedule.SlotKey
 import dk.rohden.denz.domain.timer.RestTimer
@@ -26,6 +27,7 @@ import dk.rohden.denz.screenshot.MatrixCase
 import dk.rohden.denz.screenshot.MatrixHost
 import dk.rohden.denz.screenshot.captureMatrixScreenshot
 import dk.rohden.denz.screenshot.checkAccessibility
+import dk.rohden.denz.screenshot.exemptingRepeatedChips
 import dk.rohden.denz.testing.NoWelcomeActions
 import org.junit.Rule
 import org.junit.Test
@@ -141,7 +143,12 @@ class HomeScreenScreenshotTest(
     fun homeWithEveryKindOfWorkoutCardMatchesItsGoldenAndIsAccessible() {
         val cards =
             listOf(
-                card("Push", action = CardAction.START, warning = RecoveryPillModel("Chest", 24, 48, 1, emptyList())),
+                card(
+                    "Push",
+                    action = CardAction.START,
+                    warning = RecoveryPillModel("Chest", 24, 48, 1, emptyList()),
+                    targets = TARGETS,
+                ),
                 card("Pull", status = CardStatus.DONE),
                 card("Mobility", status = CardStatus.SKIPPED, length = CardLength.NoExercises),
                 card("Run", status = CardStatus.IN_PROGRESS),
@@ -155,7 +162,7 @@ class HomeScreenScreenshotTest(
             }
         }
 
-        rule.checkAccessibility()
+        rule.checkAccessibility(exemptingRepeatedChips(TARGETS.map { it.name }))
         rule.captureMatrixScreenshot("HomeWorkoutCards", case)
     }
 
@@ -198,6 +205,7 @@ class HomeScreenScreenshotTest(
         status: CardStatus? = null,
         length: CardLength = CardLength.Minutes(45),
         warning: RecoveryPillModel? = null,
+        targets: List<TargetMuscle> = TARGETS.take(3),
     ) = WorkoutCardModel(
         key = name,
         occurrence = OccurrenceKey("run", SlotKey("phase", 0, "day"), name),
@@ -206,6 +214,7 @@ class HomeScreenScreenshotTest(
         date = CardDate.Today,
         time = "18:00",
         length = length,
+        targets = CardTargets(if (length == CardLength.NoExercises) emptyList() else targets),
         position = CardPosition("Strength", "Hypertrophy", 2, 3, 3, 7),
         action = action,
         status = status,
@@ -235,12 +244,29 @@ class HomeScreenScreenshotTest(
                     onStartAhead = {},
                     onStartAheadDismiss = {},
                     onGoToPrograms = {},
+                    onOpenMuscleGroup = {},
                     elapsedMillis = { 1_920_000 },
                     restMillisLeft = { 58_000 },
                 ),
         )
 
     companion object {
+        // Nine, so that the chips end in "+3", with one that has no region.
+        private val TARGETS =
+            listOf(
+                "chest" to Emphasis.STRONG,
+                "front_delts" to Emphasis.STRONG,
+                "triceps" to Emphasis.LIGHT,
+                "side_delts" to Emphasis.LIGHT,
+                "abs" to Emphasis.LIGHT,
+                "quads" to Emphasis.LIGHT,
+                "lats" to Emphasis.LIGHT,
+                "traps" to Emphasis.LIGHT,
+                "serratus" to Emphasis.LIGHT,
+            ).map { (name, emphasis) ->
+                TargetMuscle(name, name.replace('_', ' ').replaceFirstChar { it.uppercase() }, "muscle.$name", emphasis)
+            }
+
         @JvmStatic
         @Parameters(name = "{0}")
         fun cases(): List<MatrixCase> = MatrixCase.all

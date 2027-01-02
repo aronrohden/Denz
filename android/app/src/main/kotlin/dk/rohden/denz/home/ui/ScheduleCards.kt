@@ -1,5 +1,6 @@
 package dk.rohden.denz.home.ui
 
+import dk.rohden.denz.data.masterdata.Exercise
 import dk.rohden.denz.data.schedule.ScheduleSnapshot
 import dk.rohden.denz.domain.program.Session
 import dk.rohden.denz.domain.schedule.OccurrenceKey
@@ -50,6 +51,7 @@ internal fun HomeSchedule.cards(
     snapshots: Flow<ScheduleSnapshot>,
     liveWorkoutId: Flow<String?>,
     formats: Flow<HomeFormats>,
+    observeExercises: (Set<String>) -> Flow<List<Exercise>>,
 ): Flow<ScheduleCards> {
     val performed =
         snapshots
@@ -58,20 +60,23 @@ internal fun HomeSchedule.cards(
             .flatMapLatest { day -> observePerformed(day).catch { emit(emptyList()) } }
     val planned =
         combine(snapshots, performed, liveWorkoutId.distinctUntilChanged().map(::LiveWorkout), ::Planned)
-    return planned.toScheduleCards(this, formats)
+    return planned.toScheduleCards(this, formats, observeExercises)
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
 private fun Flow<Planned>.toScheduleCards(
     schedule: HomeSchedule,
     formats: Flow<HomeFormats>,
+    observeExercises: (Set<String>) -> Flow<List<Exercise>>,
 ): Flow<ScheduleCards> =
     combine(
         this,
-        schedule.sessions(map { planned -> planned.cards.all.mapTo(mutableSetOf()) { it.sessionId } }),
+        schedule
+            .sessions(map { planned -> planned.cards.all.mapTo(mutableSetOf()) { it.sessionId } })
+            .withExercises(observeExercises),
         schedule.startWarnings(this),
         formats,
-    ) { planned, sessions, warnings, format ->
+    ) { planned, (sessions, exercises), warnings, format ->
         val (today, nextUp) =
             HomeMapper.workoutCards(
                 cards = planned.cards,
@@ -81,6 +86,7 @@ private fun Flow<Planned>.toScheduleCards(
                 sessions = sessions,
                 warnings = warnings,
                 formats = format,
+                exercises = exercises,
             )
         ScheduleCards(today, nextUp, planned.snapshot.projections.isEmpty())
     }.distinctUntilChanged()
@@ -103,6 +109,23 @@ private fun HomeSchedule.sessions(ids: Flow<Set<String>>): Flow<Map<String, Sess
                 },
             ) { read.toMap() }
         }
+    }
+}
+
+/** Each read of the sessions with their exercises. Those read before are shown while new ones are read. */
+@OptIn(ExperimentalCoroutinesApi::class)
+private fun Flow<Map<String, Session?>>.withExercises(
+    observeExercises: (Set<String>) -> Flow<List<Exercise>>,
+): Flow<Pair<Map<String, Session?>, ReadExercises>> {
+    var read = ReadExercises()
+    return flatMapLatest { sessions ->
+        val ids = sessions.values.flatMap { it?.blocks.orEmpty() }.mapTo(mutableSetOf()) { it.exerciseId }
+        observeExercises(ids)
+            .map { known -> ReadExercises(ids, known.associateBy { it.id }) }
+            .catch { emit(ReadExercises(ids)) }
+            .onEach { read = it }
+            .onStart { emit(read) }
+            .map { sessions to it }
     }
 }
 

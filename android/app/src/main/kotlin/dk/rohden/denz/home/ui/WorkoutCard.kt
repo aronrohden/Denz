@@ -62,6 +62,7 @@ internal fun WorkoutCard(
             // Always a line, so that nothing moves when the session has been read.
             Text(lengthText(card.length), style = MaterialTheme.typography.bodyMedium)
             CardPositionText(card.position)
+            CardTargetsRow(card.targets, actions.onOpenMuscleGroup)
             card.status?.let { CardStatusLine(it) }
             card.action?.let { CardActionRow(card, it, starting, actions) }
         }

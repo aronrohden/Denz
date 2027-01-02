@@ -1,5 +1,8 @@
 package dk.rohden.denz.testing
 
+import dk.rohden.denz.data.masterdata.Exercise
+import dk.rohden.denz.data.masterdata.MuscleGroup
+import dk.rohden.denz.domain.exercise.ExerciseIcon
 import dk.rohden.denz.domain.exercise.ExerciseName
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.program.Block
@@ -43,3 +46,38 @@ internal fun plannedPlan(
     )
 
 internal fun emptyPlan(id: String) = Session(id, id, null, emptyList())
+
+/** A block of the exercise [exerciseId], with no sets. */
+internal fun taggedBlock(exerciseId: String): Block =
+    Block("block-$exerciseId", exerciseId, null, null, null, null, false, emptyList())
+
+/** The default group of [slug], or one of the user's own without it. */
+internal fun muscle(
+    slug: String?,
+    name: String,
+) = MuscleGroup(
+    id = slug ?: name,
+    name = name,
+    recoveryHours = 48,
+    archived = false,
+    defaultKey = slug?.let { "muscle.$it" },
+)
+
+/** An exercise with [muscles] as its tags, primary first. */
+internal fun taggedExercise(
+    id: String,
+    vararg muscles: MuscleGroup,
+) = Exercise(
+    id = id,
+    movement = id,
+    variations = emptyList(),
+    alternateNames = emptyList(),
+    icon = ExerciseIcon.REPS_WEIGHT,
+    pickedIcon = null,
+    trackingType = TrackingType.Known.REPS_WEIGHT,
+    muscles = muscles.toList(),
+    cooldownSeconds = 90,
+    archived = false,
+    options = emptyList(),
+    name = ExerciseName("", id, id),
+)

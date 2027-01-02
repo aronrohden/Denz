@@ -20,6 +20,13 @@
     <string name="home_card_no_exercises">No exercises yet</string>
     <string name="home_card_day">Day %1$d of %2$d</string>
     <string name="home_card_phase_day">Phase %1$d of %2$d · Day %3$d of %4$d</string>
+    <string name="home_targets">Targets: %1$s</string>
+    <string name="home_targets_also">Targets: %1$s. Also: %2$s</string>
+    <string name="home_targets_title">Target muscles</string>
+    <plurals name="home_targets_more_description">
+        <item quantity="one">%1$d more target muscle</item>
+        <item quantity="other">%1$d more target muscles</item>
+    </plurals>
     <string name="home_empty_title">Nothing is planned yet</string>
     <string name="home_empty_programs">Go to Programs</string>
     <string name="home_detail_skip">Skip</string>

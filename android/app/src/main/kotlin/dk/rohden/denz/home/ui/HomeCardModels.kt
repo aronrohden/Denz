@@ -69,6 +69,8 @@ data class WorkoutCardModel(
     val date: CardDate,
     val time: String?,
     val length: CardLength,
+    /** Null until the session and its exercises have been read. */
+    val targets: CardTargets?,
     val position: CardPosition,
     val action: CardAction?,
     val status: CardStatus?,

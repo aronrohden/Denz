@@ -3,10 +3,12 @@ package dk.rohden.denz.home.ui
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -17,13 +19,17 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.dp
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
+import assertk.assertions.isGreaterThanOrEqualTo
 import assertk.assertions.isLessThan
 import dk.rohden.denz.R
+import dk.rohden.denz.data.masterdata.MuscleGroup
 import dk.rohden.denz.data.workout.PendingReview
+import dk.rohden.denz.designsystem.DETAIL_SHEET_TAG
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.domain.schedule.OccurrenceKey
 import dk.rohden.denz.domain.schedule.PerformedState
@@ -37,6 +43,7 @@ import dk.rohden.denz.testing.HOME_TODAY
 import dk.rohden.denz.testing.TestHomeRoute
 import dk.rohden.denz.testing.emptyPlan
 import dk.rohden.denz.testing.homeSchedule
+import dk.rohden.denz.testing.muscle
 import dk.rohden.denz.testing.newHomeViewModel
 import dk.rohden.denz.testing.newTestScope
 import dk.rohden.denz.testing.performedWorkout
@@ -44,6 +51,7 @@ import dk.rohden.denz.testing.plannedPlan
 import dk.rohden.denz.testing.projectedSession
 import dk.rohden.denz.testing.scrollCurrentViewToEnd
 import dk.rohden.denz.testing.string
+import dk.rohden.denz.testing.taggedExercise
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Rule
@@ -52,6 +60,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+private const val ROW_WEIGHT = 10_000
+
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h1600dp")
 class HomeCardsScreenTest {
@@ -59,6 +69,9 @@ class HomeCardsScreenTest {
     val rule = createComposeRule()
 
     private val scope = newTestScope()
+    private val chest = muscle("chest", "Chest")
+    private val triceps = muscle("triceps", "Triceps")
+    private val frontDelts = muscle("front_delts", "Front delts")
     private val pull = projectedSession("Pull")
     private val legs = projectedSession("Legs", HOME_TODAY.plusDays(1))
     private val schedule = FakeHomeSchedule(homeSchedule(pull, legs))
@@ -67,6 +80,7 @@ class HomeCardsScreenTest {
     private val logs = mutableListOf<String>()
     private val previews = mutableListOf<OccurrenceKey>()
     private var programsOpened = 0
+    private val muscleGroups = mutableListOf<String>()
 
     @After
     fun cancelScope() {
@@ -289,6 +303,91 @@ class HomeCardsScreenTest {
         assertThat(descriptions).isEmpty()
     }
 
+    @Test
+    fun theBodyMapIsOneNodeThatNamesTheStrongAndTheLightMuscles() {
+        showPush(chest, triceps, frontDelts)
+
+        val map =
+            rule
+                .onNode(
+                    hasContentDescription("Targets: Chest, Front delts. Also: Triceps"),
+                    useUnmergedTree = true,
+                ).assertIsDisplayed()
+                .fetchSemanticsNode()
+        assertThat(map.children).isEmpty()
+        // Read with the card, before the Start that follows it.
+        val card = card("Push").fetchSemanticsNode().config[SemanticsProperties.ContentDescription]
+        assertThat(card).containsExactly("Targets: Chest, Front delts. Also: Triceps")
+        assertThat(map.boundsInRoot.bottom)
+            .isLessThan(button(R.string.program_start).fetchSemanticsNode().boundsInRoot.top)
+    }
+
+    @Test
+    fun theChipsListStrongMusclesFirstAndATapOpensTheGroupAndNotTheCard() {
+        showPush(chest, triceps, frontDelts)
+
+        val places =
+            listOf("Chest", "Front delts", "Triceps").map {
+                val bounds = chip(it).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                bounds.top * ROW_WEIGHT + bounds.left
+            }
+        places.zipWithNext().forEach { (first, second) -> assertThat(first).isLessThan(second) }
+        val touched = chip("Triceps").fetchSemanticsNode().touchBoundsInRoot.height
+        assertThat(touched).isGreaterThanOrEqualTo(with(rule.density) { 48.dp.toPx() })
+        chip("Chest").performClick()
+
+        assertThat(muscleGroups).containsExactly("chest")
+        assertThat(previews).isEmpty()
+    }
+
+    @Test
+    fun sixChipsAreShownAndTheRestAreListedWithAllOfThem() {
+        val muscles = (1..9).map { muscle(null, "Muscle $it") }
+        showPush(*muscles.map { listOf(it) }.toTypedArray())
+        (1..6).forEach { chip("Muscle $it").assertIsDisplayed() }
+        chip("Muscle 7").assertDoesNotExist()
+        rule.onNodeWithText("+3").assertExists()
+
+        rule.onNode(hasContentDescription("3 more target muscles")).performClick()
+
+        val inSheet = hasAnyAncestor(hasTestTag(DETAIL_SHEET_TAG))
+        (1..9).forEach { rule.onNode(hasText("Muscle $it") and inSheet).assertExists() }
+        rule.onNode(hasText("Muscle 9") and inSheet).performClick()
+        assertThat(muscleGroups).containsExactly("Muscle 9")
+        rule.onNodeWithTag(DETAIL_SHEET_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun aSessionWhoseExercisesHaveNoTagsHasNoBodyMapAndNoChips() {
+        showPush(emptyList())
+
+        rule.onNode(inCard("Push", hasText("~45 min")), useUnmergedTree = true).assertExists()
+        rule
+            .onNode(hasContentDescription("Targets", substring = true), useUnmergedTree = true)
+            .assertDoesNotExist()
+        rule.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag(WORKOUT_CARD_TAG))).assertCountEquals(1)
+    }
+
+    /** Today's "Push" with one exercise per list of tags. */
+    private fun showPush(vararg tags: List<MuscleGroup>) {
+        val exercises = tags.mapIndexed { index, muscles -> taggedExercise("e$index", *muscles.toTypedArray()) }
+        val plan = plannedPlan("Push", 45)
+        schedule.snapshot.value = homeSchedule(projectedSession("Push"))
+        schedule.sessions.value =
+            mapOf("Push" to plan.copy(blocks = exercises.map { plan.blocks.single().copy(exerciseId = it.id) }))
+        workouts.exercises.value = exercises
+        show()
+    }
+
+    /** Chest Press and Overhead Press. */
+    private fun showPush(
+        chest: MuscleGroup,
+        triceps: MuscleGroup,
+        frontDelts: MuscleGroup,
+    ) = showPush(listOf(chest, triceps, frontDelts), listOf(frontDelts, triceps))
+
+    private fun chip(name: String) = rule.onNode(hasText(name) and hasClickAction())
+
     private fun show() {
         val viewModel = newHomeViewModel(stores, scope, workouts, schedule = schedule)
         rule.setContent {
@@ -298,6 +397,7 @@ class HomeCardsScreenTest {
                     onOpenLog = { logs += it },
                     onOpenPreview = { previews += it },
                     onGoToPrograms = { programsOpened++ },
+                    onOpenMuscleGroup = { muscleGroups += it },
                 )
             }
         }

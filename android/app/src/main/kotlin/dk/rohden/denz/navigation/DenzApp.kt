@@ -108,7 +108,9 @@ fun DenzApp(
             // A screen opened for another app's file holds only its import.
             startDestination = importRequest?.let { ImportRoute(it.source) } ?: HomeGraph,
         ) {
-            home(navController, homeViewModelProvider, sessionPreviewViewModelProvider) {
+            val muscleGroups =
+                muscleGroupGraph(navController, muscleGroupsViewModelProvider, muscleGroupEditorViewModelProvider)
+            home(navController, homeViewModelProvider, sessionPreviewViewModelProvider, muscleGroups) {
                 navController.openPrograms(planTabRequests)
             }
             plan(
@@ -123,11 +125,7 @@ fun DenzApp(
             ) {
                 programEditorDestination(navController, programEditorViewModelProvider, exercisePickerViewModelProvider)
                 exerciseEditorDestination(navController, exerciseEditorViewModelProvider)
-                muscleGroupEditorDestination(
-                    navController,
-                    muscleGroupsViewModelProvider,
-                    muscleGroupEditorViewModelProvider,
-                )
+                muscleGroups()
                 equipmentDestinations(navController, equipmentListViewModelProvider, equipmentEditorViewModelProvider)
                 variationDestinations(navController, variationsViewModelProvider, variationEditorViewModelProvider)
                 gymEditorDestination(navController, gymEditorViewModelProvider)

@@ -22,6 +22,8 @@ data class MuscleGroup(
     val name: String,
     val recoveryHours: Int,
     val archived: Boolean,
+    /** Set on default content only, and kept when the group is renamed. */
+    val defaultKey: String? = null,
 )
 
 /** Writes are queued, so they are finished also when the screen that made them is gone. */
@@ -49,7 +51,9 @@ class MuscleGroupRepository
         /** Every group that is not deleted, archived ones included. */
         fun observe(): Flow<List<MuscleGroup>> =
             database.muscleGroupDao().observeLive().map { groups ->
-                groups.map { MuscleGroup(it.id, it.name, recoveryHours(it.recoverySeconds), it.archived) }
+                groups.map {
+                    MuscleGroup(it.id, it.name, recoveryHours(it.recoverySeconds), it.archived, it.defaultKey)
+                }
             }
 
         /**

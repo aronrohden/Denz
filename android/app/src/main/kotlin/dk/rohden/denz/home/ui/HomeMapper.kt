@@ -65,6 +65,12 @@ private class Ordered(
     override val planOrder = session.planOrder
 }
 
+/** The exercises that have been read, and the ids that were asked for. */
+internal data class ReadExercises(
+    val ids: Set<String> = emptySet(),
+    val byId: Map<String, Exercise> = emptyMap(),
+)
+
 private const val MINUTES_PER_HOUR = 60
 
 internal object HomeMapper {
@@ -104,6 +110,7 @@ internal object HomeMapper {
         sessions: Map<String, Session?>,
         warnings: Map<OccurrenceKey, RecoveryPillModel?>,
         formats: HomeFormats,
+        exercises: ReadExercises = ReadExercises(),
     ): Pair<List<WorkoutCardModel>, WorkoutCardModel?> {
         val dateFormat = DateTimeFormatter.ofPattern(formats.datePattern, formats.locale)
         val timeFormat = DateTimeFormatter.ofPattern(formats.timePattern, formats.locale)
@@ -126,6 +133,7 @@ internal object HomeMapper {
                         LocalTime.of(it / MINUTES_PER_HOUR, it % MINUTES_PER_HOUR).format(timeFormat)
                     },
                 length = length(sessions[entry.sessionId]),
+                targets = targets(sessions[entry.sessionId], exercises),
                 position =
                     CardPosition(
                         programName = entry.programName,
@@ -184,6 +192,16 @@ internal object HomeMapper {
             session.blocks.isEmpty() -> CardLength.NoExercises
             else -> DurationEstimate.minutes(session)?.let(CardLength::Minutes) ?: CardLength.Unknown
         }
+
+    /** Null while none of the session's exercises has been asked for. */
+    private fun targets(
+        session: Session?,
+        exercises: ReadExercises,
+    ): CardTargets? =
+        session
+            ?.blocks
+            ?.takeIf { blocks -> blocks.isEmpty() || blocks.any { it.exerciseId in exercises.ids } }
+            ?.let { CardTargets(TargetMuscles.of(it, exercises.byId)) }
 
     private fun OccurrenceKey.cardKey(): String =
         listOf(runId, slot.phaseId, slot.iteration, slot.dayId, sessionId).joinToString(":")

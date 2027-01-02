@@ -96,6 +96,8 @@ import dk.rohden.denz.testing.emptyGymsViewModel
 import dk.rohden.denz.testing.emptyProgramsViewModel
 import dk.rohden.denz.testing.importViewModel
 import dk.rohden.denz.testing.memoryDevicePreferences
+import dk.rohden.denz.testing.muscleGroupEditorViewModel
+import dk.rohden.denz.testing.muscleGroupsViewModel
 import dk.rohden.denz.testing.rememberProfileViewModel
 import dk.rohden.denz.testing.rememberSettingsViewModel
 import dk.rohden.denz.testing.string
@@ -336,6 +338,8 @@ internal abstract class WorkoutFlowBase {
                                     profileViewModelProvider = { rememberProfileViewModel() },
                                     exercisesViewModelProvider = { emptyExercisesViewModel() },
                                     gymsViewModelProvider = { emptyGymsViewModel() },
+                                    muscleGroupsViewModelProvider = { muscleGroupsViewModel(data) },
+                                    muscleGroupEditorViewModelProvider = { muscleGroupEditorViewModel(data) },
                                     programsViewModelProvider = { emptyProgramsViewModel() },
                                     calendarViewModelProvider = { remember(it) { calendar } },
                                     sessionPreviewViewModelProvider = { previewViewModel(it) },

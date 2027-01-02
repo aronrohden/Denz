@@ -22,11 +22,14 @@ import dk.rohden.denz.testing.HOME_TODAY
 import dk.rohden.denz.testing.STARTED_WORKOUT_ID
 import dk.rohden.denz.testing.homeSchedule
 import dk.rohden.denz.testing.loaded
+import dk.rohden.denz.testing.muscle
 import dk.rohden.denz.testing.newHomeViewModel
 import dk.rohden.denz.testing.newTestScope
 import dk.rohden.denz.testing.performedWorkout
 import dk.rohden.denz.testing.plannedPlan
 import dk.rohden.denz.testing.projectedSession
+import dk.rohden.denz.testing.taggedBlock
+import dk.rohden.denz.testing.taggedExercise
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.runTest
@@ -85,6 +88,29 @@ class HomeCardsViewModelTest {
 
         schedule.sessions.value = mapOf("Pull" to plannedPlan("Pull", 52))
         assertThat(todayCard(viewModel).length).isEqualTo(CardLength.Minutes(52))
+    }
+
+    @Test
+    fun theMusclesJoinWithTheSessionAndFollowTagAndPlanChanges() {
+        val viewModel = viewModel()
+        assertThat(todayCard(viewModel).targets).isNull()
+
+        workouts.exercises.value = listOf(taggedExercise("press", muscle("chest", "Chest")))
+        schedule.sessions.value = mapOf("Pull" to plannedPlan("Pull", 45))
+        assertThat(targetNames(viewModel)).containsExactly("Chest")
+
+        // The exercise is tagged anew.
+        workouts.exercises.value =
+            listOf(
+                taggedExercise("press", muscle("lats", "Lats"), muscle("biceps", "Biceps")),
+                taggedExercise("curl", muscle("forearms", "Forearms")),
+            )
+        assertThat(targetNames(viewModel)).containsExactly("Lats", "Biceps")
+
+        // An exercise is added to the plan.
+        val plan = plannedPlan("Pull", 45)
+        schedule.sessions.value = mapOf("Pull" to plan.copy(blocks = plan.blocks + taggedBlock("curl")))
+        assertThat(targetNames(viewModel)).containsExactly("Lats", "Forearms", "Biceps")
     }
 
     @Test
@@ -268,6 +294,9 @@ class HomeCardsViewModelTest {
         assertThat(loaded.nextUp).isNull()
         assertThat(viewModel.uiState.value.workoutLive).isEqualTo(false)
     }
+
+    private fun targetNames(viewModel: HomeViewModel) =
+        checkNotNull(todayCard(viewModel).targets).muscles.map { it.name }
 
     private fun todayCard(viewModel: HomeViewModel) =
         viewModel.uiState.value.loaded.todayCards

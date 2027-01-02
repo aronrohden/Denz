@@ -5,6 +5,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -25,9 +27,12 @@ import dk.rohden.denz.domain.workout.SetValues
 import dk.rohden.denz.domain.workout.Workout
 import dk.rohden.denz.domain.workout.WorkoutState
 import dk.rohden.denz.navigation.LogDetailRoute
+import dk.rohden.denz.navigation.MuscleGroupEditorRoute
+import dk.rohden.denz.navigation.MuscleGroupsRoute
 import dk.rohden.denz.navigation.SessionPreviewDestination
 import dk.rohden.denz.navigation.WorkoutRoute
 import dk.rohden.denz.navigation.navigationItem
+import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.blockRow
 import dk.rohden.denz.testing.dayRow
 import dk.rohden.denz.testing.phaseRow
@@ -172,7 +177,8 @@ internal class HomeCardsJourneyTest : WorkoutFlowBase() {
 
         awaitStored { shows("Pull", "~1 min") }
 
-        rule.onNode(hasText("Chest", substring = true) and inCard("Pull"), useUnmergedTree = true).assertDoesNotExist()
+        // The chip names the muscle; only a pill tells of its 48 hours.
+        rule.onNode(hasText("48h", substring = true) and inCard("Pull"), useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
@@ -186,6 +192,71 @@ internal class HomeCardsJourneyTest : WorkoutFlowBase() {
         awaitText(string(R.string.home_empty_programs))
         awaitText(string(R.string.workout_start_empty))
     }
+
+    @Test
+    fun aMuscleChipOpensTheGroupAndBackReturnsToHome() {
+        seedProgram("Pull", "Legs")
+        openHome()
+        awaitStored { chips("Chest").fetchSemanticsNodes().size == 2 }
+
+        chips("Chest")[0].performClick()
+
+        awaitStored { navController.currentDestination?.hasRoute<MuscleGroupEditorRoute>() == true }
+        awaitText(string(R.string.muscle_group_title))
+        awaitText("Chest")
+        rule.navigationItem(R.string.home_title).assertIsSelected()
+        rule.onNodeWithContentDescription(string(R.string.action_navigate_up)).performClick()
+        awaitCard("Pull")
+        rule.navigationItem(R.string.home_title).assertIsSelected()
+        rule.onNodeWithTag(HOME_VIEW_TOGGLE_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun aGroupThatNoLongerExistsOpensTheListInstead() {
+        seedProgram("Pull", "Legs")
+        openHome()
+        awaitCard("Pull")
+
+        rule.runOnIdle { navController.navigate(MuscleGroupEditorRoute("gone")) }
+
+        awaitStored { navController.currentDestination?.hasRoute<MuscleGroupsRoute>() == true }
+        awaitText(string(R.string.muscle_groups_title))
+        rule.navigationItem(R.string.home_title).assertIsSelected()
+        rule.onNodeWithContentDescription(string(R.string.action_navigate_up)).performClick()
+        awaitCard("Pull")
+    }
+
+    @Test
+    fun theChipsFollowTagChangesAndShowRenamedArchivedAndOwnGroupsButNoDeletedOne() {
+        seedProgram("Pull", "Legs")
+        data.repository.saveName("serratus", "Serratus", 48)
+        data.repository.saveName("doomed", "Doomed", 48)
+        data.awaitWrites()
+        openHome()
+        awaitStored { targets("Targets: Chest") }
+
+        data.exerciseRepository.setMuscles("press", listOf("serratus", "doomed", MasterDataFixture.defaultId("quads")))
+        awaitStored { targets("Targets: Serratus. Also: Doomed, Quads") }
+
+        data.repository.saveName(MasterDataFixture.defaultId("quads"), "Quadriceps", 48)
+        data.awaitWrites()
+        data.archive("Serratus")
+        data.delete("Doomed")
+
+        // The tags that are left move up a role.
+        awaitStored { targets("Targets: Serratus. Also: Quadriceps") }
+        awaitStored { chips("Doomed").fetchSemanticsNodes().isEmpty() }
+        assertThat(chips("Serratus").fetchSemanticsNodes().size).isEqualTo(2)
+        assertThat(chips("Quadriceps").fetchSemanticsNodes().size).isEqualTo(2)
+    }
+
+    private fun chips(name: String) = rule.onAllNodes(hasText(name) and hasClickAction())
+
+    private fun targets(description: String) =
+        rule
+            .onAllNodes(hasContentDescription(description), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .size == 2
 
     /** One set of the chest exercise in each session, on two days from today; a null [today] is a rest day. */
     private fun seedProgram(

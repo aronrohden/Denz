@@ -687,6 +687,25 @@ fun timerDomainViolations(scope: KoScope): List<String> =
         .filter { file -> file.importsMoreThanPureRules() || timerSystemTime.containsMatchIn(file.text) }
         .map { "${it.path}: domain.timer imports only domain, java and kotlin, and receives the time as an input" }
 
+private const val BODY_MAP_DOMAIN_PACKAGE = "$DOMAIN_PACKAGE.bodymap"
+private val importsOfBodyMapRules = listOf("kotlin.", "$BODY_MAP_DOMAIN_PACKAGE.")
+
+// Home's pure mapping, which is told the time like the domain.
+private val pureHomeFiles = setOf("HomeMapper", "TargetMuscles")
+
+/** The body map rules are plain Kotlin that Home and the progress views share. */
+fun bodyMapViolations(scope: KoScope): List<String> =
+    scope.files
+        .filter { file ->
+            val plain = file.packageName == BODY_MAP_DOMAIN_PACKAGE
+            val impure =
+                plain && file.imports.any { import -> importsOfBodyMapRules.none { import.name.startsWith(it) } }
+            val readsTheClock =
+                (plain || (file.name in pureHomeFiles && file.packageName == "$ROOT_PACKAGE.home.ui")) &&
+                    timerSystemTime.containsMatchIn(file.text)
+            impure || readsTheClock
+        }.map { "${it.path}: the body map and Home's mapping are pure and are told the time" }
+
 private fun KoFileDeclaration.isNotificationCode(): Boolean =
     packageName == NOTIFICATIONS_PACKAGE || packageName.startsWith("$NOTIFICATIONS_PACKAGE.")
 
