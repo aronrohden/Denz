@@ -218,6 +218,60 @@ class ProgressRepositoryTest {
     }
 
     @Test
+    fun theTotalsFollowFinishedEditedSyncedAndDiscardedWorkouts() {
+        runBlocking { store("one") }
+        observed {
+            val first =
+                awaitUntil {
+                    it.totals
+                        ?.allTime
+                        ?.volume
+                        ?.kilograms == 1000.0
+                }
+            assertThat(
+                first.totals
+                    ?.week
+                    ?.volume
+                    ?.kilograms,
+            ).isEqualTo(1000.0)
+
+            // As a workout of last month arrives from another device.
+            store("synced", Instant.parse("2026-12-01T12:00:00Z"))
+            val synced =
+                awaitUntil {
+                    it.totals
+                        ?.allTime
+                        ?.volume
+                        ?.kilograms == 2000.0
+                }
+            assertThat(
+                synced.totals
+                    ?.month
+                    ?.volume
+                    ?.kilograms,
+            ).isEqualTo(1000.0)
+
+            clock.advance(java.time.Duration.ofMinutes(1))
+            log.edit("one", EditValues("one-0-0", SetValues(10, 80.0)))
+            awaitUntil {
+                it.totals
+                    ?.allTime
+                    ?.volume
+                    ?.kilograms == 1800.0
+            }
+
+            log.edit("one", Discard())
+            awaitUntil {
+                it.totals
+                    ?.allTime
+                    ?.volume
+                    ?.kilograms == 1000.0
+            }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun volumeIsAttributedByTagRoleAndFollowsEditsTagsAndDiscards() {
         runBlocking { store("one") }
         observed {

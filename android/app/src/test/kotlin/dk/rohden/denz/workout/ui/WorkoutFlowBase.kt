@@ -44,6 +44,7 @@ import dk.rohden.denz.calendar.ui.CalendarViewMode
 import dk.rohden.denz.calendar.ui.CalendarViewModel
 import dk.rohden.denz.calendar.ui.SessionPreviewViewModel
 import dk.rohden.denz.data.gym.GymWeights
+import dk.rohden.denz.data.progress.MilestoneStore
 import dk.rohden.denz.data.progress.NoRecentAchievements
 import dk.rohden.denz.data.progress.ProgressRepository
 import dk.rohden.denz.data.progress.TrendRepository
@@ -99,6 +100,7 @@ import dk.rohden.denz.summary.ui.WorkoutSummaryViewModel
 import dk.rohden.denz.sync.data.UndoWindow
 import dk.rohden.denz.testing.FakeHomeStores
 import dk.rohden.denz.testing.MasterDataFixture
+import dk.rohden.denz.testing.MemoryDataStore
 import dk.rohden.denz.testing.MutableClock
 import dk.rohden.denz.testing.SharingScopes
 import dk.rohden.denz.testing.WorkoutFixture
@@ -396,6 +398,8 @@ internal abstract class WorkoutFlowBase {
         CompositionLocalProvider(LocalViewModelStoreOwner provides owner, content = content)
     }
 
+    private val milestones = MilestoneStore(MemoryDataStore())
+
     @Composable
     private fun progressViewModel(): ProgressViewModel =
         viewModel {
@@ -406,6 +410,7 @@ internal abstract class WorkoutFlowBase {
                 schedules,
                 workouts.bridge,
                 NoRecentAchievements(),
+                milestones,
                 Dispatchers.Default,
             )
         }

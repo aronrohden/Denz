@@ -57,6 +57,14 @@ class ComparisonCatalogueTest {
             mass("passenger_jet", 41_000.0, "https://www.boeing.com/content/dam/boeing/v2/airports/acaps/737_RevA.pdf"),
             // Up to 330,000 lb.
             mass("blue_whale", 150_000.0, "https://www.fisheries.noaa.gov/species/blue-whale"),
+            // 925,335 lb, 419,725 kg, without visiting vehicles.
+            mass(
+                "space_station",
+                420_000.0,
+                "https://www.nasa.gov/international-space-station/space-station-facts-and-figures/",
+            ),
+            // The weight of the metal frame, 7,300 tonnes.
+            mass("eiffel_tower_iron", 7_300_000.0, "https://www.toureiffel.paris/en/the-monument/key-figures"),
             distance(
                 "football_pitch",
                 105.0,
@@ -77,6 +85,8 @@ class ComparisonCatalogueTest {
             distance("great_belt_east_bridge", 6_790.0, "https://storebaelt.dk/en/about-storebaelt/facts-history"),
             distance("marathon", 42_195.0, "https://worldathletics.org/disciplines/road-running/marathon"),
             distance("around_the_earth", 40_075_000.0, "https://education.nationalgeographic.org/resource/equator/"),
+            // 384,400 km on average.
+            distance("to_the_moon", 384_400_000.0, "https://science.nasa.gov/moon/facts/"),
         )
 
     @Test

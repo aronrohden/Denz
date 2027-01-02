@@ -11,6 +11,7 @@ import assertk.assertions.isInstanceOf
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import dk.rohden.denz.data.progress.Lately
+import dk.rohden.denz.data.progress.MilestoneStore
 import dk.rohden.denz.data.progress.ProgressData
 import dk.rohden.denz.data.progress.RecentAchievement
 import dk.rohden.denz.data.progress.RecentExercise
@@ -37,6 +38,7 @@ import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.testing.HOME_TODAY
+import dk.rohden.denz.testing.MemoryDataStore
 import dk.rohden.denz.testing.homeSchedule
 import dk.rohden.denz.testing.performedWorkout
 import dk.rohden.denz.testing.projectedSession
@@ -73,6 +75,7 @@ class ProgressViewModelTest {
     private val weeks = mutableListOf<WeekWindow>()
     private val achievements = MutableStateFlow(emptyList<RecentAchievement>())
     private val askedSince = mutableListOf<LocalDate>()
+    private val milestones = MilestoneStore(MemoryDataStore())
 
     private val viewModel =
         ProgressViewModel(
@@ -96,6 +99,7 @@ class ProgressViewModelTest {
                 askedSince += since
                 achievements
             },
+            milestones = milestones,
             computation = EmptyCoroutineContext,
         )
 
@@ -284,6 +288,7 @@ class ProgressViewModelTest {
                     schedule = flow { error("unreadable") },
                     performedIn = { performed },
                     achievementsSince = { achievements },
+                    milestones = milestones,
                     computation = EmptyCoroutineContext,
                 )
             broken.uiState.test {
@@ -492,7 +497,12 @@ class ProgressViewModelTest {
             data.value = lately(*sets).copy(recent = listOf(RecentExercise(squat, "Barbell Squat", today)))
 
             val shown =
-                awaitSections(ProgressSection.HIGHLIGHTS, ProgressSection.THIS_WEEK, ProgressSection.TRENDS)
+                awaitSections(
+                    ProgressSection.HIGHLIGHTS,
+                    ProgressSection.THIS_WEEK,
+                    ProgressSection.TRENDS,
+                    ProgressSection.FUN,
+                )
 
             assertThat(shown.highlights()?.entries).isEqualTo(emptyList<HighlightEntry>())
         }
@@ -542,6 +552,7 @@ class ProgressViewModelTest {
                     schedule = schedule,
                     performedIn = { performed },
                     achievementsSince = { flow { error("unreadable") } },
+                    milestones = milestones,
                     computation = EmptyCoroutineContext,
                 )
             broken.uiState.test {
@@ -579,6 +590,7 @@ class ProgressViewModelTest {
                 ProgressSection.THIS_WEEK,
                 ProgressSection.TRENDS,
                 ProgressSection.BODY,
+                ProgressSection.FUN,
                 ProgressSection.ACHIEVEMENTS,
             )
         }
@@ -590,7 +602,12 @@ class ProgressViewModelTest {
         viewModel.useSlots(ProgressSlots(goals = slot(hasGoals)))
         observed {
             data.value = withEverything()
-            awaitSections(ProgressSection.HIGHLIGHTS, ProgressSection.THIS_WEEK, ProgressSection.TRENDS)
+            awaitSections(
+                ProgressSection.HIGHLIGHTS,
+                ProgressSection.THIS_WEEK,
+                ProgressSection.TRENDS,
+                ProgressSection.FUN,
+            )
 
             hasGoals.value = true
 
@@ -599,6 +616,7 @@ class ProgressViewModelTest {
                 ProgressSection.GOALS,
                 ProgressSection.THIS_WEEK,
                 ProgressSection.TRENDS,
+                ProgressSection.FUN,
             )
         }
     }
@@ -610,8 +628,14 @@ class ProgressViewModelTest {
         viewModel.useSlots(slots)
         observed {
             data.value = withEverything()
-            val before =
-                awaitSections(ProgressSection.HIGHLIGHTS, ProgressSection.THIS_WEEK, ProgressSection.TRENDS)
+            var before =
+                awaitSections(
+                    ProgressSection.HIGHLIGHTS,
+                    ProgressSection.THIS_WEEK,
+                    ProgressSection.TRENDS,
+                )
+            // FUN is worked out behind the waiting slot, which changes nothing that is shown.
+            while (before.sections[ProgressSection.FUN.ordinal] !is SectionState.Ready) before = awaitItem()
             expectNoEvents()
 
             hasBody.emit(true)
@@ -622,6 +646,7 @@ class ProgressViewModelTest {
                     ProgressSection.THIS_WEEK,
                     ProgressSection.TRENDS,
                     ProgressSection.BODY,
+                    ProgressSection.FUN,
                     ProgressSection.ACHIEVEMENTS,
                 )
             assertThat(after.shown.take(before.shown.size)).isEqualTo(before.shown)
@@ -634,7 +659,12 @@ class ProgressViewModelTest {
         observed {
             data.value = withEverything()
 
-            awaitSections(ProgressSection.HIGHLIGHTS, ProgressSection.THIS_WEEK, ProgressSection.TRENDS)
+            awaitSections(
+                ProgressSection.HIGHLIGHTS,
+                ProgressSection.THIS_WEEK,
+                ProgressSection.TRENDS,
+                ProgressSection.FUN,
+            )
         }
     }
 }

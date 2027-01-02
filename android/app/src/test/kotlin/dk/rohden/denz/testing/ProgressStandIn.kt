@@ -1,5 +1,6 @@
 package dk.rohden.denz.testing
 
+import dk.rohden.denz.data.progress.MilestoneStore
 import dk.rohden.denz.data.progress.ProgressData
 import dk.rohden.denz.domain.progress.MuscleTotals
 import dk.rohden.denz.domain.units.DistanceUnit
@@ -21,5 +22,6 @@ internal fun firstUseProgressViewModel() =
         schedule = flowOf(homeSchedule()),
         performedIn = { flowOf(emptyList()) },
         achievementsSince = { flowOf(emptyList()) },
+        milestones = MilestoneStore(MemoryDataStore()),
         computation = EmptyCoroutineContext,
     )

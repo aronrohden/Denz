@@ -101,6 +101,15 @@ class DownsampleTest {
     }
 
     @Test
+    fun tenYearsOfTrainingThreeTimesAWeekAreDrawnWithAtMostThreeHundredPoints() {
+        TrendMetric.entries.forEach { metric ->
+            val points = history(1_560, 5, metric, gap = 2)
+
+            assertThat(Downsample.apply(points, metric).size, name = "$metric").isLessThanOrEqualTo(300)
+        }
+    }
+
+    @Test
     fun totalsAreSummed() {
         val points = history(700, 3, TrendMetric.VOLUME)
 

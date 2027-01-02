@@ -31,6 +31,7 @@ fun ProgressView(
     onOpenLink: (ProgressLink) -> Unit = {},
     onOpenAllExercises: () -> Unit = {},
     slots: ProgressSlots = ProgressSlots(),
+    onDismissMilestone: (MilestoneCardModel) -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     ShowBarsAtContentTop(listState)
@@ -55,6 +56,7 @@ fun ProgressView(
                     is ThisWeekModel -> ThisWeekSection(model, onOpenMuscleGroup)
                     is TrendsModel -> TrendsSection(model, onOpenLink, onOpenAllExercises)
                     is HighlightsModel -> HighlightsSection(model, onOpenLink)
+                    is FunModel -> FunSection(model, onDismissMilestone)
                     is SlotModel -> slots[model.section]?.content?.invoke(onOpenLink)
                 }
             }

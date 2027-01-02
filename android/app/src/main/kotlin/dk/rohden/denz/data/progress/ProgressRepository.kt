@@ -6,6 +6,7 @@ import dk.rohden.denz.data.masterdata.nameWith
 import dk.rohden.denz.data.schedule.DayTicker
 import dk.rohden.denz.data.workout.BodyweightSource
 import dk.rohden.denz.di.DefaultDispatcher
+import dk.rohden.denz.domain.progress.FunTotals
 import dk.rohden.denz.domain.progress.Highlights
 import dk.rohden.denz.domain.progress.MuscleRef
 import dk.rohden.denz.domain.progress.MuscleTotals
@@ -36,6 +37,8 @@ data class ProgressData(
     val recent: List<RecentExercise>? = emptyList(),
     /** What highlights are picked from; null while not all of it is read. */
     val lately: Lately? = Lately(LocalDate.ofEpochDay(0)),
+    /** Null while not every workout is read. */
+    val totals: FunTotals? = FunTotals(),
 )
 
 /** What was trained in the recent days of [Highlights.window]. */
@@ -98,6 +101,9 @@ class ProgressRepository
             val today: LocalDate,
             /** Null while not all of them are read. */
             val lately: List<WorkoutAggregate>?,
+            /** Every workout, null while not all of them are read. */
+            val all: List<WorkoutAggregate>?,
+            val firstDayOfWeek: DayOfWeek,
         )
 
         private data class Trained(
@@ -118,6 +124,8 @@ class ProgressRepository
                     trainedLately(snapshot),
                     day.date,
                     highlighted(snapshot, day.date),
+                    snapshot.workouts.takeIf { snapshot.complete },
+                    firstDay,
                 )
             }.filterNotNull()
                 .distinctUntilChanged()
@@ -178,6 +186,12 @@ class ProgressRepository
                         },
                     recent = week.recent?.let { named(it, library) },
                     lately = week.lately?.let { lately(week.today, it, library) },
+                    totals =
+                        week.all?.let { all ->
+                            FunTotals.of(all, week.today, week.firstDayOfWeek) {
+                                lookup.asOf(it.startedAt, it.zone)
+                            }
+                        },
                 )
             }.distinctUntilChanged()
         }

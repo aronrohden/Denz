@@ -34,6 +34,8 @@ private val comparisonNames: Map<String, Int> =
         "double_decker_bus" to R.plurals.comparison_double_decker_bus,
         "passenger_jet" to R.plurals.comparison_passenger_jet,
         "blue_whale" to R.plurals.comparison_blue_whale,
+        "space_station" to R.plurals.comparison_space_station,
+        "eiffel_tower_iron" to R.plurals.comparison_eiffel_tower_iron,
         "football_pitch" to R.plurals.comparison_football_pitch,
         "running_track_lap" to R.plurals.comparison_running_track_lap,
         "eiffel_tower" to R.plurals.comparison_eiffel_tower,
@@ -41,4 +43,5 @@ private val comparisonNames: Map<String, Int> =
         "great_belt_east_bridge" to R.plurals.comparison_great_belt_east_bridge,
         "marathon" to R.plurals.comparison_marathon,
         "around_the_earth" to R.plurals.comparison_around_the_earth,
+        "to_the_moon" to R.plurals.comparison_to_the_moon,
     )

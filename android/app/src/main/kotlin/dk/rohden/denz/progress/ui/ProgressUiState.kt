@@ -3,12 +3,17 @@ package dk.rohden.denz.progress.ui
 import androidx.compose.runtime.Immutable
 import dk.rohden.denz.domain.bodymap.BodyMapLevels
 import dk.rohden.denz.domain.bodymap.Emphasis
+import dk.rohden.denz.domain.comparison.Comparison
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.progress.Consistency
+import dk.rohden.denz.domain.progress.FunPeriod
+import dk.rohden.denz.domain.progress.MilestoneKind
+import dk.rohden.denz.domain.progress.MilestoneProgress
 import dk.rohden.denz.domain.progress.ProgressLink
 import dk.rohden.denz.domain.records.RecordKey
 import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.WeightUnit
+import dk.rohden.denz.domain.workout.Volume
 import dk.rohden.denz.records.ui.ShownRecord
 import java.time.Instant
 import java.time.LocalDate
@@ -129,6 +134,35 @@ data class HighlightsModel(
     val units: UnitDefaults,
 ) : SectionModel {
     override val section: ProgressSection get() = ProgressSection.HIGHLIGHTS
+}
+
+@Immutable
+data class FunPeriodModel(
+    val period: FunPeriod,
+    val volume: Volume,
+    val distanceM: Double,
+    val volumeComparison: Comparison?,
+    val distanceComparison: Comparison?,
+)
+
+/** A milestone to celebrate, by its place on the ladder. */
+@Immutable
+data class MilestoneCardModel(
+    val kind: MilestoneKind,
+    val index: Int,
+    val threshold: Double,
+)
+
+@Immutable
+data class FunModel(
+    val periods: List<FunPeriodModel>,
+    /** False when every distance total is zero. */
+    val showsDistance: Boolean,
+    val milestones: List<MilestoneProgress>,
+    val celebrations: List<MilestoneCardModel>,
+    val units: UnitDefaults,
+) : SectionModel {
+    override val section: ProgressSection get() = ProgressSection.FUN
 }
 
 /** A section whose content another feature provides. */

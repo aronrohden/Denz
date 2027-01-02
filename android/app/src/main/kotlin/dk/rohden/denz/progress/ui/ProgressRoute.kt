@@ -24,5 +24,14 @@ fun ProgressRoute(
     // Before the week starts being read, so that no section is shown ahead of a slot above it.
     LaunchedEffect(viewModel, slots) { viewModel.useSlots(slots) }
     LaunchedEffect(viewModel, firstDayOfWeek) { viewModel.useFirstDayOfWeek(firstDayOfWeek) }
-    ProgressView(uiState, contentPadding, onOpenMuscleGroup, modifier, onOpenLink, onOpenAllExercises, slots)
+    ProgressView(
+        uiState,
+        contentPadding,
+        onOpenMuscleGroup,
+        modifier,
+        onOpenLink,
+        onOpenAllExercises,
+        slots,
+        viewModel::dismissMilestone,
+    )
 }

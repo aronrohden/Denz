@@ -742,6 +742,16 @@ fun progressDataViolations(scope: KoScope): List<String> =
         .filter { storedOrWritten.containsMatchIn(it.text) }
         .map { "${it.path}: data.progress only reads, with no entity and nothing synced" }
 
+private val progressPackage = Regex("""\.progress(\.|$)""")
+private val notificationName = Regex("""\bNotification(?:Manager|ManagerCompat|Compat|Poster)?\b""")
+
+/** Milestones are celebrated on the Progress view and never notified. */
+fun progressNotificationViolations(scope: KoScope): List<String> =
+    scope.files
+        .filter { file -> file.packageName.let { it != null && progressPackage.containsMatchIn(it) } }
+        .filter { notificationName.containsMatchIn(it.text) }
+        .map { "${it.path}: nothing of progress notifies" }
+
 private fun KoFileDeclaration.isNotificationCode(): Boolean =
     packageName == NOTIFICATIONS_PACKAGE || packageName.startsWith("$NOTIFICATIONS_PACKAGE.")
 

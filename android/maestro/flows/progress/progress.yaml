@@ -1,0 +1,126 @@
+appId: dk.rohden.denz
+name: Progress journey
+onFlowComplete:
+  - stopRecording
+  - setAirplaneMode: disabled
+---
+- setAirplaneMode: enabled
+- runScript: ../../scripts/progress-clock.js
+- launchApp:
+    clearState: true
+    permissions:
+      notifications: allow
+    arguments:
+      fakeClockOffset: ${output.lastWeek}
+- startRecording: progress
+- tapOn: "Set"
+- tapOn: "Weight unit, kg"
+- tapOn: "Close sheet"
+- assertNotVisible: "Your name and units"
+
+# A week ago: the baseline of the exercise.
+- tapOn: "Start empty workout"
+- tapOn: "Add exercise"
+- tapOn: "Search exercises"
+- inputText: "chest fly"
+- pressKey: Enter
+- assertNotVisible: "Ab Wheel Rollout"
+- tapOn: "Cable Chest Fly"
+- tapOn: "Reps"
+- inputText: "10"
+- pressKey: Enter
+- tapOn: "Weight \\(kg\\)"
+- inputText: "20"
+- pressKey: Enter
+# The screen never settles while a rest counts down: a shorter wait after the taps in it.
+- tapOn:
+    text: "SET DONE"
+    waitToSettleTimeoutMs: 500
+- tapOn:
+    text: "Finish"
+    waitToSettleTimeoutMs: 500
+- tapOn: "Done"
+- assertVisible: "Start empty workout"
+
+# Today: a heavier set.
+- launchApp:
+    arguments:
+      fakeClockOffset: ${output.today}
+- tapOn: "Start empty workout"
+- tapOn: "Add exercise"
+- tapOn: "Search exercises"
+- inputText: "chest fly"
+- pressKey: Enter
+- assertNotVisible: "Ab Wheel Rollout"
+- tapOn: "Cable Chest Fly"
+- assertVisible: "10 reps . 20 kg"
+- tapOn: "Weight \\(kg\\)"
+- eraseText
+- inputText: "25"
+- pressKey: Enter
+- tapOn:
+    text: "SET DONE"
+    waitToSettleTimeoutMs: 500
+- tapOn:
+    text: "Finish"
+    waitToSettleTimeoutMs: 500
+- assertVisible: "1 new PB"
+- tapOn: "Done"
+
+# A swipe shows Progress, which leads with the record.
+- assertVisible:
+    checked: true
+    containsChild: "Current"
+# The summary is still leaving: a swipe before it is gone does not reach Home.
+- waitForAnimationToEnd
+- swipe:
+    direction: LEFT
+- assertVisible:
+    checked: true
+    containsChild: "Progress"
+- assertVisible: "Highlights"
+- tapOn: "New PB . Heaviest"
+
+# The trend, with another range and a finger dragged across the chart, which stays on this screen.
+- assertVisible: "Latest: 25 kg"
+- tapOn: "1 month"
+- swipe:
+    from:
+      text: "Top set, last month.*"
+    direction: LEFT
+- assertVisible: "Latest: 25 kg"
+
+# The workout behind the latest point, corrected.
+- scrollUntilVisible:
+    element: "25 kg"
+- tapOn: "25 kg"
+- tapOn: "10 reps . 25 kg"
+- tapOn: "Weight \\(kg\\)"
+- eraseText
+- inputText: "27"
+- pressKey: Enter
+- assertVisible: "10 reps . 27 kg"
+- back
+- scrollUntilVisible:
+    element: "Latest: 27 kg"
+    direction: UP
+- back
+
+# All exercises finds it.
+- scrollUntilVisible:
+    element: "All exercises"
+- tapOn: "All exercises"
+- tapOn: "Search.*"
+- inputText: "chest fly"
+- pressKey: Enter
+- assertVisible: "Cable Chest Fly"
+# The back arrow would only show its tooltip after Enter.
+- back
+
+# FUN adds up both workouts.
+- scrollUntilVisible:
+    element: "All time"
+- scrollUntilVisible:
+    element: "Volume milestones"
+- assertVisible: "470 kg"
+- assertVisible: "Next: 1 t, .* to go"

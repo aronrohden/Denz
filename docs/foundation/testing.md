@@ -85,6 +85,7 @@ A section is a folder of flows under `android/maestro/flows/`. Each one is its o
 | `recovery` | Recovery check |
 | `gyms` | Gyms and equipment |
 | `home` | Home's Current and Progress views: today's workout, the active card, a missed session, an empty workout, offline |
+| `progress` | The Progress view, a record's trend, an edited log, All exercises and FUN, offline |
 | `workout` | Planned and quick workouts, offline, in Danish; the job also checks the system log for workout content |
 | `core` | Smoke journey; the job also verifies install-replace |
 

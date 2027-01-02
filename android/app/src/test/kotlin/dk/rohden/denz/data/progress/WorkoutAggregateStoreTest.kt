@@ -140,6 +140,24 @@ class WorkoutAggregateStoreTest {
         }
 
     @Test
+    fun afterAnEditInALongHistoryOnlyTheRowsOfThatWorkoutAreRead() =
+        runBlocking {
+            repeat(450) { log.store(workout("w$it", -it.toLong())) }
+
+            store.snapshots.test {
+                awaitUntil { it.complete }
+                reader.rows.clear()
+                clock.advance(Duration.ofMinutes(1))
+
+                log.edit("w300", EditValues("w300-0-0", SetValues(5, 60.0)))
+
+                awaitUntil { it.kilograms("w300") == 300.0 }
+                assertThat(reader.rows.map { it.workoutId }).containsExactly("w300")
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
     fun aSetDoneInTheLiveWorkoutReadsNothingAgain() =
         runBlocking {
             log.store(workout("done"))

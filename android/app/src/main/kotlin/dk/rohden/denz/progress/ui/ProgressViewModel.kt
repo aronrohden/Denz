@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dk.rohden.denz.data.progress.Lately
+import dk.rohden.denz.data.progress.MilestoneMark
+import dk.rohden.denz.data.progress.MilestoneStore
 import dk.rohden.denz.data.progress.ProgressData
 import dk.rohden.denz.data.progress.ProgressRepository
 import dk.rohden.denz.data.progress.RecentAchievement
@@ -19,6 +21,7 @@ import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.progress.Consistency
 import dk.rohden.denz.domain.progress.Highlight
 import dk.rohden.denz.domain.progress.Highlights
+import dk.rohden.denz.domain.progress.MilestoneKind
 import dk.rohden.denz.domain.progress.ProgressLink
 import dk.rohden.denz.domain.progress.VolumeLevels
 import dk.rohden.denz.domain.progress.WeekWindow
@@ -38,15 +41,19 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.runningReduce
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.util.Locale
@@ -68,6 +75,7 @@ class ProgressViewModel internal constructor(
     schedule: Flow<ScheduleSnapshot>,
     performedIn: (WeekWindow) -> Flow<List<Performed>>,
     achievementsSince: (LocalDate) -> Flow<List<RecentAchievement>>,
+    private val milestones: MilestoneStore,
     computation: CoroutineContext,
 ) : ViewModel() {
     @Inject
@@ -78,6 +86,7 @@ class ProgressViewModel internal constructor(
         schedules: ScheduleSource,
         workoutLogging: WorkoutLoggingBridge,
         achievements: RecentAchievementsSource,
+        milestones: MilestoneStore,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
     ) : this(
         repository::observe,
@@ -89,6 +98,7 @@ class ProgressViewModel internal constructor(
         schedules.observeProjections(),
         { workoutLogging.observePerformedInRange(it.start.toEpochDay(), it.end.toEpochDay() - 1) },
         achievements::observeSince,
+        milestones,
         dispatcher.limitedParallelism(1),
     )
 
@@ -106,8 +116,28 @@ class ProgressViewModel internal constructor(
 
     private val progress =
         data(firstDayOfWeek.filterNotNull())
+            // Totals stay while newly arrived workouts are read.
+            .runningReduce { shown, data -> if (data.totals == null) data.copy(totals = shown.totals) else data }
             .flowOn(computation)
             .shareIn(viewModelScope, SharingStarted.WhileSubscribed(), replay = 1)
+
+    /** Records what the totals reach, which only complete totals can tell, and then follows what is remembered. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val marks: Flow<Map<MilestoneKind, MilestoneMark>> =
+        progress
+            .mapNotNull { data -> data.totals?.let(::reachedMilestones) }
+            .distinctUntilChanged()
+            .flatMapLatest { reached ->
+                flow {
+                    milestones.record(reached)
+                    emitAll(milestones.observe())
+                }
+            }
+
+    private val funState: Flow<SectionState<SectionModel>> =
+        combine(progress, units, marks, ::funSection)
+            .catch { emit(SectionState.Hidden) }
+            .onStart { emit(SectionState.Pending) }
 
     /** The records of the recently trained, null until the first are worked out. */
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -151,8 +181,11 @@ class ProgressViewModel internal constructor(
             }
         }
 
+    /** The sections that do not depend on the week's data. */
+    private val independent = combine(funState, slotStates) { totals, slots -> slots + (ProgressSection.FUN to totals) }
+
     val uiState: StateFlow<ProgressUiState> =
-        combine(progress, units, consistency, highlighted, slotStates, ::state)
+        combine(progress, units, consistency, highlighted, independent, ::state)
             .distinctUntilChanged()
             .flowOn(computation)
             .conflate()
@@ -165,6 +198,10 @@ class ProgressViewModel internal constructor(
 
     fun useSlots(provided: ProgressSlots) {
         slots.value = provided
+    }
+
+    fun dismissMilestone(card: MilestoneCardModel) {
+        viewModelScope.launch { milestones.dismiss(card.kind, card.index) }
     }
 
     private fun slotState(
@@ -183,7 +220,7 @@ class ProgressViewModel internal constructor(
         units: UnitDefaults,
         consistency: Consistency?,
         highlighted: Pair<Records?, List<RecentAchievement>>,
-        slots: Map<ProgressSection, SectionState<SectionModel>>,
+        others: Map<ProgressSection, SectionState<SectionModel>>,
     ): ProgressUiState {
         val (records, achievements) = highlighted
         val unit = units.weightUnit
@@ -198,7 +235,10 @@ class ProgressViewModel internal constructor(
                 } else {
                     SectionState.Hidden
                 }
-            return ProgressUiState(ProgressUiState.sections(strip, slots = slots), firstUse = true)
+            return ProgressUiState(
+                ProgressUiState.sections(strip, slots = others - ProgressSection.FUN),
+                firstUse = true,
+            )
         }
         val levels = VolumeLevels.of(data.weekMuscles.muscles)
         val rows =
@@ -219,7 +259,7 @@ class ProgressViewModel internal constructor(
                 SectionState.Ready(week),
                 trends(data, units, records?.timelines),
                 highlights(data.lately, units, records, achievements),
-                slots,
+                others,
             ),
         )
     }

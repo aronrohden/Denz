@@ -23,6 +23,8 @@ object ComparisonCatalogue {
             mass("double_decker_bus", 12_000.0),
             mass("passenger_jet", 41_000.0),
             mass("blue_whale", 150_000.0),
+            mass("space_station", 420_000.0),
+            mass("eiffel_tower_iron", 7_300_000.0),
             distance("football_pitch", 105.0),
             distance("running_track_lap", 400.0),
             distance("eiffel_tower", 330.0),
@@ -30,6 +32,7 @@ object ComparisonCatalogue {
             distance("great_belt_east_bridge", 6_790.0),
             distance("marathon", 42_195.0),
             distance("around_the_earth", 40_075_000.0),
+            distance("to_the_moon", 384_400_000.0),
         )
 
     private fun mass(

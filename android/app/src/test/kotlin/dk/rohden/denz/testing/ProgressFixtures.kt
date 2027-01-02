@@ -80,9 +80,10 @@ internal class RecordingSetReader(
     private val reader: ProgressSetReader,
 ) : ProgressSetReader by reader {
     val read: MutableList<List<String>> = Collections.synchronizedList(mutableListOf())
+    val rows: MutableList<ProgressSetRow> = Collections.synchronizedList(mutableListOf())
 
     override suspend fun readSets(workoutIds: List<String>): List<ProgressSetRow> {
         read += workoutIds
-        return reader.readSets(workoutIds)
+        return reader.readSets(workoutIds).also { rows += it }
     }
 }

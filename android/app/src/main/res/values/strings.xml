@@ -47,6 +47,21 @@
     <string name="trend_show_all">Show all</string>
     <string name="trend_unavailable">The trend is not available in this version.</string>
     <string name="trend_open_workout">Open workout</string>
+    <string name="progress_fun">Fun</string>
+    <string name="progress_fun_week">This week</string>
+    <string name="progress_fun_month">This month</string>
+    <string name="progress_fun_all_time">All time</string>
+    <plurals name="progress_fun_uncounted">
+        <item quantity="one">+ %1$d bodyweight rep not counted</item>
+        <item quantity="other">+ %1$d bodyweight reps not counted</item>
+    </plurals>
+    <string name="progress_milestones_volume">Volume milestones</string>
+    <string name="progress_milestones_distance">Distance milestones</string>
+    <string name="progress_milestone_last">Last reached: %1$s</string>
+    <string name="progress_milestone_next">Next: %1$s, %2$s to go</string>
+    <string name="progress_milestone_card_volume">You\'ve lifted %1$s in total</string>
+    <string name="progress_milestone_card_distance">You\'ve covered %1$s in total</string>
+    <string name="progress_milestone_dismiss">Dismiss</string>
     <string name="progress_this_week">This week</string>
     <string name="progress_consistency_ratio">%1$d/%2$d</string>
     <plurals name="progress_consistency_extra">
@@ -992,6 +1007,7 @@
         <item quantity="other">+%1$d warm-up</item>
     </plurals>
     <string name="unit_m">m</string>
+    <string name="unit_tonne">t</string>
     <string name="action_remove">Remove</string>
     <string name="program_pane_no_session">Select a session</string>
     <string name="program_pane_back_to_session">Back to the session</string>
@@ -1266,6 +1282,14 @@
         <item quantity="one">%1$s blue whale</item>
         <item quantity="other">%1$s blue whales</item>
     </plurals>
+    <plurals name="comparison_space_station">
+        <item quantity="one">%1$s International Space Station</item>
+        <item quantity="other">%1$s International Space Stations</item>
+    </plurals>
+    <plurals name="comparison_eiffel_tower_iron">
+        <item quantity="one">%1$s Eiffel Tower of iron</item>
+        <item quantity="other">%1$s Eiffel Towers of iron</item>
+    </plurals>
     <plurals name="comparison_football_pitch">
         <item quantity="one">%1$s football pitch</item>
         <item quantity="other">%1$s football pitches</item>
@@ -1293,6 +1317,10 @@
     <plurals name="comparison_around_the_earth">
         <item quantity="one">%1$s trip around the Earth</item>
         <item quantity="other">%1$s trips around the Earth</item>
+    </plurals>
+    <plurals name="comparison_to_the_moon">
+        <item quantity="one">%1$s trip to the Moon</item>
+        <item quantity="other">%1$s trips to the Moon</item>
     </plurals>
     <string name="chart_personal_record">Personal record</string>
     <string name="chart_lower_is_faster">Lower is faster</string>

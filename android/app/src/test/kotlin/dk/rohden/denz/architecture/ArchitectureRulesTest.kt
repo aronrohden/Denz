@@ -2446,6 +2446,20 @@ class ArchitectureProgressRulesTest : ArchitectureRulesTestSupport() {
     }
 
     @Test
+    fun aNotificationFromProgressCodeIsCaught() {
+        val packages = listOf("domain.progress", "data.progress", "progress.ui")
+        packages.forEach { name ->
+            val path = "${name.replace('.', '/')}/Celebrate.kt"
+            val file = "package dk.rohden.denz.$name\n\nfun post(manager: NotificationManagerCompat) = Unit"
+
+            assertThat(progressNotificationViolations(scopeOf(path, file)).single()).contains("Celebrate.kt")
+            folder.root.resolve(path).delete()
+        }
+        val other = "package dk.rohden.denz.notifications\n\nfun post(manager: NotificationManagerCompat) = Unit"
+        assertThat(progressNotificationViolations(scopeOf("notifications/Post.kt", other))).isEmpty()
+    }
+
+    @Test
     fun vicoOutsideTheChartPackageIsCaught() {
         val import = "import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost"
 

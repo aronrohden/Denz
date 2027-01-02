@@ -60,6 +60,25 @@ class ComparisonChooserTest {
         assertThat(ComparisonChooser.choose(10.0, MASS, "workout")?.count).isEqualTo(1.0)
     }
 
+    // Below the lightest and shortest of them, so no workout's comparison changed when the large items were added.
+    @Test
+    fun theItemsForAllTimeTotalsLeaveSmallerAmountsAsTheyWere() {
+        val large = setOf("space_station", "eiffel_tower_iron", "to_the_moon")
+        val earlier = ComparisonCatalogue.items.filterNot { it.id in large }
+
+        listOf(MASS to 419_999.0, DISTANCE to 384_399_999.0).forEach { (kind, most) ->
+            var amount = 1.0
+            while (amount < most) {
+                seeds.take(20).forEach { seed ->
+                    assertThat(ComparisonChooser.choose(amount, kind, seed), "$amount")
+                        .isEqualTo(ComparisonChooser.choose(amount, kind, seed, earlier))
+                }
+                amount *= 1.07
+            }
+        }
+        assertThat(ComparisonChooser.choose(3_000_000.0, MASS, "fun")?.item?.id).isEqualTo("space_station")
+    }
+
     @Test
     fun aDistanceIsComparedWithDistancesOnly() {
         assertThat(ComparisonChooser.choose(1_050.0, DISTANCE, "workout", few)).isEqualTo(Comparison(pitch, 10.0))
