@@ -26,7 +26,6 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
@@ -70,6 +69,8 @@ import dk.rohden.denz.domain.workout.CurrentRules
 import dk.rohden.denz.domain.workout.WorkoutExercise
 import dk.rohden.denz.domain.workout.WorkoutSet
 import dk.rohden.denz.exercises.ui.ExercisePickerViewModel
+import dk.rohden.denz.home.ui.HomeViewModel
+import dk.rohden.denz.home.ui.StoreHomeWorkouts
 import dk.rohden.denz.home.ui.WorkoutEntryViewModel
 import dk.rohden.denz.logdetail.ui.LogDetailViewModel
 import dk.rohden.denz.navigation.DenzApp
@@ -84,6 +85,7 @@ import dk.rohden.denz.schedule.ui.ScheduleActions
 import dk.rohden.denz.schedule.ui.StartActions
 import dk.rohden.denz.summary.ui.WorkoutSummaryViewModel
 import dk.rohden.denz.sync.data.UndoWindow
+import dk.rohden.denz.testing.FakeHomeStores
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.MutableClock
 import dk.rohden.denz.testing.SharingScopes
@@ -93,7 +95,6 @@ import dk.rohden.denz.testing.emptyGymsViewModel
 import dk.rohden.denz.testing.emptyProgramsViewModel
 import dk.rohden.denz.testing.importViewModel
 import dk.rohden.denz.testing.memoryDevicePreferences
-import dk.rohden.denz.testing.rememberHomeViewModel
 import dk.rohden.denz.testing.rememberProfileViewModel
 import dk.rohden.denz.testing.rememberSettingsViewModel
 import dk.rohden.denz.testing.string
@@ -207,7 +208,7 @@ internal abstract class WorkoutFlowBase {
         showPlan()
         rule.navigationItem(R.string.home_title).performClick()
         awaitText(string(R.string.workout_start_empty))
-        rule.onNodeWithText(string(R.string.workout_start_empty)).performScrollTo().performClick()
+        rule.onNodeWithText(string(R.string.workout_start_empty)).performClick()
         awaitText(string(R.string.workout_no_exercises))
         rule.runOnIdle {
             workouts.store.apply(
@@ -326,7 +327,7 @@ internal abstract class WorkoutFlowBase {
                             ProvideWorkoutUndo(closed) {
                                 DenzApp(
                                     navController = navController,
-                                    homeViewModelProvider = { rememberHomeViewModel() },
+                                    homeViewModelProvider = { homeViewModel() },
                                     profileViewModelProvider = { rememberProfileViewModel() },
                                     exercisesViewModelProvider = { emptyExercisesViewModel() },
                                     gymsViewModelProvider = { emptyGymsViewModel() },
@@ -384,12 +385,21 @@ internal abstract class WorkoutFlowBase {
         viewModel { sharing.end(MiniBarViewModel(workouts.store, data.exerciseRepository, workouts.rest, data.clock)) }
 
     @Composable
-    protected fun entryViewModel(): WorkoutEntryViewModel =
+    protected fun homeViewModel(): HomeViewModel =
         viewModel {
             sharing.end(
-                WorkoutEntryViewModel(workouts.store, workouts.starter, data.exerciseRepository, workouts.repository),
+                HomeViewModel(
+                    FakeHomeStores(welcomeHandled = true),
+                    data.scope,
+                    StoreHomeWorkouts(workouts.store, workouts.starter),
+                    createSavedStateHandle(),
+                ),
             )
         }
+
+    @Composable
+    protected fun entryViewModel(): WorkoutEntryViewModel =
+        viewModel { sharing.end(WorkoutEntryViewModel(workouts.store, data.exerciseRepository, workouts.repository)) }
 
     @Composable
     protected fun workoutViewModel(entry: NavBackStackEntry): WorkoutViewModel {

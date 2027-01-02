@@ -1,14 +1,15 @@
 package dk.rohden.denz.home.ui
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import assertk.assertThat
 import assertk.assertions.isEmpty
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.theme.DenzTheme
+import dk.rohden.denz.testing.FakeHomeStores
 import dk.rohden.denz.testing.FontScaleCase
 import dk.rohden.denz.testing.inReadingOrder
 import dk.rohden.denz.testing.isControlOrHeading
@@ -28,7 +29,7 @@ class HomeFocusOrderTest(
     private val case: FontScaleCase,
 ) {
     private val scope = newTestScope()
-    private val viewModel = newHomeViewModel(scope = scope)
+    private val viewModel = newHomeViewModel(FakeHomeStores(), scope)
 
     init {
         case.applyToEnvironment()
@@ -44,15 +45,15 @@ class HomeFocusOrderTest(
 
     @Test
     fun controlsOnTheSameLineReceiveFocusFromLeftToRight() {
-        rule.setContent { DenzTheme { HomeRoute(viewModel) } }
+        rule.setContent { DenzTheme { HomeRoute(viewModel, onOpenWorkout = {}) } }
 
         val controls =
             rule
-                .onAllNodes(hasClickAction())
-                .fetchSemanticsNodes()
-                .filter {
-                    it.layoutInfo.isPlaced
-                }.map { it.boundsInRoot }
+                .onRoot()
+                .fetchSemanticsNode()
+                .inReadingOrder()
+                .filter { SemanticsActions.OnClick in it.config && it.layoutInfo.isPlaced }
+                .map { it.boundsInRoot }
         val outOfOrder =
             controls.zipWithNext().filter { (previous, next) ->
                 val sameLine = next.top < previous.bottom && next.bottom > previous.top
@@ -63,8 +64,8 @@ class HomeFocusOrderTest(
     }
 
     @Test
-    fun theWholeScreenIsReadFromTheTopBarThroughTheRowsToThePinnedAction() {
-        rule.setContent { DenzTheme { HomeRoute(viewModel) } }
+    fun theWholeScreenIsReadFromTheTopThroughTheCardsToThePinnedAction() {
+        rule.setContent { DenzTheme { HomeRoute(viewModel, onOpenWorkout = {}) } }
 
         val stops =
             rule
@@ -76,7 +77,7 @@ class HomeFocusOrderTest(
             stops.indexOfFirst {
                 it.config.getOrNull(SemanticsProperties.Text)?.any { text ->
                     text.text ==
-                        string(R.string.home_restore_rows)
+                        string(R.string.workout_start_empty)
                 } ==
                     true
             }

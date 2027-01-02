@@ -1,6 +1,9 @@
 package dk.rohden.denz
 
 import android.view.Surface
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -65,7 +68,8 @@ class ContentRespectsSystemBarsTest {
     }
 
     private fun assertNavigationIsARail() {
-        val itemLefts = rule.onAllNodes(isSelectable()).fetchSemanticsNodes().map { it.boundsInWindow.left }
+        val isTab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+        val itemLefts = rule.onAllNodes(isTab).fetchSemanticsNodes().map { it.boundsInWindow.left }
         assertThat(itemLefts.distinct()).hasSize(1)
     }
 

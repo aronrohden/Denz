@@ -159,7 +159,7 @@ internal class WorkoutReviewFlowTest : WorkoutFlowBase() {
         val id = runningElsewhere()
         showPlan()
         openHome()
-        rule.onNodeWithText(string(R.string.workout_start_empty)).performScrollTo().performClick()
+        rule.onNodeWithText(string(R.string.workout_start_empty)).performClick()
         awaitWorkoutScreen()
 
         openLog(id)

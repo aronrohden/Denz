@@ -34,13 +34,13 @@ class UndoSnackbarTest {
     fun theSnackbarAppearsAboveThePinnedActionAreaWithoutCoveringIt() {
         showScreen()
 
-        rule.runOnUiThread { prompt.value = UndoPrompt(1, R.string.home_row_removed, "3") }
+        rule.runOnUiThread { prompt.value = UndoPrompt(1, R.string.item_deleted, "3") }
 
-        rule.onNodeWithText("Removed sample row 3").assertIsDisplayed()
+        rule.onNodeWithText("3 deleted").assertIsDisplayed()
         rule.onNodeWithText("Undo").assertIsDisplayed()
         val snackbarBottom =
             rule
-                .onNodeWithText("Removed sample row 3")
+                .onNodeWithText("3 deleted")
                 .fetchSemanticsNode()
                 .boundsInRoot.bottom
         val pinnedTop =
@@ -56,7 +56,7 @@ class UndoSnackbarTest {
         val undone = mutableListOf<Long>()
         val dismissed = mutableListOf<Long>()
         showScreen(onUndo = { undone += it }, onDismiss = { dismissed += it })
-        rule.runOnUiThread { prompt.value = UndoPrompt(7, R.string.home_row_removed, "3") }
+        rule.runOnUiThread { prompt.value = UndoPrompt(7, R.string.item_deleted, "3") }
 
         rule.onNodeWithText("Undo").performClick()
         rule.waitForIdle()
@@ -70,15 +70,15 @@ class UndoSnackbarTest {
         val undone = mutableListOf<Long>()
         val dismissed = mutableListOf<Long>()
         showScreen(onUndo = { undone += it }, onDismiss = { dismissed += it })
-        rule.runOnUiThread { prompt.value = UndoPrompt(4, R.string.home_row_removed, "3") }
-        rule.onNodeWithText("Removed sample row 3").assertIsDisplayed()
+        rule.runOnUiThread { prompt.value = UndoPrompt(4, R.string.item_deleted, "3") }
+        rule.onNodeWithText("3 deleted").assertIsDisplayed()
         rule.mainClock.autoAdvance = false
 
         rule.mainClock.advanceTimeBy(NEARLY_TEN_SECONDS_MILLIS)
-        rule.onNodeWithText("Removed sample row 3").assertIsDisplayed()
+        rule.onNodeWithText("3 deleted").assertIsDisplayed()
 
         rule.mainClock.advanceTimeBy(PAST_TEN_SECONDS_MILLIS)
-        rule.onNodeWithText("Removed sample row 3").assertDoesNotExist()
+        rule.onNodeWithText("3 deleted").assertDoesNotExist()
         assertThat(dismissed).containsExactly(4L)
         assertThat(undone).isEmpty()
     }
@@ -87,14 +87,14 @@ class UndoSnackbarTest {
     fun aSecondPromptReplacesTheFirstSnackbarWithoutUndoingTheFirstAction() {
         val undone = mutableListOf<Long>()
         showScreen(onUndo = { undone += it })
-        rule.runOnUiThread { prompt.value = UndoPrompt(1, R.string.home_row_removed, "3") }
-        rule.onNodeWithText("Removed sample row 3").assertIsDisplayed()
+        rule.runOnUiThread { prompt.value = UndoPrompt(1, R.string.item_deleted, "3") }
+        rule.onNodeWithText("3 deleted").assertIsDisplayed()
 
-        rule.runOnUiThread { prompt.value = UndoPrompt(2, R.string.home_row_removed, "5") }
+        rule.runOnUiThread { prompt.value = UndoPrompt(2, R.string.item_deleted, "5") }
         rule.waitForIdle()
 
-        rule.onNodeWithText("Removed sample row 5").assertIsDisplayed()
-        rule.onNodeWithText("Removed sample row 3").assertDoesNotExist()
+        rule.onNodeWithText("5 deleted").assertIsDisplayed()
+        rule.onNodeWithText("3 deleted").assertDoesNotExist()
         assertThat(undone).isEmpty()
     }
 

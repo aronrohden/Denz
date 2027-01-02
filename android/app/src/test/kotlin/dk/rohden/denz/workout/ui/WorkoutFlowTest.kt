@@ -153,7 +153,7 @@ internal class WorkoutFlowTest : WorkoutFlowBase() {
         showPlan()
         rule.navigationItem(R.string.home_title).performClick()
         awaitText(string(R.string.workout_start_empty))
-        rule.onNodeWithText(string(R.string.workout_start_empty)).performScrollTo().performClick()
+        rule.onNodeWithText(string(R.string.workout_start_empty)).performClick()
 
         awaitText(string(R.string.workout_no_exercises))
         rule.onNodeWithText(string(R.string.workout_quick_name)).assertIsDisplayed()

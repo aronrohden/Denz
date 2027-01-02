@@ -2,7 +2,7 @@ appId: dk.rohden.denz
 name: Verify local settings after install-replace
 ---
 - launchApp
-- assertVisible: "Placeholder: Home.*"
+- assertVisible: "Current"
 - assertNotVisible: "Set your name and units"
 - tapOn: "Profile"
 - assertVisible: "Aron"
@@ -26,6 +26,6 @@ name: Verify local settings after install-replace
 - pressKey: Enter
 - assertVisible: "Add your name"
 - launchApp
-- assertVisible: "Placeholder: Home.*"
+- assertVisible: "Current"
 - waitForAnimationToEnd
 - assertNotVisible: "Set your name and units"

@@ -97,7 +97,7 @@ class AppStartSignInTest {
         app.localUserInitializer.initialize()
 
         ActivityScenario.launch(MainActivity::class.java).use {
-            rule.onNodeWithText("Placeholder: Home", substring = true).assertExists()
+            rule.onNodeWithText("Current").assertExists()
             runBlocking { withTimeout(WAIT_MILLIS) { app.accountRepository.state.first { it == expected } } }
             rule.waitForIdle()
 

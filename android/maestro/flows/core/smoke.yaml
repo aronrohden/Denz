@@ -8,11 +8,11 @@ onFlowComplete:
 - launchApp:
     clearState: true
 - startRecording: smoke
-- assertVisible: "Placeholder: Home.*"
+- assertVisible: "Current"
 - assertVisible: "Set your name and units"
 - tapOn: "Later"
 - assertNotVisible: "Set your name and units"
-- assertVisible: "Placeholder: Home.*"
+- assertVisible: "Current"
 - tapOn: "Plan"
 - tapOn: "Exercises"
 - assertVisible: "Exercises"
@@ -144,7 +144,7 @@ onFlowComplete:
 - back
 - assertVisible: "Aron"
 - launchApp
-- assertVisible: "Placeholder: Home.*"
+- assertVisible: "Current"
 - assertNotVisible: "Set your name and units"
 - tapOn: "Profile"
 - assertVisible: "Aron"
@@ -180,4 +180,4 @@ onFlowComplete:
 - assertVisible: "Adductors, recovery 48 hours"
 - back
 - back
-- assertVisible: "Placeholder: Home.*"
+- assertVisible: "Current"

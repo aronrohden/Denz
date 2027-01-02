@@ -2,22 +2,27 @@ package dk.rohden.denz.home.ui
 
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performScrollToIndex
 import assertk.assertThat
 import assertk.assertions.isGreaterThanOrEqualTo
 import assertk.assertions.isLessThanOrEqualTo
 import dk.rohden.denz.R
+import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.navigation.TopLevelDestination
 import dk.rohden.denz.navigation.navigationItem
 import dk.rohden.denz.testing.FontScaleCase
+import dk.rohden.denz.testing.TALL_CONTENT_ROWS
+import dk.rohden.denz.testing.TallWorkoutContent
+import dk.rohden.denz.testing.newHomeViewModel
+import dk.rohden.denz.testing.newTestScope
 import dk.rohden.denz.testing.screenTitle
+import dk.rohden.denz.testing.scrollCurrentViewToEnd
 import dk.rohden.denz.testing.showApp
 import dk.rohden.denz.testing.string
+import dk.rohden.denz.testing.workoutRow
+import kotlinx.coroutines.cancel
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,13 +41,18 @@ class HomeFontScaleTest(
     val rule = createComposeRule()
 
     @Test
-    fun theTitleNavigationTopBarActionsAndPinnedActionStayReachable() {
+    fun theTitleNavigationToggleAndPinnedActionStayReachable() {
         rule.showApp()
 
         rule.screenTitle(R.string.home_title).assertIsDisplayed()
         TopLevelDestination.entries.forEach { rule.navigationItem(it.label).assertIsDisplayed() }
-        listOf("Search", "Sort", "More options").forEach { rule.onNodeWithContentDescription(it).assertIsDisplayed() }
-        val pinnedAction = rule.onNodeWithText(string(R.string.home_restore_rows)).assertIsDisplayed()
+        // Both views are side by side in an expanded window, without a toggle.
+        if (case.widthDp < EXPANDED_WIDTH_DP) {
+            listOf(R.string.home_view_current, R.string.home_view_progress).forEach {
+                rule.onNodeWithText(string(it)).assertIsDisplayed()
+            }
+        }
+        val pinnedAction = rule.onNodeWithText(string(R.string.workout_start_empty)).assertIsDisplayed()
         assertThat(pinnedAction.bounds().left).isGreaterThanOrEqualTo(0f)
         assertThat(pinnedAction.bounds().right).isLessThanOrEqualTo(rule.onRoot().bounds().right)
         assertThat(pinnedAction.bounds().bottom).isLessThanOrEqualTo(rule.onRoot().bounds().bottom)
@@ -50,18 +60,26 @@ class HomeFontScaleTest(
 
     @Test
     fun theContentStaysScrollableToItsLastRowAboveThePinnedAction() {
-        rule.showApp()
+        val scope = newTestScope()
+        val viewModel = newHomeViewModel(scope = scope)
+        rule.setContent {
+            DenzTheme { HomeRoute(viewModel, onOpenWorkout = {}, workoutEntry = { TallWorkoutContent() }) }
+        }
 
-        rule.onNode(hasScrollAction()).performScrollToIndex(HomeUiState().rows.size)
+        rule.scrollCurrentViewToEnd()
 
-        val lastRow = rule.onNodeWithText(string(R.string.home_sample_row, HomeUiState().rows.size)).assertIsDisplayed()
-        val pinnedAction = rule.onNodeWithText(string(R.string.home_restore_rows)).assertIsDisplayed()
+        val lastRow = rule.onNodeWithText(workoutRow(TALL_CONTENT_ROWS - 1)).assertIsDisplayed()
+
+        val pinnedAction = rule.onNodeWithText(string(R.string.workout_start_empty)).assertIsDisplayed()
         assertThat(lastRow.bounds().bottom).isLessThanOrEqualTo(pinnedAction.bounds().top)
+        scope.cancel()
     }
 
     private fun SemanticsNodeInteraction.bounds() = fetchSemanticsNode().boundsInRoot
 
     companion object {
+        private const val EXPANDED_WIDTH_DP = 840
+
         @JvmStatic
         @Parameters(name = "{0}")
         fun cases(): List<FontScaleCase> = FontScaleCase.all

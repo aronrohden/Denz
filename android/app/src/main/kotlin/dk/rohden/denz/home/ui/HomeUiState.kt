@@ -1,22 +1,20 @@
 package dk.rohden.denz.home.ui
 
 import androidx.compose.runtime.Immutable
-import dk.rohden.denz.designsystem.UndoPrompt
+import dk.rohden.denz.data.user.DisplayNameResult
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
 
-enum class SampleStatus {
-    OnTrack,
-    PersonalRecord,
-    GoalAchieved,
-    Missed,
+/** The views of Home, in the order of the toggle and the pages. */
+enum class HomeView {
+    CURRENT,
+    PROGRESS,
 }
 
-@Immutable
-data class SampleRow(
-    val id: Int,
-    val statuses: List<SampleStatus>,
-)
+/** A card that another feature places on Home. They are shown in the order of declaration. */
+sealed interface OtherCard {
+    data object Welcome : OtherCard
+}
 
 @Immutable
 data class WelcomeUiState(
@@ -27,21 +25,22 @@ data class WelcomeUiState(
 )
 
 @Immutable
-data class HomeUiState(
-    val rows: List<SampleRow> = SAMPLE_ROWS,
-    val undoPrompt: UndoPrompt? = null,
-    val welcome: WelcomeUiState = WelcomeUiState(),
+class WelcomeActions(
+    val onNameChange: (String) -> DisplayNameResult,
+    val onWeightUnitSelect: (WeightUnit) -> Unit,
+    val onDistanceUnitSelect: (DistanceUnit) -> Unit,
+    val onHandled: () -> Unit,
 )
 
-private val STATUS_CYCLE =
-    listOf(
-        listOf(SampleStatus.PersonalRecord),
-        listOf(SampleStatus.OnTrack, SampleStatus.GoalAchieved),
-        listOf(SampleStatus.Missed),
-        listOf(SampleStatus.OnTrack, SampleStatus.PersonalRecord, SampleStatus.GoalAchieved, SampleStatus.Missed),
-    )
-
-private const val SAMPLE_ROW_COUNT = 15
-
-private val SAMPLE_ROWS =
-    (1..SAMPLE_ROW_COUNT).map { SampleRow(id = it, statuses = STATUS_CYCLE[(it - 1) % STATUS_CYCLE.size]) }
+@Immutable
+data class HomeUiState(
+    val selectedView: HomeView = HomeView.CURRENT,
+    /** Null until it is known whether a workout is live. */
+    val workoutLive: Boolean? = null,
+    /** Set from a start until its workout screen is opened. */
+    val startedWorkoutId: String? = null,
+    val welcome: WelcomeUiState = WelcomeUiState(),
+) {
+    val otherCards: List<OtherCard>
+        get() = listOfNotNull(OtherCard.Welcome.takeIf { welcome.cardVisible })
+}

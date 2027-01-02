@@ -520,29 +520,15 @@ class WorkoutScreenshotTest(
     }
 
     @Test
-    fun theOfferToResumeMatchesItsGoldenAndIsAccessible() =
-        assertEntry(
-            "WorkoutResume",
-            WorkoutEntryUiState(loaded = true, resume = ResumableWorkout("log", "Push", "Cable Row")),
-            string(R.string.workout_resume, "Push · Cable Row"),
-        )
-
-    @Test
-    fun theOfferToStartMatchesItsGoldenAndIsAccessible() =
-        assertEntry("WorkoutStart", WorkoutEntryUiState(loaded = true), string(R.string.workout_start_empty))
-
-    private fun assertEntry(
-        subject: String,
-        state: WorkoutEntryUiState,
-        offer: String,
-    ) {
+    fun theOfferToResumeMatchesItsGoldenAndIsAccessible() {
+        val state = WorkoutEntryUiState(loaded = true, resume = ResumableWorkout("log", "Push", "Cable Row"))
         rule.setContent {
-            MatrixHost { WorkoutEntryCard(state, onStartEmpty = {}, onResume = {}) }
+            MatrixHost { WorkoutEntryCard(state, onResume = {}) }
         }
 
-        rule.onNodeWithText(offer).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.workout_resume, "Push · Cable Row")).assertIsDisplayed()
         rule.checkAccessibility()
-        rule.captureMatrixScreenshot(subject, case)
+        rule.captureMatrixScreenshot("WorkoutResume", case)
     }
 
     private fun restTimer() = RestTimer("one", "log", "one", Instant.EPOCH, Instant.EPOCH.plusSeconds(90), 90)

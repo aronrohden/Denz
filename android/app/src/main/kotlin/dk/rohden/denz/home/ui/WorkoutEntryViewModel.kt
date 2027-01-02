@@ -9,12 +9,10 @@ import dk.rohden.denz.data.masterdata.nameWith
 import dk.rohden.denz.data.workout.ActiveWorkoutStore
 import dk.rohden.denz.data.workout.PendingReview
 import dk.rohden.denz.data.workout.WorkoutRepository
-import dk.rohden.denz.data.workout.WorkoutStarter
 import dk.rohden.denz.domain.workout.CurrentRules
 import dk.rohden.denz.domain.workout.WorkoutExercise
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -24,7 +22,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 private const val STOP_TIMEOUT_MILLIS = 5_000L
@@ -42,8 +39,6 @@ data class ResumableWorkout(
 data class WorkoutEntryUiState(
     val loaded: Boolean = false,
     val resume: ResumableWorkout? = null,
-    /** Set from a start until its workout screen is opened. */
-    val startedWorkoutId: String? = null,
     /** Auto-finished workouts whose note is to be reviewed, newest first. */
     val reviews: List<PendingReview> = emptyList(),
 )
@@ -54,11 +49,9 @@ class WorkoutEntryViewModel
     @Inject
     constructor(
         private val store: ActiveWorkoutStore,
-        private val starter: WorkoutStarter,
         exercises: ExerciseRepository,
         private val workouts: WorkoutRepository,
     ) : ViewModel() {
-        private val startedWorkoutId = MutableStateFlow<String?>(null)
         private val resumable: Flow<ResumableWorkout?> =
             combine(flow { emit(store.ensureLoaded()) }, store.workout) { _, workout -> workout }
                 .map { workout -> workout?.let { Triple(it.id, it.name, CurrentRules.currentExercise(it)) } }
@@ -73,17 +66,9 @@ class WorkoutEntryViewModel
                 }
 
         val uiState: StateFlow<WorkoutEntryUiState> =
-            combine(resumable, startedWorkoutId, workouts.observePendingReviews()) { resume, started, reviews ->
-                WorkoutEntryUiState(true, resume, started, reviews)
+            combine(resumable, workouts.observePendingReviews()) { resume, reviews ->
+                WorkoutEntryUiState(true, resume, reviews)
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), WorkoutEntryUiState())
-
-        fun startEmpty() {
-            viewModelScope.launch { startedWorkoutId.value = starter.startQuick() }
-        }
-
-        fun startedWorkoutOpened() {
-            startedWorkoutId.value = null
-        }
 
         fun markReviewed(workoutId: String) = workouts.markReviewed(workoutId)
 

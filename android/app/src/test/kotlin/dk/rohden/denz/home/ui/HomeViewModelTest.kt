@@ -1,12 +1,14 @@
 package dk.rohden.denz.home.ui
 
+import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import assertk.assertThat
+import assertk.assertions.containsExactly
+import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
-import assertk.assertions.isNotEqualTo
-import assertk.assertions.isNotNull
 import assertk.assertions.isNull
-import dk.rohden.denz.R
+import dk.rohden.denz.testing.FakeHomeStores
+import dk.rohden.denz.testing.FakeHomeWorkouts
 import dk.rohden.denz.testing.newHomeViewModel
 import dk.rohden.denz.testing.newTestScope
 import kotlinx.coroutines.cancel
@@ -16,7 +18,6 @@ import org.junit.Test
 
 class HomeViewModelTest {
     private val scope = newTestScope()
-    private val viewModel = newHomeViewModel(scope = scope)
 
     @After
     fun cancelScope() {
@@ -24,127 +25,91 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun removingASampleRowDropsItAndPublishesAnUndoPromptNamingIt() =
+    fun aFreshLaunchOpensCurrentAlsoAfterProgressWasChosenBefore() {
+        newHomeViewModel(scope = scope).selectView(HomeView.PROGRESS)
+
+        val relaunched = newHomeViewModel(scope = scope)
+
+        assertThat(relaunched.uiState.value.selectedView).isEqualTo(HomeView.CURRENT)
+    }
+
+    @Test
+    fun theChosenViewIsPublishedAndRestoredFromTheSavedState() =
         runTest {
-            val original = viewModel.uiState.value.rows
-            val removed = original[2]
+            val savedState = SavedStateHandle()
+            val viewModel = newHomeViewModel(scope = scope, savedState = savedState)
 
             viewModel.uiState.test {
-                awaitItem()
+                assertThat(awaitItem().selectedView).isEqualTo(HomeView.CURRENT)
 
-                viewModel.removeRow(removed.id)
+                viewModel.selectView(HomeView.PROGRESS)
 
-                val state = awaitItem()
-                assertThat(state.rows).isEqualTo(original - removed)
-                assertThat(state.undoPrompt).isNotNull()
-                assertThat(state.undoPrompt!!.message).isEqualTo(R.string.home_row_removed)
-                assertThat(state.undoPrompt!!.subject).isEqualTo(removed.id.toString())
+                assertThat(awaitItem().selectedView).isEqualTo(HomeView.PROGRESS)
+            }
+            val recreated = newHomeViewModel(scope = scope, savedState = savedState)
+            assertThat(recreated.uiState.value.selectedView).isEqualTo(HomeView.PROGRESS)
+        }
+
+    @Test
+    fun choosingAViewStoresNothingOnTheDeviceOrInTheUsersData() {
+        val stores = FakeHomeStores()
+        val viewModel = newHomeViewModel(stores, scope)
+
+        viewModel.selectView(HomeView.PROGRESS)
+
+        assertThat(stores.nameWrites).isEmpty()
+        assertThat(stores.weightWrites).isEmpty()
+        assertThat(stores.distanceWrites).isEmpty()
+        assertThat(stores.handledWrites).isEmpty()
+    }
+
+    @Test
+    fun whetherAWorkoutIsLiveIsUnknownUntilItIsToldAndThenFollowed() =
+        runTest {
+            val workouts = FakeHomeWorkouts(live = null)
+            val viewModel = newHomeViewModel(scope = scope, workouts = workouts)
+
+            viewModel.uiState.test {
+                assertThat(awaitItem().workoutLive).isNull()
+
+                workouts.live.value = true
+                assertThat(awaitItem().workoutLive).isEqualTo(true)
+
+                workouts.live.value = false
+                assertThat(awaitItem().workoutLive).isEqualTo(false)
             }
         }
 
     @Test
-    fun undoPutsTheRemovedRowBackInItsExactPositionAndClearsThePrompt() =
-        runTest {
-            val original = viewModel.uiState.value.rows
-            viewModel.removeRow(original[2].id)
-            val promptId =
-                viewModel.uiState.value.undoPrompt!!
-                    .id
+    fun aQuickStartIsPublishedUntilItsWorkoutIsOpened() {
+        val viewModel = newHomeViewModel(scope = scope)
 
-            viewModel.uiState.test {
-                awaitItem()
+        viewModel.startEmpty()
+        assertThat(viewModel.uiState.value.startedWorkoutId).isEqualTo("quick-1")
 
-                viewModel.undoRemoval(promptId)
-
-                val state = awaitItem()
-                assertThat(state.rows).isEqualTo(original)
-                assertThat(state.undoPrompt).isNull()
-            }
-        }
-
-    @Test
-    fun aHandledPromptIsClearedAndTheRemovalStaysDone() =
-        runTest {
-            val original = viewModel.uiState.value.rows
-            viewModel.removeRow(original[2].id)
-            val promptId =
-                viewModel.uiState.value.undoPrompt!!
-                    .id
-
-            viewModel.uiState.test {
-                awaitItem()
-
-                viewModel.undoPromptHandled(promptId)
-
-                val state = awaitItem()
-                assertThat(state.rows).isEqualTo(original - original[2])
-                assertThat(state.undoPrompt).isNull()
-            }
-        }
-
-    @Test
-    fun aSecondRemovalReplacesThePromptAndKeepsTheFirstRemovalDone() =
-        runTest {
-            val original = viewModel.uiState.value.rows
-            val (first, second) = original[2] to original[5]
-            viewModel.removeRow(first.id)
-            val firstPromptId =
-                viewModel.uiState.value.undoPrompt!!
-                    .id
-
-            viewModel.removeRow(second.id)
-
-            val state = viewModel.uiState.value
-            assertThat(state.undoPrompt!!.subject).isEqualTo(second.id.toString())
-            assertThat(state.undoPrompt!!.id).isNotEqualTo(firstPromptId)
-            assertThat(state.rows).isEqualTo(original - first - second)
-
-            viewModel.undoRemoval(firstPromptId)
-
-            assertThat(viewModel.uiState.value).isEqualTo(state)
-        }
-
-    @Test
-    fun aRestartedProcessShowsTheOriginalSampleRowsAgain() {
-        val original = viewModel.uiState.value.rows
-        viewModel.removeRow(original[0].id)
-
-        val afterRestart = newHomeViewModel(scope = scope)
-
-        assertThat(afterRestart.uiState.value.rows).isEqualTo(original)
-        assertThat(afterRestart.uiState.value.undoPrompt).isNull()
+        viewModel.startedWorkoutOpened()
+        assertThat(viewModel.uiState.value.startedWorkoutId).isNull()
     }
 
     @Test
-    fun restoringSampleRowsBringsBackEveryRowAndClearsThePrompt() {
-        val original = viewModel.uiState.value.rows
-        viewModel.removeRow(original[1].id)
-        viewModel.removeRow(original[4].id)
-        val promptId =
-            viewModel.uiState.value.undoPrompt!!
-                .id
+    fun aRefusedSecondTapKeepsTheWorkoutOfTheFirst() {
+        val workouts = FakeHomeWorkouts()
+        val viewModel = newHomeViewModel(scope = scope, workouts = workouts)
 
-        viewModel.restoreRows()
-        viewModel.undoRemoval(promptId)
+        viewModel.startEmpty()
+        viewModel.startEmpty()
 
-        assertThat(viewModel.uiState.value).isEqualTo(HomeUiState())
+        assertThat(workouts.quickStarts).isEqualTo(1)
+        assertThat(viewModel.uiState.value.startedWorkoutId).isEqualTo("quick-1")
     }
 
     @Test
-    fun removingAnUnknownRowOrTheSameRowTwiceLeavesTheStateUnchangedAndDoesNotThrow() {
-        val original = viewModel.uiState.value.rows
+    fun theWelcomeCardIsTheOnlyOtherCardAndGoesOnceHandled() {
+        val viewModel = newHomeViewModel(FakeHomeStores(), scope)
+        assertThat(viewModel.uiState.value.otherCards).containsExactly(OtherCard.Welcome)
 
-        viewModel.removeRow(UNKNOWN_ROW_ID)
-        assertThat(viewModel.uiState.value).isEqualTo(HomeUiState())
+        viewModel.markWelcomeHandled()
 
-        viewModel.removeRow(original[2].id)
-        val afterFirstRemoval = viewModel.uiState.value
-        viewModel.removeRow(original[2].id)
-
-        assertThat(viewModel.uiState.value).isEqualTo(afterFirstRemoval)
-    }
-
-    private companion object {
-        const val UNKNOWN_ROW_ID = 9_999
+        assertThat(viewModel.uiState.value.otherCards).isEmpty()
     }
 }

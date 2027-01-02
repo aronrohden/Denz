@@ -1,6 +1,7 @@
 package dk.rohden.denz.home.ui
 
 import android.os.LocaleList
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -17,7 +18,8 @@ import dk.rohden.denz.data.user.UnitEdits
 import dk.rohden.denz.data.user.UserPreferences
 import dk.rohden.denz.data.user.UserPreferencesRepository
 import dk.rohden.denz.data.user.validateDisplayName
-import dk.rohden.denz.designsystem.UndoPrompt
+import dk.rohden.denz.data.workout.ActiveWorkoutStore
+import dk.rohden.denz.data.workout.WorkoutStarter
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.WeightUnit
@@ -29,6 +31,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -69,23 +75,52 @@ internal class RepositoryHomeStores(
     override suspend fun setWelcomeCardHandled(handled: Boolean) = device.setWelcomeCardHandled(handled)
 }
 
+internal interface HomeWorkouts {
+    /** Emits only once it is known whether this install has a live workout. */
+    fun observeLive(): Flow<Boolean>
+
+    /** The new workout's id, or null when it was refused. */
+    suspend fun startQuick(): String?
+}
+
+internal class StoreHomeWorkouts(
+    private val store: ActiveWorkoutStore,
+    private val starter: WorkoutStarter,
+) : HomeWorkouts {
+    override fun observeLive(): Flow<Boolean> =
+        flow {
+            store.ensureLoaded()
+            emitAll(store.active.map { it != null }.distinctUntilChanged())
+        }
+
+    override suspend fun startQuick(): String? = starter.startQuick()
+}
+
+private const val SELECTED_VIEW_KEY = "home_view"
+
 @HiltViewModel
 class HomeViewModel internal constructor(
     private val stores: HomeStores,
+    private val workouts: HomeWorkouts,
+    private val savedState: SavedStateHandle,
     private val writes: LocalUserWriteQueue,
     private val name: NameEdits,
     private val units: UnitEdits,
     private val initialUnits: UnitDefaults,
-    observationScope: CoroutineScope? = null,
+    private val observationScope: CoroutineScope? = null,
 ) : ViewModel() {
     internal constructor(
         stores: HomeStores,
         applicationScope: CoroutineScope,
+        workouts: HomeWorkouts,
+        savedState: SavedStateHandle,
         initialUnits: UnitDefaults = UnitDefaults(WeightUnit.KG, DistanceUnit.KM),
         observationScope: CoroutineScope? = null,
         queue: LocalUserWriteQueue = LocalUserWriteQueue(applicationScope),
     ) : this(
         stores,
+        workouts,
+        savedState,
         queue,
         NameEdits(queue, stores.observeUser(), stores::setDisplayName),
         UnitEdits(queue, stores.observePreferences(), stores::setWeightUnit, stores::setDistanceUnit),
@@ -99,8 +134,13 @@ class HomeViewModel internal constructor(
         preferences: UserPreferencesRepository,
         device: DevicePreferencesRepository,
         edits: LocalUserEdits,
+        activeWorkout: ActiveWorkoutStore,
+        starter: WorkoutStarter,
+        savedState: SavedStateHandle,
     ) : this(
         stores = RepositoryHomeStores(localUser, preferences, device),
+        workouts = StoreHomeWorkouts(activeWorkout, starter),
+        savedState = savedState,
         writes = edits.queue,
         name = edits.name,
         units = edits.units,
@@ -110,6 +150,7 @@ class HomeViewModel internal constructor(
     private val mutableUiState =
         MutableStateFlow(
             HomeUiState(
+                selectedView = savedState[SELECTED_VIEW_KEY] ?: HomeView.CURRENT,
                 welcome =
                     WelcomeUiState(weightUnit = initialUnits.weightUnit, distanceUnit = initialUnits.distanceUnit),
             ),
@@ -117,19 +158,22 @@ class HomeViewModel internal constructor(
     val uiState: StateFlow<HomeUiState> = mutableUiState.asStateFlow()
 
     private val lock = Any()
-    private var lastPromptId = 0L
-    private var undoableRemoval: UndoableRemoval? = null
 
     private var storedHandled: Boolean? = null
     private var handlingWelcome = false
 
+    private val scope get() = observationScope ?: viewModelScope
+
     init {
-        (observationScope ?: viewModelScope).launch {
+        scope.launch {
+            workouts.observeLive().collect { live -> mutableUiState.update { it.copy(workoutLive = live) } }
+        }
+        scope.launch {
             combine(name.state, units.state) { _, _ -> Unit }.collect {
                 synchronized(lock) { publishWelcome() }
             }
         }
-        (observationScope ?: viewModelScope).launch {
+        scope.launch {
             stores.observeDevice().collect { device ->
                 synchronized(lock) {
                     storedHandled = device.welcomeCardHandled
@@ -139,43 +183,22 @@ class HomeViewModel internal constructor(
         }
     }
 
-    fun removeRow(id: Int): Unit =
-        synchronized(lock) {
-            val state = mutableUiState.value
-            val index = state.rows.indexOfFirst { it.id == id }
-            if (index < 0) return
-            val prompt = UndoPrompt(++lastPromptId, R.string.home_row_removed, id.toString())
-            undoableRemoval = UndoableRemoval(prompt.id, state.rows[index], index)
-            mutableUiState.value =
-                state.copy(
-                    rows = state.rows.filterIndexed { position, _ -> position != index },
-                    undoPrompt = prompt,
-                )
-        }
+    fun selectView(view: HomeView) {
+        savedState[SELECTED_VIEW_KEY] = view
+        mutableUiState.update { it.copy(selectedView = view) }
+    }
 
-    fun undoRemoval(promptId: Long): Unit =
-        synchronized(lock) {
-            val removal = undoableRemoval?.takeIf { it.promptId == promptId } ?: return
-            val state = mutableUiState.value
-            undoableRemoval = null
-            mutableUiState.value =
-                state.copy(
-                    rows = state.rows.toMutableList().apply { add(removal.index, removal.row) },
-                    undoPrompt = null,
-                )
+    fun startEmpty() {
+        scope.launch {
+            // A refused second tap must not take back the first tap's workout.
+            val id = workouts.startQuick() ?: return@launch
+            mutableUiState.update { it.copy(startedWorkoutId = id) }
         }
+    }
 
-    fun undoPromptHandled(promptId: Long) =
-        synchronized(lock) {
-            val state = mutableUiState.value
-            if (state.undoPrompt?.id == promptId) mutableUiState.value = state.copy(undoPrompt = null)
-        }
-
-    fun restoreRows() =
-        synchronized(lock) {
-            undoableRemoval = null
-            mutableUiState.update { it.copy(rows = HomeUiState().rows, undoPrompt = null) }
-        }
+    fun startedWorkoutOpened() {
+        mutableUiState.update { it.copy(startedWorkoutId = null) }
+    }
 
     fun saveDisplayName(input: String): DisplayNameResult {
         val result = validateDisplayName(input)
@@ -239,10 +262,4 @@ class HomeViewModel internal constructor(
             )
         }
     }
-
-    private class UndoableRemoval(
-        val promptId: Long,
-        val row: SampleRow,
-        val index: Int,
-    )
 }

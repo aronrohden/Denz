@@ -437,7 +437,7 @@ class ThemeStartupTest {
     }
 
     private fun assertHomeNodeVisible(expected: Boolean) {
-        val homeText = context.getString(R.string.home_placeholder)
+        val homeText = context.getString(R.string.home_view_current)
         if (expected) {
             composeRule.onNodeWithText(homeText).assertIsDisplayed()
         } else {

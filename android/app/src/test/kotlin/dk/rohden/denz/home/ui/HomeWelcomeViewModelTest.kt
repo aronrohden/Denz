@@ -258,19 +258,4 @@ class HomeWelcomeViewModelTest {
         assertThat(welcome.weightUnit).isEqualTo(WeightUnit.LB)
         assertThat(welcome.distanceUnit).isEqualTo(DistanceUnit.MI)
     }
-
-    @Test
-    fun restoringTheSampleRowsLeavesTheWelcomeStateAlone() {
-        val stores = FakeHomeStores()
-        val viewModel = newHomeViewModel(stores, scope)
-        viewModel.removeRow(
-            viewModel.uiState.value.rows[0]
-                .id,
-        )
-
-        viewModel.restoreRows()
-
-        assertThat(viewModel.uiState.value.rows).isEqualTo(HomeUiState().rows)
-        assertThat(viewModel.uiState.value.welcome.cardVisible).isTrue()
-    }
 }

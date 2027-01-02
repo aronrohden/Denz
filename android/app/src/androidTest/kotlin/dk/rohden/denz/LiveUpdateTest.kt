@@ -160,7 +160,7 @@ class LiveUpdateTest {
     private fun startWorkoutWithAnExercise() {
         val start = hasText(context.getString(R.string.workout_start_empty))
         await(start)
-        composeRule.onNode(start).performScrollTo().performClick()
+        composeRule.onNode(start).performClick()
         val add = context.getString(R.string.workout_add_exercise)
         await(hasText(add))
         composeRule.onNodeWithText(add).performClick()

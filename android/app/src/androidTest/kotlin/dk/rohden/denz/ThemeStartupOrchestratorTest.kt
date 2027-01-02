@@ -309,14 +309,14 @@ class ThemeStartupOrchestratorTest {
         }
 
         awaitFirstHomeFrame(expectedBackground)
-        composeRule.onNodeWithText(context.getString(R.string.home_placeholder)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.home_view_current)).assertIsDisplayed()
         assertActivityThemeReady(storedTheme, expectedNightMode)
         assertForegroundBackground(expectedBackground)
         assertStoredTheme(storedTheme)
     }
 
     private fun awaitFirstHomeFrame(expectedBackground: Int) {
-        val homeText = context.getString(R.string.home_placeholder)
+        val homeText = context.getString(R.string.home_view_current)
         composeRule.waitUntil(10_000) {
             composeRule.onAllNodesWithText(homeText).fetchSemanticsNodes().isNotEmpty()
         }

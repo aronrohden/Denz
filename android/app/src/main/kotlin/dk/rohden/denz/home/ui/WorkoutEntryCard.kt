@@ -6,9 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -24,16 +22,8 @@ fun WorkoutEntryRoute(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val openWorkout by rememberUpdatedState(onOpenWorkout)
-    LaunchedEffect(state.startedWorkoutId) {
-        state.startedWorkoutId?.let {
-            viewModel.startedWorkoutOpened()
-            openWorkout(it)
-        }
-    }
     WorkoutEntryCard(
         state = state,
-        onStartEmpty = viewModel::startEmpty,
         onResume = onOpenWorkout,
         modifier = modifier,
         onReview = {
@@ -44,24 +34,19 @@ fun WorkoutEntryRoute(
     )
 }
 
-/** Home's way into a workout until `home-current` replaces it. */
+/** Home's way back into a workout and its review notes until `home-current` replaces it. */
 @Composable
 fun WorkoutEntryCard(
     state: WorkoutEntryUiState,
-    onStartEmpty: () -> Unit,
     onResume: (String) -> Unit,
     modifier: Modifier = Modifier,
     onReview: (String) -> Unit = {},
     onDismissReview: (String) -> Unit = {},
 ) {
-    if (!state.loaded) return
+    val resume = state.resume
+    if (!state.loaded || (resume == null && state.reviews.isEmpty())) return
     Column(modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp)) {
-        val resume = state.resume
-        if (resume == null) {
-            Button(onClick = onStartEmpty, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.workout_start_empty))
-            }
-        } else {
+        if (resume != null) {
             val what =
                 resume.currentExercise?.let { stringResource(R.string.workout_name_and_exercise, resume.name, it) }
                     ?: resume.name

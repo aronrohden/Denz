@@ -5,7 +5,6 @@ import androidx.compose.runtime.CompositionTracer
 import androidx.compose.runtime.InternalComposeTracingApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import dk.rohden.denz.R
@@ -70,7 +69,7 @@ internal class WorkoutRecompositionTest : WorkoutFlowBase() {
         showPlan()
         rule.navigationItem(R.string.home_title).performClick()
         awaitText(string(R.string.workout_start_empty))
-        rule.onNodeWithText(string(R.string.workout_start_empty)).performScrollTo().performClick()
+        rule.onNodeWithText(string(R.string.workout_start_empty)).performClick()
         awaitText(string(R.string.workout_no_exercises))
         rule.runOnIdle { workouts.store.apply(AddExercise(fourSetsWithValues())) }
         awaitExercise("Barbell Bench press")

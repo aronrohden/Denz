@@ -16,7 +16,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -251,7 +250,7 @@ internal class WorkoutMovingFlowTest : WorkoutFlowBase() {
         rule.navigationItem(R.string.home_title).performClick()
         awaitText(string(R.string.workout_start_empty))
         rule.onNodeWithTag(MINI_WORKOUT_BAR_TAG).assertDoesNotExist()
-        rule.onNodeWithText(string(R.string.workout_start_empty)).performScrollTo().performClick()
+        rule.onNodeWithText(string(R.string.workout_start_empty)).performClick()
         awaitText(string(R.string.workout_no_exercises))
         rule.runOnIdle { navController.navigate(LogDetailRoute(finished)) }
         awaitDestination<LogDetailRoute>()
@@ -272,7 +271,7 @@ internal class WorkoutMovingFlowTest : WorkoutFlowBase() {
         rule.navigationItem(R.string.home_title).performClick()
         listOf({ closed.finish() }, { autoFinish() }).forEach { end ->
             awaitText(string(R.string.workout_start_empty))
-            rule.onNodeWithText(string(R.string.workout_start_empty)).performScrollTo().performClick()
+            rule.onNodeWithText(string(R.string.workout_start_empty)).performClick()
             awaitText(string(R.string.workout_no_exercises))
             rule.onNodeWithContentDescription(string(R.string.workout_minimise)).performClick()
             awaitMiniBar(string(R.string.workout_quick_name))

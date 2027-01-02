@@ -13,6 +13,7 @@ import dk.rohden.denz.data.sync.isDirty
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
+import dk.rohden.denz.home.ui.OtherCard
 import dk.rohden.denz.testing.FakeHomeStores
 import dk.rohden.denz.testing.defaultContentImporter
 import dk.rohden.denz.testing.newHomeViewModel
@@ -317,7 +318,8 @@ class LocalUserStorageTest {
                 val homeState = newHomeViewModel(stores, homeScope).uiState.value
                 homeScope.cancel()
 
-                assertThat(homeState.rows.isNotEmpty()).isTrue()
+                assertThat(homeState.workoutLive == false).isTrue()
+                assertThat(homeState.otherCards == listOf(OtherCard.Welcome)).isTrue()
             } finally {
                 database.close()
             }

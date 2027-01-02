@@ -15,7 +15,7 @@ import androidx.test.core.app.ApplicationProvider
 import assertk.assertFailure
 import assertk.assertions.messageContains
 import dk.rohden.denz.R
-import dk.rohden.denz.designsystem.UndoPrompt
+import dk.rohden.denz.screenshot.Device
 import dk.rohden.denz.screenshot.MatrixCase
 import dk.rohden.denz.screenshot.MatrixHost
 import dk.rohden.denz.screenshot.captureMatrixScreenshot
@@ -41,7 +41,7 @@ class HomeScreenScreenshotTest(
 
     @Test
     fun homeMatchesItsGoldenAndIsAccessible() {
-        rule.setContent { MatrixHost { SampleHomeScreen() } }
+        rule.setContent { MatrixHost { Home(HomeUiState(workoutLive = false)) } }
 
         rule.checkAccessibility()
         rule.captureMatrixScreenshot("Home", case)
@@ -52,7 +52,7 @@ class HomeScreenScreenshotTest(
         rule.setContent {
             MatrixHost {
                 Box {
-                    SampleHomeScreen()
+                    Home(HomeUiState(workoutLive = false))
                     IconButton(onClick = {}, Modifier.align(Alignment.Center)) {
                         Icon(painterResource(R.drawable.ic_settings), contentDescription = null)
                     }
@@ -64,22 +64,13 @@ class HomeScreenScreenshotTest(
     }
 
     @Test
-    fun homeWithAnUndoSnackbarMatchesItsGoldenAndIsAccessible() {
+    fun homeOnTheProgressViewMatchesItsGoldenAndIsAccessible() {
         rule.setContent {
-            MatrixHost {
-                HomeScreen(
-                    uiState = HomeUiState(undoPrompt = UndoPrompt(1, R.string.home_row_removed, "3")),
-                    onRemoveRow = {},
-                    onRestoreRows = {},
-                    onUndo = {},
-                    onUndoPromptDismiss = {},
-                    welcomeActions = NoWelcomeActions,
-                )
-            }
+            MatrixHost { Home(HomeUiState(selectedView = HomeView.PROGRESS, workoutLive = false)) }
         }
 
         rule.checkAccessibility()
-        rule.captureMatrixScreenshot("HomeUndo", case)
+        rule.captureMatrixScreenshot("HomeProgress", case)
     }
 
     @Test
@@ -103,19 +94,17 @@ class HomeScreenScreenshotTest(
 
     @Composable
     private fun WelcomeHomeScreen() =
-        HomeScreen(
-            uiState = HomeUiState(welcome = WelcomeUiState(cardVisible = true)),
-            onRemoveRow = {},
-            onRestoreRows = {},
-            onUndo = {},
-            onUndoPromptDismiss = {},
-            welcomeActions = NoWelcomeActions,
-        )
+        Home(HomeUiState(workoutLive = false, welcome = WelcomeUiState(cardVisible = true)))
 
     @Composable
-    private fun SampleHomeScreen() =
-        HomeScreen(HomeUiState(), onRemoveRow = {
-        }, onRestoreRows = {}, onUndo = {}, onUndoPromptDismiss = {}, welcomeActions = NoWelcomeActions)
+    private fun Home(uiState: HomeUiState) =
+        HomeScreen(
+            uiState = uiState,
+            expanded = case.device == Device.Tablet,
+            onSelectView = {},
+            onStartEmpty = {},
+            welcomeActions = NoWelcomeActions,
+        )
 
     companion object {
         @JvmStatic
