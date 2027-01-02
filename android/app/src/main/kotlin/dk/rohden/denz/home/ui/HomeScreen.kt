@@ -38,6 +38,7 @@ import dk.rohden.denz.designsystem.DenzScaffold
 import dk.rohden.denz.designsystem.MessagePrompt
 import dk.rohden.denz.designsystem.PinnedActionBar
 import dk.rohden.denz.designsystem.theme.DenzMotion
+import dk.rohden.denz.schedule.ui.PushScopeSheet
 import dk.rohden.denz.schedule.ui.StartAheadSheet
 import kotlinx.coroutines.flow.drop
 
@@ -60,7 +61,10 @@ fun HomeScreen(
         title = stringResource(R.string.home_title),
         modifier = modifier,
         pinnedActions = { StartEmptyBar(uiState.workoutLive, onStartEmpty) },
-        messagePrompt = MessagePrompt(0, R.string.workout_write_failed).takeIf { uiState.writeFailed },
+        undoPrompt = uiState.undoPrompt,
+        onUndo = workoutActions.schedule.onUndo,
+        onUndoPromptDismiss = workoutActions.schedule.onUndoPromptDismiss,
+        messagePrompt = writeFailureMessage(uiState),
         onMessageDismiss = { onWriteFailureDismiss() },
     ) { padding ->
         val layoutDirection = LocalLayoutDirection.current
@@ -98,9 +102,7 @@ fun HomeScreen(
                 PagedViews(uiState.selectedView, onSelectView) { view(it, Modifier) }
             }
         }
-        uiState.startAheadSheet?.let {
-            StartAheadSheet(it, workoutActions.onStartAhead, workoutActions.onStartAheadDismiss)
-        }
+        ScheduleSheets(uiState, workoutActions)
         if (welcomeSheetOpen) {
             WelcomeSheet(
                 welcome = uiState.welcome,
@@ -111,6 +113,30 @@ fun HomeScreen(
                 },
             )
         }
+    }
+}
+
+private fun writeFailureMessage(uiState: HomeUiState): MessagePrompt? =
+    when {
+        uiState.writeFailed -> MessagePrompt(0, R.string.workout_write_failed)
+        uiState.scheduleWriteFailed -> MessagePrompt(0, R.string.program_save_failed)
+        else -> null
+    }
+
+@Composable
+private fun ScheduleSheets(
+    uiState: HomeUiState,
+    actions: HomeWorkoutActions,
+) {
+    uiState.startAheadSheet?.let {
+        StartAheadSheet(it, actions.onStartAhead, actions.onStartAheadDismiss)
+    }
+    if (uiState.pushScopes.isNotEmpty()) {
+        PushScopeSheet(
+            scopes = uiState.pushScopes,
+            onSelect = actions.schedule.onPushScope,
+            onDismiss = actions.schedule.onPushScopeDismiss,
+        )
     }
 }
 

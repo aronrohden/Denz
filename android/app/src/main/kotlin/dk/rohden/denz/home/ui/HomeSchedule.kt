@@ -13,6 +13,8 @@ import dk.rohden.denz.domain.schedule.ProjectionEntry
 import dk.rohden.denz.domain.schedule.StartAheadChoice
 import dk.rohden.denz.recovery.ui.ExecutionRecoveryPillMapper
 import dk.rohden.denz.recovery.ui.RecoveryPillModel
+import dk.rohden.denz.schedule.ui.ScheduleActionHandler
+import dk.rohden.denz.schedule.ui.ScheduleActions
 import dk.rohden.denz.schedule.ui.StartActionResult
 import dk.rohden.denz.schedule.ui.StartActions
 import kotlinx.coroutines.delay
@@ -26,6 +28,9 @@ private const val MILLIS_PER_MINUTE = 60_000L
 
 /** The planned sessions as Home reads and starts them. */
 internal interface HomeSchedule {
+    /** The instance that starts use too, so that one offer takes back whatever was applied last. */
+    val actions: ScheduleActionHandler
+
     /** The schedule of the active programs, calculated again when the day changes. */
     fun observeSchedule(): Flow<ScheduleSnapshot>
 
@@ -61,6 +66,7 @@ internal class StoreHomeSchedule
         private val programs: ProgramRepository,
         private val workoutLogging: WorkoutLoggingBridge,
         private val startActions: StartActions,
+        override val actions: ScheduleActions,
         private val recovery: ScheduleRecoveryAdapter,
         private val clock: Clock,
     ) : HomeSchedule {

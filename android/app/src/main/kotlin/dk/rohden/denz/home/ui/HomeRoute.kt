@@ -60,7 +60,7 @@ fun HomeRoute(
         welcomeActions = welcomeActions,
         workoutActions = workoutActions,
         modifier = modifier,
-        onWriteFailureDismiss = viewModel.reviews::writeFailureShown,
+        onWriteFailureDismiss = viewModel::writeFailureShown,
     )
 }
 
@@ -97,6 +97,16 @@ private fun rememberWorkoutActions(
             onOpenMuscleGroup = { openMuscleGroup(it) },
             elapsedMillis = viewModel.elapsedMillis,
             restMillisLeft = viewModel.restMillisLeft,
+            schedule =
+                HomeScheduleActions(
+                    onMissedPush = viewModel.missed::push,
+                    onMissedSkip = viewModel.missed::skip,
+                    onPickUpTheSlack = viewModel.missed::pickUpTheSlack,
+                    onPushScope = viewModel.missed::pushWith,
+                    onPushScopeDismiss = viewModel.missed::dismissScopes,
+                    onUndo = viewModel.missed::undo,
+                    onUndoPromptDismiss = viewModel.missed::dismissUndo,
+                ),
         )
     }
 }

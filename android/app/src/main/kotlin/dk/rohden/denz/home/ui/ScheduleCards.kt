@@ -8,6 +8,8 @@ import dk.rohden.denz.domain.schedule.Performed
 import dk.rohden.denz.domain.schedule.ProjectionEntry
 import dk.rohden.denz.domain.schedule.SessionStatus
 import dk.rohden.denz.recovery.ui.RecoveryPillModel
+import dk.rohden.denz.schedule.ui.MissedPromptModel
+import dk.rohden.denz.schedule.ui.missedPrompts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -27,6 +29,8 @@ internal data class ScheduleCards(
     val today: List<WorkoutCardModel>,
     val nextUp: WorkoutCardModel?,
     val noActiveProgram: Boolean,
+    /** The prompts while no card can hold them. */
+    val standaloneMissed: List<MissedPromptModel> = emptyList(),
 )
 
 private data class LiveWorkout(
@@ -88,7 +92,10 @@ private fun Flow<Planned>.toScheduleCards(
                 formats = format,
                 exercises = exercises,
             )
-        ScheduleCards(today, nextUp, planned.snapshot.projections.isEmpty())
+        HomeMapper.placeMissed(
+            ScheduleCards(today, nextUp, planned.snapshot.projections.isEmpty()),
+            missedPrompts(planned.snapshot.projections, planned.snapshot.today.date),
+        )
     }.distinctUntilChanged()
 
 @OptIn(ExperimentalCoroutinesApi::class)

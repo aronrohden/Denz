@@ -34,6 +34,7 @@ internal val HOME_TODAY: LocalDate = LocalDate.of(2027, 1, 2)
 internal class FakeHomeSchedule(
     snapshot: ScheduleSnapshot? = homeSchedule(),
 ) : HomeSchedule {
+    override val actions = FakeScheduleActions()
     val snapshot = MutableStateFlow(snapshot)
     val performed = MutableStateFlow(emptyList<Performed>())
 

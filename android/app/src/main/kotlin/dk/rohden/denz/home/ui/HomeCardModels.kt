@@ -3,6 +3,7 @@ package dk.rohden.denz.home.ui
 import androidx.compose.runtime.Immutable
 import dk.rohden.denz.domain.schedule.OccurrenceKey
 import dk.rohden.denz.recovery.ui.RecoveryPillModel
+import dk.rohden.denz.schedule.ui.MissedPromptModel
 import java.util.Locale
 
 /** How the region writes a card's date and time. */
@@ -77,4 +78,6 @@ data class WorkoutCardModel(
     /** Set when the card opens the log of a workout instead of the session's preview. */
     val logId: String?,
     val recoveryWarning: RecoveryPillModel?,
+    /** Set on the next workout card only. */
+    val missedPrompts: List<MissedPromptModel> = emptyList(),
 )

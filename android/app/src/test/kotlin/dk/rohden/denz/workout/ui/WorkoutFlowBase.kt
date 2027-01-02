@@ -430,6 +430,7 @@ internal abstract class WorkoutFlowBase {
             data.programRepository,
             workouts.bridge,
             StartActions(workouts.bridge, actions),
+            actions,
             recoveryAdapter(),
             data.clock,
         )

@@ -3,11 +3,14 @@ package dk.rohden.denz.home.ui
 import androidx.compose.runtime.Immutable
 import dk.rohden.denz.data.user.DisplayNameResult
 import dk.rohden.denz.data.workout.PendingReview
+import dk.rohden.denz.designsystem.UndoPrompt
 import dk.rohden.denz.domain.schedule.OccurrenceKey
+import dk.rohden.denz.domain.schedule.ScheduleScope
 import dk.rohden.denz.domain.schedule.StartAheadChoice
 import dk.rohden.denz.domain.timer.RestTimer
 import dk.rohden.denz.domain.units.DistanceUnit
 import dk.rohden.denz.domain.units.WeightUnit
+import dk.rohden.denz.schedule.ui.MissedPromptModel
 import dk.rohden.denz.schedule.ui.StartAheadSheetModel
 import java.time.Instant
 
@@ -51,6 +54,19 @@ class HomeWorkoutActions(
     val onOpenMuscleGroup: (String) -> Unit,
     val elapsedMillis: (Instant) -> Long,
     val restMillisLeft: (RestTimer) -> Long,
+    val schedule: HomeScheduleActions,
+)
+
+/** Resolves missed sessions, and takes back what was applied to the schedule. */
+@Immutable
+class HomeScheduleActions(
+    val onMissedPush: (String, OccurrenceKey) -> Unit,
+    val onMissedSkip: (String) -> Unit,
+    val onPickUpTheSlack: (String) -> Unit,
+    val onPushScope: (ScheduleScope) -> Unit,
+    val onPushScopeDismiss: () -> Unit,
+    val onUndo: (Long) -> Unit,
+    val onUndoPromptDismiss: (Long) -> Unit,
 )
 
 /** What the Current view shows. */
@@ -67,6 +83,8 @@ sealed interface CurrentState {
         val todayCards: List<WorkoutCardModel> = emptyList(),
         val nextUp: WorkoutCardModel? = null,
         val noActiveProgram: Boolean = false,
+        /** The missed-sessions prompts while no workout card can hold them. */
+        val standaloneMissed: List<MissedPromptModel> = emptyList(),
         val otherCards: List<OtherCard> = emptyList(),
     ) : CurrentState
 }
@@ -85,5 +103,11 @@ data class HomeUiState(
     val startAheadSheet: StartAheadSheetModel? = null,
     /** True from a rejected write until its message is gone. */
     val writeFailed: Boolean = false,
+    /** True from a rejected schedule write until its message is gone. */
+    val scheduleWriteFailed: Boolean = false,
+    /** Offers to take back what was last applied to the schedule. */
+    val undoPrompt: UndoPrompt? = null,
+    /** What a push can move, while the user is asked; empty otherwise. */
+    val pushScopes: List<ScheduleScope> = emptyList(),
     val welcome: WelcomeUiState = WelcomeUiState(),
 )

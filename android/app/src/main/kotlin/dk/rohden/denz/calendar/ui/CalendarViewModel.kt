@@ -30,6 +30,7 @@ import dk.rohden.denz.schedule.ui.DayOrdered
 import dk.rohden.denz.schedule.ui.MissedPromptModel
 import dk.rohden.denz.schedule.ui.ScheduleActionReceipt
 import dk.rohden.denz.schedule.ui.ScheduleActions
+import dk.rohden.denz.schedule.ui.missedPrompts
 import dk.rohden.denz.schedule.ui.scheduleDayOrder
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -317,21 +318,6 @@ internal fun ScheduleSnapshot.toCalendarUiState(
             .flatMapTo(mutableSetOf()) { it.coveredDates() }
             .filterNot { it in sessionsByDate }
     val visibleMonth = requestedMonth ?: YearMonth.from(today.date)
-    val missedPrompts =
-        projections
-            .mapNotNull { projection ->
-                val missed = projection.pendingMissed
-                val earliest = missed.firstOrNull() ?: return@mapNotNull null
-                val pushScopes = ScheduleIntents.pushScopes(projection, earliest.occurrence, today.date)
-                MissedPromptModel(
-                    programId = projection.programId,
-                    programName = projection.programName,
-                    missedCount = missed.size,
-                    earliestDate = earliest.date,
-                    pushOccurrence = earliest.occurrence.takeIf { pushScopes.isNotEmpty() },
-                    pushScopes = pushScopes,
-                )
-            }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.programName })
     return CalendarUiState(
         loaded = true,
         today = today.date,
@@ -341,7 +327,7 @@ internal fun ScheduleSnapshot.toCalendarUiState(
         viewMode = viewModeOverride ?: viewPreference.toCalendarViewMode(),
         visibleMonth = visibleMonth,
         monthModels = monthModelCache.visibleModels(this, visibleMonth, firstDayOfWeek, calendarRows),
-        missedPrompts = missedPrompts,
+        missedPrompts = missedPrompts(projections, today.date),
     )
 }
 

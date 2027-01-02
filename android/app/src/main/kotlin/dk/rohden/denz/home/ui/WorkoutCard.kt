@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DenzIcons
 import dk.rohden.denz.recovery.ui.RecoveryWarningPill
+import dk.rohden.denz.schedule.ui.MissedPrompt
 import dk.rohden.denz.schedule.ui.ScheduleStatus
 import dk.rohden.denz.schedule.ui.ScheduleStatusIcon
 
@@ -49,6 +50,14 @@ internal fun WorkoutCard(
                 .testTag(WORKOUT_CARD_TAG),
     ) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            card.missedPrompts.forEach {
+                MissedPrompt(
+                    model = it,
+                    onPush = actions.schedule.onMissedPush,
+                    onSkip = actions.schedule.onMissedSkip,
+                    onPickUpTheSlack = actions.schedule.onPickUpTheSlack,
+                )
+            }
             Text(
                 text = card.sessionName ?: stringResource(R.string.program_session, card.sessionNumber),
                 style = MaterialTheme.typography.titleLarge,

@@ -9,6 +9,7 @@ import android.os.StrictMode
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -41,6 +42,7 @@ import dk.rohden.denz.domain.schedule.SlotKey
 import dk.rohden.denz.domain.workout.CompleteSet
 import dk.rohden.denz.domain.workout.Finish
 import dk.rohden.denz.domain.workout.SetValues
+import dk.rohden.denz.home.ui.HOME_VIEW_TOGGLE_TAG
 import dk.rohden.denz.navigation.planTab
 import dk.rohden.denz.notifications.DenzPendingIntents
 import dk.rohden.denz.notifications.NotificationCategory
@@ -321,6 +323,7 @@ class ReminderTapTest {
         ActivityScenario.launch<MainActivity>(tapped(notification)).use {
             awaitText(string(R.string.schedule_missed_pick_up))
             assertCalendar()
+            rule.onNodeWithTag(HOME_VIEW_TOGGLE_TAG).assertDoesNotExist()
         }
     }
 

@@ -18,16 +18,19 @@ import dk.rohden.denz.R
 import dk.rohden.denz.data.workout.PendingReview
 import dk.rohden.denz.domain.bodymap.Emphasis
 import dk.rohden.denz.domain.schedule.OccurrenceKey
+import dk.rohden.denz.domain.schedule.ScheduleScope
 import dk.rohden.denz.domain.schedule.SlotKey
 import dk.rohden.denz.domain.timer.RestTimer
 import dk.rohden.denz.domain.workout.ExerciseStatus
 import dk.rohden.denz.recovery.ui.RecoveryPillModel
+import dk.rohden.denz.schedule.ui.MissedPromptModel
 import dk.rohden.denz.screenshot.Device
 import dk.rohden.denz.screenshot.MatrixCase
 import dk.rohden.denz.screenshot.MatrixHost
 import dk.rohden.denz.screenshot.captureMatrixScreenshot
 import dk.rohden.denz.screenshot.checkAccessibility
 import dk.rohden.denz.screenshot.exemptingRepeatedChips
+import dk.rohden.denz.testing.NoScheduleActions
 import dk.rohden.denz.testing.NoWelcomeActions
 import org.junit.Rule
 import org.junit.Test
@@ -36,6 +39,7 @@ import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.ParameterizedRobolectricTestRunner.Parameters
 import org.robolectric.Shadows.shadowOf
 import java.time.Instant
+import java.time.LocalDate
 
 @RunWith(ParameterizedRobolectricTestRunner::class)
 class HomeScreenScreenshotTest(
@@ -167,6 +171,33 @@ class HomeScreenScreenshotTest(
     }
 
     @Test
+    fun homeWithMissedSessionsOnTodaysCardMatchesItsGoldenAndIsAccessible() =
+        missedSessions("HomeMissedToday", CurrentState.Loaded(todayCards = listOf(card("Pull").withMissed())))
+
+    @Test
+    fun homeWithMissedSessionsOnTheNextUpCardMatchesItsGoldenAndIsAccessible() =
+        missedSessions(
+            "HomeMissedNextUp",
+            CurrentState.Loaded(nextUp = card("Legs", CardAction.START_EARLY).withMissed()),
+        )
+
+    @Test
+    fun homeWithMissedSessionsOnTheirOwnMatchesItsGoldenAndIsAccessible() =
+        missedSessions("HomeMissedStandalone", CurrentState.Loaded(standaloneMissed = MISSED))
+
+    private fun missedSessions(
+        name: String,
+        loaded: CurrentState.Loaded,
+    ) {
+        rule.setContent { MatrixHost { Home(HomeUiState(workoutLive = false, current = loaded)) } }
+
+        rule.checkAccessibility(exemptingRepeatedChips(TARGETS.map { it.name }))
+        rule.captureMatrixScreenshot(name, case)
+    }
+
+    private fun WorkoutCardModel.withMissed() = copy(missedPrompts = MISSED)
+
+    @Test
     fun homeWithoutAnActiveProgramMatchesItsGoldenAndIsAccessible() {
         rule.setContent {
             MatrixHost { Home(HomeUiState(workoutLive = false, current = CurrentState.Loaded(noActiveProgram = true))) }
@@ -247,10 +278,23 @@ class HomeScreenScreenshotTest(
                     onOpenMuscleGroup = {},
                     elapsedMillis = { 1_920_000 },
                     restMillisLeft = { 58_000 },
+                    schedule = NoScheduleActions,
                 ),
         )
 
     companion object {
+        private val MISSED =
+            listOf(
+                MissedPromptModel(
+                    programId = "strength",
+                    programName = "Strength",
+                    missedCount = 2,
+                    earliestDate = LocalDate.of(2027, 1, 1),
+                    pushOccurrence = OccurrenceKey("run", SlotKey("phase", 0, "day"), "missed"),
+                    pushScopes = listOf(ScheduleScope.SESSION),
+                ),
+            )
+
         // Nine, so that the chips end in "+3", with one that has no region.
         private val TARGETS =
             listOf(

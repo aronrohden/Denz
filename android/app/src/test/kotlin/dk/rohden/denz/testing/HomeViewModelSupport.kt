@@ -3,6 +3,7 @@ package dk.rohden.denz.testing
 import androidx.lifecycle.SavedStateHandle
 import dk.rohden.denz.data.user.DisplayNameResult
 import dk.rohden.denz.home.ui.HomeSchedule
+import dk.rohden.denz.home.ui.HomeScheduleActions
 import dk.rohden.denz.home.ui.HomeStores
 import dk.rohden.denz.home.ui.HomeViewModel
 import dk.rohden.denz.home.ui.HomeWorkoutActions
@@ -28,6 +29,17 @@ internal val NoWelcomeActions =
         onHandled = {},
     )
 
+internal val NoScheduleActions =
+    HomeScheduleActions(
+        onMissedPush = { _, _ -> },
+        onMissedSkip = {},
+        onPickUpTheSlack = {},
+        onPushScope = {},
+        onPushScopeDismiss = {},
+        onUndo = {},
+        onUndoPromptDismiss = {},
+    )
+
 internal val NoWorkoutActions =
     HomeWorkoutActions(
         onOpenWorkout = {},
@@ -41,6 +53,7 @@ internal val NoWorkoutActions =
         onOpenMuscleGroup = {},
         elapsedMillis = { 0 },
         restMillisLeft = { 0 },
+        schedule = NoScheduleActions,
     )
 
 internal fun newTestScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)

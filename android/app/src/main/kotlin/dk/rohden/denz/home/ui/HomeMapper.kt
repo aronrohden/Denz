@@ -19,6 +19,7 @@ import dk.rohden.denz.domain.workout.ExerciseStatus
 import dk.rohden.denz.domain.workout.SnapshotExercise
 import dk.rohden.denz.recovery.ui.RecoveryPillModel
 import dk.rohden.denz.schedule.ui.DayOrdered
+import dk.rohden.denz.schedule.ui.MissedPromptModel
 import dk.rohden.denz.schedule.ui.scheduleDayOrder
 import java.time.Instant
 import java.time.LocalDate
@@ -151,6 +152,28 @@ internal object HomeMapper {
         }
 
         return cards.today.map(::card) to cards.nextUp?.let(::card)
+    }
+
+    /** On the first card of today that is still to be done, else on the next-up card, else on their own. */
+    fun placeMissed(
+        cards: ScheduleCards,
+        prompts: List<MissedPromptModel>,
+    ): ScheduleCards {
+        if (prompts.isEmpty()) return cards
+        val host = cards.today.firstOrNull { it.status == null }
+        return when {
+            host != null -> {
+                cards.copy(today = cards.today.map { if (it == host) it.copy(missedPrompts = prompts) else it })
+            }
+
+            cards.nextUp != null -> {
+                cards.copy(nextUp = cards.nextUp.copy(missedPrompts = prompts))
+            }
+
+            else -> {
+                cards.copy(standaloneMissed = prompts)
+            }
+        }
     }
 
     private fun status(

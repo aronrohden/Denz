@@ -169,6 +169,8 @@ class HomeViewModel internal constructor(
     internal val reviews = HomeReviews(workouts, scope)
     internal val starts = HomeStarts(schedule, scope, mutableUiState, snapshot::value)
 
+    internal val missed = HomeMissed(schedule.actions, scope, mutableUiState, snapshot::value)
+
     val formatIn: (HomeFormats) -> Unit = { formats.value = it }
 
     /** The id of the workout whose log shows the given log. */
@@ -199,6 +201,9 @@ class HomeViewModel internal constructor(
             reviews.writeFailed.collect { failed -> mutableUiState.update { it.copy(writeFailed = failed) } }
         }
         scope.launch {
+            schedule.actions.undoPrompt.collect { prompt -> mutableUiState.update { it.copy(undoPrompt = prompt) } }
+        }
+        scope.launch {
             combine(name.state, units.state) { _, _ -> Unit }.collect {
                 synchronized(lock) { publishWelcome() }
             }
@@ -225,6 +230,7 @@ class HomeViewModel internal constructor(
                 todayCards = planned.today,
                 nextUp = planned.nextUp,
                 noActiveProgram = planned.noActiveProgram,
+                standaloneMissed = planned.standaloneMissed,
                 otherCards = listOfNotNull(OtherCard.Welcome.takeIf { welcome }),
             )
         }.distinctUntilChanged()
@@ -245,6 +251,11 @@ class HomeViewModel internal constructor(
 
     fun startedWorkoutOpened() {
         mutableUiState.update { it.copy(startedWorkoutId = null) }
+    }
+
+    fun writeFailureShown() {
+        reviews.writeFailureShown()
+        mutableUiState.update { it.copy(scheduleWriteFailed = false) }
     }
 
     fun saveDisplayName(input: String): DisplayNameResult {
