@@ -5,10 +5,12 @@ import dk.rohden.denz.domain.bodymap.BodyMapLevels
 import dk.rohden.denz.domain.bodymap.Emphasis
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.progress.Consistency
+import dk.rohden.denz.domain.progress.ProgressLink
 import dk.rohden.denz.domain.records.RecordKey
 import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.records.ui.ShownRecord
+import java.time.Instant
 import java.time.LocalDate
 
 /** The sections of the Progress view, in the order they are shown. */
@@ -99,6 +101,42 @@ data class TrendsModel(
     override val section: ProgressSection get() = ProgressSection.TRENDS
 }
 
+sealed interface HighlightEntry {
+    val link: ProgressLink
+
+    @Immutable
+    data class Record(
+        /** Null when the exercise is not known on this device. */
+        val name: String?,
+        val record: ShownRecord,
+        val convention: WeightConvention,
+        val date: LocalDate,
+        override val link: ProgressLink,
+    ) : HighlightEntry
+
+    @Immutable
+    data class Achievement(
+        val title: String,
+        val achievedAt: Instant,
+        override val link: ProgressLink,
+    ) : HighlightEntry
+}
+
+@Immutable
+data class HighlightsModel(
+    /** All of them, newest first; the section lists the first ones. */
+    val entries: List<HighlightEntry>,
+    val units: UnitDefaults,
+) : SectionModel {
+    override val section: ProgressSection get() = ProgressSection.HIGHLIGHTS
+}
+
+/** A section whose content another feature provides. */
+@Immutable
+data class SlotModel(
+    override val section: ProgressSection,
+) : SectionModel
+
 @Immutable
 data class ProgressUiState(
     /** One state for each [ProgressSection], in their order. */
@@ -113,12 +151,15 @@ data class ProgressUiState(
         fun sections(
             thisWeek: SectionState<SectionModel>,
             trends: SectionState<SectionModel> = SectionState.Hidden,
+            highlights: SectionState<SectionModel> = SectionState.Hidden,
+            slots: Map<ProgressSection, SectionState<SectionModel>> = emptyMap(),
         ): List<SectionState<SectionModel>> =
             ProgressSection.entries.map {
                 when (it) {
+                    ProgressSection.HIGHLIGHTS -> highlights
                     ProgressSection.THIS_WEEK -> thisWeek
                     ProgressSection.TRENDS -> trends
-                    else -> SectionState.Hidden
+                    else -> slots[it] ?: SectionState.Hidden
                 }
             }
     }

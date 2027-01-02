@@ -7,9 +7,10 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
 import dk.rohden.denz.calendar.ui.SessionPreviewViewModel
+import dk.rohden.denz.domain.progress.ProgressLink
 import dk.rohden.denz.home.ui.HomeViewModel
-import dk.rohden.denz.progress.ui.ProgressLink
 import dk.rohden.denz.progress.ui.ProgressRoute
+import dk.rohden.denz.progress.ui.ProgressSlots
 import dk.rohden.denz.progress.ui.ProgressViewModel
 import dk.rohden.denz.progress.ui.TrendRoute
 import dk.rohden.denz.home.ui.HomeRoute as HomeScreenRoute
@@ -22,6 +23,8 @@ internal fun NavGraphBuilder.home(
     muscleGroups: NavGraphBuilder.() -> Unit,
     onGoToPrograms: () -> Unit,
 ) {
+    // The features that fill a slot add it here and their destinations to this graph.
+    val progressSlots = ProgressSlots()
     navigation<HomeGraph>(startDestination = HomeRoute) {
         composable<HomeRoute> {
             val openMuscleGroup: (String) -> Unit = {
@@ -39,8 +42,9 @@ internal fun NavGraphBuilder.home(
                         viewModel = providers.progress(),
                         contentPadding = it,
                         onOpenMuscleGroup = openMuscleGroup,
-                        onOpenTrend = navController::openProgressLink,
+                        onOpenLink = navController::openProgressLink,
                         onOpenAllExercises = { navController.navigate(AllExercisesRoute) { launchSingleTop = true } },
+                        slots = progressSlots,
                     )
                 },
             )
@@ -65,12 +69,20 @@ internal fun NavGraphBuilder.home(
     }
 }
 
-private fun NavHostController.openProgressLink(link: ProgressLink) {
+internal fun NavHostController.openProgressLink(link: ProgressLink) {
     when (link) {
         is ProgressLink.Trend -> {
             val destination =
                 TrendDestination(link.key.exerciseId, link.key.optionId, link.metric?.name, link.focusWorkoutId)
             navigate(destination) { launchSingleTop = true }
+        }
+
+        is ProgressLink.LogDetail -> {
+            navigate(LogDetailRoute(link.workoutId)) { launchSingleTop = true }
+        }
+
+        is ProgressLink.Destination -> {
+            navigate(link.route) { launchSingleTop = true }
         }
     }
 }

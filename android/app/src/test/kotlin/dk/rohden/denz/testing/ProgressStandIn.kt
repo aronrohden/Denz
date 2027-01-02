@@ -20,5 +20,6 @@ internal fun firstUseProgressViewModel() =
         timelines = { flowOf(emptyMap()) },
         schedule = flowOf(homeSchedule()),
         performedIn = { flowOf(emptyList()) },
+        achievementsSince = { flowOf(emptyList()) },
         computation = EmptyCoroutineContext,
     )

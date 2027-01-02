@@ -1,6 +1,11 @@
 package dk.rohden.denz.progress.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -9,17 +14,21 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.dp
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
@@ -27,12 +36,16 @@ import assertk.assertions.isLessThan
 import dk.rohden.denz.R
 import dk.rohden.denz.domain.bodymap.Emphasis
 import dk.rohden.denz.domain.progress.Consistency
+import dk.rohden.denz.domain.progress.ProgressLink
 import dk.rohden.denz.domain.schedule.SessionStatus
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.screenshot.MatrixHost
 import dk.rohden.denz.testing.SQUAT
+import dk.rohden.denz.testing.achievementHighlight
 import dk.rohden.denz.testing.busyWeek
 import dk.rohden.denz.testing.dumbbellRow
+import dk.rohden.denz.testing.highlightRecord
+import dk.rohden.denz.testing.highlightsState
 import dk.rohden.denz.testing.mixedStrip
 import dk.rohden.denz.testing.muscle
 import dk.rohden.denz.testing.squatRow
@@ -40,6 +53,7 @@ import dk.rohden.denz.testing.string
 import dk.rohden.denz.testing.strip
 import dk.rohden.denz.testing.thisWeek
 import dk.rohden.denz.testing.trendsState
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -65,7 +79,7 @@ class ProgressViewTest {
                     state,
                     PaddingValues(),
                     onOpenMuscleGroup = { opened += it },
-                    onOpenTrend = { links += it },
+                    onOpenLink = { links += it },
                     onOpenAllExercises = { openedAll++ },
                 )
             }
@@ -322,4 +336,137 @@ class ProgressViewTest {
             rule.onNodeWithText(it).assertIsDisplayed()
         }
     }
+
+    private fun highlight(
+        name: String,
+        weightKg: Double = 85.0,
+    ) = highlightRecord(name, weightKg)
+
+    private fun scrollTo(matcher: SemanticsMatcher) = rule.onNode(hasScrollToNodeAction()).performScrollToNode(matcher)
+
+    @Test
+    fun aRecordHighlightShowsItsNameValueDateAndBadgeAndOpensItsTrend() {
+        show(highlightsState(highlight("Barbell Chest Press")))
+
+        rule.onNodeWithText(string(R.string.progress_highlights)).assertIsDisplayed()
+        val row = row("Barbell Chest Press")
+        row.assertTextContains("85 kg × 5")
+        row.assertTextContains("Dec 30, 2026")
+        row.assertTextContains("New PB · Heaviest")
+        row.assert(hasContentDescription("New personal record"))
+        row.performClick()
+
+        assertThat(links).containsExactly(highlight("Barbell Chest Press").link)
+    }
+
+    @Test
+    fun anAchievementShowsItsTitleAndDateAndOpensItsLink() {
+        show(highlightsState(achievementHighlight()))
+
+        row("First 100 kg").assertTextContains("Jan 1, 2027")
+        row("First 100 kg").performClick()
+
+        assertThat(links).containsExactly(achievementHighlight().link)
+    }
+
+    @Test
+    fun noRecentRecordsAreSaidSo() {
+        show(highlightsState())
+
+        rule.onNodeWithText(string(R.string.progress_highlights_empty)).assertIsDisplayed()
+        rule.onNode(hasText("Show all", substring = true)).assertDoesNotExist()
+    }
+
+    @Test
+    fun theFiveNewestAreListedAndShowAllListsEveryOneInOrder() {
+        show(highlightsState(*Array(8) { highlight("Exercise $it") }))
+
+        (0..4).forEach {
+            scrollTo(hasText("Exercise $it"))
+            row("Exercise $it").assertExists()
+        }
+        rule.onNodeWithText("Exercise 5").assertDoesNotExist()
+        scrollTo(hasText("Show all (8)"))
+        rule.onNodeWithText("Show all (8)").performClick()
+
+        val inSheet = hasText("Exercise", substring = true) and hasAnyAncestor(isDialog())
+        rule.onAllNodes(inSheet).assertCountEquals(8)
+        val tops =
+            (0..7).map {
+                rule
+                    .onNode(hasText("Exercise $it") and hasAnyAncestor(isDialog()))
+                    .getUnclippedBoundsInRoot()
+                    .top.value
+            }
+        assertThat(tops).isEqualTo(tops.sorted())
+        rule.onNode(hasText("Exercise 7") and hasAnyAncestor(isDialog())).performScrollTo().performClick()
+
+        assertThat(links).containsExactly(highlight("Exercise 7").link)
+    }
+
+    @Test
+    fun highlightsAreReachableAtTwiceTheFontSize() {
+        RuntimeEnvironment.setFontScale(2f)
+        show(highlightsState(highlight("Barbell Chest Press"), achievementHighlight()))
+
+        listOf("Barbell Chest Press", "First 100 kg").forEach {
+            scrollTo(hasText(it))
+            row(it).assertIsDisplayed()
+        }
+    }
+
+    private fun slot(name: String) = ProgressSlot(flowOf(true)) { onLink -> SlotContent(name, onLink) }
+
+    @Test
+    fun slotContentIsShownAtItsPlaceInTheOrderAndCanOpenLinks() {
+        val slots = ProgressSlots(goals = slot("Goals"), body = slot("Body"), achievementsEntry = slot("Archive"))
+        val shown =
+            ProgressUiState(
+                ProgressUiState.sections(
+                    thisWeek = thisWeek().sections[ProgressSection.THIS_WEEK.ordinal],
+                    trends = trendsState().sections[ProgressSection.TRENDS.ordinal],
+                    highlights = highlightsState().sections[ProgressSection.HIGHLIGHTS.ordinal],
+                    slots =
+                        listOf(ProgressSection.GOALS, ProgressSection.BODY, ProgressSection.ACHIEVEMENTS)
+                            .associateWith { SectionState.Ready(SlotModel(it)) },
+                ),
+            )
+        rule.setContent {
+            MatrixHost {
+                ProgressView(shown, PaddingValues(), {}, onOpenLink = { links += it }, slots = slots)
+            }
+        }
+        val headers =
+            listOf(
+                string(R.string.progress_highlights),
+                "Goals",
+                string(R.string.progress_this_week),
+                string(R.string.progress_trends),
+                "Body",
+                "Archive",
+            )
+
+        headers.zipWithNext().forEach { (above, below) ->
+            scrollTo(hasText(below))
+            val belowTop = rule.onNodeWithText(below).getUnclippedBoundsInRoot().top
+            val aboveNode = rule.onAllNodes(hasText(above)).fetchSemanticsNodes()
+            if (aboveNode.isNotEmpty()) {
+                assertThat(
+                    rule
+                        .onNodeWithText(above)
+                        .getUnclippedBoundsInRoot()
+                        .top.value,
+                ).isLessThan(belowTop.value)
+            }
+        }
+        rule.onNodeWithText("Archive").performClick()
+
+        assertThat(links).containsExactly(ProgressLink.LogDetail("Archive"))
+    }
 }
+
+@Composable
+private fun SlotContent(
+    name: String,
+    onLink: (ProgressLink) -> Unit,
+) = Text(name, Modifier.height(120.dp).clickable { onLink(ProgressLink.LogDetail(name)) })

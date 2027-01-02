@@ -7,9 +7,12 @@ import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
+import assertk.assertions.isInstanceOf
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
+import dk.rohden.denz.data.progress.Lately
 import dk.rohden.denz.data.progress.ProgressData
+import dk.rohden.denz.data.progress.RecentAchievement
 import dk.rohden.denz.data.progress.RecentExercise
 import dk.rohden.denz.domain.bodymap.BodyRegion
 import dk.rohden.denz.domain.bodymap.Emphasis
@@ -18,8 +21,11 @@ import dk.rohden.denz.domain.progress.Consistency
 import dk.rohden.denz.domain.progress.MuscleRef
 import dk.rohden.denz.domain.progress.MuscleTotals
 import dk.rohden.denz.domain.progress.MuscleVolume
+import dk.rohden.denz.domain.progress.ProgressLink
+import dk.rohden.denz.domain.progress.TrendMetric
 import dk.rohden.denz.domain.progress.WeekWindow
 import dk.rohden.denz.domain.records.RecordKey
+import dk.rohden.denz.domain.records.RecordSet
 import dk.rohden.denz.domain.records.RecordTimeline
 import dk.rohden.denz.domain.records.RecordType
 import dk.rohden.denz.domain.records.recordSet
@@ -36,6 +42,8 @@ import dk.rohden.denz.testing.performedWorkout
 import dk.rohden.denz.testing.projectedSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
@@ -50,6 +58,7 @@ import org.junit.Before
 import org.junit.Test
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.ZoneOffset
 import kotlin.coroutines.EmptyCoroutineContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -62,6 +71,8 @@ class ProgressViewModelTest {
     private val schedule = MutableStateFlow(homeSchedule())
     private val performed = MutableStateFlow(emptyList<Performed>())
     private val weeks = mutableListOf<WeekWindow>()
+    private val achievements = MutableStateFlow(emptyList<RecentAchievement>())
+    private val askedSince = mutableListOf<LocalDate>()
 
     private val viewModel =
         ProgressViewModel(
@@ -80,6 +91,10 @@ class ProgressViewModelTest {
             performedIn = { week ->
                 weeks += week
                 performed
+            },
+            achievementsSince = { since ->
+                askedSince += since
+                achievements
             },
             computation = EmptyCoroutineContext,
         )
@@ -268,6 +283,7 @@ class ProgressViewModelTest {
                     timelines = { flowOf(emptyMap()) },
                     schedule = flow { error("unreadable") },
                     performedIn = { performed },
+                    achievementsSince = { achievements },
                     computation = EmptyCoroutineContext,
                 )
             broken.uiState.test {
@@ -375,6 +391,250 @@ class ProgressViewModelTest {
 
             data.value = recent()
             assertThat(awaitTrends { true }.rows).isEmpty()
+        }
+    }
+
+    private val today = HOME_TODAY
+
+    /** A workout [daysAgo] with one set, which is called after it. */
+    private fun squatSet(
+        daysAgo: Int,
+        weightKg: Double,
+    ): RecordSet {
+        val startedAt = today.minusDays(daysAgo.toLong()).atTime(12, 0).toInstant(ZoneOffset.UTC)
+        return recordSet(0, 5, weightKg)
+            .copy(setId = "$daysAgo", workoutId = "$daysAgo", startedAt = startedAt, completedAt = startedAt)
+    }
+
+    private fun squatTimeline(vararg sets: RecordSet) = squat to RecordTimeline.fold(squat, sets.toList(), setup())
+
+    private fun lately(
+        vararg sets: RecordSet,
+        names: Map<RecordKey, String?> = mapOf(squat to "Barbell Squat"),
+    ) = week(volume("Chest", 100.0)).copy(
+        lately =
+            Lately(
+                today,
+                sets
+                    .associate { it.workoutId to LocalDate.ofInstant(it.startedAt, ZoneOffset.UTC) }
+                    .filterValues { it > today.minusDays(30) },
+                names,
+            ),
+    )
+
+    private fun ProgressUiState.highlights() = shown.filterIsInstance<HighlightsModel>().singleOrNull()
+
+    private suspend fun ReceiveTurbine<ProgressUiState>.awaitHighlights(
+        wanted: (HighlightsModel) -> Boolean,
+    ): HighlightsModel {
+        while (true) {
+            val highlights = awaitItem().highlights()
+            if (highlights != null && wanted(highlights)) return highlights
+        }
+    }
+
+    private fun HighlightsModel.heaviest() =
+        entries.filterIsInstance<HighlightEntry.Record>().filter { it.record.type == RecordType.HEAVIEST }
+
+    @Test
+    fun aRecentRecordIsHighlightedWithItsNameDateAndTrend() {
+        val sets = arrayOf(squatSet(40, 80.0), squatSet(3, 85.0))
+        timelines.value = mapOf(squatTimeline(*sets))
+        observed {
+            data.value = lately(*sets)
+
+            val highlight = awaitHighlights { it.entries.isNotEmpty() }.heaviest().single()
+
+            assertThat(highlight.name).isEqualTo("Barbell Squat")
+            assertThat(highlight.record.value.weightKg).isEqualTo(85.0)
+            assertThat(highlight.date).isEqualTo(today.minusDays(3))
+            assertThat(highlight.link).isEqualTo(ProgressLink.Trend(squat, TrendMetric.TOP_SET, "3"))
+            assertThat(askedKeys.last()).isEqualTo(setOf(squat))
+            assertThat(askedSince.last()).isEqualTo(today.minusDays(29))
+        }
+    }
+
+    @Test
+    fun highlightsFollowAnEditedLog() {
+        val sets = arrayOf(squatSet(40, 80.0), squatSet(3, 105.0))
+        timelines.value = mapOf(squatTimeline(*sets))
+        observed {
+            data.value = lately(*sets)
+            awaitHighlights {
+                it
+                    .heaviest()
+                    .singleOrNull()
+                    ?.record
+                    ?.value
+                    ?.weightKg == 105.0
+            }
+
+            timelines.value = mapOf(squatTimeline(sets[0], sets[1].copy(weightKg = 100.0)))
+            awaitHighlights {
+                it
+                    .heaviest()
+                    .singleOrNull()
+                    ?.record
+                    ?.value
+                    ?.weightKg == 100.0
+            }
+
+            timelines.value = mapOf(squatTimeline(sets[0], sets[1].copy(weightKg = 70.0)))
+            awaitHighlights { it.entries.isEmpty() }
+        }
+    }
+
+    @Test
+    fun anOlderRecordLeavesHighlightsEmptyAndHistoryStaysInOrder() {
+        val sets = arrayOf(squatSet(60, 80.0), squatSet(31, 85.0))
+        timelines.value = mapOf(squatTimeline(*sets))
+        observed {
+            data.value = lately(*sets).copy(recent = listOf(RecentExercise(squat, "Barbell Squat", today)))
+
+            val shown =
+                awaitSections(ProgressSection.HIGHLIGHTS, ProgressSection.THIS_WEEK, ProgressSection.TRENDS)
+
+            assertThat(shown.highlights()?.entries).isEqualTo(emptyList<HighlightEntry>())
+        }
+    }
+
+    @Test
+    fun highlightsAndWhatIsBelowThemWaitForTheRecordsOfTheRecentDays() {
+        val sets = arrayOf(squatSet(40, 80.0), squatSet(3, 85.0))
+        timelines.value = null
+        observed {
+            data.value = lately(*sets)
+            expectNoEvents()
+
+            timelines.value = mapOf(squatTimeline(*sets))
+
+            assertThat(awaitHighlights { true }.heaviest().size).isEqualTo(1)
+        }
+    }
+
+    @Test
+    fun achievementsAreListedWithTheRecordsAndAloneAreRecordsOnly() {
+        val sets = arrayOf(squatSet(40, 80.0), squatSet(4, 85.0))
+        timelines.value = mapOf(squatTimeline(*sets))
+        observed {
+            data.value = lately(*sets)
+            assertThat(awaitHighlights { true }.entries.filterIsInstance<HighlightEntry.Achievement>()).isEmpty()
+
+            val link = ProgressLink.LogDetail("one")
+            val earnedAt = today.minusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC)
+            achievements.value = listOf(RecentAchievement("first", "First 100", "medal", earnedAt, link))
+
+            val mixed = awaitHighlights { it.entries.any { entry -> entry is HighlightEntry.Achievement } }
+            assertThat(mixed.entries.first())
+                .isEqualTo(HighlightEntry.Achievement("First 100", earnedAt, link))
+            assertThat(mixed.entries[1]).isInstanceOf<HighlightEntry.Record>()
+        }
+    }
+
+    @Test
+    fun recordsThatCannotBeReadHideHighlightsWithoutHoldingBackTheRest() =
+        runTest {
+            val broken =
+                ProgressViewModel(
+                    data = { flowOf(lately(squatSet(3, 85.0))) },
+                    units = units,
+                    timelines = { flow { error("unreadable") } },
+                    schedule = schedule,
+                    performedIn = { performed },
+                    achievementsSince = { flow { error("unreadable") } },
+                    computation = EmptyCoroutineContext,
+                )
+            broken.uiState.test {
+                broken.useFirstDayOfWeek(DayOfWeek.MONDAY)
+                var state = awaitItem()
+                while (state.shown.isEmpty()) state = awaitItem()
+
+                assertThat(state.highlights()).isNull()
+                assertThat(state.shown.first()).isInstanceOf<ThisWeekModel>()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    private fun slot(isShown: Flow<Boolean> = flowOf(true)) = ProgressSlot(isShown) {}
+
+    private suspend fun ReceiveTurbine<ProgressUiState>.awaitSections(
+        vararg wanted: ProgressSection,
+    ): ProgressUiState {
+        var state = awaitItem()
+        while (state.shown.map { it.section } != wanted.toList()) state = awaitItem()
+        return state
+    }
+
+    private fun withEverything() = recent(RecentExercise(squat, "Barbell Squat", today))
+
+    @Test
+    fun providedSlotsTakeTheirPlacesInTheOrder() {
+        viewModel.useSlots(ProgressSlots(goals = slot(), body = slot(), achievementsEntry = slot()))
+        observed {
+            data.value = withEverything()
+
+            awaitSections(
+                ProgressSection.HIGHLIGHTS,
+                ProgressSection.GOALS,
+                ProgressSection.THIS_WEEK,
+                ProgressSection.TRENDS,
+                ProgressSection.BODY,
+                ProgressSection.ACHIEVEMENTS,
+            )
+        }
+    }
+
+    @Test
+    fun aSlotThatShowsNothingIsHiddenAndFollowsAChange() {
+        val hasGoals = MutableStateFlow(false)
+        viewModel.useSlots(ProgressSlots(goals = slot(hasGoals)))
+        observed {
+            data.value = withEverything()
+            awaitSections(ProgressSection.HIGHLIGHTS, ProgressSection.THIS_WEEK, ProgressSection.TRENDS)
+
+            hasGoals.value = true
+
+            awaitSections(
+                ProgressSection.HIGHLIGHTS,
+                ProgressSection.GOALS,
+                ProgressSection.THIS_WEEK,
+                ProgressSection.TRENDS,
+            )
+        }
+    }
+
+    @Test
+    fun aSlowSlotIsAddedBelowWhatIsShownAndNothingMoves() {
+        val hasBody = MutableSharedFlow<Boolean>()
+        val slots = ProgressSlots(body = slot(hasBody), achievementsEntry = slot())
+        viewModel.useSlots(slots)
+        observed {
+            data.value = withEverything()
+            val before =
+                awaitSections(ProgressSection.HIGHLIGHTS, ProgressSection.THIS_WEEK, ProgressSection.TRENDS)
+            expectNoEvents()
+
+            hasBody.emit(true)
+
+            val after =
+                awaitSections(
+                    ProgressSection.HIGHLIGHTS,
+                    ProgressSection.THIS_WEEK,
+                    ProgressSection.TRENDS,
+                    ProgressSection.BODY,
+                    ProgressSection.ACHIEVEMENTS,
+                )
+            assertThat(after.shown.take(before.shown.size)).isEqualTo(before.shown)
+        }
+    }
+
+    @Test
+    fun aSlotThatFailsIsHidden() {
+        viewModel.useSlots(ProgressSlots(goals = slot(flow { error("unreadable") })))
+        observed {
+            data.value = withEverything()
+
+            awaitSections(ProgressSection.HIGHLIGHTS, ProgressSection.THIS_WEEK, ProgressSection.TRENDS)
         }
     }
 }

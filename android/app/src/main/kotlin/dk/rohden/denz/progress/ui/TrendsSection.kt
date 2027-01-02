@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dk.rohden.denz.R
+import dk.rohden.denz.domain.progress.ProgressLink
 import dk.rohden.denz.records.ui.recordNamedText
 
 @Composable

@@ -6,6 +6,7 @@ import dk.rohden.denz.data.masterdata.nameWith
 import dk.rohden.denz.data.schedule.DayTicker
 import dk.rohden.denz.data.workout.BodyweightSource
 import dk.rohden.denz.di.DefaultDispatcher
+import dk.rohden.denz.domain.progress.Highlights
 import dk.rohden.denz.domain.progress.MuscleRef
 import dk.rohden.denz.domain.progress.MuscleTotals
 import dk.rohden.denz.domain.progress.WeekWindow
@@ -33,6 +34,17 @@ data class ProgressData(
     val weekMuscles: MuscleTotals,
     /** The most recently trained first; null while not enough is read to tell. */
     val recent: List<RecentExercise>? = emptyList(),
+    /** What highlights are picked from; null while not all of it is read. */
+    val lately: Lately? = Lately(LocalDate.ofEpochDay(0)),
+)
+
+/** What was trained in the recent days of [Highlights.window]. */
+data class Lately(
+    val today: LocalDate,
+    /** By workout id. */
+    val workoutDates: Map<String, LocalDate> = emptyMap(),
+    /** The name is null when the exercise is not known on this device. */
+    val names: Map<RecordKey, String?> = emptyMap(),
 )
 
 /** An exercise and option that was trained lately. */
@@ -83,6 +95,9 @@ class ProgressRepository
             val hasWorkouts: Boolean,
             val workouts: List<WorkoutAggregate>,
             val recent: List<Trained>?,
+            val today: LocalDate,
+            /** Null while not all of them are read. */
+            val lately: List<WorkoutAggregate>?,
         )
 
         private data class Trained(
@@ -101,6 +116,8 @@ class ProgressRepository
                     snapshot.workouts.isNotEmpty(),
                     snapshot.workouts.filter { it.localDate in window },
                     trainedLately(snapshot),
+                    day.date,
+                    highlighted(snapshot, day.date),
                 )
             }.filterNotNull()
                 .distinctUntilChanged()
@@ -124,6 +141,15 @@ class ProgressRepository
         private fun trainedLately(snapshot: AggregateSnapshot): List<Trained>? =
             trained(snapshot, RECENT_LIMIT).takeIf { snapshot.complete || it.size >= RECENT_LIMIT }
 
+        private fun highlighted(
+            snapshot: AggregateSnapshot,
+            today: LocalDate,
+        ): List<WorkoutAggregate>? {
+            val window = Highlights.window(today)
+            if (!snapshot.covers(checkNotNull(window.start))) return null
+            return snapshot.workouts.filter { it.localDate in window }
+        }
+
         // Each key with its last workout, as far as the workouts are read without a gap. Every key of the workout that
         // reaches [enough] is included, so that names can break ties among them.
         private fun trained(
@@ -141,6 +167,7 @@ class ProgressRepository
         private fun withTags(week: Week): Flow<ProgressData> {
             val exerciseIds = week.workouts.flatMapTo(mutableSetOf()) { it.perExercise.keys }
             week.recent?.forEach { exerciseIds += it.key.exerciseId }
+            week.lately?.forEach { workout -> workout.keys.forEach { exerciseIds += it.exerciseId } }
             return combine(exercises.observeByIds(exerciseIds), bodyweight.observeLookup()) { library, lookup ->
                 ProgressData(
                     hasWorkouts = week.hasWorkouts,
@@ -150,8 +177,24 @@ class ProgressRepository
                             lookup.asOf(it.startedAt, it.zone)
                         },
                     recent = week.recent?.let { named(it, library) },
+                    lately = week.lately?.let { lately(week.today, it, library) },
                 )
             }.distinctUntilChanged()
+        }
+
+        private fun lately(
+            today: LocalDate,
+            workouts: List<WorkoutAggregate>,
+            library: List<Exercise>,
+        ): Lately {
+            val byId = library.associateBy { it.id }
+            return Lately(
+                today,
+                workouts.associate { it.id to it.localDate },
+                workouts
+                    .flatMapTo(mutableSetOf()) { it.keys }
+                    .associateWith { byId[it.exerciseId]?.nameWith(it.optionId)?.full },
+            )
         }
 
         private fun named(

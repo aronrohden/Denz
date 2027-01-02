@@ -5,6 +5,11 @@
     <string name="home_view_current">Current</string>
     <string name="home_view_progress">Progress</string>
     <string name="progress_first_use">Your progress appears here after your first finished workout.</string>
+    <string name="progress_highlights">Highlights</string>
+    <string name="progress_highlights_empty">No new records in the last 30 days</string>
+    <string name="progress_highlights_show_all">Show all (%1$d)</string>
+    <string name="progress_highlights_title">Highlights from the last 30 days</string>
+    <string name="progress_open_achievement">Open achievement</string>
     <string name="progress_trends">Trends</string>
     <string name="progress_trends_empty">Exercises you train appear here.</string>
     <string name="progress_all_exercises">All exercises</string>

@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.ShowBarsAtContentTop
 import dk.rohden.denz.designsystem.cappedContentWidth
+import dk.rohden.denz.domain.progress.ProgressLink
 
 private const val FIRST_USE_KEY = "first_use"
 
@@ -27,8 +28,9 @@ fun ProgressView(
     contentPadding: PaddingValues,
     onOpenMuscleGroup: (String) -> Unit,
     modifier: Modifier = Modifier,
-    onOpenTrend: (ProgressLink) -> Unit = {},
+    onOpenLink: (ProgressLink) -> Unit = {},
     onOpenAllExercises: () -> Unit = {},
+    slots: ProgressSlots = ProgressSlots(),
 ) {
     val listState = rememberLazyListState()
     ShowBarsAtContentTop(listState)
@@ -51,7 +53,9 @@ fun ProgressView(
             Box(Modifier.cappedContentWidth().fillMaxWidth()) {
                 when (model) {
                     is ThisWeekModel -> ThisWeekSection(model, onOpenMuscleGroup)
-                    is TrendsModel -> TrendsSection(model, onOpenTrend, onOpenAllExercises)
+                    is TrendsModel -> TrendsSection(model, onOpenLink, onOpenAllExercises)
+                    is HighlightsModel -> HighlightsSection(model, onOpenLink)
+                    is SlotModel -> slots[model.section]?.content?.invoke(onOpenLink)
                 }
             }
         }

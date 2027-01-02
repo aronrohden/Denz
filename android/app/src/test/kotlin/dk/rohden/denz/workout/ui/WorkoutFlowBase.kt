@@ -44,6 +44,7 @@ import dk.rohden.denz.calendar.ui.CalendarViewMode
 import dk.rohden.denz.calendar.ui.CalendarViewModel
 import dk.rohden.denz.calendar.ui.SessionPreviewViewModel
 import dk.rohden.denz.data.gym.GymWeights
+import dk.rohden.denz.data.progress.NoRecentAchievements
 import dk.rohden.denz.data.progress.ProgressRepository
 import dk.rohden.denz.data.progress.TrendRepository
 import dk.rohden.denz.data.progress.WorkoutAggregateStore
@@ -404,6 +405,7 @@ internal abstract class WorkoutFlowBase {
                 data.preferences,
                 schedules,
                 workouts.bridge,
+                NoRecentAchievements(),
                 Dispatchers.Default,
             )
         }

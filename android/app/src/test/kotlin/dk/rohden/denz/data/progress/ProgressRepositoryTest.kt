@@ -19,6 +19,7 @@ import dk.rohden.denz.data.workout.BodyweightSource
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.program.SetKind
+import dk.rohden.denz.domain.records.RecordKey
 import dk.rohden.denz.domain.workout.CompleteSet
 import dk.rohden.denz.domain.workout.Discard
 import dk.rohden.denz.domain.workout.EditValues
@@ -48,6 +49,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.DayOfWeek
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneOffset
 
 // A Sunday.
@@ -135,6 +137,24 @@ class ProgressRepositoryTest {
 
     private fun observed(block: suspend ReceiveTurbine<ProgressData>.() -> Unit) =
         runBlocking { repository.observe(firstDay).test { block() } }
+
+    @Test
+    fun theLastThirtyDaysGiveTheWorkoutsAndNamesForHighlights() {
+        runBlocking {
+            store("today")
+            store("edge", TODAY.minus(java.time.Duration.ofDays(29)))
+            store("older", TODAY.minus(java.time.Duration.ofDays(30)), LoggedExercise("pull", press.values))
+        }
+        observed {
+            val lately = checkNotNull(awaitUntil { it.lately?.workoutDates?.size == 2 }.lately)
+
+            assertThat(lately.today).isEqualTo(LocalDate.of(2027, 1, 10))
+            assertThat(lately.workoutDates)
+                .isEqualTo(mapOf("today" to LocalDate.of(2027, 1, 10), "edge" to LocalDate.of(2026, 12, 12)))
+            assertThat(lately.names).isEqualTo(mapOf(RecordKey("press", null) to "Chest Press"))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
 
     @Test
     fun theWeekStartsAsTheRegionSaysAndFollowsAChangeOfRegion() {

@@ -3,8 +3,11 @@ package dk.rohden.denz.progress.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dk.rohden.denz.data.progress.Lately
 import dk.rohden.denz.data.progress.ProgressData
 import dk.rohden.denz.data.progress.ProgressRepository
+import dk.rohden.denz.data.progress.RecentAchievement
+import dk.rohden.denz.data.progress.RecentAchievementsSource
 import dk.rohden.denz.data.records.RecordsRepository
 import dk.rohden.denz.data.schedule.ScheduleSnapshot
 import dk.rohden.denz.data.schedule.ScheduleSource
@@ -14,6 +17,9 @@ import dk.rohden.denz.di.DefaultDispatcher
 import dk.rohden.denz.domain.bodymap.Emphasis
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.progress.Consistency
+import dk.rohden.denz.domain.progress.Highlight
+import dk.rohden.denz.domain.progress.Highlights
+import dk.rohden.denz.domain.progress.ProgressLink
 import dk.rohden.denz.domain.progress.VolumeLevels
 import dk.rohden.denz.domain.progress.WeekWindow
 import dk.rohden.denz.domain.records.RecordKey
@@ -34,6 +40,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
@@ -41,11 +48,17 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import java.time.DayOfWeek
+import java.time.LocalDate
 import java.util.Locale
 import javax.inject.Inject
 import kotlin.coroutines.CoroutineContext
 
 private const val STOP_MILLIS = 5_000L
+
+private data class Records(
+    val timelines: Map<RecordKey, RecordTimeline>,
+    val failed: Boolean = false,
+)
 
 @HiltViewModel
 class ProgressViewModel internal constructor(
@@ -54,6 +67,7 @@ class ProgressViewModel internal constructor(
     timelines: (Set<RecordKey>) -> Flow<Map<RecordKey, RecordTimeline>>,
     schedule: Flow<ScheduleSnapshot>,
     performedIn: (WeekWindow) -> Flow<List<Performed>>,
+    achievementsSince: (LocalDate) -> Flow<List<RecentAchievement>>,
     computation: CoroutineContext,
 ) : ViewModel() {
     @Inject
@@ -63,6 +77,7 @@ class ProgressViewModel internal constructor(
         preferences: UserPreferencesRepository,
         schedules: ScheduleSource,
         workoutLogging: WorkoutLoggingBridge,
+        achievements: RecentAchievementsSource,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
     ) : this(
         repository::observe,
@@ -73,10 +88,12 @@ class ProgressViewModel internal constructor(
         records::observeTimelines,
         schedules.observeProjections(),
         { workoutLogging.observePerformedInRange(it.start.toEpochDay(), it.end.toEpochDay() - 1) },
+        achievements::observeSince,
         dispatcher.limitedParallelism(1),
     )
 
     private val firstDayOfWeek = MutableStateFlow<DayOfWeek?>(null)
+    private val slots = MutableStateFlow(ProgressSlots())
 
     /** Null when the schedule cannot be read, which leaves the rest of the week shown. */
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -94,17 +111,48 @@ class ProgressViewModel internal constructor(
 
     /** The records of the recently trained, null until the first are worked out. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private val records: Flow<Map<RecordKey, RecordTimeline>?> =
+    private val records: Flow<Records?> =
         progress
-            .mapNotNull { data -> data.recent?.mapTo(mutableSetOf()) { it.key } }
-            .distinctUntilChanged()
+            // Both at once, so that highlights are not first picked from only some of their records.
+            .mapNotNull { data ->
+                val recent = data.recent ?: return@mapNotNull null
+                val lately = data.lately ?: return@mapNotNull null
+                recent.mapTo(mutableSetOf()) { it.key } + lately.names.keys
+            }.distinctUntilChanged()
             .flatMapLatest(timelines)
-            .catch { emit(emptyMap()) }
-            .map<Map<RecordKey, RecordTimeline>, Map<RecordKey, RecordTimeline>?> { it }
+            .map { Records(it) }
+            .catch { emit(Records(emptyMap(), failed = true)) }
+            .map<Records, Records?> { it }
             .onStart { emit(null) }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val achievements: Flow<List<RecentAchievement>> =
+        progress
+            .mapNotNull { data -> data.lately?.today }
+            .distinctUntilChanged()
+            .flatMapLatest { achievementsSince(checkNotNull(Highlights.window(it).start)) }
+            .catch { emit(emptyList()) }
+
+    private val highlighted = combine(records, achievements) { records, achievements -> records to achievements }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val slotStates: Flow<Map<ProgressSection, SectionState<SectionModel>>> =
+        slots.flatMapLatest { provided ->
+            combine(
+                slotState(ProgressSection.GOALS, provided),
+                slotState(ProgressSection.BODY, provided),
+                slotState(ProgressSection.ACHIEVEMENTS, provided),
+            ) { goals, body, achievements ->
+                mapOf(
+                    ProgressSection.GOALS to goals,
+                    ProgressSection.BODY to body,
+                    ProgressSection.ACHIEVEMENTS to achievements,
+                )
+            }
+        }
+
     val uiState: StateFlow<ProgressUiState> =
-        combine(progress, units, consistency, records, ::state)
+        combine(progress, units, consistency, highlighted, slotStates, ::state)
             .distinctUntilChanged()
             .flowOn(computation)
             .conflate()
@@ -115,12 +163,29 @@ class ProgressViewModel internal constructor(
         firstDayOfWeek.value = day
     }
 
+    fun useSlots(provided: ProgressSlots) {
+        slots.value = provided
+    }
+
+    private fun slotState(
+        section: ProgressSection,
+        provided: ProgressSlots,
+    ): Flow<SectionState<SectionModel>> {
+        val slot = provided[section] ?: return flowOf(SectionState.Hidden)
+        return slot.isShown
+            .map { if (it) SectionState.Ready(SlotModel(section)) else SectionState.Hidden }
+            .catch { emit(SectionState.Hidden) }
+            .onStart { emit(SectionState.Pending) }
+    }
+
     private fun state(
         data: ProgressData,
         units: UnitDefaults,
         consistency: Consistency?,
-        records: Map<RecordKey, RecordTimeline>?,
+        highlighted: Pair<Records?, List<RecentAchievement>>,
+        slots: Map<ProgressSection, SectionState<SectionModel>>,
     ): ProgressUiState {
+        val (records, achievements) = highlighted
         val unit = units.weightUnit
         // The first use message stands in for the section until there is something to show.
         if (!data.hasWorkouts) {
@@ -133,7 +198,7 @@ class ProgressViewModel internal constructor(
                 } else {
                     SectionState.Hidden
                 }
-            return ProgressUiState(ProgressUiState.sections(strip), firstUse = true)
+            return ProgressUiState(ProgressUiState.sections(strip, slots = slots), firstUse = true)
         }
         val levels = VolumeLevels.of(data.weekMuscles.muscles)
         val rows =
@@ -150,9 +215,56 @@ class ProgressViewModel internal constructor(
         val week =
             ThisWeekModel(rows, data.weekWorkouts, data.weekMuscles.needsBodyweight, unit, consistency)
         return ProgressUiState(
-            ProgressUiState.sections(SectionState.Ready(week), trends(data, units, records)),
+            ProgressUiState.sections(
+                SectionState.Ready(week),
+                trends(data, units, records?.timelines),
+                highlights(data.lately, units, records, achievements),
+                slots,
+            ),
         )
     }
+
+    private fun highlights(
+        lately: Lately?,
+        units: UnitDefaults,
+        records: Records?,
+        achievements: List<RecentAchievement>,
+    ): SectionState<SectionModel> {
+        // Without anything trained lately there are no records to wait for.
+        if (lately == null || (records == null && lately.names.isNotEmpty())) return SectionState.Pending
+        val entries =
+            Highlights
+                .select(records?.timelines.orEmpty().values, lately.workoutDates, lately.today, achievements)
+                .map { entry(it, lately) }
+        // Records that cannot be read are not the same as none.
+        return if (entries.isEmpty() && records?.failed == true) {
+            SectionState.Hidden
+        } else {
+            SectionState.Ready(HighlightsModel(entries, units))
+        }
+    }
+
+    private fun entry(
+        highlight: Highlight<RecentAchievement>,
+        lately: Lately,
+    ): HighlightEntry =
+        when (highlight) {
+            is Highlight.Achievement -> {
+                val earned = highlight.achievement
+                HighlightEntry.Achievement(earned.title, earned.achievedAt, earned.link)
+            }
+
+            is Highlight.Record -> {
+                val source = highlight.event.source
+                HighlightEntry.Record(
+                    name = lately.names[highlight.key],
+                    record = highlight.event.shown(),
+                    convention = source.convention,
+                    date = highlight.date,
+                    link = ProgressLink.Trend(highlight.key, highlight.metric, source.workoutId),
+                )
+            }
+        }
 
     private fun trends(
         data: ProgressData,
