@@ -12,6 +12,7 @@ import dk.rohden.denz.data.schedule.RunCompletionWatcher
 import dk.rohden.denz.data.timer.RestTimerController
 import dk.rohden.denz.data.user.LocalUserInitializer
 import dk.rohden.denz.data.workout.AutoFinishSupervisor
+import dk.rohden.denz.designsystem.bodymap.warmBodyMap
 import dk.rohden.denz.di.ApplicationScope
 import dk.rohden.denz.notifications.CooldownFinishedRenderer
 import dk.rohden.denz.notifications.NotificationStartup
@@ -20,9 +21,12 @@ import dk.rohden.denz.notifications.reminders.ReminderScheduler
 import dk.rohden.denz.portable.data.DefaultContentImporter
 import dk.rohden.denz.portable.data.ImportCache
 import dk.rohden.denz.portable.data.ShareFileStore
+import dk.rohden.denz.sync.data.FirstFrame
 import dk.rohden.denz.sync.data.SyncTriggers
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltAndroidApp
@@ -79,6 +83,9 @@ class DenzApplication :
     lateinit var reminderScheduler: ReminderScheduler
 
     @Inject
+    lateinit var firstFrame: FirstFrame
+
+    @Inject
     lateinit var workerFactory: HiltWorkerFactory
 
     @Inject
@@ -106,6 +113,10 @@ class DenzApplication :
         reminderScheduler.start()
         shareFileStore.start()
         importCache.start()
+        applicationScope.launch(Dispatchers.Default) {
+            firstFrame.await()
+            warmBodyMap()
+        }
     }
 
     // Android never calls this on a device. Robolectric does after each test, where work left running keeps the

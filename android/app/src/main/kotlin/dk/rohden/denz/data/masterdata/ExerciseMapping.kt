@@ -31,6 +31,7 @@ internal fun exerciseLibrary(
                 it.name.cutForDisplay(NAME_MAX_CODE_POINTS),
                 recoveryHours(it.recoverySeconds),
                 it.archived,
+                it.defaultKey,
             )
         }
     val liveVariations = variations.map { Variation(it.id, it.name.cutForDisplay(NAME_MAX_CODE_POINTS), it.archived) }

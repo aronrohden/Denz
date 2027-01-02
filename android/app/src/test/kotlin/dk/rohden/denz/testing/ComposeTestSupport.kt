@@ -569,7 +569,7 @@ internal fun variationEditorViewModel(data: MasterDataFixture): VariationEditorV
 @Composable
 internal fun rememberHomeViewModel(stores: FakeHomeStores = FakeHomeStores(welcomeHandled = true)): HomeViewModel {
     val scope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Unconfined) }
-    val viewModel = remember(scope) { HomeViewModel(stores, scope, observationScope = scope) }
+    val viewModel = remember(scope) { newHomeViewModel(stores, scope) }
     DisposableEffect(scope) {
         onDispose { scope.cancel() }
     }

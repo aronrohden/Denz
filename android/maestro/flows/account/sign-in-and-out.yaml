@@ -20,7 +20,7 @@ name: Sign in, keep the local user, sign out keeping and removing data
 # Signed-in use, also after a restart.
 # Not tapOn "Home": with 3-button navigation Maestro taps the system Home button.
 - back
-- assertVisible: "Placeholder: Home.*"
+- assertVisible: "Current"
 - tapOn: "Plan"
 - tapOn: "Exercises"
 - assertVisible: "Exercises"

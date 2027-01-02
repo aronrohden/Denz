@@ -63,4 +63,6 @@ enum class DenzIcons(
     Finish(R.drawable.ic_finish),
     Help(R.drawable.ic_help),
     Trophy(R.drawable.ic_trophy),
+    TargetStrong(R.drawable.ic_target_strong),
+    TargetLight(R.drawable.ic_target_light),
 }

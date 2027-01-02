@@ -255,7 +255,7 @@ class WorkoutSyncTest {
             edit(phone, AutoFinish(phone.clock.instant(), AutoFinishReason.Known.INACTIVITY))
             syncAll(phone, tablet)
             assertThat(reviews(tablet).observePendingReviews().first())
-                .isEqualTo(listOf(PendingReview(workoutId, 1)))
+                .isEqualTo(listOf(PendingReview(workoutId, "Push", 1)))
             later(serverClock, phone, tablet)
 
             reviews(phone).markReviewed(workoutId)

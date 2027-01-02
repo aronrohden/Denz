@@ -76,6 +76,7 @@ class ArchitectureTest {
                 ::notificationRuleViolations,
                 ::gymChildDeletionViolations,
                 ::programDomainViolations,
+                ::bodyMapViolations,
                 ::programWriteViolations,
                 ::scheduleWriteViolations,
                 ::scheduleTimeSourceViolations,

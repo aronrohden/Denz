@@ -16,8 +16,8 @@ import dk.rohden.denz.domain.schedule.ProgramRun
 import dk.rohden.denz.domain.schedule.Projection
 import dk.rohden.denz.domain.schedule.ScheduleIntent
 import dk.rohden.denz.domain.schedule.SchedulePhaseAction
-import dk.rohden.denz.schedule.ui.ScheduleActionHandler
 import dk.rohden.denz.schedule.ui.ScheduleActionReceipt
+import dk.rohden.denz.testing.FakeScheduleActions
 import dk.rohden.denz.testing.MasterDataFixture
 import dk.rohden.denz.testing.ViewModelHarness
 import dk.rohden.denz.testing.dayRow
@@ -25,7 +25,6 @@ import dk.rohden.denz.testing.phaseRow
 import dk.rohden.denz.testing.programRow
 import dk.rohden.denz.testing.testWording
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -143,39 +142,5 @@ class ProgramScheduleUndoTest {
         viewModel.uiState.onEach { }.launchIn(viewModel.viewModelScope)
         harness.awaitTrue { viewModel.uiState.value.loaded }
         return viewModel
-    }
-
-    private class FakeScheduleActions : ScheduleActionHandler {
-        override val undoPrompt = MutableStateFlow<UndoPrompt?>(null)
-        private val programs = mutableMapOf<Long, String>()
-        val dismissed = mutableListOf<Long>()
-        val intents = mutableListOf<ScheduleIntent>()
-        var receipt: ScheduleActionReceipt? = null
-
-        fun offer(
-            id: Long,
-            programId: String,
-        ) {
-            programs[id] = programId
-            undoPrompt.value = UndoPrompt(id, R.string.schedule_applied_push, "")
-        }
-
-        override fun apply(
-            projection: Projection,
-            intent: ScheduleIntent,
-            today: LocalDate,
-        ): ScheduleActionReceipt? {
-            intents += intent
-            return receipt
-        }
-
-        override fun undo(promptId: Long): Deferred<Boolean>? = null
-
-        override fun programOf(promptId: Long) = programs[promptId]
-
-        override fun dismiss(promptId: Long) {
-            dismissed += promptId
-            if (undoPrompt.value?.id == promptId) undoPrompt.value = null
-        }
     }
 }

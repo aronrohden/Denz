@@ -29,6 +29,7 @@ import androidx.navigation.NavHostController
 import dk.rohden.denz.R
 import dk.rohden.denz.designsystem.DENZ_TAB_ROW_TAG
 import dk.rohden.denz.exercises.ui.EXERCISE_FILTERS_TAG
+import dk.rohden.denz.home.ui.HOME_VIEW_TOGGLE_TAG
 import dk.rohden.denz.testing.string
 
 // A screen's own tabs, filters and view picker are selectable too, and are not navigation items.
@@ -37,7 +38,8 @@ private val isNavigationItem =
         !hasTestTag("calendar_view_month") and
         !hasTestTag("calendar_view_list") and
         !hasAnyAncestor(hasTestTag(DENZ_TAB_ROW_TAG)) and
-        !hasAnyAncestor(hasTestTag(EXERCISE_FILTERS_TAG))
+        !hasAnyAncestor(hasTestTag(EXERCISE_FILTERS_TAG)) and
+        !hasAnyAncestor(hasTestTag(HOME_VIEW_TOGGLE_TAG))
 
 fun SemanticsNodeInteractionsProvider.navigationItems(): SemanticsNodeInteractionCollection =
     onAllNodes(isNavigationItem)

@@ -145,6 +145,21 @@ class ScheduleProjectorTest {
     }
 
     @Test
+    fun aStoredTimeOfDayOutsideTheDayIsDropped() {
+        val day =
+            ScheduleDay(
+                id = "day",
+                createdAt = Instant.EPOCH,
+                rest = false,
+                sessions = listOf(ScheduleSession("late", "Late", 1_500)),
+            )
+
+        val projection = project(skeleton(listOf(phase(days = listOf(day)))))
+
+        assertThat(projection.sessions.single().timeOfDayMinutes).isNull()
+    }
+
+    @Test
     fun firstPerformedSessionAnchorsLateAndEarlyStartsAndDiscardingItRestoresTheChosenDates() {
         val schedule = skeleton(listOf(phase(days = listOf(training("Push"), rest(), training("Pull")))))
         val run = run(schedule)

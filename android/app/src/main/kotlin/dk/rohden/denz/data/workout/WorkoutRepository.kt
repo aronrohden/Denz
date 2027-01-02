@@ -2,6 +2,7 @@ package dk.rohden.denz.data.workout
 
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.domain.workout.MarkReviewed
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -13,6 +14,7 @@ import javax.inject.Inject
 /** An auto-finished workout whose note is still to be reviewed. */
 data class PendingReview(
     val workoutId: String,
+    val name: String,
     /** Exercises that had a set skipped by the auto-finish. */
     val skippedExercises: Int,
 )
@@ -41,10 +43,10 @@ class WorkoutRepository
             database
                 .abandonedWorkoutDao()
                 .observePendingReviews()
-                .map { logs -> logs.map { PendingReview(it.id, it.reviewCount) } }
+                .map { logs -> logs.map { PendingReview(it.id, it.name, it.reviewCount) } }
                 .distinctUntilChanged()
 
-        fun markReviewed(id: String) {
+        /** The result is false when the write was rejected. */
+        fun markReviewed(id: String): Deferred<Boolean> =
             writer.write(id, MarkReviewed(), clock.instant().truncatedTo(ChronoUnit.MILLIS), writer.nextSequence())
-        }
     }

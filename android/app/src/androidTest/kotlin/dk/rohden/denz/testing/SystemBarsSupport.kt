@@ -33,6 +33,10 @@ private val keyNode =
         SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription) or
         hasClickAction()
 
+// Home's pager scrolls sideways around the content, which is not the content's own scrolling.
+private val verticalList =
+    hasScrollAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+
 private val fixedKeyNode = keyNode and !hasAnyAncestor(hasScrollAction())
 
 fun string(
@@ -61,7 +65,9 @@ private fun ComponentActivity.rootInsets(): WindowInsetsCompat = ViewCompat.getR
  */
 fun AndroidComposeTestRule<*, out ComponentActivity>.assertScreenClearOfSystemBarsAndCutout() {
     val safeArea = runOnIdle { activity.safeArea() }
-    val list = onNode(hasScrollAction())
+    val list = onNode(verticalList)
+    // Home's cards are read from storage after the screen shows.
+    waitUntil { list.rows().isNotEmpty() }
     val outside = (fixedKeyNodes() + list.rows().minBy { it.boundsInWindow.top }).outsideOf(safeArea).toMutableList()
     repeat(MAX_SWIPES_TO_END) {
         if (!list.fetchSemanticsNode().isScrolledToEnd()) list.performTouchInput { swipeUp() }

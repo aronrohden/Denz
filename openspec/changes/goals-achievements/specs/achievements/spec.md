@@ -103,7 +103,7 @@ A goal SHALL have at most one achievement. When two devices detect the same achi
 - **THEN** the archive on both devices lists the achievement once
 
 ### Requirement: Goal reached during a workout
-When a completed set in the active workout meets an active performance or volume goal (counting the workout's own earlier sets), the set SHALL show a "Goal reached" badge in the secondary colour with a check icon and text, with one short celebration and haptic per `personal-records`' rules (fresh sets only, never on restore or rotation, instant with "Remove animations"). Undoing or editing the set SHALL remove the badge.
+When a completed set in the active workout meets an active performance or volume goal (counting the workout's own earlier sets), the set SHALL show a "Goal reached" badge in the secondary colour with a check icon and text. Undoing or editing the set SHALL remove the badge.
 
 #### Scenario: Badge at SET DONE
 - **GIVEN** an active goal "Barbell Chest Press 8RM ≥ 100 kg"
@@ -120,10 +120,28 @@ When a completed set in the active workout meets an active performance or volume
 - **WHEN** a completed set brings this December's total past 10,000 kg
 - **THEN** that set shows "Goal reached"
 
+### Requirement: Goal celebration on the workout screen
+A goal reached by a set completed on the visible workout screen SHALL play one short celebration with one haptic per `personal-records`' rules, on the brief badge when the set's badge is out of view, and instantly with "Remove animations". Restore, rotation and sets completed elsewhere SHALL NOT celebrate. A set that is also a new record SHALL show both badges and celebrate once.
+
 #### Scenario: No celebration after restore
 - **GIVEN** a set showed "Goal reached" and the app process was killed
 - **WHEN** the user returns to the workout
 - **THEN** the badge is shown without a celebration
+
+#### Scenario: Goal reached from the notification
+- **GIVEN** the workout screen is not shown and the next set would reach a goal
+- **WHEN** the user completes it from the pinned notification and then opens the workout screen
+- **THEN** the set shows "Goal reached" without animation, haptic or announcement
+
+#### Scenario: New record and goal on one set
+- **GIVEN** a set beats the heaviest record and reaches a goal
+- **WHEN** the user taps SET DONE
+- **THEN** the set shows both badges, and one celebration and one celebration haptic are given
+
+#### Scenario: Goal reached on the last set of an exercise
+- **GIVEN** the last set of Barbell Chest Press is current and would reach a goal
+- **WHEN** the user taps SET DONE and the next exercise becomes current
+- **THEN** a brief badge shows "Goal reached" and "Barbell Chest Press", and disappears by itself after about 2 s
 
 ### Requirement: Achievements on the workout summary
 The workout summary SHALL list the achievements whose source is that workout, as achievements earned in `workout-summary`, each with its title and a check icon. They SHALL take part in the summary's celebration.

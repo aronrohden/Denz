@@ -10,6 +10,7 @@ import dk.rohden.denz.calendar.ui.CalendarSessionRow
 import dk.rohden.denz.calendar.ui.CalendarViewModel
 import dk.rohden.denz.calendar.ui.SessionPreviewViewModel
 import dk.rohden.denz.data.schedule.WorkoutLogDestination
+import dk.rohden.denz.domain.schedule.OccurrenceKey
 import dk.rohden.denz.exercises.ui.ExerciseTitle
 import dk.rohden.denz.exercises.ui.ExercisesRoute
 import dk.rohden.denz.exercises.ui.ExercisesViewModel
@@ -29,6 +30,7 @@ internal fun NavGraphBuilder.planHomeRoute(
     programsViewModelProvider: @Composable () -> ProgramsViewModel,
     calendarViewModelProvider: @Composable (NavBackStackEntry) -> CalendarViewModel,
     onOpenWorkoutLog: ((WorkoutLogDestination) -> Unit)?,
+    tabRequests: PlanTabRequests,
 ) {
     composable<PlanRoute> { entry ->
         val gyms = gymsViewModelProvider()
@@ -40,6 +42,8 @@ internal fun NavGraphBuilder.planHomeRoute(
         val exercises = exercisesViewModelProvider()
         val calendar = calendarViewModelProvider(entry)
         PlanScreen(
+            requestedTab = tabRequests.requested,
+            onRequestedTabShow = tabRequests::shown,
             calendarPrompts = calendarPrompts(calendar),
             prompts = exercisePrompts(exercises),
             onManageMuscleGroups = { navController.navigate(MuscleGroupsRoute) { launchSingleTop = true } },
@@ -113,15 +117,17 @@ internal fun NavGraphBuilder.sessionPreviewRoute(
 }
 
 private fun NavHostController.openSessionPreview(row: CalendarSessionRow) {
-    row.occurrence?.let { occurrence ->
-        navigate(
-            SessionPreviewDestination(
-                runId = occurrence.runId,
-                phaseId = occurrence.slot.phaseId,
-                iteration = occurrence.slot.iteration,
-                dayId = occurrence.slot.dayId,
-                sessionId = occurrence.sessionId,
-            ),
-        ) { launchSingleTop = true }
-    }
+    row.occurrence?.let(::openSessionPreview)
+}
+
+internal fun NavHostController.openSessionPreview(occurrence: OccurrenceKey) {
+    navigate(
+        SessionPreviewDestination(
+            runId = occurrence.runId,
+            phaseId = occurrence.slot.phaseId,
+            iteration = occurrence.slot.iteration,
+            dayId = occurrence.slot.dayId,
+            sessionId = occurrence.sessionId,
+        ),
+    ) { launchSingleTop = true }
 }

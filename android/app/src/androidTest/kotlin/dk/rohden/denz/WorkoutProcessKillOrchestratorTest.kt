@@ -18,7 +18,6 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.AnnotatedString
@@ -65,7 +64,7 @@ class WorkoutProcessKillOrchestratorTest {
         val activity = launch()
         val start = context.getString(R.string.workout_start_empty)
         awaitText(start)
-        composeRule.onNodeWithText(start).performScrollTo().performClick()
+        composeRule.onNodeWithText(start).performClick()
         val add = context.getString(R.string.workout_add_exercise)
         awaitText(add)
         composeRule.onNodeWithText(add).performClick()
@@ -100,9 +99,9 @@ class WorkoutProcessKillOrchestratorTest {
     fun test02_theWorkoutIsBackWithWhatWasTypedAndTheRunningRest() {
         try {
             launch()
-            val resume = context.getString(R.string.workout_resume, "").trim()
-            await(hasText(resume, substring = true) and hasClickAction())
-            composeRule.onNode(hasText(resume, substring = true) and hasClickAction()).performClick()
+            val resume = context.getString(R.string.home_active_resume)
+            await(hasText(resume) and hasClickAction())
+            composeRule.onNode(hasText(resume) and hasClickAction()).performClick()
 
             await(hasTestTag(REST_PANEL_TAG))
             await(hasSetTextAction() and hasText(TYPED))

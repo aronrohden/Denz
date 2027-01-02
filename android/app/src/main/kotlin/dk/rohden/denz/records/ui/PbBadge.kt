@@ -57,7 +57,7 @@ fun PbBadge(
             modifier = Modifier.size(18.dp),
         )
         Text(
-            text = stringResource(R.string.record_new_pb, stringResource(recordNameResourceId(type, convention))),
+            text = stringResource(R.string.record_new_pb, stringResource(recordName(type, convention).shown)),
             style = MaterialTheme.typography.labelLarge,
         )
     }

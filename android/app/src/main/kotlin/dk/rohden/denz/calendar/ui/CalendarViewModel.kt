@@ -26,9 +26,12 @@ import dk.rohden.denz.domain.schedule.ScheduleScope
 import dk.rohden.denz.domain.schedule.SessionStatus
 import dk.rohden.denz.recovery.ui.ExecutionRecoveryPillMapper
 import dk.rohden.denz.recovery.ui.RecoveryPillModel
+import dk.rohden.denz.schedule.ui.DayOrdered
 import dk.rohden.denz.schedule.ui.MissedPromptModel
 import dk.rohden.denz.schedule.ui.ScheduleActionReceipt
 import dk.rohden.denz.schedule.ui.ScheduleActions
+import dk.rohden.denz.schedule.ui.missedPrompts
+import dk.rohden.denz.schedule.ui.scheduleDayOrder
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -105,23 +108,23 @@ data class CalendarSessionRow(
     val programId: String,
     val date: LocalDate,
     /** Null for the "Other" row. */
-    val programName: String?,
+    override val programName: String?,
     /** Null when the session or log has no name. */
     val sessionName: String?,
-    val timeOfDayMinutes: Int?,
+    override val timeOfDayMinutes: Int?,
     val status: SessionStatus,
     val logId: String?,
     val phaseName: String?,
     val dayNumber: Int?,
     val dayCount: Int?,
-    val planOrder: Int,
-    val programStartDay: LocalDate,
+    override val planOrder: Int,
+    override val programStartDay: LocalDate,
     val occurrence: dk.rohden.denz.domain.schedule.OccurrenceKey? = null,
     val recoveryWarning: RecoveryPillModel? = null,
     /** Null for a log outside the schedule, which is just a workout when it has no name. */
     val sessionNumber: Int? = null,
     val phaseNumber: Int? = null,
-)
+) : DayOrdered
 
 @HiltViewModel
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -315,21 +318,6 @@ internal fun ScheduleSnapshot.toCalendarUiState(
             .flatMapTo(mutableSetOf()) { it.coveredDates() }
             .filterNot { it in sessionsByDate }
     val visibleMonth = requestedMonth ?: YearMonth.from(today.date)
-    val missedPrompts =
-        projections
-            .mapNotNull { projection ->
-                val missed = projection.pendingMissed
-                val earliest = missed.firstOrNull() ?: return@mapNotNull null
-                val pushScopes = ScheduleIntents.pushScopes(projection, earliest.occurrence, today.date)
-                MissedPromptModel(
-                    programId = projection.programId,
-                    programName = projection.programName,
-                    missedCount = missed.size,
-                    earliestDate = earliest.date,
-                    pushOccurrence = earliest.occurrence.takeIf { pushScopes.isNotEmpty() },
-                    pushScopes = pushScopes,
-                )
-            }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.programName })
     return CalendarUiState(
         loaded = true,
         today = today.date,
@@ -339,7 +327,7 @@ internal fun ScheduleSnapshot.toCalendarUiState(
         viewMode = viewModeOverride ?: viewPreference.toCalendarViewMode(),
         visibleMonth = visibleMonth,
         monthModels = monthModelCache.visibleModels(this, visibleMonth, firstDayOfWeek, calendarRows),
-        missedPrompts = missedPrompts,
+        missedPrompts = missedPrompts(projections, today.date),
     )
 }
 
@@ -465,7 +453,7 @@ private fun agendaRows(
         }
         val daySessions = sessionsByDate[date]
         if (!daySessions.isNullOrEmpty()) {
-            rows += CalendarAgendaRow.Day(date, daySessions.sortedWith(calendarDayOrder))
+            rows += CalendarAgendaRow.Day(date, daySessions.sortedWith(scheduleDayOrder))
         } else {
             val previous = rows.lastOrNull() as? CalendarAgendaRow.RestRun
             if (previous != null && previous.through.plusDays(1) == date &&

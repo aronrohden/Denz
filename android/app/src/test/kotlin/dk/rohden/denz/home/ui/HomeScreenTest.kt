@@ -3,23 +3,49 @@ package dk.rohden.denz.home.ui
 import android.content.Context
 import android.net.ConnectivityManager
 import android.provider.Settings
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasParent
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeUp
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import assertk.assertThat
+import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
+import assertk.assertions.isGreaterThan
 import dk.rohden.denz.R
 import dk.rohden.denz.data.db.DenzDatabase
 import dk.rohden.denz.data.device.DevicePreferencesRepository
@@ -29,13 +55,24 @@ import dk.rohden.denz.data.user.LocalUserInitializer
 import dk.rohden.denz.data.user.LocalUserRepository
 import dk.rohden.denz.data.user.LocalUserWriteQueue
 import dk.rohden.denz.data.user.UserPreferencesRepository
+import dk.rohden.denz.data.workout.PendingReview
+import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.di.IdGenerator
 import dk.rohden.denz.navigation.DenzApp
+import dk.rohden.denz.testing.FakeHomeWorkouts
+import dk.rohden.denz.testing.NoWelcomeActions
+import dk.rohden.denz.testing.NoWorkoutActions
+import dk.rohden.denz.testing.TALL_CONTENT_ROWS
+import dk.rohden.denz.testing.TestHomeRoute
 import dk.rohden.denz.testing.defaultContentImporter
+import dk.rohden.denz.testing.inReadingOrder
 import dk.rohden.denz.testing.newHomeViewModel
 import dk.rohden.denz.testing.newTestScope
 import dk.rohden.denz.testing.screenTitle
+import dk.rohden.denz.testing.scrollCurrentViewToEnd
+import dk.rohden.denz.testing.tallWorkoutContent
+import dk.rohden.denz.testing.workoutRow
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -68,7 +105,8 @@ import java.util.concurrent.atomic.AtomicInteger
 @Config(qualifiers = "w411dp-h891dp")
 class HomeScreenTest {
     private val scope = newTestScope()
-    private val viewModel = newHomeViewModel(scope = scope)
+    private val workouts = FakeHomeWorkouts()
+    private val viewModel = newHomeViewModel(scope = scope, workouts = workouts)
 
     @get:Rule
     val rule = createComposeRule()
@@ -82,104 +120,165 @@ class HomeScreenTest {
     }
 
     @Test
-    fun removingASampleRowMakesItDisappearAndShowsAnUndoSnackbar() {
-        rule.setContent { DenzTheme { HomeRoute(viewModel) } }
-        rule.onNodeWithText("Sample row 3").assertIsDisplayed()
+    fun tappingProgressInTheToggleShowsProgressAsSelected() {
+        showHome()
+        rule.toggle(CURRENT).assertIsSelected()
+        rule.onNodeWithText(PLACEHOLDER).assertDoesNotExist()
 
-        rule.onNodeWithContentDescription("Remove sample row 3").performClick()
+        rule.toggle(PROGRESS).performClick()
 
-        rule.onNodeWithText("Sample row 3").assertDoesNotExist()
-        rule.onNodeWithText("Removed sample row 3").assertIsDisplayed()
-        rule.onNodeWithText("Undo").assertIsDisplayed()
+        rule.onNodeWithText(PLACEHOLDER).assertIsDisplayed()
+        rule.toggle(PROGRESS).assertIsSelected()
+        rule.toggle(CURRENT).assertIsNotSelected()
     }
 
     @Test
-    fun homeShowsItsTitleAndSampleRowsThatScrollToTheLastOne() {
-        rule.setContent { DenzTheme { HomeRoute(viewModel) } }
+    fun theToggleStaysAtTheTopWhileTheCurrentViewScrolls() {
+        workouts.reviews.value = tallWorkoutContent()
+        showHome()
 
-        rule.screenTitle(R.string.home_title).assertIsDisplayed()
-        rule.onNode(hasScrollAction()).performScrollToIndex(HomeUiState().rows.size)
+        rule.scrollCurrentViewToEnd()
 
-        rule.onNodeWithText("Sample row ${HomeUiState().rows.size}").assertIsDisplayed()
+        rule.onNodeWithText(workoutRow(TALL_CONTENT_ROWS - 1)).assertIsDisplayed()
+
+        rule.toggle(CURRENT).assertIsDisplayed()
+        rule.toggle(PROGRESS).assertIsDisplayed()
     }
 
     @Test
-    fun theListSpansTheFullWidthSoDraggingBesideTheTextStillScrolls() {
-        rule.setContent { DenzTheme { HomeRoute(viewModel) } }
+    fun theToggleIsAChoiceOfTwoThatTellsWhichViewIsSelected() {
+        showHome()
 
-        val list = rule.onNode(hasScrollAction()).fetchSemanticsNode().boundsInRoot
-        val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
-
-        assertThat(list.width).isEqualTo(root.width)
-    }
-
-    @Test
-    fun tappingUndoBringsTheRemovedRowBackInItsExactPosition() {
-        rule.setContent { DenzTheme { HomeRoute(viewModel) } }
-        val originalTop =
+        rule.toggle(CURRENT).assertTextEquals(CURRENT).assertIsSelected()
+        rule.toggle(PROGRESS).assertTextEquals(PROGRESS).assertIsNotSelected()
+        listOf(CURRENT, PROGRESS).forEach {
+            val node = rule.toggle(it).fetchSemanticsNode()
+            assertThat(node.config[SemanticsProperties.Role]).isEqualTo(Role.RadioButton)
+        }
+        rule.onAllNodes(isSelectable() and hasParent(hasSelectableGroup())).assertCountEquals(2)
+        val readingOrder =
             rule
-                .onNodeWithText("Sample row 3")
+                .onRoot()
                 .fetchSemanticsNode()
-                .boundsInRoot.top
-        rule.onNodeWithContentDescription("Remove sample row 3").performClick()
-        rule.onNodeWithText("Sample row 3").assertDoesNotExist()
+                .inReadingOrder()
+                .filter { SemanticsProperties.Selected in it.config }
+                .map { node -> node.config[SemanticsProperties.Text].single().text }
+        assertThat(readingOrder).containsExactly(CURRENT, PROGRESS)
+    }
 
-        rule.onNodeWithText("Undo").performClick()
+    @Test
+    fun swipingFromRightToLeftOnCurrentShowsProgress() {
+        showHome()
+
+        rule.onRoot().performTouchInput { swipeLeft() }
+
+        rule.onNodeWithText(PLACEHOLDER).assertIsDisplayed()
+        rule.toggle(PROGRESS).assertIsSelected()
+        assertThat(viewModel.uiState.value.selectedView).isEqualTo(HomeView.PROGRESS)
+    }
+
+    @Test
+    fun swipingFromLeftToRightOnProgressShowsCurrent() {
+        workouts.reviews.value = listOf(PendingReview("review", WORKOUT, 1))
+        showHome()
+        rule.toggle(PROGRESS).performClick()
+        rule.onNodeWithText(WORKOUT).assertDoesNotExist()
+
+        rule.onRoot().performTouchInput { swipeRight() }
+
+        rule.onNodeWithText(WORKOUT).assertIsDisplayed()
+        rule.toggle(CURRENT).assertIsSelected()
+        assertThat(viewModel.uiState.value.selectedView).isEqualTo(HomeView.CURRENT)
+    }
+
+    @Test
+    fun aDragBackBeforeTheAnimationEndsLeavesTheToggleOnCurrent() {
+        showHome()
+        rule.mainClock.autoAdvance = false
+        rule.toggle(PROGRESS).performClick()
+        rule.mainClock.advanceTimeBy(SOME_FRAMES_MILLIS)
+
+        rule.onRoot().performTouchInput { swipeRight() }
+        rule.mainClock.autoAdvance = true
         rule.waitForIdle()
 
-        assertThat(
-            rule
-                .onNodeWithText("Sample row 3")
-                .fetchSemanticsNode()
-                .boundsInRoot.top,
-        ).isEqualTo(originalTop)
-        rule.onNodeWithText("Removed sample row 3").assertDoesNotExist()
+        rule.toggle(CURRENT).assertIsSelected()
+        rule.onNodeWithText(PLACEHOLDER).assertDoesNotExist()
+        assertThat(viewModel.uiState.value.selectedView).isEqualTo(HomeView.CURRENT)
+        rule.toggle(PROGRESS).performClick()
+        rule.onNodeWithText(PLACEHOLDER).assertIsDisplayed()
     }
 
     @Test
-    fun tappingAPersonalRecordPillOnARowOpensARichTooltipWithItsReasonAndAction() {
-        rule.setContent { DenzTheme { HomeRoute(viewModel) } }
+    fun tappingCurrentBeforeTheAnimationToProgressEndsShowsCurrent() {
+        showHome()
+        rule.mainClock.autoAdvance = false
+        rule.toggle(PROGRESS).performClick()
+        rule.mainClock.advanceTimeBy(MOST_OF_THE_ANIMATION_MILLIS)
 
-        rule.onNodeWithContentDescription("Personal record, sample row 1").performClick()
+        rule.toggle(CURRENT).performClick()
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
 
-        rule.onNodeWithText("A sample personal record").assertIsDisplayed()
-        rule.onNodeWithText("View record").assertIsDisplayed()
+        rule.toggle(CURRENT).assertIsSelected()
+        rule.onNodeWithText(PLACEHOLDER).assertDoesNotExist()
+        assertThat(viewModel.uiState.value.selectedView).isEqualTo(HomeView.CURRENT)
     }
 
     @Test
-    fun tappingAMissedPillOnARowOpensASheetWithAllItsActions() {
-        rule.setContent { DenzTheme { HomeRoute(viewModel) } }
+    fun aDragOnContentThatScrollsSidewaysMovesTheContentAndStaysOnProgress() {
+        var moved = 0f
+        var selected by mutableStateOf(HomeView.PROGRESS)
+        rule.setContent {
+            DenzTheme {
+                HomeScreen(
+                    uiState = HomeUiState(selectedView = selected, workoutLive = false),
+                    onSelectView = { selected = it },
+                    onStartEmpty = {},
+                    welcomeActions = NoWelcomeActions,
+                    workoutActions = NoWorkoutActions,
+                    progressContent = {
+                        val chart =
+                            rememberScrollableState { delta ->
+                                moved += delta
+                                delta
+                            }
+                        Box(Modifier.testTag(CHART).fillMaxSize().scrollable(chart, Orientation.Horizontal))
+                    },
+                )
+            }
+        }
 
-        rule.onNodeWithContentDescription("Missed, sample row 3").performClick()
+        rule.onNodeWithTag(CHART).performTouchInput { swipeRight() }
+        rule.waitForIdle()
 
-        rule.onNodeWithText("This sample session was missed").assertIsDisplayed()
-        listOf("Reschedule", "Skip", "Swap day").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+        assertThat(moved).isGreaterThan(0f)
+        assertThat(selected).isEqualTo(HomeView.PROGRESS)
+        rule.toggle(PROGRESS).assertIsSelected()
+        rule.onNodeWithTag(CHART).assertIsDisplayed()
     }
 
     @Test
-    fun thePinnedPrimaryActionStaysVisibleAtTheEndOfTheRowsAndRestoresRemovedRows() {
-        rule.setContent { DenzTheme { HomeRoute(viewModel) } }
-        rule.onNodeWithContentDescription("Remove sample row 3").performClick()
-        rule.onNode(hasScrollAction()).performScrollToIndex(HomeUiState().rows.size - 1)
+    fun scrollingTheCardsUpAndDownStaysOnCurrent() {
+        workouts.reviews.value = tallWorkoutContent()
+        showHome()
 
-        rule.onNodeWithText("Restore sample rows").assertIsDisplayed().performClick()
+        rule.onRoot().performTouchInput { swipeUp() }
+        rule.onRoot().performTouchInput { swipeDown() }
 
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Sample row 3"))
-        rule.onNodeWithText("Sample row 3").assertIsDisplayed()
-        rule.onNodeWithText("Removed sample row 3").assertDoesNotExist()
+        rule.toggle(CURRENT).assertIsSelected()
+        rule.onNodeWithText(workoutRow(0)).assertIsDisplayed()
+        assertThat(viewModel.uiState.value.selectedView).isEqualTo(HomeView.CURRENT)
     }
 
     @Test
-    fun theTopBarShowsSearchAndSortAndTheOverflowMenuRemovesTheFirstSampleRowWithUndo() {
-        rule.setContent { DenzTheme { HomeRoute(viewModel) } }
-        rule.onNodeWithContentDescription("Search").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Sort").assertIsDisplayed()
+    fun homeShowsItsTitleAndTheViewSpansTheFullWidth() {
+        showHome()
 
-        rule.onNodeWithContentDescription("More options").performClick()
-        rule.onNodeWithText("Remove first sample row").performClick()
-
-        rule.onNodeWithText("Sample row 1").assertDoesNotExist()
-        rule.onNodeWithText("Removed sample row 1").assertIsDisplayed()
+        rule.screenTitle(R.string.home_title).assertIsDisplayed()
+        val list = rule.onNode(hasScrollToIndexAction() and hasVerticalScroll()).fetchSemanticsNode().boundsInRoot
+        val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        assertThat(list.width).isEqualTo(root.width)
     }
 
     @Test
@@ -237,23 +336,32 @@ class HomeScreenTest {
         }
     }
 
+    private fun showHome() {
+        rule.setContent { DenzTheme { TestHomeRoute(viewModel) } }
+    }
+
     private fun showHomeRoute(firstLaunchViewModel: HomeViewModel) {
         rule.setContent {
             DenzTheme {
-                DenzApp(homeViewModelProvider = { firstLaunchViewModel })
+                ProvideRegionalSettings { DenzApp(homeViewModelProvider = { firstLaunchViewModel }) }
             }
         }
         rule.screenTitle(R.string.home_title).assertIsDisplayed()
     }
 
     private fun assertHomeIsUsable() {
-        rule.onNodeWithText("Sample row 3").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Remove sample row 3").performClick()
-        rule.onNodeWithText("Sample row 3").assertDoesNotExist()
-        rule.onNodeWithText("Undo").assertIsDisplayed()
+        rule.toggle(PROGRESS).performClick()
+        rule.onNodeWithText(PLACEHOLDER).assertIsDisplayed()
     }
 
     private companion object {
+        const val PLACEHOLDER = "Placeholder: progress views are coming"
+        const val CURRENT = "Current"
+        const val PROGRESS = "Progress"
+        const val WORKOUT = "Workout content"
+        const val CHART = "chart"
+        const val SOME_FRAMES_MILLIS = 48L
+        const val MOST_OF_THE_ANIMATION_MILLIS = 160L
         const val INITIALIZATION_TIMEOUT_MILLIS = 5_000L
         val CREATED_AT: Instant = Instant.parse("2026-12-15T08:00:00Z")
     }
@@ -335,6 +443,12 @@ class HomeScreenTest {
         }
     }
 }
+
+private fun ComposeTestRule.toggle(view: String) = onNode(isSelectable() and hasText(view))
+
+private fun hasSelectableGroup() = SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup)
+
+private fun hasVerticalScroll() = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
 
 private fun Flow<LocalUser?>.firstBlocking(): LocalUser? =
     runBlocking(Dispatchers.IO) {

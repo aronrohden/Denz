@@ -14,6 +14,9 @@ import dk.rohden.denz.domain.workout.get
 private val ESTIMATED_REPS = 1..12
 private const val EPSILON = 1e-6
 
+/** Over less, a pace says nothing about how fast it was. */
+private const val MIN_PACE_DISTANCE_M = 10.0
+
 /** Which records a set can hold, and when one value beats another. */
 object RecordRules {
     /** The first one is the main record. */
@@ -136,7 +139,9 @@ object RecordRules {
             }
 
             RecordType.FASTEST_PACE -> {
-                farEnoughM?.let { far -> durationSeconds?.let { RecordValue(durationSeconds = it, distanceM = far) } }
+                farEnoughM
+                    ?.takeIf { it >= MIN_PACE_DISTANCE_M - EPSILON }
+                    ?.let { far -> durationSeconds?.let { RecordValue(durationSeconds = it, distanceM = far) } }
             }
 
             else -> {

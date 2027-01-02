@@ -88,8 +88,8 @@ class DelayedRemovalMessageTest {
 
         ActivityScenario.launch(MainActivity::class.java).use {
             awaitMessage()
-            rule.onNodeWithContentDescription("Remove sample row 3").performClick()
-            rule.onNodeWithText("Sample row 3").assertDoesNotExist()
+            rule.onNodeWithText("Progress").performClick()
+            rule.onNodeWithText("Placeholder: progress views are coming").assertIsDisplayed()
 
             dismissMessage()
             rule.onNodeWithText("Profile").performClick()

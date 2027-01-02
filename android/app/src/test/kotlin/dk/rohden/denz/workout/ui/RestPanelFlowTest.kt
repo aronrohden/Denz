@@ -15,7 +15,6 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextAlign
@@ -58,7 +57,7 @@ internal class RestPanelFlowTest : WorkoutFlowBase() {
         showPlan()
         rule.navigationItem(R.string.home_title).performClick()
         awaitText(string(R.string.workout_start_empty))
-        rule.onNodeWithText(string(R.string.workout_start_empty)).performScrollTo().performClick()
+        rule.onNodeWithText(string(R.string.workout_start_empty)).performClick()
         awaitText(string(R.string.workout_no_exercises))
         rule.runOnIdle {
             workouts.store.apply(AddExercise(restEntry("press", 90.0, 90.0, 90.0)))

@@ -39,3 +39,11 @@ fun NavGraphBuilder.muscleGroupEditorDestination(
         )
     }
 }
+
+/** The muscle group screens, which the graphs that link to a group include. */
+internal fun muscleGroupGraph(
+    navController: NavHostController,
+    listViewModelProvider: @Composable () -> MuscleGroupsViewModel,
+    editorViewModelProvider: @Composable () -> MuscleGroupEditorViewModel,
+): NavGraphBuilder.() -> Unit =
+    { muscleGroupEditorDestination(navController, listViewModelProvider, editorViewModelProvider) }

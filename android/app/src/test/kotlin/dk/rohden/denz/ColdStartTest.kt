@@ -29,7 +29,7 @@ class ColdStartTest {
         assertThat(themeValue(android.R.attr.windowSplashScreenAnimatedIcon).resourceId)
             .isEqualTo(R.mipmap.ic_launcher)
         rule.screenTitle(R.string.home_title).assertExists()
-        rule.onNodeWithText(rule.activity.getString(R.string.home_placeholder)).assertExists()
+        rule.onNodeWithText(rule.activity.getString(R.string.home_view_current)).assertExists()
         assertThat(rule.renderedRootColor()).isEqualTo(brandLight)
     }
 
@@ -39,7 +39,7 @@ class ColdStartTest {
         assertThat(themeValue(android.R.attr.windowSplashScreenBackground).data).isEqualTo(BRAND_DARK_SURFACE)
         assertThat(themeValue(android.R.attr.windowBackground).data).isEqualTo(BRAND_DARK_SURFACE)
         rule.screenTitle(R.string.home_title).assertExists()
-        rule.onNodeWithText(rule.activity.getString(R.string.home_placeholder)).assertExists()
+        rule.onNodeWithText(rule.activity.getString(R.string.home_view_current)).assertExists()
         assertThat(rule.renderedRootColor()).isEqualTo(BRAND_DARK_SURFACE)
     }
 

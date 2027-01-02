@@ -16,10 +16,10 @@
             </intent-filter>
         </activity>
 
-        <!-- Runs the app in the language a journey asks for. -->
+        <!-- Runs the app in the language and at the time a journey asks for. -->
         <provider
-            android:name=".designsystem.FakeAppLanguage"
-            android:authorities="${applicationId}.e2e-language"
+            android:name=".designsystem.FakeDeviceSettings"
+            android:authorities="${applicationId}.e2e-device-settings"
             android:exported="false" />
     </application>
 

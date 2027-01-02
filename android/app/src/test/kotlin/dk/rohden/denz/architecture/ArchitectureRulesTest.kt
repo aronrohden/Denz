@@ -2115,6 +2115,36 @@ class ArchitectureProgramRulesTest : ArchitectureRulesTestSupport() {
     }
 
     @Test
+    fun aBodyMapRuleThatImportsAnythingButKotlinOrReadsTheClockIsCaught() {
+        val scope =
+            scopeOf(
+                "domain/bodymap/Levels.kt",
+                """
+                package dk.rohden.denz.domain.bodymap
+
+                import java.util.Locale
+                """.trimIndent(),
+            )
+
+        assertThat(bodyMapViolations(scope).single()).contains("Levels.kt")
+    }
+
+    @Test
+    fun aHomeMappingThatReadsTheClockIsCaught() {
+        val scope =
+            scopeOf(
+                "home/ui/TargetMuscles.kt",
+                """
+                package dk.rohden.denz.home.ui
+
+                val now = java.time.LocalDate.now()
+                """.trimIndent(),
+            )
+
+        assertThat(bodyMapViolations(scope).single()).contains("TargetMuscles.kt")
+    }
+
+    @Test
     fun writingAProgramTableOutsideThePlanWriterIsCaught() {
         val scope =
             scopeOf(

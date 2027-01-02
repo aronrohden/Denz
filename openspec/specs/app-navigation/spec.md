@@ -18,7 +18,7 @@ When launched from the launcher, the app SHALL show the system splash screen wit
 - **AND** the system theme is light
 - **WHEN** the user taps the Denz launcher icon
 - **THEN** the splash screen shows the Denz icon on the brand light background
-- **AND** the next frame after the splash shows Home with its title and placeholder content
+- **AND** the next frame after the splash shows Home with its title
 - **BUT** no white, black or empty frame appears in between
 
 #### Scenario: Cold start in dark theme
@@ -41,7 +41,7 @@ When launched from the launcher, the app SHALL show the system splash screen wit
 - **THEN** Plan is shown immediately with no splash screen
 
 ### Requirement: Three top-level destinations
-The app SHALL have exactly three top-level destinations, in this order: Home, Plan and Profile. Each SHALL have an icon and a text label from string resources. Each SHALL open a placeholder screen with a top app bar showing the destination name and scrollable placeholder content. Home SHALL be the start destination.
+The app SHALL have exactly three top-level destinations, in this order: Home, Plan and Profile. Each SHALL have an icon and a text label from string resources. Each SHALL open its screen with a top app bar showing the destination name. Home SHALL be the start destination.
 
 #### Scenario: Navigation items shown in order
 - **WHEN** the app shows any top-level destination
@@ -51,7 +51,7 @@ The app SHALL have exactly three top-level destinations, in this order: Home, Pl
 #### Scenario: Switching to another destination
 - **GIVEN** Home is shown
 - **WHEN** the user selects Plan
-- **THEN** the Plan placeholder screen is shown with the title "Plan"
+- **THEN** the Plan screen is shown with the title "Plan"
 - **AND** Plan's navigation item is selected
 
 #### Scenario: Selecting the destination that is already selected

@@ -161,7 +161,7 @@ Tapping a day cell in the month view SHALL open a sheet that lists that day's se
 - **THEN** a sheet lists "Run 07:00" and "Lift 18:30" with their statuses
 
 ### Requirement: The missed-sessions prompt resolves missed sessions without blocking
-A prompt component SHALL show, per program with pending missed sessions, how many sessions were missed and offer Push (when allowed, with scope), Skip and Pick up the slack. It SHALL never block other actions. The Calendar tab SHALL show it above the calendar, and Home SHALL be able to show the same prompt on its next-workout card (assumed placement owned by `home-current`).
+A prompt component SHALL show, per program with pending missed sessions, how many sessions were missed and offer Push (when allowed, with scope), Skip and Pick up the slack. It SHALL never block other actions. The Calendar tab SHALL show it above the calendar, and Home SHALL show the same prompt on its next workout card, placed as `home-dashboard` defines.
 
 #### Scenario: Prompt shown on the calendar
 - **GIVEN** "Strength" has two pending missed sessions

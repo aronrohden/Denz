@@ -3,7 +3,7 @@ name: Seed local settings before install-replace
 ---
 - launchApp:
     clearState: true
-- assertVisible: "Placeholder: Home.*"
+- assertVisible: "Current"
 - assertVisible: "Set your name and units"
 - tapOn: "Later"
 - assertNotVisible: "Set your name and units"

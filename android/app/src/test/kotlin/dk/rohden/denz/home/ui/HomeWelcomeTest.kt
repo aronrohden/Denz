@@ -47,6 +47,8 @@ import dk.rohden.denz.domain.units.UnitDefaults
 import dk.rohden.denz.domain.units.WeightUnit
 import dk.rohden.denz.testing.HomeStorage
 import dk.rohden.denz.testing.StoredWelcomeState
+import dk.rohden.denz.testing.TestHomeRoute
+import dk.rohden.denz.testing.scrollCurrentViewToEnd
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -81,27 +83,15 @@ class HomeWelcomeTest {
     }
 
     @Test
-    fun aNewUserSeesTheCardWithSetAndLaterAboveThePlaceholderWhileTheRestOfHomeStaysUsable() {
+    fun aNewUserSeesTheCardWithSetAndLaterWhileTheRestOfHomeStaysUsable() {
         showHome()
 
         rule.onNodeWithText(CARD_TITLE).assertIsDisplayed()
         rule.onNodeWithText("Set").assertIsDisplayed().assertHasClickAction()
         rule.onNodeWithText("Later").assertIsDisplayed().assertHasClickAction()
-        val cardTop =
-            rule
-                .onNodeWithText(CARD_TITLE)
-                .fetchSemanticsNode()
-                .boundsInRoot.top
-        val placeholderTop =
-            rule
-                .onNodeWithText(PLACEHOLDER)
-                .fetchSemanticsNode()
-                .boundsInRoot.top
-        assertThat(cardTop).isLessThan(placeholderTop)
-        rule.onNodeWithText("Sample row 1").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Remove sample row 1").performClick()
-        rule.onNodeWithText("Sample row 1").assertDoesNotExist()
-        rule.onNodeWithText("Undo").assertIsDisplayed()
+        rule.onNodeWithText(START_EMPTY).assertIsDisplayed()
+        rule.onNodeWithText("Progress").performClick()
+        rule.onNodeWithText(PROGRESS_PLACEHOLDER).assertIsDisplayed()
     }
 
     @Test
@@ -120,7 +110,7 @@ class HomeWelcomeTest {
 
         rule.waitUntil(TIMEOUT_MILLIS) { storage.stored() == UNCHANGED_AND_HANDLED }
         rule.onNodeWithText(CARD_TITLE).assertDoesNotExist()
-        rule.onNodeWithText("Sample row 1").assertIsDisplayed()
+        rule.onNodeWithText(START_EMPTY).assertIsDisplayed()
 
         assertRestartKeepsCardHidden(UNCHANGED_AND_HANDLED)
     }
@@ -153,6 +143,7 @@ class HomeWelcomeTest {
     fun narrowWelcomeSheetAtTwoHundredPercentStacksBothPairsAndKeepsAllChoicesReachable() {
         RuntimeEnvironment.setFontScale(2f)
         showHome()
+        rule.scrollCurrentViewToEnd()
         rule.onNodeWithText("Set").performClick()
         rule
             .onNode(
@@ -288,7 +279,7 @@ class HomeWelcomeTest {
         }
 
         rule.onNodeWithText(CARD_TITLE).assertDoesNotExist()
-        rule.onNodeWithText("Sample row 1").assertIsDisplayed()
+        rule.onNodeWithText(START_EMPTY).assertIsDisplayed()
         assertThat(storage.stored().welcomeCardHandled).isFalse()
     }
 
@@ -296,7 +287,7 @@ class HomeWelcomeTest {
     fun theOpenSheetSurvivesARotationAndStillHandlesTheCardWhenClosed() {
         val restoration = StateRestorationTester(rule)
         viewModel = storage.viewModel(UnitDefaults(WeightUnit.LB, DistanceUnit.MI))
-        restoration.setContent { DenzTheme { HomeRoute(viewModel!!) } }
+        restoration.setContent { DenzTheme { TestHomeRoute(viewModel!!) } }
         rule.waitUntil(TIMEOUT_MILLIS) {
             viewModel!!
                 .uiState.value.welcome.cardVisible
@@ -337,9 +328,17 @@ class HomeWelcomeTest {
 
     private fun showHome() {
         viewModel = storage.viewModel(UnitDefaults(WeightUnit.LB, DistanceUnit.MI))
-        rule.setContent { DenzTheme { viewModel?.let { key(it) { HomeRoute(it) } } } }
+        rule.setContent {
+            DenzTheme {
+                viewModel?.let {
+                    key(
+                        it,
+                    ) { TestHomeRoute(it) }
+                }
+            }
+        }
         rule.waitUntil(TIMEOUT_MILLIS) {
-            rule.isShown(PLACEHOLDER)
+            rule.isShown(START_EMPTY)
         }
         rule.waitUntil(TIMEOUT_MILLIS) {
             viewModel!!
@@ -468,7 +467,7 @@ class HomeWelcomeTest {
         assertThat(restarted.uiState.value.welcome.displayName).isEqualTo(expected.displayName)
         assertThat(restarted.uiState.value.welcome.cardVisible).isFalse()
         rule.onNodeWithText(CARD_TITLE).assertDoesNotExist()
-        rule.onNodeWithText("Sample row 1").assertIsDisplayed()
+        rule.onNodeWithText(START_EMPTY).assertIsDisplayed()
     }
 
     private fun goOffline() {
@@ -497,7 +496,8 @@ class HomeWelcomeTest {
         const val TIMEOUT_MILLIS = 10_000L
         const val CARD_TITLE = "Set your name and units"
         const val SHEET_TITLE = "Your name and units"
-        const val PLACEHOLDER = "Placeholder: Home arrives with the home-current change"
+        const val START_EMPTY = "Start empty workout"
+        const val PROGRESS_PLACEHOLDER = "Placeholder: progress views are coming"
         val UNCHANGED_AND_HANDLED = StoredWelcomeState(null, WeightUnit.KG, DistanceUnit.KM, true)
         val EDITED_NOT_YET_HANDLED = StoredWelcomeState("Aron", WeightUnit.LB, DistanceUnit.MI, false)
         val EDITED_AND_HANDLED = StoredWelcomeState("Aron", WeightUnit.LB, DistanceUnit.MI, true)

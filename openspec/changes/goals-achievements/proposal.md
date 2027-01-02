@@ -74,8 +74,8 @@ After `records-summary` and `progress-views`, Denz shows what the user did and h
   - `sync`: the entity type registry, the contract and the two-device test harness;
   - `exercise-master-data`: exercises, equipment options, tracking types and weight-entry conventions (assisted direction);
   - `program-editor` and `scheduling-calendar`: programs, phases and their completion, and projected dates for phase and program goals;
-  - `workout-logging`: logs, the active workout and its set events, volume, finish;
-  - `records-summary`: the record engine used for performance goals, the summary hooks and the celebration pattern;
+  - `workout-logging`: logs, the active workout, volume, finish;
+  - `records-summary`: the record engine and its sets used for performance goals, the summary hooks and the celebration pattern;
   - `progress-views`: the GOALS and ACHIEVEMENTS places on Home > Progress and the HIGHLIGHTS section (written in parallel, applied earlier), and the approved charting library.
   - `body-metrics` is applied **after** this change. This change reads body data only through its own body data hook, which stays empty until `body-metrics` fills it. While it is empty, the Body goal type is hidden and no body goal can be created or achieved (assumed). `body-metrics` must connect its history to the hook when applied (coordination recorded in the design; `body-metrics` needs an update for it).
 - **Offline behaviour**: everything works fully offline and signed out. Baselines, progress, pace, expiry and detection are computed on the device from local data.

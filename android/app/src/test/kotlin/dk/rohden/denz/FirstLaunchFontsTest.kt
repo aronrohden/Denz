@@ -33,11 +33,11 @@ class FirstLaunchFontsTest {
         rule.activityRule.scenario.recreate()
 
         val title = rule.screenTitle(R.string.home_title)
-        val placeholder = rule.onNodeWithText(rule.activity.getString(R.string.home_placeholder))
+        val toggle = rule.onNodeWithText(rule.activity.getString(R.string.home_view_current), useUnmergedTree = true)
         title.assertIsDisplayed()
-        placeholder.assertIsDisplayed()
+        toggle.assertIsDisplayed()
         assertThat(title.textStyleFontFamily()).isEqualTo(DenzTypography.headlineSmall.fontFamily)
-        assertThat(placeholder.textStyleFontFamily()).isEqualTo(DenzTypography.bodyLarge.fontFamily)
+        assertThat(toggle.textStyleFontFamily()).isEqualTo(DenzTypography.labelLarge.fontFamily)
     }
 
     private fun androidx.compose.ui.test.SemanticsNodeInteraction.textStyleFontFamily() =

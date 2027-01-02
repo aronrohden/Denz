@@ -7,7 +7,6 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isNull
 import dk.rohden.denz.testing.DEFAULT_COUNTS
 import dk.rohden.denz.testing.MasterDataFixture
-import dk.rohden.denz.testing.MasterDataFixture.Companion.defaultId
 import dk.rohden.denz.testing.MasterDataFixture.Companion.exerciseId
 import dk.rohden.denz.testing.ViewModelHarness
 import kotlinx.coroutines.CoroutineScope
@@ -107,6 +106,9 @@ class FailedWriteTest {
     @Test
     fun aRejectedDeleteOfAnItemSaysNothingAndKeepsIt() =
         handled {
+            // One that no exercise uses, as a used one is refused with a message.
+            data.repository.saveName("grip", "Grip", 48)
+            data.awaitWrites()
             val viewModel =
                 harness.register("groups", MuscleGroupsViewModel(data.repository, SavedStateHandle()))
             collectors.launch { viewModel.uiState.collect() }
@@ -114,14 +116,13 @@ class FailedWriteTest {
                 viewModel.uiState.value.groups
                     .isNotEmpty()
             }
-            val neck = defaultId("neck")
             refuse("UPDATE", "muscle_group")
 
-            viewModel.actions.callbacks.onDelete(neck, "Neck")
+            viewModel.actions.callbacks.onDelete("grip", "Grip")
             data.awaitWrites()
             harness.settle()
 
-            assertThat(checkNotNull(data.row(neck)).deletedAt).isNull()
+            assertThat(checkNotNull(data.row("grip")).deletedAt).isNull()
             assertThat(viewModel.uiState.value.list.prompts).isEqualTo(Prompts())
         }
 

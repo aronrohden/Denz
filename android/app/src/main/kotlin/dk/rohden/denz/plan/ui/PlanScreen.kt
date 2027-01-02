@@ -12,8 +12,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -28,7 +30,7 @@ import dk.rohden.denz.designsystem.OverflowAction
 import dk.rohden.denz.designsystem.PinnedActionBar
 import dk.rohden.denz.designsystem.UndoPrompt
 
-private enum class PlanTab(
+enum class PlanTab(
     @StringRes val label: Int,
 ) {
     CALENDAR(R.string.plan_tab_calendar),
@@ -78,8 +80,17 @@ fun PlanScreen(
     prompts: PlanPrompts = PlanPrompts(),
     gymPrompts: PlanPrompts = PlanPrompts(),
     programPrompts: PlanPrompts = PlanPrompts(),
+    requestedTab: PlanTab? = null,
+    onRequestedTabShow: () -> Unit = {},
 ) {
     var selected by rememberSaveable { mutableStateOf(PlanTab.CALENDAR) }
+    val requestShown by rememberUpdatedState(onRequestedTabShow)
+    LaunchedEffect(requestedTab) {
+        if (requestedTab != null) {
+            selected = requestedTab
+            requestShown()
+        }
+    }
     val shownPrompts = selected.shown(calendarPrompts, prompts, gymPrompts, programPrompts)
     // Keeps what a tab saved, such as its scroll position, while another tab is shown.
     val tabStates = rememberSaveableStateHolder()

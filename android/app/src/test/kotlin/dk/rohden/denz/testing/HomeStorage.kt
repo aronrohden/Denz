@@ -5,6 +5,7 @@ import android.os.LocaleList
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.lifecycle.SavedStateHandle
 import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
@@ -88,6 +89,9 @@ internal class HomeStorage(
     ): HomeViewModel =
         HomeViewModel(
             stores = RepositoryHomeStores(localUser, preferences, device),
+            workouts = FakeHomeWorkouts(),
+            schedule = FakeHomeSchedule(),
+            savedState = SavedStateHandle(),
             writes = edits.queue,
             name = edits.name,
             units = edits.units,

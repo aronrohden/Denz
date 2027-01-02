@@ -18,12 +18,3 @@ internal fun CalendarSessionRow.displayName(): String =
 @Composable
 internal fun CalendarSessionRow.phaseLabel(): String? =
     phaseName ?: phaseNumber?.let { stringResource(R.string.program_phase, it) }
-
-/** A day's sessions: the timed ones by time, then by program and plan order. */
-internal val calendarDayOrder =
-    compareBy<CalendarSessionRow> { it.timeOfDayMinutes == null }
-        .thenBy { it.timeOfDayMinutes ?: Int.MAX_VALUE }
-        .thenBy { it.programStartDay }
-        .thenBy { it.programName == null }
-        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.programName.orEmpty() }
-        .thenBy { it.planOrder }

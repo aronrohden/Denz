@@ -163,7 +163,7 @@ class SignInFlowTest {
         await("Signing in…")
         rule.onNodeWithTag(ACCOUNT_PROGRESS_TAG).assertExists()
         rule.onNodeWithText("Home").performClick()
-        rule.onNodeWithText("Placeholder: Home", substring = true).assertExists()
+        rule.onNodeWithText("Current").assertExists()
         rule.onNodeWithText("Plan").performClick()
         rule.onNodeWithText("Exercises").assertExists()
         rule.onNodeWithText("Profile").performClick()
@@ -232,7 +232,7 @@ class SignInFlowTest {
         await("Signing out…")
         rule.onNodeWithTag(ACCOUNT_PROGRESS_TAG).assertExists()
         rule.onNodeWithText("Home").performClick()
-        rule.onNodeWithText("Placeholder: Home", substring = true).assertExists()
+        rule.onNodeWithText("Current").assertExists()
         rule.onNodeWithText("Profile").performClick()
         await("Signing out…")
 
@@ -257,7 +257,7 @@ class SignInFlowTest {
 
         openProfileWith("Sign in again")
         rule.onNodeWithText("Home").performClick()
-        rule.onNodeWithText("Placeholder: Home", substring = true).assertExists()
+        rule.onNodeWithText("Current").assertExists()
         rule.onNodeWithText("Plan").performClick()
         rule.onNodeWithText("Exercises").assertExists()
         rule.onNodeWithText("Profile").performClick()

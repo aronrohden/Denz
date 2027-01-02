@@ -27,6 +27,7 @@ import dk.rohden.denz.recovery.ui.RecoveryWarningPill
 import dk.rohden.denz.schedule.ui.ScheduleStatus
 import dk.rohden.denz.schedule.ui.ScheduleStatusIcon
 import dk.rohden.denz.schedule.ui.asScheduleStatus
+import dk.rohden.denz.schedule.ui.scheduleDayOrder
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
@@ -46,7 +47,7 @@ internal fun DaySheet(
         remember(regional.locale, regional.timePattern) {
             DateTimeFormatter.ofPattern(regional.timePattern, regional.locale)
         }
-    val sessions = day.sessions.sortedWith(calendarDayOrder)
+    val sessions = day.sessions.sortedWith(scheduleDayOrder)
     val restPrograms = day.programs.filter { it.sessions.isEmpty() }
     DenzBottomSheet(onDismiss = onDismiss, modifier = modifier.testTag("calendar_day_sheet")) {
         Column(

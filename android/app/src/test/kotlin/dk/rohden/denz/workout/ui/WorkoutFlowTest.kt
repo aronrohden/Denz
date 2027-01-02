@@ -91,7 +91,7 @@ internal class WorkoutFlowTest : WorkoutFlowBase() {
         rule.onNodeWithContentDescription(string(R.string.action_navigate_up)).performClick()
 
         rule.navigationItem(R.string.home_title).performClick()
-        val resume = string(R.string.workout_resume, "Push · Barbell Bench press")
+        val resume = string(R.string.home_active_resume)
         awaitText(resume)
         rule.onNodeWithText(string(R.string.workout_start_empty)).assertDoesNotExist()
         rule.onNodeWithText(resume).performScrollTo().performClick()
@@ -153,7 +153,7 @@ internal class WorkoutFlowTest : WorkoutFlowBase() {
         showPlan()
         rule.navigationItem(R.string.home_title).performClick()
         awaitText(string(R.string.workout_start_empty))
-        rule.onNodeWithText(string(R.string.workout_start_empty)).performScrollTo().performClick()
+        rule.onNodeWithText(string(R.string.workout_start_empty)).performClick()
 
         awaitText(string(R.string.workout_no_exercises))
         rule.onNodeWithText(string(R.string.workout_quick_name)).assertIsDisplayed()

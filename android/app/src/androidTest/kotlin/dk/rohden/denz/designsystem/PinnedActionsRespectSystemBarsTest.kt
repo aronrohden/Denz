@@ -53,10 +53,10 @@ class PinnedActionsRespectSystemBarsTest {
                 ) {
                     DenzScaffold(
                         title = string(R.string.plan_title),
-                        pinnedActions = { Button(onClick = {}) { Text(string(R.string.home_placeholder)) } },
+                        pinnedActions = { Button(onClick = {}) { Text(string(R.string.home_progress_placeholder)) } },
                     ) { padding ->
                         PlaceholderList(
-                            notice = string(R.string.home_placeholder),
+                            notice = string(R.string.home_progress_placeholder),
                             contentPadding = padding,
                         )
                     }

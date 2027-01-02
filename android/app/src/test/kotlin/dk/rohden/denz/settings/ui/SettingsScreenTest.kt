@@ -47,6 +47,7 @@ import dk.rohden.denz.BuildConfig
 import dk.rohden.denz.R
 import dk.rohden.denz.data.device.ThemePreference
 import dk.rohden.denz.data.user.UserPreferences
+import dk.rohden.denz.designsystem.ProvideRegionalSettings
 import dk.rohden.denz.designsystem.theme.DenzTheme
 import dk.rohden.denz.domain.recovery.RecoveryMode
 import dk.rohden.denz.domain.units.DistanceUnit
@@ -222,12 +223,14 @@ class SettingsScreenTest {
         try {
             rule.setContent {
                 navController = rememberNavController()
-                DenzApp(
-                    navController = navController,
-                    homeViewModelProvider = { rememberHomeViewModel() },
-                    profileViewModelProvider = { rememberProfileViewModel() },
-                    settingsViewModelProvider = { viewModel },
-                )
+                ProvideRegionalSettings {
+                    DenzApp(
+                        navController = navController,
+                        homeViewModelProvider = { rememberHomeViewModel() },
+                        profileViewModelProvider = { rememberProfileViewModel() },
+                        settingsViewModelProvider = { viewModel },
+                    )
+                }
             }
             rule.runOnIdle { navController.navigate(ProfileGraph) }
 

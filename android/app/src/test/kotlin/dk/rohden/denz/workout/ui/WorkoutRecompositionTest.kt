@@ -5,12 +5,9 @@ import androidx.compose.runtime.CompositionTracer
 import androidx.compose.runtime.InternalComposeTracingApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import dk.rohden.denz.R
-import dk.rohden.denz.data.workout.toEntity
-import dk.rohden.denz.data.workout.toLogEntity
 import dk.rohden.denz.domain.exercise.TrackingType
 import dk.rohden.denz.domain.exercise.WeightConvention
 import dk.rohden.denz.domain.program.SetKind
@@ -19,11 +16,9 @@ import dk.rohden.denz.domain.workout.SetStatus
 import dk.rohden.denz.domain.workout.SetValues
 import dk.rohden.denz.domain.workout.WorkoutExercise
 import dk.rohden.denz.domain.workout.WorkoutSet
-import dk.rohden.denz.domain.workout.WorkoutState
-import dk.rohden.denz.domain.workout.activeWorkout
 import dk.rohden.denz.navigation.navigationItem
+import dk.rohden.denz.testing.storeFinishedWorkout
 import dk.rohden.denz.testing.string
-import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Test
 import java.time.Duration
@@ -70,7 +65,7 @@ internal class WorkoutRecompositionTest : WorkoutFlowBase() {
         showPlan()
         rule.navigationItem(R.string.home_title).performClick()
         awaitText(string(R.string.workout_start_empty))
-        rule.onNodeWithText(string(R.string.workout_start_empty)).performScrollTo().performClick()
+        rule.onNodeWithText(string(R.string.workout_start_empty)).performClick()
         awaitText(string(R.string.workout_no_exercises))
         rule.runOnIdle { workouts.store.apply(AddExercise(fourSetsWithValues())) }
         awaitExercise("Barbell Bench press")
@@ -87,16 +82,9 @@ internal class WorkoutRecompositionTest : WorkoutFlowBase() {
     }
 
     private fun performedBefore() {
-        val startedAt = clock.instant().minus(Duration.ofDays(1))
         val set = WorkoutSet("earlier-set", 0, SetKind.Known.WORKING, SetStatus.Known.COMPLETED, SetValues(8, 60.0))
         val entry = fourSetsWithValues().copy(id = "earlier-entry", sets = listOf(set))
-        val workout =
-            activeWorkout(entry).copy(id = "earlier", state = WorkoutState.Known.COMPLETED, startedAt = startedAt)
-        runBlocking {
-            data.database.workoutDao().insert(workout.toLogEntity(startedAt))
-            data.database.workoutDao().insertExercises(listOf(entry.toEntity("earlier", startedAt)))
-            data.database.workoutDao().insertSets(listOf(set.toEntity("earlier", entry.id, startedAt)))
-        }
+        data.storeFinishedWorkout("earlier", clock.instant().minus(Duration.ofDays(1)), entry)
     }
 
     private fun fourSetsWithValues() =
