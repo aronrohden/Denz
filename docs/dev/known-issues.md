@@ -95,7 +95,7 @@ the test in the report. If it fails again, treat it as real. Causes are unconfir
 
 ## Maestro
 
-- **Linux: the command is killed with "the process daemon stopped"** during the `e2e` install and Maestro run
+- **Linux: the command is killed with "the process daemon stopped"** during `maestro-local.mjs` (`e2e` install and Maestro run)
   (cause unconfirmed): run them as a background command, which worked.
 - **"Element not found ... sled-push.denz.json"**: old or numbered copies sort above the fixture. Run
   `adb shell rm -f '/sdcard/Download/*.denz*.json'`, then push and `touch` as in `android/AGENTS.md`.

@@ -50,7 +50,8 @@ export function workoutContentIn(log, { texts, weights }) {
 export function findLog(directory) {
   const paths = readdirSync(directory, { recursive: true })
     .map((path) => path.replaceAll('\\', '/'))
-    .filter((path) => path.endsWith(`${flowFolder}/logs/device-logcat.txt`))
+    // Maestro adds "-shard-<n>" to the folder when it splits the flows across devices.
+    .filter((path) => new RegExp(`${flowFolder}(-shard-\\d+)?/logs/device-logcat\\.txt$`).test(path))
     .sort();
   if (paths.length === 0) throw new Error(`No log of the workout flow in ${directory}.`);
   return join(directory, paths.at(-1));

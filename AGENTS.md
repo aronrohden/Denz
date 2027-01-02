@@ -81,6 +81,8 @@ The everyday ones; the rest are in the folder `AGENTS.md` files.
 ## Emulator and performance runs (keep them rare)
 - Inside a slice use targeted JVM tests only. No emulator. Run `quickCheck` once, after the whole change is written.
 - `connectedCheck` and the Maestro smoke flow: run once at the end of a slice, and only if it touched window, insets, navigation, StrictMode or the manifest. Every change or direct PR that changes app code also runs both once locally, in the full test run at its end.
+- Run Maestro with `node android/ci/maestro-local.mjs` (several emulators at once, `android/AGENTS.md`); it replaces `maestro test android\maestro` wherever a task or doc names that.
+- `connectedCheck` and `installE2e` act on every connected device, including the owner's phone: set `ANDROID_SERIAL` to the emulator first.
 - Benchmarks, baseline profile generation and timing tests never run during a change or direct PR: they run only at the release performance gate (`openspec/changes/play-readiness/design.md` D15), before the first closed test and every production release. A change reports its performance targets as "Not run: release performance gate", which does not block the merge. Nothing monitors performance in between.
 - Scripts that boot an emulator must end with `adb kill-server`; a lingering adb daemon keeps the shell open and looks like a hang.
 
