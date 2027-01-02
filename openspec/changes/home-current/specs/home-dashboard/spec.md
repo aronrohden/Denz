@@ -157,7 +157,7 @@ While a workout is live on this device, the Current view SHALL show an active wo
 - **THEN** the active workout card is gone when the user returns to Home
 
 ### Requirement: Home shows a review note for auto-finished workouts
-For each workout that was auto-finished with exercises marked skipped and whose review is still pending, the Current view SHALL show a note "Auto-finished: N exercises marked skipped" naming the workout, with Review and a dismiss action. Review SHALL open the workout's log. Review and dismiss SHALL both end the pending review, so the note does not come back. Several notes SHALL be shown newest first (assumed).
+For each workout that was auto-finished with exercises marked skipped and whose review is still pending, the Current view SHALL show a note "Auto-finished: N exercises marked skipped – review" naming the workout, with Review and a dismiss action. Review SHALL open the workout's log. Review and dismiss SHALL both end the pending review, so the note does not come back. Several notes SHALL be shown newest first (assumed).
 
 #### Scenario: Note after auto-finish
 - **GIVEN** "Push" was auto-finished overnight and 2 exercises were marked skipped
@@ -379,7 +379,7 @@ When programs have pending missed sessions, the shared missed-sessions prompt SH
 - **THEN** the next workout card shows one prompt for "Strength" and one for "Endurance", each naming its program
 
 ### Requirement: Start empty workout is pinned at the bottom of Home
-Home SHALL offer "Start empty workout" as its primary action, pinned in the bottom thumb zone (assumed) so that it never scrolls away, on both views and in the side-by-side layout. It SHALL start a quick workout and open the workout screen. It SHALL be hidden while a workout is live on this device.
+Home SHALL offer "Start empty workout" as its primary action, pinned in the bottom thumb zone (assumed) so that it never scrolls away, on both views and in the side-by-side layout. It SHALL start a quick workout and open the workout screen. It SHALL be hidden while a workout is live on this device, and until it is known whether one is; its place SHALL stay empty meanwhile.
 
 #### Scenario: Start a quick workout
 - **GIVEN** no workout is live
@@ -395,6 +395,17 @@ Home SHALL offer "Start empty workout" as its primary action, pinned in the bott
 - **GIVEN** a workout is live on this device
 - **WHEN** Home is shown
 - **THEN** "Start empty workout" is not shown
+
+#### Scenario: Cold start during a live workout
+- **GIVEN** a workout is live on this device and the system ended the app
+- **WHEN** Denz is cold-started and Home is shown
+- **THEN** the bottom of Home stays empty until the workout is known, and "Start empty workout" is never shown
+
+#### Scenario: Cold start without a live workout
+- **GIVEN** no workout is live on this device
+- **WHEN** Denz is cold-started and Home is shown
+- **THEN** the bottom of Home is empty at first
+- **AND** "Start empty workout" appears once it is known that no workout is live, without moving the content above it
 
 #### Scenario: Available on the Progress view
 - **GIVEN** Home shows the Progress view and no workout is live
