@@ -26,6 +26,8 @@ The entries above are for Windows; on Linux the shell is bash.
   then rerun. Not while another agent is building: it stops their daemon too.
 - **`lintAnalyze*` fails in `quickCheck`** with a missing generated (release KSP) file or "Unexpected failure during lint
   analysis" (unconfirmed): `./gradlew --stop`, then rerun. Not while another agent is building.
+- **CI `android-quick` fails in `JavaResCompressionTransform` with "Java heap space"** (seen once, on
+  `nativeruntime-dist-compat`): rerun; if it recurs, raise `-Xmx` in `android/gradle.properties`.
 - **A test run hangs**: targeted runs stop after 4 minutes, full runs after 15. Read the thread dump in
   `android/app/build/reports/hung-tests/` before rerunning.
 - **A full run times out and its log holds `OutOfMemoryError: Java heap space`**: not a hang. Look for finished Robolectric
@@ -97,6 +99,8 @@ the test in the report. If it fails again, treat it as real. Causes are unconfir
   (cause unconfirmed): run them as a background command, which worked.
 - **"Element not found ... sled-push.denz.json"**: old or numbered copies sort above the fixture. Run
   `adb shell rm -f '/sdcard/Download/*.denz*.json'`, then push and `touch` as in `android/AGENTS.md`.
+- **The calendar or records flow fails around midnight** ("Selected: <date>" is wrong, or a workout is auto-finished
+  mid-flow): the run crossed local midnight (UTC in CI). Rerun.
 - **A flow fails locally but not in CI**: one known difference is that CI uses 3-button navigation. Switch with
   `adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton` and wait until
   `adb shell settings get secure navigation_mode` prints `0`. Afterwards switch back with the same command ending in

@@ -212,8 +212,23 @@ Alternative considered: a Home-specific projection call with a short horizon was
 | Body map drawing: paths parse, every region draws, contrast pairs, size change re-caches once | JVM unit tests + Roborazzi of the component at several levels | quickCheck |
 | `ProgressStrip` move: workout screen screenshots unchanged | existing Roborazzi goldens | quickCheck |
 | Navigation: card → preview → back to Home, chip → muscle group editor → back, Resume, review → log detail, Go to Programs selects the Programs tab | Robolectric Compose navigation tests | quickCheck |
-| Journey: airplane mode → Home with today's card → Start → set done → back to Home (active card, Resume) → finish → missed prompt Skip + Undo on next up → swipe to Progress → Start empty workout → relaunch opens Current | Maestro flow (smoke tag), StrictMode clean | Local emulator (`maestro test`) |
+| Journey: airplane mode → Home with today's card → Start → set done → back to Home (active card, Resume) → finish → missed prompt Skip + Undo on next up → swipe to Progress → Start empty workout → relaunch opens Current | Maestro flow in its own section `home` (D12), StrictMode clean | Local emulator (`maestro test`) |
 | Cold start to cards, Current scroll, page swipe, live elapsed time | Macrobenchmark (startup with trace section `HomeCardsShown`, frame timing) and profile coverage, written in `play-readiness` | at the release performance gate (`play-readiness` D15) |
+
+### D12. Carried over from `records-summary`
+
+Tasks section 6 holds the issues left over from `records-summary` (PR #110). They are here because this is the next change; none of them changes `home-dashboard`.
+
+- **`goals-achievements` is updated before it is applied.** Records come from `RecordDao` rows folded into `RecordTimeline`, read through `RecordsRepository`. A celebration starts from the fresh mark that `WorkoutViewModel.setDone` sets before it applies the edit. Store events are not used for it: they arrive after the state and cannot tell a tap on the screen from one in the notification.
+- **Slow rest-countdown taps have no known cause.** They were seen only on CI, and a local comparison did not reproduce them, so the S25 Ultra decides whether there is a problem to fix.
+- **The Home journey is its own Maestro section**, because the `workout` section is close to its job limit and sections run in parallel.
+
+Two items would change `personal-records` behaviour, so they wait for the owner:
+
+| Question | Today | Recommendation |
+|---|---|---|
+| Should a pace need a shortest distance? | Without a minimum distance on the option, any distance above zero counts (`isStoredDistance`), so a synced set of a few centimetres shows an absurd pace. Display only; no test covers it | Yes: leave sets under 10 m (assumed) out of the pace record. The set, its distance and the longest-distance record stay as they are |
+| Should "Least assistance 20 kg assistance × 8" drop the second "assistance"? | The value is specified as "20 kg assistance × 8", and the record name is put in front of it | Yes: "Least assistance 20 kg × 8" where the name is in front, also when spoken. Keep "20 kg assistance × 8" where the value stands alone |
 
 ## Performance
 
@@ -262,3 +277,4 @@ No cost impact. No Azure resource or paid service is added, and Home stores and 
 
 - Final body artwork proportions (reviewed in screenshots at apply time; no spec change).
 - Tunable assumed values: 840 dp breakpoint, equal pane widths, 88 dp mini map, 6 visible chips, 300 ms card target.
+- From `records-summary`, for the owner (D12): a shortest distance for a pace, and "assistance" said twice in least-assistance records.

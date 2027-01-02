@@ -36,10 +36,10 @@ Each change is applied as its own change and PR, and depends only on changes abo
 | 13a | `defer-performance-to-release` (done, archived 2026-12-30) | - | - |
 | 14 | `workout-logging` (done, archived 2027-01-01) | 10, 12, 13 | Owner checkpoint (real gym session, local release build) |
 | 15 | `timers-notifications` (done, archived 2027-01-01) | 14 | Owner check passed on the S25 Ultra |
-| 16 | `records-summary` | 14 | - |
-| 17 | `home-current` | 13, 14, 15, 16 | Owner checkpoint (daily use for a week) |
+| 16 | `records-summary` (done, archived 2027-01-01) | 14 | Owner review of the comparison catalogue and assumed record rules (listed in PR #110); real-device check of haptics, celebrations and TalkBack is still to do |
+| 17 | `home-current` | 13, 14, 15, 16 | Owner checkpoint (daily use for a week). Also carries the issues left over from `records-summary` |
 | 18 | `progress-views` | 16, 17 | - |
-| 19 | `goals-achievements` | 16, 18 | - |
+| 19 | `goals-achievements` | 16, 18 | Update its plan first: it predates the records engine |
 | 20 | `body-metrics` | 15, 16, 17, 18, 19 | - |
 | 21 | `full-backup` | 4, 9, 20 | - |
 | 22 | `play-readiness` | 7, 14, all above | Approve prod cost; final privacy text and developer name. Update its design first: prod changes only through a pipeline. **Before any Play upload:** pass the live account deletion test (see `infra/verification.md`). **Release performance gate** (its design D15) also covers the open speed checks: the `app-shell` reference-device benchmark, the large program in `program-editor`, the editor's frame targets with recovery checks, and the calendar measurement (`scheduling-calendar` task 8.3), all on the S25 Ultra |
@@ -65,7 +65,7 @@ Non-blocking (assumed defaults in place; listed in each design's Open Questions)
 - Achievements and machine notes made after a backup survive a restore (assumed) (full-backup)
 - After prod exists, each device signs out (keeping data) and signs in to prod once (play-readiness)
 - Optional: free Azure budget alert; bot account for agent-proof deployment approvals (azure-foundation)
-- Content to come: default exercise library and comparison catalogue (agent drafts, owner reviews); demo program (owner)
+- Content to come: default exercise library (agent drafts, owner reviews); demo program (owner). The comparison catalogue is drafted (`records-summary`) and awaits owner review
 
 ## Approvals already given
 
